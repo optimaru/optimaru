@@ -353,7 +353,7 @@ def _constraints_json(constraints: Any) -> list[dict[str, Any]]:
 def _config_json(config: Any) -> dict[str, Any]:
     """A compiled ``SolverConfig`` as the API's ``config``: the settings that differ from the defaults, by group.
 
-    The API sets each one on a ``SolverConfig()`` of its own (``{"alns": {"min_ruin_fraction": 0.05}}``),
+    The API sets each one on a ``SolverConfig()`` of its own (``{"perturbation": {"min_ruin_fraction": 0.05}}``),
     so the defaults need not travel, and the ones that JSON cannot carry (``stop.target_score``
     is infinite by default) stay at home unless they were changed.
     """

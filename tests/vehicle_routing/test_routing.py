@@ -16,10 +16,10 @@ from .test_constraint_specs import _random_plan
 def test_request_solver_parameters_are_applied():
     config = vrp.SolverConfig()
     models.apply_solver_parameters(
-        config, {"alns_trigger": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
+        config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
     )
     assert config.acceptance.late_acceptance_size == 7
-    assert config.alns_trigger.enabled is False
+    assert config.perturbation.enabled is False
     with pytest.raises(ValueError, match="unknown solver parameter"):
         models.apply_solver_parameters(config, {"not_a_parameter": 1})
 
@@ -407,7 +407,7 @@ def test_package_solve_with_constraints_equals_solve_with_constraints():
     [
         ("run.parallel_solver_count", 0, "must be positive"),
         ("acceptance.late_acceptance_size", -1, "must be >= 0"),
-        ("alns.rewards", [1.0, 2.0], "exactly 4 values"),
+        ("ruin_recreate.rewards", [1.0, 2.0], "exactly 4 values"),
     ],
 )
 def test_config_rejects_out_of_range_values(field, value, message):

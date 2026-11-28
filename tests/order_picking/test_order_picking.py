@@ -12,10 +12,10 @@ from optimaru.order_picking import models
 def test_request_solver_parameters_are_applied():
     config = op.SolverConfig()
     models.apply_solver_parameters(
-        config, {"alns_trigger": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
+        config, {"perturbation": {"enabled": False}, "acceptance": {"late_acceptance_size": 7}}
     )
     assert config.acceptance.late_acceptance_size == 7
-    assert config.alns_trigger.enabled is False
+    assert config.perturbation.enabled is False
     with pytest.raises(ValueError, match="unknown solver parameter"):
         models.apply_solver_parameters(config, {"not_a_parameter": 1})
 
@@ -377,4 +377,4 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total():
 
 def test_config_rejects_a_rewards_list_that_is_not_four_values():
     with pytest.raises(ValueError, match="exactly 4 values"):
-        op.SolverConfig().alns.rewards = [1.0, 2.0]
+        op.SolverConfig().ruin_recreate.rewards = [1.0, 2.0]

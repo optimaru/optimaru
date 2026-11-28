@@ -15,7 +15,7 @@ moves, interleaved with adaptive ruin & recreate (ALNS) — random, related,
 worst, SISR substring and whole-route ruins under an adaptive operator
 selection scheme, repaired by regret-k insertion. Every ALNS knob is on
 `SolverConfig`. Destroy-and-repair runs as an acceptor-judged move by default;
-the unconditional stagnation kick is off (`alns_trigger.enabled = True` turns it on —
+the unconditional stagnation kick is off (`perturbation.enabled = True` turns it on —
 on a tightly loaded fleet it stalls the search, see `Solver::Config`). Two more
 strategies run by default on top of the move mix: an ejection chain
 (`strategies.ejection_chain_weight`) for the slack shifts a tightly loaded fleet needs,
@@ -43,7 +43,7 @@ Visits that share a `group` (`Visit.group_index`, `VisitModel.group`) are one jo
 they ride one vehicle together or all stay unassigned (`visit_group_cost`, hard),
 and `after` (`Visit.after_visit_indices`) puts a partial order on them
 (`visit_order_cost`, hard). A group operator moves a group between vehicles as one
-unit (`alns.group_ruin`).
+unit (`ruin_recreate.group_ruin`).
 
 A vehicle's profile may list visits it may not serve (`ProfileVisits`,
 `TravelProfile.forbidden_visits`; `profile_forbidden_visit_cost`, hard and always on)
@@ -77,7 +77,7 @@ from ._core import (
 )
 from .models import solve_request, with_initial_solution
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.alns, ...
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [

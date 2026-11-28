@@ -137,7 +137,7 @@ integral offsets.
 
 - **`SolverConfig`** is the engine's: `stop.time_limit_seconds`, `stop.step_limit`,
   `unimproved_*`, `random_seed`, `parallel_solver_count`, `acceptance.late_acceptance_size`,
-  `full_assert`, `alns_trigger.*`, `alns.*`, `moves.change_weight`, `moves.swap_weight`,
+  `full_assert`, `perturbation.*`, `ruin_recreate.*`, `moves.change_weight`, `moves.swap_weight`,
   `selection.value_recommender_probability`, `strategies.descent_weight`, `custom_moves.share`,
   `custom_moves.close_station`, `stop.target_score`, `on_new_best(step, score)`. Zero budget =
   `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded search

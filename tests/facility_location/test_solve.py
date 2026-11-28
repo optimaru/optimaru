@@ -203,7 +203,7 @@ def test_a_solve_from_a_partial_assignment_passes_full_assert():
     config.stop.step_limit = 20_000
     config.run.random_seed = 2
     config.run.full_assert = True
-    config.alns_trigger.unimproved_steps = 200
+    config.perturbation.unimproved_steps = 200
     score = fl.solve(problem, time_limit_seconds=600.0, config=config).score
     recomputed = fl.calculate_score(problem)
     assert score.hard == 0

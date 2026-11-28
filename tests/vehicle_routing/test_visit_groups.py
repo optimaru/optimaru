@@ -435,18 +435,18 @@ def test_a_constraint_list_without_the_group_rule_is_used_as_it_is():
 
 def test_the_group_operator_can_be_turned_off_and_its_knob_is_checked():
     config = vrp.SolverConfig()
-    assert config.alns.group_ruin is True
-    assert config.alns.group_ruin_max_visits == 30
-    config.alns.group_ruin = False
-    config.alns.group_ruin_max_visits = 0
+    assert config.ruin_recreate.group_ruin is True
+    assert config.ruin_recreate.group_ruin_max_visits == 30
+    config.ruin_recreate.group_ruin = False
+    config.ruin_recreate.group_ruin_max_visits = 0
     with pytest.raises(ValueError, match="group_ruin_max_visits must not be negative"):
-        config.alns.group_ruin_max_visits = -1
+        config.ruin_recreate.group_ruin_max_visits = -1
 
     solution = solve_request(
         RoutePlanRequest(
             model_input=two_ends([visit("a", "g"), visit("b", "g"), visit("c")]),
             timelimit=0.3,
-            solver_parameters={"alns": {"group_ruin": False}},
+            solver_parameters={"ruin_recreate": {"group_ruin": False}},
         )
     )
     riding = vehicle_of(solution)
@@ -568,7 +568,7 @@ def test_groups_stay_whole_and_in_order_in_a_larger_solve(group_operator):
         random_seed=3,
         solver_parameters={
             "stop": {"step_limit": 6000},
-            "alns": {"group_ruin": group_operator},
+            "ruin_recreate": {"group_ruin": group_operator},
             "run": {"full_assert": True},
         },
     )

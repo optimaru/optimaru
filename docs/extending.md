@@ -215,7 +215,7 @@ if (config.my_moves)
 The engine chooses between the built-in mix and every registered operator
 adaptively (a roulette wheel rewarded by each move's outcome), so you don't tune
 a weight for it. Where the outcomes mislead the wheel, a use case can have them
-take turns evenly: box sizing sets `engineConfig.alns.selection_type =
+take turns evenly: box sizing sets `engineConfig.ruin_recreate.selection_type =
 optimaru::SelectionScheme::Uniform` in its `runEngine`, because its moves on the
 set of sizes are turned down most of the time and are still the only ones that
 reach another set, while a mix move that keeps the score counts as accepted.
@@ -271,8 +271,8 @@ For large-neighbourhood search, implement `optimaru::RuinOperator<Solution>`.
 It only chooses which entities or elements to remove
 (`select_ruin_set(ctx, ruin_count, rng)`, without changing the solution). The
 engine removes them, recreates them greedily and adapts the operator's weight.
-Register it with `engine.add_ruin_operator(...)`; a switch for it goes in the `alns` group
-of `FIELDS`. Employee scheduling's `EmployeeHotRuinOperator` (`alns.employee_ruin`) is an
+Register it with `engine.add_ruin_operator(...)`; a switch for it goes in the `ruin_recreate` group
+of `FIELDS`. Employee scheduling's `EmployeeHotRuinOperator` (`ruin_recreate.employee_ruin`) is an
 example.
 
 ### Construction instead of search

@@ -84,10 +84,10 @@ def test_solve_config_to_core():
         parallel_solver_count=2,
         stop_at_first_feasible=True,
         stop={"unimproved_time_limit_seconds": 0.5, "step_limit": 100, "unimproved_step_limit": 40},
-        alns_trigger={"enabled": False},
+        perturbation={"enabled": False},
         moves={"change_weight": 1.0, "swap_weight": 0.0},
         acceptance={"late_acceptance_size": 50},
-        alns={"rewards": [10.0, 5.0, 1.0, 0.0]},
+        ruin_recreate={"rewards": [10.0, 5.0, 1.0, 0.0]},
     )
     clone = SolveConfig.model_validate_json(config.model_dump_json())
     assert clone == config
@@ -101,17 +101,17 @@ def test_solve_config_to_core():
     assert cfg.stop.unimproved_time_limit_seconds == pytest.approx(0.5)
     assert cfg.stop.step_limit == 100
     assert cfg.stop.unimproved_step_limit == 40
-    assert cfg.alns_trigger.enabled is False
-    assert cfg.alns.rewards == [10.0, 5.0, 1.0, 0.0]
+    assert cfg.perturbation.enabled is False
+    assert cfg.ruin_recreate.rewards == [10.0, 5.0, 1.0, 0.0]
     assert cfg.moves.change_weight == 1.0
     assert cfg.moves.swap_weight == 0.0
 
 
 def test_solve_config_validation():
     with pytest.raises(ValueError):
-        SolveConfig(alns={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.2})
+        SolveConfig(perturbation={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.2})
     with pytest.raises(ValueError):
-        SolveConfig(alns={"rewards": [1.0, 2.0, 3.0]})
+        SolveConfig(ruin_recreate={"rewards": [1.0, 2.0, 3.0]})
     cfg = st.SolverConfig()
     cfg.acceptance.late_acceptance_size = 0  # 0 = auto (from the instance size)
     with pytest.raises(ValueError, match="auto"):
@@ -119,7 +119,7 @@ def test_solve_config_validation():
     with pytest.raises(ValueError, match="positive"):
         cfg.run.parallel_solver_count = 0
     with pytest.raises(ValueError, match="exactly 4"):
-        cfg.alns.rewards = [1.0, 2.0, 3.0]
+        cfg.ruin_recreate.rewards = [1.0, 2.0, 3.0]
 
 
 # ------------------------------------------------------- the objective comes from the catalog

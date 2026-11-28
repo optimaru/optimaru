@@ -99,7 +99,7 @@ request = uc.models.KnapsackRequest(  # each use case names its own request
     parallel_solver_count=1,
     stop_at_first_feasible=False,
     full_assert=False,
-    solver_parameters={},             # further SolverConfig settings by group: {"alns": {...}}
+    solver_parameters={},             # further SolverConfig settings by group: {"perturbation": {...}}
 )
 solved = uc.solve_request(request, constraints=None)
 ```

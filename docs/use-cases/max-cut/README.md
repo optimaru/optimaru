@@ -154,7 +154,7 @@ offsets; it rejects an exponent other than 1).
 - **`SolverConfig`** is the engine's (the other C++ packages' knobs:
   `stop.time_limit_seconds`, `stop.step_limit`, `unimproved_*`, `random_seed`,
   `parallel_solver_count`, `acceptance.late_acceptance_size` (the first stage's:
-  [late acceptance in stages](../README.md#late-acceptance-in-stages)), `full_assert`, `alns_trigger.*`, `alns.*`,
+  [late acceptance in stages](../README.md#late-acceptance-in-stages)), `full_assert`, `perturbation.*`, `ruin_recreate.*`,
   `moves.change_weight`, `moves.swap_weight`, `strategies.descent_weight`, `stop.target_score`, `on_new_best`),
   set by attribute. Zero budget = `stop.time_limit_seconds = 0` (`stop.step_limit = 0`
   means "no limit"); a bounded search = `stop.step_limit = N`. Without a time limit a

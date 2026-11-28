@@ -254,7 +254,7 @@ def test_the_domain_moves_close_containers():
     def solve(**moves: bool) -> float:
         problem = cubes(12, 6, side=2)
         problem.set_loading([[i, i + 6] for i in range(6)])
-        config = cl.SolverConfig(stop={"step_limit": 300}, run={"random_seed": 2}, alns_trigger={"enabled": False})
+        config = cl.SolverConfig(stop={"step_limit": 300}, run={"random_seed": 2}, perturbation={"enabled": False})
         config.custom_moves = moves
         cl.solve(problem, config=config)
         assert problem.score.hard == 0

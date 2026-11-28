@@ -90,8 +90,8 @@ struct SolverConfigBase {
 };
 
 // The second base, for a use case that runs the engine's adaptive ruin &
-// recreate (ALNS) kicks: the knobs of AlnsTriggerSettings and AlnsSettings, with their defaults.
-// A use case tuned differently sets its own in its Config's constructor.
+// recreate (ALNS) kicks: the knobs of PerturbationSettings and RuinRecreateSettings, with their
+// defaults. A use case tuned differently sets its own in its Config's constructor.
 struct RuinRecreateConfig {
     bool ruin_recreate = true;
     std::int64_t ruin_recreate_unimproved_step_trigger = 5000;
@@ -241,16 +241,16 @@ Settings settings_from(const Config& config) {
         acceptance.rrt_end_gap = config.record_to_record_end_gap;
     }
     if constexpr (std::is_base_of_v<RuinRecreateConfig, Config>) {
-        settings.alns_trigger.enabled = config.ruin_recreate;
-        settings.alns_trigger.unimproved_step_trigger =
+        settings.perturbation.enabled = config.ruin_recreate;
+        settings.perturbation.unimproved_step_trigger =
                 config.ruin_recreate_unimproved_step_trigger;
-        AlnsSettings& kicks = settings.alns;
+        PerturbationSettings& kicks = settings.perturbation;
         kicks.min_ruin_fraction = config.ruin_recreate_min_ruin_fraction;
         kicks.max_ruin_fraction = config.ruin_recreate_max_ruin_fraction;
         kicks.max_ruin_count = config.ruin_recreate_max_ruin_count;
-        kicks.operator_decay = config.ruin_recreate_operator_decay;
-        kicks.rewards = config.ruin_recreate_rewards;
         kicks.polish_steps = config.ruin_recreate_polish_steps;
+        settings.ruin_recreate.operator_decay = config.ruin_recreate_operator_decay;
+        settings.ruin_recreate.rewards = config.ruin_recreate_rewards;
         if constexpr (detail::HasAsMoveKnobs<Config>::value) {
             settings.strategies.ruin_recreate_weight = config.ruin_recreate_as_move_weight;
             settings.strategies.ruin_recreate_max_ruin = config.ruin_recreate_as_move_max_ruin;

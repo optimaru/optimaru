@@ -36,8 +36,8 @@ def test_metaheuristic_accepts_all_solver_parameters() -> None:
     config.stop.step_limit = 500
     config.stop.unimproved_step_limit = 200
     config.acceptance.late_acceptance_size = 50
-    config.alns_trigger.enabled = True
-    config.alns_trigger.unimproved_steps = 20
+    config.perturbation.enabled = True
+    config.perturbation.unimproved_steps = 20
     config.moves.change_weight = 0.6
     config.moves.swap_weight = 0.4
     config.selection.value_recommender_probability = 0.3

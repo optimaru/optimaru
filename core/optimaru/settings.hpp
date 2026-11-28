@@ -26,13 +26,13 @@ namespace optimaru {
 //
 //   construction   the first solution
 //   stop           when the search stops
-//   alns_trigger   when a stalled search is kicked
+//   perturbation   when a stalled search is kicked, and the kick
 //   strategies     a step's move, first: a built-in strategy, by its weight
 //   custom_moves   a step's move, next: the caller's operators
 //   moves          a step's move, otherwise: the move mix
 //   selection      what the move mix moves: nearby candidates, entity/value hints
 //   acceptance     whether the candidate becomes the current solution
-//   alns           the kick itself
+//   ruin_recreate  the ruin operators, their selection and the repair
 //   run            seeds, parallel starts, callbacks, debugging aids
 //
 //   optimaru::Settings settings;
@@ -197,22 +197,16 @@ struct AcceptanceSettings {
     double rrt_end_gap = 0.0;
 };
 
-// The adaptive ruin-and-recreate (ALNS) settings, with adaptive operator
-// selection. After
+// The perturbation: when the search counts as stalled and the kick it takes
+// then (search/perturbation/stagnation_kick.hpp). After
 // unimproved_step_trigger steps without a new best, one kick runs: an
-// adaptively selected ruin operator (random / related / worst, SISR and route
-// ruins when enabled below, registered customs) removes a fraction of the
-// solution, the repair (regret-k by default, see regret_k) rebuilds it,
-// polish_steps hill-climbing moves repair the seams, and the result becomes
-// the new incumbent unconditionally with a fresh acceptor
-// (perturbation-style; the best-solution snapshot is the safety net).
-struct AlnsTriggerSettings {
+// adaptively selected ruin operator (RuinRecreateSettings) removes a fraction
+// of the solution, the repair rebuilds it, polish_steps hill-climbing moves
+// repair the seams, and the result becomes the new incumbent unconditionally
+// with a fresh acceptor (the best-solution snapshot is the safety net).
+struct PerturbationSettings {
     bool enabled = false;
     std::int64_t unimproved_step_trigger = 5000;
-};
-
-// The kick itself (see AlnsTriggerSettings for when it runs).
-struct AlnsSettings {
     double min_ruin_fraction = 0.10;
     double max_ruin_fraction = 0.30;
     // Absolute cap on entities ruined per kick (Ropke & Pisinger's q <= ~60):
@@ -220,6 +214,13 @@ struct AlnsSettings {
     // makes every kick expensive and unrecoverable within polish_steps, so the
     // unconditional-incumbent kick destroys more progress than it enables.
     int max_ruin_count = 60;
+    std::int64_t polish_steps = 5000;
+};
+
+// What every ruin & recreate shares (the kick, ruin & recreate as a move, the
+// iterated local search): the ruin operators in the pool, the adaptive
+// selection over them, and the repair.
+struct RuinRecreateSettings {
     // Operator adaptation. RouletteWheel is w = decay*w + (1-decay)*reward,
     // rewards indexed by MoveOutcome (NewBest / Better / Accepted / Rejected);
     // see select/ for the other three schemes.
@@ -255,7 +256,6 @@ struct AlnsSettings {
 
     // Hill-climbing small moves polishing each kick before it becomes the
     // incumbent. NOT counted against step_limit.
-    std::int64_t polish_steps = 5000;
 };
 
 // What the move mix moves: the guided entity/value hooks (assignment shape;
@@ -281,7 +281,7 @@ struct CustomMoveSettings {
 // a fixed order (Solver::choose_move); the first that hits is the move.
 struct StrategySettings {
     // Destroy-and-repair as an ORDINARY move, in addition to the stagnation
-    // kick (AlnsSettings): a small ruin is applied, repaired, scored, and UNDONE if the
+    // kick (PerturbationSettings): a small ruin is applied, repaired, scored, and UNDONE if the
     // acceptor rejects it. Implemented as a move operator plugin
     // (search/strategies/ruin_recreate_move.hpp) drawn with this probability per step.
     // The candidate is judged by the normal acceptance criterion. The kick
@@ -422,13 +422,13 @@ struct RunSettings {
 struct Settings {
     ConstructionSettings construction;
     Limits stop;
-    AlnsTriggerSettings alns_trigger;
+    PerturbationSettings perturbation;
     StrategySettings strategies;
     CustomMoveSettings custom_moves;
     MoveMix moves;
     SelectionSettings selection;
     AcceptanceSettings acceptance;
-    AlnsSettings alns;
+    RuinRecreateSettings ruin_recreate;
     RunSettings run;
 
     // Sequence shape: the list holding unplaced elements, a virtual unassigned

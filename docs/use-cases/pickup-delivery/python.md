@@ -78,9 +78,9 @@ print(plan.unassigned_delivery_ids())  # []
   solver locally. Set options before constructing the solver. `SolverConfig` fields include `stop.time_limit_seconds`,
   `stop.step_limit`, `random_seed`, `parallel_solver_count`, `full_assert`,
   `stop.target_score`, `on_new_best` and the switches of the request-level
-  operators: `alns.request_ruin` (with `alns.request_ruin_max_requests`),
+  operators: `ruin_recreate.request_ruin` (with `ruin_recreate.request_ruin_max_requests`),
   `custom_moves.bundle` (with `custom_moves.bundle_max_requests`), `custom_moves.pair`,
-  `custom_moves.pair_exchange` and `alns.pair_ruin`; the stubs in `_core.pyi` list them all.
+  `custom_moves.pair_exchange` and `ruin_recreate.pair_ruin`; the stubs in `_core.pyi` list them all.
   `acceptance.rule` chooses the rule local search accepts a move by (late
   acceptance by default); its parameters are listed under
   [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule).

@@ -58,9 +58,9 @@ def test_the_shared_fields_refuse_the_same_values_with_the_same_words(use_case):
         assert config.acceptance.late_acceptance_size == 0
         with pytest.raises(ValueError, match=r"acceptance\.late_acceptance_size must be >= 0 \(0 = auto\)"):
             config.acceptance.late_acceptance_size = -1
-    if "alns" in config.GROUPS and "rewards" in dir(config.alns):
-        with pytest.raises(ValueError, match=r"alns\.rewards must contain exactly 4 values"):
-            config.alns.rewards = [1.0]
+    if "ruin_recreate" in config.GROUPS and "rewards" in dir(config.ruin_recreate):
+        with pytest.raises(ValueError, match=r"ruin_recreate\.rewards must contain exactly 4 values"):
+            config.ruin_recreate.rewards = [1.0]
 
 
 # Their SolverConfig lets the caller choose the acceptance rule (optimaru::AcceptanceConfig).

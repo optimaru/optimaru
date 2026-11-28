@@ -44,7 +44,7 @@ public:
     // `unassigned_list` (sequence shape, -1 = none) is the list the repair never
     // places into: Settings::unassigned_list.
     GreedyRepair(ElementIndex<Solution>& index, const Neighborhoods& nearby,
-                 const AlnsSettings& config, int unassigned_list = -1)
+                 const RuinRecreateSettings& config, int unassigned_list = -1)
         : index_(index), nearby_(nearby), config_(config), unassigned_list_(unassigned_list) {}
 
     // The list the repair is configured never to place into (-1 = none).
@@ -377,7 +377,7 @@ private:
 
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
-    const AlnsSettings& config_;
+    const RuinRecreateSettings& config_;
     int unassigned_list_;
 
     // Scratch, reused across repairs so a repair allocates nothing.

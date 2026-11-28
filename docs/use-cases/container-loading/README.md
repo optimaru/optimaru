@@ -488,7 +488,7 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   run the same search and return the same loading.
 - **`SolverConfig`** has the engine knobs (`stop.time_limit_seconds`, `stop.step_limit`,
   `unimproved_*`, `stop.target_score`, `run.parallel_solver_count`,
-  `acceptance.late_acceptance_size`, the `alns` and `alns_trigger` groups, the move
+  `acceptance.late_acceptance_size`, the `perturbation` and `ruin_recreate` groups, the move
   weights `moves.relocate_weight`, `moves.list_swap_weight`, `moves.two_opt_weight` and
   `moves.or_opt_weight`, `construction.first_fit_decreasing`,
   `custom_moves.empty_container`, `custom_moves.empty_container_candidates`,

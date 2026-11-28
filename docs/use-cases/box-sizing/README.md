@@ -301,7 +301,7 @@ each group orders its boxes by that price plus its shipping price, ties to the s
 The engine's change and swap moves and these three take turns evenly (the adaptive
 selection of the other use cases rewards a move by its outcome, and here a move on the set
 is turned down most of the time and is still the only kind that reaches another set). The
-ruin-and-recreate kicks are off by default (`alns_trigger.enabled`): a kick re-places the
+ruin-and-recreate kicks are off by default (`perturbation.enabled`): a kick re-places the
 ruined parcels one at a time, and each goes back to the size it had.
 
 ### How good, how fast

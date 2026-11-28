@@ -198,7 +198,7 @@ def test_a_heavily_pinned_roster_keeps_every_pinned_shift():
     request.timelimit = 0.6
     request.settings = SolverSettings(
         construction={"greedy_repair_budget_fraction": 0.5},
-        alns_trigger={"unimproved_steps": 50},
+        perturbation={"unimproved_steps": 50},
         strategies={"ruin_recreate_weight": 0.2},
         custom_moves={"smart_change": True, "employee_unassign": True, "share": 0.6, "employee_run_repair_max_days": 1},
     )

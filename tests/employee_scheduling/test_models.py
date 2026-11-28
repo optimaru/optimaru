@@ -105,7 +105,7 @@ def test_solver_settings_expose_engine_knobs():
             random_seed=9,
             construction={"employee_greedy": False},
             stop={"step_limit": 200},
-            alns_trigger={"enabled": False},
+            perturbation={"enabled": False},
             strategies={
                 "ruin_recreate_weight": 0.05,
                 "ruin_recreate_max_ruin": 8,
@@ -125,15 +125,15 @@ def test_solver_settings_expose_engine_knobs():
             },
             moves={"change_weight": 1.0, "swap_weight": 0.0},
             acceptance={"late_acceptance_size": 25},
-            alns={"rewards": [10.0, 5.0, 1.0, 0.0], "employee_ruin": False},
+            ruin_recreate={"rewards": [10.0, 5.0, 1.0, 0.0], "employee_ruin": False},
         ),
     )
     clone = ScheduleRequest.model_validate_json(request.model_dump_json())
     assert clone.settings.acceptance.late_acceptance_size == 25
     assert clone.settings.construction.employee_greedy is False
     assert clone.settings.stop.step_limit == 200
-    assert clone.settings.alns_trigger.enabled is False
-    assert clone.settings.alns.rewards == [10.0, 5.0, 1.0, 0.0]
+    assert clone.settings.perturbation.enabled is False
+    assert clone.settings.ruin_recreate.rewards == [10.0, 5.0, 1.0, 0.0]
     assert clone.settings.strategies.ruin_recreate_weight == pytest.approx(0.05)
     assert clone.settings.strategies.ruin_recreate_max_ruin == 8
     assert clone.settings.strategies.descent_weight == pytest.approx(0.03)
@@ -146,7 +146,7 @@ def test_solver_settings_expose_engine_knobs():
     assert clone.settings.custom_moves.employee_window is False
     assert clone.settings.custom_moves.employee_window_max_days == 2
     assert clone.settings.custom_moves.share == pytest.approx(0.15)
-    assert clone.settings.alns.employee_ruin is False
+    assert clone.settings.ruin_recreate.employee_ruin is False
 
     solution = solve_request(clone)
     assert isinstance(solution, ScheduleSolution)
@@ -154,9 +154,9 @@ def test_solver_settings_expose_engine_knobs():
 
 def test_solver_settings_reject_invalid_ruin_options():
     with pytest.raises(ValueError):
-        SolverSettings(alns={"rewards": [1.0, 2.0, 3.0]})
+        SolverSettings(ruin_recreate={"rewards": [1.0, 2.0, 3.0]})
     with pytest.raises(ValueError, match="must be <="):
-        SolverSettings(alns={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.1})
+        SolverSettings(perturbation={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.1})
 
 
 def test_rules_flow_into_calculator_unchanged():
@@ -264,7 +264,7 @@ def test_a_single_start_ignores_select():
         "stop.step_limit",
         "run.random_seed",
         "run.on_new_best",
-        "alns.__class__",
+        "ruin_recreate.__class__",
     ],
 )
 def test_a_bad_portfolio_key_fails_before_any_solve(key):

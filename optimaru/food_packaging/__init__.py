@@ -78,7 +78,7 @@ from .constraints import get_constraints as _get_constraints
 from .models import PackagingScheduleModel, solve_request, with_initial_solution
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.alns, ...
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [

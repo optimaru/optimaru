@@ -116,8 +116,8 @@ def test_full_assert_solves_on_both_paths(constraints):
     config.stop.step_limit = 2000
     config.run.random_seed = 1
     config.run.full_assert = True
-    config.alns_trigger.unimproved_steps = 100
-    config.alns.polish_steps = 50
+    config.perturbation.unimproved_steps = 100
+    config.perturbation.polish_steps = 50
     model = AssemblyLineBalancingProblemModel.model_validate(json.loads(WEB_DEMO.read_text()))
     model = alb.solve(model, config=config, constraints=constraints)
     check = alb.calculate_score(model.model_copy(deep=True), constraints)

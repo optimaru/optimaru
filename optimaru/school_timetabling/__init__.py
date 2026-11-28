@@ -97,7 +97,7 @@ from .convert import (
 )
 from .models import parameter_uses, solve_request
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.alns, ...
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 canon.SolverConfig = _grouped(canon.SolverConfig, module=__name__ + ".canon")
 

@@ -227,7 +227,7 @@ the whole move is laid out, so a candidate never holds half a request.
 
 | Operator | One application |
 | --- | --- |
-| `requestRuinRecreate` | Takes 1 to `alns.request_ruin_max_requests` requests out (never more than two fifths of the plan's requests; a request of a group brings its whole group, which can take the count past that) and reinserts each at its cheapest slot pair: large neighbourhood search at request granularity. Which requests: random ones, related ones (the requests of nearby stops), the ones whose stops cost the most driving, the requests of one route, or the requests in adjacent stretches of nearby routes. In which order: at random, or by regret-`alns.regret_k` (the request that loses the most by waiting goes first). `alns.blink_rate` skips a candidate slot now and then, so the same hole is not always rebuilt the same way. Up to two requests waiting in the unassigned pool join each reinsertion, which is how a left-out request gets routed. |
+| `requestRuinRecreate` | Takes 1 to `ruin_recreate.request_ruin_max_requests` requests out (never more than two fifths of the plan's requests; a request of a group brings its whole group, which can take the count past that) and reinserts each at its cheapest slot pair: large neighbourhood search at request granularity. Which requests: random ones, related ones (the requests of nearby stops), the ones whose stops cost the most driving, the requests of one route, or the requests in adjacent stretches of nearby routes. In which order: at random, or by regret-`ruin_recreate.regret_k` (the request that loses the most by waiting goes first). `ruin_recreate.blink_rate` skips a candidate slot now and then, so the same hole is not always rebuilt the same way. Up to two requests waiting in the unassigned pool join each reinsertion, which is how a left-out request gets routed. |
 | `bundleRelocate` | Moves a bundle (1 to `custom_moves.bundle_max_requests` requests whose pickups follow each other on a route, a group counting as one) to one other route, each request at its cheapest slot there. A cluster of orders crosses in one step; moved one by one, the plans in between are worse or infeasible. |
 | `bundleExchange` | Swaps a bundle of one route with a bundle of a nearby route, the two sized independently. |
 
@@ -277,8 +277,8 @@ requests out, and the ruin takes a group whole.
 
 Three configurations on the same generated instances (`build_random_instance`
 with the capacity and the windows below, closed routes; 5 seeds each, 4 s): the
-engine's stop-granular moves alone (`custom_moves.pair`, `alns.pair_ruin`,
-`alns.request_ruin` and `custom_moves.bundle` off), with the pair operators, and
+engine's stop-granular moves alone (`custom_moves.pair`, `ruin_recreate.pair_ruin`,
+`ruin_recreate.request_ruin` and `custom_moves.bundle` off), with the pair operators, and
 with the request moves as well (the defaults). Cells are the mean medium / soft
 level; measured 2026-11-11.
 
@@ -298,7 +298,7 @@ coverage: they beat the stop-granular moves in 17 of the 20 runs.
 
 Most of the gain is `requestRuinRecreate`. On 14 of the harder Li & Lim
 instances (3 s each, 5 seeds) the mean distance ends 0.5% above the best known
-with the defaults and 4.0% above with `alns.request_ruin` off. Switching off
+with the defaults and 4.0% above with `ruin_recreate.request_ruin` off. Switching off
 the bundle moves, the pair operators, regret or blinking instead leaves it
 between 0.1% and 0.5%, which is the spread between seeds; without the engine's
 kick it is 0.7%. The Li & Lim results at 30 s are in

@@ -48,7 +48,7 @@ from .demo import demo_schedule, generate_demo_data  # demo_schedule: the name b
 from .models import LeagueScheduleModel, solve_request, with_initial_solution
 from .models import parameter_uses as _parameter_uses
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.alns, ...
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [

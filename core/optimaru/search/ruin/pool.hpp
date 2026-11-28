@@ -34,7 +34,7 @@ class RuinPool {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    RuinPool(const AlnsSettings& lns,
+    RuinPool(const RuinRecreateSettings& lns,
              const std::vector<std::unique_ptr<RuinOperator<Solution>>>& custom)
         : sisr_(lns.sisr_max_string_removals, lns.sisr_max_string_size),
           operators_{&random_, &related_, &worst_} {

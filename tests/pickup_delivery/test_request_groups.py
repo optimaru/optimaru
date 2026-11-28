@@ -506,7 +506,7 @@ def test_groups_stay_whole_in_a_larger_solve(request_moves):
     config = pdp.SolverConfig()
     config.stop.step_limit = 6000
     config.run.full_assert = True
-    config.alns.request_ruin = request_moves
+    config.ruin_recreate.request_ruin = request_moves
     config.custom_moves.bundle = request_moves
 
     pdp.solve(plan, random_seed=3, config=config, constraints=get_constraints())

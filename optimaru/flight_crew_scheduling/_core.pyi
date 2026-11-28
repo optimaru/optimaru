@@ -132,7 +132,7 @@ def calculate_score(schedule: FlightCrewSchedule) -> Score:
     """Full recalculation (also stored in schedule.score)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``alns_trigger``, ``moves``, ``acceptance``, ``alns``, ``run``.
+    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -141,10 +141,10 @@ class SolverConfig:
         self,
         *,
         stop: dict[str, object] | None = None,
-        alns_trigger: dict[str, object] | None = None,
+        perturbation: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
-        alns: dict[str, object] | None = None,
+        ruin_recreate: dict[str, object] | None = None,
         run: dict[str, object] | None = None,
     ) -> None: ...
     GROUPS: tuple[str, ...]
@@ -165,14 +165,18 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class AlnsTrigger:
-        """``config.alns_trigger``: When a stalled search is kicked by ruin & recreate."""
+    class Perturbation:
+        """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
         enabled: bool
         unimproved_steps: int
+        min_ruin_fraction: float
+        max_ruin_fraction: float
+        max_ruin_count: int
+        polish_steps: int
 
-    alns_trigger: AlnsTrigger
-    """When a stalled search is kicked by ruin & recreate."""
+    perturbation: Perturbation
+    """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Moves:
         """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
@@ -192,18 +196,14 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class Alns:
-        """``config.alns``: The ruin & recreate kick itself."""
+    class RuinRecreate:
+        """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
-        min_ruin_fraction: float
-        max_ruin_fraction: float
-        max_ruin_count: int
         operator_decay: float
         rewards: list[float]
-        polish_steps: int
 
-    alns: Alns
-    """The ruin & recreate kick itself."""
+    ruin_recreate: RuinRecreate
+    """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
     class Run:
         """``config.run``: Seeds, parallel starts and debugging aids."""

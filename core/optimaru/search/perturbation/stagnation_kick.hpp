@@ -26,7 +26,7 @@ namespace optimaru {
 // ---------------------------------------------------------------------------
 // StagnationKick — adaptive ruin & recreate (the ALNS iteration)
 // ---------------------------------------------------------------------------
-// What the solver does when the search has stalled (AlnsTriggerSettings): one
+// What the solver does when the search has stalled (PerturbationSettings): one
 // large ruin drawn from the pool, the greedy / regret-k recreate, and a short
 // hill-climbing polish with the move mix. The result becomes the new
 // incumbent unconditionally (perturbation-style); outcomes are still
@@ -35,7 +35,7 @@ namespace optimaru {
 template <typename Solution>
 class StagnationKick {
 public:
-    StagnationKick(const AlnsSettings& lns, GreedyRepair<Solution>& repair,
+    StagnationKick(const PerturbationSettings& lns, GreedyRepair<Solution>& repair,
                    RuinPool<Solution>& ruins, MoveMixSampler<Solution>& moves)
         : lns_(lns), repair_(repair), ruins_(ruins), moves_(moves) {}
 
@@ -82,7 +82,7 @@ public:
     }
 
 private:
-    const AlnsSettings& lns_;
+    const PerturbationSettings& lns_;
     GreedyRepair<Solution>& repair_;
     RuinPool<Solution>& ruins_;
     MoveMixSampler<Solution>& moves_;

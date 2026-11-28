@@ -43,7 +43,7 @@ optimaru::Settings engineConfigOf(const Solver::Config& config,
 
     engineConfig.moves.change_weight = 0.0;
     engineConfig.moves.swap_weight = 1.0;
-    engineConfig.alns_trigger.enabled = false;
+    engineConfig.perturbation.enabled = false;
     engineConfig.strategies.ruin_recreate_weight = 0.0;
     engineConfig.strategies.descent_weight = 0.0;
     engineConfig.strategies.route_elimination_weight = 0.0;

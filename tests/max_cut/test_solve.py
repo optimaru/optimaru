@@ -38,7 +38,7 @@ def test_solver_config_defaults():
         0,
     )
     assert (config.moves.change_weight, config.moves.swap_weight) == (0.8, 0.2)
-    assert config.alns_trigger.enabled is True
+    assert config.perturbation.enabled is True
     assert config.strategies.ruin_recreate_weight == 0.0
     assert config.strategies.descent_weight == 0.0
     assert config.run.full_assert is False
@@ -52,7 +52,7 @@ def test_solver_config_defaults():
         ("stop.unimproved_time_limit_seconds", -1.0),
         ("run.parallel_solver_count", 0),
         ("acceptance.late_acceptance_size", -1),
-        ("alns.rewards", [1.0, 2.0]),
+        ("ruin_recreate.rewards", [1.0, 2.0]),
     ],
 )
 def test_solver_config_refuses_invalid_values(attribute, value):
@@ -176,7 +176,7 @@ def test_full_assert_solves_without_corruption():
     for exact in (True, False):
         config = steps(3000, seed=3)
         config.run.full_assert = True
-        config.alns_trigger.unimproved_steps = 100
+        config.perturbation.unimproved_steps = 100
         config.strategies.ruin_recreate_weight = 0.05
         model = demo()
         if not exact:

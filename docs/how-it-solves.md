@@ -102,7 +102,7 @@ start the next stage instead of a kick.
 - Code: the `patience` and `stalled` lines of `Solver::run` in
   [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp), and `HistoryStages`
   in [`core/optimaru/accept/history_stages.hpp`](../core/optimaru/accept/history_stages.hpp).
-- Settings: `config.alns_trigger` (`enabled`, `unimproved_steps`). The stages are
+- Settings: `config.perturbation` (`enabled`, `unimproved_steps`). The stages are
   `AcceptanceSettings::history_growth` in C++, which a use case sets in its
   solver where it measured that they pay (facility location and quadratic
   assignment, for two).
@@ -126,8 +126,9 @@ pay off.
   related, worst, and for sequences SISR and route ruins, one file each beside it);
   the rebuild in [`insert/repair.hpp`](../core/optimaru/insert/repair.hpp);
   the selection schemes in [`core/optimaru/select/`](../core/optimaru/select/).
-- Settings: `config.alns` (`min_ruin_fraction`, `max_ruin_fraction`,
-  `max_ruin_count`, `polish_steps`, `selection_type`, `rewards`, ...).
+- Settings: `config.perturbation` (`enabled`, `unimproved_steps`, `min_ruin_fraction`,
+  `max_ruin_fraction`, `max_ruin_count`, `polish_steps`) and `config.ruin_recreate`
+  (`selection_type`, `rewards`, the ruin switches, `regret_k`, ...).
 - To add a ruin for one use case: a `RuinOperator` registered with
   `add_ruin_operator()`; it joins the built-in ones in the same pool
   ([A ruin instead of a move](extending.md#a-ruin-instead-of-a-move)).

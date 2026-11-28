@@ -239,7 +239,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     engineConfig.strategies.ejection_chain_max_evaluations = config.ejection_chain_max_evaluations;
     // The ruin & recreate knobs that are this use case's own (settings_from
     // set the shared ones).
-    auto& lns = engineConfig.alns;
+    auto& lns = engineConfig.ruin_recreate;
     lns.selection_type = config.ruin_recreate_selection_type;
     lns.selection_segment_length = config.ruin_recreate_selection_segment_length;
     lns.selection_alpha = config.ruin_recreate_selection_alpha;

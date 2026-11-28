@@ -173,7 +173,7 @@ A group partly on a caller's `initial_route` is completed on that vehicle; when
 the rest does not fit there, it waits and the group starts split, for the search
 to mend.
 A domain move operator, `groupRuinRecreate` (`vrp/search/moves/group_moves.hpp`), then takes a
-group out of its route, alone or with up to `alns.group_ruin_max_visits` more visits
+group out of its route, alone or with up to `ruin_recreate.group_ruin_max_visits` more visits
 (the groups and single visits of nearby stops, or other groups), and puts each
 unit back on one vehicle, the larger units first. That is how a group changes
 vehicle, how groups trade places, and how a waiting group gets routed; the

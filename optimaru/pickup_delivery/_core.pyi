@@ -216,7 +216,7 @@ def build_random_instance(request_count: int, vehicle_count: int, seed: int = 0)
     """A randomly generated PDPTW instance, for demos and benchmarks."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``alns_trigger``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``alns``, ``run``.
+    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -226,13 +226,13 @@ class SolverConfig:
         *,
         construction: dict[str, object] | None = None,
         stop: dict[str, object] | None = None,
-        alns_trigger: dict[str, object] | None = None,
+        perturbation: dict[str, object] | None = None,
         strategies: dict[str, object] | None = None,
         custom_moves: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
         selection: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
-        alns: dict[str, object] | None = None,
+        ruin_recreate: dict[str, object] | None = None,
         run: dict[str, object] | None = None,
     ) -> None: ...
     GROUPS: tuple[str, ...]
@@ -266,14 +266,18 @@ class SolverConfig:
     stop: Stop
     """When the search stops: the first limit reached."""
 
-    class AlnsTrigger:
-        """``config.alns_trigger``: When a stalled search is kicked by ruin & recreate."""
+    class Perturbation:
+        """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
         enabled: bool
         unimproved_steps: int
+        min_ruin_fraction: float
+        max_ruin_fraction: float
+        max_ruin_count: int
+        polish_steps: int
 
-    alns_trigger: AlnsTrigger
-    """When a stalled search is kicked by ruin & recreate."""
+    perturbation: Perturbation
+    """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
         """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
@@ -370,24 +374,20 @@ class SolverConfig:
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
 
-    class Alns:
-        """``config.alns``: The ruin & recreate kick itself."""
+    class RuinRecreate:
+        """``config.ruin_recreate``: The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
         pair_ruin: bool
         """Ruin whole requests, never half of one."""
         request_ruin: bool
         """Take a few requests out of their routes and reinsert each, pickup and
         dropoff together, at its cheapest feasible slot pair (in random order or by
-        `alns.regret_k`, with `alns.blink_rate`). Requests waiting unassigned join the
+        `ruin_recreate.regret_k`, with `ruin_recreate.blink_rate`). Requests waiting unassigned join the
         reinsertion."""
         request_ruin_max_requests: int
         """The most requests one application takes out (1 = a pair relocate with the
         best slot). Never more than two fifths of the plan's requests; a request of a
         group brings its whole group, which can take the count past that."""
-        min_ruin_fraction: float
-        max_ruin_fraction: float
-        max_ruin_count: int
-        polish_steps: int
         selection_type: OperatorSelectionType
         operator_decay: float
         rewards: list[float]
@@ -402,8 +402,8 @@ class SolverConfig:
         """Repair strategy: >= 2 uses regret-k insertion, 0/1 plain greedy."""
         blink_rate: float
 
-    alns: Alns
-    """The ruin & recreate kick itself."""
+    ruin_recreate: RuinRecreate
+    """The ruin operators, their adaptive selection and the repair, shared by the kick and the strategies that ruin."""
 
     class Run:
         """``config.run``: Seeds, parallel starts and debugging aids."""

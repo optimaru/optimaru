@@ -507,7 +507,7 @@ With the example at weight 1 these failed, and are expected to:
   expects `-30soft`);
 - `pdp_request_moves_test`, "the request moves reach better plans in the same number
   of steps": on five seeds of a default solve it asks the solve with the request moves
-  to win more often than the one without (`alns.request_ruin` and `custom_moves.bundle`
+  to win more often than the one without (`ruin_recreate.request_ruin` and `custom_moves.bundle`
   off). With ride time priced it won two and lost three;
 - the usage examples, the constraint tables, the score text and the "seven core
   constraints" in [README.md](README.md), [python.md](python.md), `constraints.py`,
