@@ -6,6 +6,7 @@ requires-python = ">=3.11,<4.0"
 dependencies = ["external-solver", "cpsat-plugins", "optimaru", "ortools>=9.10", "pydantic>=2"]
 
 [project.scripts]
+pickup-delivery-compare = "pickup_delivery_cpsat.benchmark:main"
 pickup-delivery-public-bench = "pickup_delivery_cpsat.public_benchmark:main"
 
 [dependency-groups]

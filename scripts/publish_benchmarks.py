@@ -14,14 +14,16 @@ whose file is missing keeps its README text and its homepage entry.
   runs, which are joined instance by instance (any other ``*.json`` in ``compare/`` is
   refused, so keep scratch files elsewhere). School timetabling's is
   ``compare/school-timetabling.json`` too (``school-timetabling-compare --json``, the
-  20-school ladder); its table goes into its ``RESULTS.md``;
+  20-school ladder; its table goes into its ``RESULTS.md``), and pickup and delivery's
+  generated instances are ``compare/pickup-delivery.json`` (``pickup-delivery-compare
+  --json``, the homepage data set ``pickup-delivery-synthetic``);
 - ``vrp-x.json``, ``vrp-a.json``: ``python -m vrp_benchmark --series x|a --out FILE``;
 - ``vrptw-solomon.json``, ``vrptw-homberger.json``:
   ``python -m vrp_benchmark --series solomon|homberger --out FILE`` (their own results block
   in the vehicle-routing README, ``vrptw``, so they can be measured apart from the CVRP sets;
   the two are published together, as they share that block);
-- ``pdp-li-lim.json``, ``pdp-synthetic.json``: ``pickup-delivery-public-bench --json``
-  (the lists of several runs concatenated);
+- ``pdp-li-lim.json``: ``pickup-delivery-public-bench --json`` (the lists of several runs
+  concatenated);
 - ``rcpsp.json``: ``project-job-scheduling-public-bench --all --json``, and
   ``rcpsp-synthetic.json``: its ``--synthetic N --synthetic-seeds ... --json`` (the generated
   instances are a second table of the same README block, so they are published with ``rcpsp.json``,
@@ -51,6 +53,7 @@ import json
 import re
 import statistics
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARKS = ROOT / "benchmarks"
@@ -79,10 +82,31 @@ COMPARED = (
     "tournament-scheduling",
 )
 
-#: Use cases compared by the shared runner as well, but published in a place of their own: the
-#: file of their results block, and a homepage position among the instance sets (`ORDER`).
+
+class Elsewhere(NamedTuple):
+    """Where the comparison of a use case outside `COMPARED` is published."""
+
+    #: The file of its results block.
+    path: Path
+    #: Its homepage data set, which `ORDER` places among the instance sets.
+    dataset: str
+    #: Whether the block opens with the "## Results" heading of `compare_block` (or the file has its own).
+    heading: bool
+    #: What follows the block's footer.
+    after: str = ""
+
+
+#: Use cases compared by the shared runner as well, but published in a place of their own.
 COMPARED_ELSEWHERE = {
-    "school-timetabling": BENCHMARKS / "school-timetabling" / "RESULTS.md",
+    "school-timetabling": Elsewhere(
+        BENCHMARKS / "school-timetabling" / "RESULTS.md", "school-timetabling", heading=False
+    ),
+    "pickup-delivery": Elsewhere(
+        BENCHMARKS / "pickup-delivery" / "README.md",
+        "pickup-delivery-synthetic",
+        heading=True,
+        after="The Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).",
+    ),
 }
 
 SOLVERS = {"engine": "engine", "cp-sat": "ortools"}
@@ -598,34 +622,6 @@ def pdp_li_lim_block(cases: list[dict], args: argparse.Namespace) -> str:
     return "\n".join(lines)
 
 
-def pdp_synthetic_block(cases: list[dict]) -> str:
-    seeds = sorted({_synthetic(case)[1] for case in cases})
-    seeded = "instance seed" if len(seeds) == 1 else "instance seeds"
-    lines = [
-        f"**Synthetic Li & Lim-shaped instances** (`--synthetic N`, {seeded} {_listed(map(str, seeds))}):",
-        "customers in a 100 x 100 square, half in six clusters, service time 90, one vehicle per three",
-        "requests. Cells are vehicles / distance.",
-        "",
-        "| Requests | Instance seed | engine | CP-SAT |",
-        "| ---: | ---: | --- | --- |",
-    ]
-    engine_only = []
-    for case in cases:
-        cells, texts = _pdp_cells(case)
-        texts = _bold(cells, texts)
-        lines.append(f"| {case['requests']} | {_synthetic(case)[1]} | {texts['engine']} | {texts['ortools']} |")
-        if cells["ortools"].get("status") == "not run" and str(case["requests"]) not in engine_only:
-            engine_only.append(str(case["requests"]))
-    if engine_only:
-        measured = " (at 400 requests it was still being built after 10 minutes at 11 GB, 2026-10-29)"
-        lines += [
-            "",
-            f"CP-SAT is not run at {_listed(engine_only)} requests: its model takes minutes and gigabytes to"
-            f" build{measured if '400' in engine_only else ''}.",
-        ]
-    return "\n".join(lines)
-
-
 def _count_cells(result: dict, field: str) -> tuple[dict[str, dict], dict[str, str]]:
     """Cells of a bin-count / station-count / makespan result; a missing CP-SAT run is 'not run'."""
     runs = _runs(result)
@@ -870,14 +866,15 @@ def _as_rewards(rows: list[dict], on_objective: list[bool]) -> bool:
     return True
 
 
-def compare_dataset(slug: str, results: list[dict], seconds: float) -> dict:
+def compare_dataset(slug: str, results: list[dict], seconds: float, dataset_slug: str | None = None) -> dict:
+    """The homepage data set of the comparison of use case `slug` (named `dataset_slug`, by default `slug`)."""
     measured = [result for result in results if "error" not in result]
     rows = [planning_row(result) for result in measured]
     on_objective = [level == len(names) - 1 for level, names in map(_deciding_level, measured)]
     metric = "reward" if _as_rewards(rows, on_objective) else "penalty"
     caveats = list(dict.fromkeys(result["caveat"] for result in results if result.get("caveat")))
     dataset = _dataset(
-        slug,
+        dataset_slug or slug,
         slug,
         "generated",
         "cp-sat",
@@ -1002,24 +999,6 @@ def pdp_li_lim_dataset(cases: list[dict], seconds: float) -> dict:
         "pickup-delivery/cpsat",
         "\n".join(commands),
         sections,
-    )
-
-
-def pdp_synthetic_dataset(cases: list[dict], seconds: float, workers: int = 8) -> dict:
-    rows = []
-    for case in cases:
-        row = pdp_row(case, size=f"{case['requests']} requests / {case['vehicles']} vehicles", reference=False)
-        row["cells"].setdefault("ortools", {"value": None, "status": "not run"})
-        row["best"] = _lowest(row["cells"])
-        rows.append(row)
-    return _dataset(
-        "pickup-delivery-synthetic",
-        "pickup-delivery",
-        "generated",
-        "cp-sat",
-        "pickup-delivery/cpsat",
-        "\n".join(_synthetic_commands("pickup-delivery-public-bench", cases, seconds, workers)),
-        [_section("instances", "distance", rows)],
     )
 
 
@@ -1359,13 +1338,16 @@ def main() -> None:
             continue
         measured = [result for result in compare[slug] if "error" not in result]
         _check_protocol(slug, measured, args)
-        datasets[slug] = compare_dataset(slug, compare[slug], args.seconds)
         block = compare_block(compare[slug], compare_footer(measured))
-        if slug in COMPARED_ELSEWHERE:
-            # The file has its own heading over the block.
-            _replace_block(COMPARED_ELSEWHERE[slug], block.removeprefix("## Results\n\n"))
-        else:
+        place = COMPARED_ELSEWHERE.get(slug)
+        if place is None:
+            datasets[slug] = compare_dataset(slug, compare[slug], args.seconds)
             _replace_block(_readme_of(slug), block)
+            continue
+        datasets[place.dataset] = compare_dataset(slug, compare[slug], args.seconds, place.dataset)
+        if not place.heading:
+            block = block.removeprefix("## Results\n\n")
+        _replace_block(place.path, block + (f"\n\n{place.after}" if place.after else ""))
 
     set_x, set_a = _load(args.results, "vrp-x.json"), _load(args.results, "vrp-a.json")
     for name, data in (("vehicle-routing (Set X)", set_x), ("vehicle-routing (Set A)", set_a)):
@@ -1391,7 +1373,11 @@ def main() -> None:
     if vrptw:
         _replace_block(BENCHMARKS / "vehicle-routing" / "README.md", vrptw_block(vrptw, args), "vrptw")
 
-    li_lim, synthetic = _load(args.results, "pdp-li-lim.json"), _load(args.results, "pdp-synthetic.json")
+    if (args.results / "pdp-synthetic.json").exists():
+        raise SystemExit(
+            "pdp-synthetic.json is replaced by compare/pickup-delivery.json (pickup-delivery-compare --json)"
+        )
+    li_lim = _load(args.results, "pdp-li-lim.json")
     pdp = BENCHMARKS / "pickup-delivery"
     if li_lim:
         _check_protocol("pickup-delivery (Li & Lim)", li_lim, args)
@@ -1399,16 +1385,6 @@ def main() -> None:
         _replace_block(
             pdp / "cpsat" / "PUBLIC_BENCHMARKS.md",
             pdp_li_lim_block(li_lim, args) + "\n\n" + _footer(args, _seed(li_lim, 0)),
-        )
-    if synthetic:
-        _check_protocol("pickup-delivery (synthetic)", synthetic, args)
-        datasets["pickup-delivery-synthetic"] = pdp_synthetic_dataset(synthetic, args.seconds, args.workers)
-        _replace_block(
-            pdp / "README.md",
-            "## Results\n\n"
-            + pdp_synthetic_block(synthetic)
-            + "\n\nThe Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).\n\n"
-            + _footer(args, _seed(synthetic, 0)),
         )
 
     rcpsp, rcpsp_synthetic = _load(args.results, "rcpsp.json"), _load(args.results, "rcpsp-synthetic.json")
