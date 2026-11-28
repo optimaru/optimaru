@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_MOVES_GRANULAR_LOCAL_SEARCH_HPP
-#define OPTIMARU_SEARCH_MOVES_GRANULAR_LOCAL_SEARCH_HPP
+#ifndef OPTIMARU_SEARCH_STRATEGIES_GRANULAR_LOCAL_SEARCH_HPP
+#define OPTIMARU_SEARCH_STRATEGIES_GRANULAR_LOCAL_SEARCH_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -239,4 +239,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_MOVES_GRANULAR_LOCAL_SEARCH_HPP
+#endif  // OPTIMARU_SEARCH_STRATEGIES_GRANULAR_LOCAL_SEARCH_HPP

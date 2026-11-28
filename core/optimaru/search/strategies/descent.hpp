@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_MOVES_DESCENT_HPP
-#define OPTIMARU_SEARCH_MOVES_DESCENT_HPP
+#ifndef OPTIMARU_SEARCH_STRATEGIES_DESCENT_HPP
+#define OPTIMARU_SEARCH_STRATEGIES_DESCENT_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/search/moves/list_move.hpp"
 #include "optimaru/search/moves/movable_entity.hpp"
-#include "optimaru/search/moves/preview_evaluation.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 #include "optimaru/stop/stop_throttle.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/utils/random.hpp"
@@ -542,4 +542,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_MOVES_DESCENT_HPP
+#endif  // OPTIMARU_SEARCH_STRATEGIES_DESCENT_HPP

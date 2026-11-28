@@ -8,7 +8,7 @@
 #include "optimaru/score/objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/element_index.hpp"
-#include "optimaru/search/moves/preview_evaluation.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 
 namespace optimaru {
 

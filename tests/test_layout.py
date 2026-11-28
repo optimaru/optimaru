@@ -62,7 +62,7 @@ def test_cpp_draws_are_portable():
 
 def test_the_engine_top_level_holds_the_solver_and_folders():
     """core/optimaru/ keeps the solver, its settings and its config at the top; everything
-    else is in a folder by role (solution/, score/, construct/, stop/, search/, accept/,
+    else is in a folder by role (solution/, score/, insert/, construct/, stop/, search/, accept/,
     select/, utils/, python/, testing/), as the README's engine tree shows."""
     tracked = subprocess.run(["git", "ls-files", "core/optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:

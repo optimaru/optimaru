@@ -26,10 +26,10 @@ from `cost`, which a use case reads itself (`stop` is of type `Limits` there).
 | [2. Current and best](#2-current-and-best) | `solver.hpp`, `solution/snapshot.hpp` | |
 | [3. Stop condition](#3-stop-condition) | `stop/stop_condition.hpp` | `Solver::add_stop_criterion` |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
-| [5. Ruin and recreate kick](#5-ruin-and-recreate-kick) | `search/ruin_recreate/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
-| [6. Built-in strategy](#6-built-in-strategy) | `search/strategies.hpp`, `search/moves/` | an engine change |
+| [5. Ruin and recreate kick](#5-ruin-and-recreate-kick) | `search/perturbation/`, `search/ruin/`, `insert/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
+| [6. Built-in strategy](#6-built-in-strategy) | `search/strategies/` | an engine change |
 | [7. Use-case moves](#7-use-case-moves) | `search/operators.hpp`, `select/` | [Adding a move](extending.md#adding-a-move) |
-| [8. Move mix](#8-move-mix) | `search/moves/move_mix.hpp` | an engine change |
+| [8. Move mix](#8-move-mix) | `search/move_mix/move_mix.hpp` | an engine change |
 | [9. Incremental score](#9-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](extending.md#adding-a-cost) |
 | [10. Acceptor](#10-acceptor) | `accept/` | `Solver::set_acceptor_factory`, or an engine change |
 | [11. New best](#11-new-best) | `solver.hpp` | |
@@ -118,13 +118,13 @@ solution whatever it scores; how it scored only teaches the selector which ruins
 pay off.
 
 - Code: `StagnationKick::apply` in
-  [`core/optimaru/search/ruin_recreate/kick.hpp`](../core/optimaru/search/ruin_recreate/kick.hpp);
+  [`core/optimaru/search/perturbation/stagnation_kick.hpp`](../core/optimaru/search/perturbation/stagnation_kick.hpp);
   how many it ruins (shared with the step 6 strategies that ruin) in
-  [`ruin_count.hpp`](../core/optimaru/search/ruin_recreate/ruin_count.hpp);
+  [`count.hpp`](../core/optimaru/search/ruin/count.hpp);
   the ruin operators and their selection in
-  [`ruin_pool.hpp`](../core/optimaru/search/ruin_recreate/ruin_pool.hpp) (random,
+  [`pool.hpp`](../core/optimaru/search/ruin/pool.hpp) (random,
   related, worst, and for sequences SISR and route ruins, one file each beside it);
-  the rebuild in [`greedy_repair.hpp`](../core/optimaru/search/ruin_recreate/greedy_repair.hpp);
+  the rebuild in [`insert/repair.hpp`](../core/optimaru/insert/repair.hpp);
   the selection schemes in [`core/optimaru/select/`](../core/optimaru/select/).
 - Settings: `config.alns` (`min_ruin_fraction`, `max_ruin_fraction`,
   `max_ruin_count`, `polish_steps`, `selection_type`, `rewards`, ...).
@@ -142,13 +142,13 @@ sequences only), descent, and ruin and recreate as an ordinary move, which the
 acceptor judges like any other.
 
 - Code: `BuiltinStrategies::draw` in
-  [`core/optimaru/search/strategies.hpp`](../core/optimaru/search/strategies.hpp);
-  the strategies in [`core/optimaru/search/moves/`](../core/optimaru/search/moves/)
+  [`core/optimaru/search/strategies/strategies.hpp`](../core/optimaru/search/strategies/strategies.hpp);
+  the strategies in [`core/optimaru/search/strategies/`](../core/optimaru/search/strategies/)
   (`descent.hpp`, `ejection_chain.hpp`, `iterated_local_search.hpp` with the
   descent it runs in `granular_local_search.hpp`, `route_elimination.hpp`) and
-  [`search/ruin_recreate/ruin_recreate_move.hpp`](../core/optimaru/search/ruin_recreate/ruin_recreate_move.hpp).
+  [`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp).
 - Settings: `config.strategies` (`*_weight` turns one on, the rest tune it).
-- A new built-in strategy is a `MoveOperator` in `search/moves/` and a line in
+- A new built-in strategy is a `MoveOperator` in `search/strategies/` and a line in
   `BuiltinStrategies`: an engine change (see
   [Changing the engine](../CONTRIBUTING.md#changing-the-engine)).
 
@@ -178,7 +178,7 @@ the selection rules: nearby candidates first where a distance is configured, and
 the use case's entity and value hints.
 
 - Code: `MoveMixSampler::sample` in
-  [`core/optimaru/search/moves/move_mix.hpp`](../core/optimaru/search/moves/move_mix.hpp),
+  [`core/optimaru/search/move_mix/move_mix.hpp`](../core/optimaru/search/move_mix/move_mix.hpp),
   which draws among the moves, one file each in the same folder: `change.hpp`,
   `swap.hpp`, `relocate.hpp`, `element_swap.hpp`, `two_opt.hpp`, `or_opt.hpp`,
   `two_opt_star.hpp`, `cross_exchange.hpp` (what they draw with is in

@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_POOL_HPP
-#define OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_POOL_HPP
+#ifndef OPTIMARU_SEARCH_RUIN_POOL_HPP
+#define OPTIMARU_SEARCH_RUIN_POOL_HPP
 
 #include <memory>
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/search/operators.hpp"
-#include "optimaru/search/ruin_recreate/random_ruin.hpp"
-#include "optimaru/search/ruin_recreate/related_ruin.hpp"
-#include "optimaru/search/ruin_recreate/route_ruin.hpp"
-#include "optimaru/search/ruin_recreate/sisr_ruin.hpp"
-#include "optimaru/search/ruin_recreate/worst_ruin.hpp"
+#include "optimaru/search/ruin/random.hpp"
+#include "optimaru/search/ruin/related.hpp"
+#include "optimaru/search/ruin/route.hpp"
+#include "optimaru/search/ruin/sisr.hpp"
+#include "optimaru/search/ruin/worst.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"
 
@@ -25,8 +25,9 @@ namespace optimaru {
 // The ruin operators of one solve and the adaptive selection over them. The
 // built-in ruins are plugins like any other: one file each in this directory,
 // registered ahead of the caller's operators (Solver::add_ruin_operator) so
-// the selector sees a single uniform list. The stagnation kick (kick.hpp) and
-// the destroy-repair move (ruin_recreate_move.hpp) draw from the pool through
+// the selector sees a single uniform list. The stagnation kick
+// (search/perturbation/stagnation_kick.hpp) and the destroy-repair move
+// (search/strategies/ruin_recreate_move.hpp) draw from the pool through
 // selector() and report their outcomes to it.
 template <typename Solution>
 class RuinPool {
@@ -69,4 +70,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_POOL_HPP
+#endif  // OPTIMARU_SEARCH_RUIN_POOL_HPP

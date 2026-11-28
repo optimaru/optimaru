@@ -13,7 +13,7 @@
 namespace st::canon {
 
 // Moved verbatim out of canonical_solver.cpp — one operator per file, the
-// domain-side counterpart of the engine's ruin_recreate/ layout.
+// domain-side counterpart of the engine's search/ layout.
 
 // Re-assign move — the way back in, and the reason partial solving converges
 // at all (only registered together with UnassignMove).

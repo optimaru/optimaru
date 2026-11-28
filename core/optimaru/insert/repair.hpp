@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_RUIN_RECREATE_GREEDY_REPAIR_HPP
-#define OPTIMARU_SEARCH_RUIN_RECREATE_GREEDY_REPAIR_HPP
+#ifndef OPTIMARU_INSERT_REPAIR_HPP
+#define OPTIMARU_INSERT_REPAIR_HPP
 
 #include <algorithm>
 #include <cstddef>
@@ -16,10 +16,10 @@
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
-#include "optimaru/construct/first_fit.hpp"
+#include "optimaru/insert/placement.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/element_index.hpp"
-#include "optimaru/search/moves/preview_evaluation.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace optimaru {
@@ -28,8 +28,10 @@ namespace optimaru {
 // GreedyRepair
 // ---------------------------------------------------------------------------
 // The destroy-and-repair half of the search, a part of its own so that the
-// stagnation kick (kick.hpp), destroy-repair-as-a-move and route elimination
-// all ruin a set and rebuild it the same way.
+// stagnation kick (search/perturbation/), destroy-repair as a move, the
+// iterated local search and route elimination (search/strategies/) all ruin a
+// set and rebuild it the same way. It places with what construction places
+// with (placement.hpp) where it has no faster candidate list.
 //
 // ruin() unassigns; recreate() puts everything back by cheapest insertion, or
 // by regret-k when configured. All scratch buffers are members and reused, so
@@ -390,4 +392,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_RUIN_RECREATE_GREEDY_REPAIR_HPP
+#endif  // OPTIMARU_INSERT_REPAIR_HPP

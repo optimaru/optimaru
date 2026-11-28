@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_COUNT_HPP
-#define OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_COUNT_HPP
+#ifndef OPTIMARU_SEARCH_RUIN_COUNT_HPP
+#define OPTIMARU_SEARCH_RUIN_COUNT_HPP
 
 #include <algorithm>
 
@@ -23,4 +23,4 @@ inline int clamp_ruin_count(int drawn, int n) { return kick_ruin_count(drawn, n,
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_RUIN_RECREATE_RUIN_COUNT_HPP
+#endif  // OPTIMARU_SEARCH_RUIN_COUNT_HPP

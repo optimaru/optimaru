@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_MOVES_ITERATED_LOCAL_SEARCH_HPP
-#define OPTIMARU_SEARCH_MOVES_ITERATED_LOCAL_SEARCH_HPP
+#ifndef OPTIMARU_SEARCH_STRATEGIES_ITERATED_LOCAL_SEARCH_HPP
+#define OPTIMARU_SEARCH_STRATEGIES_ITERATED_LOCAL_SEARCH_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -14,10 +14,10 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/select/scheme.hpp"
 #include "optimaru/solution/element_index.hpp"
-#include "optimaru/search/ruin_recreate/greedy_repair.hpp"
-#include "optimaru/search/ruin_recreate/removal_gain.hpp"
-#include "optimaru/search/ruin_recreate/ruin_count.hpp"
-#include "optimaru/search/moves/granular_local_search.hpp"
+#include "optimaru/insert/repair.hpp"
+#include "optimaru/search/ruin/removal_gain.hpp"
+#include "optimaru/search/ruin/count.hpp"
+#include "optimaru/search/strategies/granular_local_search.hpp"
 #include "optimaru/search/moves/list_move.hpp"
 #include "optimaru/stop/stop_throttle.hpp"
 #include "optimaru/solution/snapshot.hpp"
@@ -208,4 +208,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_MOVES_ITERATED_LOCAL_SEARCH_HPP
+#endif  // OPTIMARU_SEARCH_STRATEGIES_ITERATED_LOCAL_SEARCH_HPP
