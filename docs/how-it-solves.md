@@ -1,7 +1,7 @@
 # How a solve runs, in the code
 
 Every use case runs the same loop: build a first solution, then improve it one
-move at a time, each move judged by an acceptor, with ruin and recreate when the
+move at a time, each move judged by an acceptor, with perturbation when the
 search stalls, until a limit is reached. This page follows that loop step by step
 and says, for each step, where it is in the code, which settings change it, and
 how to add to it. The steps and their names are those of the flowchart on
@@ -26,7 +26,7 @@ from `cost`, which a use case reads itself (`stop` is of type `Limits` there).
 | [2. Current and best](#2-current-and-best) | `solver.hpp`, `solution/snapshot.hpp` | |
 | [3. Stop condition](#3-stop-condition) | `stop/stop_condition.hpp` | `Solver::add_stop_criterion` |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
-| [5. Ruin and recreate kick](#5-ruin-and-recreate-kick) | `search/perturbation/`, `search/ruin/`, `insert/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
+| [5. Perturbation](#5-perturbation) | `search/perturbation/`, `search/ruin/`, `insert/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
 | [6. Built-in strategy](#6-built-in-strategy) | `search/strategies/` | an engine change |
 | [7. Use-case moves](#7-use-case-moves) | `search/operators.hpp`, `select/` | [Adding a move](extending.md#adding-a-move) |
 | [8. Move mix](#8-move-mix) | `search/move_mix/move_mix.hpp` | an engine change |
@@ -95,9 +95,9 @@ one move cannot run far past the time limit.
 
 The search has stalled when no new best has come for as many steps as it usually
 takes between new bests (eight times their moving average), and at least for the
-configured trigger. Every kick doubles the wait, up to 4096 times the trigger, and a new
-best resets it, so the wait grows only while kicks find nothing. Where late acceptance runs in stages of growing history, a stall can
-start the next stage instead of a kick.
+configured trigger. Each perturbation doubles the wait, up to 4096 times the trigger. A new best
+resets it, so the wait grows only while perturbations find no improvement. Where late acceptance
+runs in stages with growing history, a stall can start the next stage.
 
 - Code: the `patience` and `stalled` lines of `Solver::run` in
   [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp), and `HistoryStages`
@@ -107,15 +107,16 @@ start the next stage instead of a kick.
   solver where it measured that they pay (facility location and quadratic
   assignment, for two).
 
-### 5. Ruin and recreate kick
+<a name="5-ruin-and-recreate-kick"></a>
 
-An adaptive selector picks a ruin operator; it removes part of the solution (10 to
-30% by default), a greedy insertion rebuilds it (regret-k with k = 3 by default:
-the element that would lose most by waiting goes in first; plain cheapest insertion
-with `regret_k` below 2), and a short hill
-climb with the move mix polishes the seams. The result becomes the current
-solution whatever it scores; how it scored only teaches the selector which ruins
-pay off.
+### 5. Perturbation
+
+Perturbation removes and reinserts part of the current solution so the search can explore
+alternatives. An adaptive selector picks a removal operator, which removes 10 to 30% by default.
+Regret-k insertion (k = 3 by default) places the item that would lose the most by waiting first.
+With `regret_k` below 2, the engine uses cheapest insertion. A short hill climb with the move mix
+follows. The result becomes the current solution even if it scores worse. The score helps the
+selector choose removal operators in future perturbations.
 
 - Code: `StagnationKick::apply` in
   [`core/optimaru/search/perturbation/stagnation_kick.hpp`](../core/optimaru/search/perturbation/stagnation_kick.hpp);
