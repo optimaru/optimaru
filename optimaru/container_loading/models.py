@@ -22,6 +22,7 @@ constraint selections, and the defaults are the C++ components'
 
 from __future__ import annotations
 
+import itertools
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -236,7 +237,8 @@ class ContainerModel(StrictModel):
         le=MAX_QUANTITY,
         description=(
             "How many containers of this type there are: 1 = this one; n = up to n alike; None = as "
-            "many as needed. Other than 1, the solve reports the used ones in `instances`."
+            "many as needed, by a rule of thumb (needed_copies). Other than 1, the solve reports the used "
+            "ones in `instances`."
         ),
     )
     initial_instances: list[list[str]] = Field(
@@ -473,19 +475,32 @@ class ContainerLoadingProblemModel(StrictModel):
     def needed_copies(self, container: ContainerModel) -> int:
         """How many containers a type of quantity None gets: twice the containers the volume of the
         items that fit it needs, or twice those their weight needs against its max_weight, whichever is
-        more, plus one; at most one per such item, and at least one."""
-        inner = sorted((container.length, container.width, container.height))
-        # The items that fit in some orientation (their sides, sorted, within the container's).
-        fitting = [
-            item
-            for item in self.items
-            if all(a <= b for a, b in zip(sorted((item.length, item.width, item.height)), inner))
-        ]
+        more, plus one; at least the items that cannot share a container with any other (in every
+        orientation their rotations allow, more than half the container along every axis); at most one
+        per item that fits, and at most MAX_QUANTITY. A rule of thumb, not a guarantee: give a quantity
+        where unplaced items show it is short."""
+        dims = (container.length, container.width, container.height)
+        fitting = []
+        alone = 0
+        for item in self.items:
+            sides = (item.length, item.width, item.height)
+            if item.rotations == "fixed":
+                turns = [sides]
+            elif item.rotations == "upright":
+                turns = [sides, (item.width, item.length, item.height)]
+            else:
+                turns = list(itertools.permutations(sides))
+            fits = [turn for turn in turns if all(s <= d for s, d in zip(turn, dims))]
+            if not fits:
+                continue
+            fitting.append(item)
+            if all(all(2 * s > d for s, d in zip(turn, dims)) for turn in fits):
+                alone += 1
         volume = container.length * container.width * container.height
         need = -(-sum(item.length * item.width * item.height for item in fitting) // volume)
         if container.max_weight:
             need = max(need, -(-sum(item.weight for item in fitting) // container.max_weight))
-        return max(1, min(len(fitting), 2 * need + 1))
+        return max(1, min(len(fitting), MAX_QUANTITY, max(2 * need + 1, alone)))
 
     def to_core(self) -> _core.ContainerLoadingProblem:
         """pydantic -> engine object. Each container's list is its `loading_order()`: what a
@@ -640,7 +655,9 @@ class ContainerLoadingProblemModel(StrictModel):
         )
 
 
-def solved_model(problem: ContainerLoadingProblemModel, core: _core.ContainerLoadingProblem):
+def solved_model(
+    problem: ContainerLoadingProblemModel, core: _core.ContainerLoadingProblem
+) -> ContainerLoadingProblemModel:
     """The solved model of `problem`, from `core`, the engine object `problem.to_core()` gave and a
     solve has filled in: a type of quantity 1 as `from_core` reports it, one with another quantity
     with its used containers in `instances`, numbered "<id>#1", "<id>#2", ... in their order (so
@@ -758,7 +775,9 @@ def with_initial_solution(problem, solution):
     quantity are left out, and their items constructed again). A container whose quantity
     changed between the two is carried over in the problem's shape: a single container takes
     the instances' orders one after the other, a type a single container's order as its first
-    instance. A container the solution leaves out starts empty. Items the solution placed nowhere are constructed
+    instance. A container the solution leaves out starts empty. Only the placed items are taken
+    (a type's instances' too); the unplaced ones are constructed again, where `solve(solved)`
+    loads them back after the placed ones. Items the solution placed nowhere are constructed
     around the seeded loading orders before the search starts. The copy carries no outputs.
 
     Raises ValueError on an unknown container or item, or an item listed twice.

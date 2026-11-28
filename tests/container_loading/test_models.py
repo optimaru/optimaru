@@ -530,3 +530,36 @@ def test_the_instances_carry_their_axle_loads():
     box = solved.containers[0]
     assert box.axle_loads is None and box.instances
     assert all(instance.axle_loads and instance.axle_loads[0].after_stop is None for instance in box.instances)
+
+
+def test_items_that_cannot_share_a_box_each_get_a_copy():
+    """Ten fixed items of 5 x 3 x 3 in boxes of 8 x 4 x 4: one per box, though the volume needs four."""
+    model = ContainerLoadingProblemModel.model_validate(
+        {
+            "containers": [{"id": "box", "length": 8, "width": 4, "height": 4, "quantity": None}],
+            "items": [{"id": f"i{i}", "length": 5, "width": 3, "height": 3, "rotations": "fixed"} for i in range(10)],
+        }
+    )
+    assert model.needed_copies(model.containers[0]) == 10
+    solved = cl.solve(model, time_limit_seconds=0.5, random_seed=0)
+    assert (solved.score_hard, solved.containers_used) == (0, 10)
+
+
+def test_two_types_number_their_instances_apart():
+    model = ContainerLoadingProblemModel.model_validate(
+        {
+            "containers": [
+                {"id": "small", "length": 4, "width": 4, "height": 4, "quantity": None, "cost": 1},
+                {"id": "large", "length": 8, "width": 4, "height": 4, "quantity": 2, "cost": 1.5},
+            ],
+            "items": [{"id": f"c{i}", "length": 4, "width": 4, "height": 4, "rotations": "fixed"} for i in range(5)],
+        }
+    )
+    solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
+    assert solved.score_hard == 0
+    for container in solved.containers:
+        assert [instance.id for instance in container.instances] == [
+            f"{container.id}#{k + 1}" for k in range(len(container.instances))
+        ]
+    used = {instance.id for container in solved.containers for instance in container.instances}
+    assert {item.container for item in solved.items} == used

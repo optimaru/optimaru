@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Container loading: container types with a quantity.** A `ContainerModel` takes `quantity`
-  (1 by default, as before; n = up to n alike; None = as many as needed), so a carton catalog or a
+  (1 by default, as before; n = up to n alike; None = as many as needed, by a rule of thumb), so a carton catalog or a
   fleet lists each type once; the engine gets the copies (`id#1`, `id#2`, ..., tagged with the
   type's id) and the solved model reports the used ones in the type's `instances`. A warm start
   takes `initial_instances`; `with_initial_solution` and solving a solved model go on from the

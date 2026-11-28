@@ -173,7 +173,8 @@ gave items to in the type's `instances`, in their order, with an item's `contain
 instance's id; the instances are numbered `#1`, `#2`, ... in their order, so a
 re-solve keeps their ids. `quantity: null` gives as many as are needed: twice the containers the
 volume of the items that fit the type needs, or twice those their weight needs against its
-`max_weight`, whichever is more, plus one, and never more than one per such item. Unused
+`max_weight`, whichever is more, plus one, at least the items that can share a container
+with no other, and never more than one per such item (nor 10,000). Unused
 copies cost nothing (`used_container_cost` counts containers holding a placed item), but
 each is a list the search may move items into, so give a quantity where you know the
 number: each `quantity: null` type adds up to one list per item it can hold. A solved
