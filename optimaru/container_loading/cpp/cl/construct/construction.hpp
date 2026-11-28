@@ -42,7 +42,8 @@ bool loadsBefore(const ContainerLoadingProblem& problem, int a, int b);
 // gravity to judge, so the search sees to it). Only the containers its
 // allowedContainers name are tried, in this order: those that already hold an
 // item of the item's group, the other containers in use, then the empty ones,
-// cheapest per volume first.
+// cheapest per volume first (with shipping prices picked, by the cost and
+// the shipping price of the container empty: ContainerPricing).
 //
 // An item no container takes goes to the container with the most free volume
 // (of those it may go in, where there are any), where the decoder leaves it

@@ -73,6 +73,17 @@ std::vector<SegregationRule> toSegregationRules(const std::vector<SegregationTup
     return out;
 }
 
+std::string rateTableRepr(const RateTable& table) {
+    std::string text =
+            "RateTable(zone=" + (table.zone ? quoted(*table.zone) : "None") + ", breaks=[";
+    for (std::size_t i = 0; i < table.breaks.size(); ++i) {
+        text += (i > 0 ? ", " : "") + std::string("RateBreak(max_weight=") +
+                std::to_string(table.breaks[i].maxWeight) +
+                ", price=" + py::repr(py::float_(table.breaks[i].price)).cast<std::string>() + ")";
+    }
+    return text + "])";
+}
+
 std::vector<StopZone> toZones(const std::vector<std::pair<int, int>>& zones) {
     std::vector<StopZone> out;
     for (const auto& [order, length] : zones) out.push_back({order, length});
@@ -165,7 +176,9 @@ PYBIND11_MODULE(_core, m) {
                              std::optional<double> maxOffsetLength,
                              std::optional<double> maxOffsetWidth, std::vector<std::string> tags,
                              std::optional<std::int64_t> tareWeight,
-                             const std::vector<AxleTuple>& axleGroups) {
+                             const std::vector<AxleTuple>& axleGroups,
+                             std::optional<std::int64_t> dimDivisor,
+                             std::optional<std::string> zone) {
                      Container container;
                      container.id = std::move(id);
                      container.length = length;
@@ -180,6 +193,8 @@ PYBIND11_MODULE(_core, m) {
                      container.tags = std::move(tags);
                      container.tareWeight = tareWeight;
                      container.axleGroups = toAxles(axleGroups);
+                     container.dimDivisor = dimDivisor;
+                     container.zone = std::move(zone);
                      return container;
                  }),
                  py::arg("id"), py::arg("length"), py::arg("width"), py::arg("height"),
@@ -188,7 +203,8 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("max_offset_length") = py::none(),
                  py::arg("max_offset_width") = py::none(),
                  py::arg("tags") = std::vector<std::string>{}, py::arg("tare_weight") = py::none(),
-                 py::arg("axle_groups") = std::vector<AxleTuple>{})
+                 py::arg("axle_groups") = std::vector<AxleTuple>{},
+                 py::arg("dim_divisor") = py::none(), py::arg("zone") = py::none())
             .def_readwrite("id", &Container::id)
             .def_readwrite("length", &Container::length)
             .def_readwrite("width", &Container::width)
@@ -213,6 +229,8 @@ PYBIND11_MODULE(_core, m) {
                     [](Container& container, const std::vector<AxleTuple>& axles) {
                         container.axleGroups = toAxles(axles);
                     })
+            .def_readwrite("dim_divisor", &Container::dimDivisor)
+            .def_readwrite("zone", &Container::zone)
             // The decision: the item indices in loading order.
             .def_readwrite("items", &Container::items)
             // Derived (refreshed by calculate_score / solve).
@@ -240,7 +258,35 @@ PYBIND11_MODULE(_core, m) {
                                        return out;
                                    })
             .def_property_readonly("fill_ratio", &Container::fillRatio)
+            // Derived: what it bills (0 when it holds no placed item) and, with
+            // rate tables, what that costs to ship.
+            .def_readonly("billed_weight", &Container::billedWeight)
+            .def_readonly("shipping_cost", &Container::shippingCost)
             .def("__repr__", &containerRepr);
+
+    py::class_<RateBreak>(m, "RateBreak", py::module_local())
+            .def(py::init([](std::int64_t maxWeight, double price) {
+                     return RateBreak{maxWeight, price};
+                 }),
+                 py::arg("max_weight"), py::arg("price"))
+            .def_readwrite("max_weight", &RateBreak::maxWeight)
+            .def_readwrite("price", &RateBreak::price)
+            .def("__repr__", [](const RateBreak& rateBreak) {
+                return "RateBreak(max_weight=" + std::to_string(rateBreak.maxWeight) +
+                       ", price=" + py::repr(py::float_(rateBreak.price)).cast<std::string>() + ")";
+            });
+
+    py::class_<RateTable>(m, "RateTable", py::module_local())
+            .def(py::init([](std::vector<RateBreak> breaks, std::optional<std::string> zone) {
+                     RateTable table;
+                     table.breaks = std::move(breaks);
+                     table.zone = std::move(zone);
+                     return table;
+                 }),
+                 py::arg("breaks"), py::arg("zone") = py::none())
+            .def_readwrite("zone", &RateTable::zone)
+            .def_readwrite("breaks", &RateTable::breaks)
+            .def("__repr__", &rateTableRepr);
 
     py::class_<ContainerLoadingProblem>(m, "ContainerLoadingProblem", py::module_local())
             .def(py::init([](std::vector<Container> containers, std::vector<Item> items,
@@ -248,7 +294,8 @@ PYBIND11_MODULE(_core, m) {
                              const std::vector<std::pair<std::string, std::string>>& rules,
                              const std::vector<GroupRuleTuple>& groupRules,
                              const std::vector<SegregationTuple>& segregationRules, int reachLength,
-                             const std::vector<std::pair<int, int>>& zones) {
+                             const std::vector<std::pair<int, int>>& zones,
+                             std::vector<RateTable> rateTables) {
                      ContainerLoadingProblem problem;
                      problem.containers = std::move(containers);
                      problem.items = std::move(items);
@@ -258,6 +305,7 @@ PYBIND11_MODULE(_core, m) {
                      problem.segregationRules = toSegregationRules(segregationRules);
                      problem.reachLength = reachLength;
                      problem.stopZones = toZones(zones);
+                     problem.rateTables = std::move(rateTables);
                      ScoreCalculator::prepare(problem);  // refuses a bad problem here
                      return problem;
                  }),
@@ -266,7 +314,8 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("group_rules") = std::vector<GroupRuleTuple>{},
                  py::arg("segregation_rules") = std::vector<SegregationTuple>{},
                  py::arg("reach_length") = 0,
-                 py::arg("stop_zones") = std::vector<std::pair<int, int>>{})
+                 py::arg("stop_zones") = std::vector<std::pair<int, int>>{},
+                 py::arg("rate_tables") = std::vector<RateTable>{})
             // NOTE: element access returns copies (a write to
             // problem.containers[i].items is lost); use set_loading for the
             // loading orders, or assign a whole list back.
@@ -337,6 +386,9 @@ PYBIND11_MODULE(_core, m) {
                        const std::vector<std::pair<int, int>>& zones) {
                         problem.stopZones = toZones(zones);
                     })
+            // What a used container costs to ship by its billed weight, one
+            // table per zone (shipping_cost).
+            .def_readwrite("rate_tables", &ContainerLoadingProblem::rateTables)
             .def_readonly("score", &ContainerLoadingProblem::score)
             // The decision: per container, the item indices in loading order.
             .def("loading",

@@ -17,8 +17,9 @@ blocks an earlier one + items outside their stop's zone + centre of gravity beyo
 by a segregation rule that are not + axle loads above their limits at the worst stage +
 all-or-none groups
 loaded in part + one-container groups in several), soft = -(cost of the containers in use +
-optional items left out + containers a group is in beyond its first). An unplaced item counts
-its priority. The weights are the C++
+optional items left out + containers a group is in beyond its first; used_length_cost,
+load_balance_cost and shipping_cost weigh 0 until a selection gives them a weight). An
+unplaced item counts its priority. The weights are the C++
 components' defaults (constraint_info()); the problem carries none, except the weights
 the decoder weighs a place that would block or overload against leaving an item out: those
 of the last solve's constraints (the defaults on a problem never solved).
@@ -143,6 +144,8 @@ class Container:
         tags: list[str] = ...,
         tare_weight: int | None = None,
         axle_groups: list[tuple[str, int, int, int | None]] = ...,
+        dim_divisor: int | None = None,
+        zone: str | None = None,
     ) -> None: ...
     id: str
     length: int
@@ -168,6 +171,12 @@ class Container:
     axle_groups: list[tuple[str, int, int, int | None]]
     """(id, position, max_load, empty_load): two axle groups, front then rear, or none. position
     is along x from the closed end (negative = ahead of it)."""
+    dim_divisor: int | None
+    """Dimensional-weight divisor (1 to 2**62): in use, the container bills at least
+    ceil(volume / dim_divisor) (shipping_cost). None = its weight alone."""
+    zone: str | None
+    """Which rate table prices it (RateTable.zone); None = the table without a zone. A zone
+    needs rate tables."""
     items: list[int]
     """The decision variable: item indices in loading order."""
     @property
@@ -197,6 +206,31 @@ class Container:
         """The unloading pairs left, as unloading_order_cost counts them: (item, blocks, kind),
         item indices; `item` (it leaves later) stands in the way of `blocks`, between it and
         the door (kind "door") or on top of it ("top")."""
+    @property
+    def billed_weight(self) -> int:
+        """With a placed item: max(loaded_weight + tare_weight, ceil(volume / dim_divisor));
+        0 when it holds none."""
+    @property
+    def shipping_cost(self) -> float:
+        """With rate tables and a placed item: the price of billed_weight in the rate table of
+        its zone; else 0."""
+
+class RateBreak:
+    """One weight break of a rate table: a shipment billed at most max_weight costs price."""
+
+    def __init__(self, max_weight: int, price: float) -> None: ...
+    max_weight: int
+    price: float
+
+class RateTable:
+    """What one used container costs to ship, by its billed weight: the price of the first
+    break whose max_weight is at least the billed weight. One table per zone; the table without
+    a zone prices the containers without one."""
+
+    def __init__(self, breaks: list[RateBreak], zone: str | None = None) -> None: ...
+    zone: str | None
+    breaks: list[RateBreak]
+    """At least one, max_weight strictly ascending (0 to 2**62), prices finite and >= 0."""
 
 class ContainerLoadingProblem:
     """Problem and solution in one object. NOTE: `containers` and `items` element access
@@ -211,7 +245,11 @@ class ContainerLoadingProblem:
     outside 1..1,000,000, axle groups that are not two or stand at one place, a negative axle
     limit, empty load or tare, one empty load without the other or with a tare, a reach_length
     outside 0..1,000,000, a stop zone of a length outside 1..1,000,000 or two zones for one
-    stop, an item listed
+    stop, a dim_divisor outside 1..2**62, a container zone without rate tables or without its
+    table, a rate table without breaks, given twice for one zone, with breaks not strictly
+    ascending or a negative price, a container whose billed weight can pass its table's top
+    break (its dimensional weight, or the weight of the items allowed in it, at most its
+    max_weight, plus its tare), an item listed
     twice, or items without a container."""
 
     def __init__(
@@ -224,6 +262,7 @@ class ContainerLoadingProblem:
         segregation_rules: list[tuple[str, str, int | None]] = ...,
         reach_length: int = 0,
         stop_zones: list[tuple[int, int]] = ...,
+        rate_tables: list[RateTable] = ...,
     ) -> None: ...
     containers: list[Container]
     items: list[Item]
@@ -244,6 +283,9 @@ class ContainerLoadingProblem:
     stop_zones: list[tuple[int, int]]
     """(unload_order, length): one zone per stop along every container's length, door side
     first; the last reaches back to the closed end (stop_zone_cost). [] = none."""
+    rate_tables: list[RateTable]
+    """What a used container costs to ship by its billed weight, one table per zone
+    (shipping_cost). [] = no shipping prices."""
     @property
     def score(self) -> Score: ...
     def loading(self) -> list[list[int]]:
@@ -456,10 +498,9 @@ class Solver:
 def list_constraints() -> list[str]:
     """Constraint names scored by this domain (default assembly order, snake_case):
     unplaced_item_cost, container_weight_cost, stacking_load_cost, stacking_rule_cost,
-    unloading_order_cost, balance_limit_cost, segregation_cost, axle_load_cost, used_container_cost,
-    optional_item_cost,
-    used_length_cost, load_balance_cost, group_split_cost, incomplete_group_cost,
-    single_container_cost.
+    unloading_order_cost, stop_zone_cost, balance_limit_cost, segregation_cost, axle_load_cost,
+    used_container_cost, optional_item_cost, used_length_cost, load_balance_cost, shipping_cost,
+    group_split_cost, incomplete_group_cost, single_container_cost.
     The same names optimaru.container_loading.constraints uses."""
 
 def constraint_costs(
@@ -469,10 +510,10 @@ def constraint_costs(
     {key: {"costs": [...], "weight": float, "exponent": float, "offset": float,
     "clip": bool, "global": bool, "level": "hard" | "medium" | "soft",
     "reward": bool, "level_flippable": bool, "name": str, "label": str,
-    "default_weight": float, "default_level": str}}. The twelve per-container
+    "default_weight": float, "default_level": str}}. The fourteen per-container
     constraints list one cost per container, an empty one included (the scoped
-    stacking_rule_cost, balance_limit_cost, segregation_cost, axle_load_cost and optional_item_cost also name the containers
-    they evaluate, `units`); the three globals (group_split_cost, incomplete_group_cost,
+    stacking_rule_cost, balance_limit_cost, segregation_cost, axle_load_cost,
+    optional_item_cost and shipping_cost also name the containers they evaluate, `units`); the three globals (group_split_cost, incomplete_group_cost,
     single_container_cost) list their one total. None = the default constraints; a pick list (as for
     solve) scores exactly those picks, each entry carrying its pick's knobs, the k-th
     pick of a name keyed "<name>#<k>" from the second on.
@@ -492,8 +533,9 @@ class ConstraintInfo(NamedTuple):
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order:
     unplaced_item_cost, container_weight_cost, stacking_load_cost, stacking_rule_cost,
-    unloading_order_cost, balance_limit_cost, segregation_cost and axle_load_cost (hard, 1), used_container_cost and
-    optional_item_cost (soft, 1), used_length_cost and
-    load_balance_cost (soft, 0: opt-in, default_enabled False), group_split_cost
+    unloading_order_cost, stop_zone_cost, balance_limit_cost, segregation_cost and
+    axle_load_cost (hard, 1), used_container_cost and optional_item_cost (soft, 1),
+    used_length_cost, load_balance_cost and shipping_cost (soft, 0: opt-in, default_enabled
+    False), group_split_cost
     (soft, 1, global), incomplete_group_cost and single_container_cost (hard, 1, global);
     all flippable, none a reward."""

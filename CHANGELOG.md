@@ -24,6 +24,34 @@
   (`stagnation_kick.hpp`, the former `search/ruin_recreate/kick.hpp`).
   `search/moves/preview_evaluation.hpp` is now `solution/preview_evaluation.hpp`. A C++ caller that
   includes one of the moved headers changes the path.
+- **Container loading: shipping cost by billed weight.** A new opt-in soft constraint,
+  `shipping_cost` (`ShippingCost`, weight 0 by default, so every request that was valid before
+  solves exactly as before): per container holding a placed item, the price in the rate table
+  of its zone of its billed weight, max(placed weight + `tare_weight`, ceil(volume /
+  `dim_divisor`)). The search sees it like the other per-container costs (from the shared
+  decode, per container changed), so packing cartons optimises the exact freight of what is
+  packed, not an estimate.
+  - New inputs: container `dim_divisor` and `zone` (also on a type with a `quantity`), and the
+    problem's `rate_tables`, the shape of box sizing's (`[{zone, breaks: [{max_weight,
+    price}]}]`, one table per zone, breaks strictly ascending; zone None = the table for the
+    containers without one). Every container's zone needs its table.
+  - Above the top break: refused before the solve. A container whose billed weight could pass
+    its table's top break (its dimensional weight, or the weight of the items allowed in it,
+    at most its `max_weight`, plus its tare) raises `ValueError` naming the `max_weight` that
+    would do. Only a load above its `max_weight` (already a `container_weight_cost`) can then
+    pass it, and is priced at the top break.
+  - New outputs: `billed_weight` and `shipping_cost` on every container and on every instance
+    of a type (`billed_weight` when it has a `dim_divisor` or there are rate tables,
+    `shipping_cost` with rate tables), and the problem's total `shipping_cost`. Compiled
+    objects: `RateTable`, `RateBreak`, `Container.dim_divisor`, `zone`, `billed_weight`,
+    `shipping_cost`, `ContainerLoadingProblem.rate_tables`.
+  - With `shipping_cost` picked with a weight and rate tables, `SwitchContainerMove` and the
+    construction's order of the empty containers compare containers by their `cost` plus the
+    weighted shipping price of the load in them (a carton that costs more but bills less is a
+    target); otherwise by `cost` alone, as before.
+  - The parameter check asks for `shipping_cost` when `rate_tables`, a `dim_divisor` or a
+    `zone` is set (a `tare_weight` with rate tables: it or `axle_load_cost`). The CP-SAT model
+    and evaluator of `benchmarks/container-loading` refuse those inputs.
 
 ## 0.10.1
 

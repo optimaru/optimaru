@@ -79,9 +79,11 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `unloading_policy` | `"strict"` or `"reach"`, `"strict"` | how `unloading_order_cost` reads "in the way" towards the door: strict = any item that leaves later between an item and the door; reach = not one that lies wholly within `reach_length` of the item's door-side face (a worker reaches past it) |
 | `reach_length` | int or None, None | with `"reach"` (and only then, where it is required): how far past an item's door-side face a worker reaches |
 | `stop_zones` | list of `StopZoneModel`, [] | one zone per stop along every container's length, door side first: `{"unload_order": 1, "length": 1200}` puts stop 1 in the 1,200 at the door, the next zone where that one starts, and so on; the last zone reaches back to the closed end whatever its length. Scored by `stop_zone_cost` |
+| `rate_tables` | list of `RateTableModel`, [] | what a used container costs to ship by its billed weight, one table per zone: `{"zone": "east", "breaks": [{"max_weight": 2000, "price": 3000}, {"max_weight": 5000, "price": 4000}]}`, `max_weight` strictly ascending (0 to 2^62), `price` >= 0; a billed weight is priced by the first break that covers it; `zone` None = the table for the containers without one. Every container's zone needs its table. Scored by `shipping_cost` (opt-in) |
 | `score_hard`, `score_soft` | output | the score (hard 0 = feasible) |
 | `containers_used` | output, int | containers that hold a placed item |
 | `unplaced_items` | output, list of ids | items that are not placed |
+| `shipping_cost` | output, float or None | the containers' `shipping_cost` added up (with rate tables) |
 
 **`ContainerModel`**: one physical space: a pallet, a rack bay, a cargo space, one carton.
 
@@ -96,6 +98,8 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `axle_groups` | list of `AxleGroupModel`, [] | two axle groups, front first, or none: `{"id": "front", "position": -1200, "max_load": 8000000, "empty_load": null}`, `position` along x from the closed end (negative = ahead of it: a cab's axle, a trailer's kingpin), `max_load` what it may carry, `empty_load` what it carries empty (both groups or neither, and then no `tare_weight`) |
 | `tags` | list of non-empty str, [] | names an item's `allowed_containers` may use besides the id (`reefer`, a vehicle type); a tag may not be a container's id |
 | `max_offset_length`, `max_offset_width` | float in [0, 1] or None, None | how far the placed load's centre of gravity may lie from the container's centre, as a share of half the length (width); None = no limit |
+| `dim_divisor` | int 1 to 2^62 or None, None | dimensional-weight divisor: in use, it bills at least `ceil(length x width x height / dim_divisor)` (5000 in mm and g is 1 kg per 5 litres); None = its weight alone |
+| `zone` | non-empty str or None, None | which rate table prices it; None = the table without a zone; needs `rate_tables` |
 | `quantity` | int 1 to 10,000 or None, 1 | how many containers of this type: 1 = this one, as before; n = up to n alike; None = as many as needed (see below) |
 | `initial_instances` | list of lists of item ids, [] | warm start for a quantity other than 1: one loading order per container of the type |
 | `initial_items` | list of item ids, [] | warm start: the loading order to start from (quantity 1) |
@@ -104,9 +108,11 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `loaded_weight`, `loaded_volume` | output, int | weight and volume of the placed items (`container_weight_cost` counts the unplaced ones too) |
 | `fill_ratio` | output, float | `loaded_volume` / the container's volume |
 | `used_length` | output, int | largest `x + placed_length` of a placed item (0 when empty) |
-| `instances` | output, list of `ContainerInstanceModel` or None | for a quantity other than 1: the containers of the type that were given items, each with its `id` (`"truck-5t#2"`), `items`, `unplaced_items`, `loaded_weight`, `loaded_volume`, `fill_ratio`, `used_length`, `axle_loads` and `unloading_violations`; the type's own output fields above stay empty |
+| `instances` | output, list of `ContainerInstanceModel` or None | for a quantity other than 1: the containers of the type that were given items, each with its `id` (`"truck-5t#2"`), `items`, `unplaced_items`, `loaded_weight`, `loaded_volume`, `fill_ratio`, `used_length`, `axle_loads`, `unloading_violations`, `billed_weight` and `shipping_cost`; the type's own output fields above stay empty |
 | `axle_loads` | output, list of `AxleLoadModel` or None | with axle groups: `{"after_stop": null, "loads": {"front": ..., "rear": ...}}` at departure, then one per stop after its items are off |
 | `unloading_violations` | output, list of `{"item", "blocks", "kind"}` | the unloading pairs left, as `unloading_order_cost` counts them: `item` (it leaves later) stands in the way of `blocks`, between it and the door (`"door"`) or on top of it (`"top"`); for a worker's warning |
+| `billed_weight` | output, int or None | what it bills holding a placed item: `loaded_weight` + `tare_weight`, or its dimensional weight when that is more; 0 when it holds none. Reported when it has a `dim_divisor` or there are rate tables |
+| `shipping_cost` | output, float or None | the price of `billed_weight` in the rate table of its zone, as `shipping_cost` counts it (0 when it holds no placed item). Reported with rate tables |
 
 **`ItemModel`**
 
@@ -224,6 +230,12 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   chosen, and the solve returns the cheapest ones that hold the order. Several orders in
   one request: give each order's items a `group`, and `group_split_cost` keeps an order
   in one carton where it fits.
+- **Cartons by their freight.** Give the cartons a `dim_divisor` (and a `tare_weight`, the
+  carton's own weight), the problem the carrier's `rate_tables`, and pick `shipping_cost`
+  with a weight: each carton in use then costs the price of what it bills, the weight
+  packed in it or its size, whichever is more, and the solve weighs that exact freight
+  against the cartons' `cost` (no estimate of the packed weight). Every carton reports
+  its `billed_weight` and `shipping_cost`, the problem the total.
 
 ## Domain (sequence shape)
 
@@ -330,14 +342,16 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `optional_item_cost` | `OptionalItemCost` | soft | 1 | per container: the priorities of the optional items of its list that found no place |
 | `used_length_cost` | `UsedLengthCost` | soft | 0 (opt-in) | per container: `used_length`, the largest `x + placed_length` |
 | `load_balance_cost` | `LoadBalanceCost` | soft | 0 (opt-in) | per container: the distance of the load's centre of gravity from the container's centre in the x-y plane, in thousandths of the half-diagonal |
+| `shipping_cost` | `ShippingCost` | soft | 0 (opt-in) | per container holding a placed item: the price, in the rate table of its zone, of its billed weight, max(`loaded_weight` + `tare_weight`, ceil(volume / `dim_divisor`)); 0 without rate tables |
 | `group_split_cost` | `GroupSplitCost` (global) | soft | 1 | over the groups: the containers whose list holds one of its items, beyond the first |
 | `incomplete_group_cost` | `IncompleteGroupCost` (global) | hard | 1 | over the groups whose rule sets `all_or_none`: the smaller of the items placed and the items left out |
 | `single_container_cost` | `SingleContainerCost` (global) | hard | 1 | over the groups whose rule sets `single_container`: the containers holding a placed item of the group, beyond the first |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none
-is a reward, and fourteen of the sixteen are scored by default (`default_enabled`):
-`used_length_cost` and `load_balance_cost` weigh 0 until a selection gives them a weight.
+is a reward, and fourteen of the seventeen are scored by default (`default_enabled`):
+`used_length_cost`, `load_balance_cost` and `shipping_cost` weigh 0 until a selection gives
+them a weight.
 `container_loading.constraint_info()` reports exactly this table from the C++ components
 (`kDefaultLevel` / `kDefaultWeight`). The unit constraints come first in
 `list_constraints()`, the three globals last. An item in no list contributes nothing.
@@ -436,6 +450,27 @@ What the raw costs mean exactly:
   a placed item of it beyond the first; an item left out splits nothing. `group_split_cost`
   still counts every group's spread by the lists, softly. A rule with both flags false is
   accepted and does nothing.
+- **Shipping cost.** A container that holds a placed item bills the weight of its placed
+  items plus its `tare_weight` (the carton's own weight; 0 when unset), or its dimensional
+  weight `ceil(length x width x height / dim_divisor)` when that is more (only the weight
+  without a `dim_divisor`). The price is that of the first break of its zone's table whose
+  `max_weight` is at least the billed weight: with breaks of 2,000 at 3,000 and 5,000 at
+  4,000, a carton of 300 x 200 x 200 with a divisor of 6,000 (dimensional weight 2,000)
+  bills 2,000 with 1,800 packed and a tare of 200, and costs 3,000; with 2,500 packed it
+  bills 2,700 and costs 4,000. An unplaced item (an optional one left out too) is not
+  packed and not billed. A container with no placed item costs nothing. **Above the top
+  break**: the engine refuses a problem where a container could bill more than its table
+  covers, before it solves: its dimensional weight, or the weight of the items allowed in
+  it (at most its `max_weight`) plus its tare (`ValueError` naming the container and the
+  `max_weight` that would do; give the cartons a `max_weight` of at most the top break
+  minus their tare, or extend the table). Only a load above its `max_weight`, which
+  `container_weight_cost` already counts, can then pass the top break; it is priced at the
+  top break. `shipping_cost` shares the soft level with `used_container_cost`: its weight
+  says what one unit of money is worth against one unit of `cost`, so with both in the
+  same money, weight 1 minimises cost plus freight. The moves that compare containers
+  (`SwitchContainerMove`, and the construction's order of the empty ones) weigh the two
+  the same way once `shipping_cost` is picked with a weight and there are rate tables, and
+  compare the `cost` alone otherwise.
 - **Container weight** counts the whole list, an unplaced item included: what the solve
   gave to a container belongs to it. An unplaced `optional` item is the exception: it is
   out of the load, and its weight with it. `loaded_weight` is the weight of the placed items
@@ -459,8 +494,8 @@ What the raw costs mean exactly:
 
 `max_weight`, `max_load_on_top`, `unload_order`, `group`, `max_stack_layers`,
 `stack_group`, `stacking_rules`, `segregation_class`, `segregation_rules`, `axle_groups`,
-`tare_weight`, `manual_unload`,
-`unloading_policy`, `stop_zones`,
+`tare_weight` (`axle_load_cost`, or with rate tables `shipping_cost`), `manual_unload`,
+`unloading_policy`, `stop_zones`, `rate_tables`, `dim_divisor`, `zone`,
 `max_offset_length`, `max_offset_width`, `priority`
 (either `unplaced_item_cost` or `optional_item_cost` will do), `optional`
 (`optional_item_cost`: without it an optional item left out would count nowhere) and a
@@ -495,20 +530,21 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   `custom_moves.repack`, `custom_moves.switch_container`, `on_new_best`, `full_assert`). Zero budget is
   `stop.time_limit_seconds = 0`; a fixed number of steps is `stop.step_limit = N`.
 - **Exponent granularity.** The engine shapes a unit constraint per unit and a global on
-  its total. The units are containers: the twelve per-container constraints are shaped per
+  its total. The units are containers: the fourteen per-container constraints are shaped per
   container (two overloads of 3 and 4 at exponent 2 cost 9 + 16, not 49), and the three
   globals shape their one total.
 - **`constraint_costs()` shape.** The standard C++-package dict `{name: {costs, weight,
   exponent, offset, clip, global, level, reward, level_flippable, name, label,
-  default_weight, default_level}}`. The twelve per-container constraints list one cost per
+  default_weight, default_level}}`. The fourteen per-container constraints list one cost per
   container, an empty one included; the three globals are `[total]`. Hard costs are
-  rounded per container, as the engine does. Five are scoped, and their entries name the
+  rounded per container, as the engine does. Six are scoped, and their entries name the
   containers they evaluate as `units`: `stacking_rule_cost` every container when an item
   sets `max_stack_layers` or a `stack_group` a rule names, else none, and
   `balance_limit_cost` the containers with a `max_offset_*`, `segregation_cost` every
   container when some item's class is named by a rule, else none, `axle_load_cost` the
-  containers with axle groups, and `optional_item_cost`
-  every container when some item is optional, else none. A problem that uses none of them
+  containers with axle groups, `optional_item_cost`
+  every container when some item is optional, else none, and `shipping_cost` every
+  container when there are rate tables, else none. A problem that uses none of them
   pays nothing for them per move; the two group-rule globals cost nothing per move either
   without a rule that sets a flag.
 - **Core checks.** Building, scoring or solving a core problem refuses a
@@ -519,7 +555,10 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   group rule for no item's group or a group ruled twice, `allowed_containers` naming no
   container's id or tag, a segregation rule without a class or with a distance outside
   1..1,000,000, axle groups that are not two or stand at one place, a negative axle limit,
-  empty load or tare, an item listed twice and items
+  empty load or tare, a `dim_divisor` outside 1..2^62, a container `zone` without rate
+  tables or without its table, a rate table without breaks, given twice for one zone, with
+  breaks not strictly ascending or a negative price, a container that could bill more than
+  its table's top break (see Shipping cost above), an item listed twice and items
   without a container (`ValueError`; the pydantic model refuses
   the same). The bounds keep a volume inside 64 bits.
 - **The lists a problem comes with are the starting point.** A solve keeps them and
@@ -534,12 +573,12 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
 
 Every constraint takes the knobs `weight`, `level`, `exponent` and, keyword-only,
 `offset` and `clip`, and may be picked several times. A raw cost `x` (per container for
-the twelve unit constraints, the one total for each of the three globals) is shaped as
+the fourteen unit constraints, the one total for each of the three globals) is shaped as
 `sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default) or
 `(x - offset) ** exponent`, sign-preserving (`clip=False`, which lowers the penalty of
 every container below the offset, an empty one included); `offset=0` is the plain power
 shaping. `clip=False` with an offset is refused on hard, because hard 0 must mean no
-violation. On `stacking_rule_cost`, `balance_limit_cost`, `segregation_cost`, `axle_load_cost` and `optional_item_cost`, `clip=False` shifts only the
+violation. On `stacking_rule_cost`, `balance_limit_cost`, `segregation_cost`, `axle_load_cost`, `optional_item_cost` and `shipping_cost`, `clip=False` shifts only the
 containers they evaluate (the `units` of their `constraint_costs()` entries). Each pick is its own instance with its own knobs, its level included, and the
 instances add up:
 
@@ -577,7 +616,9 @@ adaptive ruin-and-recreate kicks, and four moves of the domain
   rules, layer limits or segregation rules broken. Only the containers its
   `allowed_containers` name are tried.
   Containers are tried in this order: those that already hold an item of the item's
-  group, the other containers in use, then the empty ones, cheapest per volume first. An
+  group, the other containers in use, then the empty ones, cheapest per volume first (with
+  `shipping_cost` picked and rate tables, by their `cost` and the shipping price of their
+  tare or dimensional weight, weighted as the solve weighs them). An
   item no container takes goes to the one with the most free volume. It is
   deterministic.
 - **`EmptyContainerMove`** (`custom_moves.empty_container`,
@@ -601,11 +642,14 @@ adaptive ruin-and-recreate kicks, and four moves of the domain
   load comes out clean (everything placed, no stacking limit, stacking rule, segregation
   rule or unloading order broken).
 - **`SwitchContainerMove`** (`custom_moves.switch_container`; used only when the
-  containers differ in size, cost or weight limit). The load of one container goes into
-  empty containers of another kind that cost no more: as it is into one, or split, in its
-  order, over several opened cheapest first while together they cost no more than the one
-  that is left. It is how a load reaches a cheaper carton, or two small ones in place of
-  a large one.
+  containers differ in size, cost, weight limit, `dim_divisor` or `zone`). The load of one
+  container goes into empty containers of another kind that cost no more: as it is into
+  one, or split, in its order, over several opened cheapest first while together they cost
+  no more than the one that is left. It is how a load reaches a cheaper carton, or two
+  small ones in place of a large one. "Cost" is the container's `cost`, or, with
+  `shipping_cost` picked with a weight and rate tables, its `cost` plus the weighted
+  shipping price of the load's weight in it: a carton that costs more but bills less is a
+  target too.
 - **`StopOrderMove`** (`custom_moves.stop_order`; used only when at least two items set
   an `unload_order`, also for a single container). A vehicle load is one container with
   items for many stops, and the engine's sequence moves know nothing of stops: a relocate
@@ -627,7 +671,7 @@ adaptive ruin-and-recreate kicks, and four moves of the domain
   decoded again from the place it changes: item k's place depends on items 0 .. k - 1
   only, so a decode keeps what it needs to go on from any position
   (`cpp/cl/score/packing.hpp`). The constraints share one decode per container and list
-  (`PackingCache`), so twelve constraints cost one decode, not twelve.
+  (`PackingCache`), so fourteen constraints cost one decode, not fourteen.
 
 ### How good, how fast
 
@@ -811,7 +855,7 @@ any shared prefix equal to one from scratch), the costs of a decoded container b
 checks and derived fields, the construction, the three moves (applied, undone, repeated)
 and the solver (a `ScoreChecks::Full` solve, a zero budget, parallel starts).
 `cl_plugin_test`: the default assembly against the full recompute on random loadings and
-over random moves (on problems with every input in use), raw costs by hand for all sixteen
+over random moves (on problems with every input in use), raw costs by hand for all seventeen
 constraints, the catalog, overrides and
 partial assemblies, `constraint_totals()`, every move preview against the applied score,
 and `ScoreChecks::Full` solves, with repeated and shifted components too.

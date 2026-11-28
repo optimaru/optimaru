@@ -22,7 +22,7 @@ namespace cl {
 // one that leaves earlier, and a load's centre of gravity beyond its limit.
 // soft = the cost of the containers in use and
 // the groups spread over more than one container (plus the opt-in loading
-// length and load balance). The engine's optimaru::Score(int64 hard, double
+// length, load balance and shipping cost). The engine's optimaru::Score(int64 hard, double
 // soft).
 using Score = optimaru::Score;
 
@@ -42,6 +42,9 @@ constexpr int kMaxLayers = 1'000'000'000;
 // The largest Item::priority: an unplaced item's cost stays far below the
 // engine's limit for one contribution however many there are.
 constexpr int kMaxPriority = 1'000'000;
+// The largest rate-table break and the largest dimDivisor (a billed weight is
+// a weight plus a tare, or a volume divided: it stays inside an int64).
+constexpr std::int64_t kMaxBreak = std::int64_t{1} << 62;
 
 // Which of an item's orientations the decoder may use.
 //   All      the six axis-parallel orientations
@@ -166,6 +169,11 @@ struct Container {
     // Two axle groups (front, rear) or none: the load each carries follows
     // from the lever rule (axleLoadCost).
     std::vector<AxleGroup> axleGroups;
+    // Shipping by billed weight (shippingCost): a used container bills at
+    // least ceil(volume / dimDivisor) (unset = its weight alone), priced by
+    // the rate table of its zone (unset = the table without a zone).
+    std::optional<std::int64_t> dimDivisor;
+    std::optional<std::string> zone;
     std::vector<int> items;  // loading order (indices into ContainerLoadingProblem::items)
 
     // --- derived by ScoreCalculator::updateDerived (calculate_score, solve) ---
@@ -184,9 +192,15 @@ struct Container {
         bool top = false;
     };
     std::vector<UnloadingViolation> unloadingViolations;
+    // With a placed item: max(loadedWeight + tareWeight, dimWeight); else 0.
+    std::int64_t billedWeight = 0;
+    // With rate tables and a placed item: the price of billedWeight; else 0.
+    double shippingCost = 0.0;
 
     // --- derived by ScoreCalculator::prepare ---
     int fillHeight = 0;  // what the decoder fills up to: maxStackHeight, at most height
+    int rateTable = -1;  // index into ContainerLoadingProblem::rateTables; -1 without tables
+    std::int64_t dimWeight = 0;  // ceil(volume / dimDivisor); 0 without a divisor
 
     std::int64_t volume() const {
         return static_cast<std::int64_t>(length) * width * static_cast<std::int64_t>(height);
@@ -231,6 +245,42 @@ struct StopZone {
     int length = 0;
 };
 
+// One weight break of a rate table: a shipment billed at most maxWeight
+// costs price.
+struct RateBreak {
+    std::int64_t maxWeight = 0;
+    double price = 0.0;
+};
+
+// What one shipment costs to ship, by its billed weight: the price of the
+// first break whose maxWeight is at least the billed weight. One table per
+// zone; the table without a zone prices the containers without one.
+struct RateTable {
+    std::optional<std::string> zone;
+    std::vector<RateBreak> breaks;  // at least one, maxWeight strictly ascending
+
+    // The price of a billed weight: the first break that covers it, the last
+    // one above them all (prepare refuses a container whose billed weight can
+    // pass the top break within its weight limit, so only a load above its
+    // max_weight reads that).
+    double priceOf(std::int64_t billed) const {
+        for (const RateBreak& rateBreak : breaks) {
+            if (billed <= rateBreak.maxWeight) return rateBreak.price;
+        }
+        return breaks.empty() ? 0.0 : breaks.back().price;
+    }
+};
+
+// What the moves and the construction weigh when they compare containers
+// (SwitchContainerMove, the construction's order of the empty containers):
+// the soft weights of usedContainerCost and shippingCost the solve scores
+// with. With shipping 0 (the default) or no rate tables they compare the
+// containers' cost alone, as without shipping prices.
+struct ContainerPricing {
+    double used = 1.0;
+    double shipping = 0.0;
+};
+
 // ---------------------------------------------------------------------------
 // ContainerLoadingProblem
 // ---------------------------------------------------------------------------
@@ -268,7 +318,11 @@ struct ContainerLoadingProblem {
     // One zone per stop along every container's length, door side first
     // (stopZoneCost); empty = none.
     std::vector<StopZone> stopZones;
+    // What a used container costs to ship by its billed weight, one table per
+    // zone (shippingCost); empty = no shipping prices.
+    std::vector<RateTable> rateTables;
     BreakWeights breakWeights;
+    ContainerPricing pricing;
 
     Score score;
 
@@ -356,6 +410,31 @@ struct ContainerLoadingProblem {
     }
     // Whether the decode keeps what every box stands on.
     bool trackSupports() const { return anyLoadLimit || anyLayerLimit; }
+
+    // What container c bills for a load of `weight` placed in it: the weight
+    // plus its tare, or its dimensional weight when that is more.
+    std::int64_t billedWeight(int c, std::int64_t weight) const {
+        const Container& container = containers[static_cast<std::size_t>(c)];
+        return std::max(weight + container.tareWeight.value_or(0), container.dimWeight);
+    }
+    // What container c costs to ship with `weight` placed in it; 0 without
+    // rate tables.
+    double shippingPrice(int c, std::int64_t weight) const {
+        const int table = containers[static_cast<std::size_t>(c)].rateTable;
+        return table < 0 ? 0.0
+                         : rateTables[static_cast<std::size_t>(table)].priceOf(
+                                   billedWeight(c, weight));
+    }
+    // Whether the moves price the containers with their shipping (pricing).
+    bool pricesShipping() const { return pricing.shipping > 0.0 && !rateTables.empty(); }
+    // What the moves and the construction count container c as costing with
+    // `weight` in it: its cost, or with shipping prices the weighted sum of
+    // its cost and its shipping price.
+    double containerPrice(int c, std::int64_t weight) const {
+        const Container& container = containers[static_cast<std::size_t>(c)];
+        if (!pricesShipping()) return container.cost;
+        return pricing.used * container.cost + pricing.shipping * shippingPrice(c, weight);
+    }
 
     int containersUsed() const {
         int used = 0;

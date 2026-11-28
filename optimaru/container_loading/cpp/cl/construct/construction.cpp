@@ -112,14 +112,16 @@ void constructLoading(ContainerLoadingProblem& problem) {
         rules[c] = stackingViolations(problem, packing);
         apart[c] = segregationPairs(problem, packing);
     }
-    // The empty containers, cheapest per volume first.
+    // The empty containers, cheapest per volume first (with shipping prices,
+    // by what they cost empty: their cost and the price of their tare or
+    // dimensional weight, as the solve weighs them).
     std::vector<int> byPrice(containerCount);
     for (std::size_t c = 0; c < containerCount; ++c) byPrice[c] = static_cast<int>(c);
     std::stable_sort(byPrice.begin(), byPrice.end(), [&problem](int a, int b) {
         const Container& first = problem.containers[static_cast<std::size_t>(a)];
         const Container& second = problem.containers[static_cast<std::size_t>(b)];
-        return first.cost / static_cast<double>(first.volume()) <
-               second.cost / static_cast<double>(second.volume());
+        return problem.containerPrice(a, 0) / static_cast<double>(first.volume()) <
+               problem.containerPrice(b, 0) / static_cast<double>(second.volume());
     });
 
     std::vector<int> candidates;

@@ -31,6 +31,15 @@ namespace cl {
 BreakWeights breakWeightsOf(
         const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator);
 
+// What the moves and the construction weigh when they compare containers
+// (ContainerLoadingProblem::pricing), read off the constraints of
+// `calculator`: the soft weights of usedContainerCost and shippingCost
+// (summed over repeated picks, 0 for one left out, linear, clamped at 0).
+// A solve sets them on the problem it solves; with shippingCost at 0 (the
+// default) the containers are compared by their cost alone.
+ContainerPricing pricingOf(
+        const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator);
+
 class Solver {
 public:
     // The limits, the seed, the parallel starts, the callback and the ruin &

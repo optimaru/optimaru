@@ -145,6 +145,14 @@ ContainerLoadingProblem busyProblem(std::uint64_t seed, int containers = 4, int 
     p.containers[0].maxStackHeight = 7;
     p.containers[1].maxOffsetLength = 0.2;
     p.containers[2].maxOffsetWidth = 0.3;
+    // Shipping by billed weight: two tables, divisors on three containers.
+    p.rateTables = {{std::nullopt, {{10, 1.5}, {30, 2.5}, {60, 4.0}, {200, 7.0}}},
+                    {std::string("east"), {{25, 2.0}, {200, 5.5}}}};
+    p.containers[0].dimDivisor = 30;
+    p.containers[1].dimDivisor = 100;
+    p.containers[2].dimDivisor = 20;
+    p.containers[1].zone = "east";
+    p.containers[3].zone = "east";
     ScoreCalculator::prepare(p);
     return p;
 }
@@ -512,6 +520,34 @@ void verifyRawCostsByHand() {
               "axleLoadCost: 0 at the limit");
     }
     {
+        // shippingCost: the price of the billed weight, max(placed weight +
+        // tare, ceil(volume / dimDivisor)). Container 0: 7 + 2 = 9 against
+        // ceil(64 / 10) = 7, so 9, in (5, 10]: 3. Container 1 (zone "far"): 7
+        // against ceil(64 / 4) = 16, so 16, in (10, 20]: 8. Container 2 holds
+        // only an unplaced item: 0. (The weight limits keep every billed
+        // weight within the top break: prepare refuses one that could pass.)
+        ContainerLoadingProblem p;
+        addContainer(p, 4, 4, 4);
+        addContainer(p, 4, 4, 4);
+        addContainer(p, 4, 4, 4);
+        for (Container& container : p.containers) container.maxWeight = 15;
+        p.rateTables = {{std::nullopt, {{5, 1.0}, {10, 3.0}, {20, 4.0}}},
+                        {std::string("far"), {{10, 2.0}, {20, 8.0}}}};
+        p.containers[0].tareWeight = 2;
+        p.containers[0].dimDivisor = 10;
+        p.containers[1].dimDivisor = 4;
+        p.containers[1].zone = "far";
+        p.containers[0].items = {addItem(p, 4, 4, 4, 7)};
+        p.containers[1].items = {addItem(p, 4, 4, 4, 7)};
+        p.containers[2].items = {addItem(p, 5, 5, 5, 7)};
+        check(rawCosts(p, "shippingCost") == std::vector<double>({3.0, 8.0, 0.0}),
+              "shippingCost: the price of the billed weight; 0 for a container in no use");
+        p.rateTables.clear();
+        p.containers[1].zone.reset();
+        check(rawCosts(p, "shippingCost") == std::vector<double>({0.0, 0.0, 0.0}),
+              "shippingCost: 0 without rate tables");
+    }
+    {
         // usedContainerCost: the container's cost when something stands in it.
         ContainerLoadingProblem p;
         addContainer(p, 4, 4, 4);
@@ -590,7 +626,7 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     const optimaru::Level hard = optimaru::Level::Hard;
     const optimaru::Level soft = optimaru::Level::Soft;
-    check(rows.size() == 16 &&
+    check(rows.size() == 17 &&
                   rowIs<UnplacedItemCost>(rows[0], "unplacedItemCost", hard, 1.0, false) &&
                   rowIs<ContainerWeightCost>(rows[1], "containerWeightCost", hard, 1.0, false) &&
                   rowIs<StackingLoadCost>(rows[2], "stackingLoadCost", hard, 1.0, false) &&
@@ -601,15 +637,16 @@ void verifyCatalog() {
                   rowIs<SegregationCost>(rows[7], "segregationCost", hard, 1.0, false) &&
                   rowIs<AxleLoadCost>(rows[8], "axleLoadCost", hard, 1.0, false),
           "info(): nine hard unit constraints at weight 1");
-    check(rows.size() == 16 &&
+    check(rows.size() == 17 &&
                   rowIs<UsedContainerCost>(rows[9], "usedContainerCost", soft, 1.0, false) &&
                   rowIs<OptionalItemCost>(rows[10], "optionalItemCost", soft, 1.0, false) &&
                   rowIs<UsedLengthCost>(rows[11], "usedLengthCost", soft, 0.0, false) &&
-                  rowIs<LoadBalanceCost>(rows[12], "loadBalanceCost", soft, 0.0, false),
-          "info(): four soft unit constraints, two of them opt-in at weight 0");
-    check(rows.size() == 16 && rowIs<GroupSplitCost>(rows[13], "groupSplitCost", soft, 1.0, true) &&
-                  rowIs<IncompleteGroupCost>(rows[14], "incompleteGroupCost", hard, 1.0, true) &&
-                  rowIs<SingleContainerCost>(rows[15], "singleContainerCost", hard, 1.0, true),
+                  rowIs<LoadBalanceCost>(rows[12], "loadBalanceCost", soft, 0.0, false) &&
+                  rowIs<ShippingCost>(rows[13], "shippingCost", soft, 0.0, false),
+          "info(): five soft unit constraints, three of them opt-in at weight 0");
+    check(rows.size() == 17 && rowIs<GroupSplitCost>(rows[14], "groupSplitCost", soft, 1.0, true) &&
+                  rowIs<IncompleteGroupCost>(rows[15], "incompleteGroupCost", hard, 1.0, true) &&
+                  rowIs<SingleContainerCost>(rows[16], "singleContainerCost", hard, 1.0, true),
           "info(): the three globals last");
     {
         // The decoder's default weights are the default assembly's, read by
@@ -728,7 +765,7 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 16, "one total per assembled component");
+    check(calculator.constraint_totals().size() == 17, "one total per assembled component");
     std::printf("\n");
 }
 
@@ -744,6 +781,7 @@ ConstraintAssembly copyOf(const std::string& name) {
 ConstraintAssembly weightedAssembly() {
     ConstraintAssembly assembly = defaultConstraints();
     assembly.weight("usedLengthCost", 0.25).weight("loadBalanceCost", 0.01);
+    assembly.weight("shippingCost", 0.3);
     assembly.offset("usedLengthCost", 3.0);
     assembly.add_instances(std::move(copyOf("usedLengthCost")
                                              .weight("usedLengthCost", 0.05)

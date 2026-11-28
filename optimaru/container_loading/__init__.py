@@ -6,7 +6,7 @@ its loading order (`Container.items`, item indices). Where each item then stands
 derived from that order by a placement decoder, so positions are outputs:
 `Item.container`, `x`, `y`, `z` and the placed size.
 
-Score, at the default weights (1 each; the two opt-in costs at 0):
+Score, at the default weights (1 each; the three opt-in costs at 0):
   hard = -(items that found no place                    # unplaced_item_cost
            + weight above a container's max_weight      # container_weight_cost
            + weight on an item above max_load_on_top    # stacking_load_cost
@@ -21,7 +21,7 @@ Score, at the default weights (1 each; the two opt-in costs at 0):
   soft = -(cost of the containers in use                # used_container_cost
            + optional items left out                    # optional_item_cost
            + containers a group is in beyond its first) # group_split_cost
-           (+ used_length_cost, load_balance_cost when given a weight)
+           (+ used_length_cost, load_balance_cost, shipping_cost when given a weight)
 hard 0 == feasible. The problem carries no weights: change one through a constraint
 selection (see `optimaru.container_loading.constraints`). `constraint_info()` lists every
 constraint with its default level and weight.
@@ -54,6 +54,8 @@ from ._core import (
     Container,
     ContainerLoadingProblem,
     Item,
+    RateBreak,
+    RateTable,
     Rotation,
     Score,
     Solver,
@@ -77,6 +79,8 @@ __all__ = [
     "Container",
     "ContainerLoadingProblem",
     "Item",
+    "RateBreak",
+    "RateTable",
     "Rotation",
     "Score",
     "Solver",
@@ -134,7 +138,7 @@ def solve(
 
     ``constraints`` picks the cost function directly (see
     `optimaru.container_loading.constraints`). Only the listed constraints are scored, a
-    name picked several times once per pick; None uses all sixteen default constraints at
+    name picked several times once per pick; None uses all seventeen default constraints at
     their default weights. With constraints the solve is single-start
     (``parallel_solver_count`` is ignored)::
 

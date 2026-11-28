@@ -7,7 +7,8 @@ It does not decode anything. It takes the positions a solve returned and
   overlapping no other item, with at least `min_support_ratio` of its base on the floor or on
   the tops of other items, on the floor when `bottom_only`, and the
   per-container outputs (`items`, `sequence`, `loaded_weight`, `loaded_volume`, `fill_ratio`,
-  `used_length`, `unloading_violations`) agreeing with the items;
+  `used_length`, `unloading_violations`, `billed_weight`, `shipping_cost`) agreeing with the
+  items;
 - `raw_costs(model)` recomputes every constraint's raw cost from those positions, written
   from the constraints' definitions (docs/use-cases/container-loading/README.md) and not from
   the C++: the stacking loads with exact fractions, the rest with integers.
@@ -108,6 +109,13 @@ def loading_faults(model) -> list[str]:
             for a, b in zip(exact, got)
         ):
             faults.append(f"{container.id}: axle_loads differ from the lever rule")
+        shipped = bool(model.rate_tables)
+        if container.billed_weight != (_billed(container, boxes) if shipped or container.dim_divisor else None):
+            faults.append(f"{container.id}: billed_weight differs from its items, tare and dimensional weight")
+        if container.shipping_cost != (_shipping(model, container, boxes) if shipped else None):
+            faults.append(f"{container.id}: shipping_cost is not the price of billed_weight")
+    if model.shipping_cost != (sum(c.shipping_cost for c in model.containers) if model.rate_tables else None):
+        faults.append("shipping_cost is not the containers' shipping_cost added up")
     unplaced = [item.id for item in model.items if item.container is None]
     if unplaced != model.unplaced_items:
         faults.append("unplaced_items is not the items without a container")
@@ -319,6 +327,28 @@ def _balance(container, boxes) -> int:
     return math.floor(1000 * share + 0.5)
 
 
+def _billed(container, boxes) -> int:
+    """What a container bills: with a placed item, its weight plus the tare, or the dimensional
+    weight ceil(volume / dim_divisor) when that is more; 0 without one."""
+    if not boxes:
+        return 0
+    weight = sum(box.weight for box in boxes) + (container.tare_weight or 0)
+    if container.dim_divisor is None:
+        return weight
+    volume = container.length * container.width * container.height
+    return max(weight, -(-volume // container.dim_divisor))
+
+
+def _shipping(model, container, boxes) -> float:
+    """The price of the billed weight in the rate table of the container's zone: the first break
+    that covers it (the last above them all); 0 without rate tables or a placed item."""
+    if not boxes or not model.rate_tables:
+        return 0.0
+    table = next(table for table in model.rate_tables if table.zone == container.zone)
+    billed = _billed(container, boxes)
+    return next((b.price for b in table.breaks if billed <= b.max_weight), table.breaks[-1].price)
+
+
 def raw_costs(model) -> dict[str, list[float]]:
     """Every constraint's raw cost on a solved model: one per container, or the one total of
     group_split_cost. The keys and the shape are `constraint_costs()`'s."""
@@ -339,6 +369,7 @@ def raw_costs(model) -> dict[str, list[float]]:
             "optional_item_cost",
             "used_length_cost",
             "load_balance_cost",
+            "shipping_cost",
         )
     }
     containers_of_group: dict[str, set[str]] = {}
@@ -362,6 +393,7 @@ def raw_costs(model) -> dict[str, list[float]]:
         costs["used_container_cost"].append(container.cost if boxes else 0.0)
         costs["used_length_cost"].append(max((box.x + box.placed_length for box in boxes), default=0))
         costs["load_balance_cost"].append(_balance(container, boxes))
+        costs["shipping_cost"].append(_shipping(model, container, boxes))
         for item_id in given:
             if by_id[item_id].group is not None:
                 containers_of_group.setdefault(by_id[item_id].group, set()).add(container.id)

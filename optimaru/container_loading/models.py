@@ -40,6 +40,8 @@ __all__ = [
     "ContainerModel",
     "GroupRuleModel",
     "ItemModel",
+    "RateBreakModel",
+    "RateTableModel",
     "SegregationRuleModel",
     "StackingRuleModel",
     "StopZoneModel",
@@ -62,6 +64,8 @@ MAX_QUANTITY = 10_000
 MAX_PRIORITY = 1_000_000
 #: The largest weight limit (`max_weight`, `max_load_on_top`): what a 64-bit integer holds.
 MAX_LIMIT = 2**63 - 1
+#: The largest weight break of a rate table and the largest dim_divisor (`_core` refuses more).
+MAX_BREAK = 2**62
 
 _ROTATIONS = {"all": _core.Rotation.ALL, "upright": _core.Rotation.UPRIGHT, "fixed": _core.Rotation.FIXED}
 _ROTATION_NAMES = {value: name for name, value in _ROTATIONS.items()}
@@ -198,6 +202,29 @@ class ContainerInstanceModel(StrictModel):
     unloading_violations: list[UnloadingViolationModel] | None = Field(
         default=None, description="The unloading pairs left in it (see ContainerModel)."
     )
+    billed_weight: int | None = Field(default=None, ge=0, description="What it bills (see ContainerModel).")
+    shipping_cost: float | None = Field(default=None, ge=0, description="What it costs to ship (see ContainerModel).")
+
+
+class RateBreakModel(StrictModel):
+    """One weight break of a rate table: a container billed at most `max_weight` costs `price` to ship."""
+
+    max_weight: int = Field(ge=0, le=MAX_BREAK, description="The heaviest billed weight at this price.")
+    price: float = Field(ge=0, allow_inf_nan=False, description="What one shipment costs to ship.")
+
+
+class RateTableModel(StrictModel):
+    """What one used container costs to ship, by its billed weight: the price of the first break
+    whose `max_weight` is at least the billed weight."""
+
+    zone: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The containers it prices (`ContainerModel.zone`); None = those without one.",
+    )
+    breaks: list[RateBreakModel] = Field(
+        min_length=1, description="The weight breaks, `max_weight` strictly ascending."
+    )
 
 
 class ContainerModel(StrictModel):
@@ -251,6 +278,20 @@ class ContainerModel(StrictModel):
         default_factory=list,
         description="Two axle groups (front first, then rear) or none; their loads are axle_load_cost's.",
     )
+    dim_divisor: int | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_BREAK,
+        description=(
+            "Dimensional-weight divisor: in use, it bills at least ceil(length x width x height / "
+            "dim_divisor) (5000 in mm and g is 1 kg per 5 litres); None = its weight alone (shipping_cost)."
+        ),
+    )
+    zone: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Which rate table prices it (`RateTableModel.zone`); None = the table without a zone.",
+    )
     quantity: int | None = Field(
         default=1,
         ge=1,
@@ -301,6 +342,23 @@ class ContainerModel(StrictModel):
         description=(
             "Output: the unloading pairs left in this container, as unloading_order_cost counts "
             "them, for a worker's warning."
+        ),
+    )
+    billed_weight: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Output: what it bills, holding a placed item: the weight of its placed items plus its "
+            "tare_weight, or its dimensional weight when that is more; 0 when it holds none. Reported "
+            "when it has a dim_divisor or there are rate tables."
+        ),
+    )
+    shipping_cost: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Output: the price of billed_weight in the rate table of its zone (0 when it holds no "
+            "placed item). Reported with rate tables."
         ),
     )
     instances: list[ContainerInstanceModel] | None = Field(
@@ -453,6 +511,15 @@ class ContainerLoadingProblemModel(StrictModel):
             "closed end (stop_zone_cost). Empty = none."
         ),
     )
+    rate_tables: list[RateTableModel] = Field(
+        default_factory=list,
+        description=(
+            "What a used container costs to ship by its billed weight, one table per zone; scored by "
+            "shipping_cost (opt-in). Every container's zone needs its table, and a container's billed "
+            "weight may not pass its table's top break (its dimensional weight, or the weight of the "
+            "items allowed in it, at most its max_weight, plus its tare): the engine refuses that."
+        ),
+    )
     score_hard: int | None = Field(
         default=None,
         description=(
@@ -462,10 +529,18 @@ class ContainerLoadingProblemModel(StrictModel):
     )
     score_soft: float | None = Field(
         default=None,
-        description="Negative weighted soft score (cost of the containers used, optional items left out, split groups).",
+        description=(
+            "Negative weighted soft score (cost of the containers used, optional items left out, split "
+            "groups, and the opt-in costs given a weight)."
+        ),
     )
     containers_used: int | None = Field(default=None, ge=0, description="Containers that hold a placed item.")
     unplaced_items: list[str] | None = Field(default=None, description="Ids of the items that are not placed.")
+    shipping_cost: float | None = Field(
+        default=None,
+        ge=0,
+        description="Output: the containers' shipping_cost added up. Reported with rate tables.",
+    )
 
     @model_validator(mode="after")
     def validate_unloading(self) -> ContainerLoadingProblemModel:
@@ -476,6 +551,33 @@ class ContainerLoadingProblemModel(StrictModel):
         stops = [zone.unload_order for zone in self.stop_zones]
         if len(stops) != len(set(stops)):
             raise ValueError("stop_zones: one zone per unload_order")
+        return self
+
+    @model_validator(mode="after")
+    def validate_rates(self) -> ContainerLoadingProblemModel:
+        """One rate table per zone, breaks ascending, and a table for every container's zone (the
+        engine's checks; it also refuses a billed weight that can pass a table's top break)."""
+        zones = set()
+        for table in self.rate_tables:
+            name = "the rate table without a zone" if table.zone is None else f"the rate table of zone {table.zone!r}"
+            if table.zone in zones:
+                raise ValueError(f"{name} is given twice: one rate table per zone")
+            zones.add(table.zone)
+            limits = [rate_break.max_weight for rate_break in table.breaks]
+            if any(later <= earlier for earlier, later in zip(limits, limits[1:])):
+                raise ValueError(f"{name}: the breaks' max_weight must be strictly ascending")
+        for container in self.containers:
+            if not self.rate_tables:
+                if container.zone is not None:
+                    raise ValueError(f"container {container.id!r}: zone {container.zone!r} without rate tables")
+                continue
+            if container.zone not in zones:
+                missing = (
+                    f"no rate table has zone {container.zone!r}"
+                    if container.zone is not None
+                    else "no zone, and no rate table without a zone"
+                )
+                raise ValueError(f"container {container.id!r}: {missing}: add a rate table for it")
         return self
 
     @model_validator(mode="after")
@@ -605,6 +707,8 @@ class ContainerLoadingProblemModel(StrictModel):
                     axle_groups=[
                         (axle.id, axle.position, axle.max_load, axle.empty_load) for axle in container.axle_groups
                     ],
+                    dim_divisor=container.dim_divisor,
+                    zone=container.zone,
                 )
                 for container, copy_id, order in self.copies()
             ],
@@ -636,6 +740,13 @@ class ContainerLoadingProblemModel(StrictModel):
             segregation_rules=[(rule.a, rule.b, rule.distance) for rule in self.segregation_rules],
             reach_length=self.reach_length or 0,
             stop_zones=[(zone.unload_order, zone.length) for zone in self.stop_zones],
+            rate_tables=[
+                _core.RateTable(
+                    [_core.RateBreak(rate_break.max_weight, rate_break.price) for rate_break in table.breaks],
+                    table.zone,
+                )
+                for table in self.rate_tables
+            ],
         )
 
     @classmethod
@@ -650,6 +761,7 @@ class ContainerLoadingProblemModel(StrictModel):
         _core.update_placements(problem)
         items = problem.items
         containers = problem.containers
+        rate_tables = problem.rate_tables
         return cls(
             containers=[
                 ContainerModel(
@@ -687,6 +799,10 @@ class ContainerLoadingProblemModel(StrictModel):
                         UnloadingViolationModel(item=items[item].id, blocks=items[blocks].id, kind=kind)
                         for item, blocks, kind in container.unloading_violations
                     ],
+                    dim_divisor=container.dim_divisor,
+                    zone=container.zone,
+                    billed_weight=container.billed_weight if rate_tables or container.dim_divisor is not None else None,
+                    shipping_cost=container.shipping_cost if rate_tables else None,
                 )
                 for container in containers
             ],
@@ -738,10 +854,21 @@ class ContainerLoadingProblemModel(StrictModel):
             unloading_policy="reach" if problem.reach_length > 0 else "strict",
             reach_length=problem.reach_length or None,
             stop_zones=[StopZoneModel(unload_order=order, length=length) for order, length in problem.stop_zones],
+            rate_tables=[
+                RateTableModel(
+                    zone=table.zone,
+                    breaks=[
+                        RateBreakModel(max_weight=rate_break.max_weight, price=rate_break.price)
+                        for rate_break in table.breaks
+                    ],
+                )
+                for table in rate_tables
+            ],
             score_hard=problem.score.hard,
             score_soft=problem.score.soft,
             containers_used=problem.containers_used(),
             unplaced_items=[items[i].id for i in problem.unplaced_items()],
+            shipping_cost=sum(container.shipping_cost for container in containers) if rate_tables else None,
         )
 
 
@@ -781,6 +908,8 @@ def solved_model(
                         used_length=copy.used_length,
                         axle_loads=copy.axle_loads,
                         unloading_violations=copy.unloading_violations,
+                        billed_weight=copy.billed_weight,
+                        shipping_cost=copy.shipping_cost,
                     )
                 )
             k += 1
@@ -796,6 +925,8 @@ def solved_model(
                     "used_length": None,
                     "axle_loads": None,
                     "unloading_violations": None,
+                    "billed_weight": None,
+                    "shipping_cost": None,
                 },
                 deep=True,
             )
@@ -825,14 +956,21 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
                 uses.append(ParameterUse(where, field, None, ("balance_limit_cost",)))
         if container.axle_groups:
             uses.append(ParameterUse(where, "axle_groups", [], ("axle_load_cost",)))
-        if container.tare_weight is not None and container.axle_groups:
-            uses.append(ParameterUse(where, "tare_weight", None, ("axle_load_cost",)))
+        # The tare counts in the axle loads, and in the billed weight with rate tables.
+        tare_costs = ("axle_load_cost",) * bool(container.axle_groups) + ("shipping_cost",) * bool(problem.rate_tables)
+        if container.tare_weight is not None and tare_costs:
+            uses.append(ParameterUse(where, "tare_weight", None, tare_costs))
+        for field in ("dim_divisor", "zone"):
+            if getattr(container, field) is not None:
+                uses.append(ParameterUse(where, field, None, ("shipping_cost",)))
     if problem.stacking_rules:
         uses.append(ParameterUse("the problem", "stacking_rules", [], ("stacking_rule_cost",)))
     if problem.unloading_policy != "strict":
         uses.append(ParameterUse("the problem", "unloading_policy", "strict", ("unloading_order_cost",)))
     if problem.stop_zones:
         uses.append(ParameterUse("the problem", "stop_zones", [], ("stop_zone_cost",)))
+    if problem.rate_tables:
+        uses.append(ParameterUse("the problem", "rate_tables", [], ("shipping_cost",)))
     for item in problem.items:
         where = f"item {item.id}"
         if item.max_load_on_top is not None:
@@ -943,6 +1081,8 @@ def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, li
                 tags=list(container.tags),
                 tare_weight=container.tare_weight,
                 axle_groups=[axle.model_copy() for axle in container.axle_groups],
+                dim_divisor=container.dim_divisor,
+                zone=container.zone,
                 quantity=container.quantity,
                 initial_items=orders.get(container.id, []) if container.single else [],
                 initial_instances=[]
@@ -980,6 +1120,7 @@ def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, li
         unloading_policy=problem.unloading_policy,
         reach_length=problem.reach_length,
         stop_zones=[zone.model_copy() for zone in problem.stop_zones],
+        rate_tables=[table.model_copy(deep=True) for table in problem.rate_tables],
     )
 
 
