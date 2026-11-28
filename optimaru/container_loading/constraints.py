@@ -331,7 +331,7 @@ class OptionalItemCost(Constraint):
         "left out; 0 means every optional item is loaded (or there is none)."
     )
     description_ko = (
-        "컨테이너마다 적재 순서에 있지만 자리를 찾지 못한 선택 물품(optional)의 priority를 "
+        "컨테이너마다 적재 순서에 있지만 적재 위치를 찾지 못한 선택 물품(optional)의 priority를 "
         "더합니다(기본 1). priority 1인 선택 물품 하나가 빠지면 비용 1이며, 0이면 모든 선택 "
         "물품이 실렸습니다(또는 선택 물품이 없습니다)."
     )
