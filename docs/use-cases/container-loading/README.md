@@ -271,8 +271,9 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   (`optional_item_cost`'s for an `optional` item, a soft cost, so an optional item stays
   out rather than break anything hard). The cheapest wins, level by level; of equal costs, blocking before a stacking
   limit before leaving out. At the default weights an item therefore blocks one earlier
-  item rather than stay out, but stays out rather than block two or put any weight on a
-  box that carries no more; with the weights a warehouse system sends (an unplaced item
+  item rather than stay out, but stays out rather than block two or put more than one unit
+  of weight over a `max_load_on_top`; a broken rule, layer limit or segregation distance
+  costs as much as leaving the item out, so the item is placed; with the weights a warehouse system sends (an unplaced item
   1,000, a pair 10, 1 per gram) it blocks up to 100 pairs, or overloads by up to 1 kg,
   rather than stay out. A constraint left out of the selection weighs nothing; a rule,
   layer limit or segregation distance counts once per place, however many it breaks; and

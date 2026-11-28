@@ -362,6 +362,29 @@ void verifyDecoderByHand() {
                       ScoreCalculator::calculateTotals(q).unloadingOrderCost == 1,
               "with no place that keeps the order, the first feasible one is taken (one pair "
               "costs no more than one item left out)");
+        // A stop fills the depth it has reached first: the stop-1 box beside
+        // the first one would have to lie lengthwise and reach 5 deep, where
+        // the stop reaches 4; on top of the first one (half its base
+        // supported) it lies crosswise within that depth, though the point is
+        // later in the decoder's order.
+        ContainerLoadingProblem d;
+        addContainer(d, 10, 6, 4);
+        d.minSupportRatio = 0.5;
+        const int wall = addItem(d, 4, 3, 2);
+        const int crate = addItem(d, 5, 2, 2, Rotation::Upright);
+        d.items[static_cast<std::size_t>(wall)].unloadOrder = 1;
+        d.items[static_cast<std::size_t>(crate)].unloadOrder = 1;
+        d.containers[0].items = {wall, crate};
+        ScoreCalculator::score(d);
+        check(at(d.items[static_cast<std::size_t>(crate)], 0, 0, 2) &&
+                      sized(d.items[static_cast<std::size_t>(crate)], 2, 5, 2),
+              "an item of a stop takes a place within the depth its stop reaches before an "
+              "earlier point that reaches deeper");
+        d.items[static_cast<std::size_t>(wall)].unloadOrder.reset();
+        d.items[static_cast<std::size_t>(crate)].unloadOrder.reset();
+        ScoreCalculator::score(d);
+        check(at(d.items[static_cast<std::size_t>(crate)], 0, 3, 0),
+              "without orders it takes the first point, beside the first box");
         // Two pairs cost more than an item left out at the default weights;
         // with leaving it out weighted 1,000 the item is placed.
         ContainerLoadingProblem r;
@@ -598,6 +621,9 @@ void verifyDecoderProperties() {
         }
         p.minSupportRatio = round % 3 == 0 ? 1.0 : round % 3 == 1 ? 0.8 : 0.5;
         if (round % 3 == 2) addStacking(p, stackRng);
+        // Every fifth list under weights that make leaving an item out dear,
+        // so the decoder prices places that break something.
+        if (round % 5 == 0) p.breakWeights.unplaced[0] = 1000.0;
         std::vector<int> list(p.items.size());
         for (std::size_t i = 0; i < list.size(); ++i) list[i] = static_cast<int>(i);
         std::shuffle(list.begin(), list.end(), rng);

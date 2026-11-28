@@ -77,7 +77,7 @@
     leaving the item out (its `priority` times `unplaced_item_cost`'s weight, or
     `optional_item_cost`'s for an `optional` item), by the weights of the solve's constraints, and takes the cheapest (of equal costs, placing
     wins). At the default weights an item now stays out rather than block two earlier items or
-    put any weight on a box that carries no more; with a warehouse system's weights (an
+    put more than one unit of weight over a `max_load_on_top`; with a warehouse system's weights (an
     unplaced item 1,000, a pair 10, 1 per gram) it still blocks up to 100 pairs, or overloads by
     up to 1 kg, rather than stay out; an optional item stays out rather than break anything hard.
     The weights are those of the last solve, kept on the

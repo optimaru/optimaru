@@ -189,9 +189,9 @@ void measureRoom(const ContainerLoadingProblem& problem, int container, const Pa
 
 // Test hooks. Whether an item that leaves at `order`, put at `point` in
 // orientation `o`, would block a placed box or be blocked by one, as the
-// decoder checks it
-// (looking only at the cells that can hold such a box), and how many such
-// boxes there are, counted over every box. For the tests of the first.
+// decoder checks it (looking only at the cells that can hold such a box), and
+// how many such boxes there are, counted over every box. For the tests of the
+// first.
 bool wouldBlock(const Packing& packing, int order, const Point& point, const Orientation& o);
 int pairsAdded(const Packing& packing, int order, const Point& point, const Orientation& o);
 
@@ -296,10 +296,9 @@ public:
     // heights, bottomOnly, the layer limits and stacking rules, the allowed
     // containers, the segregation classes and distances, and the weights, load
     // limits, unloading orders and balance limits the decode and the kept costs
-    // read) are not the ones
-    // the kept decodes were made for. The facts are compared through a
-    // 64-bit hash, which is trusted: a collision (practically impossible)
-    // would keep decodes made for other facts.
+    // read) are not the ones the kept decodes were made for. The facts are
+    // compared through a 64-bit hash, which is trusted: a collision
+    // (practically impossible) would keep decodes made for other facts.
     void reset(const ContainerLoadingProblem& problem);
 
     const Packing& packing(const ContainerLoadingProblem& problem, int container,
