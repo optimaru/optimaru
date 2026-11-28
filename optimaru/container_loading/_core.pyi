@@ -13,7 +13,7 @@ caller's unit.
 Score (hard/soft, lexicographic), at the default weights: hard = -(items that found no
 place + weight above a container's max_weight + weight on an item above its
 max_load_on_top + stacking rules and layer limits broken + pairs where a later item
-blocks an earlier one + centre of gravity beyond its limits, in percent + pairs kept apart
+blocks an earlier one + items outside their stop's zone + centre of gravity beyond its limits, in percent + pairs kept apart
 by a segregation rule that are not + axle loads above their limits at the worst stage +
 all-or-none groups
 loaded in part + one-container groups in several), soft = -(cost of the containers in use +
@@ -47,7 +47,7 @@ class Rotation(Enum):
     """As given."""
 
 class Item:
-    """One box. The fields after `segregation_class` are derived: `calculate_score` and every solve write them."""
+    """One box. The fields after `manual_unload` are derived: `calculate_score` and every solve write them."""
 
     def __init__(
         self,
@@ -67,6 +67,7 @@ class Item:
         optional: bool = False,
         allowed_containers: list[str] = ...,
         segregation_class: str | None = None,
+        manual_unload: bool = False,
     ) -> None: ...
     id: str
     length: int
@@ -99,6 +100,9 @@ class Item:
     no place."""
     segregation_class: str | None
     """The class the problem's segregation_rules name."""
+    manual_unload: bool
+    """Lifted off by hand: on top of an item that leaves earlier, it is not counted in that
+    item's way."""
     @property
     def container(self) -> int:
         """Index of the container it stands in; -1 = not placed."""
@@ -188,6 +192,11 @@ class Container:
     def axle_loads(self) -> list[tuple[int | None, list[float]]]:
         """With axle groups: (after_stop, loads) at departure (None) and after each stop, one
         load per axle group; [] without them."""
+    @property
+    def unloading_violations(self) -> list[tuple[int, int, str]]:
+        """The unloading pairs left, as unloading_order_cost counts them: (item, blocks, kind),
+        item indices; `item` (it leaves later) stands in the way of `blocks`, between it and
+        the door (kind "door") or on top of it ("top")."""
 
 class ContainerLoadingProblem:
     """Problem and solution in one object. NOTE: `containers` and `items` element access
@@ -200,7 +209,9 @@ class ContainerLoadingProblem:
     1..1,000,000, a group rule for no item's group or a group ruled twice, allowed_containers
     naming no container's id or tag, a segregation rule without a class or with a distance
     outside 1..1,000,000, axle groups that are not two or stand at one place, a negative axle
-    limit, empty load or tare, one empty load without the other or with a tare, an item listed
+    limit, empty load or tare, one empty load without the other or with a tare, a reach_length
+    outside 0..1,000,000, a stop zone of a length outside 1..1,000,000 or two zones for one
+    stop, an item listed
     twice, or items without a container."""
 
     def __init__(
@@ -211,6 +222,8 @@ class ContainerLoadingProblem:
         stacking_rules: list[tuple[str, str]] = ...,
         group_rules: list[tuple[str, bool, bool]] = ...,
         segregation_rules: list[tuple[str, str, int | None]] = ...,
+        reach_length: int = 0,
+        stop_zones: list[tuple[int, int]] = ...,
     ) -> None: ...
     containers: list[Container]
     items: list[Item]
@@ -225,6 +238,12 @@ class ContainerLoadingProblem:
     segregation_rules: list[tuple[str, str, int | None]]
     """(a, b, distance): items of classes a and b in different containers (distance None), or
     at least `distance` apart in the floor plane."""
+    reach_length: int
+    """0 = strict; > 0 = an item that leaves later and lies wholly within this distance of an
+    earlier item's door-side face is not in its way (unloading_order_cost)."""
+    stop_zones: list[tuple[int, int]]
+    """(unload_order, length): one zone per stop along every container's length, door side
+    first; the last reaches back to the closed end (stop_zone_cost). [] = none."""
     @property
     def score(self) -> Score: ...
     def loading(self) -> list[list[int]]:

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Container loading: unloading options.** New inputs for vehicle loads, all off by default (a
+  request that sets none of them solves and scores exactly as before):
+  - item `manual_unload`: a parcel light enough to be lifted off by hand is not counted in the
+    way of an earlier stop's item it stands on;
+  - the problem's `unloading_policy` (`"strict"`, the default, or `"reach"`) with
+    `reach_length`: under `"reach"`, a later stop's item that lies wholly within `reach_length`
+    of an earlier item's door-side face is not counted in its way;
+  - the problem's `stop_zones` (`[{"unload_order": 1, "length": 1200}, ...]`, door side first;
+    the last zone reaches back to the closed end), scored by the new hard constraint
+    `stop_zone_cost` (the placed items that reach outside their stop's zone; the 16th of this
+    use case). The decoder treats a place outside the zone like one that blocks.
+  - Every container (and each of a type's `instances`) reports the pairs left as
+    `unloading_violations` (`{"item", "blocks", "kind": "door" | "top"}`), the pairs
+    `unloading_order_cost` counts, so a worker app can warn about them.
+  The CP-SAT comparison refuses instances that set the new inputs.
+
 ## 0.10.0
 
 **From 0.9.0.** Container loading takes the rules of real loads, every one optional and off by

@@ -14,6 +14,7 @@ from optimaru.container_loading.constraints import (
     SingleContainerCost,
     StackingLoadCost,
     StackingRuleCost,
+    StopZoneCost,
     UnloadingOrderCost,
     get_constraints,
 )
@@ -42,7 +43,7 @@ def problem(**fields) -> ContainerLoadingProblemModel:
         ],
         "items": [
             {"id": "a", "length": 5, "width": 5, "height": 5, "max_load_on_top": 3},
-            {"id": "b", "length": 5, "width": 5, "height": 5, "unload_order": 1},
+            {"id": "b", "length": 5, "width": 5, "height": 5, "unload_order": 1, "manual_unload": True},
             {"id": "c", "length": 5, "width": 5, "height": 5, "group": "order"},
             {"id": "d", "length": 5, "width": 5, "height": 5, "max_stack_layers": 2, "stack_group": "food"},
             {"id": "e", "length": 5, "width": 5, "height": 5, "priority": 4, "group": "set", "optional": True},
@@ -51,6 +52,9 @@ def problem(**fields) -> ContainerLoadingProblemModel:
         "stacking_rules": [{"top": "food", "bottom": "food"}],
         "group_rules": [{"id": "set", "all_or_none": True, "single_container": True}],
         "segregation_rules": [{"a": "chem", "b": "chem"}],
+        "unloading_policy": "reach",
+        "reach_length": 3,
+        "stop_zones": [{"unload_order": 1, "length": 5}],
     } | fields
     return ContainerLoadingProblemModel.model_validate(data)
 
@@ -72,6 +76,9 @@ CHECKED = [
     ("segregation_rules", "segregation_cost", SegregationCost),
     ("axle_groups", "axle_load_cost", AxleLoadCost),
     ("tare_weight", "axle_load_cost", AxleLoadCost),
+    ("manual_unload", "unloading_order_cost", UnloadingOrderCost),
+    ("unloading_policy", "unloading_order_cost", UnloadingOrderCost),
+    ("stop_zones", "stop_zone_cost", StopZoneCost),
 ]
 
 
@@ -116,6 +123,9 @@ def test_without_the_parameters_no_cost_is_needed():
         stacking_rules=[],
         group_rules=[],
         segregation_rules=[],
+        unloading_policy="strict",
+        reach_length=None,
+        stop_zones=[],
     )
     assert parameter_uses(bare) == []
     picks = get_constraints()

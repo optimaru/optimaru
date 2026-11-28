@@ -641,3 +641,94 @@ def test_the_decoder_weighs_level_by_level_and_sums_repeated_picks():
     assert not placed([*defaults, UnloadingOrderCost()])
     assert not placed([*defaults, UnloadingOrderCost(), UnplacedItemCost()])
     assert placed([spec for spec in defaults if spec.name != "unloading_order_cost"])
+
+
+def van_with_stops(**fields) -> ContainerLoadingProblemModel:
+    """A van 12 long, three boxes 4 x 4 x 4 for stops 1, 2 and 3, loaded first stop first: each
+    later stop stands in front of the earlier ones."""
+    data = {
+        "containers": [{"id": "van", "length": 12, "width": 4, "height": 4, "initial_items": ["s1", "s2", "s3"]}],
+        "items": [
+            {"id": f"s{stop}", "length": 4, "width": 4, "height": 4, "rotations": "fixed", "unload_order": stop}
+            for stop in (1, 2, 3)
+        ],
+    } | fields
+    return ContainerLoadingProblemModel.model_validate(data)
+
+
+#: Every box loaded however much it costs (an unplaced box weighs 1,000), so the pairs show.
+LOAD_ALL = {
+    "time_limit_seconds": 0,
+    "constraints": replace_default(get_constraints(), "unplaced_item_cost", UnplacedItemCost(weight=1000)),
+}
+
+
+def test_the_unloading_pairs_left_come_back_per_container_and_the_reach_policy_counts_fewer():
+    strict = cl.solve(van_with_stops(), **LOAD_ALL)
+    assert strict.score_hard == -3
+    assert sorted((v.item, v.blocks, v.kind) for v in strict.containers[0].unloading_violations) == [
+        ("s2", "s1", "door"),
+        ("s3", "s1", "door"),
+        ("s3", "s2", "door"),
+    ]
+    reach = cl.solve(van_with_stops(unloading_policy="reach", reach_length=4), **LOAD_ALL)
+    assert [(v.item, v.blocks) for v in reach.containers[0].unloading_violations] == [("s3", "s1")]
+    assert reach.score_hard == -1
+    assert cl.solve(van_with_stops(unloading_policy="reach", reach_length=8), **LOAD_ALL).score_hard == 0
+
+
+def test_a_parcel_lifted_off_by_hand_may_ride_on_an_earlier_stop():
+    data = {
+        "containers": [{"id": "van", "length": 4, "width": 4, "height": 8, "initial_items": ["early", "late"]}],
+        "items": [
+            {"id": "early", "length": 4, "width": 4, "height": 4, "rotations": "fixed", "unload_order": 1},
+            {"id": "late", "length": 4, "width": 4, "height": 4, "rotations": "fixed", "unload_order": 2},
+        ],
+    }
+    on_top = cl.solve(ContainerLoadingProblemModel.model_validate(data), **LOAD_ALL)
+    assert [(v.item, v.blocks, v.kind) for v in on_top.containers[0].unloading_violations] == [("late", "early", "top")]
+    data["items"][1]["manual_unload"] = True
+    by_hand = cl.solve(ContainerLoadingProblemModel.model_validate(data), **LOAD_ALL)
+    assert by_hand.score_hard == 0 and by_hand.containers[0].unloading_violations == []
+
+
+def test_stop_zones_put_each_stop_in_its_band():
+    """Zones of 4 for stops 1 and 2 at the door, stop 3 back to the closed end: a solve puts
+    each box in its band, the same answer the unloading order asks for."""
+    zones = [{"unload_order": 1, "length": 4}, {"unload_order": 2, "length": 4}, {"unload_order": 3, "length": 1}]
+    model = van_with_stops(stop_zones=zones)
+    seeded = cl.solve(model, **LOAD_ALL)
+    assert seeded.score_hard == -(3 + 2)  # three pairs, and stops 1 and 3 outside their zones
+    solved = cl.solve(model, time_limit_seconds=1, random_seed=1)
+    assert solved.score_hard == 0
+    assert {item.id: item.x for item in solved.items} == {"s1": 8, "s2": 4, "s3": 0}
+
+
+def test_the_unloading_options_are_checked():
+    with pytest.raises(ValueError, match="needs a reach_length"):
+        van_with_stops(unloading_policy="reach")
+    with pytest.raises(ValueError, match="only with unloading_policy 'reach'"):
+        van_with_stops(reach_length=5)
+    with pytest.raises(ValueError, match="one zone per unload_order"):
+        van_with_stops(stop_zones=[{"unload_order": 1, "length": 4}, {"unload_order": 1, "length": 2}])
+    with pytest.raises(ValueError, match="two zones"):
+        cl.ContainerLoadingProblem([cl.Container("c", 4, 4, 4)], [], stop_zones=[(1, 2), (1, 3)])
+
+
+def test_each_container_of_a_type_with_a_quantity_reports_its_unloading_pairs():
+    model = van_with_stops(
+        containers=[
+            {
+                "id": "van",
+                "length": 12,
+                "width": 4,
+                "height": 4,
+                "quantity": 2,
+                "initial_instances": [["s1", "s2", "s3"]],
+            }
+        ]
+    )
+    solved = cl.solve(model, **LOAD_ALL)
+    (van,) = solved.containers[0].instances
+    assert van.id == "van#1" and len(van.unloading_violations) == 3
+    assert solved.containers[0].unloading_violations is None

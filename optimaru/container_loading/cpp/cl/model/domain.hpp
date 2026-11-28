@@ -98,6 +98,9 @@ struct Item {
     std::vector<std::string> allowedContainers;
     // The class the segregation rules name (ContainerLoadingProblem::segregationRules).
     std::optional<std::string> segregationClass;
+    // Light enough to be lifted off by hand: standing on an item that leaves
+    // earlier, it is not counted in that item's way (unloadingOrderCost).
+    bool manualUnload = false;
 
     // --- derived by ScoreCalculator::updateDerived (calculate_score, solve) ---
     int container = -1;  // index into containers; -1 = not placed
@@ -172,6 +175,15 @@ struct Container {
     std::int64_t loadedVolume = 0;     // volume of the placed items
     int usedLength = 0;                // largest x + placed length; 0 when empty
     std::vector<AxleStage> axleLoads;  // with axle groups: per stage, the load on each
+    // The unloading pairs left, as unloadingOrderCost counts them: `item`
+    // (leaves later) stands in the way of `blocks` (leaves earlier), between
+    // it and the door (top = false) or on top of it (top = true).
+    struct UnloadingViolation {
+        int item = -1;
+        int blocks = -1;
+        bool top = false;
+    };
+    std::vector<UnloadingViolation> unloadingViolations;
 
     // --- derived by ScoreCalculator::prepare ---
     int fillHeight = 0;  // what the decoder fills up to: maxStackHeight, at most height
@@ -209,6 +221,16 @@ struct StackingRule {
     std::string bottom;
 };
 
+// One stop's zone along a container's length: the items whose unloadOrder is
+// `unloadOrder` belong in a band `length` long. The zones are listed door
+// side first: the first ends at the door, each next one where the one before
+// it starts, and the last reaches back to the closed end whatever its length
+// (stopZoneCost).
+struct StopZone {
+    int unloadOrder = 0;
+    int length = 0;
+};
+
 // ---------------------------------------------------------------------------
 // ContainerLoadingProblem
 // ---------------------------------------------------------------------------
@@ -217,7 +239,7 @@ struct StackingRule {
 // constraint, its weight at each level (hard, medium, soft), 0 where it is not
 // counted. The solver sets them from the constraints it scores with
 // (unplacedItemCost, unloadingOrderCost, stackingLoadCost, stackingRuleCost,
-// optionalItemCost, segregationCost); the defaults are the default
+// optionalItemCost, segregationCost, stopZoneCost); the defaults are the default
 // constraints'. Leaving an item out counts its priority times.
 struct BreakWeights {
     double unplaced[3] = {1.0, 0.0, 0.0};     // per item left out
@@ -226,6 +248,7 @@ struct BreakWeights {
     double stacking[3] = {1.0, 0.0, 0.0};     // per stacking rule or layer limit broken
     double optional[3] = {0.0, 0.0, 1.0};     // per optional item left out
     double segregation[3] = {1.0, 0.0, 0.0};  // per segregation distance broken
+    double zone[3] = {1.0, 0.0, 0.0};         // per item outside its stop's zone
 };
 
 struct ContainerLoadingProblem {
@@ -237,6 +260,14 @@ struct ContainerLoadingProblem {
     std::vector<StackingRule> stackingRules;
     std::vector<GroupRule> groupRules;
     std::vector<SegregationRule> segregationRules;
+    // How unloadingOrderCost reads "in the way" towards the door: 0 = any
+    // item that leaves later between an item and the door (strict); > 0 = not
+    // one that lies wholly within this distance of the item's door-side face,
+    // which a worker reaches past (reach).
+    int reachLength = 0;
+    // One zone per stop along every container's length, door side first
+    // (stopZoneCost); empty = none.
+    std::vector<StopZone> stopZones;
     BreakWeights breakWeights;
 
     Score score;
@@ -295,6 +326,24 @@ struct ContainerLoadingProblem {
         return apart[static_cast<std::size_t>(ca) *
                              static_cast<std::size_t>(segregationClassCount) +
                      static_cast<std::size_t>(cb)];
+    }
+    // Per item: the index of its stop's zone in stopZones, -1 = none.
+    std::vector<int> zoneOf;
+    bool anyStopZone = false;  // some item has a zone
+
+    // Where the zone of item `item` lies along container `container`: [low,
+    // high), the door at high. False when the item has none. The last zone,
+    // and one that would start before the closed end, starts at 0.
+    bool zoneRange(int container, int item, int& low, int& high) const {
+        const int zone = zoneOf[static_cast<std::size_t>(item)];
+        if (zone < 0) return false;
+        high = containers[static_cast<std::size_t>(container)].length;
+        for (int z = 0; z < zone; ++z) high -= stopZones[static_cast<std::size_t>(z)].length;
+        high = std::max(high, 0);
+        low = zone + 1 == static_cast<int>(stopZones.size())
+                      ? 0
+                      : std::max(high - stopZones[static_cast<std::size_t>(zone)].length, 0);
+        return true;
     }
 
     // Whether item `top` standing on item `bottom` breaks a stacking rule.

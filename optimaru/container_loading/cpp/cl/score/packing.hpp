@@ -95,6 +95,7 @@ struct Box {
     int width = 0;         // along y
     int height = 0;        // along z
     int order = kNoOrder;  // the item's unloadOrder, kNoOrder = none
+    bool byHand = false;   // the item's manualUnload
     static constexpr int kNoOrder = std::numeric_limits<int>::min();
 };
 
@@ -192,9 +193,11 @@ void measureRoom(const ContainerLoadingProblem& problem, int container, const Pa
 // orientation `o`, would block a placed box or be blocked by one, as the
 // decoder checks it (looking only at the cells that can hold such a box), and
 // how many such boxes there are, counted over every box. For the tests of the
-// first.
-bool wouldBlock(const Packing& packing, int order, const Point& point, const Orientation& o);
-int pairsAdded(const Packing& packing, int order, const Point& point, const Orientation& o);
+// first. (`byHand`: the item's manualUnload.)
+bool wouldBlock(const ContainerLoadingProblem& problem, const Packing& packing, int order,
+                bool byHand, const Point& point, const Orientation& o);
+int pairsAdded(const ContainerLoadingProblem& problem, const Packing& packing, int order,
+               bool byHand, const Point& point, const Orientation& o);
 
 // --- costs of one decoded container -----------------------------------------
 // Each is the raw cost of the constraint of the same name
@@ -252,9 +255,21 @@ std::int64_t stackingViolations(const ContainerLoadingProblem& problem, const Pa
 
 // unloadingOrderCost: the pairs (a, b) of placed items with unloadOrder(a) <
 // unloadOrder(b) where b is in a's way out: between a and the door (at or
-// beyond a's far end along x, overlapping a in y and z) or above a (at or
-// above a's top, overlapping a in x and y).
+// beyond a's far end along x, overlapping a in y and z), unless
+// problem.reachLength > 0 and b lies wholly within that distance of a's far
+// end; or above a (at or above a's top, overlapping a in x and y), unless b
+// sets manualUnload.
 std::int64_t unloadingBlocks(const ContainerLoadingProblem& problem, const Packing& packing);
+
+// The pairs unloadingBlocks counts, one entry each: the item in the way, the
+// item it is in the way of, and whether it stands on top of it.
+void unloadingPairs(const ContainerLoadingProblem& problem, const Packing& packing,
+                    std::vector<Container::UnloadingViolation>& out);
+
+// stopZoneCost: the placed items whose stop has a zone (problem.stopZones) and
+// that reach outside it along the length of container `container`.
+std::int64_t zoneCrossings(const ContainerLoadingProblem& problem, int container,
+                           const Packing& packing);
 
 // loadBalanceCost: how far the placed items' centre of gravity is from the
 // container's centre in the x-y plane, in thousandths of the half-diagonal

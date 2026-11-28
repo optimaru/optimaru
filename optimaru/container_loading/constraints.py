@@ -1,6 +1,6 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`cl.solve(problem)`) scores all fifteen constraints at their default
+The default path (`cl.solve(problem)`) scores all sixteen constraints at their default
 weights, two of them opt-in at weight 0. This module is how a call changes that: pick
 constraints, change weights, change levels, shape the cost, and pass the list to
 `solve(problem, constraints=...)`.
@@ -78,6 +78,7 @@ __all__ = [
     "SingleContainerCost",
     "StackingLoadCost",
     "StackingRuleCost",
+    "StopZoneCost",
     "UnloadingOrderCost",
     "UnplacedItemCost",
     "UsedContainerCost",
@@ -95,6 +96,7 @@ __all__ = [
     "single_container_cost",
     "stacking_load_cost",
     "stacking_rule_cost",
+    "stop_zone_cost",
     "unloading_order_cost",
     "unplaced_item_cost",
     "used_container_cost",
@@ -200,8 +202,10 @@ class UnloadingOrderCost(Constraint):
     """Items in the way of one that leaves earlier. Default: hard, weight 1.
 
     A lower `unload_order` leaves first (a route's stop number). An item blocks another
-    when it stands between it and the door, or above it. Items without `unload_order`
-    are not counted."""
+    when it stands between it and the door, or above it. With the problem's
+    `unloading_policy="reach"`, an item that lies wholly within `reach_length` of the other's
+    door-side face is not in its way; an item with `manual_unload` on top of the other is not
+    either. Items without `unload_order` are not counted."""
 
     name = "unloading_order_cost"
     label_en = "Unloading order"
@@ -210,12 +214,41 @@ class UnloadingOrderCost(Constraint):
         "The pairs of items in one container where an item that is unloaded later blocks one "
         "that is unloaded earlier: it stands between that item and the door, or on top of it. "
         "One unit of cost is one such pair; 0 means every item can be taken out towards the door "
-        "when its stop comes. Items without unload_order are ignored."
+        "when its stop comes. Under the reach policy an item within reach_length of the other's "
+        "door-side face does not count, and an item with manual_unload on top of another does "
+        "not count. Items without unload_order are ignored."
     )
     description_ko = (
         "한 컨테이너 안에서 나중에 내릴 물품이 먼저 내릴 물품을 막고 있는 쌍을 셉니다. 그 물품과 "
         "문 사이에 있거나 그 위에 놓인 경우입니다. 한 쌍이 비용 1이며, 0이면 모든 물품을 자기 "
-        "하차 순서에 문 쪽으로 꺼낼 수 있습니다. unload_order가 없는 물품은 세지 않습니다."
+        "하차 순서에 문 쪽으로 꺼낼 수 있습니다. reach 정책에서는 상대 물품의 문 쪽 면에서 "
+        "reach_length 안에 들어온 물품을 세지 않고, manual_unload 물품이 위에 놓인 경우도 세지 "
+        "않습니다. unload_order가 없는 물품은 세지 않습니다."
+    )
+
+
+class StopZoneCost(Constraint):
+    """Items outside their stop's zone. Default: hard, weight 1.
+
+    With the problem's `stop_zones`, every container's length is cut into one zone per listed
+    stop, door side first: the first ends at the door, each next one where the one before it
+    starts, and the last reaches back to the closed end. An item whose `unload_order` has a
+    zone counts 1 when it reaches outside that zone along the length. No zones, no cost."""
+
+    name = "stop_zone_cost"
+    label_en = "Stop zones"
+    label_ko = "정차지 구획"
+    description_en = (
+        "With stop_zones, each container's length is cut into one zone per listed stop, from "
+        "the door inwards (the last zone reaches the closed end). The items of a stop with a "
+        "zone that reach outside it along the length are counted. One unit of cost is one such "
+        "item; 0 means every item stands in its stop's zone (or there are no zones)."
+    )
+    description_ko = (
+        "stop_zones가 있으면 각 컨테이너의 길이를 문 쪽부터 정차지마다 한 구간씩 나눕니다(마지막 "
+        "구간은 안쪽 끝까지입니다). 구간이 있는 정차지의 물품 중 길이 방향으로 그 구간을 벗어난 "
+        "물품을 셉니다. 그런 물품 하나가 비용 1이며, 0이면 모든 물품이 자기 정차지 구간 안에 "
+        "있습니다(또는 구간이 없습니다)."
     )
 
 
@@ -452,6 +485,7 @@ container_weight_cost = ContainerWeightCost()
 stacking_load_cost = StackingLoadCost()
 stacking_rule_cost = StackingRuleCost()
 unloading_order_cost = UnloadingOrderCost()
+stop_zone_cost = StopZoneCost()
 balance_limit_cost = BalanceLimitCost()
 segregation_cost = SegregationCost()
 axle_load_cost = AxleLoadCost()
@@ -470,6 +504,7 @@ _DEFAULTS = (
     stacking_load_cost,
     stacking_rule_cost,
     unloading_order_cost,
+    stop_zone_cost,
     balance_limit_cost,
     segregation_cost,
     axle_load_cost,
@@ -484,7 +519,7 @@ _DEFAULTS = (
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all fifteen default constraints.
+    """Return the cost function. Without arguments, all sixteen default constraints.
 
     When `constraints` is given, that list is used as-is — only the listed
     constraints are scored::

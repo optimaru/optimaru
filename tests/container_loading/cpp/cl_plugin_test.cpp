@@ -344,6 +344,61 @@ void verifyRawCostsByHand() {
         p.containers[0].items = items;
         check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{0.0},
               "unloadingOrderCost: 0 loaded last stop first");
+        // Reach: a later item wholly within the reach of an earlier item's
+        // door-side face is not in its way.
+        std::reverse(items.begin(), items.end());
+        p.containers[0].items = items;
+        p.reachLength = 4;
+        check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{1.0},
+              "unloadingOrderCost with a reach of 4: only stop 3, 8 beyond stop 1, counts");
+        p.reachLength = 8;
+        check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{0.0},
+              "unloadingOrderCost with a reach of 8: nothing counts");
+    }
+    {
+        // Lifted off by hand: a later item on top of an earlier one is not in
+        // its way; the pairs left are reported per container.
+        ContainerLoadingProblem p;
+        addContainer(p, 4, 4, 8);
+        const int below = addItem(p, 4, 4, 4);
+        const int above = addItem(p, 4, 4, 4);
+        itemOf(p, below).unloadOrder = 1;
+        itemOf(p, above).unloadOrder = 2;
+        p.containers[0].items = {below, above};
+        check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{1.0},
+              "unloadingOrderCost: a later item on top of an earlier one counts");
+        ScoreCalculator::score(p);
+        const auto& left = p.containers[0].unloadingViolations;
+        check(left.size() == 1 && left[0].item == above && left[0].blocks == below && left[0].top,
+              "unloading violations: the item on top, the item it blocks, kind top");
+        itemOf(p, above).manualUnload = true;
+        check(rawCosts(p, "unloadingOrderCost") == std::vector<double>{0.0},
+              "unloadingOrderCost: not when the item on top is lifted off by hand");
+        ScoreCalculator::score(p);
+        check(p.containers[0].unloadingViolations.empty(), "unloading violations: none left");
+    }
+    {
+        // stopZoneCost: zones of 4 for stop 1 (at the door) and stop 2 (the
+        // last, back to the closed end) in a space 12 long.
+        ContainerLoadingProblem p;
+        addContainer(p, 12, 4, 4);
+        const int early = addItem(p, 4, 4, 4);
+        const int late = addItem(p, 4, 4, 4);
+        const int filler = addItem(p, 4, 4, 4);
+        itemOf(p, early).unloadOrder = 1;
+        itemOf(p, late).unloadOrder = 2;
+        itemOf(p, filler).unloadOrder = 2;
+        p.stopZones = {{1, 4}, {2, 4}};
+        p.containers[0].items = {late, early};
+        check(rawCosts(p, "stopZoneCost") == std::vector<double>{1.0},
+              "stopZoneCost: stop 1 at 4..8 is outside its zone 8..12");
+        p.containers[0].items = {late, filler, early};
+        check(rawCosts(p, "stopZoneCost") == std::vector<double>{0.0},
+              "stopZoneCost: 0 once stop 2 fills 0..8 (the last zone reaches the closed end)");
+        p.stopZones.clear();
+        p.containers[0].items = {late, early};
+        check(rawCosts(p, "stopZoneCost") == std::vector<double>{0.0},
+              "stopZoneCost: 0 without zones");
     }
     {
         // stackingRuleCost: "b" may not stand on "a"; a layer limit of 2 on
@@ -535,25 +590,26 @@ void verifyCatalog() {
     const auto rows = defaultConstraints().info();
     const optimaru::Level hard = optimaru::Level::Hard;
     const optimaru::Level soft = optimaru::Level::Soft;
-    check(rows.size() == 15 &&
+    check(rows.size() == 16 &&
                   rowIs<UnplacedItemCost>(rows[0], "unplacedItemCost", hard, 1.0, false) &&
                   rowIs<ContainerWeightCost>(rows[1], "containerWeightCost", hard, 1.0, false) &&
                   rowIs<StackingLoadCost>(rows[2], "stackingLoadCost", hard, 1.0, false) &&
                   rowIs<StackingRuleCost>(rows[3], "stackingRuleCost", hard, 1.0, false) &&
                   rowIs<UnloadingOrderCost>(rows[4], "unloadingOrderCost", hard, 1.0, false) &&
-                  rowIs<BalanceLimitCost>(rows[5], "balanceLimitCost", hard, 1.0, false) &&
-                  rowIs<SegregationCost>(rows[6], "segregationCost", hard, 1.0, false) &&
-                  rowIs<AxleLoadCost>(rows[7], "axleLoadCost", hard, 1.0, false),
-          "info(): eight hard unit constraints at weight 1");
-    check(rows.size() == 15 &&
-                  rowIs<UsedContainerCost>(rows[8], "usedContainerCost", soft, 1.0, false) &&
-                  rowIs<OptionalItemCost>(rows[9], "optionalItemCost", soft, 1.0, false) &&
-                  rowIs<UsedLengthCost>(rows[10], "usedLengthCost", soft, 0.0, false) &&
-                  rowIs<LoadBalanceCost>(rows[11], "loadBalanceCost", soft, 0.0, false),
+                  rowIs<StopZoneCost>(rows[5], "stopZoneCost", hard, 1.0, false) &&
+                  rowIs<BalanceLimitCost>(rows[6], "balanceLimitCost", hard, 1.0, false) &&
+                  rowIs<SegregationCost>(rows[7], "segregationCost", hard, 1.0, false) &&
+                  rowIs<AxleLoadCost>(rows[8], "axleLoadCost", hard, 1.0, false),
+          "info(): nine hard unit constraints at weight 1");
+    check(rows.size() == 16 &&
+                  rowIs<UsedContainerCost>(rows[9], "usedContainerCost", soft, 1.0, false) &&
+                  rowIs<OptionalItemCost>(rows[10], "optionalItemCost", soft, 1.0, false) &&
+                  rowIs<UsedLengthCost>(rows[11], "usedLengthCost", soft, 0.0, false) &&
+                  rowIs<LoadBalanceCost>(rows[12], "loadBalanceCost", soft, 0.0, false),
           "info(): four soft unit constraints, two of them opt-in at weight 0");
-    check(rows.size() == 15 && rowIs<GroupSplitCost>(rows[12], "groupSplitCost", soft, 1.0, true) &&
-                  rowIs<IncompleteGroupCost>(rows[13], "incompleteGroupCost", hard, 1.0, true) &&
-                  rowIs<SingleContainerCost>(rows[14], "singleContainerCost", hard, 1.0, true),
+    check(rows.size() == 16 && rowIs<GroupSplitCost>(rows[13], "groupSplitCost", soft, 1.0, true) &&
+                  rowIs<IncompleteGroupCost>(rows[14], "incompleteGroupCost", hard, 1.0, true) &&
+                  rowIs<SingleContainerCost>(rows[15], "singleContainerCost", hard, 1.0, true),
           "info(): the three globals last");
     {
         // The decoder's default weights are the default assembly's, read by
@@ -569,7 +625,8 @@ void verifyCatalog() {
                    read.overload[l] == fallback.overload[l] &&
                    read.stacking[l] == fallback.stacking[l] &&
                    read.optional[l] == fallback.optional[l] &&
-                   read.segregation[l] == fallback.segregation[l];
+                   read.segregation[l] == fallback.segregation[l] &&
+                   read.zone[l] == fallback.zone[l];
         }
         check(same && read.unplaced[0] == 1.0 && read.optional[2] == 1.0,
               "the default assembly gives the decoder the default break weights");
@@ -671,7 +728,7 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-6,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 15, "one total per assembled component");
+    check(calculator.constraint_totals().size() == 16, "one total per assembled component");
     std::printf("\n");
 }
 

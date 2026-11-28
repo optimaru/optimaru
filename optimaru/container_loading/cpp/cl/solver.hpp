@@ -24,7 +24,8 @@ namespace cl {
 // What the decoder weighs when an item can only break an order or a limit
 // (ContainerLoadingProblem::breakWeights), read off the constraints of
 // `calculator`: per level, the weights of unplacedItemCost, optionalItemCost,
-// unloadingOrderCost, stackingLoadCost, stackingRuleCost and segregationCost
+// unloadingOrderCost, stackingLoadCost, stackingRuleCost, segregationCost and
+// stopZoneCost
 // (summed over repeated picks, 0 for one left out, linear, clamped at 0).
 // A solve sets them on the problem it solves.
 BreakWeights breakWeightsOf(

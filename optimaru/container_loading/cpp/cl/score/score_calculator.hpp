@@ -19,6 +19,7 @@ struct ConstraintTotals {
     std::int64_t stackingLoadCost = 0;     // hard: weight resting on an item above its limit
     std::int64_t stackingRuleCost = 0;     // hard: pairs against a rule + layers above a limit
     std::int64_t unloadingOrderCost = 0;   // hard: pairs where a later item blocks an earlier one
+    std::int64_t stopZoneCost = 0;         // hard: items outside their stop's zone
     std::int64_t balanceLimitCost = 0;     // hard: centre of gravity beyond its limits, percent
     std::int64_t segregationCost = 0;      // hard: pairs kept apart by a rule that are not
     std::int64_t axleLoadCost = 0;         // hard: axle loads above their limits, worst stage
@@ -50,7 +51,8 @@ public:
 
     // Decodes every container and writes the derived fields: each item's
     // container, sequence, position and placed size, each container's placed
-    // and unplaced items, loaded weight and volume and used length.
+    // and unplaced items, loaded weight and volume, used length and the
+    // unloading pairs left.
     static void updateDerived(ContainerLoadingProblem& problem);
 
     static ConstraintTotals calculateTotals(ContainerLoadingProblem& problem);

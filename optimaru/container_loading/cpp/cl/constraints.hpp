@@ -24,6 +24,7 @@
 #include "cl/constraints/single_container_cost.hpp"
 #include "cl/constraints/stacking_load_cost.hpp"
 #include "cl/constraints/stacking_rule_cost.hpp"
+#include "cl/constraints/stop_zone_cost.hpp"
 #include "cl/constraints/unloading_order_cost.hpp"
 #include "cl/constraints/unplaced_item_cost.hpp"
 #include "cl/constraints/used_container_cost.hpp"
@@ -41,6 +42,7 @@ namespace cl {
 //   stackingLoadCost      hard, weight 1
 //   stackingRuleCost      hard, weight 1
 //   unloadingOrderCost    hard, weight 1
+//   stopZoneCost          hard, weight 1
 //   balanceLimitCost      hard, weight 1
 //   segregationCost       hard, weight 1
 //   axleLoadCost          hard, weight 1
@@ -77,6 +79,7 @@ inline ConstraintAssembly defaultConstraints() {
     assembly.emplace<StackingLoadCost>();
     assembly.emplace<StackingRuleCost>();
     assembly.emplace<UnloadingOrderCost>();
+    assembly.emplace<StopZoneCost>();
     assembly.emplace<BalanceLimitCost>();
     assembly.emplace<SegregationCost>();
     assembly.emplace<AxleLoadCost>();

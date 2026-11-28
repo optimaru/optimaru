@@ -42,6 +42,8 @@ __all__ = [
     "ItemModel",
     "SegregationRuleModel",
     "StackingRuleModel",
+    "StopZoneModel",
+    "UnloadingViolationModel",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -127,6 +129,13 @@ class ItemModel(StrictModel):
     segregation_class: str | None = Field(
         default=None, min_length=1, description="The class the problem's segregation_rules name."
     )
+    manual_unload: bool = Field(
+        default=False,
+        description=(
+            "Light enough to be lifted off by hand: on top of an item that leaves earlier it is not "
+            "counted in that item's way (unloading_order_cost)."
+        ),
+    )
 
     container: str | None = Field(
         default=None, description="Output: id of the container it stands in; None = not placed."
@@ -167,6 +176,14 @@ class AxleLoadModel(StrictModel):
     loads: dict[str, float] = Field(description="The load on each axle group, by its id.")
 
 
+class UnloadingViolationModel(StrictModel):
+    """One unloading pair left: `item` (it leaves later) stands in the way of `blocks`."""
+
+    item: str = Field(min_length=1, description="The item in the way.")
+    blocks: str = Field(min_length=1, description="The item it blocks, which leaves earlier.")
+    kind: Literal["door", "top"] = Field(description="door = between `blocks` and the door; top = on top of `blocks`.")
+
+
 class ContainerInstanceModel(StrictModel):
     """Output: one used container of a type listed with a `quantity` other than 1."""
 
@@ -178,6 +195,9 @@ class ContainerInstanceModel(StrictModel):
     fill_ratio: float = Field(ge=0, description="loaded_volume / the container's volume.")
     used_length: int = Field(ge=0, description="Largest x + placed_length of a placed item.")
     axle_loads: list[AxleLoadModel] | None = Field(default=None, description="With axle groups: the loads by stage.")
+    unloading_violations: list[UnloadingViolationModel] | None = Field(
+        default=None, description="The unloading pairs left in it (see ContainerModel)."
+    )
 
 
 class ContainerModel(StrictModel):
@@ -276,6 +296,13 @@ class ContainerModel(StrictModel):
         default=None,
         description="Output, with axle groups: the load on each at departure and after each stop.",
     )
+    unloading_violations: list[UnloadingViolationModel] | None = Field(
+        default=None,
+        description=(
+            "Output: the unloading pairs left in this container, as unloading_order_cost counts "
+            "them, for a worker's warning."
+        ),
+    )
     instances: list[ContainerInstanceModel] | None = Field(
         default=None,
         description=(
@@ -338,6 +365,13 @@ class ContainerModel(StrictModel):
         return [*self.items, *(self.unplaced_items or [])]
 
 
+class StopZoneModel(StrictModel):
+    """One stop's zone along every container's length (see the problem's `stop_zones`)."""
+
+    unload_order: int = Field(ge=-(10**9), le=10**9, description="The stop: the items with this unload_order.")
+    length: int = Field(gt=0, le=MAX_LENGTH, description="How long the zone is.")
+
+
 class StackingRuleModel(StrictModel):
     """Items whose `stack_group` is `top` may not stand on items whose `stack_group` is `bottom`."""
 
@@ -397,11 +431,33 @@ class ContainerLoadingProblemModel(StrictModel):
             "(a standing catalog of rules) and keeps nothing apart."
         ),
     )
+    unloading_policy: Literal["strict", "reach"] = Field(
+        default="strict",
+        description=(
+            "How unloading_order_cost reads 'in the way' towards the door: strict = any item that "
+            "leaves later between an item and the door; reach = not one that lies wholly within "
+            "reach_length of the item's door-side face."
+        ),
+    )
+    reach_length: int | None = Field(
+        default=None,
+        gt=0,
+        le=MAX_LENGTH,
+        description="With unloading_policy='reach': how far past an item's door-side face a worker reaches.",
+    )
+    stop_zones: list[StopZoneModel] = Field(
+        default_factory=list,
+        description=(
+            "One zone per stop along every container's length, door side first: the first ends at "
+            "the door, each next one where the one before it starts, the last reaches back to the "
+            "closed end (stop_zone_cost). Empty = none."
+        ),
+    )
     score_hard: int | None = Field(
         default=None,
         description=(
             "Negative weighted hard score (unplaced items, weight and stacking limits, stacking rules, "
-            "unloading order, centre of gravity limits, segregation, axle loads, group rules)."
+            "unloading order, stop zones, centre of gravity limits, segregation, axle loads, group rules)."
         ),
     )
     score_soft: float | None = Field(
@@ -410,6 +466,17 @@ class ContainerLoadingProblemModel(StrictModel):
     )
     containers_used: int | None = Field(default=None, ge=0, description="Containers that hold a placed item.")
     unplaced_items: list[str] | None = Field(default=None, description="Ids of the items that are not placed.")
+
+    @model_validator(mode="after")
+    def validate_unloading(self) -> ContainerLoadingProblemModel:
+        if self.unloading_policy == "reach" and self.reach_length is None:
+            raise ValueError("unloading_policy 'reach' needs a reach_length")
+        if self.unloading_policy == "strict" and self.reach_length is not None:
+            raise ValueError("reach_length is read only with unloading_policy 'reach'")
+        stops = [zone.unload_order for zone in self.stop_zones]
+        if len(stops) != len(set(stops)):
+            raise ValueError("stop_zones: one zone per unload_order")
+        return self
 
     @model_validator(mode="after")
     def validate_ids(self) -> ContainerLoadingProblemModel:
@@ -559,6 +626,7 @@ class ContainerLoadingProblemModel(StrictModel):
                     optional=item.optional,
                     allowed_containers=list(item.allowed_containers),
                     segregation_class=item.segregation_class,
+                    manual_unload=item.manual_unload,
                 )
                 for item in self.items
             ],
@@ -566,6 +634,8 @@ class ContainerLoadingProblemModel(StrictModel):
             stacking_rules=[(rule.top, rule.bottom) for rule in self.stacking_rules],
             group_rules=[(rule.id, rule.all_or_none, rule.single_container) for rule in self.group_rules],
             segregation_rules=[(rule.a, rule.b, rule.distance) for rule in self.segregation_rules],
+            reach_length=self.reach_length or 0,
+            stop_zones=[(zone.unload_order, zone.length) for zone in self.stop_zones],
         )
 
     @classmethod
@@ -613,6 +683,10 @@ class ContainerLoadingProblemModel(StrictModel):
                     ]
                     if container.axle_groups
                     else None,
+                    unloading_violations=[
+                        UnloadingViolationModel(item=items[item].id, blocks=items[blocks].id, kind=kind)
+                        for item, blocks, kind in container.unloading_violations
+                    ],
                 )
                 for container in containers
             ],
@@ -634,6 +708,7 @@ class ContainerLoadingProblemModel(StrictModel):
                     optional=item.optional,
                     allowed_containers=list(item.allowed_containers),
                     segregation_class=item.segregation_class,
+                    manual_unload=item.manual_unload,
                     **(
                         {
                             "container": containers[item.container].id,
@@ -660,6 +735,9 @@ class ContainerLoadingProblemModel(StrictModel):
             segregation_rules=[
                 SegregationRuleModel(a=a, b=b, distance=distance) for a, b, distance in problem.segregation_rules
             ],
+            unloading_policy="reach" if problem.reach_length > 0 else "strict",
+            reach_length=problem.reach_length or None,
+            stop_zones=[StopZoneModel(unload_order=order, length=length) for order, length in problem.stop_zones],
             score_hard=problem.score.hard,
             score_soft=problem.score.soft,
             containers_used=problem.containers_used(),
@@ -702,6 +780,7 @@ def solved_model(
                         fill_ratio=copy.fill_ratio,
                         used_length=copy.used_length,
                         axle_loads=copy.axle_loads,
+                        unloading_violations=copy.unloading_violations,
                     )
                 )
             k += 1
@@ -716,6 +795,7 @@ def solved_model(
                     "fill_ratio": None,
                     "used_length": None,
                     "axle_loads": None,
+                    "unloading_violations": None,
                 },
                 deep=True,
             )
@@ -749,12 +829,18 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
             uses.append(ParameterUse(where, "tare_weight", None, ("axle_load_cost",)))
     if problem.stacking_rules:
         uses.append(ParameterUse("the problem", "stacking_rules", [], ("stacking_rule_cost",)))
+    if problem.unloading_policy != "strict":
+        uses.append(ParameterUse("the problem", "unloading_policy", "strict", ("unloading_order_cost",)))
+    if problem.stop_zones:
+        uses.append(ParameterUse("the problem", "stop_zones", [], ("stop_zone_cost",)))
     for item in problem.items:
         where = f"item {item.id}"
         if item.max_load_on_top is not None:
             uses.append(ParameterUse(where, "max_load_on_top", None, ("stacking_load_cost",)))
         if item.unload_order is not None:
             uses.append(ParameterUse(where, "unload_order", None, ("unloading_order_cost",)))
+        if item.manual_unload:
+            uses.append(ParameterUse(where, "manual_unload", False, ("unloading_order_cost",)))
         if item.group is not None:
             uses.append(ParameterUse(where, "group", None, ("group_split_cost",)))
         for field in ("max_stack_layers", "stack_group"):
@@ -883,6 +969,7 @@ def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, li
                 optional=item.optional,
                 allowed_containers=list(item.allowed_containers),
                 segregation_class=item.segregation_class,
+                manual_unload=item.manual_unload,
             )
             for item in problem.items
         ],
@@ -890,6 +977,9 @@ def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, li
         stacking_rules=[rule.model_copy() for rule in problem.stacking_rules],
         group_rules=[rule.model_copy() for rule in problem.group_rules],
         segregation_rules=[rule.model_copy() for rule in problem.segregation_rules],
+        unloading_policy=problem.unloading_policy,
+        reach_length=problem.reach_length,
+        stop_zones=[zone.model_copy() for zone in problem.stop_zones],
     )
 
 

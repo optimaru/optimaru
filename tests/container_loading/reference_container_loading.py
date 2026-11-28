@@ -7,7 +7,7 @@ It does not decode anything. It takes the positions a solve returned and
   overlapping no other item, with at least `min_support_ratio` of its base on the floor or on
   the tops of other items, on the floor when `bottom_only`, and the
   per-container outputs (`items`, `sequence`, `loaded_weight`, `loaded_volume`, `fill_ratio`,
-  `used_length`) agreeing with the items;
+  `used_length`, `unloading_violations`) agreeing with the items;
 - `raw_costs(model)` recomputes every constraint's raw cost from those positions, written
   from the constraints' definitions (docs/use-cases/container-loading/README.md) and not from
   the C++: the stacking loads with exact fractions, the rest with integers.
@@ -92,6 +92,9 @@ def loading_faults(model) -> list[str]:
         used_length = max((box.x + box.placed_length for box in boxes), default=0)
         if (container.loaded_weight, container.loaded_volume, container.used_length) != (weight, volume, used_length):
             faults.append(f"{container.id}: loaded_weight, loaded_volume or used_length differ from its items")
+        reported = sorted((v.item, v.blocks, v.kind) for v in container.unloading_violations or [])
+        if reported != sorted(_unloading_pairs(model, boxes)):
+            faults.append(f"{container.id}: unloading_violations differ from the pairs its items make")
         if not math.isclose(container.fill_ratio, volume / capacity):
             faults.append(f"{container.id}: fill_ratio is not loaded_volume / volume")
         expected = axle_stages(container, boxes)
@@ -143,18 +146,43 @@ def _stacking_excess(boxes) -> int:
     )
 
 
-def _unloading_blocks(boxes) -> int:
-    blocks = 0
+def _unloading_pairs(model, boxes) -> list[tuple[str, str, str]]:
+    """(item in the way, item it blocks, "door" | "top") for every pair unloading_order_cost
+    counts: b leaves later and stands between a and the door (not when, under the reach policy,
+    it lies wholly within reach_length of a's door-side face) or on top of a (not when b is
+    lifted off by hand)."""
+    reach = model.reach_length if model.unloading_policy == "reach" else 0
+    pairs = []
     for a, b in itertools.permutations(boxes, 2):
         if a.unload_order is None or b.unload_order is None or not a.unload_order < b.unload_order:
             continue
         over_x = _span(a.x, a.placed_length, b.x, b.placed_length) > 0
         over_y = _span(a.y, a.placed_width, b.y, b.placed_width) > 0
         over_z = _span(a.z, a.placed_height, b.z, b.placed_height) > 0
-        in_front = b.x >= a.x + a.placed_length and over_y and over_z
-        on_top = b.z >= a.z + a.placed_height and over_x and over_y
-        blocks += in_front or on_top
-    return blocks
+        front = a.x + a.placed_length
+        if b.x >= front and over_y and over_z:
+            if not (reach and b.x + b.placed_length <= front + reach):
+                pairs.append((b.id, a.id, "door"))
+        elif b.z >= a.z + a.placed_height and over_x and over_y and not b.manual_unload:
+            pairs.append((b.id, a.id, "top"))
+    return pairs
+
+
+def _zone_crossings(model, container, boxes) -> int:
+    """The items of a stop with a zone that reach outside it: zones from the door inwards, the
+    last one back to the closed end."""
+    zones = {}
+    high = container.length
+    for k, zone in enumerate(model.stop_zones):
+        low = 0 if k == len(model.stop_zones) - 1 else max(high - zone.length, 0)
+        zones[zone.unload_order] = (low, high)
+        high = max(high - zone.length, 0)
+    crossings = 0
+    for box in boxes:
+        if box.unload_order in zones:
+            low, high = zones[box.unload_order]
+            crossings += box.x < low or box.x + box.placed_length > high
+    return crossings
 
 
 def _stacking_violations(model, boxes) -> int:
@@ -303,6 +331,7 @@ def raw_costs(model) -> dict[str, list[float]]:
             "stacking_load_cost",
             "stacking_rule_cost",
             "unloading_order_cost",
+            "stop_zone_cost",
             "balance_limit_cost",
             "segregation_cost",
             "axle_load_cost",
@@ -325,7 +354,8 @@ def raw_costs(model) -> dict[str, list[float]]:
         costs["container_weight_cost"].append(max(0, weight - limit) if limit is not None else 0)
         costs["stacking_load_cost"].append(_stacking_excess(boxes))
         costs["stacking_rule_cost"].append(_stacking_violations(model, boxes))
-        costs["unloading_order_cost"].append(_unloading_blocks(boxes))
+        costs["unloading_order_cost"].append(len(_unloading_pairs(model, boxes)))
+        costs["stop_zone_cost"].append(_zone_crossings(model, container, boxes))
         costs["balance_limit_cost"].append(_balance_excess(container, boxes))
         costs["segregation_cost"].append(_segregation_pairs(model, boxes))
         costs["axle_load_cost"].append(_axle_excess(container, boxes))

@@ -26,6 +26,41 @@ int shared(int a, int la, int b, int lb) {
     return high > low ? high - low : 0;
 }
 
+// How an item that leaves later, at (lx, ly, lz) of size (ll, lw, lh), stands
+// in the way of one that leaves earlier, at (ex, ey, ez) of size (el, ew,
+// eh), as unloadingOrderCost counts it: 0 not, 1 between it and the door (at
+// or beyond its door-side face, overlapping it across and up; not when the
+// later item lies wholly within problem.reachLength of that face), 2 on top of
+// it (at or above its top, overlapping it along and across; not when the later
+// item is lifted off by hand).
+int inTheWay(const ContainerLoadingProblem& problem, int ex, int ey, int ez, int el, int ew, int eh,
+             int lx, int ly, int lz, int ll, int lw, int lh, bool laterByHand) {
+    if (shared(ey, ew, ly, lw) == 0) return 0;
+    if (lx >= ex + el) {
+        if (shared(ez, eh, lz, lh) == 0) return 0;
+        return problem.reachLength > 0 && lx + ll <= ex + el + problem.reachLength ? 0 : 1;
+    }
+    if (lz >= ez + eh && shared(ex, el, lx, ll) > 0) return laterByHand ? 0 : 2;
+    return 0;
+}
+
+// The same for two placed boxes.
+int inTheWay(const ContainerLoadingProblem& problem, const Box& earlier, const Box& later) {
+    return inTheWay(problem, earlier.x, earlier.y, earlier.z, earlier.length, earlier.width,
+                    earlier.height, later.x, later.y, later.z, later.length, later.width,
+                    later.height, later.byHand);
+}
+
+// Whether item `item` at x in a length `length` along x lies outside its
+// stop's zone in container `container` (false for an item without one).
+bool outsideZone(const ContainerLoadingProblem& problem, int container, int item, int x,
+                 int length) {
+    int low = 0;
+    int high = 0;
+    return problem.anyStopZone && problem.zoneRange(container, item, low, high) &&
+           (x < low || x + length > high);
+}
+
 // How far a load passed down may exceed what an item carries before it
 // counts: it absorbs the rounding of the shares (see stackingExcess, the one
 // other user; the decoder and the cost must agree).
@@ -301,22 +336,19 @@ void freeRoom(const Container& container, const Packing& packing, const Point& p
 // (cells from the item's x-range on), an earlier stop it would be in the way
 // of ends at or before its x or lies under it (cells up to the end of its
 // x-range); a cell whose orders are all on the wrong side is skipped.
-bool blocks(const Packing& packing, int order, const Point& point, const Orientation& o) {
-    const int farX = point.x + o.length;
+bool blocks(const ContainerLoadingProblem& problem, const Packing& packing, int order, bool byHand,
+            const Point& point, const Orientation& o) {
     const int cellCount = static_cast<int>(packing.cells.size());
     const int lowCell = cellOf(packing, point.x);
-    const int highCell = cellOf(packing, farX - 1);
-    // Later stops: in front (box.x >= farX) or on top, overlapping as the
-    // cost counts.
+    const int highCell = cellOf(packing, point.x + o.length - 1);
+    // Later stops: in front of it or on top.
     for (int c = lowCell; c < cellCount; ++c) {
         if (packing.cellHighOrder[static_cast<std::size_t>(c)] <= order) continue;
         for (int index : packing.cells[static_cast<std::size_t>(c)]) {
             const Box& box = packing.boxes[static_cast<std::size_t>(index)];
             if (box.order <= order) continue;
-            const bool overY = shared(point.y, o.width, box.y, box.width) > 0;
-            if (!overY) continue;
-            if (box.x >= farX && shared(point.z, o.height, box.z, box.height) > 0) return true;
-            if (box.z >= point.z + o.height && shared(point.x, o.length, box.x, box.length) > 0)
+            if (inTheWay(problem, point.x, point.y, point.z, o.length, o.width, o.height, box.x,
+                         box.y, box.z, box.length, box.width, box.height, box.byHand) != 0)
                 return true;
         }
     }
@@ -326,11 +358,8 @@ bool blocks(const Packing& packing, int order, const Point& point, const Orienta
         for (int index : packing.cells[static_cast<std::size_t>(c)]) {
             const Box& box = packing.boxes[static_cast<std::size_t>(index)];
             if (box.order == Box::kNoOrder || box.order >= order) continue;
-            const bool overY = shared(point.y, o.width, box.y, box.width) > 0;
-            if (!overY) continue;
-            if (point.x >= box.x + box.length && shared(point.z, o.height, box.z, box.height) > 0)
-                return true;
-            if (point.z >= box.z + box.height && shared(point.x, o.length, box.x, box.length) > 0)
+            if (inTheWay(problem, box.x, box.y, box.z, box.length, box.width, box.height, point.x,
+                         point.y, point.z, o.length, o.width, o.height, byHand) != 0)
                 return true;
         }
     }
@@ -390,20 +419,18 @@ struct Cost {
 // How many placed items an item that leaves at `order`, put at `point` in
 // orientation `o`, would block or be blocked by: the pairs it adds to
 // unloadingBlocks.
-int blockCount(const Packing& packing, int order, const Point& point, const Orientation& o) {
+int blockCount(const ContainerLoadingProblem& problem, const Packing& packing, int order,
+               bool byHand, const Point& point, const Orientation& o) {
     int count = 0;
     for (const Box& box : packing.boxes) {
         if (box.order == Box::kNoOrder || box.order == order) continue;
-        const bool overX = shared(point.x, o.length, box.x, box.length) > 0;
-        const bool overY = shared(point.y, o.width, box.y, box.width) > 0;
-        const bool overZ = shared(point.z, o.height, box.z, box.height) > 0;
         if (box.order > order) {
-            if ((box.x >= point.x + o.length && overY && overZ) ||
-                (box.z >= point.z + o.height && overX && overY))
-                ++count;
-        } else if ((point.x >= box.x + box.length && overY && overZ) ||
-                   (point.z >= box.z + box.height && overX && overY)) {
-            ++count;
+            count +=
+                    inTheWay(problem, point.x, point.y, point.z, o.length, o.width, o.height, box.x,
+                             box.y, box.z, box.length, box.width, box.height, box.byHand) != 0;
+        } else {
+            count += inTheWay(problem, box.x, box.y, box.z, box.length, box.width, box.height,
+                              point.x, point.y, point.z, o.length, o.width, o.height, byHand) != 0;
         }
     }
     return count;
@@ -677,6 +704,7 @@ void place(const ContainerLoadingProblem& problem, Packing& packing, const Conta
     box.height = o.height;
     const auto& unloadOrder = problem.items[static_cast<std::size_t>(item)].unloadOrder;
     if (unloadOrder) box.order = *unloadOrder;
+    box.byHand = problem.items[static_cast<std::size_t>(item)].manualUnload;
     for (Point& point : packing.points) {
         if (point.died == Point::kOpen && box.x <= point.x && point.x < box.x + box.length &&
             box.y <= point.y && point.y < box.y + box.width && box.z <= point.z &&
@@ -857,7 +885,10 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                     (stacked && breaksStacking(problem, out, item, point, orientation, reach)) ||
                     (spaced && tooClose(problem, out, item, point, orientation)))
                     kind = 3;
-                else if (ordered && blocks(out, *box.unloadOrder, point, orientation))
+                else if (ordered &&
+                         (blocks(problem, out, *box.unloadOrder, box.manualUnload, point,
+                                 orientation) ||
+                          outsideZone(problem, container, item, point.x, orientation.length)))
                     kind = 2;
                 else if (point.x + orientation.length > front)
                     kind = 1;
@@ -898,9 +929,12 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
                 const Orientation& orientation = problem.orientations[static_cast<std::size_t>(
                         chosenOrientation[candidate])];
                 Cost cost = Cost::of(weights.blocking,
-                                     ordered ? static_cast<double>(blockCount(out, *box.unloadOrder,
-                                                                              point, orientation))
+                                     ordered ? static_cast<double>(blockCount(
+                                                       problem, out, *box.unloadOrder,
+                                                       box.manualUnload, point, orientation))
                                              : 0.0);
+                if (outsideZone(problem, container, item, point.x, orientation.length))
+                    cost = cost.plus(Cost::of(weights.zone, 1.0));
                 if (candidate == 3) {
                     if (limited)
                         cost = cost.plus(Cost::of(
@@ -952,12 +986,14 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
     out.axleExcess = -1;
 }
 
-bool wouldBlock(const Packing& packing, int order, const Point& point, const Orientation& o) {
-    return blocks(packing, order, point, o);
+bool wouldBlock(const ContainerLoadingProblem& problem, const Packing& packing, int order,
+                bool byHand, const Point& point, const Orientation& o) {
+    return blocks(problem, packing, order, byHand, point, o);
 }
 
-int pairsAdded(const Packing& packing, int order, const Point& point, const Orientation& o) {
-    return blockCount(packing, order, point, o);
+int pairsAdded(const ContainerLoadingProblem& problem, const Packing& packing, int order,
+               bool byHand, const Point& point, const Orientation& o) {
+    return blockCount(problem, packing, order, byHand, point, o);
 }
 
 void measureRoom(const ContainerLoadingProblem& problem, int container, const Packing& packing,
@@ -1036,21 +1072,37 @@ std::int64_t unloadingBlocks(const ContainerLoadingProblem& problem, const Packi
     const std::vector<Box>& boxes = packing.boxes;
     std::int64_t blocks = 0;
     for (const Box& a : boxes) {
-        const auto& first = problem.items[static_cast<std::size_t>(a.item)].unloadOrder;
-        if (!first) continue;
+        if (a.order == Box::kNoOrder) continue;
         for (const Box& b : boxes) {
-            const auto& second = problem.items[static_cast<std::size_t>(b.item)].unloadOrder;
-            if (!second || !(*first < *second)) continue;
-            const bool overX = shared(a.x, a.length, b.x, b.length) > 0;
-            const bool overY = shared(a.y, a.width, b.y, b.width) > 0;
-            const bool overZ = shared(a.z, a.height, b.z, b.height) > 0;
-            const bool inFront = b.x >= a.x + a.length && overY && overZ;
-            const bool onTop = b.z >= a.z + a.height && overX && overY;
-            if (inFront || onTop) ++blocks;
+            if (b.order == Box::kNoOrder || !(a.order < b.order)) continue;
+            if (inTheWay(problem, a, b) != 0) ++blocks;
         }
     }
     packing.unloadingBlocks = blocks;
     return blocks;
+}
+
+std::int64_t zoneCrossings(const ContainerLoadingProblem& problem, int container,
+                           const Packing& packing) {
+    if (!problem.anyStopZone) return 0;
+    std::int64_t crossings = 0;
+    for (const Box& box : packing.boxes)
+        crossings += outsideZone(problem, container, box.item, box.x, box.length) ? 1 : 0;
+    return crossings;
+}
+
+void unloadingPairs(const ContainerLoadingProblem& problem, const Packing& packing,
+                    std::vector<Container::UnloadingViolation>& out) {
+    out.clear();
+    if (!problem.anyUnloadOrder) return;
+    for (const Box& a : packing.boxes) {
+        if (a.order == Box::kNoOrder) continue;
+        for (const Box& b : packing.boxes) {
+            if (b.order == Box::kNoOrder || !(a.order < b.order)) continue;
+            const int kind = inTheWay(problem, a, b);
+            if (kind != 0) out.push_back({b.item, a.item, kind == 2});
+        }
+    }
 }
 
 int balancePerMille(const ContainerLoadingProblem& problem, int container, const Packing& packing) {
@@ -1360,6 +1412,13 @@ std::uint64_t factsOf(const ContainerLoadingProblem& problem) {
         hash.add(problem.breakWeights.stacking[l]);
         hash.add(problem.breakWeights.optional[l]);
         hash.add(problem.breakWeights.segregation[l]);
+        hash.add(problem.breakWeights.zone[l]);
+    }
+    hash.add(problem.reachLength);
+    hash.add(static_cast<std::int64_t>(problem.stopZones.size()));
+    for (const StopZone& zone : problem.stopZones) {
+        hash.add(zone.unloadOrder);
+        hash.add(zone.length);
     }
     hash.add(static_cast<std::int64_t>(problem.containers.size()));
     for (const Container& container : problem.containers) {
@@ -1399,6 +1458,7 @@ std::uint64_t factsOf(const ContainerLoadingProblem& problem) {
                  (static_cast<std::int64_t>(item.maxStackLayers ? *item.maxStackLayers : 0) << 3) |
                  (static_cast<std::int64_t>(item.priority) << 34));
         hash.add(item.unloadOrder ? *item.unloadOrder : 0);
+        hash.add(item.manualUnload ? 1 : 0);
     }
     if (problem.anyStackRule) {
         for (int group : problem.stackGroupOf) hash.add(group);
