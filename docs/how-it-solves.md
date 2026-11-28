@@ -107,7 +107,7 @@ runs in stages with growing history, a stall can start the next stage.
   solver where it measured that they pay (facility location and quadratic
   assignment, for two).
 
-<a name="5-ruin-and-recreate-kick"></a>
+<a id="5-ruin-and-recreate-kick"></a>
 
 ### 5. Perturbation
 
