@@ -72,7 +72,7 @@ Output:
 
 The last score is the 966 driving seconds plus `(966 - 600)**2 = 133956`.
 
-Every constraint takes the same five knobs:
+Every constraint accepts the same five parameters:
 
 - `weight`: `None` is its default weight.
 - `level`: `None` is its default level, otherwise a `Level` or its name, such as
@@ -102,7 +102,7 @@ Every constraint takes the same five knobs:
   violation; use clip=True (a threshold) or another level`.
 
 A constraint may be picked several times. Each pick is its own instance with its
-own knobs, and the instances add up: `TravelTimeCost(exponent=2)` and
+own settings, and the solver adds their costs: `TravelTimeCost(exponent=2)` and
 `TravelTimeCost(exponent=3)` together cost `x**2 + x**3`. Picking a constraint
 again adds a second instance, so to change a default pick, replace it in the list
 rather than appending: `[*get_constraints(), TravelTimeCost(weight=10)]` charges

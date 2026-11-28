@@ -145,7 +145,7 @@ calc = DecomposedCalculator(constraints)
 Solver(config).solve(schedule, calc)       # search AND final score use these constraints
 ```
 
-Every constraint takes the same five knobs, plus its own options:
+Every constraint accepts five common parameters in addition to its own options:
 
 | knob | meaning |
 |---|---|

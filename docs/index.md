@@ -1,8 +1,8 @@
 # optimaru
 
-A metaheuristic optimization engine for real-world routing, scheduling,
-timetabling and allocation, with 24 ready-to-use models you call from Python. The solver core is
-header-only C++17 and ships compiled in the wheel.
+A metaheuristic optimization engine for routing, scheduling,
+timetabling and allocation. Python users can choose from 24 models. The solver core is
+written in header-only C++17 and distributed as part of the compiled Python extension.
 
 ## Quick start
 
@@ -44,22 +44,21 @@ solver.solve_with_constraints(plan, get_constraints([
 print(plan.score)                       # 0hard/0medium/-9660soft
 ```
 
-Every constraint takes the same knobs — `weight`, `level` (`"hard"`,
-`"medium"`, `"soft"`), `exponent`, `offset` and `clip` — and may be picked
-several times. `constraint_info()` on a use case lists its constraints and
-their defaults. More in the [use-case guides](use-cases/README.md) and the
+Every constraint accepts the same parameters: `weight`, `level` (`"hard"`,
+`"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
+more than once. Each use case's `constraint_info()` function lists its constraints and
+their defaults. See the [use-case guides](use-cases/README.md) and the
 [notebooks](https://github.com/optimaru/optimaru/tree/main/examples).
 
 ## Where to go next
 
 - **[Use cases](use-cases/README.md)**: the 24 models, the constraint contract
   they share (names, levels, the `weight` / `level` / `exponent` / `offset` /
-  `clip` knobs), and one guide per use case.
+  `clip` parameters), and one guide per use case.
 - **[API reference](reference/vehicle-routing.md)**: generated from the package
   sources and the stubs of the compiled extensions, one page per use case.
-- **[How a solve runs, in the code](how-it-solves.md)**: the search loop step by
-  step, with the file each step is in, the settings that change it and how to add
-  to it.
+- **[How a solve runs, in the code](how-it-solves.md)**: a walkthrough of the search loop, with the
+  source file and settings for each step, plus instructions for extending the loop.
 - **[Extending a use case](extending.md)**: adding a constraint (a hard, medium
   or soft cost) or a move, step by step. Every use case has a worked example
   of its own, "Adding a constraint" under its name. Contributors start with

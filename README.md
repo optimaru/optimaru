@@ -1,17 +1,17 @@
 # optimaru
 
-A metaheuristic optimization engine for real-world routing, scheduling,
-timetabling and allocation, with 24 ready-to-use models you call from Python.
+A metaheuristic optimization engine for routing, scheduling,
+timetabling and allocation. It provides 24 models you can use from Python.
 
 This repository contains the free, open-source edition. The Enterprise edition
 hosts the same engine as the optimaru API. To switch an existing Python program
-to the API, add a single setting for the API key
+to the API, configure your API key
 ([Solving on the optimaru API](#solving-on-the-optimaru-api)).
 
 Documentation: <https://optimaru.github.io/optimaru/> (built from [`docs/`](docs)
-with MkDocs; the API reference is generated from the sources). Every release minor
-has its own copy, picked from the version menu at the top: `latest/` is the newest
-release, `dev/` is `main`, `0.9/`, `0.8/`, ... the releases.
+with MkDocs, which generates the API reference from the source code). Each minor release
+has its own documentation in the version menu. `latest/` shows the most recent
+release, `dev/` shows `main`, and paths such as `0.9/` and `0.8/` show their respective releases.
 
 ## Quick start
 
@@ -55,10 +55,10 @@ solver.solve_with_constraints(plan, get_constraints([
 print(plan.score)                       # 0hard/0medium/-9660soft
 ```
 
-Every constraint takes the same knobs — `weight`, `level` (`"hard"`,
-`"medium"`, `"soft"`), `exponent`, `offset` and `clip` — and may be picked
-several times. `constraint_info()` on a use case lists its constraints and
-their defaults. More in [`docs/pypi.md`](docs/pypi.md) and the
+Every constraint accepts the same parameters: `weight`, `level` (`"hard"`,
+`"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
+more than once. Each use case's `constraint_info()` function lists its constraints and
+their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the
 [notebooks](examples).
 
 ## Solving on the optimaru API

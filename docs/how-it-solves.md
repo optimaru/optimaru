@@ -8,11 +8,11 @@ how to add to it. The steps and their names are those of the flowchart on
 [optimaru.com](https://optimaru.com/en/solutions/engine/).
 
 The loop itself is `Solver::run` in
-[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It holds no move: every
-operator it draws on is a plugin under [`core/optimaru/search/`](../core/optimaru/search/),
+[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates all moves to plugins. Each
+operator lives under [`core/optimaru/search/`](../core/optimaru/search/),
 the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the
 operator selection in [`core/optimaru/select/`](../core/optimaru/select/). The built-in
-operators and acceptors use the same interfaces a use case registers its own with.
+and use-case-specific operators and acceptors implement the same interfaces.
 Each step below is marked in `Solver::solve` (step 1) and `Solver::run` (the rest) with a comment that names it
 (`// How it solves, 3: ...`), so you can find it there by its number.
 
@@ -48,7 +48,7 @@ Sequence shape: cheapest insertion, the best list and position for each element.
 
 - Code: `Construction<Solution>::run` in
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
-  called by `Solver::solve` before `Solver::run`; the heuristics one file each in the
+  called by `Solver::solve` before `Solver::run`; each heuristic has its own file in the
   same folder: `first_fit.hpp` (assignment) and `cheapest_insertion.hpp` (sequence).
 - Settings: `config.construction` (where the use case has it, such as
   `first_fit_decreasing`). In C++, `ConstructionSettings::difficulty` orders the
@@ -67,15 +67,15 @@ when the solve ends.
 - Code: the start of `Solver::run` in
   [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp), and `SolutionSnapshot` in
   [`core/optimaru/solution/snapshot.hpp`](../core/optimaru/solution/snapshot.hpp).
-- Settings: `config.run.on_new_best` hears every new best.
+- Settings: The solver calls `config.run.on_new_best` whenever it finds a new best solution.
 
 ## Each step, until a stop condition holds
 
 ### 3. Stop condition
 
-Checked at the head of every step: a time limit, a step limit, a time or a number
-of steps without a new best, or a target score. The first that holds ends the
-solve. Long strategies ask the same condition between batches of evaluations, so
+At the start of each step, the solver checks the time limit, the step limit, the time or number
+of steps since the last improvement, and the target score. The first condition met ends the
+solve. Long-running strategies check the same conditions between batches of evaluations, so
 one move cannot run far past the time limit.
 
 - Code: `StopCondition::should_stop` in
