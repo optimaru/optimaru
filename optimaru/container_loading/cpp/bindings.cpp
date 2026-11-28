@@ -73,6 +73,12 @@ std::vector<SegregationRule> toSegregationRules(const std::vector<SegregationTup
     return out;
 }
 
+std::vector<StopZone> toZones(const std::vector<std::pair<int, int>>& zones) {
+    std::vector<StopZone> out;
+    for (const auto& [order, length] : zones) out.push_back({order, length});
+    return out;
+}
+
 }  // namespace
 
 PYBIND11_MODULE(_core, m) {
@@ -92,7 +98,7 @@ PYBIND11_MODULE(_core, m) {
                              bool bottomOnly, std::optional<int> maxStackLayers,
                              std::optional<std::string> stackGroup, int priority, bool optional,
                              std::vector<std::string> allowedContainers,
-                             std::optional<std::string> segregationClass) {
+                             std::optional<std::string> segregationClass, bool manualUnload) {
                      Item item;
                      item.id = std::move(id);
                      item.length = length;
@@ -110,6 +116,7 @@ PYBIND11_MODULE(_core, m) {
                      item.optional = optional;
                      item.allowedContainers = std::move(allowedContainers);
                      item.segregationClass = std::move(segregationClass);
+                     item.manualUnload = manualUnload;
                      return item;
                  }),
                  py::arg("id"), py::arg("length"), py::arg("width"), py::arg("height"),
@@ -119,7 +126,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("max_stack_layers") = py::none(), py::arg("stack_group") = py::none(),
                  py::arg("priority") = 1, py::arg("optional") = false,
                  py::arg("allowed_containers") = std::vector<std::string>{},
-                 py::arg("segregation_class") = py::none())
+                 py::arg("segregation_class") = py::none(), py::arg("manual_unload") = false)
             .def_readwrite("id", &Item::id)
             .def_readwrite("length", &Item::length)
             .def_readwrite("width", &Item::width)
@@ -136,6 +143,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("optional", &Item::optional)
             .def_readwrite("allowed_containers", &Item::allowedContainers)
             .def_readwrite("segregation_class", &Item::segregationClass)
+            .def_readwrite("manual_unload", &Item::manualUnload)
             // Derived (refreshed by calculate_score / solve): the container
             // index (-1 = not placed), the place among its placed items, the
             // corner nearest the origin and the size after rotation.
@@ -222,6 +230,15 @@ PYBIND11_MODULE(_core, m) {
                             stages.emplace_back(stage.afterStop, stage.loads);
                         return stages;
                     })
+            // (item, blocks, "door" | "top"): the unloading pairs left.
+            .def_property_readonly("unloading_violations",
+                                   [](const Container& container) {
+                                       std::vector<std::tuple<int, int, std::string>> out;
+                                       for (const auto& pair : container.unloadingViolations)
+                                           out.emplace_back(pair.item, pair.blocks,
+                                                            pair.top ? "top" : "door");
+                                       return out;
+                                   })
             .def_property_readonly("fill_ratio", &Container::fillRatio)
             .def("__repr__", &containerRepr);
 
@@ -230,7 +247,8 @@ PYBIND11_MODULE(_core, m) {
                              double minSupportRatio,
                              const std::vector<std::pair<std::string, std::string>>& rules,
                              const std::vector<GroupRuleTuple>& groupRules,
-                             const std::vector<SegregationTuple>& segregationRules) {
+                             const std::vector<SegregationTuple>& segregationRules, int reachLength,
+                             const std::vector<std::pair<int, int>>& zones) {
                      ContainerLoadingProblem problem;
                      problem.containers = std::move(containers);
                      problem.items = std::move(items);
@@ -238,13 +256,17 @@ PYBIND11_MODULE(_core, m) {
                      problem.stackingRules = toRules(rules);
                      problem.groupRules = toGroupRules(groupRules);
                      problem.segregationRules = toSegregationRules(segregationRules);
+                     problem.reachLength = reachLength;
+                     problem.stopZones = toZones(zones);
                      ScoreCalculator::prepare(problem);  // refuses a bad problem here
                      return problem;
                  }),
                  py::arg("containers"), py::arg("items"), py::arg("min_support_ratio") = 0.8,
                  py::arg("stacking_rules") = std::vector<std::pair<std::string, std::string>>{},
                  py::arg("group_rules") = std::vector<GroupRuleTuple>{},
-                 py::arg("segregation_rules") = std::vector<SegregationTuple>{})
+                 py::arg("segregation_rules") = std::vector<SegregationTuple>{},
+                 py::arg("reach_length") = 0,
+                 py::arg("stop_zones") = std::vector<std::pair<int, int>>{})
             // NOTE: element access returns copies (a write to
             // problem.containers[i].items is lost); use set_loading for the
             // loading orders, or assign a whole list back.
@@ -298,6 +320,22 @@ PYBIND11_MODULE(_core, m) {
                     [](ContainerLoadingProblem& problem,
                        const std::vector<SegregationTuple>& rules) {
                         problem.segregationRules = toSegregationRules(rules);
+                    })
+            // 0 = strict; > 0: a later item wholly within this distance of an
+            // earlier item's door-side face is not in its way.
+            .def_readwrite("reach_length", &ContainerLoadingProblem::reachLength)
+            // (unload_order, length): one zone per stop, door side first.
+            .def_property(
+                    "stop_zones",
+                    [](const ContainerLoadingProblem& problem) {
+                        std::vector<std::pair<int, int>> zones;
+                        for (const StopZone& zone : problem.stopZones)
+                            zones.emplace_back(zone.unloadOrder, zone.length);
+                        return zones;
+                    },
+                    [](ContainerLoadingProblem& problem,
+                       const std::vector<std::pair<int, int>>& zones) {
+                        problem.stopZones = toZones(zones);
                     })
             .def_readonly("score", &ContainerLoadingProblem::score)
             // The decision: per container, the item indices in loading order.

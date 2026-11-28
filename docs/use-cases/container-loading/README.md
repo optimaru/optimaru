@@ -76,6 +76,9 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `group_rules` | list of `GroupRuleModel`, [] | how the items of a group are loaded: `{"id": "order-17", "all_or_none": true, "single_container": true}` = every item whose `group` is `order-17` or none of them, and all in one container; `id` must be some item's `group`, each once |
 | `segregation_rules` | list of `SegregationRuleModel`, [] | classes kept apart: `{"a": "hazmat", "b": "food"}` = items of the two classes not in one container; with `"distance": 1000`, at least 1000 apart in the floor plane instead; `a` may equal `b`; a class no item has is accepted and keeps nothing apart (a standing catalog of rules) |
 | `stacking_rules` | list of `StackingRuleModel`, [] | pairs of stack groups: `{"top": "chemicals", "bottom": "food"}` = an item whose `stack_group` is `chemicals` may not stand on one whose `stack_group` is `food`; anything not listed may stand on anything |
+| `unloading_policy` | `"strict"` or `"reach"`, `"strict"` | how `unloading_order_cost` reads "in the way" towards the door: strict = any item that leaves later between an item and the door; reach = not one that lies wholly within `reach_length` of the item's door-side face (a worker reaches past it) |
+| `reach_length` | int or None, None | with `"reach"` (and only then, where it is required): how far past an item's door-side face a worker reaches |
+| `stop_zones` | list of `StopZoneModel`, [] | one zone per stop along every container's length, door side first: `{"unload_order": 1, "length": 1200}` puts stop 1 in the 1,200 at the door, the next zone where that one starts, and so on; the last zone reaches back to the closed end whatever its length. Scored by `stop_zone_cost` |
 | `score_hard`, `score_soft` | output | the score (hard 0 = feasible) |
 | `containers_used` | output, int | containers that hold a placed item |
 | `unplaced_items` | output, list of ids | items that are not placed |
@@ -101,8 +104,9 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `loaded_weight`, `loaded_volume` | output, int | weight and volume of the placed items (`container_weight_cost` counts the unplaced ones too) |
 | `fill_ratio` | output, float | `loaded_volume` / the container's volume |
 | `used_length` | output, int | largest `x + placed_length` of a placed item (0 when empty) |
-| `instances` | output, list of `ContainerInstanceModel` or None | for a quantity other than 1: the containers of the type that were given items, each with its `id` (`"truck-5t#2"`), `items`, `unplaced_items`, `loaded_weight`, `loaded_volume`, `fill_ratio`, `used_length` and `axle_loads`; the type's own output fields above stay empty |
+| `instances` | output, list of `ContainerInstanceModel` or None | for a quantity other than 1: the containers of the type that were given items, each with its `id` (`"truck-5t#2"`), `items`, `unplaced_items`, `loaded_weight`, `loaded_volume`, `fill_ratio`, `used_length`, `axle_loads` and `unloading_violations`; the type's own output fields above stay empty |
 | `axle_loads` | output, list of `AxleLoadModel` or None | with axle groups: `{"after_stop": null, "loads": {"front": ..., "rear": ...}}` at departure, then one per stop after its items are off |
+| `unloading_violations` | output, list of `{"item", "blocks", "kind"}` | the unloading pairs left, as `unloading_order_cost` counts them: `item` (it leaves later) stands in the way of `blocks`, between it and the door (`"door"`) or on top of it (`"top"`); for a worker's warning |
 
 **`ItemModel`**
 
@@ -122,6 +126,7 @@ request has (`time_limit_seconds`, `random_seed`, `parallel_solver_count`,
 | `allowed_containers` | list of str, [] | the containers it may go in, by id or tag; [] = any; each name must be some container's id or tag |
 | `segregation_class` | non-empty str or None, None | the class the problem's `segregation_rules` name |
 | `optional` | bool, false | loaded where there is room: left out, it costs `optional_item_cost` (soft) instead of `unplaced_item_cost`, and its weight does not count against `max_weight` |
+| `manual_unload` | bool, false | light enough to be lifted off by hand: on top of an item that leaves earlier, it is not counted in that item's way |
 | `container` | output, id or None | the container it stands in; None = not placed |
 | `sequence` | output, int | 0-based place in its container's loading order |
 | `x`, `y`, `z` | output, int | its corner nearest the origin |
@@ -191,7 +196,11 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   at `x = length`, and each parcel's `unload_order` the number of its stop on the route.
   `unloading_order_cost` then keeps every parcel reachable when its stop comes: nothing
   that leaves later stands between it and the door, or on it. Give `used_length_cost` a
-  weight to keep the load at the closed end (loading metres).
+  weight to keep the load at the closed end (loading metres). Where the crew works that
+  way, `unloading_policy="reach"` with a `reach_length` lets a later stop's box stand within
+  reach in front of an earlier one, `manual_unload` lets a light parcel ride on top of an
+  earlier stop's, and `stop_zones` give each stop a band of the floor; each container's
+  `unloading_violations` lists the pairs still in the way, to warn the crew.
 - **Stacking rules and balance.** `bottom_only` keeps a heavy or liquid item on the floor,
   `max_stack_layers` caps how many items stand in a column through an item (the "stack no
   more than n high" printed on a carton), `max_stack_height` keeps the load within a hand's
@@ -265,7 +274,7 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   first) comes out with each stop in front of the later ones wherever the room allows.
 - **When every place breaks something**, the decoder weighs it by the weights of the
   solve: the first place that only blocks costs `unloading_order_cost`'s weight per pair
-  it adds; the first that breaks a stacking limit costs `stacking_load_cost`'s weight per
+  it adds (and `stop_zone_cost`'s if it lies outside the item's stop zone); the first that breaks a stacking limit costs `stacking_load_cost`'s weight per
   unit of weight over a `max_load_on_top`, `stacking_rule_cost`'s weight if it breaks a
   rule or a layer limit, `segregation_cost`'s if it stands too close to another class, and
   its pairs; leaving the item out costs `unplaced_item_cost`'s weight times its `priority`
@@ -289,7 +298,7 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   selection; a model that sets one of their inputs without its cost is refused anyway
   ([Parameters and their costs](#parameters-and-their-costs)).
 - The decode reads the sizes, the rotations, `min_support_ratio`, `max_stack_height`,
-  `bottom_only`, the unloading orders, the weights, the load limits, the layer limits and
+  `bottom_only`, the unloading orders, `manual_unload`, `reach_length`, `stop_zones`, the weights, the load limits, the layer limits and
   the stacking rules, `allowed_containers`, the segregation distances, `optional` and, for
   optional items, the containers' `max_weight`,
   and nothing of the balance limits or the groups. Whatever it does, every constraint is a cost computed on its result. So a hard
@@ -300,7 +309,7 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
 writes the derived fields (`update_placements(problem)` writes them without scoring): per item
 `container` (an index, -1 = not placed), `sequence`, `x`, `y`, `z` and the placed size; per
 container `placed_items`, `unplaced_items`, `loaded_weight`, `loaded_volume`,
-`used_length`, `fill_ratio` and `axle_loads`. Every solve leaves them current.
+`used_length`, `fill_ratio`, `axle_loads` and `unloading_violations`. Every solve leaves them current.
 
 ## Constraints
 
@@ -313,6 +322,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `stacking_load_cost` | `StackingLoadCost` | hard | 1 | per container: over its placed items with `max_load_on_top`, the weight resting on the item above that limit, rounded up per item |
 | `stacking_rule_cost` | `StackingRuleCost` | hard | 1 | per container: the pairs (a, b) of placed items where a stands on b and a stacking rule forbids a's `stack_group` on b's, plus, over the placed items with `max_stack_layers`, the layers the tallest column through the item has beyond that limit |
 | `unloading_order_cost` | `UnloadingOrderCost` | hard | 1 | per container: the pairs (a, b) of placed items with `unload_order(a) < unload_order(b)` where b blocks a |
+| `stop_zone_cost` | `StopZoneCost` | hard | 1 | per container: the placed items whose stop has a zone in `stop_zones` and that reach outside it along the length |
 | `axle_load_cost` | `AxleLoadCost` | hard | 1 | per container with axle groups: at the worst stage (departure, or after a stop's items are off), what the two groups carry above their `max_load`, each rounded up, added; 0 for one with no placed item |
 | `segregation_cost` | `SegregationCost` | hard | 1 | per container: the pairs of its placed items whose classes a rule keeps out of one container, plus the pairs whose classes must keep a distance and stand closer than it |
 | `balance_limit_cost` | `BalanceLimitCost` | hard | 1 | per container: how far the placed items' centre of gravity lies from the container's centre beyond `max_offset_length` (in percent of half the length) plus beyond `max_offset_width` (in percent of half the width), each rounded up to a whole percent |
@@ -326,7 +336,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none
-is a reward, and thirteen of the fifteen are scored by default (`default_enabled`):
+is a reward, and fourteen of the sixteen are scored by default (`default_enabled`):
 `used_length_cost` and `load_balance_cost` weigh 0 until a selection gives them a weight.
 `container_loading.constraint_info()` reports exactly this table from the C++ components
 (`kDefaultLevel` / `kDefaultWeight`). The unit constraints come first in
@@ -341,7 +351,19 @@ What the raw costs mean exactly:
 - **Unloading order.** b blocks a when it stands between a and the door (at or beyond
   a's far end along x, overlapping a across and in height) or above a (at or above a's
   top, overlapping a in the floor plane). Items without `unload_order` are in nobody's
-  way and wait for nobody; items of the same stop do not block each other.
+  way and wait for nobody; items of the same stop do not block each other. Under
+  `unloading_policy="reach"`, b between a and the door does not count when it lies wholly
+  within `reach_length` of a's far end (`b.x + b.placed_length <= a.x + a.placed_length +
+  reach_length`); b above a does not count when b has `manual_unload`. Every pair that
+  counts is listed in its container's `unloading_violations`.
+- **Stop zones.** With `stop_zones`, every container's length is cut from the door inwards:
+  the first zone listed is `[length - its length, length]`, the next ends where that one
+  starts, and the last runs back to 0 whatever its length (so the decoder, which fills
+  from the closed end, can always reach it; a zone that would start before 0 starts at
+  0). A placed item whose `unload_order` has a zone costs 1 when its x-range is not inside
+  that zone; items of stops without a zone cost nothing. The decoder treats a place outside
+  the zone like one that blocks: it prefers a place inside, and weighs one outside by
+  `stop_zone_cost`'s weight.
 - **Stacking rules.** a *stands on* b when a's base is at b's top and the two overlap in the
   floor plane, however little. A rule `{"top": "chemicals", "bottom": "food"}` counts every
   such pair with a chemicals item on a food item, one each; an item on two forbidden items
@@ -437,7 +459,8 @@ What the raw costs mean exactly:
 
 `max_weight`, `max_load_on_top`, `unload_order`, `group`, `max_stack_layers`,
 `stack_group`, `stacking_rules`, `segregation_class`, `segregation_rules`, `axle_groups`,
-`tare_weight`,
+`tare_weight`, `manual_unload`,
+`unloading_policy`, `stop_zones`,
 `max_offset_length`, `max_offset_width`, `priority`
 (either `unplaced_item_cost` or `optional_item_cost` will do), `optional`
 (`optional_item_cost`: without it an optional item left out would count nowhere) and a
@@ -788,7 +811,7 @@ any shared prefix equal to one from scratch), the costs of a decoded container b
 checks and derived fields, the construction, the three moves (applied, undone, repeated)
 and the solver (a `ScoreChecks::Full` solve, a zero budget, parallel starts).
 `cl_plugin_test`: the default assembly against the full recompute on random loadings and
-over random moves (on problems with every input in use), raw costs by hand for all fifteen
+over random moves (on problems with every input in use), raw costs by hand for all sixteen
 constraints, the catalog, overrides and
 partial assemblies, `constraint_totals()`, every move preview against the applied score,
 and `ScoreChecks::Full` solves, with repeated and shifted components too.

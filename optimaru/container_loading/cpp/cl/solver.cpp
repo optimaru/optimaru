@@ -45,17 +45,18 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
 // the weights the constraints it is scored with put, per level, on leaving
 // it out (unplacedItemCost, optionalItemCost for an optional item), on an
 // unloading pair (unloadingOrderCost), on a unit of weight over a limit
-// (stackingLoadCost), on a stacking rule or layer limit (stackingRuleCost)
-// and on a segregation distance (segregationCost). A constraint picked twice
-// counts twice; one left out counts nothing. Only the weight and the level
-// are read: each pick counts as linear in its raw cost and as a penalty,
-// whatever its exponent, offset or clip, and a sum below 0 counts as 0.
+// (stackingLoadCost), on a stacking rule or layer limit (stackingRuleCost),
+// on a segregation distance (segregationCost) and on an item outside its
+// stop's zone (stopZoneCost). A constraint picked twice counts twice; one
+// left out counts nothing. Only the weight and the level are read: each pick
+// counts as linear in its raw cost and as a penalty, whatever its exponent,
+// offset or clip, and a sum below 0 counts as 0.
 BreakWeights breakWeightsOf(
         const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     BreakWeights weights;
     for (int l = 0; l < 3; ++l)
         weights.unplaced[l] = weights.blocking[l] = weights.overload[l] = weights.stacking[l] =
-                weights.optional[l] = weights.segregation[l] = 0.0;
+                weights.optional[l] = weights.segregation[l] = weights.zone[l] = 0.0;
     for (const auto& constraint : calculator.unit_constraint_list()) {
         double* target = nullptr;
         if (constraint->name == "unplacedItemCost") target = weights.unplaced;
@@ -64,10 +65,11 @@ BreakWeights breakWeightsOf(
         if (constraint->name == "stackingRuleCost") target = weights.stacking;
         if (constraint->name == "optionalItemCost") target = weights.optional;
         if (constraint->name == "segregationCost") target = weights.segregation;
+        if (constraint->name == "stopZoneCost") target = weights.zone;
         if (target != nullptr) target[static_cast<int>(constraint->level)] += constraint->weight;
     }
     for (double* target : {weights.unplaced, weights.blocking, weights.overload, weights.stacking,
-                           weights.optional, weights.segregation}) {
+                           weights.optional, weights.segregation, weights.zone}) {
         for (int l = 0; l < 3; ++l) target[l] = std::max(target[l], 0.0);
     }
     return weights;

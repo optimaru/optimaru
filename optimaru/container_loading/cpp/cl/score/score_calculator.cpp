@@ -121,6 +121,18 @@ void validate(const ContainerLoadingProblem& problem) {
         if (grouped.count(rule.id) == 0)
             throw std::invalid_argument("group rule '" + rule.id + "': no item has this group");
     }
+    if (problem.reachLength < 0 || problem.reachLength > kMaxLength)
+        throw std::invalid_argument("reach_length must be between 0 and " +
+                                    std::to_string(kMaxLength));
+    std::unordered_set<int> zoned;
+    for (const StopZone& zone : problem.stopZones) {
+        if (zone.length <= 0 || zone.length > kMaxLength)
+            throw std::invalid_argument("stop_zones: a length must be between 1 and " +
+                                        std::to_string(kMaxLength));
+        if (!zoned.insert(zone.unloadOrder).second)
+            throw std::invalid_argument("stop_zones: unload_order " +
+                                        std::to_string(zone.unloadOrder) + " has two zones");
+    }
     for (const StackingRule& rule : problem.stackingRules) {
         if (rule.top.empty() || rule.bottom.empty())
             throw std::invalid_argument("a stacking rule names an empty stack group");
@@ -244,6 +256,7 @@ Score ConstraintTotals::toScore() const {
             StackingLoadCost::kDefaultWeight * static_cast<double>(stackingLoadCost) +
             StackingRuleCost::kDefaultWeight * static_cast<double>(stackingRuleCost) +
             UnloadingOrderCost::kDefaultWeight * static_cast<double>(unloadingOrderCost) +
+            StopZoneCost::kDefaultWeight * static_cast<double>(stopZoneCost) +
             BalanceLimitCost::kDefaultWeight * static_cast<double>(balanceLimitCost) +
             SegregationCost::kDefaultWeight * static_cast<double>(segregationCost) +
             AxleLoadCost::kDefaultWeight * static_cast<double>(axleLoadCost) +
@@ -293,6 +306,11 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
     }
     problem.stackGroupOf.assign(count, -1);
     problem.anyStackRule = false;
+    std::unordered_map<int, int> zones;
+    for (std::size_t z = 0; z < problem.stopZones.size(); ++z)
+        zones.emplace(problem.stopZones[z].unloadOrder, static_cast<int>(z));
+    problem.zoneOf.assign(count, -1);
+    problem.anyStopZone = false;
     std::unordered_map<std::string, int> groups;
     for (std::size_t i = 0; i < count; ++i) {
         const Item& item = problem.items[i];
@@ -309,6 +327,13 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
         problem.anyLayerLimit = problem.anyLayerLimit || item.maxStackLayers.has_value();
         problem.anyOptional = problem.anyOptional || item.optional;
         problem.anyPriority = problem.anyPriority || item.priority != 1;
+        if (item.unloadOrder) {
+            const auto found = zones.find(*item.unloadOrder);
+            if (found != zones.end()) {
+                problem.zoneOf[i] = found->second;
+                problem.anyStopZone = true;
+            }
+        }
         if (item.stackGroup && problem.stackGroupCount > 0) {
             const auto found = stackGroups.find(*item.stackGroup);
             if (found != stackGroups.end()) {
@@ -419,6 +444,7 @@ void ScoreCalculator::updateDerived(ContainerLoadingProblem& problem) {
         container.loadedVolume = packing.loadedVolume;
         container.usedLength = packing.usedLength;
         axleStages(problem, static_cast<int>(c), packing, container.axleLoads);
+        unloadingPairs(problem, packing, container.unloadingViolations);
     }
 }
 
@@ -443,6 +469,7 @@ ConstraintTotals ScoreCalculator::calculateTotals(ContainerLoadingProblem& probl
         totals.stackingLoadCost += stackingExcess(problem, packing);
         totals.stackingRuleCost += stackingViolations(problem, packing);
         totals.unloadingOrderCost += unloadingBlocks(problem, packing);
+        totals.stopZoneCost += zoneCrossings(problem, unit, packing);
         totals.balanceLimitCost += balanceExcess(problem, unit, packing);
         totals.segregationCost += segregationPairs(problem, packing);
         totals.axleLoadCost += axleExcess(problem, unit, packing);

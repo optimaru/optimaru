@@ -37,7 +37,8 @@ def _axles(rng: random.Random) -> dict:
 def random_problem(seed: int) -> cl.ContainerLoadingProblem:
     """Boxes with sides of 1 to 6 for a few spaces of two sizes, with every optional field in use
     (stacking rules, layer limits, bottom_only, stack heights, balance limits, priorities,
-    optional items, group rules, allowed containers, segregation and axle groups included)."""
+    optional items, group rules, allowed containers, segregation, axle groups, reach,
+    manual unloading and stop zones included)."""
     rng = random.Random(seed)
     containers = [
         cl.Container(
@@ -73,6 +74,7 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
             optional=rng.random() < 0.25,
             allowed_containers=["reefer"] if rng.random() < 0.1 else [],
             segregation_class=rng.choice([None, None, "hazmat", "food"]),
+            manual_unload=rng.random() < 0.2,
         )
         for i in range(rng.randint(8, 40))
     ]
@@ -82,6 +84,7 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
     segregation = rng.choice([[], [("hazmat", "food", None)], [("hazmat", "food", 3), ("hazmat", "hazmat", None)]])
     groups = sorted({item.group for item in items if item.group is not None})
     group_rules = [(group, rng.random() < 0.5, rng.random() < 0.5) for group in groups if rng.random() < 0.7]
+    zones = rng.choice([[], [(1, 4), (2, 3)], [(1, 3), (3, 2), (2, 5)]])
     return cl.ContainerLoadingProblem(
         containers,
         items,
@@ -89,6 +92,8 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
         stacking_rules=rules,
         group_rules=group_rules,
         segregation_rules=segregation,
+        reach_length=rng.choice([0, 0, 2, 4]),
+        stop_zones=zones,
     )
 
 

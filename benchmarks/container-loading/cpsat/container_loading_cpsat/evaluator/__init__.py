@@ -155,6 +155,7 @@ def _refuse_unscored_inputs(model: ContainerLoadingProblemModel) -> None:
         or item.optional
         or item.allowed_containers
         or item.segregation_class is not None
+        or item.manual_unload
     ] + [
         f"container {container.id}"
         for container in model.containers
@@ -170,10 +171,13 @@ def _refuse_unscored_inputs(model: ContainerLoadingProblemModel) -> None:
         unscored.append("the problem's group_rules")
     if model.segregation_rules:
         unscored.append("the problem's segregation_rules")
+    if model.unloading_policy != "strict" or model.stop_zones:
+        unscored.append("the problem's unloading_policy or stop_zones")
     if unscored:
         raise ValueError(
             "the evaluator does not score stacking rules, layers, balance limits, priorities, optional "
-            f"items, group rules, allowed containers, segregation or axle loads: {unscored[:3]}"
+            "items, group rules, allowed containers, segregation, axle loads, reach, manual unloading or "
+            f"stop zones: {unscored[:3]}"
         )
 
 
@@ -195,6 +199,7 @@ def raw_costs(model: ContainerLoadingProblemModel) -> dict[str, list[float]]:
         costs["stacking_load_cost"].append(_stacking_excess(boxes))
         costs["stacking_rule_cost"].append(0)  # refused above when anything could break one
         costs["unloading_order_cost"].append(_unloading_blocks(boxes))
+        costs["stop_zone_cost"].append(0)  # refused above when there are zones
         costs["balance_limit_cost"].append(0)
         costs["optional_item_cost"].append(0)
         costs["segregation_cost"].append(0)

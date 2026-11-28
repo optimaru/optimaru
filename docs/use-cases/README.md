@@ -442,7 +442,8 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | box `dim_divisor` (None), parcel `zone` (None), `rate_tables` ([]) | `shipping_cost` |
 | container loading | container `max_weight` (None) | `container_weight_cost` |
 | | item `max_load_on_top` (None) | `stacking_load_cost` |
-| | item `unload_order` (None) | `unloading_order_cost` |
+| | item `unload_order` (None), `manual_unload` (False), `unloading_policy` ("strict") | `unloading_order_cost` |
+| | `stop_zones` ([]) | `stop_zone_cost` |
 | | item `group` (None) | `group_split_cost` |
 | | item `max_stack_layers`, `stack_group` (None), `stacking_rules` ([]) | `stacking_rule_cost` |
 | | container `max_offset_length`, `max_offset_width` (None) | `balance_limit_cost` |

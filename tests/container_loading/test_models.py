@@ -43,6 +43,9 @@ def test_the_field_names_are_the_contract():
         "stacking_rules",
         "group_rules",
         "segregation_rules",
+        "unloading_policy",
+        "reach_length",
+        "stop_zones",
         "score_hard",
         "score_soft",
         "containers_used",
@@ -71,6 +74,7 @@ def test_the_field_names_are_the_contract():
         "fill_ratio",
         "used_length",
         "axle_loads",
+        "unloading_violations",
         "instances",
     ]
     assert list(ItemModel.model_fields) == [
@@ -90,6 +94,7 @@ def test_the_field_names_are_the_contract():
         "optional",
         "allowed_containers",
         "segregation_class",
+        "manual_unload",
         "container",
         "sequence",
         "x",

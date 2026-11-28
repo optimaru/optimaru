@@ -688,7 +688,12 @@ void verifyBlockingCheck() {
         p.containers[0].length = 60;
         p.containers[0].width = 10;
         p.containers[0].height = 12;
-        for (Item& item : p.items) item.unloadOrder = static_cast<int>(rng() % 8);
+        for (Item& item : p.items) {
+            item.unloadOrder = static_cast<int>(rng() % 8);
+            item.manualUnload = rng() % 4 == 0;
+        }
+        // Every other round under a reach of 6.
+        p.reachLength = round % 2 == 0 ? 0 : 6;
         ScoreCalculator::prepare(p);
         std::vector<int> list(p.items.size());
         for (std::size_t i = 0; i < list.size(); ++i) list[i] = static_cast<int>(i);
@@ -700,12 +705,13 @@ void verifyBlockingCheck() {
         decode(p, 0, list, packing);
         for (std::size_t item = 0; item < p.items.size(); ++item) {
             const int order = *p.items[item].unloadOrder;
+            const bool byHand = p.items[item].manualUnload;
             for (const Point& point : packing.points) {
                 if (point.died != Point::kOpen) continue;
                 for (int o = p.orientationStart[item]; o < p.orientationStart[item + 1]; ++o) {
                     const Orientation& orientation = p.orientations[static_cast<std::size_t>(o)];
-                    const bool pruned = wouldBlock(packing, order, point, orientation);
-                    const int pairs = pairsAdded(packing, order, point, orientation);
+                    const bool pruned = wouldBlock(p, packing, order, byHand, point, orientation);
+                    const int pairs = pairsAdded(p, packing, order, byHand, point, orientation);
                     ++checked;
                     blocking += pairs > 0 ? 1 : 0;
                     if (pruned != (pairs > 0)) ++mismatches;
