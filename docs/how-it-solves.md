@@ -8,8 +8,7 @@ how to add to it. The steps and their names are those of the flowchart on
 [optimaru.com](https://optimaru.com/en/solutions/engine/).
 
 The loop itself is `Solver::run` in
-[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates all moves to plugins. Each
-operator lives under [`core/optimaru/search/`](../core/optimaru/search/),
+[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. Built-in operators live under [`core/optimaru/search/`](../core/optimaru/search/),
 the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the
 operator selection in [`core/optimaru/select/`](../core/optimaru/select/). A use case registers its own operators
 and acceptors through the same interfaces the built-in ones use.

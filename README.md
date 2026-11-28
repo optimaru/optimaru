@@ -1,7 +1,7 @@
 # optimaru
 
-A metaheuristic optimization engine for routing, scheduling,
-timetabling and allocation. It provides 24 models you can use from Python.
+A metaheuristic optimization engine for real-world routing, scheduling,
+timetabling and allocation, with 24 ready-to-use models you call from Python.
 
 This repository contains the free, open-source edition. The Enterprise edition
 hosts the same engine as the optimaru API. To switch an existing Python program

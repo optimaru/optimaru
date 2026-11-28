@@ -128,7 +128,8 @@ is not changed. What comes back:
   returns a `TimetableResultModel`.
 
 `Solver(config).solve(problem)` and `solve_with_constraints(problem, picks)`
-run locally, even when an API key is set. Set solver options on `config` before constructing the solver.
+run the same solver locally, even when an API key is set. Set solver options on
+`config` before constructing the solver.
 
 ### Choosing the acceptance rule
 

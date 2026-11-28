@@ -1,8 +1,8 @@
 # optimaru
 
-A metaheuristic optimization engine for routing, scheduling,
-timetabling and allocation. It provides 24 models you can use from Python. The solver core is
-written in header-only C++17 and distributed as part of the compiled Python extension.
+A metaheuristic optimization engine for real-world routing, scheduling,
+timetabling and allocation, with 24 ready-to-use models you call from Python. The solver core is
+written in header-only C++17 and ships precompiled in the Python wheel.
 
 ## Quick start
 
