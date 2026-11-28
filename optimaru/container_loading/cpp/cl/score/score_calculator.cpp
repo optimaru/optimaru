@@ -342,8 +342,10 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
                                       : 0;
         container.rateTable = -1;
         for (std::size_t t = 0; t < problem.rateTables.size(); ++t) {
-            if (problem.rateTables[t].zone == container.zone)
-                container.rateTable = static_cast<int>(t);
+            if (problem.rateTables[t].zone == container.zone) {
+                container.rateTable = static_cast<int>(t);  // one per zone (validate)
+                break;
+            }
         }
     }
     // The stack groups the rules name, numbered densely; an item's group that
