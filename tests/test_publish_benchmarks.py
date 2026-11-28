@@ -569,6 +569,12 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
 def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(tmp_path, monkeypatch) -> None:
     def plan(name, requests, engine, cpsat):
         result = _compared(engine, cpsat) | {"case": "pickup-delivery", "instance": name, "budget": 30.0, "seed": 1}
+        for run in result["runs"]:
+            if run["score"] is not None:
+                # The runner's text of a distance in tenths (`cpsat_plugins.benchmark.Score`).
+                run["score_text"] = "/".join(
+                    f"{value:g}{name}" for value, name in zip(run["score"], ("hard", "soft"), strict=True)
+                )
         return result | {"size": f"{requests} requests / {requests // 3} vehicles", "workers": 8}
 
     results = [
@@ -608,9 +614,9 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
 
     text = target.read_text()
     assert "<!-- results:start -->\n## Results\n\nEvery cell is the score" in text and "stale table" not in text
-    assert "| r10 | 10 requests / 3 vehicles | 0hard/-600soft | **0hard/-590soft** |" in text
+    assert "| r10 | 10 requests / 3 vehicles | 0hard/-600.5soft | **0hard/-590soft** |" in text
     assert "| r40 | 40 requests / 13 vehicles | **0hard/-2776soft** | -3hard/-2100soft |" in text
-    assert "| r75 | 75 requests / 25 vehicles | **0hard/-4569soft** | — (no solution in time) |" in text
+    assert "| r75 | 75 requests / 25 vehicles | **0hard/-4569.7soft** | — (no solution in time) |" in text
     # The link to the Li & Lim tables follows the footer, inside the block.
     assert (
         text.index("Measured 2026-01-02")

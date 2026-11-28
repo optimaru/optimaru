@@ -44,7 +44,11 @@ SEEDS = (0, 1)
 
 @dataclass
 class Plan:
-    """A generated instance, its request to both solvers, and once solved the solution."""
+    """A generated instance, its request to both solvers, and once solved the solution.
+
+    `solve_engine` writes its solution into the plan it is given, so every run takes a plan
+    fresh from its builder (as the runner does); `solve_cpsat` returns a new one.
+    """
 
     instance: PdptwInstance
     request: object

@@ -32,8 +32,10 @@ def constraint_costs(plan: Any) -> dict[str, float]:
 
     routed = {int(stop.stop_id) for stops in plan.solution.routes.values() for stop in stops}
     served = tuple(pair for pair in plan.selected if pair[0].id in routed and pair[1].id in routed)
-    halves = routed - {node.id for pair in served for node in pair}
-    if halves:
+    requested = {node.id for pair in plan.selected for node in pair}
+    if unknown := routed - requested:
+        raise ValueError(f"stops {sorted(unknown)} are routed but belong to no request of the instance")
+    if halves := routed - {node.id for pair in served for node in pair}:
         raise ValueError(f"stops {sorted(halves)} are routed without the other stop of their request")
     used, distance = rescore(plan.instance, served, plan.solution.routes)
     return {UNSERVED: len(plan.selected) - len(served), VEHICLES: used, DISTANCE: distance / DISTANCE_SCALE}

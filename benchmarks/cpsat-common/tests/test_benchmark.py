@@ -176,3 +176,9 @@ def test_a_smoke_run_takes_one_instance_per_scale(monkeypatch, capsys) -> None:
     assert ran["Seeded", True] == ["small", "demo"]
     # A ladder that is a plain dict has no repeats: its names are scales, whatever they look like.
     assert ran["Plain", True] == ran["Plain", False] == ["small", "small-2"]
+
+
+def test_a_score_shows_at_most_four_decimals_without_trailing_zeros() -> None:
+    assert str(benchmark.Score((0, -846.3), ("hard", "soft"))) == "0hard/-846.3soft"
+    assert str(benchmark.Score((0, 4196.12925), ("hard", "soft"))) == "0hard/4196.1292soft"
+    assert str(benchmark.Score((-2.0, -5.0), ("hard", "soft"))) == "-2hard/-5soft"

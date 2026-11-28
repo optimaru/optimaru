@@ -312,7 +312,7 @@ def compare_block(results: list[dict], footer: str) -> str:
         "",
         (
             "Every cell is the score of that solver's final solution under the use case's own rules, "
-            "re-scored by its evaluator. Higher is better; ties are all bold."
+            "re-scored by the comparison's evaluator. Higher is better; ties are all bold."
         ),
         "",
         "| Instance | Size | optimaru engine | OR-Tools CP-SAT |",

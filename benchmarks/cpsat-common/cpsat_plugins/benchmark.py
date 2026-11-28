@@ -74,7 +74,8 @@ class Score:
         names = self.names or ("hard", "medium", "soft")[-len(self.levels) :]
         parts = []
         for name, value in zip(names, self.levels, strict=True):
-            text = str(int(value)) if float(value).is_integer() else f"{value:.4f}"
+            # Four decimals at most, without trailing zeros: a distance of 846.3 reads -846.3, not -846.3000.
+            text = str(int(value)) if float(value).is_integer() else f"{value:.4f}".rstrip("0")
             parts.append(f"{text}{name}")
         return "/".join(parts)
 
