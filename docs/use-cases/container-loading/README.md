@@ -167,7 +167,7 @@ is the whole problem: ten parcels for three stops in one van):
 ### Container types with a quantity
 
 A container with a `quantity` other than 1 is a type: the engine gets that many
-containers alike, `"<id>#1"`, `"<id>#2"`, ..., each tagged with the type's `id` (so an
+containers alike (no more than there are items), `"<id>#1"`, `"<id>#2"`, ..., each tagged with the type's `id` (so an
 item's `allowed_containers` may name the type), and the solved model reports the ones it
 gave items to in the type's `instances`, in their order, with an item's `container` the
 instance's id; the instances are numbered `#1`, `#2`, ... in their order, so a

@@ -458,15 +458,20 @@ class ContainerLoadingProblemModel(StrictModel):
 
     def copies(self) -> list[tuple[ContainerModel, str, list[str]]]:
         """The containers the engine gets: (type, id, loading order) for each. A type of quantity 1 is
-        itself; one of quantity n is n containers "id#1" .. "id#n"; one of quantity None as many as
-        `needed_copies` says."""
+        itself; one of quantity n is n containers "id#1" .. "id#n" (no more than there are items);
+        one of quantity None as many as `needed_copies` says."""
         out = []
         for container in self.containers:
             if container.single:
                 out.append((container, container.id, container.loading_order()))
                 continue
             orders = container.instance_orders()
-            count = container.quantity if container.quantity is not None else self.needed_copies(container)
+            # A copy that is used holds an item, so no more copies than items are made.
+            count = (
+                min(container.quantity, max(1, len(self.items)))
+                if container.quantity is not None
+                else self.needed_copies(container)
+            )
             count = max(count, len(orders))
             for k in range(count):
                 out.append((container, f"{container.id}#{k + 1}", orders[k] if k < len(orders) else []))

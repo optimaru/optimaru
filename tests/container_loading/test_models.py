@@ -461,6 +461,7 @@ def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
     """Five cubes, two to a box: three boxes of the type are used, reported as instances."""
     model = _cartons(4)
     assert [copy_id for _, copy_id, _ in model.copies()] == ["box#1", "box#2", "box#3", "box#4"]
+    assert len(_cartons(10_000).copies()) == 5  # no more copies than items
     solved = cl.solve(model, time_limit_seconds=1.0, random_seed=0)
     box = solved.containers[0]
     assert (solved.score_hard, solved.containers_used) == (0, 3)
