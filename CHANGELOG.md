@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.10.1
+
+**From 0.10.0.** Container loading's unloading options for vehicle loads, all off by default:
+items unloaded by hand, a reach policy, stop zones (the new hard constraint `stop_zone_cost`), and
+the pairs left reported per container as `unloading_violations`. A request that sets none of the
+new inputs solves and scores as on 0.10.0.
 
 - **Container loading: unloading options.** New inputs for vehicle loads, all off by default (a
   request that sets none of them solves and scores exactly as before):
