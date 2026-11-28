@@ -67,6 +67,10 @@ def run(args) -> None:
     """
     from pydantic import ValidationError
 
+    from cpsat_plugins.checkout import use_checkout_engine
+
+    # This checkout's engine, solved here (an API key in the environment is set aside).
+    use_checkout_engine("school_timetabling")
     from optimaru.school_timetabling import solve as engine_solve
     from optimaru.school_timetabling.constraints import Assembly
     from teacher_scheduling import SolverConfig, Timetable, TimetableProblem

@@ -93,7 +93,8 @@ named `canonical_<classes>`: the ones of the published table in [`RESULTS.md`](R
 The S, M and L presets are `canonical_6`, `canonical_12` and `canonical_24`. The score of a
 timetable is `validate.py`'s, as `<-hard violations>hard/<-weighted penalty>soft` (higher is
 better, so `0hard/-1737soft` is a timetable without a hard violation and a penalty of 1,737 at
-the default weights); the runner also compares the engine's own score with it (`crosscheck`).
+the default weights); the runner also compares the engine's own score with it (`crosscheck`),
+when the engine reports a feasible timetable (it reports no count of hard violations).
 A CP-SAT run that ends without a timetable is shown with its status (`UNKNOWN`: no solution in
 time). [`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads the JSON as
 `compare/school-timetabling.json`, like every other comparison's, and writes the table of
