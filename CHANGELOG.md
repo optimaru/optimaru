@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
+
+**From 0.10.1.** Breaking: the `SolverConfig` groups `alns_trigger` and `alns` are renamed
+`perturbation` and `ruin_recreate` (a request's `solver_parameters` follows). The engine headers
+moved into folders by role (`insert/`, `search/strategies/`, `search/ruin/`,
+`search/perturbation/`, `search/move_mix/`). Container loading gains an opt-in shipping cost by
+billed weight.
 
 - **Breaking: `SolverConfig` groups `alns_trigger` and `alns` are now `perturbation` and
   `ruin_recreate`.** `perturbation` holds when a stalled search is kicked and how large the kick is
