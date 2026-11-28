@@ -362,7 +362,7 @@ private:
                 acceptor = stages.start_next(stop.progress());
                 steps_since_best_or_lns = 0;
             } else if (stalled && trigger.enabled) {
-                // How it solves, 5: the ruin and recreate kick.
+                // How it solves, 5: perturbation.
                 current_score = kick.apply(operator_context, current_score, best_score, rng);
                 force_time_check = true;
                 // A perturbation kick becomes the new incumbent uncondition-
