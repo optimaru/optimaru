@@ -11,7 +11,7 @@ namespace cl {
 // each member is named after its constraint's registry name
 // (cl/constraints/<subject>_cost.hpp) and holds that constraint's raw cost
 // summed over the containers (the three globals: over the groups). toScore()
-// applies the components' default weights and levels, so the two opt-in costs
+// applies the components' default weights and levels, so the three opt-in costs
 // (weight 0) are reported here and leave the score alone.
 struct ConstraintTotals {
     std::int64_t unplacedItemCost = 0;     // hard: items of a list that found no place
@@ -30,6 +30,7 @@ struct ConstraintTotals {
     std::int64_t groupSplitCost = 0;       // soft: containers a group is in, beyond its first
     std::int64_t usedLengthCost = 0;       // soft, opt-in: used length, summed
     std::int64_t loadBalanceCost = 0;      // soft, opt-in: centre-of-gravity offsets, summed
+    double shippingCost = 0.0;             // soft, opt-in: shipping prices of the containers used
 
     Score toScore() const;
 };
@@ -51,8 +52,8 @@ public:
 
     // Decodes every container and writes the derived fields: each item's
     // container, sequence, position and placed size, each container's placed
-    // and unplaced items, loaded weight and volume, used length and the
-    // unloading pairs left.
+    // and unplaced items, loaded weight and volume, used length, the
+    // unloading pairs left, and its billed weight and shipping cost.
     static void updateDerived(ContainerLoadingProblem& problem);
 
     static ConstraintTotals calculateTotals(ContainerLoadingProblem& problem);

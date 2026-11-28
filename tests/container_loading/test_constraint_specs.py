@@ -20,6 +20,7 @@ from optimaru.container_loading.constraints import (
     LoadBalanceCost,
     OptionalItemCost,
     SegregationCost,
+    ShippingCost,
     SingleContainerCost,
     StackingLoadCost,
     StackingRuleCost,
@@ -38,6 +39,7 @@ from optimaru.container_loading.constraints import (
     optional_item_cost,
     score,
     segregation_cost,
+    shipping_cost,
     single_container_cost,
     stacking_load_cost,
     stacking_rule_cost,
@@ -64,6 +66,7 @@ NAMES = [
     "optional_item_cost",
     "used_length_cost",
     "load_balance_cost",
+    "shipping_cost",
     "group_split_cost",
     "incomplete_group_cost",
     "single_container_cost",
@@ -84,6 +87,7 @@ CLASSES = (
     OptionalItemCost,
     UsedLengthCost,
     LoadBalanceCost,
+    ShippingCost,
     GroupSplitCost,
     IncompleteGroupCost,
     SingleContainerCost,
@@ -152,6 +156,7 @@ def test_list_constraints_matches_the_spec_names():
         optional_item_cost,
         used_length_cost,
         load_balance_cost,
+        shipping_cost,
         group_split_cost,
         incomplete_group_cost,
         single_container_cost,
@@ -193,6 +198,7 @@ def test_constraint_info_reports_the_cpp_defaults():
         ("soft", 1.0, True, False, True),
         ("soft", 0.0, True, False, False),
         ("soft", 0.0, True, False, False),
+        ("soft", 0.0, True, False, False),
         ("soft", 1.0, True, False, True),
         ("hard", 1.0, True, False, True),
         ("hard", 1.0, True, False, True),
@@ -216,6 +222,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
         "optional_item_cost": [0, 0],
         "used_length_cost": [8, 4],
         "load_balance_cost": BALANCE,
+        "shipping_cost": [0, 0],
         "group_split_cost": [1],
         "incomplete_group_cost": [0],
         "single_container_cost": [0],
@@ -230,7 +237,7 @@ def test_constraint_costs_are_the_raw_costs_by_hand():
     # The two scoped constraints evaluate no container here: nothing sets their inputs.
     assert raw["stacking_rule_cost"]["units"] == [] and raw["balance_limit_cost"]["units"] == []
     assert raw["optional_item_cost"]["units"] == [] and raw["segregation_cost"]["units"] == []
-    assert raw["axle_load_cost"]["units"] == []
+    assert raw["axle_load_cost"]["units"] == [] and raw["shipping_cost"]["units"] == []
     assert "units" not in raw["stacking_load_cost"]
 
 

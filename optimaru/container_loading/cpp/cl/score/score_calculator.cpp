@@ -78,6 +78,12 @@ void validate(const ContainerLoadingProblem& problem) {
             if (frontEmpty && container.tareWeight)
                 throw std::invalid_argument(what + ": tare_weight or the empty loads, not both");
         }
+        if (container.dimDivisor &&
+            (*container.dimDivisor < 1 || *container.dimDivisor > kMaxBreak))
+            throw std::invalid_argument(what + ": dim_divisor must be between 1 and " +
+                                        std::to_string(kMaxBreak));
+        if (container.zone && container.zone->empty())
+            throw std::invalid_argument(what + ": an empty zone");
         for (const auto& [name, share] :
              {std::pair{"max_offset_length", container.maxOffsetLength},
               std::pair{"max_offset_width", container.maxOffsetWidth}}) {
@@ -157,6 +163,47 @@ void validate(const ContainerLoadingProblem& problem) {
                             (&other == &container ? "its own id" : "another container's id"));
                 }
             }
+        }
+    }
+    for (std::size_t t = 0; t < problem.rateTables.size(); ++t) {
+        const RateTable& table = problem.rateTables[t];
+        const std::string name = table.zone ? "the rate table of zone '" + *table.zone + "'"
+                                            : std::string("the rate table without a zone");
+        if (table.zone && table.zone->empty())
+            throw std::invalid_argument("a rate table has an empty zone");
+        for (std::size_t u = 0; u < t; ++u) {
+            if (problem.rateTables[u].zone == table.zone)
+                throw std::invalid_argument(name + " is given twice: one rate table per zone");
+        }
+        if (table.breaks.empty()) throw std::invalid_argument(name + " has no breaks");
+        for (std::size_t b = 0; b < table.breaks.size(); ++b) {
+            const RateBreak& rateBreak = table.breaks[b];
+            if (rateBreak.maxWeight < 0 || rateBreak.maxWeight > kMaxBreak)
+                throw std::invalid_argument(name + ": a break's max_weight must be between 0 and " +
+                                            std::to_string(kMaxBreak));
+            if (!std::isfinite(rateBreak.price) || rateBreak.price < 0.0)
+                throw std::invalid_argument(name + ": a price must be finite and >= 0");
+            if (b > 0 && rateBreak.maxWeight <= table.breaks[b - 1].maxWeight)
+                throw std::invalid_argument(name +
+                                            ": the breaks' max_weight must be strictly ascending");
+        }
+    }
+    for (const Container& container : problem.containers) {
+        if (problem.rateTables.empty()) {
+            if (container.zone)
+                throw std::invalid_argument("container '" + container.id + "': zone '" +
+                                            *container.zone + "' without rate tables");
+            continue;
+        }
+        const bool covered = std::any_of(
+                problem.rateTables.begin(), problem.rateTables.end(),
+                [&container](const RateTable& table) { return table.zone == container.zone; });
+        if (!covered) {
+            throw std::invalid_argument(
+                    "container '" + container.id + "': " +
+                    (container.zone ? "no rate table has zone '" + *container.zone + "'"
+                                    : std::string("no zone, and no rate table without a zone")) +
+                    ": add a rate table for it");
         }
     }
     for (const Item& item : problem.items) {
@@ -266,7 +313,8 @@ Score ConstraintTotals::toScore() const {
                         OptionalItemCost::kDefaultWeight * static_cast<double>(optionalItemCost) +
                         GroupSplitCost::kDefaultWeight * static_cast<double>(groupSplitCost) +
                         UsedLengthCost::kDefaultWeight * static_cast<double>(usedLengthCost) +
-                        LoadBalanceCost::kDefaultWeight * static_cast<double>(loadBalanceCost);
+                        LoadBalanceCost::kDefaultWeight * static_cast<double>(loadBalanceCost) +
+                        ShippingCost::kDefaultWeight * shippingCost;
     return {-static_cast<std::int64_t>(std::llround(hard)), -soft};
 }
 
@@ -287,6 +335,16 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
         container.fillHeight = container.maxStackHeight
                                        ? std::min(*container.maxStackHeight, container.height)
                                        : container.height;
+        const std::int64_t volume = container.volume();
+        container.dimWeight = container.dimDivisor
+                                      ? volume / *container.dimDivisor +
+                                                (volume % *container.dimDivisor != 0 ? 1 : 0)
+                                      : 0;
+        container.rateTable = -1;
+        for (std::size_t t = 0; t < problem.rateTables.size(); ++t) {
+            if (problem.rateTables[t].zone == container.zone)
+                container.rateTable = static_cast<int>(t);
+        }
     }
     // The stack groups the rules name, numbered densely; an item's group that
     // no rule names is -1, as no group.
@@ -358,6 +416,38 @@ void ScoreCalculator::prepare(ContainerLoadingProblem& problem) {
                                   container.tags.end();
             }
             problem.allowedIn[i * containerCount + c] = allowed ? 1 : 0;
+        }
+    }
+    // A container's billed weight may not pass the top break of its rate
+    // table: not its dimensional weight, nor the heaviest load it can hold
+    // within its max_weight (the items allowed in it, all of them at most)
+    // plus its tare.
+    for (std::size_t c = 0; c < containerCount; ++c) {
+        const Container& container = problem.containers[c];
+        if (container.rateTable < 0) continue;
+        std::int64_t load = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (problem.allowed(static_cast<int>(i), static_cast<int>(c)))
+                load += problem.items[i].weight;
+        }
+        if (container.maxWeight) load = std::min(load, *container.maxWeight);
+        const std::int64_t top = problem.rateTables[static_cast<std::size_t>(container.rateTable)]
+                                         .breaks.back()
+                                         .maxWeight;
+        const std::int64_t tare = container.tareWeight.value_or(0);
+        if (container.dimWeight > top) {
+            throw std::invalid_argument("container '" + container.id +
+                                        "': its dimensional weight " +
+                                        std::to_string(container.dimWeight) +
+                                        " is above the top break of its rate table (" +
+                                        std::to_string(top) + "): extend the table");
+        }
+        if (load + tare > top) {
+            throw std::invalid_argument(
+                    "container '" + container.id + "': it can bill " + std::to_string(load + tare) +
+                    ", above the top break of its rate table (" + std::to_string(top) +
+                    "): give it a max_weight of at most " +
+                    std::to_string(std::max<std::int64_t>(top - tare, 0)) + " or extend the table");
         }
     }
     // The segregation classes the rules name, and what each pair keeps.
@@ -445,6 +535,11 @@ void ScoreCalculator::updateDerived(ContainerLoadingProblem& problem) {
         container.usedLength = packing.usedLength;
         axleStages(problem, static_cast<int>(c), packing, container.axleLoads);
         unloadingPairs(problem, packing, container.unloadingViolations);
+        const bool used = !packing.boxes.empty();
+        container.billedWeight =
+                used ? problem.billedWeight(static_cast<int>(c), packing.loadedWeight) : 0;
+        container.shippingCost =
+                used ? problem.shippingPrice(static_cast<int>(c), packing.loadedWeight) : 0.0;
     }
 }
 
@@ -476,6 +571,8 @@ ConstraintTotals ScoreCalculator::calculateTotals(ContainerLoadingProblem& probl
         if (!packing.boxes.empty()) totals.usedContainerCost += container.cost;
         totals.usedLengthCost += packing.usedLength;
         totals.loadBalanceCost += balancePerMille(problem, unit, packing);
+        if (!packing.boxes.empty())
+            totals.shippingCost += problem.shippingPrice(unit, packing.loadedWeight);
     }
     totals.groupSplitCost = GroupSplitCost::splits(problem);
     // The group rules, from the tallies: all or none = min(placed, left out); one

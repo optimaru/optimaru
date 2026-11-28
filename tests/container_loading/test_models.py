@@ -46,10 +46,12 @@ def test_the_field_names_are_the_contract():
         "unloading_policy",
         "reach_length",
         "stop_zones",
+        "rate_tables",
         "score_hard",
         "score_soft",
         "containers_used",
         "unplaced_items",
+        "shipping_cost",
     ]
     assert list(ContainerModel.model_fields) == [
         "id",
@@ -64,6 +66,8 @@ def test_the_field_names_are_the_contract():
         "tags",
         "tare_weight",
         "axle_groups",
+        "dim_divisor",
+        "zone",
         "quantity",
         "initial_instances",
         "initial_items",
@@ -75,6 +79,8 @@ def test_the_field_names_are_the_contract():
         "used_length",
         "axle_loads",
         "unloading_violations",
+        "billed_weight",
+        "shipping_cost",
         "instances",
     ]
     assert list(ItemModel.model_fields) == [
@@ -323,6 +329,26 @@ def test_solve_request_is_solve_with_the_request_settings():
             lambda data: data.update(group_rules=[{"id": "stop-1"}, {"id": "stop-1", "single_container": True}]),
             "group rule ids must be unique",
         ),
+        (lambda data: data["containers"][0].update(zone="east"), "zone 'east' without rate tables"),
+        (lambda data: data["containers"][0].update(dim_divisor=0), "greater than or equal to 1"),
+        (
+            lambda data: data.update(rate_tables=[{"zone": "east", "breaks": [{"max_weight": 1, "price": 1}]}]),
+            "no zone, and no rate table without a zone",
+        ),
+        (
+            lambda data: data.update(
+                rate_tables=[{"breaks": [{"max_weight": 1, "price": 1}]}, {"breaks": [{"max_weight": 2, "price": 1}]}]
+            ),
+            "given twice",
+        ),
+        (
+            lambda data: data.update(
+                rate_tables=[{"breaks": [{"max_weight": 5, "price": 1}, {"max_weight": 5, "price": 2}]}]
+            ),
+            "strictly ascending",
+        ),
+        (lambda data: data.update(rate_tables=[{"breaks": []}]), "at least 1 item"),
+        (lambda data: data.update(rate_tables=[{"breaks": [{"max_weight": 1, "price": -1}]}]), "greater than or equal"),
     ],
 )
 def test_a_bad_model_is_refused(change, message):
@@ -569,3 +595,95 @@ def test_two_types_number_their_instances_apart():
         ]
     used = {instance.id for container in solved.containers for instance in container.instances}
     assert {item.container for item in solved.items} == used
+
+
+def shipping_cartons() -> ContainerLoadingProblemModel:
+    """Two carton types of up to two each, priced by billed weight in zone "east"."""
+    return ContainerLoadingProblemModel.model_validate(
+        {
+            "containers": [
+                {
+                    "id": "small",
+                    "length": 300,
+                    "width": 200,
+                    "height": 200,
+                    "cost": 400,
+                    "max_weight": 20_000,
+                    "dim_divisor": 6000,
+                    "zone": "east",
+                    "tare_weight": 200,
+                    "quantity": 2,
+                },
+                {
+                    "id": "large",
+                    "length": 600,
+                    "width": 400,
+                    "height": 400,
+                    "cost": 100,
+                    "max_weight": 20_000,
+                    "dim_divisor": 6000,
+                    "zone": "east",
+                    "tare_weight": 500,
+                    "quantity": 2,
+                },
+            ],
+            "items": [{"id": "book", "length": 250, "width": 180, "height": 100, "weight": 1_800}],
+            "rate_tables": [
+                {
+                    "zone": "east",
+                    "breaks": [
+                        {"max_weight": 2_000, "price": 3_000},
+                        {"max_weight": 5_000, "price": 4_000},
+                        {"max_weight": 20_000, "price": 9_000},
+                    ],
+                }
+            ],
+        }
+    )
+
+
+def test_the_shipping_terms_go_through_and_each_carton_reports_what_it_bills():
+    """The book bills 2,000 in a small carton (1,800 + a tare of 200; its dimensional weight is
+    2,000) and 16,000 in a large one (its dimensional weight): with shipping_cost picked the small
+    carton wins (400 + 3,000 against 100 + 9,000), without it the large one (100 against 400)."""
+    from optimaru.container_loading.constraints import ShippingCost, get_constraints
+
+    picks = [ShippingCost(weight=1) if spec.name == "shipping_cost" else spec for spec in get_constraints()]
+    model = shipping_cartons()
+    solved = cl.solve(
+        model, config=cl.SolverConfig(stop={"step_limit": 2000}, run={"random_seed": 1}), constraints=picks
+    )
+    (small,) = solved.containers[0].instances
+    assert solved.containers[1].instances == []
+    assert (small.id, small.items, small.billed_weight, small.shipping_cost) == ("small#1", ["book"], 2_000, 3_000.0)
+    assert (solved.shipping_cost, solved.score_soft) == (3_000.0, -3_400.0)
+    assert solved.containers[0].billed_weight is None and solved.containers[0].shipping_cost is None
+    assert solved.rate_tables == model.rate_tables and solved.containers[1].dim_divisor == 6000
+    assert solved.containers[1].zone == "east"
+
+    plain = cl.solve(model, config=cl.SolverConfig(stop={"step_limit": 2000}, run={"random_seed": 1}))
+    (large,) = plain.containers[1].instances
+    assert (large.billed_weight, large.shipping_cost, plain.shipping_cost, plain.score_soft) == (
+        16_000,
+        9_000.0,
+        9_000.0,
+        -100.0,
+    )
+
+    again = with_initial_solution(model, solved)
+    assert again.rate_tables == model.rate_tables and again.containers[0].initial_instances == [["book"]]
+    assert again.containers[0].dim_divisor == 6000 and again.containers[0].zone == "east"
+
+
+def test_a_billed_weight_above_the_top_break_is_refused():
+    """The engine refuses a carton that could bill more than its table covers: its dimensional
+    weight, or the weight of the items it may hold (at most its max_weight) plus its tare."""
+    model = shipping_cartons()
+    model.items[0].weight = 19_700
+    model.containers[1].max_weight = 19_600
+    with pytest.raises(ValueError, match="'large#1': it can bill 20100.*max_weight of at most 19500"):
+        cl.solve(model, time_limit_seconds=0)
+    model = shipping_cartons()
+    model.containers[1].dim_divisor = 4000  # 96,000,000 / 4,000 = 24,000
+    with pytest.raises(ValueError, match="'large#1': its dimensional weight 24000 is above the top break"):
+        cl.solve(model, time_limit_seconds=0)

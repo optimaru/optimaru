@@ -18,7 +18,7 @@
 //       used length, load balance, stacking rules and layer limits, the
 //       balance limit, priorities and optional items, all-or-none and
 //       single-container groups, segregation, axle loads (departure and
-//       after a stop, tare and empty loads)
+//       after a stop, tare and empty loads), billed weight and shipping cost
 //   (d) PackingCache: what it returns is decode()'s result, a repeated list
 //       is a hit, changed facts drop the decodes
 //   (e) ScoreCalculator: prepare's refusals, the derived fields, the totals
@@ -27,7 +27,8 @@
 //   (g) the moves: EmptyContainerMove empties a container, RepackPairMove
 //       gathers the groups two containers share, SwitchContainerMove moves a
 //       load to a cheaper container or splits it over two (never over ones
-//       that cost more together), StopOrderMove puts a load back in stop
+//       that cost more together; with shipping prices, to the carton that
+//       costs less with its freight), StopOrderMove puts a load back in stop
 //       blocks, all undo exactly
 //   (h) the solver: the demo under ScoreChecks::Full, a zero budget returns the
 //       construction, parallel starts return the best single start
@@ -1023,6 +1024,42 @@ void verifyCostsByHand() {
               "axles: none, no cost");
     }
     {
+        // Billed weight and shipping cost. A carton 10 x 10 x 10 with a
+        // divisor of 50 bills at least 20; a tare of 3. One item of 12: 15 is
+        // below 20, so 20, priced 6 by the table (up to 10: 4, up to 30: 6).
+        // An item of 25: 28, priced 6. Without a divisor, 15: priced 6.
+        ContainerLoadingProblem p;
+        addContainer(p, 10, 10, 10);
+        addContainer(p, 10, 10, 10);
+        addItem(p, 5, 5, 5, Rotation::Fixed, 12);
+        p.containers[0].dimDivisor = 50;
+        p.containers[0].tareWeight = 3;
+        p.containers[0].maxWeight = 25;
+        p.rateTables = {{std::nullopt, {{10, 4.0}, {30, 6.0}}}};
+        p.containers[0].items = {0};
+        ScoreCalculator::score(p);
+        check(p.containers[0].billedWeight == 20 && p.containers[0].shippingCost == 6.0 &&
+                      p.containers[1].billedWeight == 0 && p.containers[1].shippingCost == 0.0,
+              "shipping: the dimensional weight is billed when it is more; an empty carton bills "
+              "0");
+        check(ScoreCalculator::calculateTotals(p).shippingCost == 6.0 && p.score == Score{0, -1.0},
+              "shipping: the total, at weight 0 out of the score");
+        p.containers[0].dimDivisor.reset();
+        ScoreCalculator::score(p);
+        check(p.containers[0].billedWeight == 15 && p.containers[0].shippingCost == 6.0,
+              "shipping: without a divisor the weight and the tare are billed");
+        p.containers[0].tareWeight.reset();
+        p.items[0].weight = 9;
+        ScoreCalculator::score(p);
+        check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 4.0,
+              "shipping: the first break that covers the billed weight");
+        p.rateTables.clear();
+        ScoreCalculator::score(p);
+        check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 0.0 &&
+                      ScoreCalculator::calculateTotals(p).shippingCost == 0.0,
+              "shipping: no price without rate tables");
+    }
+    {
         // The balance limit. One item of 4 x 4 in the corner of an 8 x 8
         // floor: its centre (2, 2) is half of the half size off along both
         // axes. Limits 0.2 along and 0.5 across: 30 percent over.
@@ -1240,6 +1277,45 @@ void verifyScoreCalculator() {
           }),
           "one axle group, two at one place, a repeated id, a negative limit or tare, one empty "
           "load without the other, a tare with empty loads are refused");
+    // Shipping terms on the demo's two pallets (1200 x 800 x 1500, 600 kg each).
+    const RateTable roomy{std::nullopt, {{1000, 1.0}, {1'000'000'000, 2.0}}};
+    check(!broken([&roomy](ContainerLoadingProblem& p) {
+        p.rateTables = {roomy};
+        p.containers[0].dimDivisor = 5000;
+    }),
+          "a table that covers every billed weight is accepted");
+    check(broken([](ContainerLoadingProblem& p) { p.containers[0].dimDivisor = 0; }) &&
+                  broken([](ContainerLoadingProblem& p) { p.containers[0].zone = "east"; }) &&
+                  broken([&roomy](ContainerLoadingProblem& p) {
+                      p.rateTables = {roomy};
+                      p.containers[0].zone = "east";
+                  }) &&
+                  broken([&roomy](ContainerLoadingProblem& p) { p.rateTables = {roomy, roomy}; }) &&
+                  broken([](ContainerLoadingProblem& p) { p.rateTables = {{std::nullopt, {}}}; }) &&
+                  broken([](ContainerLoadingProblem& p) {
+                      p.rateTables = {{std::nullopt, {{10, 1.0}, {10, 2.0}}}};
+                  }) &&
+                  broken([](ContainerLoadingProblem& p) {
+                      p.rateTables = {{std::nullopt, {{1'000'000'000, -1.0}}}};
+                  }),
+          "a divisor below 1, a zone without tables or without its table, a table given twice, "
+          "without breaks, with breaks not ascending or a negative price are refused");
+    check(broken([](ContainerLoadingProblem& p) {
+              // 1,440,000,000 / 5000 = 288,000, above a top break of 200,000.
+              p.rateTables = {{std::nullopt, {{200'000, 1.0}}}};
+              p.containers[0].dimDivisor = 5000;
+              for (Container& container : p.containers) container.maxWeight = 100'000;
+          }) && broken([](ContainerLoadingProblem& p) {
+              // The six items weigh 44 kg, below the pallets' 600 kg: one
+              // pallet may hold them all, above a top break of 40 kg.
+              p.rateTables = {{std::nullopt, {{40'000, 1.0}}}};
+          }) && !broken([](ContainerLoadingProblem& p) {
+              p.rateTables = {{std::nullopt, {{40'000, 1.0}}}};
+              for (Container& container : p.containers) container.maxWeight = 30'000;
+              p.containers[0].tareWeight = 10'000;
+          }),
+          "a billed weight that can pass the top break is refused: the dimensional weight, or "
+          "the load within max_weight plus the tare");
 
     // Two pallets, hand-built: weight above the limit, a group over both, a
     // container cost.
@@ -1697,6 +1773,39 @@ void verifyMoves() {
                 check(everSplit && listsOf(p) == lists,
                       "and one that costs exactly as much is (1.75 + 1.75 = 3.5)");
             }
+        }
+    }
+    {
+        // A light load in a large carton that costs 1 but bills its size
+        // (1000 / 10 = 100: 20 to ship), and a small one that costs 3 and
+        // bills 7 (1 to ship). By cost alone the small carton is dearer and
+        // no target; priced with the freight it costs 4 against 21.
+        for (const double shipping : {0.0, 1.0}) {
+            ContainerLoadingProblem p;
+            addContainer(p, 10, 10, 10);
+            addContainer(p, 4, 4, 4);
+            p.containers[1].cost = 3.0;
+            for (Container& container : p.containers) container.dimDivisor = 10;
+            p.rateTables = {{std::nullopt, {{10, 1.0}, {200, 20.0}}}};
+            p.containers[0].items = {addItem(p, 2, 2, 2, Rotation::Fixed, 1),
+                                     addItem(p, 2, 2, 2, Rotation::Fixed, 1)};
+            ScoreCalculator::prepare(p);
+            p.pricing.shipping = shipping;
+            MoveHarness harness(p);
+            const auto lists = listsOf(p);
+            SwitchContainerMove move(p);
+            std::mt19937_64 rng(3);
+            const bool moved = harness.apply(move, rng);
+            const bool switched =
+                    moved && p.containers[0].items.empty() && p.containers[1].items == lists[0];
+            if (shipping > 0.0) {
+                check(switched,
+                      "with shipping prices the load goes to the carton that costs "
+                      "less with its freight (3 + 1 against 1 + 20)");
+            } else {
+                check(!switched, "by cost alone it stays out of the dearer carton");
+            }
+            if (moved) harness.undo(move);
         }
     }
     std::printf("\n");

@@ -17,7 +17,7 @@ Two of the constraints are outside the CP-SAT model (stacking loads and unloadin
 order); they are scored here all the same, so an instance that uses them is still
 compared correctly for the engine and refused by the model. The stacking rules, layer
 limits, `bottom_only`, stack heights, balance limits, priorities, optional items and group
-rules, allowed containers, segregation and axle loads are not scored here: no instance
+rules, allowed containers, segregation, axle loads and shipping costs are not scored here: no instance
 of the comparison sets them, and a model that does is refused (ValueError).
 """
 
@@ -164,6 +164,8 @@ def _refuse_unscored_inputs(model: ContainerLoadingProblemModel) -> None:
         or container.max_offset_width is not None
         or container.axle_groups
         or container.tare_weight is not None
+        or container.dim_divisor is not None
+        or container.zone is not None
     ]
     if model.stacking_rules:
         unscored.append("the problem's stacking_rules")
@@ -173,11 +175,13 @@ def _refuse_unscored_inputs(model: ContainerLoadingProblemModel) -> None:
         unscored.append("the problem's segregation_rules")
     if model.unloading_policy != "strict" or model.stop_zones:
         unscored.append("the problem's unloading_policy or stop_zones")
+    if model.rate_tables:
+        unscored.append("the problem's rate_tables")
     if unscored:
         raise ValueError(
             "the evaluator does not score stacking rules, layers, balance limits, priorities, optional "
-            "items, group rules, allowed containers, segregation, axle loads, reach, manual unloading or "
-            f"stop zones: {unscored[:3]}"
+            "items, group rules, allowed containers, segregation, axle loads, reach, manual unloading, "
+            f"stop zones or shipping costs: {unscored[:3]}"
         )
 
 
@@ -207,6 +211,7 @@ def raw_costs(model: ContainerLoadingProblemModel) -> dict[str, list[float]]:
         costs["used_container_cost"].append(container.cost if boxes else 0.0)
         costs["used_length_cost"].append(max((box.x + box.placed_length for box in boxes), default=0))
         costs["load_balance_cost"].append(_balance(container, boxes))
+        costs["shipping_cost"].append(0)  # refused above when there are rate tables
         for item_id in given:
             if by_id[item_id].group is not None:
                 containers_of_group.setdefault(by_id[item_id].group, set()).add(container.id)

@@ -24,7 +24,10 @@ namespace cl {
 // first item that goes over opens another container, which costs more before
 // it can cost less. This operator moves the load of one container in use at
 // once, into empty containers of another size or cost, none of which costs
-// more than the one it leaves. Two forms, drawn evenly:
+// more than the one it leaves. "Costs" is the container's cost, or, with
+// shipping prices picked (ContainerPricing), its cost and the shipping price
+// of the load's weight in it, weighted as the solve weighs them. Two forms,
+// drawn evenly:
 //
 //   whole  the loading order goes, as it is, to one such container that is at
 //          least as large as the list's volume and can carry its weight.
@@ -34,7 +37,8 @@ namespace cl {
 //          first: each item into the first opened one that still takes it
 //          (its weight limit holds and the decoder places everything), else
 //          into the next cheapest that takes it alone. Containers are opened
-//          only while together they cost no more than the one that is left.
+//          and filled only while together they cost no more than the one
+//          that is left.
 //
 // A source for which the drawn form finds nothing is tried in the other form,
 // then the next container in use is tried. When none has such a target, one
@@ -47,8 +51,8 @@ public:
 
     const char* name() const override { return "switchContainer"; }
 
-    // Whether two containers of the problem differ in size, cost or weight
-    // limit: without that there is nothing to switch to.
+    // Whether two containers of the problem differ in size, cost, weight
+    // limit or shipping terms: without that there is nothing to switch to.
     static bool applies(const ContainerLoadingProblem& problem) {
         for (const Container& container : problem.containers) {
             if (differ(container, problem.containers.front())) return true;
@@ -71,10 +75,15 @@ public:
         for (std::size_t tried = 0; tried < used_.size() && !empty_.empty(); ++tried) {
             const int source = used_[(start + tried) % used_.size()];
             const Container& from = problem.containers[static_cast<std::size_t>(source)];
+            std::int64_t weight = 0;
+            for (int item : from.items)
+                weight += problem.items[static_cast<std::size_t>(item)].weight;
+            const double price = problem.containerPrice(source, weight);
             targets_.clear();
             for (int target : empty_) {
                 const Container& to = problem.containers[static_cast<std::size_t>(target)];
-                if (to.cost <= from.cost && differ(from, to)) targets_.push_back(target);
+                if (problem.containerPrice(target, weight) <= price && differ(from, to))
+                    targets_.push_back(target);
             }
             if (targets_.empty()) continue;
             const bool wholeFirst = optimaru::random_bool(rng, 0.5);
@@ -95,7 +104,8 @@ public:
 private:
     static bool differ(const Container& a, const Container& b) {
         return a.length != b.length || a.width != b.width || a.height != b.height ||
-               a.cost != b.cost || a.maxWeight != b.maxWeight;
+               a.cost != b.cost || a.maxWeight != b.maxWeight || a.dimDivisor != b.dimDivisor ||
+               a.zone != b.zone;
     }
 
     // The whole list into one of targets_.
@@ -130,10 +140,12 @@ private:
         ContainerLoadingProblem& problem = ctx.editor.solution();
         const Container& from = problem.containers[static_cast<std::size_t>(source)];
         const std::vector<int> list = from.items;
+        std::int64_t listWeight = 0;
+        for (int item : list) listWeight += problem.items[static_cast<std::size_t>(item)].weight;
+        const double fromPrice = problem.containerPrice(source, listWeight);
         optimaru::random_shuffle(targets_.begin(), targets_.end(), rng);
         std::stable_sort(targets_.begin(), targets_.end(), [&problem](int a, int b) {
-            return problem.containers[static_cast<std::size_t>(a)].cost <
-                   problem.containers[static_cast<std::size_t>(b)].cost;
+            return problem.containerPrice(a, 0) < problem.containerPrice(b, 0);
         });
         opened_.clear();
         std::size_t next = 0;  // the first of targets_ not opened or passed over yet
@@ -144,11 +156,22 @@ private:
             for (Opened& open : opened_) {
                 const Container& to = problem.containers[static_cast<std::size_t>(open.container)];
                 if (to.maxWeight && open.weight + box.weight > *to.maxWeight) continue;
+                // With shipping prices a heavier load may cost more (without
+                // them a container's price does not move, and is not
+                // subtracted and added again, which would round).
+                const double grown =
+                        problem.pricesShipping()
+                                ? openedCost - problem.containerPrice(open.container, open.weight) +
+                                          problem.containerPrice(open.container,
+                                                                 open.weight + box.weight)
+                                : openedCost;
+                if (grown > fromPrice) continue;
                 trial_ = open.list;
                 trial_.push_back(item);
                 if (cache_.packing(problem, open.container, trial_).unplaced() > 0) continue;
                 open.list.swap(trial_);
                 open.weight += box.weight;
+                openedCost = grown;
                 placed = true;
                 break;
             }
@@ -158,12 +181,13 @@ private:
             for (; !placed && next < targets_.size(); ++next) {
                 const int target = targets_[next];
                 const Container& to = problem.containers[static_cast<std::size_t>(target)];
-                if (openedCost + to.cost > from.cost) return false;  // dearer than what is left
+                const double price = problem.containerPrice(target, box.weight);
+                if (openedCost + price > fromPrice) return false;  // dearer than what is left
                 if (to.maxWeight && box.weight > *to.maxWeight) continue;
                 trial_.assign(1, item);
                 if (cache_.packing(problem, target, trial_).unplaced() > 0) continue;
                 opened_.push_back({target, box.weight, trial_});
-                openedCost += to.cost;
+                openedCost += price;
                 placed = true;
             }
             if (!placed) return false;

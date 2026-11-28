@@ -21,6 +21,7 @@
 #include "cl/constraints/load_balance_cost.hpp"
 #include "cl/constraints/optional_item_cost.hpp"
 #include "cl/constraints/segregation_cost.hpp"
+#include "cl/constraints/shipping_cost.hpp"
 #include "cl/constraints/single_container_cost.hpp"
 #include "cl/constraints/stacking_load_cost.hpp"
 #include "cl/constraints/stacking_rule_cost.hpp"
@@ -50,6 +51,7 @@ namespace cl {
 //   optionalItemCost      soft, weight 1
 //   usedLengthCost        soft, weight 0 (opt-in)
 //   loadBalanceCost       soft, weight 0 (opt-in)
+//   shippingCost          soft, weight 0 (opt-in)
 //   groupSplitCost        soft, weight 1 (global)
 //   incompleteGroupCost   hard, weight 1 (global)
 //   singleContainerCost   hard, weight 1 (global)
@@ -87,6 +89,7 @@ inline ConstraintAssembly defaultConstraints() {
     assembly.emplace<OptionalItemCost>();
     assembly.emplace<UsedLengthCost>();
     assembly.emplace<LoadBalanceCost>();
+    assembly.emplace<ShippingCost>();
     assembly.emplace<GroupSplitCost>();
     assembly.emplace<IncompleteGroupCost>();
     assembly.emplace<SingleContainerCost>();

@@ -75,11 +75,29 @@ BreakWeights breakWeightsOf(
     return weights;
 }
 
+// What the moves and the construction weigh when they compare containers:
+// the soft weights of usedContainerCost and shippingCost the calculator
+// scores with (summed over repeated picks, 0 for one left out or picked on
+// another level, linear, clamped at 0).
+ContainerPricing pricingOf(
+        const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
+    ContainerPricing pricing{0.0, 0.0};
+    for (const auto& constraint : calculator.unit_constraint_list()) {
+        if (constraint->level != optimaru::Level::Soft) continue;
+        if (constraint->name == "usedContainerCost") pricing.used += constraint->weight;
+        if (constraint->name == "shippingCost") pricing.shipping += constraint->weight;
+    }
+    pricing.used = std::max(pricing.used, 0.0);
+    pricing.shipping = std::max(pricing.shipping, 0.0);
+    return pricing;
+}
+
 namespace {
 
 void setBreakWeights(ContainerLoadingProblem& problem,
                      const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     problem.breakWeights = breakWeightsOf(calculator);
+    problem.pricing = pricingOf(calculator);
 }
 
 // Shared engine wiring for both solve() overloads: late-acceptance local

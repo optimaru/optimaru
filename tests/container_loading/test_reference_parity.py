@@ -38,7 +38,7 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
     """Boxes with sides of 1 to 6 for a few spaces of two sizes, with every optional field in use
     (stacking rules, layer limits, bottom_only, stack heights, balance limits, priorities,
     optional items, group rules, allowed containers, segregation, axle groups, reach,
-    manual unloading and stop zones included)."""
+    manual unloading, stop zones and shipping by billed weight included)."""
     rng = random.Random(seed)
     containers = [
         cl.Container(
@@ -85,6 +85,7 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
     groups = sorted({item.group for item in items if item.group is not None})
     group_rules = [(group, rng.random() < 0.5, rng.random() < 0.5) for group in groups if rng.random() < 0.7]
     zones = rng.choice([[], [(1, 4), (2, 3)], [(1, 3), (3, 2), (2, 5)]])
+    rate_tables = _shipping(containers, random.Random(1000 + seed))
     return cl.ContainerLoadingProblem(
         containers,
         items,
@@ -94,7 +95,25 @@ def random_problem(seed: int) -> cl.ContainerLoadingProblem:
         segregation_rules=segregation,
         reach_length=rng.choice([0, 0, 2, 4]),
         stop_zones=zones,
+        rate_tables=rate_tables,
     )
+
+
+def _shipping(containers: list[cl.Container], rng: random.Random) -> list[cl.RateTable]:
+    """No rate tables, or tables for two zones and none (top breaks of 640 and 1000, above any
+    load here), with dimensional-weight divisors on some containers. Drawn from their own
+    generator, so the other fields stay those of the seed."""
+    if rng.random() < 0.3:
+        return []
+    for container in containers:
+        container.dim_divisor = rng.choice([None, 20, 60, 200])
+        container.zone = rng.choice([None, "north", "south"])
+    breaks = [cl.RateBreak(5 * 2**k, float(3 + 2 * k)) for k in range(8)]
+    return [
+        cl.RateTable(breaks, None),
+        cl.RateTable(breaks[1::2], "north"),
+        cl.RateTable([cl.RateBreak(40, 7.5), cl.RateBreak(1000, 12.0)], "south"),
+    ]
 
 
 def scatter(problem: cl.ContainerLoadingProblem, rng: random.Random) -> None:

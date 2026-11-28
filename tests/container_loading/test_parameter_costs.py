@@ -11,6 +11,7 @@ from optimaru.container_loading.constraints import (
     IncompleteGroupCost,
     OptionalItemCost,
     SegregationCost,
+    ShippingCost,
     SingleContainerCost,
     StackingLoadCost,
     StackingRuleCost,
@@ -154,3 +155,44 @@ def test_a_priority_needs_one_of_the_costs_that_count_left_out_items():
     cl.solve(model, time_limit_seconds=0, constraints=picks)  # optional_item_cost is still in
     with pytest.raises(ValueError, match="sets priority, but the constraints leave out unplaced_item_cost"):
         cl.solve(model, time_limit_seconds=0, constraints=without(picks, "optional_item_cost"))
+
+
+def shipped(**container) -> ContainerLoadingProblemModel:
+    """A carton with shipping terms: rate tables, a dim_divisor, a zone and a tare."""
+    return ContainerLoadingProblemModel.model_validate(
+        {
+            "containers": [
+                {"id": "box", "length": 10, "width": 10, "height": 10, "dim_divisor": 100, "zone": "east"} | container
+            ],
+            "items": [{"id": "a", "length": 5, "width": 5, "height": 5, "weight": 3}],
+            "rate_tables": [{"zone": "east", "breaks": [{"max_weight": 50, "price": 4.0}]}],
+        }
+    )
+
+
+@pytest.mark.parametrize("field", ["rate_tables", "dim_divisor", "zone"])
+def test_the_shipping_terms_need_shipping_cost(field):
+    model = shipped(tare_weight=2)
+    assert {use.field: use.costs for use in parameter_uses(model)} == {
+        "rate_tables": ("shipping_cost",),
+        "dim_divisor": ("shipping_cost",),
+        "zone": ("shipping_cost",),
+        "tare_weight": ("shipping_cost",),
+    }
+    with pytest.raises(ValueError, match=f"sets {field}, but the constraints leave out shipping_cost"):
+        cl.solve(model, time_limit_seconds=0, constraints=without(get_constraints(), "shipping_cost"))
+    solved = cl.solve(
+        model,
+        time_limit_seconds=0,
+        constraints=replace_default(get_constraints(), "shipping_cost", ShippingCost(weight=0)),
+    )
+    assert (solved.shipping_cost, solved.containers[0].billed_weight) == (4.0, 10)
+
+
+def test_a_tare_with_axles_and_rate_tables_needs_either_cost():
+    model = shipped(
+        tare_weight=2,
+        axle_groups=[{"id": "f", "position": 0, "max_load": 500}, {"id": "r", "position": 10, "max_load": 500}],
+    )
+    tare = next(use for use in parameter_uses(model) if use.field == "tare_weight")
+    assert tare.costs == ("axle_load_cost", "shipping_cost")
