@@ -11,8 +11,8 @@ The loop itself is `Solver::run` in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates all moves to plugins. Each
 operator lives under [`core/optimaru/search/`](../core/optimaru/search/),
 the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the
-operator selection in [`core/optimaru/select/`](../core/optimaru/select/). The built-in
-and use-case-specific operators and acceptors implement the same interfaces.
+operator selection in [`core/optimaru/select/`](../core/optimaru/select/). A use case registers its own operators
+and acceptors through the same interfaces the built-in ones use.
 Each step below is marked in `Solver::solve` (step 1) and `Solver::run` (the rest) with a comment that names it
 (`// How it solves, 3: ...`), so you can find it there by its number.
 
@@ -73,8 +73,8 @@ when the solve ends.
 
 ### 3. Stop condition
 
-At the start of each step, the solver checks the time limit, the step limit, the time or number
-of steps since the last improvement, and the target score. The first condition met ends the
+At the start of each step, the solver checks the configured stop conditions, which can
+include time or step limits, time or steps since the last improvement, and a target score. The first condition met ends the
 solve. Long-running strategies check the same conditions between batches of evaluations, so
 one move cannot run far past the time limit.
 

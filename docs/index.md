@@ -1,7 +1,7 @@
 # optimaru
 
 A metaheuristic optimization engine for routing, scheduling,
-timetabling and allocation. Python users can choose from 24 models. The solver core is
+timetabling and allocation. It provides 24 models you can use from Python. The solver core is
 written in header-only C++17 and distributed as part of the compiled Python extension.
 
 ## Quick start

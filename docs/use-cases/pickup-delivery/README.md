@@ -37,7 +37,7 @@ solved = pdp.solve(plan, time_limit_seconds=5.0, random_seed=42)   # solves in p
 print(solved.score.hard, solved.score.medium, solved.score.soft)
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`pdp.SolverConfig`, whose fields include `stop.time_limit_seconds`, `random_seed`, `parallel_solver_count` and `full_assert`; the keywords override a copy of it) and `constraints` (see below). `Solver(config).solve(plan)` and `Solver(config).solve_with_constraints(plan, picks)` call the engine directly on the compiled plan. To work with JSON, use `optimaru.pickup_delivery.models.solve_request(...)`, which also takes `constraints=`. To build and test the C++ code, run:
+`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`pdp.SolverConfig`, whose fields include `stop.time_limit_seconds`, `random_seed`, `parallel_solver_count` and `full_assert`; the keywords override a copy of it) and `constraints` (see below). `Solver(config).solve(plan)` and `Solver(config).solve_with_constraints(plan, picks)` run locally on the compiled plan. Set options on `config` before constructing the solver. To work with JSON, use `optimaru.pickup_delivery.models.solve_request(...)`, which also takes `constraints=`. To build and test the C++ code, run:
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=pickup_delivery && cmake --build build -j
