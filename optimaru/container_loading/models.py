@@ -957,9 +957,13 @@ def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
         if container.axle_groups:
             uses.append(ParameterUse(where, "axle_groups", [], ("axle_load_cost",)))
         # The tare counts in the axle loads, and in the billed weight with rate tables.
-        tare_costs = ("axle_load_cost",) * bool(container.axle_groups) + ("shipping_cost",) * bool(problem.rate_tables)
+        tare_costs = []
+        if container.axle_groups:
+            tare_costs.append("axle_load_cost")
+        if problem.rate_tables:
+            tare_costs.append("shipping_cost")
         if container.tare_weight is not None and tare_costs:
-            uses.append(ParameterUse(where, "tare_weight", None, tare_costs))
+            uses.append(ParameterUse(where, "tare_weight", None, tuple(tare_costs)))
         for field in ("dim_divisor", "zone"):
             if getattr(container, field) is not None:
                 uses.append(ParameterUse(where, field, None, ("shipping_cost",)))

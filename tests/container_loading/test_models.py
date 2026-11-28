@@ -657,6 +657,8 @@ def test_the_shipping_terms_go_through_and_each_carton_reports_what_it_bills():
     assert solved.containers[1].instances == []
     assert (small.id, small.items, small.billed_weight, small.shipping_cost) == ("small#1", ["book"], 2_000, 3_000.0)
     assert (solved.shipping_cost, solved.score_soft) == (3_000.0, -3_400.0)
+    instances = [instance for container in solved.containers for instance in container.instances]
+    assert solved.shipping_cost == sum(instance.shipping_cost for instance in instances)
     assert solved.containers[0].billed_weight is None and solved.containers[0].shipping_cost is None
     assert solved.rate_tables == model.rate_tables and solved.containers[1].dim_divisor == 6000
     assert solved.containers[1].zone == "east"

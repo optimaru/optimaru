@@ -1053,6 +1053,17 @@ void verifyCostsByHand() {
         ScoreCalculator::score(p);
         check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 4.0,
               "shipping: the first break that covers the billed weight");
+        // A load above max_weight (25; a containerWeightCost) passes the top
+        // break (30): it is priced at the top break. (The empty carton gets a
+        // limit too, or it could bill 35 itself and prepare would refuse.)
+        p.containers[1].maxWeight = 25;
+        p.items[0].weight = 35;
+        ScoreCalculator::score(p);
+        check(p.containers[0].billedWeight == 35 && p.containers[0].shippingCost == 6.0 &&
+                      ScoreCalculator::calculateTotals(p).containerWeightCost == 10,
+              "shipping: above the top break, only over max_weight, at the top break's price");
+        p.items[0].weight = 9;
+        p.containers[1].maxWeight.reset();
         p.rateTables.clear();
         ScoreCalculator::score(p);
         check(p.containers[0].billedWeight == 9 && p.containers[0].shippingCost == 0.0 &&

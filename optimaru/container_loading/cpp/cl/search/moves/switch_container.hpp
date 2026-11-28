@@ -55,7 +55,7 @@ public:
     // limit or shipping terms: without that there is nothing to switch to.
     static bool applies(const ContainerLoadingProblem& problem) {
         for (const Container& container : problem.containers) {
-            if (differ(container, problem.containers.front())) return true;
+            if (differ(problem, container, problem.containers.front())) return true;
         }
         return false;
     }
@@ -75,14 +75,12 @@ public:
         for (std::size_t tried = 0; tried < used_.size() && !empty_.empty(); ++tried) {
             const int source = used_[(start + tried) % used_.size()];
             const Container& from = problem.containers[static_cast<std::size_t>(source)];
-            std::int64_t weight = 0;
-            for (int item : from.items)
-                weight += problem.items[static_cast<std::size_t>(item)].weight;
+            const std::int64_t weight = pricedWeight(problem, from.items);
             const double price = problem.containerPrice(source, weight);
             targets_.clear();
             for (int target : empty_) {
                 const Container& to = problem.containers[static_cast<std::size_t>(target)];
-                if (problem.containerPrice(target, weight) <= price && differ(from, to))
+                if (problem.containerPrice(target, weight) <= price && differ(problem, from, to))
                     targets_.push_back(target);
             }
             if (targets_.empty()) continue;
@@ -102,10 +100,25 @@ public:
     }
 
 private:
-    static bool differ(const Container& a, const Container& b) {
+    // The tare counts only where the containers are priced with their
+    // shipping: it changes what they bill, and nothing else the move weighs.
+    static bool differ(const ContainerLoadingProblem& problem, const Container& a,
+                       const Container& b) {
         return a.length != b.length || a.width != b.width || a.height != b.height ||
                a.cost != b.cost || a.maxWeight != b.maxWeight || a.dimDivisor != b.dimDivisor ||
-               a.zone != b.zone;
+               a.zone != b.zone || (problem.pricesShipping() && a.tareWeight != b.tareWeight);
+    }
+
+    // The weight a list's container is priced at: every item of it, placed or
+    // not (what the move carries over; shippingCost bills the placed ones
+    // only, so this may price a list with unplaced items a little high: the
+    // score decides). Without shipping prices the weight is not read.
+    static std::int64_t pricedWeight(const ContainerLoadingProblem& problem,
+                                     const std::vector<int>& list) {
+        if (!problem.pricesShipping()) return 0;
+        std::int64_t weight = 0;
+        for (int item : list) weight += problem.items[static_cast<std::size_t>(item)].weight;
+        return weight;
     }
 
     // The whole list into one of targets_.
@@ -140,9 +153,7 @@ private:
         ContainerLoadingProblem& problem = ctx.editor.solution();
         const Container& from = problem.containers[static_cast<std::size_t>(source)];
         const std::vector<int> list = from.items;
-        std::int64_t listWeight = 0;
-        for (int item : list) listWeight += problem.items[static_cast<std::size_t>(item)].weight;
-        const double fromPrice = problem.containerPrice(source, listWeight);
+        const double fromPrice = problem.containerPrice(source, pricedWeight(problem, list));
         optimaru::random_shuffle(targets_.begin(), targets_.end(), rng);
         std::stable_sort(targets_.begin(), targets_.end(), [&problem](int a, int b) {
             return problem.containerPrice(a, 0) < problem.containerPrice(b, 0);
