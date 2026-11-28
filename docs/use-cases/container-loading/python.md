@@ -197,6 +197,13 @@ With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve(model)` and
 refused: it is solved in place, which a result that comes back as JSON cannot do. See
 [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 
+A solve leaves its constraints' weights on the problem for the decoder (what it weighs when
+an item can only break an order or a limit), so after `solve(problem, constraints=...)`
+`calculate_score(problem)` places the items as that solve did, and a copy built from the
+JSON model (`to_core()`), or a model that came back from the optimaru API, starts from the
+default weights again: place it again with a solve of no steps and the same constraints
+(`time_limit_seconds=0`).
+
 ## Parameters and their costs
 
 A model that sets a field which acts only through a cost, while its constraints leave

@@ -8,6 +8,10 @@ import pytest
 
 import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import (
+    SegregationCost,
+    StackingRuleCost,
+    UnloadingOrderCost,
+    UnplacedItemCost,
     UsedLengthCost,
     get_constraints,
 )
@@ -474,3 +478,166 @@ def test_set_loading_checks_its_lists():
     cl.calculate_score(problem)
     assert problem.unplaced_items() == [1]  # in no list: not placed, and it costs nothing
     assert problem.score.hard == 0
+
+
+def test_the_decoder_weighs_a_blocking_place_by_the_weights_of_the_solve():
+    """Two stop-1 boxes side by side at the closed end, and a stop-2 box whose only place is in
+    front of both. At the default weights two pairs cost more than one unplaced item: the box is
+    left out. Weighted as a warehouse system weights them (an unplaced item 1,000, a pair 10), it
+    is loaded in front of them, and `calculate_score` afterwards decodes it the same way."""
+    fixed = cl.Rotation.FIXED
+
+    def truck() -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("van", 4, 4, 4)],
+            [
+                cl.Item("left", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("right", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("behind", 2, 4, 4, rotations=fixed, unload_order=2),
+            ],
+        )
+        problem.set_loading([[0, 1, 2]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = truck()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [2] and plain.score.hard == -1
+    picks = replace_default(get_constraints(), "unplaced_item_cost", UnplacedItemCost(weight=1000))
+    picks = replace_default(picks, "unloading_order_cost", UnloadingOrderCost(weight=10))
+    weighted = truck()
+    cl.Solver(keep).solve_with_constraints(weighted, picks)
+    assert weighted.unplaced_items() == [] and weighted.score.hard == -20
+    assert cl.calculate_score(weighted).hard == -2 and weighted.unplaced_items() == []
+    cl.Solver(keep).solve(weighted)  # a default solve weighs by the defaults again
+    assert weighted.unplaced_items() == [2]
+    # Leaving out an item of priority 3 costs 3: two pairs are cheaper.
+    urgent = truck()
+    items = urgent.items
+    items[2].priority = 3
+    urgent.items = items
+    cl.Solver(keep).solve(urgent)
+    assert urgent.unplaced_items() == [] and urgent.score.hard == -2
+
+
+def test_the_decoder_weighs_an_overloading_place_by_the_weights_of_the_solve():
+    """A box that carries nothing fills the floor; a 5 kg box's only place is on it. At the default
+    weights 5,000 g over the limit cost more than one unplaced box: it is left out. With an unplaced
+    box weighted 10,000 it goes on top, and stacking_load_cost counts the 5,000."""
+    fixed = cl.Rotation.FIXED
+
+    def pallet() -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("pallet", 4, 4, 8)],
+            [
+                cl.Item("glass", 4, 4, 4, weight=1000, rotations=fixed, max_load_on_top=0),
+                cl.Item("pans", 4, 4, 4, weight=5000, rotations=fixed),
+            ],
+        )
+        problem.set_loading([[0, 1]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = pallet()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [1] and plain.score.hard == -1
+    weighted = pallet()
+    picks = replace_default(get_constraints(), "unplaced_item_cost", UnplacedItemCost(weight=10_000))
+    cl.Solver(keep).solve_with_constraints(weighted, picks)
+    assert weighted.unplaced_items() == []
+    assert cl.constraint_costs(weighted)["stacking_load_cost"]["costs"] == [5000]
+
+
+def test_a_stacking_rule_and_an_optional_item_weigh_as_their_constraints_say():
+    """A chemicals box whose only place is on a food box, against a rule. At the default weights a
+    broken rule (1) costs no more than an unplaced box (1): it is placed. With the rule weighted 5 it
+    is left out. An optional box is left out at the default weights: leaving it out is soft."""
+    fixed = cl.Rotation.FIXED
+
+    def stack(optional: bool = False) -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("c", 4, 4, 8)],
+            [
+                cl.Item("food", 4, 4, 4, rotations=fixed, stack_group="food"),
+                cl.Item("chem", 4, 4, 4, rotations=fixed, stack_group="chem", optional=optional),
+            ],
+            stacking_rules=[("chem", "food")],
+        )
+        problem.set_loading([[0, 1]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = stack()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [] and plain.score.hard == -1
+    strict = stack()
+    picks = replace_default(get_constraints(), "stacking_rule_cost", StackingRuleCost(weight=5))
+    cl.Solver(keep).solve_with_constraints(strict, picks)
+    assert strict.unplaced_items() == [1]
+    optional = stack(optional=True)
+    cl.Solver(keep).solve(optional)
+    assert optional.unplaced_items() == [1] and optional.score.hard == 0
+
+
+def test_a_segregation_distance_and_a_place_that_also_blocks_are_priced_as_a_sum():
+    """Hazmat must keep 3 from food; the hazmat box's only place is right beside the food box. A
+    broken distance (1) ties with an unplaced box (1): it is placed; weighted 5, it is left out. If
+    the place also blocks an earlier stop, the two add up (2 > 1): left out at the default weights."""
+    fixed = cl.Rotation.FIXED
+
+    def row(stops: bool = False) -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("c", 8, 4, 4)],
+            [
+                cl.Item("food", 4, 4, 4, rotations=fixed, segregation_class="food", unload_order=1 if stops else None),
+                cl.Item(
+                    "hazmat", 4, 4, 4, rotations=fixed, segregation_class="hazmat", unload_order=2 if stops else None
+                ),
+            ],
+            segregation_rules=[("hazmat", "food", 3)],
+        )
+        problem.set_loading([[0, 1]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = row()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [] and plain.score.hard == -1
+    strict = row()
+    picks = replace_default(get_constraints(), "segregation_cost", SegregationCost(weight=5))
+    cl.Solver(keep).solve_with_constraints(strict, picks)
+    assert strict.unplaced_items() == [1]
+    both = row(stops=True)
+    cl.Solver(keep).solve(both)
+    assert both.unplaced_items() == [1]
+
+
+def test_the_decoder_weighs_level_by_level_and_sums_repeated_picks():
+    """Two stop-1 boxes side by side, a stop-2 box whose only place blocks both. With
+    unloading_order_cost soft, any hard leave-out loses: it is placed. Picked twice at weight 1
+    hard, the two pairs cost 4 > 1: left out; with unplaced_item_cost picked twice too (2), still out
+    (4 > 2); left out of the selection altogether, blocking costs nothing: placed."""
+    fixed = cl.Rotation.FIXED
+
+    def truck() -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("van", 4, 4, 4)],
+            [
+                cl.Item("left", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("right", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("behind", 2, 4, 4, rotations=fixed, unload_order=2),
+            ],
+        )
+        problem.set_loading([[0, 1, 2]])
+        return problem
+
+    def placed(picks) -> bool:
+        problem = truck()
+        cl.Solver(cl.SolverConfig(stop={"time_limit_seconds": 0})).solve_with_constraints(problem, picks)
+        return problem.unplaced_items() == []
+
+    defaults = get_constraints()
+    assert placed(replace_default(defaults, "unloading_order_cost", UnloadingOrderCost(level="soft")))
+    assert not placed([*defaults, UnloadingOrderCost()])
+    assert not placed([*defaults, UnloadingOrderCost(), UnplacedItemCost()])
+    assert placed([spec for spec in defaults if spec.name != "unloading_order_cost"])

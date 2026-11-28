@@ -318,6 +318,7 @@ void verifyRawCostsByHand() {
         const int below = addItem(p, 4, 4, 4, 3);
         const int above = addItem(p, 4, 4, 4, 8);
         itemOf(p, below).maxLoadOnTop = 5;
+        p.breakWeights.unplaced[0] = 1000.0;  // placed even where it overloads
         p.containers[0].items = {below, above};
         check(rawCosts(p, "stackingLoadCost") == std::vector<double>{3.0},
               "stackingLoadCost: 3 above what the item carries");
@@ -331,6 +332,7 @@ void verifyRawCostsByHand() {
         ContainerLoadingProblem p;
         addContainer(p, 12, 4, 4);
         std::vector<int> items;
+        p.breakWeights.unplaced[0] = 1000.0;  // placed even where they block
         for (int stop : {1, 2, 3}) {
             items.push_back(addItem(p, 4, 4, 4));
             itemOf(p, items.back()).unloadOrder = stop;
@@ -553,6 +555,25 @@ void verifyCatalog() {
                   rowIs<IncompleteGroupCost>(rows[13], "incompleteGroupCost", hard, 1.0, true) &&
                   rowIs<SingleContainerCost>(rows[14], "singleContainerCost", hard, 1.0, true),
           "info(): the three globals last");
+    {
+        // The decoder's default weights are the default assembly's, read by
+        // name: a renamed component or a changed default fails here.
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
+        const BreakWeights read = breakWeightsOf(calculator);
+        const BreakWeights fallback;
+        bool same = true;
+        for (int l = 0; l < 3; ++l) {
+            same = same && read.unplaced[l] == fallback.unplaced[l] &&
+                   read.blocking[l] == fallback.blocking[l] &&
+                   read.overload[l] == fallback.overload[l] &&
+                   read.stacking[l] == fallback.stacking[l] &&
+                   read.optional[l] == fallback.optional[l] &&
+                   read.segregation[l] == fallback.segregation[l];
+        }
+        check(same && read.unplaced[0] == 1.0 && read.optional[2] == 1.0,
+              "the default assembly gives the decoder the default break weights");
+    }
     check(!throwsInvalid([] { defaultConstraints().soft("unplacedItemCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("groupSplitCost"); }),
           "every level flips both ways");
