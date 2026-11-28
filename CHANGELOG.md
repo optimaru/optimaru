@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
+
+**From 0.9.0.** Container loading takes the rules of real loads, every one optional and off by
+default: vehicle loads in stop order (a decoder that weighs what it breaks, `StopOrderMove`,
+nearby selection by stop), stacking rules and a centre of gravity limit, priorities, optional
+items and group rules, allowed containers and segregation, axle loads, and container types with
+a quantity (a solved model reports the copies used in the type's `instances`). Box sizing gains
+two opt-in soft costs, board area and shipping cost by billed weight. The documentation site has
+a version menu. A request that sets none of the new inputs solves as it did on 0.9.0, except
+that container loading's vehicle loads now decode differently when items set `unload_order` or
+`max_load_on_top`.
 
 - **Container loading: container types with a quantity.** A `ContainerModel` takes `quantity`
   (1 by default, as before; n = up to n alike; None = as many as needed, by a rule of thumb), so a carton catalog or a
