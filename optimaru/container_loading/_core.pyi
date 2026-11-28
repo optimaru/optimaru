@@ -240,11 +240,11 @@ class ContainerLoadingProblem:
 
 def calculate_score(problem: ContainerLoadingProblem) -> Score:
     """Decode every container, write where each item stands and recompute the score at the
-    default weights (also stores problem.score). The decode weighs a place that would
-    block or overload against leaving the item out by the weights of the last solve's
-    constraints (the defaults on a problem never solved), so it places the items as that
-    solve did. ValueError for a problem the engine
-    refuses (see ContainerLoadingProblem). An item in no container's list is reported by
+    default weights (also stores problem.score). It scores at the default weights but places
+    the items as the last solve did: the decode weighs a place that would block or overload
+    against leaving the item out by the weights of the last solve's constraints (the defaults
+    on a problem never solved). ValueError for a problem the engine refuses (see
+    ContainerLoadingProblem). An item in no container's list is reported by
     `unplaced_items()` but costs nothing (solve lists every item before it scores)."""
 
 def update_placements(problem: ContainerLoadingProblem) -> None:

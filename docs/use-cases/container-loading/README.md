@@ -261,7 +261,8 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   item of the same stop), so that a stop fills the cross-section it has started before it
   goes deeper; it also takes, of the orientations feasible at its point, the shallowest
   along x first (then the one that divides the room best), so that a stop builds a thin
-  wall across the space and not a long row.
+  wall across the space and not a long row. So a list in stop blocks (what leaves last
+  first) comes out with each stop in front of the later ones wherever the room allows.
 - **When every place breaks something**, the decoder weighs it by the weights of the
   solve: the first place that only blocks costs `unloading_order_cost`'s weight per pair
   it adds; the first that breaks a stacking limit costs `stacking_load_cost`'s weight per
@@ -283,9 +284,7 @@ model's: a compiled problem (`cl.Container`) is the copies themselves.
   given. They are not part of the JSON model: `to_core()` starts from the defaults, so a
   model solved under other constraints is placed again as that solve placed it by a solve
   of no steps with the same constraints (`time_limit_seconds=0`), not by
-  `calculate_score`. So a list in
-  stop blocks (what leaves last first) comes out with each stop in front of the later
-  ones wherever the room allows. This follows the items' facts, whether or not
+  `calculate_score`. This follows the items' facts, whether or not
   `unloading_order_cost`, `stacking_load_cost` and `stacking_rule_cost` are in the
   selection; a model that sets one of their inputs without its cost is refused anyway
   ([Parameters and their costs](#parameters-and-their-costs)).

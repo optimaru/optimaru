@@ -48,8 +48,10 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
 // counts twice; one left out counts nothing. Only the weight and the level
 // are read: each pick counts as linear in its raw cost and as a penalty,
 // whatever its exponent, offset or clip, and a sum below 0 counts as 0.
-void setBreakWeights(ContainerLoadingProblem& problem,
-                     const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
+}  // namespace
+
+BreakWeights breakWeightsOf(
+        const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     BreakWeights weights;
     for (int l = 0; l < 3; ++l)
         weights.unplaced[l] = weights.blocking[l] = weights.overload[l] = weights.stacking[l] =
@@ -68,7 +70,14 @@ void setBreakWeights(ContainerLoadingProblem& problem,
                            weights.optional, weights.segregation}) {
         for (int l = 0; l < 3; ++l) target[l] = std::max(target[l], 0.0);
     }
-    problem.breakWeights = weights;
+    return weights;
+}
+
+namespace {
+
+void setBreakWeights(ContainerLoadingProblem& problem,
+                     const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
+    problem.breakWeights = breakWeightsOf(calculator);
 }
 
 // Shared engine wiring for both solve() overloads: late-acceptance local
@@ -141,7 +150,11 @@ void Solver::solve(ContainerLoadingProblem& problem) {
     ScoreCalculator::prepare(problem);
     // The default constraints' weights, also for the final score below
     // (every start sets the same on its copy).
-    problem.breakWeights = BreakWeights();
+    {
+        DecomposedCalculator defaults;
+        addDefaultConstraints(defaults);
+        setBreakWeights(problem, defaults);
+    }
     if (problem.items.empty() || problem.containers.empty()) {
         ScoreCalculator::score(problem);
         return;

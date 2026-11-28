@@ -21,6 +21,15 @@ namespace cl {
 // them by the decoder (cl/score/packing.hpp) every time a list is costed, so
 // a step costs a decode of the one or two lists it touches, from the place
 // they change.
+// What the decoder weighs when an item can only break an order or a limit
+// (ContainerLoadingProblem::breakWeights), read off the constraints of
+// `calculator`: per level, the weights of unplacedItemCost, optionalItemCost,
+// unloadingOrderCost, stackingLoadCost, stackingRuleCost and segregationCost
+// (summed over repeated picks, 0 for one left out, linear, clamped at 0).
+// A solve sets them on the problem it solves.
+BreakWeights breakWeightsOf(
+        const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator);
+
 class Solver {
 public:
     // The limits, the seed, the parallel starts, the callback and the ruin &

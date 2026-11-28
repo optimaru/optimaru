@@ -8,6 +8,7 @@ import pytest
 
 import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import (
+    SegregationCost,
     StackingRuleCost,
     UnloadingOrderCost,
     UnplacedItemCost,
@@ -576,3 +577,36 @@ def test_a_stacking_rule_and_an_optional_item_weigh_as_their_constraints_say():
     optional = stack(optional=True)
     cl.Solver(keep).solve(optional)
     assert optional.unplaced_items() == [1] and optional.score.hard == 0
+
+
+def test_a_segregation_distance_and_a_place_that_also_blocks_are_priced_as_a_sum():
+    """Hazmat must keep 3 from food; the hazmat box's only place is right beside the food box. A
+    broken distance (1) ties with an unplaced box (1): it is placed; weighted 5, it is left out. If
+    the place also blocks an earlier stop, the two add up (2 > 1): left out at the default weights."""
+    fixed = cl.Rotation.FIXED
+
+    def row(stops: bool = False) -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("c", 8, 4, 4)],
+            [
+                cl.Item("food", 4, 4, 4, rotations=fixed, segregation_class="food", unload_order=1 if stops else None),
+                cl.Item(
+                    "hazmat", 4, 4, 4, rotations=fixed, segregation_class="hazmat", unload_order=2 if stops else None
+                ),
+            ],
+            segregation_rules=[("hazmat", "food", 3)],
+        )
+        problem.set_loading([[0, 1]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = row()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [] and plain.score.hard == -1
+    strict = row()
+    picks = replace_default(get_constraints(), "segregation_cost", SegregationCost(weight=5))
+    cl.Solver(keep).solve_with_constraints(strict, picks)
+    assert strict.unplaced_items() == [1]
+    both = row(stops=True)
+    cl.Solver(keep).solve(both)
+    assert both.unplaced_items() == [1]
