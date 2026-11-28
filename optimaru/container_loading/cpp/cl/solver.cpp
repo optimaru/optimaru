@@ -39,6 +39,8 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
         engine.add_move_operator(std::make_unique<SwitchContainerMove>(problem));
 }
 
+}  // namespace
+
 // What the decoder weighs when an item can only break an order or a limit:
 // the weights the constraints it is scored with put, per level, on leaving
 // it out (unplacedItemCost, optionalItemCost for an optional item), on an
@@ -48,8 +50,6 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
 // counts twice; one left out counts nothing. Only the weight and the level
 // are read: each pick counts as linear in its raw cost and as a penalty,
 // whatever its exponent, offset or clip, and a sum below 0 counts as 0.
-}  // namespace
-
 BreakWeights breakWeightsOf(
         const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     BreakWeights weights;

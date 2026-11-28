@@ -59,12 +59,13 @@ namespace cl {
 //     weights of the solve's constraints: per pair added, per unit of weight
 //     over a limit, per place that breaks a stacking rule, a layer limit or a
 //     segregation distance, per item left out times its priority) and the
-//     cheapest is taken; of equal costs blocking, then overloading, then
-//     leaving out. A list in the construction's order (what leaves last
-//     first) comes out with every stop nearer the door than the stops after
-//     it wherever the room allows. The loads passed down are tracked as the items are placed:
-//     an item placed later under an overhang does not take load from the item
-//     above it, which the stacking cost on the result does count.
+//     cheapest is taken (only the first place of each class is priced, so a
+//     later place that would break less is not looked for); of equal costs blocking, then
+//     overloading, then leaving out. A list in the construction's order (what leaves last first)
+//     comes out with every stop nearer the door than the stops after it wherever the room allows.
+//     The loads passed down are tracked as the items are placed: an item placed later under an
+//     overhang does not take load from the item above it, which the stacking cost on the result
+//     does count.
 //   - An optional item whose weight would put the items placed so far above
 //     the container's maxWeight is unplaced, wherever there is room, and so
 //     is an item whose allowedContainers leave this container out.

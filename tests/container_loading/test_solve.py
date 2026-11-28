@@ -610,3 +610,34 @@ def test_a_segregation_distance_and_a_place_that_also_blocks_are_priced_as_a_sum
     both = row(stops=True)
     cl.Solver(keep).solve(both)
     assert both.unplaced_items() == [1]
+
+
+def test_the_decoder_weighs_level_by_level_and_sums_repeated_picks():
+    """Two stop-1 boxes side by side, a stop-2 box whose only place blocks both. With
+    unloading_order_cost soft, any hard leave-out loses: it is placed. Picked twice at weight 1
+    hard, the two pairs cost 4 > 1: left out; with unplaced_item_cost picked twice too (2), still out
+    (4 > 2); left out of the selection altogether, blocking costs nothing: placed."""
+    fixed = cl.Rotation.FIXED
+
+    def truck() -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("van", 4, 4, 4)],
+            [
+                cl.Item("left", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("right", 2, 2, 4, rotations=fixed, unload_order=1),
+                cl.Item("behind", 2, 4, 4, rotations=fixed, unload_order=2),
+            ],
+        )
+        problem.set_loading([[0, 1, 2]])
+        return problem
+
+    def placed(picks) -> bool:
+        problem = truck()
+        cl.Solver(cl.SolverConfig(stop={"time_limit_seconds": 0})).solve_with_constraints(problem, picks)
+        return problem.unplaced_items() == []
+
+    defaults = get_constraints()
+    assert placed(replace_default(defaults, "unloading_order_cost", UnloadingOrderCost(level="soft")))
+    assert not placed([*defaults, UnloadingOrderCost()])
+    assert not placed([*defaults, UnloadingOrderCost(), UnplacedItemCost()])
+    assert placed([spec for spec in defaults if spec.name != "unloading_order_cost"])

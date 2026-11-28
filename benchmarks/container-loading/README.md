@@ -146,6 +146,9 @@ system sends, `vehicle_loads.warehouse_weights()`):
  |
 Measured 2026-11-28 on one Apple M4 Max Mac (16 cores), four solves at a time, while other
 jobs were running on the machine. What is left is unplaced boxes: the pairs are gone at the
-default weights. 0.9.0 met every constraint on none of these trucks and left 150 to 1,730
+default weights. With `--warehouse` an unplaced box costs 100 pairs, so the solve keeps boxes in
+and leaves pairs; there the share of trucks at hard 0 is about the same as before (over six
+seeds 13 of 48 where #174 had 15), with fewer pairs and fewer boxes left. 0.9.0 met every
+constraint on none of these trucks and left 150 to 1,730
 pairs per truck after 30 s; the guide has the comparison
 ([How good, how fast](../../docs/use-cases/container-loading/README.md#how-good-how-fast)).
