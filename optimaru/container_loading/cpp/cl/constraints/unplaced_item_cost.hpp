@@ -8,8 +8,8 @@ namespace cl {
 // Hard, weight 1: unplacedItemCost -- the items of a container's list for
 // which the decoder found no place: nowhere inside the container where the
 // item, in one of its allowed orientations, overlaps nothing and has enough
-// of its base supported. Raw cost per container = the number of such items,
-// so 0 = everything in the list stands somewhere.
+// of its base supported. A raw cost of 0 means all required items in the
+// list were placed.
 //
 // An unplaced item stays in its list. The search moves it to another
 // container or to another place in the order, where the decoder may find
