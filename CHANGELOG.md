@@ -79,7 +79,8 @@
     wins). At the default weights an item now stays out rather than block two earlier items or
     put any weight on a box that carries no more; with a warehouse system's weights (an
     unplaced item 1,000, a pair 10, 1 per gram) it still blocks up to 100 pairs, or overloads by
-    up to 1 kg, rather than stay out. The weights are those of the last solve, kept on the
+    up to 1 kg, rather than stay out; an optional item stays out rather than break anything hard.
+    The weights are those of the last solve, kept on the
     problem for `calculate_score` (the defaults on a problem never solved).
   - An item with an `unload_order` prefers, of the places that break nothing, one within the
     depth its stop's items already reach, so a stop fills the cross-section it has started

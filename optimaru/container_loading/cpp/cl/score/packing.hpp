@@ -59,11 +59,10 @@ namespace cl {
 //     weights of the solve's constraints: per pair added, per unit of weight
 //     over a limit, per place that breaks a stacking rule, a layer limit or a
 //     segregation distance, per item left out times its priority) and the
-//     cheapest is
-//     taken; of equal costs blocking, then overloading, then leaving out. A
-//     list in the construction's order (what leaves last first) comes out
-//     with every stop nearer the door than the stops after it wherever the
-//     room allows. The loads passed down are tracked as the items are placed:
+//     cheapest is taken; of equal costs blocking, then overloading, then
+//     leaving out. A list in the construction's order (what leaves last
+//     first) comes out with every stop nearer the door than the stops after
+//     it wherever the room allows. The loads passed down are tracked as the items are placed:
 //     an item placed later under an overhang does not take load from the item
 //     above it, which the stacking cost on the result does count.
 //   - An optional item whose weight would put the items placed so far above
@@ -188,8 +187,9 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
 void measureRoom(const ContainerLoadingProblem& problem, int container, const Packing& packing,
                  const Point& point, int room[3]);
 
-// Whether an item that leaves at `order`, put at `point` in orientation `o`,
-// would block a placed box or be blocked by one, as the decoder checks it
+// Test hooks. Whether an item that leaves at `order`, put at `point` in
+// orientation `o`, would block a placed box or be blocked by one, as the
+// decoder checks it
 // (looking only at the cells that can hold such a box), and how many such
 // boxes there are, counted over every box. For the tests of the first.
 bool wouldBlock(const Packing& packing, int order, const Point& point, const Orientation& o);

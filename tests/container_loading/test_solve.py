@@ -8,6 +8,7 @@ import pytest
 
 import optimaru.container_loading as cl
 from optimaru.container_loading.constraints import (
+    StackingRuleCost,
     UnloadingOrderCost,
     UnplacedItemCost,
     UsedLengthCost,
@@ -544,3 +545,34 @@ def test_the_decoder_weighs_an_overloading_place_by_the_weights_of_the_solve():
     cl.Solver(keep).solve_with_constraints(weighted, picks)
     assert weighted.unplaced_items() == []
     assert cl.constraint_costs(weighted)["stacking_load_cost"]["costs"] == [5000]
+
+
+def test_a_stacking_rule_and_an_optional_item_weigh_as_their_constraints_say():
+    """A chemicals box whose only place is on a food box, against a rule. At the default weights a
+    broken rule (1) costs no more than an unplaced box (1): it is placed. With the rule weighted 5 it
+    is left out. An optional box is left out at the default weights: leaving it out is soft."""
+    fixed = cl.Rotation.FIXED
+
+    def stack(optional: bool = False) -> cl.ContainerLoadingProblem:
+        problem = cl.ContainerLoadingProblem(
+            [cl.Container("c", 4, 4, 8)],
+            [
+                cl.Item("food", 4, 4, 4, rotations=fixed, stack_group="food"),
+                cl.Item("chem", 4, 4, 4, rotations=fixed, stack_group="chem", optional=optional),
+            ],
+            stacking_rules=[("chem", "food")],
+        )
+        problem.set_loading([[0, 1]])
+        return problem
+
+    keep = cl.SolverConfig(stop={"time_limit_seconds": 0})
+    plain = stack()
+    cl.Solver(keep).solve(plain)
+    assert plain.unplaced_items() == [] and plain.score.hard == -1
+    strict = stack()
+    picks = replace_default(get_constraints(), "stacking_rule_cost", StackingRuleCost(weight=5))
+    cl.Solver(keep).solve_with_constraints(strict, picks)
+    assert strict.unplaced_items() == [1]
+    optional = stack(optional=True)
+    cl.Solver(keep).solve(optional)
+    assert optional.unplaced_items() == [1] and optional.score.hard == 0

@@ -834,6 +834,8 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
         const int pointCount = static_cast<int>(out.points.size());
         for (int k = 0; k < pointCount && chosenPoint[0] < 0; ++k) {
             Point& point = out.points[static_cast<std::size_t>(k)];
+            // The points are sorted by x first (before()): from here on none
+            // can hold a place within the stop's depth.
             if (chosenPoint[1] >= 0 && point.x >= front) break;
             if (point.died != Point::kOpen) continue;
             if (point.x + smallest > space.length || point.y + smallest > space.width ||
@@ -888,6 +890,8 @@ void decode(const ContainerLoadingProblem& problem, int container, const std::ve
             const BreakWeights& weights = problem.breakWeights;
             Cost best = Cost::of(box.optional ? weights.optional : weights.unplaced,
                                  static_cast<double>(box.priority));
+            // Only the first place of each class is priced: a later one that
+            // breaks less is not looked for.
             for (int candidate : {3, 2}) {
                 if (chosenPoint[candidate] < 0) continue;
                 const Point& point = out.points[static_cast<std::size_t>(chosenPoint[candidate])];

@@ -40,11 +40,14 @@ void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solv
 }
 
 // What the decoder weighs when an item can only break an order or a limit:
-// the weights the constraints it is scored with put on leaving it out, on an
-// unloading pair and on a unit of weight over a limit, per level. A
-// constraint picked twice counts twice; one left out counts nothing. Only the
-// weight and the level are read: each pick counts as linear in its raw cost
-// and as a penalty, whatever its exponent, offset or clip.
+// the weights the constraints it is scored with put, per level, on leaving
+// it out (unplacedItemCost, optionalItemCost for an optional item), on an
+// unloading pair (unloadingOrderCost), on a unit of weight over a limit
+// (stackingLoadCost), on a stacking rule or layer limit (stackingRuleCost)
+// and on a segregation distance (segregationCost). A constraint picked twice
+// counts twice; one left out counts nothing. Only the weight and the level
+// are read: each pick counts as linear in its raw cost and as a penalty,
+// whatever its exponent, offset or clip, and a sum below 0 counts as 0.
 void setBreakWeights(ContainerLoadingProblem& problem,
                      const optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator) {
     BreakWeights weights;
@@ -60,6 +63,10 @@ void setBreakWeights(ContainerLoadingProblem& problem,
         if (constraint->name == "optionalItemCost") target = weights.optional;
         if (constraint->name == "segregationCost") target = weights.segregation;
         if (target != nullptr) target[static_cast<int>(constraint->level)] += constraint->weight;
+    }
+    for (double* target : {weights.unplaced, weights.blocking, weights.overload, weights.stacking,
+                           weights.optional, weights.segregation}) {
+        for (int l = 0; l < 3; ++l) target[l] = std::max(target[l], 0.0);
     }
     problem.breakWeights = weights;
 }
