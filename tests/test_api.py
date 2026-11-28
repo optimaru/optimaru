@@ -1335,10 +1335,8 @@ def test_the_first_solve_sent_to_an_api_is_logged(api, caplog):
 def test_container_types_with_a_quantity_come_back_as_instances(api):
     """The result of a model with container types is the one a local solve gives: the type with its
     instances, not the copies the engine solved."""
-    from optimaru import container_loading as cl
-    from optimaru.container_loading.models import ContainerLoadingProblemModel
-
-    problem = ContainerLoadingProblemModel.model_validate(
+    cl = use_case_module("container_loading")
+    problem = cl.models.ContainerLoadingProblemModel.model_validate(
         {
             "containers": [{"id": "box", "length": 8, "width": 4, "height": 4, "quantity": None}],
             "items": [{"id": f"c{i}", "length": 4, "width": 4, "height": 4, "rotations": "fixed"} for i in range(5)],

@@ -468,8 +468,10 @@ def test_a_type_with_a_quantity_is_its_copies_and_reports_the_used_ones():
     assert sorted(len(instance.items) for instance in box.instances) == [1, 2, 2]
     assert {item.container for item in solved.items} == {instance.id for instance in box.instances}
     # A solved model goes on from its instances, and with_initial_solution carries them over.
+    assert [instance.id for instance in box.instances] == ["box#1", "box#2", "box#3"]
     again = cl.solve(solved, config=cl.SolverConfig(stop={"time_limit_seconds": 0}))
-    assert [instance.items for instance in again.containers[0].instances] == [i.items for i in box.instances]
+    assert [(i.id, i.items) for i in again.containers[0].instances] == [(i.id, i.items) for i in box.instances]
+    assert [item.container for item in again.items] == [item.container for item in solved.items]
     seeded = with_initial_solution(model, solved)
     assert seeded.containers[0].initial_instances == [instance.items for instance in box.instances]
     assert cl.solve(seeded, config=cl.SolverConfig(stop={"time_limit_seconds": 0})).score_hard == 0

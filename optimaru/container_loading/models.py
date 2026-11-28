@@ -643,10 +643,12 @@ class ContainerLoadingProblemModel(StrictModel):
 def solved_model(problem: ContainerLoadingProblemModel, core: _core.ContainerLoadingProblem):
     """The solved model of `problem`, from `core`, the engine object `problem.to_core()` gave and a
     solve has filled in: a type of quantity 1 as `from_core` reports it, one with another quantity
-    with its used containers in `instances`; the inputs (`initial_items`, `initial_instances`,
+    with its used containers in `instances`, numbered "<id>#1", "<id>#2", ... in their order (so
+    that solving the result again keeps the ids); the inputs (`initial_items`, `initial_instances`,
     `quantity`) as `problem` has them."""
     flat = ContainerLoadingProblemModel.from_core(core)
     by_id = {container.id: container for container in flat.containers}
+    renamed: dict[str, str] = {}
     containers = []
     for container in problem.containers:
         if container.single:
@@ -659,9 +661,11 @@ def solved_model(problem: ContainerLoadingProblemModel, core: _core.ContainerLoa
         while f"{container.id}#{k}" in by_id:
             copy = by_id[f"{container.id}#{k}"]
             if copy.items or copy.unplaced_items:
+                # Numbered densely in order, so that solving the result again keeps the ids.
+                renamed[copy.id] = f"{container.id}#{len(instances) + 1}"
                 instances.append(
                     ContainerInstanceModel(
-                        id=copy.id,
+                        id=renamed[copy.id],
                         items=copy.items,
                         unplaced_items=copy.unplaced_items,
                         loaded_weight=copy.loaded_weight,
@@ -687,7 +691,8 @@ def solved_model(problem: ContainerLoadingProblemModel, core: _core.ContainerLoa
                 deep=True,
             )
         )
-    return flat.model_copy(update={"containers": containers})
+    items = [item.model_copy(update={"container": renamed.get(item.container, item.container)}) for item in flat.items]
+    return flat.model_copy(update={"containers": containers, "items": items})
 
 
 def parameter_uses(problem: ContainerLoadingProblemModel) -> list[ParameterUse]:
