@@ -2,8 +2,9 @@
 
 The [`pickup-delivery`](../../docs/use-cases/pickup-delivery) use case against **OR-Tools CP-SAT**
 ([`cpsat/`](cpsat), package `pickup_delivery_cpsat`). The CP-SAT model implements the
-same constraints under the same names and units, so both answers are
-rescored by the use case's own evaluator. The model is kept here
+same constraints under the same names and units. Every plan of both solvers is rechecked by
+an independent scorer (`cpsat/pickup_delivery_cpsat/evaluator`: pairing, precedence, capacity,
+every time window), never by a solver's own score. The model is kept here
 (`cpsat/pickup_delivery_cpsat/model`, external-solver v0.3.0's ported to the 0.6 input), and
 the parity tests in `cpsat/tests/` (external-solver v0.3.0's `test_constraint_parity.py` and
 `test_solve.py`, ported, and `test_model.py` for the 0.6 input) keep the two cost definitions identical.
@@ -12,17 +13,30 @@ the parity tests in `cpsat/tests/` (external-solver v0.3.0's `test_constraint_pa
 cd benchmarks/pickup-delivery/cpsat
 OPTIMARU_USE_CASES=pickup_delivery uv sync   # also builds this checkout's optimaru (pickup_delivery only)
 uv run pytest -q                       # model parity and comparison smoke tests
+uv run pickup-delivery-compare --seconds 10                # engine vs CP-SAT on the generated ladder
 uv run pickup-delivery-public-bench --help              # Li & Lim PDPTW (SINTEF TOP archive)
-uv run pickup-delivery-public-bench --synthetic 200 --seconds 30 --workers 8   # seeded synthetic instance
 ```
 
-The synthetic table below: `--synthetic N` repeats, and `--synthetic-seeds` (comma-separated,
-default the value of `--seed`) gives one instance per size and seed:
+`pickup-delivery-compare` (`pickup_delivery_cpsat/benchmark.py`) is the comparison every
+benchmark has, on the shared runner and its flags (`--instance`, `--seconds`, `--seed`,
+`--workers`, `--solver`, `--json`, `--markdown`; see [`benchmarks/README.md`](../README.md)). Its
+instances are seeded Li & Lim-shaped ones (`synthetic_instance` in `public_benchmark.py`):
+customers in a 100 x 100 square, half in six clusters, service time 90, one vehicle per three
+requests, at 10, 15, 20, 25, 30, 40, 50, 75, 100 and 200 requests on instance seeds 0 and 1,
+named `r<requests>` (seed 0) and `r<requests>-2` (seed 1). A cell is the independent score,
+`<-requests left out>hard/<-distance>soft`: every request served first, then the least
+distance (Li & Lim units, every leg rounded to a tenth); the runner also compares the engine's
+own unassigned requests and driving time with it (`crosscheck`). `--json` is what
+[`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads, as
+`compare/pickup-delivery.json`. The table below was written by the runner before it, in
+vehicles / distance, and the next refresh writes it in the format of the other comparisons.
+
+At 400 requests the CP-SAT model was still being built after 10 minutes at 11 GB
+(2026-10-29), so the ladder stops at 200; the public runner still runs a generated instance of
+any size, one per size and seed (`--synthetic N` repeats, `--synthetic-seeds` is
+comma-separated and defaults to `--seed`):
 
 ```sh
-uv run pickup-delivery-public-bench --synthetic 10 --synthetic 15 --synthetic 20 --synthetic 25 \
-  --synthetic 30 --synthetic 40 --synthetic 50 --synthetic 75 --synthetic 100 --synthetic 200 \
-  --synthetic-seeds 0,1 --seconds 30 --workers 8
 uv run pickup-delivery-public-bench --synthetic 400 --synthetic-seeds 0 --seconds 30 --backend engine
 ```
 

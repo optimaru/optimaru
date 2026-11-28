@@ -502,4 +502,5 @@ component, tested, made cheaper per move, moved to the default fast path and mea
 ## Benchmark
 
 [`benchmarks/pickup-delivery`](../../../benchmarks/pickup-delivery) compares this use case with
-OR-Tools CP-SAT on the same instances, rescored by the same evaluator.
+OR-Tools CP-SAT on the same instances, every plan rechecked by one independent scorer
+(`pickup-delivery-compare` on generated instances, `pickup-delivery-public-bench` on Li & Lim).

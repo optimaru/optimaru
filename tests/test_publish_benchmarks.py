@@ -528,7 +528,8 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
     (tmp_path / "compare" / "school-timetabling.json").write_text(json.dumps(results))
     target = tmp_path / "RESULTS.md"
     target.write_text("## The ladder\n\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
-    monkeypatch.setitem(publish.COMPARED_ELSEWHERE, "school-timetabling", target)
+    place = publish.Elsewhere(target, "school-timetabling", heading=False)
+    monkeypatch.setitem(publish.COMPARED_ELSEWHERE, "school-timetabling", place)
     argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
     monkeypatch.setattr("sys.argv", argv)
     publish.main()
@@ -565,36 +566,83 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
         publish._check_protocol("school-timetabling", [_school(3, [0, -1], [0, -1], budget=10.0)], ARGS)
 
 
-def test_generated_pickup_delivery_rows_are_one_per_size_and_instance_seed() -> None:
-    cases = [
-        _pdp("synthetic-10-s0", 10, 10, (4, 600.0), (4, 590.04)),
-        _pdp("synthetic-10-s1", 10, 10, (4, 610.0), "no solution: status=UNKNOWN"),
-        _pdp("synthetic-25-s0", 25, 25, (8, 1636.5), (8, 1653.3)),
-        _pdp("synthetic-25-s1", 25, 25, (9, 1700.0), (9, 1700.0)),
-        _pdp("synthetic-400-s0", 400, 400, (51, 19982.0)),
-    ]
-    block = publish.pdp_synthetic_block(cases)
-    assert "(`--synthetic N`, instance seeds 0 and 1):" in block
-    assert "| 10 | 0 | 4 / 600 | **4 / 590** |" in block
-    assert "| 10 | 1 | **4 / 610** | no solution in time |" in block
-    assert "| 400 | 0 | 51 / 19,982 | not run |" in block
-    assert "CP-SAT is not run at 400 requests" in block
+def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(tmp_path, monkeypatch) -> None:
+    def plan(name, requests, engine, cpsat):
+        result = _compared(engine, cpsat) | {"case": "pickup-delivery", "instance": name, "budget": 30.0, "seed": 1}
+        for run in result["runs"]:
+            if run["score"] is not None:
+                # The runner's text of a distance in tenths (`cpsat_plugins.benchmark.Score`).
+                run["score_text"] = "/".join(
+                    f"{value:g}{name}" for value, name in zip(run["score"], ("hard", "soft"), strict=True)
+                )
+        return result | {"size": f"{requests} requests / {requests // 3} vehicles", "workers": 8}
 
-    dataset = publish.pdp_synthetic_dataset(cases, 30)
-    # One command per group of sizes that share their seeds and their backends.
-    assert dataset["command"].splitlines() == [
-        "uv run pickup-delivery-public-bench --synthetic 10 --synthetic 25 --synthetic-seeds 0,1 "
-        "--seconds 30 --workers 8",
-        "uv run pickup-delivery-public-bench --synthetic 400 --synthetic-seeds 0 --seconds 30 --backend engine",
+    results = [
+        plan("r10", 10, [0, -600.5], [0, -590]),
+        plan("r40", 40, [0, -2776], [-3, -2100]),
+        plan("r75", 75, [0, -4569.7], None),
     ]
+    (tmp_path / "compare").mkdir()
+    (tmp_path / "compare" / "pickup-delivery.json").write_text(json.dumps(results))
+    target = tmp_path / "README.md"
+    target.write_text("intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
+    place = publish.COMPARED_ELSEWHERE["pickup-delivery"]
+    assert (place.path, place.dataset, place.heading) == (
+        publish.BENCHMARKS / "pickup-delivery" / "README.md",
+        "pickup-delivery-synthetic",
+        True,
+    )
+    monkeypatch.setitem(
+        publish.COMPARED_ELSEWHERE, "pickup-delivery", publish.Elsewhere(target, place.dataset, True, place.after)
+    )
+    argv = [
+        "publish",
+        str(tmp_path),
+        "--date",
+        "2026-01-02",
+        "--machine",
+        "m",
+        "--machine-ko",
+        "m",
+        "--homepage",
+        str(tmp_path),
+    ]
+    (tmp_path / "src" / "data").mkdir(parents=True)
+    (tmp_path / "src" / "data" / "benchmarks.ts").write_text("// an older file without data sets\n")
+    monkeypatch.setattr("sys.argv", argv)
+    publish.main()
+
+    text = target.read_text()
+    assert "<!-- results:start -->\n## Results\n\nEvery cell is the score" in text and "stale table" not in text
+    assert "| r10 | 10 requests / 3 vehicles | 0hard/-600.5soft | **0hard/-590soft** |" in text
+    assert "| r40 | 40 requests / 13 vehicles | **0hard/-2776soft** | -3hard/-2100soft |" in text
+    assert "| r75 | 75 requests / 25 vehicles | **0hard/-4569.7soft** | — (no solution in time) |" in text
+    # The link to the Li & Lim tables follows the footer, inside the block.
+    assert (
+        text.index("Measured 2026-01-02")
+        < text.index("The Li & Lim results are in")
+        < text.index("<!-- results:end -->")
+    )
+
+    # The homepage data set keeps its slug and its place; the use case is pickup-delivery.
+    homepage = (tmp_path / "src" / "data" / "benchmarks.ts").read_text()
+    datasets = json.loads(
+        homepage[homepage.index("= [", homepage.index("export const datasets")) + 2 :].rstrip().rstrip(";")
+    )
+    (dataset,) = datasets
+    assert (dataset["slug"], dataset["useCase"], dataset["code"]) == (
+        "pickup-delivery-synthetic",
+        "pickup-delivery",
+        "pickup-delivery/cpsat",
+    )
+    assert dataset["command"] == "uv run pickup-delivery-compare --seconds 30 --workers 8"
     rows = dataset["sections"][0]["rows"]
-    assert [row["instance"] for row in rows] == [case["instance"] for case in cases]
-    assert rows[0]["size"] == "10 requests / 25 vehicles"
-    assert rows[-1]["cells"]["ortools"] == {"value": None, "status": "not run"} and rows[-1]["best"] == []
-    assert rows[3]["best"] == ["engine", "ortools"]
-    # One seed: still named, since the two runners default it differently.
-    assert "(`--synthetic N`, instance seed 0):" in publish.pdp_synthetic_block(cases[::2])
-    assert "--synthetic-seeds 0 " in publish.pdp_synthetic_dataset(cases[::2], 30)["command"]
+    assert [(row["level"], row["cells"]["engine"]["value"]) for row in rows] == [
+        ("soft", 600.5),
+        ("hard", 0),
+        ("soft", 4569.7),
+    ]
+    assert "pickup-delivery" not in publish.COMPARED and "pickup-delivery-synthetic" in publish.ORDER
 
 
 def test_generated_rcpsp_instances_are_a_second_table_of_the_data_set() -> None:
@@ -655,8 +703,8 @@ def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refu
     with pytest.raises(SystemExit, match="published together with rcpsp.json"):
         publish.main()
     (tmp_path / "rcpsp-synthetic.json").unlink()
-    for stale in ("extra.json", "timetabling.json"):
+    for stale in ("extra.json", "timetabling.json", "pdp-synthetic.json"):
         (tmp_path / stale).write_text("{}")
-        with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/school-timetabling.json"):
+        with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/"):
             publish.main()
         (tmp_path / stale).unlink()
