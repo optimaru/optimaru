@@ -12,17 +12,22 @@ the CP-SAT reference `teacher_scheduling`, and runs from that directory:
 cd benchmarks/school-timetabling/cpsat
 OPTIMARU_USE_CASES=school_timetabling uv sync   # also builds this checkout's optimaru (school_timetabling only)
 uv run pytest -q                                # the CP-SAT model's tests and its parity with the engine
-uv run school-timetabling-compare --help
+uv run school-timetabling-compare --help        # the engine vs CP-SAT comparison (track 2)
+uv run school-timetabling-quickstart-compare --help   # track 1
+uv run school-timetabling-partial-compare --help      # track 3
 ```
 
 The helper modules also run on their own, as
 `uv run python -m school_timetabling_cpsat.<module>` (`evaluate`, `cpsat_quickstart`,
-`gen_quickstart`, `gen_canonical`). The runner and the generators write to `out/` in the
-working directory (`--out-dir`).
+`gen_quickstart`, `gen_canonical`). Tracks 1 and 3 and the generators write to `out/` in the
+working directory (`--out-dir`); the comparison prints its table, or JSON with `--json`.
 
 | File (`cpsat/school_timetabling_cpsat/`) | Role |
 | --- | --- |
-| `benchmark.py` | `school-timetabling-compare`: orchestration (track 1 by default, `--track2` for the canonical track, `--track3` for partial timetabling) |
+| `benchmark.py` | `school-timetabling-compare`: track 2, the engine vs CP-SAT comparison on the canonical model, in the shape every benchmark's `benchmark.py` has (the shared runner `cpsat_plugins.benchmark.run_cli`) |
+| `validator/` | Track-2 rescoring for that runner: `teacher_scheduling.validate`'s hard-violation count and soft penalty at the default weights, as a `hard/soft` score |
+| `quickstart_compare.py` | `school-timetabling-quickstart-compare`: track 1 (cross-check gate, C++ bench vs CP-SAT, rescoring) |
+| `partial_compare.py` | `school-timetabling-partial-compare`: track 3, partial timetabling |
 | `evaluate.py` | Track-1 shared evaluator: recomputes the quickstart model's six-constraint score from a solution (checked against each solver's self-report); its per-term keys are the `*_cost` names below, each holding the raw cost (the reward `teacher_time_efficiency_cost` is <= 0) |
 | `cpsat_quickstart.py` | Track-1 CP-SAT solver (six constraints: hard as constraints, the three soft ones as the objective) |
 | `gen_quickstart.py` | Track-1 generator: the S/M/L schools (seeded) and the fixed cross-check instance, each written as `<name>.json` (for the two modules above) and `<name>.sttxt` (the same data as plain tokens, for the C++ bench) |
@@ -46,7 +51,7 @@ The grid is 5 days × 8 periods = 40 slots. `gen_quickstart.py` draws each schoo
 
 ```sh
 # cross-check gate → S/M 10 s each → rescoring → Markdown table
-uv run school-timetabling-compare --sizes S,M --seconds 10
+uv run school-timetabling-quickstart-compare --sizes S,M --seconds 10
 ```
 
 The result is `out/RESULTS_track1.md`. The cross-check gate passes only when
@@ -72,26 +77,32 @@ engine (`optimaru.school_timetabling.solve`, single-threaded; the CP-SAT model i
 engine's constraint specs, so both need the extension built); both results are rescored with
 cpsat's `validate.py`.
 
+This is the comparison every benchmark has: `benchmark.py` follows the same contract as the
+other use cases' (`instances()`, `solve_engine`, `solve_cpsat`, ...) and runs on the shared runner
+(`cpsat_plugins.benchmark`), with the same flags (`--instance`, `--seconds`, `--seed`,
+`--workers`, `--solver`, `--json`, `--markdown`; see [`benchmarks/README.md`](../README.md)).
+
 ```sh
-uv run school-timetabling-compare --track2 --sizes S,M,L --seconds 10
-uv run school-timetabling-compare --track2 --sizes ladder --seconds 30 --out out/track2.json
+uv run school-timetabling-compare --seconds 10
+uv run school-timetabling-compare --instance canonical_6 --instance canonical_12 --instance canonical_24 --seconds 10
+uv run school-timetabling-compare --seconds 30 --json > compare/school-timetabling.json
 ```
 
-The result is `out/RESULTS_track2.md` (status / hard-violation count / penalty
-at the default weights). `--sizes` takes the presets S, M and L (6, 12 and 24
-classes), a class count that is a multiple of 3, and `ladder`: the 20 schools
-of 3 to 60 classes in steps of 3, the ones of the published table in
-[`RESULTS.md`](RESULTS.md). `--out FILE` also writes the results as JSON, one
-entry per school, rewritten after every school;
-[`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads
-it as `timetabling.json`. A CP-SAT run that ends without a timetable has no
-violation count and no penalty. The `wall` column is the time of the whole
-call for both solvers, so CP-SAT's includes building its model, which its
-time limit does not.
+The instances are the 20 schools of `gen_canonical.LADDER`, 3 to 60 classes in steps of 3,
+named `canonical_<classes>`: the ones of the published table in [`RESULTS.md`](RESULTS.md).
+The S, M and L presets are `canonical_6`, `canonical_12` and `canonical_24`. The score of a
+timetable is `validate.py`'s, as `<-hard violations>hard/<-weighted penalty>soft` (higher is
+better, so `0hard/-1737soft` is a timetable without a hard violation and a penalty of 1,737 at
+the default weights); the runner also compares the engine's own score with it (`crosscheck`).
+A CP-SAT run that ends without a timetable is shown with its status (`UNKNOWN`: no solution in
+time). [`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads the JSON as
+`compare/school-timetabling.json`, like every other comparison's, and writes the table of
+`RESULTS.md` from it.
 
 ## Track 3: partial timetabling (unassigned lessons allowed)
 
-A track-2 instance loses one weekday (`--drop-day`, default 4 = Friday) so
+A canonical instance (`--sizes`: the presets S, M and L, a class count that is a multiple of
+3, or `ladder`) loses one weekday (`--drop-day`, default 4 = Friday) so
 that **periods > cells**, and both sides solve with `unassigned_lessons_cost`
 (weekly periods) relaxed — CP-SAT with `solve_partial`, the engine with the
 equivalent assembly (`unassigned_lessons_cost level=soft weight=10000`, the
@@ -99,7 +110,7 @@ documented soft weight `UNASSIGNED_LESSONS_SOFT_WEIGHT`). Placing everything is
 impossible from the start, so the comparison is **how much gets filled**.
 
 ```sh
-uv run school-timetabling-compare --track3 --sizes S,M --seconds 10
+uv run school-timetabling-partial-compare --sizes S,M --seconds 10
 ```
 
 The result is `out/RESULTS_track3.md` (placed/required · unassigned · hard

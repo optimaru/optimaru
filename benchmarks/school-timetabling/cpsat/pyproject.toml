@@ -9,6 +9,8 @@ dependencies = [
     # The constraint specs and their defaults (constraint_info()): the registry subclasses the
     # engine's specs, so both solvers share one name and one default per constraint.
     "optimaru",
+    # The comparison runner every benchmark shares (run_cli) and the checkout check.
+    "cpsat-plugins>=0.1.0",
 ]
 
 [dependency-groups]
@@ -16,6 +18,8 @@ dev = ["pytest>=8.3.4"]
 
 [project.scripts]
 school-timetabling-compare = "school_timetabling_cpsat.benchmark:main"
+school-timetabling-quickstart-compare = "school_timetabling_cpsat.quickstart_compare:main"
+school-timetabling-partial-compare = "school_timetabling_cpsat.partial_compare:main"
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -29,3 +33,4 @@ testpaths = ["tests"]
 
 [tool.uv.sources]
 optimaru = { path = "../../..", editable = true }
+cpsat-plugins = { path = "../../cpsat-common", editable = true }

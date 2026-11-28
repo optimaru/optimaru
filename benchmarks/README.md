@@ -40,7 +40,9 @@ its GitHub release tag (`external_solver.<subpackage>`); the models and their
 own tests live there. Four benchmarks are set up differently: school-timetabling
 keeps its CP-SAT model (`teacher_scheduling`) and its parity test in
 [`school-timetabling/cpsat`](school-timetabling/cpsat), the project that also holds its
-comparison (`school_timetabling_cpsat`, `school-timetabling-compare`), box-sizing keeps its
+comparison (`school_timetabling_cpsat`, `school-timetabling-compare`, rescored by the model's
+own `validate.py` through `school_timetabling_cpsat.validator`, and two more tracks of its own:
+`school-timetabling-quickstart-compare` and `school-timetabling-partial-compare`), box-sizing keeps its
 model (`box_sizing_cpsat.model`) and the model's tests in [`box-sizing/cpsat`](box-sizing/cpsat)
 and does not install external-solver; container-loading keeps its CP-SAT model in
 [`container-loading/cpsat`](container-loading/cpsat) (`container_loading_cpsat.model`) and does
@@ -217,7 +219,7 @@ replaced (2026-11-10 to 2026-11-12, optimaru 0.5.0 to 0.5.1):
   ladder (25), Falkenauer bin packing (24), SALBP-1 (20) and QAPLIB (33). On
   CVRPLIB Set X 80 of 100 distances were the same, the others within 0.1% but
   `X-n200-k36`, 0.8% shorter.
-- School timetabling's ladder, which has a harness of its own, repeated on 17 of
+- School timetabling's ladder, measured then by a harness of its own (`--track2`), repeated on 17 of
   its 20 schools: the 18- and 60-class ones moved by under 1% (1,725 to 1,737,
   6,836 to 6,837), and the 3-class one went from 124 to 156, which two more runs
   repeated, so the engine's changes since that table moved it.

@@ -11,15 +11,17 @@
 # use-case C++ job and the school-timetabling CP-SAT benchmark job), so this workflow is run
 # by hand, for the report.
 # Report (not a gate), published to the job summary:
-#   Track 1 — the quickstart model's six constraints, identical instances (generated in
-#     Python by gen_quickstart) solved by this repo's C++ engine and OR-Tools CP-SAT;
+#   Track 1 (school-timetabling-quickstart-compare) — the quickstart model's six constraints,
+#     identical instances (generated in Python by gen_quickstart) solved by this repo's C++
+#     engine and OR-Tools CP-SAT;
 #     every solution is re-scored by the shared evaluator
 #     (benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/evaluate.py).
-#   Track 2 — the canonical full-constraint model (H1~H10 + S1~S6), the C++
-#     canonical solver (optimaru.school_timetabling) vs CP-SAT (teacher_scheduling); both
-#     solutions are re-scored by the CP-SAT package's validate.py.
-#   Track 3 — the same model with unassigned_lessons_cost relaxed (partial
-#     timetabling): a day is removed so the periods no longer fit, and both
+#   Track 2 (school-timetabling-compare, the shared runner of every comparison) — the canonical
+#     full-constraint model (H1~H10 + S1~S6), the C++ canonical solver
+#     (optimaru.school_timetabling) vs CP-SAT (teacher_scheduling); both solutions are
+#     re-scored by the CP-SAT package's validate.py.
+#   Track 3 (school-timetabling-partial-compare) — the same model with
+#     unassigned_lessons_cost relaxed (partial timetabling): a day is removed so the periods no longer fit, and both
 #     solvers may leave lessons unassigned. Track 2 asks "who packs a solvable instance better", track 3
 #     asks "who gives up better" — the two regimes rank the solvers
 #     differently, so both are reported.
@@ -97,20 +99,22 @@ jobs:
         # re-scores every solution with the shared evaluator.
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
-          uv run school-timetabling-compare --sizes S,M,L --seconds "$SECONDS_BUDGET" \
+          uv run school-timetabling-quickstart-compare --sizes S,M,L --seconds "$SECONDS_BUDGET" \
             --cpp-bin "$GITHUB_WORKSPACE/build/st/school_timetabling/st_quality_bench" \
             --out-dir "$QBENCH_DIR"
 
       - name: Track 2 — canonical full-parity model (C++ canonical vs CP-SAT)
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
-          uv run school-timetabling-compare --track2 --sizes S,M,L --seconds "$SECONDS_BUDGET" \
-            --out-dir "$QBENCH_DIR"
+          # The S, M and L schools are the ladder's 6-, 12- and 24-class rungs.
+          mkdir -p "$QBENCH_DIR"
+          uv run school-timetabling-compare --instance canonical_6 --instance canonical_12 --instance canonical_24 \
+            --seconds "$SECONDS_BUDGET" --markdown > "$QBENCH_DIR/RESULTS_track2.md"
 
       - name: Track 3 — partial solving with unassigned lessons relaxed (C++ canonical vs CP-SAT)
         working-directory: benchmarks/school-timetabling/cpsat
         run: |
-          uv run school-timetabling-compare --track3 --sizes S,M,L --seconds "$SECONDS_BUDGET" \
+          uv run school-timetabling-partial-compare --sizes S,M,L --seconds "$SECONDS_BUDGET" \
             --out-dir "$QBENCH_DIR"
 
       - name: Publish comparison summary
@@ -125,6 +129,8 @@ jobs:
             echo '```'
             echo ""
             cat "$QBENCH_DIR/RESULTS_track1.md"
+            echo ""
+            echo "## Track 2: full canonical constraints — C++ canonical vs CP-SAT"
             echo ""
             cat "$QBENCH_DIR/RESULTS_track2.md"
             echo ""

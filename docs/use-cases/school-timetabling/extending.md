@@ -541,20 +541,23 @@ The timing includes the conversion of the problem, a few milliseconds.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare scores
 at the same budget over several seeds, before and after. The canonical domain is
-benchmark track 2, which solves the S, M and L schools of `gen_canonical` with the
-engine and with the CP-SAT model and rescores both with `validate.py`:
+benchmark track 2, `school-timetabling-compare`, which solves the schools of `gen_canonical`
+with the engine and with the CP-SAT model and rescores both with `validate.py`; the S, M and L
+schools are its instances `canonical_6`, `canonical_12` and `canonical_24`:
 
 ```sh
 cd benchmarks/school-timetabling/cpsat
 export OPTIMARU_USE_CASES=school_timetabling   # keep it set: uv rebuilds when it changes
 uv sync
-uv run school-timetabling-compare --track2 --sizes S,M,L --seconds 10     # out/RESULTS_track2.md
+uv run school-timetabling-compare --instance canonical_6 --instance canonical_12 \
+  --instance canonical_24 --seconds 10 --seed 1   # --seed 2, 3, ... for more seeds
 ```
 
 The C++ quality bench `benchmarks/school-timetabling/cpp/st_quality_bench.cpp` (which solves
 the instance files `school_timetabling_cpsat/gen_quickstart.py` writes) and
-`school-timetabling-compare` without a flag are track 1: they run the quickstart domain and say
-nothing about a canonical constraint. Partial timetabling is track 3 (`--track3`); see the
+`school-timetabling-quickstart-compare` are track 1: they run the quickstart domain and say
+nothing about a canonical constraint. Partial timetabling is track 3
+(`school-timetabling-partial-compare`); see the
 [benchmark README](../../../benchmarks/school-timetabling/README.md).
 
 ## What each step touched

@@ -12,7 +12,9 @@ whose file is missing keeps its README text and its homepage entry.
 - ``compare/<slug>.json``: ``python -m <package>.benchmark --json`` of a use case, or
   ``compare/<slug>.engine.json`` and ``compare/<slug>.cp-sat.json``, its two ``--solver``
   runs, which are joined instance by instance (any other ``*.json`` in ``compare/`` is
-  refused, so keep scratch files elsewhere);
+  refused, so keep scratch files elsewhere). School timetabling's is
+  ``compare/school-timetabling.json`` too (``school-timetabling-compare --json``, the
+  20-school ladder); its table goes into its ``RESULTS.md``;
 - ``vrp-x.json``, ``vrp-a.json``: ``python -m vrp_benchmark --series x|a --out FILE``;
 - ``vrptw-solomon.json``, ``vrptw-homberger.json``:
   ``python -m vrp_benchmark --series solomon|homberger --out FILE`` (their own results block
@@ -27,9 +29,7 @@ whose file is missing keeps its README text and its homepage entry.
 - ``bpp.json``: ``bin-packing-public-bench --json``;
 - ``qaplib.json``: ``quadratic-assignment-public-bench --all --json``;
 - ``salbp-<data set>.json``:
-  ``assembly-line-balancing-public-bench --dataset <data set> --json``;
-- ``timetabling.json``: ``school-timetabling-compare --track2 --sizes ladder --out FILE``
-  (track 2 weighted penalties).
+  ``assembly-line-balancing-public-bench --dataset <data set> --json``.
 
 ``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR: each data set
 built from it is published as measured there. Put only one machine's results in a directory, and
@@ -78,6 +78,12 @@ COMPARED = (
     "task-assigning",
     "tournament-scheduling",
 )
+
+#: Use cases compared by the shared runner as well, but published in a place of their own: the
+#: file of their results block, and a homepage position among the instance sets (`ORDER`).
+COMPARED_ELSEWHERE = {
+    "school-timetabling": BENCHMARKS / "school-timetabling" / "RESULTS.md",
+}
 
 SOLVERS = {"engine": "engine", "cp-sat": "ortools"}
 MISSING = {
@@ -1127,73 +1133,6 @@ def salbp_dataset(sets: dict[str, list[dict]], seconds: float) -> dict:
     )
 
 
-def _timetabling_cells(result: dict) -> tuple[dict[str, dict], dict[str, str]]:
-    """Cells of a track-2 school: the weighted penalty of a timetable that meets every hard rule."""
-    runs = _runs(result)
-    cells, texts = {}, {}
-    for solver, key in SOLVERS.items():
-        run = runs.get(solver)
-        if run is not None and run["status"].startswith("error"):
-            raise SystemExit(f"{result['instance']}: a run cannot be published: {run['status']}")
-        if run is None:
-            cells[key], texts[key] = {"value": None, "status": "not run"}, "not run"
-        elif run["penalty"] is None:
-            cells[key], texts[key] = {"value": None, "status": "no solution"}, "no solution in time"
-        elif run["hard_violations"]:
-            count = run["hard_violations"]
-            cells[key] = {"value": None, "status": "infeasible"}
-            texts[key] = f"infeasible ({count} hard violation{'s' if count > 1 else ''})"
-        else:
-            cells[key], texts[key] = {"value": run["penalty"]}, _number(run["penalty"])
-    return cells, texts
-
-
-def timetabling_block(results: list[dict], args: argparse.Namespace) -> str:
-    lines = [
-        "Weighted penalty of each solver's timetable at the default weights, rescored by `validate.py`;",
-        "a timetable that breaks a hard rule has no penalty here. Lower is better; the best value is bold.",
-        "",
-        "| Classes | Teachers | Courses | engine | CP-SAT |",
-        "| ---: | ---: | ---: | ---: | ---: |",
-    ]
-    for result in results:
-        cells, texts = _timetabling_cells(result)
-        texts = _bold(cells, texts)
-        lines.append(
-            f"| {result['classes']} | {result['teachers']} | {result['courses']} | "
-            f"{texts['engine']} | {texts['ortools']} |"
-        )
-    lines += ["", _footer(args, _seed(results, 1))]
-    return "\n".join(lines)
-
-
-def timetabling_dataset(results: list[dict], seconds: float, workers: int = 8) -> dict:
-    rows = []
-    for result in results:
-        cells, _ = _timetabling_cells(result)
-        rows.append(
-            {
-                "instance": result["instance"],
-                "size": f"{result['classes']} classes / {result['teachers']} teachers / {result['courses']} courses",
-                "cells": cells,
-                "best": _lowest(cells),
-            }
-        )
-    # `--sizes ladder` is the class counts 3, 6, ..., 60 (`LADDER` in gen_canonical.py): if the two
-    # ever differ, the command below names every class count, which is still correct.
-    classes = [result["classes"] for result in results]
-    sizes = "ladder" if classes == list(range(3, 61, 3)) else ",".join(str(count) for count in classes)
-    return _dataset(
-        "school-timetabling",
-        "school-timetabling",
-        "generated",
-        "cp-sat",
-        "school-timetabling/cpsat",
-        f"uv run school-timetabling-compare --track2 --sizes {sizes} --seconds {seconds:g} --workers {workers}",
-        [_section("instances", "penalty", rows)],
-    )
-
-
 #: Order of the data sets on the homepage: public instance sets first.
 ORDER = (
     "cvrplib-x",
@@ -1415,13 +1354,18 @@ def main() -> None:
             "How the runs were made: [benchmarks/README.md](../README.md#publishing-results)."
         )
 
-    for slug in COMPARED:
+    for slug in (*COMPARED, *COMPARED_ELSEWHERE):
         if slug not in compare:
             continue
         measured = [result for result in compare[slug] if "error" not in result]
         _check_protocol(slug, measured, args)
         datasets[slug] = compare_dataset(slug, compare[slug], args.seconds)
-        _replace_block(_readme_of(slug), compare_block(compare[slug], compare_footer(measured)))
+        block = compare_block(compare[slug], compare_footer(measured))
+        if slug in COMPARED_ELSEWHERE:
+            # The file has its own heading over the block.
+            _replace_block(COMPARED_ELSEWHERE[slug], block.removeprefix("## Results\n\n"))
+        else:
+            _replace_block(_readme_of(slug), block)
 
     set_x, set_a = _load(args.results, "vrp-x.json"), _load(args.results, "vrp-a.json")
     for name, data in (("vehicle-routing (Set X)", set_x), ("vehicle-routing (Set A)", set_a)):
@@ -1510,13 +1454,11 @@ def main() -> None:
             block.removeprefix("## Results\n\n"),
         )
 
-    if (args.results / "extra.json").exists():
-        raise SystemExit("extra.json is replaced by timetabling.json (school-timetabling-compare --track2 --out FILE)")
-    timetabling = _load(args.results, "timetabling.json")
-    if timetabling:
-        _check_protocol("school-timetabling (track 2)", timetabling, args)
-        datasets["school-timetabling"] = timetabling_dataset(timetabling, args.seconds, args.workers)
-        _replace_block(BENCHMARKS / "school-timetabling" / "RESULTS.md", timetabling_block(timetabling, args))
+    for stale in ("extra.json", "timetabling.json"):
+        if (args.results / stale).exists():
+            raise SystemExit(
+                f"{stale} is replaced by compare/school-timetabling.json (school-timetabling-compare --json)"
+            )
 
     for dataset in datasets.values():
         dataset.setdefault("date", args.date)

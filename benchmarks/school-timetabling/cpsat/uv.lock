@@ -41,6 +41,19 @@ wheels = [
 ]
 
 [[package]]
+name = "cpsat-plugins"
+version = "0.1.0"
+source = { editable = "../../cpsat-common" }
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "numpy" },
+    { name = "pytest" },
+]
+
+[[package]]
 name = "immutabledict"
 version = "4.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -533,6 +546,7 @@ name = "school-timetabling-cpsat"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cpsat-plugins" },
     { name = "optimaru" },
     { name = "ortools" },
     { name = "pydantic" },
@@ -545,6 +559,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cpsat-plugins", editable = "../../cpsat-common" },
     { name = "optimaru", editable = "../../../" },
     { name = "ortools", specifier = ">=9.15,<10" },
     { name = "pydantic", specifier = ">=2.13.2,<3" },

@@ -36,7 +36,8 @@ from pathlib import Path
 # Class-count presets.
 SIZES = {"S": 6, "M": 12, "L": 24}
 
-# Class counts of the track-2 ladder (`--sizes ladder`): 20 schools, 3 to 60 classes.
+# Class counts of the ladder (`--sizes ladder`, and the comparison's instances `canonical_<classes>`):
+# 20 schools, 3 to 60 classes.
 LADDER = tuple(range(3, 61, 3))
 
 
