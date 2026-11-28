@@ -12,8 +12,10 @@ There are three tracks. Track 1 measures how well the solvers handle "the
 same six constraints" (pure search performance); track 2 measures the quality
 of the C++ canonical solver against CP-SAT on the full real-world model; track
 3 relaxes `unassigned_lessons_cost` on an instance with one weekday removed and compares how much
-each solver fills (partial timetabling; see README.md "Track 3"). CI publishes
-all three tables; the tables below cover tracks 1 and 2.
+each solver fills (partial timetabling; see README.md "Track 3"). Track 2 is
+`school-timetabling-compare`, the comparison every benchmark has (the shared runner); track 1
+is `school-timetabling-quickstart-compare` and track 3 `school-timetabling-partial-compare`.
+CI publishes all three tables; the tables below cover tracks 1 and 2.
 
 ### Track 1 — the quickstart model's six constraints
 
@@ -61,16 +63,18 @@ all three tables; the tables below cover tracks 1 and 2.
   [`API_SPEC.md`](../../docs/use-cases/school-timetabling/API_SPEC.md) contract.
 - **Instances**: `gen_canonical.py` generates S (6 classes / 15 teachers / 72
   courses), M (12 / 23 / 138) and L (24 / 42 / 270), and a school of any class
-  count that is a multiple of 3; `--sizes ladder` is the 20 schools of 3 to 60
-  classes. Class periods total == 34 slots, with a teacher-load check and
+  count that is a multiple of 3; the comparison's instances are the 20 schools of 3 to 60
+  classes (`canonical_3` ... `canonical_60`; S, M and L are `canonical_6`, `canonical_12` and
+  `canonical_24`). Class periods total == 34 slots, with a teacher-load check and
   pydantic validation.
 - **Participants**: (1) the C++ canonical solver (`optimaru.school_timetabling.solve`,
   single-threaded), (2) the CP-SAT reference (`teacher_scheduling.solve` in
   `cpsat/`, 8 workers). Same time limit, same seed argument.
 - **Rescoring**: both backends' solutions are rescored with the CP-SAT
   package's `validate.py` — the hard-violation list + `compute_penalties` raw
-  counts × the default weights (20/3/30/10/5/1). **Lower is better** (the
-  opposite direction from track 1's soft score).
+  counts × the default weights (20/3/30/10/5/1) — by `school_timetabling_cpsat/validator`,
+  which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**
+  (the table below, written before, shows it as a positive number).
 - That both implementations share the same semantics is pinned separately by
   a parity gate (`cpsat/tests/test_engine_parity.py`, and the 44 hand-computed
   cases of the C++ `st_canonical_test`).
@@ -102,13 +106,14 @@ self-report.
 
 - These are other instances than the tables below (the C++ bench's former
   generator), so the rows do not compare with them.
-- Reproduce: `uv run school-timetabling-compare --sizes S,M,L --seconds 30`.
+- Reproduce: `uv run school-timetabling-quickstart-compare --sizes S,M,L --seconds 30`.
 
 ## Track 2 on the 20-school ladder
 
-`--sizes ladder` runs track 2 on 20 generated schools, from 3 to 60 classes in steps of 3 (the S,
-M and L schools are its 6-, 12- and 24-class rungs). `scripts/publish_benchmarks.py` writes this
-table from the JSON of `--out`.
+`school-timetabling-compare` runs track 2 on 20 generated schools, from 3 to 60 classes in steps
+of 3 (the S, M and L schools are its 6-, 12- and 24-class rungs). `scripts/publish_benchmarks.py`
+writes this table from its `--json` output (`compare/school-timetabling.json`); the next refresh
+writes it in the format of the other comparisons' tables, each cell the `hard/soft` score.
 
 <!-- results:start -->
 Weighted penalty of each solver's timetable at the default weights, rescored by `validate.py`;
@@ -329,14 +334,14 @@ cmake --build build/st -j
 cd benchmarks/school-timetabling/cpsat
 export OPTIMARU_USE_CASES=school_timetabling   # keep it set: uv rebuilds the extension when it changes
 uv sync                                        # the project, with this checkout's optimaru built in place
-uv run school-timetabling-compare --sizes S,M,L --seconds 10 \
+uv run school-timetabling-quickstart-compare --sizes S,M,L --seconds 10 \
   --cpp-bin ../../../build/st/school_timetabling/st_quality_bench
 
-# 2) Track 2: full canonical constraints (out/RESULTS_track2.md)
-uv run school-timetabling-compare --track2 --sizes S,M,L --seconds 10
+# 2) Track 2: full canonical constraints, S/M/L (the table is printed; --json for the publisher)
+uv run school-timetabling-compare --instance canonical_6 --instance canonical_12 --instance canonical_24 --seconds 10
 
 # 3) Track 3: partial timetabling, unassigned_lessons_cost relaxed (out/RESULTS_track3.md)
-uv run school-timetabling-compare --track3 --sizes S,M,L --seconds 10
+uv run school-timetabling-partial-compare --sizes S,M,L --seconds 10
 ```
 
 ### CI
@@ -349,7 +354,8 @@ instance/solution JSON uploaded as artifacts).
 
 The gates run in `ci.yml`. The C++ tests run in the `school_timetabling (C++)` job on every
 pull request. The cross-check gate runs in the `school-timetabling (CP-SAT benchmark)` job
-(track 1 at size S for one second, then track 2 at size S) on every pull request that
+(track 1 at size S for one second, then the comparison's smoke run, every school of the ladder
+for one second, as for every benchmark) on every pull request that
 touches `optimaru/school_timetabling/`, `benchmarks/school-timetabling/`, the C++ engine
 (`core/`) or the shared Python and build files (`optimaru/*.py`, `setup.py`,
 `pyproject.toml`, `CMakeLists.txt`), and in the weekly run.

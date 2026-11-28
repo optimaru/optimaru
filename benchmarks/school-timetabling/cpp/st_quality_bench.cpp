@@ -12,7 +12,7 @@
 // benchmarks/school-timetabling/cpsat) generates them and writes each one as
 // <name>.json (for the CP-SAT model and evaluate.py) and <name>.sttxt (the same
 // data as whitespace-separated tokens, read here; the format is in that
-// module's docstring). school-timetabling-compare runs both steps.
+// module's docstring). school-timetabling-quickstart-compare runs both steps.
 //
 // Two modes:
 //   st_quality_bench <instance.sttxt> <seed> <seconds> [parallel_solver_count]

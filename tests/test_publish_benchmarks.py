@@ -248,7 +248,7 @@ def test_count_rows_mark_a_solver_that_was_not_run() -> None:
 def test_replace_block_keeps_the_text_around_the_markers(tmp_path) -> None:
     readme = tmp_path / "README.md"
     readme.write_text(
-        "intro\n<!-- results:start -->\nold\n<!-- results:end -->\ntail\n<!-- qaplib:start -->\n<!-- qaplib:end -->\n"
+        "intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\ntail\n<!-- qaplib:start -->\n<!-- qaplib:end -->\n"
     )
     publish._replace_block(readme, "new table\n")
     publish._replace_block(readme, "## QAPLIB", "qaplib")
@@ -511,59 +511,58 @@ def test_a_comparison_without_a_run_of_each_solver_is_refused(tmp_path) -> None:
     assert publish.load_compared(_files(tmp_path / "failed", knapsack=failed)) == {"knapsack": failed}
 
 
-def _school(classes, engine, cpsat, **changes):
-    def run(solver, outcome):
-        status, violations, penalty = outcome
-        return {"solver": solver, "status": status, "hard_violations": violations, "penalty": penalty, "seconds": 30.0}
-
-    result = {"instance": f"canonical_{classes}", "classes": classes, "teachers": 4 * classes, "rooms": classes}
-    result |= {"courses": 11 * classes, "budget": 30.0, "seed": 1, "workers": 8}
-    result["runs"] = [run("cp-sat", cpsat), run("engine", engine)]
-    return result | changes
+def _school(classes, engine, cpsat, budget=30.0):
+    """A result of `school-timetabling-compare --json`: the shared runner's, scored (hard, soft) by validate.py."""
+    result = _compared(engine, cpsat)
+    result |= {"case": "school-timetabling", "instance": f"canonical_{classes}", "budget": budget, "seed": 1}
+    return result | {"size": f"{classes} classes / {4 * classes} teachers / {11 * classes} courses", "workers": 8}
 
 
-def test_school_timetabling_rows_come_from_the_track_2_results() -> None:
+def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_path, monkeypatch) -> None:
     results = [
-        _school(3, ("FEASIBLE", 0, 120), ("OPTIMAL", 0, 118)),
-        _school(6, ("FEASIBLE", 0, 231), ("FEASIBLE", 0, 320)),
-        _school(9, ("FEASIBLE", 0, 500), ("UNKNOWN", None, None)),
-        _school(12, ("FEASIBLE", 0, 1151), ("FEASIBLE", 2, 900)),
+        _school(3, [0, -120], [0, -118]),
+        _school(9, [0, -500], None),
+        _school(12, [0, -1151], [-2, -900]),
     ]
-    block = publish.timetabling_block(results, ARGS)
-    assert "| 3 | 12 | 33 | 120 | **118** |" in block
-    assert "| 6 | 24 | 66 | **231** | 320 |" in block
-    assert "| 9 | 36 | 99 | **500** | no solution in time |" in block
-    # A timetable that breaks a hard rule has no penalty to compare, whatever its preferences cost.
-    assert "| 12 | 48 | 132 | **1,151** | infeasible (2 hard violations) |" in block
-    assert "seed 1." in block
+    (tmp_path / "compare").mkdir()
+    (tmp_path / "compare" / "school-timetabling.json").write_text(json.dumps(results))
+    target = tmp_path / "RESULTS.md"
+    target.write_text("## The ladder\n\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
+    monkeypatch.setitem(publish.COMPARED_ELSEWHERE, "school-timetabling", target)
+    argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
+    monkeypatch.setattr("sys.argv", argv)
+    publish.main()
 
-    dataset = publish.timetabling_dataset(results, 30)
-    assert dataset["code"] == "school-timetabling/cpsat"
-    assert dataset["command"] == "uv run school-timetabling-compare --track2 --sizes 3,6,9,12 --seconds 30 --workers 8"
+    text = target.read_text()
+    # The block keeps the file's own heading and has none of its own.
+    assert text.startswith("## The ladder\n\n<!-- results:start -->\nEvery cell is the score")
+    assert "## Results" not in text and "stale table" not in text
+    assert "| canonical_3 | 3 classes / 12 teachers / 33 courses | 0hard/-120soft | **0hard/-118soft** |" in text
+    assert (
+        "| canonical_9 | 9 classes / 36 teachers / 99 courses | **0hard/-500soft** | — (no solution in time) |" in text
+    )
+    assert "| canonical_12 | 12 classes / 48 teachers / 132 courses | **0hard/-1151soft** | -2hard/-900soft |" in text
+
+    # The homepage rows are the penalties of the level a row is decided on.
+    dataset = publish.compare_dataset("school-timetabling", results, 30)
+    assert (dataset["code"], dataset["command"]) == (
+        "school-timetabling/cpsat",
+        "uv run school-timetabling-compare --seconds 30 --workers 8",
+    )
     rows = dataset["sections"][0]["rows"]
-    assert [(row["instance"], row["size"]) for row in rows][:2] == [
-        ("canonical_3", "3 classes / 12 teachers / 33 courses"),
-        ("canonical_6", "6 classes / 24 teachers / 66 courses"),
+    assert dataset["sections"][0]["metric"] == "penalty"
+    assert [(row["level"], row["cells"]["engine"]["value"], row["best"]) for row in rows] == [
+        ("soft", 120, ["ortools"]),
+        ("soft", 500, ["engine"]),
+        ("hard", 0, ["engine"]),
     ]
-    assert [row["best"] for row in rows] == [["ortools"], ["engine"], ["engine"], ["engine"]]
-    assert rows[2]["cells"]["ortools"] == {"value": None, "status": "no solution"}
-    assert rows[3]["cells"]["ortools"] == {"value": None, "status": "infeasible"}
+    assert rows[1]["cells"]["ortools"] == {"value": None, "status": "no solution"}
+    # It keeps its place among the instance sets on the homepage.
+    assert "school-timetabling" not in publish.COMPARED
+    assert publish.ORDER.index("school-timetabling") < publish.ORDER.index("pickup-delivery-synthetic")
 
-    # The 20 schools of the runner's ladder are named as it names them.
-    ladder = [_school(classes, ("FEASIBLE", 0, 1), ("FEASIBLE", 0, 1)) for classes in range(3, 61, 3)]
-    assert "--sizes ladder --seconds 30" in publish.timetabling_dataset(ladder, 30)["command"]
-
-    # A solver without a run is "not run"; a run that failed is not published.
-    alone = _school(3, ("FEASIBLE", 0, 120), ("FEASIBLE", 0, 118))
-    alone["runs"] = [run for run in alone["runs"] if run["solver"] == "cp-sat"]
-    cells, texts = publish._timetabling_cells(alone)
-    assert cells["engine"] == {"value": None, "status": "not run"} and texts["engine"] == "not run"
-    with pytest.raises(SystemExit, match="canonical_3: a run cannot be published: error: boom"):
-        publish._timetabling_cells(_school(3, ("error: boom", None, None), ("FEASIBLE", 0, 118)))
     with pytest.raises(SystemExit, match="10 s, not --seconds 30"):
-        publish._check_protocol(
-            "school-timetabling (track 2)", [_school(3, ("FEASIBLE", 0, 1), ("FEASIBLE", 0, 1), budget=10.0)], ARGS
-        )
+        publish._check_protocol("school-timetabling", [_school(3, [0, -1], [0, -1], budget=10.0)], ARGS)
 
 
 def test_generated_pickup_delivery_rows_are_one_per_size_and_instance_seed() -> None:
@@ -649,13 +648,15 @@ def test_the_vrptw_series_are_published_together(tmp_path, monkeypatch) -> None:
         publish.main()
 
 
-def test_the_generated_rcpsp_results_need_the_rg30_ones_and_extra_json_is_refused(tmp_path, monkeypatch) -> None:
+def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refused(tmp_path, monkeypatch) -> None:
     argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
     monkeypatch.setattr("sys.argv", argv)
     (tmp_path / "rcpsp-synthetic.json").write_text(json.dumps([{"instance": "synthetic-30-s0", "runs": []}]))
     with pytest.raises(SystemExit, match="published together with rcpsp.json"):
         publish.main()
     (tmp_path / "rcpsp-synthetic.json").unlink()
-    (tmp_path / "extra.json").write_text("{}")
-    with pytest.raises(SystemExit, match="replaced by timetabling.json"):
-        publish.main()
+    for stale in ("extra.json", "timetabling.json"):
+        (tmp_path / stale).write_text("{}")
+        with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/school-timetabling.json"):
+            publish.main()
+        (tmp_path / stale).unlink()

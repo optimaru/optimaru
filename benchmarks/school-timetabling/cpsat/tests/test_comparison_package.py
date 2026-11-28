@@ -1,7 +1,7 @@
 """The comparison package `school_timetabling_cpsat` imports and its offline helpers work.
 
 No network and no C++ binary: the modules are imported, every package-relative import is
-resolved (also those inside functions, which run only during a solve), the track-2 generator
+resolved (also those inside functions, which run only during a solve), the canonical generator
 builds the S school, the track-1 generator builds its schools and its cross-check instance, and
 the track-1 evaluator scores an assignment.
 """
@@ -13,21 +13,37 @@ from pathlib import Path
 import pytest
 
 import school_timetabling_cpsat
-from school_timetabling_cpsat import benchmark, cpsat_quickstart, evaluate, gen_canonical, gen_quickstart
+from school_timetabling_cpsat import (
+    benchmark,
+    cpsat_quickstart,
+    evaluate,
+    gen_canonical,
+    gen_quickstart,
+    partial_compare,
+    quickstart_compare,
+)
 
 PACKAGE_DIR = Path(school_timetabling_cpsat.__file__).parent
 MODULES = sorted(path.stem for path in PACKAGE_DIR.glob("*.py") if path.stem != "__init__")
 
 
-def test_the_five_modules_import():
-    assert MODULES == ["benchmark", "cpsat_quickstart", "evaluate", "gen_canonical", "gen_quickstart"]
-    assert callable(benchmark.main)
+def test_the_modules_import():
+    assert MODULES == [
+        "benchmark",
+        "cpsat_quickstart",
+        "evaluate",
+        "gen_canonical",
+        "gen_quickstart",
+        "partial_compare",
+        "quickstart_compare",
+    ]
+    assert callable(benchmark.main) and callable(quickstart_compare.main) and callable(partial_compare.main)
     assert callable(cpsat_quickstart.solve_instance)
 
 
 @pytest.mark.parametrize("module", MODULES)
 def test_every_relative_import_resolves(module):
-    """Track 2, track 3 and the track-1 CP-SAT run import their siblings lazily
+    """Partial timetabling and the track-1 CP-SAT run import their siblings lazily
     (`from . import gen_canonical` inside the function): resolve each of them here."""
     tree = ast.parse((PACKAGE_DIR / f"{module}.py").read_text(encoding="utf-8"))
     found = 0
@@ -42,7 +58,7 @@ def test_every_relative_import_resolves(module):
             else:
                 assert hasattr(importlib.import_module(target), alias.name), f"{module}: {ast.unparse(node)}"
             found += 1
-    if module in ("benchmark", "cpsat_quickstart"):
+    if module in ("benchmark", "cpsat_quickstart", "partial_compare", "quickstart_compare"):
         assert found, f"{module} imports its siblings relatively"
 
 
