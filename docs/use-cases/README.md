@@ -128,13 +128,14 @@ is not changed. What comes back:
   returns a `TimetableResultModel`.
 
 `Solver(config).solve(problem)` and `solve_with_constraints(problem, picks)`
-are the same solves one level down, without the keyword conveniences.
+run the same solver locally, even when an API key is set. Set solver options on
+`config` before constructing the solver.
 
 ### Choosing the acceptance rule
 
 Pickup and delivery, quadratic assignment, semiconductor scheduling and
-vehicle routing let you choose the rule local search accepts a move by, on
-`SolverConfig`. The attributes and their defaults are the same in the four:
+vehicle routing let you choose, in `SolverConfig`, which rule local search uses
+to accept moves. All four have the same attributes and defaults:
 
 | `acceptance.rule` | Its parameters | Default |
 |---|---|---|

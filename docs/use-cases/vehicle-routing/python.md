@@ -44,7 +44,8 @@ print(plan.routes())                   # {'V1': ['C1']}
 `full_assert` (re-verifies every incremental score against a full recompute; a
 debugging aid, much slower), `on_new_best`, `constraints` and a full `config`: a
 `vrp.SolverConfig`, whose fields the keywords override on a copy.
-`vrp.Solver(config).solve(plan)` is the same solve one level down.
+`vrp.Solver(config).solve(plan)` runs the same solver locally. Set options on
+`config` before constructing the solver.
 `config.acceptance.rule` chooses the rule local search accepts a move by (late
 acceptance by default); its parameters are listed under
 [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule).
