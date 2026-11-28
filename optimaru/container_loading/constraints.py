@@ -103,12 +103,12 @@ __all__ = [
 
 
 class UnplacedItemCost(Constraint):
-    """Items the decoder found no place for. Default: hard, weight 1.
+    """Required items the decoder could not place. Default: hard, weight 1.
 
     An item is unplaced when no free corner of its container takes it in an allowed
     orientation: inside the walls, clear of the other items, with enough of its base
-    supported. It stays in the container's loading order and counts here until the
-    search finds it another container or another place in the order."""
+    supported. It stays in the loading order and contributes its priority until
+    the search finds a placement. Optional items count in `OptionalItemCost`."""
 
     name = "unplaced_item_cost"
     label_en = "Unplaced required items"

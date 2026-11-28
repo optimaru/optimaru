@@ -7,7 +7,8 @@ original to optimaru and uses the extreme-point placement method of Crainic, Per
 and Tadei (2008).
 
 The solver chooses the **loading order** for each container. A decoder places the
-items in that order and computes their coordinates. Items that do not fit stay unplaced.
+items in that order and computes their coordinates. Items that do not fit stay in the
+loading order and contribute to `unplaced_item_cost` or `optional_item_cost`.
 
 Python API details: [`python.md`](python.md).
 
