@@ -72,7 +72,7 @@ Output:
 
 The last score is the 966 driving seconds plus `(966 - 600)**2 = 133956`.
 
-Every constraint accepts the same five parameters:
+Every constraint accepts five common settings:
 
 - `weight`: `None` is its default weight.
 - `level`: `None` is its default level, otherwise a `Level` or its name, such as

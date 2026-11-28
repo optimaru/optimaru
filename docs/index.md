@@ -44,7 +44,7 @@ solver.solve_with_constraints(plan, get_constraints([
 print(plan.score)                       # 0hard/0medium/-9660soft
 ```
 
-Every constraint accepts the same parameters: `weight`, `level` (`"hard"`,
+Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
 more than once. Each use case's `constraint_info()` function lists its constraints and
 their defaults. See the [use-case guides](use-cases/README.md) and the
@@ -54,7 +54,7 @@ their defaults. See the [use-case guides](use-cases/README.md) and the
 
 - **[Use cases](use-cases/README.md)**: the 24 models, the constraint contract
   they share (names, levels, the `weight` / `level` / `exponent` / `offset` /
-  `clip` parameters), and one guide per use case.
+  `clip` settings), and one guide per use case.
 - **[API reference](reference/vehicle-routing.md)**: generated from the package
   sources and the stubs of the compiled extensions, one page per use case.
 - **[How a solve runs, in the code](how-it-solves.md)**: a walkthrough of the search loop, with the

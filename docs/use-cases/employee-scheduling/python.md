@@ -145,9 +145,9 @@ calc = DecomposedCalculator(constraints)
 Solver(config).solve(schedule, calc)       # search AND final score use these constraints
 ```
 
-Every constraint accepts five common parameters in addition to its own options:
+Every constraint accepts five common settings in addition to its own options:
 
-| parameter | meaning |
+| setting | meaning |
 |---|---|
 | `weight=None` | how much one unit of violation hurts; `None` is the constraint's default weight (1 for every constraint here), `UndesiredDayCost(weight=2.0)` hurts twice as much |
 | `level=None` | `"hard"` (`Level.HARD`) makes it a must, `"soft"` (`Level.SOFT`) a nice-to-have, `None` keeps the constraint's default level; a reward refuses `"hard"`, and `"medium"` is refused (this use case has no medium level) |

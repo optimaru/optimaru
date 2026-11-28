@@ -55,7 +55,7 @@ solver.solve_with_constraints(plan, get_constraints([
 print(plan.score)                       # 0hard/0medium/-9660soft
 ```
 
-Every constraint accepts the same parameters: `weight`, `level` (`"hard"`,
+Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
 more than once. Each use case's `constraint_info()` function lists its constraints and
 their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the

@@ -74,8 +74,8 @@ print(plan.unassigned_delivery_ids())  # []
   only the listed constraints are scored, and None uses the default constraints
   at their default weights.
 - `pdp.Solver(config).solve(plan)` and
-  `pdp.Solver(config).solve_with_constraints(plan, constraints)` are the same
-  solves one level down. `SolverConfig` fields include `stop.time_limit_seconds`,
+  `pdp.Solver(config).solve_with_constraints(plan, constraints)` run the same
+  solver locally. Set options before constructing the solver. `SolverConfig` fields include `stop.time_limit_seconds`,
   `stop.step_limit`, `random_seed`, `parallel_solver_count`, `full_assert`,
   `stop.target_score`, `on_new_best` and the switches of the request-level
   operators: `alns.request_ruin` (with `alns.request_ruin_max_requests`),
