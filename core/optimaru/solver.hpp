@@ -26,13 +26,13 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/history_stages.hpp"
-#include "optimaru/search/moves/move_mix.hpp"
+#include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/operators.hpp"
-#include "optimaru/search/ruin_recreate/greedy_repair.hpp"
-#include "optimaru/search/ruin_recreate/kick.hpp"
-#include "optimaru/search/ruin_recreate/ruin_pool.hpp"
+#include "optimaru/insert/repair.hpp"
+#include "optimaru/search/perturbation/stagnation_kick.hpp"
+#include "optimaru/search/ruin/pool.hpp"
 #include "optimaru/select/schemes.hpp"
-#include "optimaru/search/strategies.hpp"
+#include "optimaru/search/strategies/strategies.hpp"
 #include "optimaru/stop/stop_condition.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/utils/random.hpp"
@@ -48,9 +48,9 @@ namespace optimaru {
 //      construct/construction.hpp), or the use case's own (set_construction);
 //   2. the search (run() below): one candidate move per step, judged by an
 //      Acceptor, until the StopCondition fires. A step's move is a built-in
-//      strategy (search/strategies.hpp), one of the caller's operators or a
-//      move of the ordinary mix (search/moves/move_mix.hpp); when the search
-//      stalls, a ruin-and-recreate kick (search/ruin_recreate/kick.hpp) or
+//      strategy (search/strategies/strategies.hpp), one of the caller's operators or a
+//      move of the ordinary mix (search/move_mix/move_mix.hpp); when the search
+//      stalls, a ruin-and-recreate kick (search/perturbation/stagnation_kick.hpp) or
 //      the next late-acceptance stage (accept/history_stages.hpp)
 //      takes the step;
 // plus the nearby-neighbour precomputation, custom operator registration and
@@ -60,7 +60,8 @@ namespace optimaru {
 // and how to add one; the steps are marked below as "How it solves, <n>".
 //
 // The loop is the solver's own and holds no move: every part it draws on is
-// a plugin under search/ (moves/, ruin_recreate/), accept/ or select/, the
+// a plugin under search/ (moves/, strategies/, ruin/, perturbation/),
+// insert/, accept/ or select/, the
 // built-in ones through the same MoveOperator / RuinOperator / Acceptor
 // interfaces a caller registers its own with.
 //

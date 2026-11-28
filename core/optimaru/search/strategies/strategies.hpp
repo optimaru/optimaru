@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_STRATEGIES_HPP
-#define OPTIMARU_SEARCH_STRATEGIES_HPP
+#ifndef OPTIMARU_SEARCH_STRATEGIES_STRATEGIES_HPP
+#define OPTIMARU_SEARCH_STRATEGIES_STRATEGIES_HPP
 
 #include <cstddef>
 #include <memory>
@@ -12,15 +12,15 @@
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/search/moves/descent.hpp"
-#include "optimaru/search/moves/ejection_chain.hpp"
-#include "optimaru/search/moves/granular_local_search.hpp"
-#include "optimaru/search/moves/iterated_local_search.hpp"
-#include "optimaru/search/moves/route_elimination.hpp"
+#include "optimaru/search/strategies/descent.hpp"
+#include "optimaru/search/strategies/ejection_chain.hpp"
+#include "optimaru/search/strategies/granular_local_search.hpp"
+#include "optimaru/search/strategies/iterated_local_search.hpp"
+#include "optimaru/search/strategies/route_elimination.hpp"
 #include "optimaru/search/operators.hpp"
-#include "optimaru/search/ruin_recreate/greedy_repair.hpp"
-#include "optimaru/search/ruin_recreate/ruin_pool.hpp"
-#include "optimaru/search/ruin_recreate/ruin_recreate_move.hpp"
+#include "optimaru/insert/repair.hpp"
+#include "optimaru/search/ruin/pool.hpp"
+#include "optimaru/search/strategies/ruin_recreate_move.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
@@ -32,8 +32,8 @@ namespace optimaru {
 // ---------------------------------------------------------------------------
 // The built-in strategies of one solve (StrategySettings): route elimination,
 // the ejection chain, the iterated local search, descent and destroy-repair
-// as a move. Each is a plugin like any other MoveOperator, in moves/ or
-// ruin_recreate/, drawn by weight before the ordinary move mix gets its turn
+// as a move. Each is a plugin like any other MoveOperator, one file each in
+// this directory, drawn by weight before the ordinary move mix gets its turn
 // (draw()). Their weights are small by necessity — each costs orders of
 // magnitude more than one sampled move — and the header of StrategySettings
 // records why that is a configured number here rather than something the
@@ -137,4 +137,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_STRATEGIES_HPP
+#endif  // OPTIMARU_SEARCH_STRATEGIES_STRATEGIES_HPP

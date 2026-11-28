@@ -113,7 +113,7 @@ public:
 
         // --- adaptive ruin & recreate (ALNS) ------------------------------
         // Search strategies registered as move operators from
-        // core/optimaru/search/moves/ and ruin_recreate/.
+        // core/optimaru/search/strategies/.
         // The weights are deliberately small: all three cost far more than one
         // sampled move (a descent sweep scans a whole list pair, the other two
         // run a repair), so they earn their keep at a few percent of steps and
@@ -136,7 +136,7 @@ public:
         // depot legs that only disappear when the LAST visit leaves, so every
         // intermediate step is uphill. 0.10 measured best; 0.02 gives +8.6%/36
         // and the difference between them is small (see the repair note in
-        // core's greedy_repair.hpp about nearby anchors during a route ruin).
+        // core's insert/repair.hpp about nearby anchors during a route ruin).
         double route_elimination_weight = 0.10;
         int route_elimination_max_size = 12;
         // Ejection chain: insert an unassigned visit (or take an infeasible

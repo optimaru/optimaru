@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Engine layout, by what each part does.** The engine headers moved into folders that follow a
+  solve (includes change, behaviour does not): `insert/` (what building and rebuilding a solution
+  share: `placement.hpp`, one element at its best place, and `repair.hpp`, the former
+  `search/ruin_recreate/greedy_repair.hpp`), `search/moves/` (the small moves only),
+  `search/move_mix/` (`move_mix.hpp`, `move_draw.hpp`), `search/strategies/` (`strategies.hpp` and
+  the built-in strategies: descent, ejection chain, iterated local search, granular local search,
+  route elimination, ruin & recreate as a move), `search/ruin/` (the ruin operators, `pool.hpp`,
+  `count.hpp`, `removal_gain.hpp`; the `_ruin` suffix is dropped) and `search/perturbation/`
+  (`stagnation_kick.hpp`, the former `search/ruin_recreate/kick.hpp`).
+  `search/moves/preview_evaluation.hpp` is now `solution/preview_evaluation.hpp`. A C++ caller that
+  includes one of the moved headers changes the path.
+
 ## 0.10.1
 
 **From 0.10.0.** Container loading's unloading options for vehicle loads, all off by default:
@@ -200,7 +214,7 @@ draws on every platform.
   `examples/container-loading.ipynb`. `benchmarks/container-loading` compares it, on instances
   whose fewest containers is known, with a CP-SAT model that places items freely; that model is
   kept in the benchmark project, and both answers are scored from where the items stand.
-- **Engine: one ruin-count helper.** `clamp_ruin_count` in `search/ruin_recreate/ruin_count.hpp`
+- **Engine: one ruin-count helper.** `clamp_ruin_count` in `search/ruin/count.hpp`
   now draws the ruin count of the destroy-repair move and the iterated local search;
   `kick_ruin_count` moved there from `kick.hpp`, which still includes it. Seeded results unchanged.
 - **New use case: box sizing (`optimaru.box_sizing`), the 23rd.** Which box sizes should a
@@ -313,7 +327,7 @@ draws on every platform.
   `cross_exchange.hpp` (sequence shape). `move_mix.hpp` keeps `MoveMixSampler`, which draws
   among them by weight, and `move_draw.hpp` holds what they draw with (`SampledMove`, the
   nearby pick). The granular descent of iterated local search, `GranularLocalSearch`, moves to
-  `search/moves/granular_local_search.hpp`. The draws are the same in the same order, so
+  `search/strategies/granular_local_search.hpp`. The draws are the same in the same order, so
   every seeded solve gives the same result; `move_mix.hpp` and `iterated_local_search.hpp`
   still include what they used to provide. Nothing changes in the Python package.
 - **Breaking (C++): `utils/` holds what the engine's folders share.** `portable_random.hpp`
@@ -342,10 +356,10 @@ draws on every platform.
   whole iteration of a solve (choose a move, score it, ask the acceptor, tell the selectors, and
   kick or start the next late-acceptance stage on a stall), so it is now `Solver::run`, in
   `solver.hpp`, and it holds no move. What the header carried beside the loop moved to the folder
-  it belongs to: the ordinary moves to `search/moves/move_mix.hpp` (`MoveMixSampler`), the
-  stagnation kick to `search/ruin_recreate/kick.hpp` (`StagnationKick`), the ruin operators of a
-  solve and their adaptive selection to `search/ruin_recreate/ruin_pool.hpp` (`RuinPool`), the
-  built-in strategies and the draw among them to `search/strategies.hpp` (`BuiltinStrategies`),
+  it belongs to: the ordinary moves to `search/move_mix/move_mix.hpp` (`MoveMixSampler`), the
+  stagnation kick to `search/perturbation/stagnation_kick.hpp` (`StagnationKick`), the ruin operators of a
+  solve and their adaptive selection to `search/ruin/pool.hpp` (`RuinPool`), the
+  built-in strategies and the draw among them to `search/strategies/strategies.hpp` (`BuiltinStrategies`),
   the acceptor factory to `accept/acceptors.hpp` (`make_acceptor`) and the outcome of a
   candidate to `select/scheme.hpp` (`classify_outcome`). `Solver`'s public interface is
   unchanged, and so is every solve: the same seed and step limit give the same result. Nothing

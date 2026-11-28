@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "optimaru/construct/initialization_order.hpp"
+#include "optimaru/insert/placement.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
@@ -20,25 +21,6 @@ namespace optimaru {
 // Give every entity without a value, in initialization order, the value with
 // the best score at that point. With a difficulty hook this is first fit
 // decreasing.
-
-// Assign entity e the value with the best score (the first on ties). The
-// ruin-and-recreate repair reuses it.
-template <typename Solution>
-void place_best_value(Editor<Solution>& editor, int e, int value_count) {
-    Score best_score;
-    bool best_initialized = false;
-    int best_value = 0;
-    for (int v = 0; v < value_count; ++v) {
-        editor.assign(e, v);
-        Score candidate = editor.score();
-        if (!best_initialized || candidate > best_score) {
-            best_score = candidate;
-            best_initialized = true;
-            best_value = v;
-        }
-    }
-    editor.assign(e, best_value);
-}
 
 template <typename Solution>
 void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {

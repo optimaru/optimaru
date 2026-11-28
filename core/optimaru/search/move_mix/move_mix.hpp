@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_MOVES_MOVE_MIX_HPP
-#define OPTIMARU_SEARCH_MOVES_MOVE_MIX_HPP
+#ifndef OPTIMARU_SEARCH_MOVE_MIX_MOVE_MIX_HPP
+#define OPTIMARU_SEARCH_MOVE_MIX_MOVE_MIX_HPP
 
 #include <random>
 
@@ -17,9 +17,9 @@
 #include "optimaru/search/moves/element_swap.hpp"
 #include "optimaru/search/moves/list_move.hpp"
 #include "optimaru/search/moves/movable_entity.hpp"
-#include "optimaru/search/moves/move_draw.hpp"
+#include "optimaru/search/move_mix/move_draw.hpp"
 #include "optimaru/search/moves/or_opt.hpp"
-#include "optimaru/search/moves/preview_evaluation.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 #include "optimaru/search/moves/relocate.hpp"
 #include "optimaru/search/moves/swap.hpp"
 #include "optimaru/search/moves/two_opt.hpp"
@@ -185,4 +185,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_MOVES_MOVE_MIX_HPP
+#endif  // OPTIMARU_SEARCH_MOVE_MIX_MOVE_MIX_HPP

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "optimaru/construct/initialization_order.hpp"
+#include "optimaru/insert/placement.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
@@ -19,33 +20,6 @@ namespace optimaru {
 // ---------------------------------------------------------------------------
 // Insert every element in no list, in initialization order, at the (list,
 // position) with the best score at that point.
-
-// Insert element e at the best position over all (list, position) pairs (the
-// first on ties). Does not touch the local search's element index.
-template <typename Solution>
-void place_cheapest_insertion_full_scan(Editor<Solution>& editor, int e) {
-    using Traits = SolutionTraits<Solution>;
-    Solution& solution = editor.solution();
-    const int list_count = Traits::list_count(solution);
-    Score best_score;
-    bool best_initialized = false;
-    int best_list = 0, best_pos = 0;
-    for (int l = 0; l < list_count; ++l) {
-        const int size = Traits::list_size(solution, l);
-        for (int p = 0; p <= size; ++p) {
-            editor.insert(l, p, e);
-            Score candidate = editor.score();
-            editor.remove(l, p);
-            if (!best_initialized || candidate > best_score) {
-                best_score = candidate;
-                best_initialized = true;
-                best_list = l;
-                best_pos = p;
-            }
-        }
-    }
-    editor.insert(best_list, best_pos, e);
-}
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {

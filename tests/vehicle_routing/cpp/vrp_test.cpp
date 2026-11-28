@@ -16,7 +16,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/element_index.hpp"
-#include "optimaru/search/ruin_recreate/greedy_repair.hpp"
+#include "optimaru/insert/repair.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
@@ -317,7 +317,7 @@ void testAlnsBeatsPlainLocalSearch() {
 
 // -------------------------------------------------------------------------
 // The four local search strategies,
-// each a MoveOperator plugin in core (search/moves/ and search/ruin_recreate/):
+// each a MoveOperator plugin in core (search/strategies/):
 // best-improvement granular descent over a nearby route pair,
 // destroy-and-repair as an ordinary acceptor-judged move (rather than only a
 // stagnation kick), emptying a whole route in one move, and the ejection

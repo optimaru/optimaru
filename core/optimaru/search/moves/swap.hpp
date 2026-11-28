@@ -9,7 +9,7 @@
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/search/moves/movable_entity.hpp"
-#include "optimaru/search/moves/move_draw.hpp"
+#include "optimaru/search/move_mix/move_draw.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace optimaru {

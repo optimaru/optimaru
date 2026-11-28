@@ -326,8 +326,16 @@ core/optimaru/
 │   └── constraint_assembly.hpp   default constraint set: weight / level /
 │                                 exponent / offset / clip / drop by name,
 │                                 repeated instances, info() catalog
+├── insert/                       placing elements, shared by building and
+│   │                             rebuilding a solution
+│   ├── placement.hpp             one element at its best place by a full
+│   │                             scan (best value / cheapest insertion)
+│   └── repair.hpp                GreedyRepair: ruin a set and put it back
+│                                 (cheapest insertion over nearby candidates,
+│                                 or regret-k)
 ├── construct/                    the initial solution, one file per heuristic:
-│                                 first_fit (decreasing), cheapest_insertion;
+│                                 first_fit (decreasing), cheapest_insertion
+│                                 (both place with insert/placement.hpp);
 │                                 construction, which picks by shape and is
 │                                 replaced by Solver::set_construction
 ├── stop/                         when a solve ends, one file per criterion:
@@ -341,23 +349,22 @@ core/optimaru/
 │   │                             (Solver::run) draws; it holds no loop of its own
 │   ├── operators.hpp             the plugin points for custom operators
 │   │                             (MoveOperator / RuinOperator)
-│   ├── strategies.hpp            the built-in strategies of a solve and the
-│   │                             draw among them
-│   ├── moves/                    every move the step loop draws, one file
-│   │                             each: the ordinary moves (change, swap,
-│   │                             relocate, element swap, 2-opt, Or-opt, 2-opt*,
-│   │                             CROSS-exchange) and move_mix, the weighted draw
-│   │                             among them; list_move, the sequence moves'
-│   │                             preview / apply / undo; the strategies
-│   │                             descent, ejection chain, iterated local search
-│   │                             (with granular_local_search, its descent),
-│   │                             route elimination
-│   └── ruin_recreate/            one destroy-and-repair unit: the ruin operators
-│                                 (random, related, worst, SISR, route) and
-│                                 ruin_pool, the adaptive selection over them;
-│                                 the greedy / regret-k recreate; kick, the
-│                                 stagnation kick; ruin_recreate_move, the same
-│                                 parts as an ordinary move
+│   ├── moves/                    the ordinary small moves, one file each:
+│   │                             change, swap, relocate, element swap, 2-opt,
+│   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the
+│   │                             sequence moves' preview / apply / undo
+│   ├── move_mix/                 move_mix, the weighted draw among the small
+│   │                             moves, and move_draw, where they draw from
+│   ├── strategies/               the built-in strategies, large moves drawn by
+│   │                             probability ahead of the mix: strategies.hpp
+│   │                             (the draw), descent, ejection chain, iterated
+│   │                             local search (with granular_local_search, its
+│   │                             descent), route elimination, ruin_recreate_move
+│   ├── ruin/                     the ruin operators (random, related, worst,
+│   │                             SISR, route) and pool, the adaptive selection
+│   │                             over them; count, how many a ruin removes
+│   └── perturbation/             stagnation_kick: when the search stalls, a
+│                                 large ruin and repair taken whatever it scores
 ├── accept/                       whether the step loop keeps a move: Acceptor
 │                                 and one file per rule: hill climbing, late
 │                                 acceptance, entity tabu, simulated annealing,

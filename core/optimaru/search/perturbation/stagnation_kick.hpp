@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_SEARCH_RUIN_RECREATE_KICK_HPP
-#define OPTIMARU_SEARCH_RUIN_RECREATE_KICK_HPP
+#ifndef OPTIMARU_SEARCH_PERTURBATION_STAGNATION_KICK_HPP
+#define OPTIMARU_SEARCH_PERTURBATION_STAGNATION_KICK_HPP
 
 #include <algorithm>
 #include <cstdint>
@@ -11,12 +11,12 @@
 
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/search/moves/move_mix.hpp"
+#include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/operators.hpp"
-#include "optimaru/search/ruin_recreate/greedy_repair.hpp"
-#include "optimaru/search/ruin_recreate/removal_gain.hpp"
-#include "optimaru/search/ruin_recreate/ruin_count.hpp"
-#include "optimaru/search/ruin_recreate/ruin_pool.hpp"
+#include "optimaru/insert/repair.hpp"
+#include "optimaru/search/ruin/removal_gain.hpp"
+#include "optimaru/search/ruin/count.hpp"
+#include "optimaru/search/ruin/pool.hpp"
 #include "optimaru/select/scheme.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
@@ -90,4 +90,4 @@ private:
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_SEARCH_RUIN_RECREATE_KICK_HPP
+#endif  // OPTIMARU_SEARCH_PERTURBATION_STAGNATION_KICK_HPP
