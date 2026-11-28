@@ -54,7 +54,7 @@ def test_solve_config_to_core():
     assert core.stop.target_score == (0, float("-inf"))
 
     with pytest.raises(ValueError):
-        SolveConfig(alns={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.1})
+        SolveConfig(perturbation={"min_ruin_fraction": 0.5, "max_ruin_fraction": 0.1})
 
 
 def _dump_with_round(value):

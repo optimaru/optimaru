@@ -68,7 +68,7 @@ def test_no_permutation_breaking_knob_is_exposed():
     breaking = (
         "moves.change_weight",
         "moves.swap_weight",
-        "alns_trigger.enabled",
+        "perturbation.enabled",
         "strategies.descent_weight",
         "selection.nearby_probability",
     )

@@ -135,7 +135,7 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   parameters of each rule (see
   [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule)),
   `acceptance.late_acceptance_size`, `selection.machine_move_probability`, `custom_moves.priority_swap`,
-  `custom_moves.share`, `moves.change_weight`, `moves.swap_weight`, `alns_trigger.*`, `alns.*`,
+  `custom_moves.share`, `moves.change_weight`, `moves.swap_weight`, `perturbation.*`, `ruin_recreate.*`,
   `stop.target_score`, `full_assert`,
   `on_new_best`); `on_new_best` is called with `(step, Score)`. `stop.time_limit_seconds=0`
   returns the start as is.

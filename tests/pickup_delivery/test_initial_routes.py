@@ -127,7 +127,7 @@ def test_an_initial_route_is_where_the_solve_starts():
     request_model = PdpRequest(
         model_input=model_input,
         timelimit=0,
-        solver_parameters={"stop": {"step_limit": 1}, "alns_trigger": {"enabled": False}},
+        solver_parameters={"stop": {"step_limit": 1}, "perturbation": {"enabled": False}},
     )
 
     solution = solve_request(request_model)
@@ -303,7 +303,7 @@ def test_the_search_takes_a_misplaced_required_request_to_its_vehicle():
     model_input = line_input(vehicles, [bound("a", "v39")], places)
     only_the_pair_move = {
         "stop": {"step_limit": 8},
-        "alns_trigger": {"enabled": False},
+        "perturbation": {"enabled": False},
         "custom_moves": {"pair_assignment_probability": 0.0},
         "moves": {
             "relocate_weight": 0.0,

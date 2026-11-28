@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Breaking: `SolverConfig` groups `alns_trigger` and `alns` are now `perturbation` and
+  `ruin_recreate`.** `perturbation` holds when a stalled search is kicked and how large the kick is
+  (`enabled`, `unimproved_steps`, `min_ruin_fraction`, `max_ruin_fraction`, `max_ruin_count`,
+  `polish_steps`); `ruin_recreate` holds what every ruin & recreate shares, the kick and the
+  strategies that ruin alike (`operator_decay`, `rewards`, `selection_type`, the ruin switches such
+  as `sisr_ruin` / `route_ruin` / `request_ruin`, `regret_k`, `blink_rate`, ...). A request's
+  `solver_parameters` and a JSON config use the new group names; the old ones are refused. In C++,
+  `AlnsTriggerSettings` and `AlnsSettings` are `PerturbationSettings` (`Settings::perturbation`) and
+  `RuinRecreateSettings` (`Settings::ruin_recreate`). Measured before the rename: switching the
+  kick off loses in eight use cases (school timetabling, flight crew, meeting, sports league,
+  conference, task assigning, maintenance, pickup & delivery), so it stays, under its own name.
 - **Engine layout, by what each part does.** The engine headers moved into folders that follow a
   solve (includes change, behaviour does not): `insert/` (what building and rebuilding a solution
   share: `placement.hpp`, one element at its best place, and `repair.hpp`, the former

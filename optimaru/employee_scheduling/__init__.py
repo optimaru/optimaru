@@ -74,7 +74,7 @@ from .constraints import (
 from .helpers import list_constraints, make_random_roster, summary, to_dataframe
 from .models import solve_request, with_initial_solution
 
-# The settings by stage of the solve (optimaru._config): config.stop, config.alns, ...
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [

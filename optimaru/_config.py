@@ -6,13 +6,14 @@ A solve runs in stages, and every setting belongs to one of them::
     construction   the first solution s0
     stop           when the search stops
     cost           what a solution is scored on (beyond the `constraints=` of solve)
-    alns_trigger   when the search counts as stalled and a ruin & recreate kick runs
+    perturbation   when the search counts as stalled, and the ruin & recreate kick it takes
     strategies     a step's move, first: a built-in strategy drawn by its weight
     custom_moves   a step's move, next: one of the use case's own moves
     moves          a step's move, otherwise: the move mix
     selection      what the move mix moves: nearby candidates and the use case's hints
     acceptance     whether the candidate s' becomes the current solution
-    alns           the kick itself: which ruins, how much, how it is rebuilt
+    ruin_recreate  the ruin operators, their selection and the repair, shared by the
+                   kick and the strategies that ruin
     run            seeds, parallel starts and debugging aids
 
 so a setting is read and written as ``config.<group>.<name>``::
@@ -20,11 +21,11 @@ so a setting is read and written as ``config.<group>.<name>``::
     config = vehicle_routing.SolverConfig()
     config.stop.time_limit_seconds = 10
     config.moves.two_opt_weight = 0.2
-    config.alns.min_ruin_fraction = 0.05
+    config.perturbation.min_ruin_fraction = 0.05
 
 or given per group when the config is made::
 
-    vehicle_routing.SolverConfig(stop={"time_limit_seconds": 10}, alns={"min_ruin_fraction": 0.05})
+    vehicle_routing.SolverConfig(stop={"time_limit_seconds": 10}, perturbation={"min_ruin_fraction": 0.05})
 
 `FIELDS` below is the one table of where each setting lives. The compiled
 ``SolverConfig`` of each package keeps its own (flat) field names; this module
@@ -43,13 +44,13 @@ GROUPS: tuple[str, ...] = (
     "construction",
     "stop",
     "cost",
-    "alns_trigger",
+    "perturbation",
     "strategies",
     "custom_moves",
     "moves",
     "selection",
     "acceptance",
-    "alns",
+    "ruin_recreate",
     "run",
 )
 
@@ -69,9 +70,9 @@ FIELDS: dict[str, tuple[str, str]] = {
     "best_score_limit": ("stop", "target_score"),
     # cost: the objective's own settings (the constraints themselves go to solve(constraints=...))
     "weights": ("cost", "weights"),
-    # alns_trigger: when a kick runs
-    "ruin_recreate": ("alns_trigger", "enabled"),
-    "ruin_recreate_unimproved_step_trigger": ("alns_trigger", "unimproved_steps"),
+    # perturbation: when a kick runs, and the kick
+    "ruin_recreate": ("perturbation", "enabled"),
+    "ruin_recreate_unimproved_step_trigger": ("perturbation", "unimproved_steps"),
     # strategies: drawn first, each by its own weight, in the engine's order
     "route_elimination_weight": ("strategies", "route_elimination_weight"),
     "route_elimination_max_size": ("strategies", "route_elimination_max_size"),
@@ -184,28 +185,28 @@ FIELDS: dict[str, tuple[str, str]] = {
     "restart_segments": ("acceptance", "restart_segments"),
     "fill_tie_break": ("acceptance", "fill_tie_break"),
     "reheat": ("acceptance", "reheat"),
-    # alns: the kick
-    "ruin_recreate_min_ruin_fraction": ("alns", "min_ruin_fraction"),
-    "ruin_recreate_max_ruin_fraction": ("alns", "max_ruin_fraction"),
-    "ruin_recreate_max_ruin_count": ("alns", "max_ruin_count"),
-    "ruin_recreate_polish_steps": ("alns", "polish_steps"),
-    "ruin_recreate_operator_decay": ("alns", "operator_decay"),
-    "ruin_recreate_rewards": ("alns", "rewards"),
-    "ruin_recreate_selection_type": ("alns", "selection_type"),
-    "ruin_recreate_selection_segment_length": ("alns", "selection_segment_length"),
-    "ruin_recreate_selection_alpha": ("alns", "selection_alpha"),
-    "sisr_ruin": ("alns", "sisr_ruin"),
-    "sisr_max_string_removals": ("alns", "sisr_max_string_removals"),
-    "sisr_max_string_size": ("alns", "sisr_max_string_size"),
-    "route_ruin": ("alns", "route_ruin"),
-    "group_ruin_recreate": ("alns", "group_ruin"),
-    "group_ruin_max_visits": ("alns", "group_ruin_max_visits"),
-    "request_ruin_recreate": ("alns", "request_ruin"),
-    "request_ruin_max_requests": ("alns", "request_ruin_max_requests"),
-    "pair_ruin": ("alns", "pair_ruin"),
-    "employee_ruin_moves": ("alns", "employee_ruin"),
-    "regret_k": ("alns", "regret_k"),
-    "blink_rate": ("alns", "blink_rate"),
+    # the kick's size (perturbation) and what every ruin & recreate shares (ruin_recreate)
+    "ruin_recreate_min_ruin_fraction": ("perturbation", "min_ruin_fraction"),
+    "ruin_recreate_max_ruin_fraction": ("perturbation", "max_ruin_fraction"),
+    "ruin_recreate_max_ruin_count": ("perturbation", "max_ruin_count"),
+    "ruin_recreate_polish_steps": ("perturbation", "polish_steps"),
+    "ruin_recreate_operator_decay": ("ruin_recreate", "operator_decay"),
+    "ruin_recreate_rewards": ("ruin_recreate", "rewards"),
+    "ruin_recreate_selection_type": ("ruin_recreate", "selection_type"),
+    "ruin_recreate_selection_segment_length": ("ruin_recreate", "selection_segment_length"),
+    "ruin_recreate_selection_alpha": ("ruin_recreate", "selection_alpha"),
+    "sisr_ruin": ("ruin_recreate", "sisr_ruin"),
+    "sisr_max_string_removals": ("ruin_recreate", "sisr_max_string_removals"),
+    "sisr_max_string_size": ("ruin_recreate", "sisr_max_string_size"),
+    "route_ruin": ("ruin_recreate", "route_ruin"),
+    "group_ruin_recreate": ("ruin_recreate", "group_ruin"),
+    "group_ruin_max_visits": ("ruin_recreate", "group_ruin_max_visits"),
+    "request_ruin_recreate": ("ruin_recreate", "request_ruin"),
+    "request_ruin_max_requests": ("ruin_recreate", "request_ruin_max_requests"),
+    "pair_ruin": ("ruin_recreate", "pair_ruin"),
+    "employee_ruin_moves": ("ruin_recreate", "employee_ruin"),
+    "regret_k": ("ruin_recreate", "regret_k"),
+    "blink_rate": ("ruin_recreate", "blink_rate"),
     # run
     "random_seed": ("run", "random_seed"),
     "parallel_solver_count": ("run", "parallel_solver_count"),
@@ -226,7 +227,7 @@ def config_fields(compiled: type) -> list[str]:
 
 
 class _Group:
-    """One group of a config: ``config.alns``. Reads and writes go to the config itself."""
+    """One group of a config: ``config.perturbation``. Reads and writes go to the config itself."""
 
     __slots__ = ("_config", "_group", "_names")
 

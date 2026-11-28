@@ -59,7 +59,8 @@ public:
                           config.strategies.ejection_chain_max_evaluations),
           granular_local_search_(index, nearby,
                                  config.strategies.iterated_local_search_max_segment),
-          ils_ruin_selector_(make_operator_selection_scheme(config.alns, ruins.operators().size())),
+          ils_ruin_selector_(
+                  make_operator_selection_scheme(config.ruin_recreate, ruins.operators().size())),
           iterated_local_search_(
                   index, repair, granular_local_search_, ruins.operators(), *ils_ruin_selector_,
                   config.strategies.iterated_local_search_min_ruin,

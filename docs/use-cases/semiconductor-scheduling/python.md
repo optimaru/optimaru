@@ -89,7 +89,7 @@ For finer control build `fab.SolverConfig()` and pass `config=`:
 | `selection.machine_move_probability` | 0.55 | share of change moves that switch a machine (else a priority shift of 1..8) |
 | `custom_moves.priority_swap`, `custom_moves.share` | True, 0.45 | the priority swap of two operations, and its gate |
 | `moves.change_weight`, `moves.swap_weight` | 1, 0 | the engine's assignment-shape move mix |
-| `alns_trigger.enabled`, `ruin_recreate_*` | off | the engine's ALNS (a recreate decodes once per candidate value) |
+| `perturbation.enabled`, `ruin_recreate_*` | off | the engine's ALNS (a recreate decodes once per candidate value) |
 | `stop.target_score`, `full_assert`, `on_new_best` | | stop early, verify every move, `on_new_best(step, score)` |
 
 ## JSON in, JSON out
@@ -98,7 +98,7 @@ For finer control build `fab.SolverConfig()` and pass `config=`:
 `model_input`, with the settings of the solve under the names of `solve`'s keywords
 (`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
 `full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"alns": {"min_ruin_fraction": 0.05}}`). It
+`{"perturbation": {"min_ruin_fraction": 0.05}}`). It
 returns the solved `SemiconductorScheduleModel`, as `solve(model, ...)` does, and leaves the request
 unchanged. `constraints=` is the selection `solve` takes.
 

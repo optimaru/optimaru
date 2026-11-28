@@ -68,9 +68,9 @@ from .. import _api
 from .._config import set_nested
 from .._constraint import ParameterUse, _check_literal_offset, require_costs
 from .._models import (
-    AlnsGroup,
-    AlnsTriggerGroup,
     MovesGroup,
+    PerturbationGroup,
+    RuinRecreateGroup,
     SolveRequest,
     StopGroup,
     StrictModel,
@@ -379,7 +379,7 @@ class _Selection(StrictModel):
     nearby_shifts_probability: float = Field(default=0.65, ge=0, le=1)
 
 
-class _Alns(AlnsGroup):
+class _RuinRecreate(RuinRecreateGroup):
     employee_ruin: bool = True
 
 
@@ -389,8 +389,8 @@ class _Alns(AlnsGroup):
 _PORTFOLIO_KEYS = frozenset(
     {f"construction.{n}" for n in _Construction.model_fields}
     | {f"acceptance.{n}" for n in _Acceptance.model_fields}
-    | {f"alns_trigger.{n}" for n in AlnsTriggerGroup.model_fields}
-    | {f"alns.{n}" for n in _Alns.model_fields}
+    | {f"perturbation.{n}" for n in PerturbationGroup.model_fields}
+    | {f"ruin_recreate.{n}" for n in _RuinRecreate.model_fields}
     | {f"strategies.{n}" for n in _Strategies.model_fields}
     | {f"custom_moves.{n}" for n in _CustomMoves.model_fields}
     | {f"moves.{n}" for n in ("change_weight", "swap_weight")}
@@ -401,7 +401,7 @@ _PORTFOLIO_KEYS = frozenset(
 class SolverSettings(StrictModel):
     """Employee scheduling's search settings: a ``SolverConfig`` in JSON, by group (`optimaru._config`).
 
-    The groups hold the config's settings under its names (``{"alns": {"min_ruin_fraction": 0.05}}``).
+    The groups hold the config's settings under its names (``{"perturbation": {"min_ruin_fraction": 0.05}}``).
     ``random_seed`` and ``stop_at_first_feasible`` are the request's own fields under another
     name; ``multi_start``, ``portfolio`` and ``select_coverage_divisor`` steer the starts.
     """
@@ -411,13 +411,13 @@ class SolverSettings(StrictModel):
 
     construction: _Construction = Field(default_factory=_Construction)
     stop: StopGroup = Field(default_factory=StopGroup)
-    alns_trigger: AlnsTriggerGroup = Field(default_factory=AlnsTriggerGroup)
+    perturbation: PerturbationGroup = Field(default_factory=PerturbationGroup)
     strategies: _Strategies = Field(default_factory=_Strategies)
     custom_moves: _CustomMoves = Field(default_factory=_CustomMoves)
     moves: _Moves = Field(default_factory=_Moves)
     selection: _Selection = Field(default_factory=_Selection)
     acceptance: _Acceptance = Field(default_factory=_Acceptance)
-    alns: _Alns = Field(default_factory=_Alns)
+    ruin_recreate: _RuinRecreate = Field(default_factory=_RuinRecreate)
 
     # Multi-start: run this many independent solves (seed = random_seed + i) in parallel
     # processes and keep the best. The metaheuristic has real run-to-run variance, so best-of-n

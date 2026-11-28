@@ -53,15 +53,15 @@ def test_solver_config_exposes_engine_knobs():
     cfg.stop.step_limit = 123
     cfg.stop.unimproved_step_limit = 45
     cfg.stop.unimproved_time_limit_seconds = 0.25
-    cfg.alns_trigger.enabled = False
+    cfg.perturbation.enabled = False
     cfg.construction.employee_greedy = False
-    cfg.alns_trigger.unimproved_steps = 50
-    cfg.alns.min_ruin_fraction = 0.2
-    cfg.alns.max_ruin_fraction = 0.4
-    cfg.alns.max_ruin_count = 12
-    cfg.alns.operator_decay = 0.6
-    cfg.alns.rewards = [10.0, 5.0, 1.0, 0.0]
-    cfg.alns.polish_steps = 20
+    cfg.perturbation.unimproved_steps = 50
+    cfg.perturbation.min_ruin_fraction = 0.2
+    cfg.perturbation.max_ruin_fraction = 0.4
+    cfg.perturbation.max_ruin_count = 12
+    cfg.ruin_recreate.operator_decay = 0.6
+    cfg.ruin_recreate.rewards = [10.0, 5.0, 1.0, 0.0]
+    cfg.perturbation.polish_steps = 20
     cfg.strategies.ruin_recreate_weight = 0.05
     cfg.strategies.ruin_recreate_max_ruin = 8
     cfg.strategies.descent_weight = 0.02
@@ -76,15 +76,15 @@ def test_solver_config_exposes_engine_knobs():
     cfg.custom_moves.employee_window = True
     cfg.custom_moves.employee_window_max_days = 3
     cfg.custom_moves.share = 0.15
-    cfg.alns.employee_ruin = False
+    cfg.ruin_recreate.employee_ruin = False
     cfg.moves.or_opt_weight = 0.15
 
     assert cfg.stop.step_limit == 123
     assert cfg.stop.unimproved_step_limit == 45
     assert cfg.stop.unimproved_time_limit_seconds == pytest.approx(0.25)
-    assert cfg.alns_trigger.enabled is False
+    assert cfg.perturbation.enabled is False
     assert cfg.construction.employee_greedy is False
-    assert cfg.alns.rewards == [10.0, 5.0, 1.0, 0.0]
+    assert cfg.ruin_recreate.rewards == [10.0, 5.0, 1.0, 0.0]
     assert cfg.moves.change_weight == 1.0
     assert cfg.moves.swap_weight == 0.0
     assert cfg.custom_moves.smart_change is True
@@ -95,7 +95,7 @@ def test_solver_config_exposes_engine_knobs():
     assert cfg.custom_moves.employee_window is True
     assert cfg.custom_moves.employee_window_max_days == 3
     assert cfg.custom_moves.share == 0.15
-    assert cfg.alns.employee_ruin is False
+    assert cfg.ruin_recreate.employee_ruin is False
     assert cfg.moves.or_opt_weight == 0.15
     assert cfg.strategies.ruin_recreate_weight == 0.05
     assert cfg.strategies.ruin_recreate_max_ruin == 8
@@ -114,7 +114,7 @@ def test_solver_config_exposes_engine_knobs():
     with pytest.raises(ValueError, match="finite and >= 0"):
         cfg.stop.unimproved_time_limit_seconds = -0.1
     with pytest.raises(ValueError, match="exactly 4"):
-        cfg.alns.rewards = [1.0, 2.0, 3.0]
+        cfg.ruin_recreate.rewards = [1.0, 2.0, 3.0]
 
 
 def test_reference_score_is_the_hand_computed_one():
@@ -139,7 +139,7 @@ def test_default_assembly_grouped_search_matches_builtin_trajectory():
         cfg.stop.step_limit = 5000
         cfg.run.random_seed = 23
         cfg.custom_moves.guided = False
-        cfg.alns_trigger.enabled = False
+        cfg.perturbation.enabled = False
         cfg.run.on_new_best = lambda step, score: trajectory.append((step, str(score)))
         solver = es.Solver(cfg)
         if calculator is None:
@@ -179,7 +179,7 @@ def test_modified_default_assembly_keeps_grouping_and_custom_score():
     cfg.stop.step_limit = 5000
     cfg.run.random_seed = 29
     cfg.custom_moves.guided = False
-    cfg.alns_trigger.enabled = False
+    cfg.perturbation.enabled = False
     cfg.run.on_new_best = lambda step, score: trajectory.append((step, str(score)))
     es.Solver(cfg).solve(schedule, calculator)
 
@@ -333,7 +333,7 @@ def test_employee_specific_moves_keep_incremental_score_exact():
     cfg.custom_moves.employee_run_repair_max_days = 3
     cfg.custom_moves.employee_window = True
     cfg.custom_moves.employee_window_max_days = 3
-    cfg.alns.employee_ruin = True
+    cfg.ruin_recreate.employee_ruin = True
     es.Solver(cfg).solve(schedule, es.default_calculator())
 
     assert str(schedule.score) == str(es.default_calculator().score(schedule))
@@ -357,8 +357,8 @@ def test_search_strategies_keep_incremental_score_exact(descent, as_move):
     cfg.stop.time_limit_seconds = 2.0
     cfg.strategies.descent_weight = descent
     cfg.strategies.ruin_recreate_weight = as_move
-    cfg.alns_trigger.unimproved_steps = 200
-    cfg.alns.polish_steps = 50
+    cfg.perturbation.unimproved_steps = 200
+    cfg.perturbation.polish_steps = 50
     es.Solver(cfg).solve(schedule, es.default_calculator())
 
     assert str(schedule.score) == str(es.default_calculator().score(schedule))

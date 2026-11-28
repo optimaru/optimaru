@@ -27,9 +27,9 @@ from ._solve import FIRST_FEASIBLE_LIMIT
 
 __all__ = [
     "AcceptanceGroup",
-    "AlnsGroup",
-    "AlnsTriggerGroup",
     "MovesGroup",
+    "PerturbationGroup",
+    "RuinRecreateGroup",
     "SolveConfigBase",
     "SolveRequest",
     "StopGroup",
@@ -70,28 +70,30 @@ class AcceptanceGroup(StrictModel):
     late_acceptance_size: int = Field(default=0, ge=0)
 
 
-class AlnsTriggerGroup(StrictModel):
-    """``config.alns_trigger``: whether a stalled search is kicked, and after how many steps."""
+class PerturbationGroup(StrictModel):
+    """``config.perturbation``: whether a stalled search is kicked, after how many steps, and how
+    large the kick is."""
 
     enabled: bool = True
     unimproved_steps: int = Field(default=5000, ge=0)
-
-
-class AlnsGroup(StrictModel):
-    """``config.alns``: the kick."""
-
     min_ruin_fraction: float = Field(default=0.10, ge=0)
     max_ruin_fraction: float = Field(default=0.30, ge=0)
     max_ruin_count: int = Field(default=60, ge=1)
-    operator_decay: float = Field(default=0.8, ge=0, le=1)
-    rewards: list[float] = Field(default_factory=lambda: [33.0, 9.0, 3.0, 0.0], min_length=4, max_length=4)
     polish_steps: int = Field(default=5000, ge=0)
 
     @model_validator(mode="after")
     def _valid_ruin_fraction_range(self):
         if self.min_ruin_fraction > self.max_ruin_fraction:
-            raise ValueError("alns.min_ruin_fraction must be <= alns.max_ruin_fraction")
+            raise ValueError("perturbation.min_ruin_fraction must be <= perturbation.max_ruin_fraction")
         return self
+
+
+class RuinRecreateGroup(StrictModel):
+    """``config.ruin_recreate``: the adaptive selection over the ruin operators, shared by the kick
+    and the strategies that ruin."""
+
+    operator_decay: float = Field(default=0.8, ge=0, le=1)
+    rewards: list[float] = Field(default_factory=lambda: [33.0, 9.0, 3.0, 0.0], min_length=4, max_length=4)
 
 
 class MovesGroup(StrictModel):
@@ -106,13 +108,13 @@ _GROUP_FIELDS = (
     "construction",
     "stop",
     "cost",
-    "alns_trigger",
+    "perturbation",
     "strategies",
     "custom_moves",
     "moves",
     "selection",
     "acceptance",
-    "alns",
+    "ruin_recreate",
     "run",
 )
 
@@ -142,7 +144,7 @@ class SolveConfigBase(StrictModel):
     (``time_limit_seconds``, ``random_seed``, ``parallel_solver_count``,
     ``stop_at_first_feasible``, ``full_assert``); everything else is grouped as the compiled
     ``SolverConfig`` groups it (`optimaru._config`), under the same names:
-    ``{"alns": {"min_ruin_fraction": 0.05}}``. Flight crew scheduling, sports league
+    ``{"perturbation": {"min_ruin_fraction": 0.05}}``. Flight crew scheduling, sports league
     scheduling and school timetabling use these groups as they are; conference scheduling
     adds settings of its own to some of them.
     """
@@ -155,8 +157,8 @@ class SolveConfigBase(StrictModel):
 
     stop: StopGroup = Field(default_factory=StopGroup)
     acceptance: AcceptanceGroup = Field(default_factory=AcceptanceGroup)
-    alns_trigger: AlnsTriggerGroup = Field(default_factory=AlnsTriggerGroup)
-    alns: AlnsGroup = Field(default_factory=AlnsGroup)
+    perturbation: PerturbationGroup = Field(default_factory=PerturbationGroup)
+    ruin_recreate: RuinRecreateGroup = Field(default_factory=RuinRecreateGroup)
     moves: MovesGroup = Field(default_factory=MovesGroup)
 
     #: The target "stop at the first feasible solution" sets on this use case's score.
@@ -220,7 +222,7 @@ def apply_solver_parameters(config, parameters: dict[str, Any]) -> None:
     """Set a request's ``solver_parameters`` on ``config``, a compiled ``SolverConfig``.
 
     The parameters come by group, as the config has them (`optimaru._config`):
-    ``{"alns": {"min_ruin_fraction": 0.05}, "moves": {"two_opt_weight": 0.2}}``. The four
+    ``{"perturbation": {"min_ruin_fraction": 0.05}, "moves": {"two_opt_weight": 0.2}}``. The four
     the solve request controls (the time limit, the seed, the worker count and the
     callback) are refused, and so is a group or a name that does not exist (a flat name
     of an earlier version is refused with its new place). ``None`` leaves a setting as it

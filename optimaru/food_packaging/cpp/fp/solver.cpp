@@ -226,7 +226,7 @@ void Solver::solve(PackagingSchedule& schedule) {
                 return changeover * 1e6 + idealGap;
             };
         }
-        engineConfig.alns_trigger.enabled = config_.ruin_recreate && movableJobs >= 4;
+        engineConfig.perturbation.enabled = config_.ruin_recreate && movableJobs >= 4;
 
         // Construction heuristic (cheapest insertion over lines + the
         // unassigned pool) + late-acceptance local search with ALNS kicks;
@@ -305,7 +305,7 @@ void Solver::solve(PackagingSchedule& schedule,
                 return changeover * 1e6 + idealGap;
             };
         }
-        engineConfig.alns_trigger.enabled = config_.ruin_recreate && movableJobs >= 4;
+        engineConfig.perturbation.enabled = config_.ruin_recreate && movableJobs >= 4;
 
         auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
         engine.solve(schedule, calculator);

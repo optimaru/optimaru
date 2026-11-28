@@ -425,7 +425,7 @@ void testRepairNeverParksRoutedVisitsInThePool() {
         optimaru::ElementIndex<VehicleRoutePlan> index;
         index.build(plan);
         optimaru::Neighborhoods nearby;  // disabled: every position is a candidate
-        optimaru::AlnsSettings config;
+        optimaru::RuinRecreateSettings config;
         optimaru::GreedyRepair<VehicleRoutePlan> repair(index, nearby, config, unassigned_list);
 
         // Six routed visits and one pool visit.

@@ -285,19 +285,20 @@ private:
         if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
         // Ruin & repair, shared by the stagnation kick and the strategies
         // that do the same thing as an ordinary move.
-        GreedyRepair<Solution> repair(index, nearby_, config_.alns, config_.unassigned_list);
-        RuinPool<Solution> ruins(config_.alns, ruin_operators_);
+        GreedyRepair<Solution> repair(index, nearby_, config_.ruin_recreate,
+                                      config_.unassigned_list);
+        RuinPool<Solution> ruins(config_.ruin_recreate, ruin_operators_);
         MoveMixSampler<Solution> moves(config_, nearby_, index);
         BuiltinStrategies<Solution> strategies(config_, nearby_, index, repair, ruins);
-        StagnationKick<Solution> kick(config_.alns, repair, ruins, moves);
+        StagnationKick<Solution> kick(config_.perturbation, repair, ruins, moves);
         // Adaptive selection over {move mix, custom operators...}; only
         // consulted when custom move operators are registered.
         auto move_selector =
-                make_operator_selection_scheme(config_.alns, 1 + move_operators_.size());
+                make_operator_selection_scheme(config_.ruin_recreate, 1 + move_operators_.size());
         OperatorContext<Solution> operator_context{editor, nearby_, index.lists(),
                                                    index.positions()};
 
-        const AlnsTriggerSettings& trigger = config_.alns_trigger;  // when a kick runs
+        const PerturbationSettings& trigger = config_.perturbation;  // when a kick runs
         // How it solves, 2: the current and the best solution.
         Score current_score = editor.score();
         Score best_score = current_score;

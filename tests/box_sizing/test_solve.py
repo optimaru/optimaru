@@ -205,7 +205,7 @@ def test_the_settings_of_this_use_case():
     config = bs.SolverConfig()
     assert config.custom_moves.to_dict() == {"share": 1.0, "close_box": True, "open_box": True, "swap_box": True}
     assert config.acceptance.to_dict() == {"late_acceptance_size": 0, "reheat": True}
-    assert config.alns_trigger.enabled is False
+    assert config.perturbation.enabled is False
     with pytest.raises(AttributeError, match="is now SolverConfig.custom_moves.swap_box"):
         config.swap_box_moves = False
 

@@ -102,7 +102,7 @@ def test_empty_problem_scores_zero_and_clears_the_seed():
         ("stop.time_limit_seconds", -1.0),
         ("custom_moves.empty_bin_candidates", 0),
         ("custom_moves.repack_partner_bins", -1),
-        ("alns.rewards", [1.0]),
+        ("ruin_recreate.rewards", [1.0]),
     ],
 )
 def test_solver_config_refuses_bad_values(attribute, value):

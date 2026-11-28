@@ -98,7 +98,7 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
     // outcomes mislead it: a set move is turned down most of the time and is
     // still the only kind that reaches another set of sizes, while a mix move
     // that swaps two parcels of one size keeps the score and is "accepted".
-    engineConfig.alns.selection_type = optimaru::SelectionScheme::Uniform;
+    engineConfig.ruin_recreate.selection_type = optimaru::SelectionScheme::Uniform;
 
     const std::size_t historyLength = engineConfig.acceptance.history_length;
     optimaru::Solver<BoxSizingProblem> engine(std::move(engineConfig));

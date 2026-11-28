@@ -22,12 +22,12 @@ def test_request_solver_parameters_are_applied():
         config,
         {
             "stop": {"target_score": None},
-            "alns_trigger": {"enabled": False},
+            "perturbation": {"enabled": False},
             "acceptance": {"late_acceptance_size": 7, "rule": "HILL_CLIMBING"},
         },
     )
     assert config.acceptance.late_acceptance_size == 7
-    assert config.alns_trigger.enabled is False
+    assert config.perturbation.enabled is False
     assert config.acceptance.rule == pdp.AcceptorType.HILL_CLIMBING
     with pytest.raises(ValueError, match="controlled by the solve request"):
         models.apply_solver_parameters(config, {"run": {"random_seed": 3}})
@@ -135,37 +135,37 @@ def test_solve_produces_a_feasible_coherent_plan():
 def test_alns_knobs_are_settable():
     config = pdp.SolverConfig()
     config.acceptance.rule = pdp.AcceptorType.RECORD_TO_RECORD_TRAVEL
-    config.alns.selection_type = pdp.OperatorSelectionType.ALPHA_UCB
-    config.alns.regret_k = 4
-    config.alns.blink_rate = 0.02
-    config.alns.sisr_ruin = False
+    config.ruin_recreate.selection_type = pdp.OperatorSelectionType.ALPHA_UCB
+    config.ruin_recreate.regret_k = 4
+    config.ruin_recreate.blink_rate = 0.02
+    config.ruin_recreate.sisr_ruin = False
     config.custom_moves.pair = False
-    assert config.alns.regret_k == 4
+    assert config.ruin_recreate.regret_k == 4
     assert config.acceptance.rule == pdp.AcceptorType.RECORD_TO_RECORD_TRAVEL
 
     with pytest.raises(TypeError):
-        config.alns.regret_k = "three"
+        config.ruin_recreate.regret_k = "three"
 
 
 def test_request_move_knobs_are_settable():
     config = pdp.SolverConfig()
-    assert config.alns.request_ruin is True
+    assert config.ruin_recreate.request_ruin is True
     assert config.custom_moves.bundle is True
-    assert config.alns.request_ruin_max_requests == 20
+    assert config.ruin_recreate.request_ruin_max_requests == 20
     assert config.custom_moves.bundle_max_requests == 3
-    config.alns.request_ruin = False
+    config.ruin_recreate.request_ruin = False
     config.custom_moves.bundle = False
-    config.alns.request_ruin_max_requests = 5
+    config.ruin_recreate.request_ruin_max_requests = 5
     config.custom_moves.bundle_max_requests = 2
-    assert (config.alns.request_ruin, config.custom_moves.bundle) == (False, False)
-    assert (config.alns.request_ruin_max_requests, config.custom_moves.bundle_max_requests) == (5, 2)
+    assert (config.ruin_recreate.request_ruin, config.custom_moves.bundle) == (False, False)
+    assert (config.ruin_recreate.request_ruin_max_requests, config.custom_moves.bundle_max_requests) == (5, 2)
 
 
 @pytest.mark.parametrize(
     "switches",
     [
-        {"custom_moves": {"bundle": False}, "alns": {"request_ruin": True}},
-        {"custom_moves": {"bundle": True}, "alns": {"request_ruin": False}},
+        {"custom_moves": {"bundle": False}, "ruin_recreate": {"request_ruin": True}},
+        {"custom_moves": {"bundle": True}, "ruin_recreate": {"request_ruin": False}},
     ],
 )
 def test_request_moves_alone_keep_every_request_whole(switches):
@@ -175,10 +175,10 @@ def test_request_moves_alone_keep_every_request_whole(switches):
     config.stop.step_limit = 3000
     config.run.random_seed = 7
     config.run.full_assert = True
-    config.alns_trigger.enabled = False
+    config.perturbation.enabled = False
     config.custom_moves.pair = False
     config.custom_moves.pair_exchange = False
-    config.alns.pair_ruin = False
+    config.ruin_recreate.pair_ruin = False
     for group, settings in switches.items():
         setattr(config, group, settings)
     pdp.Solver(config).solve(plan)
@@ -420,8 +420,8 @@ def test_package_solve_with_constraints_equals_solve_with_constraints():
     [
         ("run.parallel_solver_count", 0, "must be positive"),
         ("acceptance.late_acceptance_size", -1, "must be >= 0"),
-        ("alns.rewards", [1.0, 2.0], "exactly 4 values"),
-        ("alns.request_ruin_max_requests", 0, "must be positive"),
+        ("ruin_recreate.rewards", [1.0, 2.0], "exactly 4 values"),
+        ("ruin_recreate.request_ruin_max_requests", 0, "must be positive"),
         ("custom_moves.bundle_max_requests", 0, "must be positive"),
     ],
 )

@@ -257,8 +257,8 @@ void testHistoryGrowth(const Score& separableOptimum) {
         config.stop.step_limit = steps;
         config.acceptance.history_length = 1;
         config.acceptance.history_growth = 2.0;
-        config.alns_trigger.enabled = kicks;
-        config.alns_trigger.unimproved_step_trigger = 200;
+        config.perturbation.enabled = kicks;
+        config.perturbation.unimproved_step_trigger = 200;
         config.run.score_checks = checks;
         config.run.seed = 7;
         TaskAssignmentCalculator calculator;
@@ -385,7 +385,7 @@ void testHistoryGrowthOnAWarmStart(const Score& optimum) {
         config.stop.time_limit = std::chrono::minutes(10);
         config.stop.step_limit = 20000;
         config.acceptance.history_length = 50;
-        config.alns_trigger.enabled = false;
+        config.perturbation.enabled = false;
         config.run.seed = 7;
         TaskAssignmentCalculator calculator;
         const Score local = optimaru::Solver<TaskAssignment>(config).solve(stuck, calculator);
@@ -398,10 +398,10 @@ void testHistoryGrowthOnAWarmStart(const Score& optimum) {
         config.stop.step_limit = 100000;
         config.acceptance.history_length = 50;
         config.acceptance.history_growth = growth;
-        config.alns_trigger.enabled = true;
-        config.alns_trigger.unimproved_step_trigger = 200;
-        config.alns.min_ruin_fraction = 0.34;
-        config.alns.max_ruin_fraction = 0.67;
+        config.perturbation.enabled = true;
+        config.perturbation.unimproved_step_trigger = 200;
+        config.perturbation.min_ruin_fraction = 0.34;
+        config.perturbation.max_ruin_fraction = 0.67;
         config.run.seed = seed;
         TaskAssignmentCalculator calculator;
         const Score result = optimaru::Solver<TaskAssignment>(config).solve(s, calculator);
@@ -907,7 +907,7 @@ PinnedTasks solvePinned(std::vector<int> assignment, std::vector<char> pinned, i
     config.run.score_checks = optimaru::ScoreChecks::Full;
     config.strategies.descent_weight = 0.05;
     config.custom_moves.share = 0.3;
-    config.alns_trigger.unimproved_step_trigger = 20;
+    config.perturbation.unimproved_step_trigger = 20;
     config.strategies.ruin_recreate_weight = 0.1;
     optimaru::Solver<PinnedTasks> solver(config);
     if (customCalls != nullptr)
@@ -1031,7 +1031,7 @@ void testCustomMoveProbability() {
         optimaru::Settings config;
         config.stop.time_limit = std::chrono::minutes(1);
         config.stop.step_limit = 1000;
-        config.alns_trigger.enabled = false;
+        config.perturbation.enabled = false;
         config.custom_moves.share = probability;
         config.run.seed = 7;
         int calls = 0;
@@ -1061,12 +1061,12 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
     config.stop.time_limit = std::chrono::minutes(10);
     config.stop.step_limit = 100000;
     config.acceptance.rule = optimaru::AcceptanceRule::HillClimbing;
-    config.alns_trigger.enabled = true;
-    config.alns_trigger.unimproved_step_trigger = 200;
+    config.perturbation.enabled = true;
+    config.perturbation.unimproved_step_trigger = 200;
     // 6 entities: ruin 2-4 of them per kick (the default 10-30% would remove
     // just one, too weak to escape the conflict cycle's local optimum).
-    config.alns.min_ruin_fraction = 0.34;
-    config.alns.max_ruin_fraction = 0.67;
+    config.perturbation.min_ruin_fraction = 0.34;
+    config.perturbation.max_ruin_fraction = 0.67;
     // Over ten seeds, not one: whether a given seed's kicks land on the
     // optimum within the budget is a coin toss (about half of them do), so a
     // single seed checks the draws of the day more than the kicks. Hill
@@ -1086,7 +1086,7 @@ void testLnsEscapesLocalOptimum(const Score& optimum) {
     // keep the incremental score consistent at every step.
     TaskAssignment s2 = buildTaskInstance();
     config.stop.step_limit = 3000;
-    config.alns_trigger.unimproved_step_trigger = 50;
+    config.perturbation.unimproved_step_trigger = 50;
     config.run.score_checks = optimaru::ScoreChecks::Full;
     TaskAssignmentCalculator calculator2;
     bool threw = false;
@@ -1349,7 +1349,7 @@ void testNearbyAndLnsOnRandomTsp() {
             TspSolution ref = s;  // meter closes over the coordinates
             config.selection.nearby.distance = [ref](int a, int b) { return dist(ref, a, b); };
             config.selection.nearby.size = 10;
-            config.alns_trigger.enabled = true;  // trigger/polish: engine defaults
+            config.perturbation.enabled = true;  // trigger/polish: engine defaults
         }
         TspCalculator calculator;
         Score result = optimaru::Solver<TspSolution>(config).solve(s, calculator);
@@ -1371,9 +1371,9 @@ void testNearbyAndLnsOnRandomTsp() {
     config.run.seed = 5;
     TspSolution ref = s;
     config.selection.nearby.distance = [ref](int a, int b) { return dist(ref, a, b); };
-    config.alns_trigger.enabled = true;
-    config.alns_trigger.unimproved_step_trigger = 100;
-    config.alns.polish_steps = 50;  // keep ScoreChecks::Full (full recompute per move) fast
+    config.perturbation.enabled = true;
+    config.perturbation.unimproved_step_trigger = 100;
+    config.perturbation.polish_steps = 50;  // keep ScoreChecks::Full (full recompute per move) fast
     config.run.score_checks = optimaru::ScoreChecks::Full;
     TspCalculator calculator;
     bool threw = false;
@@ -2583,12 +2583,12 @@ void testSolverConfig() {
         settings.run.on_new_best(1, Score{0, 0.0});
         check(limits.target_score == Score{0, -5.0} && calls == 1,
               "settings_from: target_score and on_new_best of an engine-Score Config");
-        const optimaru::AlnsSettings& kicks = settings.alns;
-        check(!settings.alns_trigger.enabled &&
-                      settings.alns_trigger.unimproved_step_trigger == 3 &&
+        const optimaru::PerturbationSettings& kicks = settings.perturbation;
+        check(!settings.perturbation.enabled &&
+                      settings.perturbation.unimproved_step_trigger == 3 &&
                       kicks.min_ruin_fraction == 0.2 && kicks.max_ruin_fraction == 0.4 &&
-                      kicks.max_ruin_count == 9 && kicks.operator_decay == 0.5 &&
-                      kicks.rewards == std::vector<double>({4.0, 3.0, 2.0, 1.0}) &&
+                      kicks.max_ruin_count == 9 && settings.ruin_recreate.operator_decay == 0.5 &&
+                      settings.ruin_recreate.rewards == std::vector<double>({4.0, 3.0, 2.0, 1.0}) &&
                       kicks.polish_steps == 17,
               "settings_from: the ruin & recreate knobs");
         check(settings.strategies.ruin_recreate_weight == 0.25 &&
@@ -2598,7 +2598,7 @@ void testSolverConfig() {
               "settings_from leaves parallel_starts alone (how the starts run is the solver's)");
         const optimaru::Settings defaults = optimaru::settings_from(ToyConfig{});
         check(defaults.stop.target_score == Score::unreachable() && !defaults.run.on_new_best &&
-                      defaults.alns_trigger.enabled,
+                      defaults.perturbation.enabled,
               "settings_from: a default Config never stops on its target, reports nothing, kicks");
     }
     {  // check_config
@@ -2992,8 +2992,9 @@ std::pair<std::size_t, std::size_t> operatorCounts(const optimaru::Settings& con
     optimaru::Neighborhoods nearby;
     // Never filled: the constructors below only keep a reference to it.
     optimaru::ElementIndex<Solution> index;
-    optimaru::GreedyRepair<Solution> repair(index, nearby, config.alns, config.unassigned_list);
-    optimaru::RuinPool<Solution> ruins(config.alns, custom);
+    optimaru::GreedyRepair<Solution> repair(index, nearby, config.ruin_recreate,
+                                            config.unassigned_list);
+    optimaru::RuinPool<Solution> ruins(config.ruin_recreate, custom);
     optimaru::BuiltinStrategies<Solution> strategies(config, nearby, index, repair, ruins);
     return {ruins.operators().size(), strategies.size()};
 }
@@ -3001,8 +3002,8 @@ std::pair<std::size_t, std::size_t> operatorCounts(const optimaru::Settings& con
 void testOperatorPools() {
     std::printf("== the operators of a solve, per shape ==\n");
     optimaru::Settings config;
-    config.alns.sisr_ruin = true;
-    config.alns.route_ruin = true;
+    config.ruin_recreate.sisr_ruin = true;
+    config.ruin_recreate.route_ruin = true;
     config.strategies.route_elimination_weight = 0.1;
     config.strategies.ejection_chain_weight = 0.05;
     config.strategies.iterated_local_search_weight = 0.05;
@@ -3014,7 +3015,7 @@ void testOperatorPools() {
     const auto sequence = operatorCounts<TspSolution>(config);
     check(sequence.first == 5, "sequence: the SISR and route ruins join");
     check(sequence.second == 5, "sequence: all five strategies");
-    config.alns.sisr_ruin = false;
+    config.ruin_recreate.sisr_ruin = false;
     config.strategies.descent_weight = 0.0;
     const auto fewer = operatorCounts<TspSolution>(config);
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");

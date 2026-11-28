@@ -829,7 +829,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const PdpRout
     engineConfig.strategies.route_elimination_max_size = config.route_elimination_max_size;
     // The ruin & recreate knobs that are this use case's own (settings_from
     // set the shared ones).
-    auto& lns = engineConfig.alns;
+    auto& lns = engineConfig.ruin_recreate;
     lns.selection_type = config.ruin_recreate_selection_type;
     lns.selection_segment_length = config.ruin_recreate_selection_segment_length;
     lns.selection_alpha = config.ruin_recreate_selection_alpha;
