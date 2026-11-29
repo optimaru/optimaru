@@ -30,8 +30,8 @@ Score levelScoreOf(const optimaru::DecomposedObjective<ProjectJobSchedule>& calc
             optimaru::round_score_level(levels.soft, "soft")};
 }
 
-// The use case's own moves (in Python: config.custom_moves), which a step asks for
-// after the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), one entry of the
+// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<ProjectJobSchedule>& engine, const Solver::Config& config) {
     if (config.serial_schedule_moves) {

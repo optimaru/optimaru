@@ -31,6 +31,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
 #include "optimaru/score/score.hpp"
+#include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
@@ -3021,6 +3022,53 @@ void testOperatorPools() {
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");
 }
 
+// The step's move table: one draw, every entry's number a share of all steps.
+void testMoveTable() {
+    std::printf("== the move table ==\n");
+    using Table = optimaru::MoveTable<TspSolution>;
+    // Stand-ins: the table only hands the pointers back.
+    auto* a = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x10});
+    auto* b = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x20});
+    const int draws = 200000;
+    auto shares = [&](const Table& table, double use_case_share) {
+        std::mt19937_64 rng(7);
+        double first = 0, second = 0, use_case = 0;
+        for (int i = 0; i < draws; ++i) {
+            const auto pick = table.draw(rng, use_case_share);
+            first += pick.strategy == a;
+            second += pick.strategy == b;
+            use_case += pick.use_case_moves;
+        }
+        return std::vector<double>{first / draws, second / draws, use_case / draws};
+    };
+    auto near = [](double x, double y) { return std::abs(x - y) < 0.005; };
+
+    Table table;
+    table.add_strategy(0.10, a);
+    table.add_strategy(0.0, b);  // share 0: not in the table
+    table.add_strategy(0.05, b);
+    check(table.strategy_count() == 2, "a strategy with share 0 is left out");
+    auto s = shares(table, 0.30);
+    check(near(s[0], 0.10) && near(s[1], 0.05) && near(s[2], 0.30),
+          "every entry gets its share of all steps, not of the steps before it left");
+    s = shares(table, 1.0);
+    check(near(s[2], 0.85), "the use case's moves get at most what the strategies leave");
+
+    Table crowded;
+    crowded.add_strategy(1.5, a);
+    crowded.add_strategy(0.5, b);
+    s = shares(crowded, 1.0);
+    check(near(s[0], 0.75) && near(s[1], 0.25) && s[2] == 0.0,
+          "strategies over 1 share every step by weight");
+
+    // Nothing to choose between: no random number is used.
+    const Table empty;
+    std::mt19937_64 rng(3), untouched(3);
+    check(!empty.draw(rng, 0.0).use_case_moves && empty.draw(rng, 1.0).use_case_moves &&
+                  rng() == untouched(),
+          "without strategies, a share of 0 or 1 draws nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -3037,6 +3085,7 @@ int main() {
     testLnsEscapesLocalOptimum(optimum);
     testHistoryStages();
     testOperatorPools();
+    testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);
     testPortableDraws();

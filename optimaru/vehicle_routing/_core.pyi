@@ -298,7 +298,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
-        """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+        """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
         ruin_recreate_max_ruin: int
@@ -320,10 +320,10 @@ class SolverConfig:
         iterated_local_search_max_evaluations: int
 
     strategies: Strategies
-    """A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+    """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         relocate_weight: float
         list_swap_weight: float
@@ -334,7 +334,7 @@ class SolverConfig:
         inter_exchange_max_segment: int
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

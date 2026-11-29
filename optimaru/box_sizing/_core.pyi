@@ -219,7 +219,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
-        """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+        """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
         """Destroy-and-repair as an ordinary acceptor-judged move (the engine's
@@ -227,10 +227,10 @@ class SolverConfig:
         ruin_recreate_max_ruin: int
 
     strategies: Strategies
-    """A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+    """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move, next: this use case's own moves, the moves on the set of sizes, taking turns evenly with the move mix on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, taking turns evenly with the move mix on their share of steps."""
 
         share: float
         """Gate on how often a step may draw one of the moves on the set of sizes
@@ -249,16 +249,16 @@ class SolverConfig:
         way to another set of sizes."""
 
     custom_moves: CustomMoves
-    """A step's move, next: this use case's own moves, taking turns evenly with the move mix on their share of steps."""
+    """A step's move: this use case's own moves, taking turns evenly with the move mix on their share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

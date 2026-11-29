@@ -240,7 +240,7 @@ A new move is an `optimaru::MoveOperator<…>` next to it, registered with
 `engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`runEngine`).
 Registered operators do not reach the engine's multi-start threads, which is why the
 solver runs its parallel starts itself (`optimaru::solve_parallel_starts`). A move
-that costs much more than a flip wants the gate `custom_moves.share` there.
+that costs much more than a flip wants a small `custom_moves.share` there.
 
 **Changing the construction heuristic.** `optimaru/knapsack/cpp/ks/construct/construction.cpp` decides every item
 before the engine starts. It is the reference's greedy; `ks_test` and the

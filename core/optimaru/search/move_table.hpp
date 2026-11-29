@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: Apache-2.0
+// Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
+
+#ifndef OPTIMARU_SEARCH_MOVE_TABLE_HPP
+#define OPTIMARU_SEARCH_MOVE_TABLE_HPP
+
+#include <random>
+#include <vector>
+
+#include "optimaru/search/operators.hpp"
+#include "optimaru/utils/random.hpp"
+
+namespace optimaru {
+
+// ---------------------------------------------------------------------------
+// MoveTable
+// ---------------------------------------------------------------------------
+// What one step moves with, chosen by ONE draw over one table:
+//
+//   each built-in strategy   its weight (StrategySettings::*_weight), a share
+//                            of all steps;
+//   the use case's moves     CustomMoveSettings::share of all steps: on these
+//                            the adaptive selector picks one of the use case's
+//                            moves or the move mix, by what each has found;
+//   the move mix             every step left.
+//
+// The strategies carry fixed shares and the use case's moves an adaptive
+// one because of how the two were measured (StrategySettings records why an
+// adaptive weight loses for the strategies; the use case's moves were tuned
+// against the move mix, which is why the mix stays a choice of the selector
+// on their steps). An entry with share 0 is not in the table.
+//
+// Shares are of all steps. Strategies whose weights add up to more than 1
+// share every step in proportion to their weights; the use case's moves then
+// get no step of their own. They get at most what the strategies leave.
+template <typename Solution>
+class MoveTable {
+public:
+    // A strategy of the table and its share of steps.
+    struct Strategy {
+        double weight;
+        MoveOperator<Solution>* op;
+    };
+
+    // What the draw picked: a strategy, the use case's moves, or (neither)
+    // the move mix.
+    struct Pick {
+        MoveOperator<Solution>* strategy = nullptr;
+        bool use_case_moves = false;
+    };
+
+    void add_strategy(double weight, MoveOperator<Solution>* op) {
+        if (weight <= 0.0) return;
+        strategies_.push_back({weight, op});
+        strategy_total_ += weight;
+    }
+
+    // How many strategies are in the table.
+    std::size_t strategy_count() const { return strategies_.size(); }
+
+    // One draw. `use_case_share` is this step's share of the use case's moves
+    // (0 when it has none; it can change during a solve, see
+    // AcceptanceSettings::later_stage_custom_move_share). A table with
+    // nothing to choose between draws nothing, so a solve with no strategy
+    // and either no use-case moves or all steps for them uses no random
+    // number here.
+    Pick draw(std::mt19937_64& rng, double use_case_share) const {
+        Pick pick;
+        if (strategies_.empty()) {
+            if (use_case_share >= 1.0) pick.use_case_moves = true;
+            if (use_case_share >= 1.0 || use_case_share <= 0.0) return pick;
+        }
+        double u = random_unit(rng);
+        if (strategy_total_ > 1.0) u *= strategy_total_;
+        for (const Strategy& s : strategies_) {
+            if (u < s.weight) {
+                pick.strategy = s.op;
+                return pick;
+            }
+            u -= s.weight;
+        }
+        if (strategy_total_ >= 1.0) return pick;  // rounding left u past the last strategy
+        pick.use_case_moves = u < use_case_share;
+        return pick;
+    }
+
+private:
+    std::vector<Strategy> strategies_;
+    double strategy_total_ = 0.0;
+};
+
+}  // namespace optimaru
+
+#endif  // OPTIMARU_SEARCH_MOVE_TABLE_HPP

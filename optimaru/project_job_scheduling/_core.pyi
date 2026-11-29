@@ -224,7 +224,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         serial_schedule: bool
         """Enable SerialScheduleMove: change the order of the schedule (one allocation's place, a
@@ -236,16 +236,16 @@ class SolverConfig:
         the schedule where a built-in move changes one value. 1 means no cap."""
 
     custom_moves: CustomMoves
-    """A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

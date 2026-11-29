@@ -120,8 +120,8 @@ GuidedSetup configureEngine(const Solver::Config& config, const Timetable& table
     return setup;
 }
 
-// The use case's own moves (in Python: config.custom_moves), which a step asks for
-// after the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), one entry of the
+// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 // `hot` tells the moves which lessons break a hard constraint: the monolithic
 // calculator itself, or a DecomposedHotSource over a constraint assembly.

@@ -27,12 +27,10 @@ from `cost`, which a use case reads itself (`stop` is of type `Limits` there).
 | [3. Stop condition](#3-stop-condition) | `stop/stop_condition.hpp` | `Solver::add_stop_criterion` |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
 | [5. Perturbation](#5-perturbation) | `search/perturbation/`, `search/ruin/`, `insert/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
-| [6. Built-in strategy](#6-built-in-strategy) | `search/strategies/` | an engine change |
-| [7. Use-case moves](#7-use-case-moves) | `search/operators.hpp`, `select/` | [Adding a move](extending.md#adding-a-move) |
-| [8. Move mix](#8-move-mix) | `search/move_mix/move_mix.hpp` | an engine change |
-| [9. Incremental score](#9-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](extending.md#adding-a-cost) |
-| [10. Acceptor](#10-acceptor) | `accept/` | `Solver::set_acceptor_factory`, or an engine change |
-| [11. New best](#11-new-best) | `solver.hpp` | |
+| [6. Move choice](#6-move-choice) | `search/move_table.hpp`; `search/strategies/`, `search/operators.hpp` and `select/`, `search/move_mix/` | a strategy or a move-mix move: an engine change; a use-case move: [Adding a move](extending.md#adding-a-move) |
+| [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](extending.md#adding-a-cost) |
+| [8. Acceptor](#8-acceptor) | `accept/` | `Solver::set_acceptor_factory`, or an engine change |
+| [9. New best](#9-new-best) | `solver.hpp` | |
 
 All paths in the table are under `core/optimaru/`. A use case adds moves, ruins
 and costs in its own files, `optimaru/<uc>/cpp/<ns>/`, and never edits these.
@@ -120,7 +118,7 @@ selector choose removal operators in future perturbations.
 
 - Code: `StagnationKick::apply` in
   [`core/optimaru/search/perturbation/stagnation_kick.hpp`](../core/optimaru/search/perturbation/stagnation_kick.hpp);
-  how many it ruins (shared with the step 6 strategies that ruin) in
+  how many it ruins (shared with the strategies of step 6 that ruin) in
   [`count.hpp`](../core/optimaru/search/ruin/count.hpp);
   the ruin operators and their selection in
   [`pool.hpp`](../core/optimaru/search/ruin/pool.hpp) (random,
@@ -134,16 +132,38 @@ selector choose removal operators in future perturbations.
   `add_ruin_operator()`; it joins the built-in ones in the same pool
   ([A ruin instead of a move](extending.md#a-ruin-instead-of-a-move)).
 
-### 6. Built-in strategy
+### 6. Move choice
 
-The step's move is asked for in a fixed order (`Solver::choose_move`). First, each
-built-in strategy gets one draw by its weight, in priority order, and the first
-that hits makes the move. A strategy searches a large neighbourhood in one move:
-route elimination, ejection chain and iterated local search (these three on
+One draw from the move table picks what the step moves with. Every entry has a
+share of all steps:
+
+| Entry | Share of steps | What the step does |
+| --- | --- | --- |
+| each built-in strategy | its weight, `config.strategies.*_weight` | searches a large neighbourhood in one move |
+| the use case's own moves | `config.custom_moves.share` | the adaptive selector picks one of them or the move mix |
+| the move mix | every step left | one ordinary small move |
+
+The strategies have fixed shares: an adaptive weight was measured for them and
+lost (the header of `StrategySettings` in `settings.hpp` has the figures). The
+use case's moves were tuned against the move mix, so on their steps the adaptive
+selector chooses between them and the mix, by what each has found so far. Their
+share is at most what the strategies leave: `share = 1` means every step the
+strategies do not take. A table with nothing to choose between draws no random
+number.
+
+- Code: `Solver::choose_move` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)
+  and `MoveTable` in
+  [`core/optimaru/search/move_table.hpp`](../core/optimaru/search/move_table.hpp).
+- Settings: the shares above, and `config.acceptance.later_stage_custom_move_share`,
+  which scales the use case's share once staged late acceptance has started over.
+
+#### Built-in strategies
+
+Route elimination, ejection chain and iterated local search (these three on
 sequences only), descent, and ruin and recreate as an ordinary move, which the
 acceptor judges like any other.
 
-- Code: `BuiltinStrategies::draw` in
+- Code: `BuiltinStrategies`, which puts them in the move table, in
   [`core/optimaru/search/strategies/strategies.hpp`](../core/optimaru/search/strategies/strategies.hpp);
   the strategies in [`core/optimaru/search/strategies/`](../core/optimaru/search/strategies/)
   (`descent.hpp`, `ejection_chain.hpp`, `iterated_local_search.hpp` with the
@@ -154,16 +174,16 @@ acceptor judges like any other.
   `BuiltinStrategies`: an engine change (see
   [Changing the engine](../CONTRIBUTING.md#changing-the-engine)).
 
-### 7. Use-case moves
+#### Use-case moves
 
-If the use case adds moves of its own, then on a set share of the steps left an
-adaptive selector picks one of them or the move mix, by what each has found so
-far. (Box sizing lets them take turns evenly instead: its moves on the set of sizes
-are turned down most of the time and are still the only ones that reach another set.)
+Moves a use case adds for its own problem, chosen by the adaptive selector
+together with the move mix. (Box sizing lets them take turns evenly instead: its
+moves on the set of sizes are turned down most of the time and are still the only
+ones that reach another set.)
 
-- Code: `Solver::choose_move` and `Solver::custom_operators_get_a_turn` in
-  [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp); the interface,
-  `MoveOperator`, in [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp);
+- Code: `Solver::choose_move` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp);
+  the interface, `MoveOperator`, in
+  [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp);
   the selection schemes in [`core/optimaru/select/`](../core/optimaru/select/).
   A use case's own moves are in `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in
   its `registerMoves()` in `solver.cpp`.
@@ -171,13 +191,13 @@ are turned down most of the time and are still the only ones that reach another 
 - To add one: [Adding a move](extending.md#adding-a-move). This is the most common
   contribution, and it never touches the engine.
 
-### 8. Move mix
+#### Move mix
 
-Otherwise one ordinary small move is drawn by relative weight. Assignment shape:
-change (another value for one entity) and swap. Sequence shape: relocate, swap,
-2-opt, Or-opt, 2-opt* (tail swap) and CROSS-exchange. What it moves is chosen by
-the selection rules: nearby candidates first where a distance is configured, and
-the use case's entity and value hints.
+One ordinary small move, drawn by relative weight. Assignment shape: change
+(another value for one entity) and swap. Sequence shape: relocate, swap, 2-opt,
+Or-opt, 2-opt* (tail swap) and CROSS-exchange. What it moves is chosen by the
+selection rules: nearby candidates first where a distance is configured, and the
+use case's entity and value hints.
 
 - Code: `MoveMixSampler::sample` in
   [`core/optimaru/search/move_mix/move_mix.hpp`](../core/optimaru/search/move_mix/move_mix.hpp),
@@ -190,7 +210,7 @@ the use case's entity and value hints.
 - Before writing a move, check whether reweighting these does the job
   ([First, check the built-in moves](extending.md#first-check-the-built-in-moves)).
 
-### 9. Incremental score
+### 7. Incremental score
 
 Only what the move touched is scored again, which is what makes a step cheap. A
 sequence move is often scored from the objective's cached data without being
@@ -209,7 +229,7 @@ recompute.
 - To add a cost: [Adding a cost](extending.md#adding-a-cost), and the worked
   example in each use case's `docs/use-cases/<slug>/extending.md`.
 
-### 10. Acceptor
+### 8. Acceptor
 
 The acceptor decides whether the search moves to the candidate. Late acceptance by
 default: a move is taken if it is no worse than the current solution or than the
@@ -226,7 +246,7 @@ was never applied).
   built-in rule is a file there, a line in `acceptors.hpp`, a value of
   `AcceptanceRule` and a case in `make_acceptor`.
 
-### 11. New best
+### 9. New best
 
 If the current solution is better than the best, it becomes the best (the snapshot
 is taken again) and the stall counters start over. Then the next step begins.
@@ -246,8 +266,8 @@ does the same around the use case's own solve.
 
 ## Where to extend
 
-- Most extensions are a move (step 7) or a cost (step 9) for one use case:
+- Most extensions are a move (step 6) or a cost (step 7) for one use case:
   [`CONTRIBUTING.md`](../CONTRIBUTING.md) has the setup and the short recipes,
   [`extending.md`](extending.md) the full steps with real code.
-- A change to steps 3 to 11 in the engine must keep every use case's seeded results
+- A change to steps 3 to 9 in the engine must keep every use case's seeded results
   and speed: see [Changing the engine](../CONTRIBUTING.md#changing-the-engine).
