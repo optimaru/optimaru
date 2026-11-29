@@ -74,7 +74,7 @@ CI publishes all three tables; the tables below cover tracks 1 and 2.
   package's `validate.py` — the hard-violation list + `compute_penalties` raw
   counts × the default weights (20/3/30/10/5/1) — by `school_timetabling_cpsat/validator`,
   which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**,
-  so the table's soft score, minus the penalty, is higher is better.
+  so in the ladder table, whose soft score is minus the penalty, higher is better.
 - That both implementations share the same semantics is pinned separately by
   a parity gate (`cpsat/tests/test_engine_parity.py`, and the 44 hand-computed
   cases of the C++ `st_canonical_test`).

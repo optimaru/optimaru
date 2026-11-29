@@ -146,7 +146,7 @@ system sends, `vehicle_loads.warehouse_weights()`):
 
 Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), on optimaru 0.12.1, four solves at a
 time with nothing else timed beside them. What is left is unplaced boxes: at the default weights the pairs are
-gone but for one 10 s row (one pair, the mean of the three seeds). With `--warehouse` an unplaced box costs 100 pairs, so the solve keeps boxes
+gone but for one 10 s row (about one pair, the mean of the three seeds). With `--warehouse` an unplaced box costs 100 pairs, so the solve keeps boxes
 in and leaves pairs; there the share of trucks at hard 0 was about the same as before (over six
 seeds 13 of 48 where #174 had 15, measured on 2026-11-28), with fewer pairs and fewer boxes left. 0.9.0 met every
 constraint on none of these trucks and left 150 to 1,730

@@ -241,7 +241,10 @@ with nine releases between them:
   instances, both for the worse: `lr202` from 3 / 1,197.4 to 4 / 1,249.7 and `lrc203` from
   3 / 1,088.5 to 4 / 1,090. The 0.12.1 run earlier in the same session gave `lrc203` the
   same 4 / 1,090 and `lr202` the old 3 / 1,197.4 (and `lrc202` 5.3 shorter than both
-  tables), so only `lr202` points at 0.13.0's change, in one run; on RG30 `Pat5` went from 72
+  tables), so only `lr202` points at 0.13.0's change. Seeded step-limited runs of all 56
+  instances (3 seeds, 2M steps, 0.12.1 against 0.13.0) agreed on 159 of 168 runs, with 1,230
+  against 1,232 vehicles in all; `lr202` drifts on its own (12 seeds at 5M steps: 3.08 to
+  3.33 vehicles on average). On RG30 `Pat5` went from 72
   to 71; on the generated RCPSP instances 10 of 20 repeated, 8 shorter and 2 longer;
   QAPLIB repeated on 16 of 28 (mean gap 0.26% to 0.23%, worst 1.63% to 1.91%); SALBP-1
   on 17 of 20, with more stations on `instance_n=100_250` (24 to 25) and on two of the
