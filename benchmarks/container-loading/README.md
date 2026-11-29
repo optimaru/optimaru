@@ -102,8 +102,8 @@ solve returns. Where the three seeds differ they are listed in seed order.
 | 20 x 25 | 10% | all | 446/449/450 | 19/19/18 | 20/19/19 | 19 |
 | 40 x 50 | 10% | all | 1803/1801/1801 | 36/37/37 | 37 | 37 |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), on optimaru 0.12.1, with nothing
-else timed beside it. Single runs: treat a difference of one container as noise.
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), on optimaru 0.12.1, beside one or
+two other single-threaded benchmark runs. Single runs: treat a difference of one container as noise.
 
 ## Vehicle loads
 

@@ -190,16 +190,18 @@ CP-SAT job at a time (8 workers) beside two single-threaded jobs, at most ten
 solver threads on twelve performance cores, with builds and other work kept to
 the efficiency cores (`taskpolicy -b` on macOS). In the generated comparisons
 that means the engine's runs and CP-SAT's were made at the same time, not one
-after the other. Box sizing and container loading, whose tables came with their use
+after the other, except in pickup and delivery and school timetabling, whose engine
+column is the 0.13.0 run. Box sizing and container loading, whose tables came with their use
 cases on 2026-11-28 with CP-SAT on four workers, are now measured the same way, on
 eight. The VRPTW tables of vehicle routing (Solomon, Gehring & Homberger) were
 measured in the same session, four single-threaded runs side by side (`--jobs 4`),
 once the CP-SAT jobs had ended; Augerat Set A ran beside the Solomon runs, and the
 0.13.0 runs, two single-threaded jobs, beside the last 25 minutes of the Gehring &
 Homberger runs. Augerat Set A was read from a cache filled from a mirror (each file checked against its pinned SHA-256), as the CVRPLIB site did not
-answer that night. The two engine-only tables of container loading (where the fewest
-containers is known, vehicle loads) were measured last, with nothing else timed
-beside them.
+answer that night. The last runs, from 04:58, were school timetabling's track 1 and container
+loading's engine-only tables (where the fewest containers is known, then vehicle loads), one
+after the other; track 1 and the known-optimum table ran beside the last two 0.13.0 jobs, and
+the vehicle-load table ran alone.
 
 How far a number repeats differs by use case. Against the tables this run
 replaced (2026-11-24 on optimaru 0.6.0; box sizing and container loading 2026-11-28),
@@ -219,8 +221,10 @@ with nine releases between them:
   those searches. The median move was under 0.5% in conference scheduling, facility
   location, food packaging and maintenance scheduling, and 2 to 3% in bed allocation,
   meeting scheduling and sports league scheduling. Semiconductor scheduling leans
-  worse (5 better, 11 worse, median 1.7%), within the run-to-run spread its README
-  describes. Maintenance scheduling `medium` went from `-12237soft` to `-9257soft`.
+  worse (5 better, 11 worse, median 1.6%), within the run-to-run spread its README
+  describes. Maintenance scheduling `medium` went from `-12237soft` to `-9257soft`, and
+  `large-4` from `-1291soft` to `-2270soft`. Tournament scheduling's `xlarge` reads
+  `-5.164soft` where it read `-5.1640soft`: the same score, printed without the trailing zero.
 - School timetabling's ladder (now published by the shared runner, with the same
   `validate.py` penalties as the track-2 harness before) moved on all 20 schools, 9
   better and 11 worse. It moves as much from run to run: the 0.12.1 run of this session

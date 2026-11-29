@@ -761,8 +761,8 @@ leave it out, and where not everything fits cleanly the solve keeps the boxes in
 leaves pairs: on the three largest rows 3.0 to 15 boxes stay out and 44 to 568 pairs are
 left per truck. Where hard 0 comes, it comes within seconds (on the catalog trucks of 15
 stops within 1.3 s, on the cut trucks of 10 stops within 0.4 s). What is left is density:
-every truck that misses hard 0 at the default weights misses it on boxes that found no
-place, not on pairs. A stop's front is ragged, every later stop has to stay behind it, and
+every truck that misses hard 0 at the default weights after 30 s misses it on boxes that
+found no place, not on pairs. A stop's front is ragged, every later stop has to stay behind it, and
 on the larger trucks the room runs out before the last stops are in; the cut positions
 themselves, given to the decoder as a loading order, are not reproduced (the decoder fills
 the first hole it meets), and more time helps slowly (cut 5t, 20 stops, over six seeds:
