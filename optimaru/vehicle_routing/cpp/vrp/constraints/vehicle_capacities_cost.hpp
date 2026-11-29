@@ -12,7 +12,9 @@ namespace vrp {
 // max(0, summed demands[d] of its visits - capacities[d]); 0 = within every
 // capacity, or no dimension given (the pool list costs 0). The dimensions are
 // added as they are, so give them in units of comparable size or reweigh the
-// constraint.
+// constraint. On a plan where some load is picked up on the route
+// (VehicleRoutePlan::hasPickups) each summed demand becomes the most the
+// route carries at any one point in that dimension (detail::PeakLoad).
 struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -28,6 +30,8 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
         for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
             if (!plan.vehicles[v].capacities.empty()) scope_.push_back(static_cast<int>(v));
         }
+        pickups_ = plan.hasPickups();
+        if (pickups_) peakLoad_.reset(plan);
     }
     const std::vector<int>* scoped_units() const override { return &scope_; }
 
@@ -36,10 +40,14 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
         const std::vector<int>& capacities = p.vehicles[u].capacities;
         std::int64_t over = 0;
         for (std::size_t d = 0; d < capacities.size(); ++d) {
+            const auto demandOf = [d](const Visit& visit) -> std::int64_t {
+                return d < visit.demands.size() ? visit.demands[d] : 0;
+            };
             std::int64_t load = 0;
-            for (int i : m) {
-                const std::vector<int>& demands = p.visits[i].demands;
-                if (d < demands.size()) load += demands[d];
+            if (pickups_) {
+                load = peakLoad_(p, m, demandOf);
+            } else {
+                for (int i : m) load += demandOf(p.visits[i]);
             }
             over += std::max<std::int64_t>(0, load - capacities[d]);
         }
@@ -48,6 +56,8 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
 
 private:
     std::vector<int> scope_;
+    bool pickups_ = false;
+    detail::PeakLoad peakLoad_;
 };
 
 }  // namespace vrp

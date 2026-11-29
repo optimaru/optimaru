@@ -24,7 +24,11 @@ namespace vrp {
 // this scan reads only roughly: a visit with several windows (its departures
 // follow Visit::serviceStart, but its slots are judged against its first
 // window's start and its last window's end), a driver's breaks, and the extra
-// capacity dimensions.
+// capacity dimensions. So is a load picked up on the route
+// (Visit::pickupVisitIndex): the scan still holds the summed demand, which is
+// never below the peak load the objective scores (with demands of 0 or
+// more), so it may pass up a slot that fits only because earlier stops
+// emptied the vehicle; the moves the objective judges can still reach it.
 //
 // This is what the group operators (group_moves.hpp) and the construction of
 // groups place visits with: the visits of one group (Visit::groupIndex) go

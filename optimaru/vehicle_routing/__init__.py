@@ -44,7 +44,10 @@ Visits that share a `group` (`Visit.group_index`, `VisitModel.group`) are one jo
 they ride one vehicle together or all stay unassigned (`visit_group_cost`, hard),
 and `after` (`Visit.after_visit_indices`) puts a partial order on them
 (`visit_order_cost`, hard). A group operator moves a group between vehicles as one
-unit (`ruin_recreate.group_ruin`).
+unit (`ruin_recreate.group_ruin`). A visit's load may be picked up at an earlier visit
+of its group (`Visit.pickup_visit_index`, `VisitModel.picked_up_at`) instead of at the
+depot: a pickup-and-delivery order is two such visits, and the capacity costs then hold
+the most a route carries at any one point.
 
 A visit may have several time windows (`Visit.time_windows`; `max_end_time_cost`
 measures lateness against the last), a vehicle extra capacity dimensions such as

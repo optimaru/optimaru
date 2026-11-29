@@ -271,7 +271,8 @@ private:
 
 // What a plan may say about groups and order: no group index below -1, a
 // visit comes after visits of its own group only (each a visit of the plan,
-// named once, never itself), and the order has no cycle. Throws
+// named once, never itself), the order has no cycle, and a visit's
+// pickupVisitIndex is -1 or one of the visits it comes after. Throws
 // std::invalid_argument otherwise. Every solve runs it, and so does whatever
 // scores a plan handed in from outside (calculateScore, the bindings'
 // constraint_costs), since visitOrderCost reads those indices.
@@ -296,12 +297,13 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
 // Whether the four core constraints leave something of the plan unscored:
 // visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
-// visit with several windows (hasTimeWindows), breaks (hasBreaks) or extra
-// capacity dimensions (hasCapacityDimensions). solve(plan) and calculateScore
+// visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
+// capacity dimensions (hasCapacityDimensions) or loads picked up on the route
+// (hasPickups). solve(plan) and calculateScore
 // score such a plan on the default assembly.
 inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
     return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
-           plan.hasBreaks() || plan.hasCapacityDimensions();
+           plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasPickups();
 }
 
 // The score of a plan as it stands, the way solve(plan) scores it: on the

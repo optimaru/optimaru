@@ -80,6 +80,10 @@ acceptance by default); its parameters are listed under
   `Vehicle.break_positions` say where the route takes them. The same fields on
   `VisitModel` / `VehicleModel` in the JSON layer. See [Time windows](README.md#time-windows),
   [Driver breaks](README.md#driver-breaks) and [Capacity dimensions](README.md#capacity-dimensions).
+- `Visit(..., pickup_visit_index=k)` (`VisitModel.picked_up_at` in the JSON layer) picks the
+  visit's load up at visit `k` of its group, one of its `after_visit_indices`, instead of at
+  the depot; the capacity costs then hold each route's peak load. See
+  [Pickups on the route](README.md#pickups-on-the-route).
 - `VehicleRoutePlan(..., profile_visits=[vrp.ProfileVisits(forbidden, preferred)])`
   lists, per kind of vehicle, the visits it may not serve and those it is preferred
   for; `Vehicle.profile_visits_index` picks one (-1 for none). Scored by
