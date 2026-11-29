@@ -36,6 +36,10 @@
 //       arrivals and break starts where walkSchedule puts them, the checks
 //       that refuse a malformed plan, and a ScoreChecks::Full solve(plan) of
 //       a plan with all three on the default assembly
+//   (q) loads picked up on the route (pickupVisitIndex): the peak load by
+//       hand in both capacity costs, the check that refuses a pickup outside
+//       afterVisitIndices, and a ScoreChecks::Full solve(plan) of paired
+//       pickups and depot deliveries on the default assembly
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1694,6 +1698,89 @@ void verifySchedulesAndLoads() {
     std::printf("\n");
 }
 
+void verifyPickups() {
+    std::printf("== (q) Loads picked up on the route ==\n");
+    // Hand route 0 1 2 3, demand 3 each. Visit 3's load is picked up at visit
+    // 1: 9 on board from the depot (visits 0 1 2), then 6, 3 + 3, 3, 0.
+    const auto pair = [](VehicleRoutePlan& p) {
+        p.visits[1].groupIndex = 0;
+        p.visits[3].groupIndex = 0;
+        p.visits[3].afterVisitIndices = {1};
+        p.visits[3].pickupVisitIndex = 1;
+    };
+    {
+        VehicleRoutePlan plan = handRouted();
+        pair(plan);
+        plan.vehicles[0].capacity = 8;
+        check(rawCosts(plan, "vehicleCapacityCost") == std::vector<double>{1.0, 0.0, 0.0},
+              "the peak (9) and not the sum (12) is held against the capacity");
+        check(plan.hasPickups() && needsConstraintAssembly(plan),
+              "a plan with pickups is scored on the assembly");
+        plan.vehicles[0].capacity = 9;
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "a peak at the capacity costs 0");
+        // Picked up at visit 0 instead: 9 from the depot (visits 0 1 2), then
+        // 6 + 3 after visit 0, 6, 3, 0: still 9.
+        plan.visits[0].groupIndex = 0;
+        plan.visits[3].afterVisitIndices = {0, 1};
+        plan.visits[3].pickupVisitIndex = 0;
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "picked up at the first visit");
+    }
+    {
+        // Dimensions: demands (2, 30) each; visit 3 picked up at visit 1:
+        // peaks 6 and 90 against (5, 100) -> 1.
+        VehicleRoutePlan plan = handRouted();
+        pair(plan);
+        for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {5, 100};
+        for (Visit& visit : plan.visits) visit.demands = {2, 30};
+        check(rawCosts(plan, "vehicleCapacitiesCost") == std::vector<double>{1.0, 0.0, 0.0},
+              "the peak in every dimension");
+    }
+    {
+        // Visit 3 before its pickup: loaded at the depot, 12 against 10.
+        VehicleRoutePlan plan = handRouted();
+        pair(plan);
+        plan.vehicles[0].visitIndices = {0, 3, 1, 2};
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 2.0,
+              "a delivery before its pickup counts as loaded at the depot");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        pair(plan);
+        plan.visits[3].afterVisitIndices.clear();
+        check(refused(plan), "a pickup that is not one of the visits it comes after is refused");
+    }
+    {
+        // Every third visit's load is picked up at the visit before it.
+        VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/23);
+        for (std::size_t i = 2; i < plan.visits.size(); i += 3) {
+            Visit& pickup = plan.visits[i - 1];
+            Visit& delivery = plan.visits[i];
+            pickup.groupIndex = delivery.groupIndex = static_cast<int>(i);
+            pickup.demand = 0;
+            delivery.afterVisitIndices = {static_cast<int>(i) - 1};
+            delivery.pickupVisitIndex = static_cast<int>(i) - 1;
+        }
+        for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {30};
+        for (std::size_t i = 0; i < plan.visits.size(); ++i)
+            plan.visits[i].demands = {static_cast<int>(i % 6)};
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(2);
+        config.seed = 7;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        bool corrupted = false;
+        try {
+            Solver(config).solve(plan);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreMismatchError: %s\n", e.what());
+        }
+        check(!corrupted, "2s FULL_ASSERT solve with pickups");
+        VehicleRoutePlan again = plan;
+        check(calculateScore(again) == plan.score, "plan.score == calculateScore with pickups");
+    }
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1712,6 +1799,7 @@ int main() {
     verifyRepeatsAndOffsets();
     verifyNegativeThresholds();
     verifySchedulesAndLoads();
+    verifyPickups();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

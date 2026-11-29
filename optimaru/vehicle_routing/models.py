@@ -28,7 +28,9 @@ straight lines between the coordinates. A profile also names the visits its
 vehicles may not serve (`forbidden_visits`) and those they are preferred for
 (`preferred_visits`). A visit may give several `time_windows`, a vehicle extra
 `capacities` (against the visits' `demands`) and its driver's `breaks`; the solution
-reports where each route takes its breaks (`RouteSolution.breaks`).
+reports where each route takes its breaks (`RouteSolution.breaks`). A visit's load may
+be picked up at another visit of its group (`picked_up_at`) instead of at the depot:
+a pickup-and-delivery order is two visits on one route.
 """
 
 from typing import Any
@@ -229,6 +231,17 @@ class VisitModel(StrictModel):
             "their order; empty (the default) is 0 in each."
         ),
     )
+    picked_up_at: str | None = Field(
+        default=None,
+        description=(
+            "Id of the visit of its group, named in `after`, where this visit's load (`demand` "
+            "and `demands`) is picked up; the vehicle carries it from there to this visit. None "
+            "(the default): loaded at the depot. When some visit sets it, the capacity costs hold "
+            "the most a route carries at any one point instead of its summed demand: the vehicle "
+            "leaves with the loads of the visits not picked up on the route, drops each visit's "
+            "load there and takes on the loads picked up there."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_windows(self):
@@ -301,6 +314,10 @@ class RoutingInput(StrictModel):
                     raise ValueError(f"visit {visit.id} comes after visit {earlier}, which is not in its group")
             if len(set(visit.after)) != len(visit.after):
                 raise ValueError(f"visit {visit.id}: `after` names a visit twice")
+            if visit.picked_up_at is not None and visit.picked_up_at not in visit.after:
+                raise ValueError(
+                    f"visit {visit.id}: picked_up_at {visit.picked_up_at!r} is not one of the visits in its `after`"
+                )
         # Every visit can be listed behind the ones it comes after, or there is a cycle.
         waiting = {visit.id: len(visit.after) for visit in self.visits}
         followers: dict[str, list[str]] = {}
@@ -445,6 +462,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
                 [visit_index[earlier] for earlier in visit.after],
                 time_windows=visit.time_windows,
                 demands=visit.demands,
+                pickup_visit_index=-1 if visit.picked_up_at is None else visit_index[visit.picked_up_at],
             )
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
@@ -579,6 +597,7 @@ _VISIT_COSTS = (
     ("unassigned_penalty_minutes", -1, ("unassigned_visits_cost",)),
     ("group", None, ("visit_group_cost",)),
     ("after", [], ("visit_order_cost",)),
+    ("picked_up_at", None, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
 )
 
 
@@ -642,9 +661,9 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         for v in request.model_input.vehicles
     )
     if constraints is None and not has_route_policy:
-        # Visit groups, profile visit lists, several windows on a visit, breaks and capacity
-        # dimensions need no entry above: Solver.solve itself scores such a plan on the default
-        # constraints.
+        # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
+        # dimensions and loads picked up on the route need no entry above: Solver.solve itself
+        # scores such a plan on the default constraints.
         solver.solve(plan)
     else:
         if constraints is None:

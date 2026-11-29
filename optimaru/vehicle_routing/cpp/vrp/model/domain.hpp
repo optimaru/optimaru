@@ -154,6 +154,14 @@ struct Visit {
     // (visitOrderCost). Together they are a partial order on the group: a
     // visit named by none and naming none may go anywhere among the others.
     std::vector<int> afterVisitIndices = {};
+    // The visit of its group where this visit's load (demand and demands) is
+    // picked up, or -1 (the default) when it is loaded at the depot. The load
+    // rides from that visit to this one: the vehicle carries it only between
+    // the two, so the capacity costs hold the most a route carries at any one
+    // point (VehicleRoutePlan::hasPickups) instead of its summed demand. The
+    // pickup visit is one of afterVisitIndices (checkVisitGroups), so
+    // visitOrderCost keeps it first.
+    int pickupVisitIndex = -1;
 
     // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
     int vehicleIndex = -1;  // -1 == unassigned
@@ -311,6 +319,12 @@ struct VehicleRoutePlan {
     // walk, which is right for any plan. Every solve and score entry point runs
     // the check first, so a plan changed between two of them is re-read.
     bool oneWindowEach = false;
+    // True once checkSchedulesAndLoads has found a visit whose load is picked
+    // up on the route (hasPickups): the insertion scan (visit_insertion.hpp)
+    // then holds each route's load profile instead of its summed demand.
+    // False (the default) takes the summed demand, which is never below the
+    // peak, so it is safe for any plan.
+    bool pickups = false;
 
     Score score;
 
@@ -402,6 +416,16 @@ struct VehicleRoutePlan {
     bool hasBreaks() const {
         for (const Vehicle& vehicle : vehicles) {
             if (!vehicle.breaks.empty()) return true;
+        }
+        return false;
+    }
+    // Whether some visit's load is picked up on the route
+    // (Visit::pickupVisitIndex). The capacity costs then hold each route's
+    // peak load, which only the constraint assembly computes; such a visit is
+    // in a group of two or more anyway (hasVisitGroups).
+    bool hasPickups() const {
+        for (const Visit& visit : visits) {
+            if (visit.pickupVisitIndex >= 0) return true;
         }
         return false;
     }

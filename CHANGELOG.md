@@ -19,6 +19,16 @@
   from Python rebuilds the distance tables, so inputs changed after a score are the ones used. Both are in the pydantic models and kept by
   `with_initial_solution`. A `distance_weight` other than 1 needs `distance_from_facility_cost`
   in the selection (`models.parameter_uses`). Defaults score exactly as before.
+- **Vehicle routing: loads picked up on the route.** A visit may name the visit of its group
+  where its load is picked up (`VisitModel.picked_up_at`, `Visit.pickup_visit_index`; one of
+  the visits in its `after`) instead of leaving the depot with it, so pickup-and-delivery
+  orders ride beside depot deliveries, with breaks, capacity dimensions, several windows and
+  every other routing input. On a plan with such a visit `vehicle_capacity_cost` and
+  `vehicle_capacities_cost` hold the most a route carries at any one point instead of its
+  summed demand, and the group operators' insertion scan holds the load on every leg; a plan
+  without one scores and solves exactly as before. The field acts through
+  those two costs (a request whose constraints leave out both is refused), and a
+  `picked_up_at` outside `after` is refused. Guide: "Pickups on the route".
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
   small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
   with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per

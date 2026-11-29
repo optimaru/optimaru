@@ -151,6 +151,63 @@ inline RouteMetrics routeMetrics(const VehicleRoutePlan& plan, int vehicleIndex,
     return RouteMetrics{schedule.driving, schedule.end, latency};
 }
 
+// The most a route carries at any one point, in one load dimension, when
+// loads may be picked up on the route (Visit::pickupVisitIndex). The vehicle
+// leaves the depot with the load of every visit not picked up on the route;
+// at each visit it drops that visit's own load, then takes on the loads
+// picked up there. A visit whose pickup visit is not earlier on the same
+// route (a group split apart or out of order, which visitGroupCost and
+// visitOrderCost price) counts as loaded at the depot. Without pickups the
+// peak is the summed demand (with demands of 0 or more), the rule of a plan
+// that has none. The scratch is reused between calls, as in VisitOrderCost:
+// one calculator is used by one thread.
+class PeakLoad {
+public:
+    void reset(const VehicleRoutePlan& plan) {
+        position_.assign(plan.visits.size(), 0);
+        stamp_.assign(plan.visits.size(), 0);
+        epoch_ = 0;
+    }
+
+    // The peak of the load `demandOf(visit)` on the route `members`.
+    template <typename F>
+    std::int64_t operator()(const VehicleRoutePlan& plan, const std::vector<int>& members,
+                            F&& demandOf) const {
+        ++epoch_;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            const auto visit = static_cast<std::size_t>(members[i]);
+            position_[visit] = static_cast<int>(i);
+            stamp_[visit] = epoch_;
+        }
+        pickedUp_.assign(members.size(), 0);
+        std::int64_t load = 0;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            const Visit& visit = plan.visits[static_cast<std::size_t>(members[i])];
+            const std::int64_t quantity = demandOf(visit);
+            const int pickup = visit.pickupVisitIndex;
+            if (pickup >= 0 && stamp_[static_cast<std::size_t>(pickup)] == epoch_ &&
+                position_[static_cast<std::size_t>(pickup)] < static_cast<int>(i)) {
+                pickedUp_[static_cast<std::size_t>(position_[static_cast<std::size_t>(pickup)])] +=
+                        quantity;
+            } else {
+                load += quantity;  // on board from the depot
+            }
+        }
+        std::int64_t peak = load;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            load += pickedUp_[i] - demandOf(plan.visits[static_cast<std::size_t>(members[i])]);
+            peak = std::max(peak, load);
+        }
+        return peak;
+    }
+
+private:
+    mutable std::vector<int> position_;
+    mutable std::vector<std::uint64_t> stamp_;
+    mutable std::vector<std::int64_t> pickedUp_;
+    mutable std::uint64_t epoch_ = 0;
+};
+
 inline double haversineMeters(const Location& a, const Location& b) {
     constexpr double earthRadius = 6371000.0;
     constexpr double pi = 3.14159265358979323846;

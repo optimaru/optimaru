@@ -68,6 +68,7 @@ class Visit:
         after_visit_indices: list[int] = ...,
         time_windows: list[tuple[int, int]] = ...,
         demands: list[int] = ...,
+        pickup_visit_index: int = -1,
     ) -> None: ...
     id: str
     name: str
@@ -95,6 +96,11 @@ class Visit:
     """Demand in each extra capacity dimension (`Vehicle.capacities`,
     vehicle_capacities_cost); a dimension past the end of the list is 0. Assign a whole
     list."""
+    pickup_visit_index: int
+    """Index into VehicleRoutePlan.visits of the visit of its group where this visit's
+    load (`demand` and `demands`) is picked up, one of `after_visit_indices`; -1 (the
+    default) when it is loaded at the depot. On a plan with such a visit the capacity
+    costs hold the most a route carries at any one point instead of its summed demand."""
     def unassigned_penalty(self) -> int: ...
     @property
     def vehicle_index(self) -> int:
