@@ -1026,7 +1026,7 @@ private:
 };
 
 void testCustomMoveProbability() {
-    std::printf("== Local search: custom move probability gate ==\n");
+    std::printf("== Local search: the share of custom moves ==\n");
     auto run = [](double probability) {
         TaskAssignment s = buildTaskInstance();
         optimaru::Settings config;
@@ -1043,8 +1043,8 @@ void testCustomMoveProbability() {
         return calls;
     };
 
-    check(run(0.0) == 0, "zero gate bypasses custom move selection");
-    check(run(1.0) > 0, "one gate preserves unrestricted custom move selection");
+    check(run(0.0) == 0, "share 0 never draws a custom move");
+    check(run(1.0) > 0, "share 1 lets the selector draw them on every step");
 }
 
 void testLnsEscapesLocalOptimum(const Score& optimum) {
@@ -1401,14 +1401,14 @@ void testNearbyAndLnsOnRandomTsp() {
 // ===========================================================================
 namespace {
 
-// In stages the gate on custom operators can be narrower from the first
+// In stages the share of custom operators can be narrower from the first
 // restart on (AcceptanceSettings::later_stage_custom_move_share). With a
 // one-entry history on the 100-city tour the first stage is over within a
 // fraction of the run, so most of it is later stages. The counting operator
-// makes no move, so its gate is 0.1: the search has to get on at nearly its
+// makes no move, so its share is 0.1: the search has to get on at nearly its
 // own pace for the stages to fit in the steps.
 void testCustomMoveShareInLaterStages() {
-    std::printf("== late acceptance: the custom move gate in later stages ==\n");
+    std::printf("== late acceptance: the custom move share in later stages ==\n");
     auto staged = [](double share) {
         TspSolution s = buildRandomTsp(1, 100);
         optimaru::Settings config;
@@ -3060,6 +3060,24 @@ void testMoveTable() {
     s = shares(crowded, 1.0);
     check(near(s[0], 0.75) && near(s[1], 0.25) && s[2] == 0.0,
           "strategies over 1 share every step by weight");
+
+    // A weight that is not a number is refused, not left to spoil the draw.
+    struct Named : optimaru::MoveOperator<TspSolution> {
+        const char* name() const override { return "named"; }
+        bool apply(optimaru::OperatorContext<TspSolution>&, std::mt19937_64&,
+                   std::vector<int>&) override {
+            return false;
+        }
+        void undo_last(optimaru::OperatorContext<TspSolution>&) override {}
+    } named;
+    bool refused = false;
+    try {
+        Table bad;
+        bad.add_strategy(std::nan(""), &named);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a weight that is not a finite number is refused");
 
     // Nothing to choose between: no random number is used.
     const Table empty;

@@ -4,7 +4,10 @@
 #ifndef OPTIMARU_SEARCH_MOVE_TABLE_HPP
 #define OPTIMARU_SEARCH_MOVE_TABLE_HPP
 
+#include <cmath>
 #include <random>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "optimaru/search/operators.hpp"
@@ -51,7 +54,13 @@ public:
         bool use_case_moves = false;
     };
 
+    // A weight that is not a finite number is refused: in one draw it would
+    // take every entry after it with it, not only its own.
     void add_strategy(double weight, MoveOperator<Solution>* op) {
+        if (!std::isfinite(weight)) {
+            throw std::invalid_argument(std::string("the weight of the built-in strategy ") +
+                                        op->name() + " must be a finite number");
+        }
         if (weight <= 0.0) return;
         strategies_.push_back({weight, op});
         strategy_total_ += weight;
