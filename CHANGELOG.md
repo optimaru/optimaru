@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
+
+**From 0.12.1.** Breaking for school timetabling's Python API, which now has the shape of the
+other request use cases (its request and response models are unchanged). A use case's move that
+finds nothing hands its step to the move mix (of the engine changes, only this one alters seeded
+results, in pickup and delivery alone);
+vehicle routing gains loads picked up on the route and a price per meter per vehicle, facility
+location weighted and given distances; a step-by-step extending guide.
 
 - **A use case's move that finds nothing no longer costs a step.** When a move registered with
   `add_move_operator` returns `false` from `apply()`, the step goes to the move mix instead of
