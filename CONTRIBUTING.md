@@ -2,8 +2,12 @@
 
 Most contributions add a **move** or a **constraint** to one of the 24 use
 cases. Neither needs a change to the engine: both plug in from the use case.
-This page is the short version; [`docs/extending.md`](docs/extending.md) is the
-step-by-step guide with real code to copy from.
+This page is the short version. To learn the contracts on code that builds in seconds, start with
+[`docs/extending-step-by-step.md`](docs/extending-step-by-step.md): one small program
+([`examples/extending/tutorial.cpp`](examples/extending/tutorial.cpp)) takes a constraint from the
+easiest way to write it (one plain function) to the fastest, then adds a move, and checks every
+step. [`docs/extending.md`](docs/extending.md) is the full reference, with real use-case code to
+copy from.
 
 ## Set up
 
@@ -51,7 +55,10 @@ it between hard, medium and soft per solve.
 1. **Write the component**: `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`,
    a struct `<Subject>Cost` with `kDefaultWeight`, `kDefaultLevel` and a
    `cost(solution, unit, members)` that returns the raw cost of one unit
-   (a route, an employee, a bin). `0` means no violation.
+   (a route, an employee, a bin), computed from scratch. `0` means no violation.
+   That is enough for a correct constraint: the engine re-costs only the units a
+   move touched. Make it faster later, if it is worth it (`delta_cost()`, or a
+   global with aggregates: steps 4 to 6 of the step-by-step guide).
 2. **Add it to the default set**: include it in `constraints.hpp` and
    `emplace` it in `defaultConstraints()`. Start with `kDefaultWeight = 0.0`
    (opt-in): default solves and published scores stay as they are.
@@ -76,10 +83,13 @@ bin".
    `apply()` (do one random move through `ctx.editor`) and `undo_last()`
    (revert it exactly).
 2. **Register it**: `engine.add_move_operator(std::make_unique<MyMove>())` in
-   `optimaru/<uc>/cpp/<ns>/solver.cpp`. The engine picks between it and the
-   built-in moves adaptively.
-3. **Expose a switch**: a `Solver::Config` field, bound in `bindings.cpp` and
-   declared in `_core.pyi`, so the move can be turned off for comparison.
+   the use case's `registerMoves()` in `optimaru/<uc>/cpp/<ns>/solver.cpp`. The
+   use case's moves get their share of the steps (`config.custom_moves.share`),
+   and on those steps an adaptive selector picks between them and the move mix.
+3. **Expose a switch**: a `Solver::Config` field, bound in `bindings.cpp`, given
+   its row in the `custom_moves` group of `FIELDS` in `optimaru/_config.py` and
+   declared in `_core.pyi`, so the move can be turned off for comparison
+   (`config.custom_moves.<name> = False`).
 4. **Test it**: a solve with `ScoreChecks::Full`, which compares every
    incremental score with a full recompute, and evidence that the move helps
    (same seeds and budget, on and off).

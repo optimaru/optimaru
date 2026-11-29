@@ -566,7 +566,7 @@ Against CP-SAT at a fixed time: `uv run quadratic-assignment-compare --seconds 1
 --workers 8` in `benchmarks/quadratic-assignment/cpsat`
 ([README](../../../benchmarks/quadratic-assignment/README.md)). It solves on the
 default path only, so it measures a constraint after step 5 and with the constraint in the
-CP-SAT model. The QAPLIB runs of `benchmarks/quadratic-assignment/bench` have no
+CP-SAT model. The QAPLIB runs of `quadratic-assignment-public-bench`, in the same project, have no
 capacities, so this constraint is 0 on them.
 
 ## What each step touched

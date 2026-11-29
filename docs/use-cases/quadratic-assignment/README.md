@@ -162,9 +162,9 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
   scores a partial state.
 - **`SolverConfig`** is the engine's (`stop.time_limit_seconds`,
   `stop.unimproved_time_limit_seconds`, `stop.step_limit`,
-  `stop.unimproved_step_limit`, `random_seed`, `parallel_solver_count`,
+  `stop.unimproved_step_limit`, `run.random_seed`, `run.parallel_solver_count`,
   `acceptance.rule` and the parameters of each rule, `acceptance.late_acceptance_size`,
-  `full_assert`, `stop.target_score`, `on_new_best`), set by attribute. Zero budget
+  `run.full_assert`, `stop.target_score`, `run.on_new_best`), set by attribute. Zero budget
   = `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded
   search = `stop.step_limit = N`. Without a time limit a solve runs the 30 s
   budget. `on_new_best(step, score)` is called on each new best. Parallel starts are
@@ -267,8 +267,8 @@ Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
 The solution has the **assignment** shape; the domain solver that configures the engine is
 `optimaru/quadratic_assignment/cpp/qap/solver.hpp` + `optimaru/quadratic_assignment/cpp/qap/solver.cpp`.
 
-**Adding a move.** The engine runs swap moves only (`change_weight = 0`,
-`swap_weight = 1` in `optimaru/quadratic_assignment/cpp/qap/solver.cpp`). A new move must keep the
+**Adding a move.** The engine runs swap moves only (`moves.change_weight = 0`,
+`moves.swap_weight = 1` in `optimaru/quadratic_assignment/cpp/qap/solver.cpp`). A new move must keep the
 permutation (a 3-cycle rotation, a best-partner swap): an
 `optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` in
 `optimaru/quadratic_assignment/cpp/qap/solver.cpp`, run under ScoreChecks::Full. Registered operators do not reach the

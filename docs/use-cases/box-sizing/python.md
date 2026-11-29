@@ -100,7 +100,7 @@ start from them (a plain solve ignores the boxes on the parcels).
 For finer control build `bs.SolverConfig()` (time budget, parallel starts, the moves on the
 set of sizes `custom_moves.close_box` / `open_box` / `swap_box` with their share of steps
 `custom_moves.share`, `acceptance.reheat` and `acceptance.late_acceptance_size`, the
-`on_new_best` callback, `stop.target_score` early stop, ...; see the guide's
+`run.on_new_best` callback, `stop.target_score` early stop, ...; see the guide's
 [Search](README.md#search)) and call `bs.Solver(cfg).solve(problem)` or
 `bs.solve(problem, config=cfg)`. `stop.time_limit_seconds = 0` returns the greedy
 construction.

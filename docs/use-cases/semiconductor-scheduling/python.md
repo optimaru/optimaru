@@ -81,7 +81,7 @@ For finer control build `fab.SolverConfig()` and pass `config=`:
 |---|---|---|
 | `stop.time_limit_seconds` | 30 | wall clock; 0 returns the start as is |
 | `stop.step_limit`, `stop.unimproved_step_limit`, `stop.unimproved_time_limit_seconds` | 0 (off) | early exits |
-| `random_seed`, `parallel_solver_count` | 0, 1 | independent threads with seed + i; the strictly best wins |
+| `run.random_seed`, `run.parallel_solver_count` | 0, 1 | independent threads with seed + i; the strictly best wins |
 | `acceptance.rule` | `SIMULATED_ANNEALING` | the engine's acceptor (`LATE_ACCEPTANCE`, `HILL_CLIMBING`, ...) |
 | `acceptance.simulated_annealing_starting_temperature`, `acceptance.simulated_annealing_temperature_fraction` | (0, 0) = auto, 0.01 | auto: hard 0, soft = 1% of the start's \|soft\|, cooling over the time limit (or over `stop.step_limit` when that is further along). A seeded `stop.step_limit` run repeats only while its step fraction leads the time fraction: give it a time limit generous enough for the step budget |
 | `acceptance.late_acceptance_size` | 0 (= clamp(16 x rows, 400, 3200)) | for `LATE_ACCEPTANCE` |
@@ -89,8 +89,8 @@ For finer control build `fab.SolverConfig()` and pass `config=`:
 | `selection.machine_move_probability` | 0.55 | share of change moves that switch a machine (else a priority shift of 1..8) |
 | `custom_moves.priority_swap`, `custom_moves.share` | True, 0.45 | the priority swap of two operations, and its share of steps |
 | `moves.change_weight`, `moves.swap_weight` | 1, 0 | the engine's assignment-shape move mix |
-| `perturbation.enabled`, `ruin_recreate_*` | off | the engine's ALNS (a recreate decodes once per candidate value) |
-| `stop.target_score`, `full_assert`, `on_new_best` | | stop early, verify every move, `on_new_best(step, score)` |
+| `perturbation.*`, `ruin_recreate.*` | off | the engine's ALNS (a recreate decodes once per candidate value) |
+| `stop.target_score`, `run.full_assert`, `run.on_new_best` | | stop early, verify every move, `on_new_best(step, score)` |
 
 ## JSON in, JSON out
 

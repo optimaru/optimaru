@@ -71,13 +71,15 @@ is a reward and all four are scored by default (`default_enabled`);
   no constraint weights (`extra="forbid"`). Weights come only from constraint
   selections; the defaults (1 each) are the components'.
 - **`SolverConfig`** has the engine knobs (`stop.time_limit_seconds`, `stop.step_limit`,
-  `unimproved_*`, `parallel_solver_count`, `acceptance.late_acceptance_size`, `ruin_recreate_*`,
-  move weights, `selection.value_recommender_probability`, `custom_moves.empty_bin`,
-  `custom_moves.empty_bin_candidates`, `custom_moves.repack`, `custom_moves.repack_partner_bins`, `custom_moves.trade`,
-  `acceptance.fill_tie_break`, `stop.target_score`,
-  `on_new_best`, `full_assert`) set as attributes (`SolverConfig()` takes no arguments).
+  `stop.unimproved_*`, `run.parallel_solver_count`, `acceptance.late_acceptance_size`,
+  `perturbation.*`, `ruin_recreate.*`, move weights, `selection.value_recommender_probability`,
+  `custom_moves.empty_bin`, `custom_moves.empty_bin_candidates`, `custom_moves.repack`,
+  `custom_moves.repack_partner_bins`, `custom_moves.trade`, `custom_moves.share`,
+  `acceptance.fill_tie_break`, `stop.target_score`, `run.on_new_best`, `run.full_assert`),
+  set as attributes (`config.<group>.<name>`) or given per group when it is made
+  (`SolverConfig(stop={"time_limit_seconds": 10})`).
   Zero budget is `stop.time_limit_seconds = 0`; a fixed number of steps is
-  `stop.step_limit = N`. `on_new_best` is called as `on_new_best(step, score)`.
+  `stop.step_limit = N`. `run.on_new_best` is called as `on_new_best(step, score)`.
 - **Exponent granularity.** The engine shapes a unit constraint per unit and a global
   on its total. The units are bins: `bin_capacity_cost`, `color_conflict_cost` and
   `item_conflict_cost` are shaped per bin (red x3 + blue x2 in one bin at exponent 2:

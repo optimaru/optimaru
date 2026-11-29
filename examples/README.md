@@ -1,6 +1,7 @@
 # Examples
 
-One Jupyter notebook per use case. Each one builds a fictional problem from Python objects, solves
+One Jupyter notebook per use case, and one C++ program for contributors,
+[`extending/tutorial.cpp`](extending/tutorial.cpp) (see [Going further](#going-further)). Each one builds a fictional problem from Python objects, solves
 it with optimaru, draws the result, and then changes the rules to show what happens. The notebooks
 are saved with their outputs, so you can read them on GitHub without running anything.
 
@@ -92,6 +93,9 @@ explained notebook, and the others follow the same outline:
 
 ## Going further
 
+- [`extending/tutorial.cpp`](extending/tutorial.cpp), walked through in
+  [`docs/extending-step-by-step.md`](../docs/extending-step-by-step.md): a constraint from the easiest
+  way to write it to the fastest, then a move, on a toy problem that builds with the engine alone.
 - [`docs/extending.md`](../docs/extending.md) explains how to add a move, change the construction
   heuristic, or add a hard or soft cost.
 - Each use case's guide in [`docs/use-cases/`](../docs/use-cases) covers its usage and how to extend it.

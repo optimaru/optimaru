@@ -86,7 +86,7 @@ print(core.score, core.assignment(), core.total_cost())
 
 For finer control build `qap.SolverConfig()` (time budget, `stop.step_limit`,
 multi-start, the acceptor and its sizes, the `on_new_best(step, score)` callback,
-`stop.target_score` early stop, `full_assert`) and call `qap.Solver(cfg).solve(core)`
+`stop.target_score` early stop, `run.full_assert`) and call `qap.Solver(cfg).solve(core)`
 or `qap.solve(problem, config=cfg)`. A zero budget (`stop.time_limit_seconds = 0`)
 returns the start unchanged: the identity, or a warm-start seed.
 

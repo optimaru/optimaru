@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
+  small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
+  with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per
+  change, the built-in moves reweighted and a move of its own, each step measured. It builds with
+  the engine alone and runs as the `extending_tutorial` ctest; `tests/test_tutorial.py` keeps the
+  guide's code equal to the program's.
+- The README shows the engine's flowchart (the one on optimaru.com) and lists the steps above
+  for contributors; its repository layout puts the engine in `core/optimaru/`, where it is.
+- Docs: settings written with their group throughout the use-case guides, counts and paths
+  brought up to date (vehicle-routing guide: 21 catalog rows, several windows in the example).
+
 ## 0.12.1
 
 **From 0.12.0.** A step's move is drawn once from one table: the built-in strategies, the use

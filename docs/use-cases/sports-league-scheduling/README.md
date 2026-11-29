@@ -45,8 +45,8 @@ ctest --test-dir build
 This use case scores hard and soft only, so it maps identically onto the engine's
 `Score(int64 hard, double soft)` (soft stored as an integer value in the double).
 The 10 constraints
-(more detail in [`python.md`](python.md) and the comments in `optimaru/sports_league_scheduling/cpp/sls/
-score_calculator.hpp`):
+(more detail in [`python.md`](python.md) and the comments in
+`optimaru/sports_league_scheduling/cpp/sls/score/score_calculator.hpp`):
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 |---|---|---|---|---|

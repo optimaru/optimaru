@@ -134,7 +134,7 @@ Caveats:
 1 department (3 specialties), 10 rooms, all SAME_GENDER (13 beds), 28 nights, 80 stays
 (the default seed) laid out sequentially along each room's timeline, with gender/age/equipment
 distributions drawn from a seeded `random.Random`. The C++ demo (`build/bed_allocation/ba_demo`, built as shown in
-../README.md) reaches hard 0 / medium 0 (everyone assigned) within 10 s.
+[README.md](README.md#usage)) reaches hard 0 / medium 0 (everyone assigned) within 10 s.
 
 ## Parameters and their costs
 

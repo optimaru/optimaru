@@ -53,6 +53,7 @@ nav = mkdocs_gen_files.Nav()
 nav["Home"] = "index.md"
 nav["How a solve runs, in the code"] = "how-it-solves.md"
 nav["Extending a use case"] = "extending.md"
+nav["Extending, step by step"] = "extending-step-by-step.md"
 nav["Use cases", "Overview and constraint contract"] = "use-cases/README.md"
 for use_case in use_cases():
     slug = use_case.replace("_", "-")

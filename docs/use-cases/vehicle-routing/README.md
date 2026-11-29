@@ -26,7 +26,7 @@ solved = vrp.solve(plan, time_limit_seconds=5.0, random_seed=42)   # solves in p
 print(solved.score, solved.routes())            # 0hard/0medium/-38soft {'V1': ['C1']}
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`vrp.SolverConfig`, whose fields include `stop.time_limit_seconds`, `random_seed`, `parallel_solver_count` and `full_assert`; the keywords override a copy of it) and `constraints` (see below). `Solver(config).solve(plan)` and `Solver(config).solve_with_constraints(plan, picks)` run locally on the compiled plan. Set options on `config` before constructing the solver. To work with JSON, use `optimaru.vehicle_routing.models.solve_request(...)`, which also takes `constraints=`. To build and test the C++ code, run:
+`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`vrp.SolverConfig`, whose fields include `stop.time_limit_seconds`, `run.random_seed`, `run.parallel_solver_count` and `run.full_assert`; the keywords override a copy of it) and `constraints` (see below). `Solver(config).solve(plan)` and `Solver(config).solve_with_constraints(plan, picks)` run locally on the compiled plan. Set options on `config` before constructing the solver. To work with JSON, use `optimaru.vehicle_routing.models.solve_request(...)`, which also takes `constraints=`. To build and test the C++ code, run:
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
@@ -126,7 +126,7 @@ per-vehicle entries list the vehicles they evaluate as `"units"`.
 
 **Names.** Every constraint name ends in `_cost` (C++ struct, header file, registry
 name, Python spec class, module-level default instance and catalog name); in
-`vehicle_fixed_cost` that ending is the rule's own subject (the vehicle's fixed cost),
+`vehicle_fixed_cost` that ending is the constraint's own subject (the vehicle's fixed cost),
 not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
@@ -257,7 +257,7 @@ profiles = {
   it serves that its profile forbids. It is **always on**: on a plan with forbidden
   visits, a constraint list without a hard instance of it at a weight above 0 gets one
   at its defaults, so leaving it out, or picking it soft or at weight 0 (which then
-  scores beside it as picked), never lifts the rule; `constraint_costs(plan, picks)`
+  scores beside it as picked), never lifts the ban; `constraint_costs(plan, picks)`
   reports that instance. On a plan without forbidden visits nothing is added. A visit that no vehicle may serve stays unassigned, since that
   costs only medium.
 - `profile_preferred_visit_cost` (soft, weight 600) counts, per vehicle, the visits

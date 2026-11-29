@@ -74,7 +74,7 @@ print(core.score, core.assignment(), core.station_loads())
 
 For finer control build `alb.SolverConfig()` (time budget, `stop.step_limit`,
 multi-start, ALNS knobs, `custom_moves.close_station`, `selection.value_recommender_probability`, the
-`on_new_best(step, score)` callback, `stop.target_score` early stop, ...) and call
+`run.on_new_best(step, score)` callback, `stop.target_score` early stop, ...) and call
 `alb.Solver(cfg).solve(core)` or `alb.solve(problem, config=cfg)`. A zero budget
 (`stop.time_limit_seconds = 0`) returns the construction, or a complete warm-start seed,
 unchanged.

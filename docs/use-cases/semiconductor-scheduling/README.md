@@ -131,13 +131,13 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   "reward", "level_flippable", "name", "label", ...}}`; the per-item lists (one item per lot,
   route pair, machine, window, ...) are `constraint_items(problem)`.
 - **`SolverConfig`**: the engine's knobs (`stop.time_limit_seconds`, `stop.step_limit`,
-  `unimproved_*`, `random_seed`, `parallel_solver_count`, `acceptance.rule` and the
+  `stop.unimproved_*`, `run.random_seed`, `run.parallel_solver_count`, `acceptance.rule` and the
   parameters of each rule (see
   [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule)),
   `acceptance.late_acceptance_size`, `selection.machine_move_probability`, `custom_moves.priority_swap`,
   `custom_moves.share`, `moves.change_weight`, `moves.swap_weight`, `perturbation.*`, `ruin_recreate.*`,
-  `stop.target_score`, `full_assert`,
-  `on_new_best`); `on_new_best` is called with `(step, Score)`. `stop.time_limit_seconds=0`
+  `stop.target_score`, `run.full_assert`,
+  `run.on_new_best`); `on_new_best` is called with `(step, Score)`. `stop.time_limit_seconds=0`
   returns the start as is.
 - **Search**: the engine's simulated annealing over the decoded state (auto temperature:
   1% of the start's soft score, cooling over the time limit, or over `stop.step_limit` when

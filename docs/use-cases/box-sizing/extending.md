@@ -184,7 +184,7 @@ class LooseFitCost(Constraint):
 
 **4. Its default instance**, in the same file: `loose_fit_cost =
 LooseFitCost()` with the other instances, that instance in `_DEFAULTS` after
-`box_cost` (the order of `list_constraints()`), and both names in `__all__`.
+`shipping_cost` (the order of `list_constraints()`), and both names in `__all__`.
 
 Build and use it:
 

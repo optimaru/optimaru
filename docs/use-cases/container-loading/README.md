@@ -522,12 +522,13 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   solve returns. So `solve(problem)` and `solve(problem, constraints=get_constraints())`
   run the same search and return the same loading.
 - **`SolverConfig`** has the engine knobs (`stop.time_limit_seconds`, `stop.step_limit`,
-  `unimproved_*`, `stop.target_score`, `run.parallel_solver_count`,
+  `stop.unimproved_*`, `stop.target_score`, `run.parallel_solver_count`,
   `acceptance.late_acceptance_size`, the `perturbation` and `ruin_recreate` groups, the move
   weights `moves.relocate_weight`, `moves.list_swap_weight`, `moves.two_opt_weight` and
   `moves.or_opt_weight`, `construction.first_fit_decreasing`,
   `custom_moves.empty_container`, `custom_moves.empty_container_candidates`,
-  `custom_moves.repack`, `custom_moves.switch_container`, `on_new_best`, `full_assert`). Zero budget is
+  `custom_moves.repack`, `custom_moves.switch_container`, `custom_moves.stop_order`,
+  `selection.nearby_probability`, `selection.nearby_size`, `run.on_new_best`, `run.full_assert`). Zero budget is
   `stop.time_limit_seconds = 0`; a fixed number of steps is `stop.step_limit = N`.
 - **Exponent granularity.** The engine shapes a unit constraint per unit and a global on
   its total. The units are containers: the fourteen per-container constraints are shaped per
@@ -834,10 +835,10 @@ read only where a container has no `items` yet.
 - `optimaru/container_loading/cpp/cl/construct/construction.hpp`: first fit decreasing by
   decode
 - `optimaru/container_loading/cpp/cl/search/moves/`: `empty_container.hpp`,
-  `repack_pair.hpp`, `switch_container.hpp` (header-only, so the tests drive them
-  directly) and what they share, `list_edit.hpp`
+  `repack_pair.hpp`, `switch_container.hpp`, `stop_order.hpp` (header-only, so the tests
+  drive them directly) and what they share, `list_edit.hpp`
 - `optimaru/container_loading/cpp/cl/solver.hpp`: the engine wrapper (construction, late
-  acceptance, the three moves, adaptive ruin & recreate, parallel starts)
+  acceptance, the four moves, adaptive ruin & recreate, parallel starts)
 - `optimaru/container_loading/cpp/main.cpp`: the demo
 
 ```bash
@@ -852,7 +853,7 @@ which orientation is taken, an item without a place, `bottomOnly`, the stack hei
 stacking rules and layer limits) and on random lists, a third of them with the stacking
 facts (every decode a valid loading, checked without the decoder; a decode resumed from
 any shared prefix equal to one from scratch), the costs of a decoded container by hand, `PackingCache`, the fact
-checks and derived fields, the construction, the three moves (applied, undone, repeated)
+checks and derived fields, the construction, the four moves (applied, undone, repeated)
 and the solver (a `ScoreChecks::Full` solve, a zero budget, parallel starts).
 `cl_plugin_test`: the default assembly against the full recompute on random loadings and
 over random moves (on problems with every input in use), raw costs by hand for all seventeen
@@ -873,11 +874,11 @@ The solution has the **sequence** shape; the domain solver that configures the e
 `optimaru/container_loading/cpp/cl/solver.hpp` + `optimaru/container_loading/cpp/cl/solver.cpp`.
 
 **Adding a move.** The engine already mixes relocate / swap / 2-opt / Or-opt moves
-(weights in `Solver::Config`). `EmptyContainerMove`, `RepackPairMove` and
-`SwitchContainerMove` are defined in `optimaru/container_loading/cpp/cl/search/moves/` and
+(weights in `Solver::Config`). `EmptyContainerMove`, `RepackPairMove`,
+`SwitchContainerMove` and `StopOrderMove` are defined in `optimaru/container_loading/cpp/cl/search/moves/` and
 registered in `registerMoves()` of `solver.cpp`: use them as the template, and give a new
 move a case in `cl_test` (g). A move that needs to know whether an item still finds a
-place asks a `PackingCache` of its own, as all three do.
+place asks a `PackingCache` of its own, as the first three do.
 
 **Changing the construction heuristic.** The domain places every item before the engine
 runs (`cpp/cl/construct/construction.cpp`); the engine only fills what is still in no

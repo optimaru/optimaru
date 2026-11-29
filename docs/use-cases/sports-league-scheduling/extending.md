@@ -42,7 +42,7 @@ There are two scoring paths, and they give the same score for the same schedule
 
 The last row is why the two paths do not make the same moves: the default path
 reads what each match costs off the monolithic calculator and moves the expensive
-ones first. With `SolverConfig.costliest_match_sample = 1` it draws like the
+ones first. With `config.selection.costliest_match_sample = 1` it draws like the
 assembly, and a seeded solve of the same length then ends on the same score on both.
 
 The speeds are the demo league (14 teams, 32 rounds, 182 matches), 5 million steps,
