@@ -135,6 +135,7 @@ public:
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
+        check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
         std::vector<std::unique_ptr<StopCriterion>> custom_stops;

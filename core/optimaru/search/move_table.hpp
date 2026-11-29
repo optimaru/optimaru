@@ -7,10 +7,12 @@
 #include <cmath>
 #include <random>
 #include <stdexcept>
+#include <utility>
 #include <string>
 #include <vector>
 
 #include "optimaru/search/operators.hpp"
+#include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace optimaru {
@@ -54,10 +56,12 @@ public:
         bool use_case_moves = false;
     };
 
-    // A weight that is not a finite number is refused: in one draw it would
-    // take every entry after it with it, not only its own.
+    // A weight that is not a finite number, or a total that is not, is
+    // refused: in one draw it would take every entry after it with it, not
+    // only its own. (check_move_table refuses them first, by setting name,
+    // before a solve touches the problem; this is the backstop.)
     void add_strategy(double weight, MoveOperator<Solution>* op) {
-        if (!std::isfinite(weight)) {
+        if (!std::isfinite(weight) || !std::isfinite(strategy_total_ + weight)) {
             throw std::invalid_argument(std::string("the weight of the built-in strategy ") +
                                         op->name() + " must be a finite number");
         }
@@ -77,6 +81,7 @@ public:
     // number here.
     Pick draw(std::mt19937_64& rng, double use_case_share) const {
         Pick pick;
+        if (!(use_case_share > 0.0)) use_case_share = 0.0;  // NaN too: no share
         if (strategies_.empty()) {
             if (use_case_share >= 1.0) pick.use_case_moves = true;
             if (use_case_share >= 1.0 || use_case_share <= 0.0) return pick;
@@ -99,6 +104,35 @@ private:
     std::vector<Strategy> strategies_;
     double strategy_total_ = 0.0;
 };
+
+// Refuses move-table settings a draw cannot use, by their Python names: a
+// strategy weight or a use-case share that is not a finite number, or
+// strategy weights whose sum is not. Solver::solve calls it before anything
+// is touched.
+inline void check_move_table(const Settings& settings) {
+    const StrategySettings& st = settings.strategies;
+    const std::pair<const char*, double> weights[] = {
+            {"strategies.route_elimination_weight", st.route_elimination_weight},
+            {"strategies.ejection_chain_weight", st.ejection_chain_weight},
+            {"strategies.iterated_local_search_weight", st.iterated_local_search_weight},
+            {"strategies.descent_weight", st.descent_weight},
+            {"strategies.ruin_recreate_weight", st.ruin_recreate_weight},
+    };
+    double total = 0.0;
+    for (const auto& [name, weight] : weights) {
+        if (!std::isfinite(weight)) {
+            throw std::invalid_argument(std::string(name) + " must be a finite number");
+        }
+        if (weight > 0.0) total += weight;
+    }
+    if (!std::isfinite(total)) {
+        throw std::invalid_argument(
+                "the strategies.*_weight settings must add up to a finite number");
+    }
+    if (!std::isfinite(settings.custom_moves.share)) {
+        throw std::invalid_argument("custom_moves.share must be a finite number");
+    }
+}
 
 }  // namespace optimaru
 

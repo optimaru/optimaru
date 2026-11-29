@@ -20,7 +20,7 @@ namespace {
 
 // The share of Config::custom_move_probability that the macro moves are
 // drawn with once late acceptance has started over (see runEngine).
-constexpr double kLaterStageGateShare = 0.1;
+constexpr double kLaterStageShare = 0.1;
 
 // ---------------------------------------------------------------------------
 // CloseFacilityMove — the domain's missing macro move
@@ -443,7 +443,7 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     // throughout.
     if (optimaru::nothing_placed(problem)) {
         engineConfig.acceptance.history_growth = 2.0;
-        engineConfig.acceptance.later_stage_custom_move_share = kLaterStageGateShare;
+        engineConfig.acceptance.later_stage_custom_move_share = kLaterStageShare;
     }
 
     // Nearby selection: consumer-to-consumer Euclidean degree distance (the
