@@ -205,10 +205,10 @@ How far a number repeats differs by use case. Against the tables this run
 replaced (2026-11-24 on optimaru 0.6.0; box sizing and container loading 2026-11-28),
 with nine releases between them:
 
-- Generated comparisons: the engine's score was the same on 205 of the 380
-  instances (19 × 20): on all 20 of box sizing and container loading, on 17 to 19
-  of employee scheduling, knapsack, project-job scheduling, quadratic assignment
-  and tournament scheduling, on 8 to 14 of facility location, flight crew
+- Generated comparisons: the engine's score was the same on 206 of the 380
+  instances (19 × 20): on all 20 of box sizing, container loading and tournament
+  scheduling, on 17 to 19 of employee scheduling, knapsack, project-job scheduling
+  and quadratic assignment, on 8 to 14 of facility location, flight crew
   scheduling, max-cut, order picking and task assigning, and on 5 or fewer of bed
   allocation, conference scheduling, food packaging, maintenance scheduling,
   meeting scheduling, semiconductor scheduling and sports league scheduling. Where
@@ -228,14 +228,16 @@ with nine releases between them:
   most within 6% and one school by 48%. Track 1 gave the engine 175, 345 and 678 (175,
   350 and 679 before). The pickup-delivery generated table is now published by the
   shared runner too (`r<requests>` is the old table's instance seed 0, `r<requests>-2`
-  seed 1): on 0.13.0 the engine repeated every distance up to 50 requests, and from 75
+  seed 1; the solver seed is now 1, where the old table used 0): on 0.13.0 the engine
+  repeated every distance up to 50 requests, and from 75
   to 200 requests it was shorter on five of the six instances (by 0.04% to 0.63%) and
   0.11% longer on `r75-2`.
 - Public sets: the engine's result was the same on every row of Falkenauer bin
   packing (24); on Li & Lim, measured on 0.13.0, it moved on two of the 56 whole
   instances, both for the worse: `lr202` from 3 / 1,197.4 to 4 / 1,249.7 and `lrc203` from
-  3 / 1,088.5 to 4 / 1,090 (the 0.12.1 run earlier in the same session repeated `lr202`
-  and had `lrc202` 5.3 shorter, so these rows move from run to run); on RG30 `Pat5` went from 72
+  3 / 1,088.5 to 4 / 1,090. The 0.12.1 run earlier in the same session gave `lrc203` the
+  same 4 / 1,090 and `lr202` the old 3 / 1,197.4 (and `lrc202` 5.3 shorter than both
+  tables), so only `lr202` points at 0.13.0's change, in one run; on RG30 `Pat5` went from 72
   to 71; on the generated RCPSP instances 10 of 20 repeated, 8 shorter and 2 longer;
   QAPLIB repeated on 16 of 28 (mean gap 0.26% to 0.23%, worst 1.63% to 1.91%); SALBP-1
   on 17 of 20, with more stations on `instance_n=100_250` (24 to 25) and on two of the

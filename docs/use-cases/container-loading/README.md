@@ -702,7 +702,8 @@ A cut container is full to the last unit, which a real load rarely is, and a pla
 rule that never looks ahead leaves gaps: without slack the solve needs one container more
 than the fewest on the small instances (5 for 4), one or two more on the middle ones (11
 or 12 for 10) and one more on the large one (21 for 20). With a tenth of the volume taken
-out again it needs what the volume needs or one more. Most of the result is the
+out again it needs what the volume needs or one more, and two more on one seed of the
+10 x 20 fixed-rotation row (11 for 9). Most of the result is the
 construction's. The search closes a container where a few moves can (every row where
 "solve" is below "construction"); on the larger instances it mostly keeps the hard
 constraints at 0 and the groups together.
