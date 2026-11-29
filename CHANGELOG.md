@@ -16,6 +16,9 @@
   guide's code equal to the program's.
 - The README shows the engine's flowchart (the one on optimaru.com) and lists the steps above
   for contributors; its repository layout puts the engine in `core/optimaru/`, where it is.
+- Examples: the max-cut notebook runs again. Its "no hall limit" solve left
+  `partition_size_bounds_cost` out while the problem still set the size bounds, which solves refuse
+  since 0.7.0; that problem now has no bounds. All 24 notebooks run on this checkout.
 - Docs: settings written with their group throughout the use-case guides, counts and paths
   brought up to date (vehicle-routing guide: 21 catalog rows, several windows in the example).
 
