@@ -368,6 +368,18 @@ def with_initial_solution(
     return TimetableRequest.model_validate(data)
 
 
+def _picks_only(constraints) -> list:
+    """The selection as a list, refusing a constraint given by name (picks are `Constraint` specs)."""
+    picks = list(constraints)
+    for pick in picks:
+        if isinstance(pick, str):
+            raise TypeError(
+                f"constraints takes Constraint specs, not names: {pick!r}; build one with "
+                "constraints.spec_named(name) or a spec class such as constraints.TeacherGapCost()"
+            )
+    return picks
+
+
 @_api.request_solve("school-timetabling", "TimetableResultModel")
 def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableResultModel:
     """Solve a pydantic request and return the timetable as a `TimetableResultModel`.
@@ -423,8 +435,10 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     if request.weights is not None:
         config.cost.weights = convert._fast_path_weights(request.weights)
     converted = convert.convert_problem(problem)
+    if lessons is not None:  # a bad starting timetable is reported first, as before 0.13
+        convert.inject_solution(converted, lessons)
     if constraints is not None:
-        constraints = list(constraints)
+        constraints = _picks_only(constraints)
         # Refused before the parameter check: a selection carries its own weights.
         _check_selection_weights(constraints, config.cost.weights)
     constraints = check_parameters(
@@ -433,8 +447,6 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         get_constraints,
         lambda picks: constraint_costs(converted.table, picks),
     )
-    if lessons is not None:
-        convert.inject_solution(converted, lessons)
     start = time.perf_counter()
     # The function that solves here: this one is what the API's side runs, and it must not send.
     solve.__wrapped__(converted.table, config=config, constraints=constraints, **settings)

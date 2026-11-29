@@ -76,7 +76,7 @@ from .convert import (
     inject_solution,
     selection_weights,
 )
-from .models import parameter_uses, solve_request, with_initial_solution
+from .models import _picks_only, parameter_uses, solve_request, with_initial_solution
 
 # The canonical domain, re-exported from the compiled `_core.canon` submodule.
 CONSTRAINT_NAMES = canon.CONSTRAINT_NAMES
@@ -225,7 +225,7 @@ def solve(
     if constraints is None:
         Solver(cfg).solve(table)
     else:
-        constraints = list(constraints)
+        constraints = _picks_only(constraints)
         calculator = DecomposedCalculator(get_constraints(constraints))  # the C++ knob checks first
         _check_selection_weights(constraints, cfg.cost.weights)
         Solver(cfg).solve(table, calculator)

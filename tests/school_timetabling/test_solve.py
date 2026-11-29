@@ -285,3 +285,12 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total(problem):
     )
     assert time.monotonic() - started < 20.0
     assert seen[-1].hard == 0 and seen[-1].soft < -1e18
+
+
+def test_a_constraint_given_by_name_is_refused_with_the_way_to_build_it(problem):
+    table = st.convert_problem(problem).table
+    with pytest.raises(TypeError, match="spec_named"):
+        st.solve(table, constraints=["teacher_gap_cost"])
+    request = st.models.TimetableRequest(model_input=problem)
+    with pytest.raises(TypeError, match="spec_named"):
+        st.solve_request(request, constraints=["teacher_gap_cost"])
