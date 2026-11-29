@@ -353,8 +353,13 @@ void stepOneKnobs(const Shop& base) {
     assembly.soft("conflictCost").weight("conflictCost", 50.0);  // hard -> soft, weight 1 -> 50
     assembly.drop("loadBalanceCost");                            // not wanted in this solve
     // [/tutorial:knobs]
-    const Run run = solve(base, std::move(assembly), 20000, 1, true, false);
-    check(run.score.hard == 0, "with conflicts soft, no score is hard: " + run.score.str());
+    // On one machine the conflicts cannot be avoided: they now cost soft, 50 a pair.
+    Shop one = base;
+    one.machine_count = 1;
+    const Run run = solve(one, std::move(assembly), 2000, 1, true, false);
+    check(run.score.hard == 0 && run.score.soft < 0 &&
+                  static_cast<std::int64_t>(run.score.soft) % 50 == 0,
+          "conflicts on the soft level at weight 50: " + run.score.str());
 }
 
 }  // namespace
@@ -363,7 +368,7 @@ int main(int argc, char** argv) {
     const bool measure = argc > 1 && std::strcmp(argv[1], "--measure") == 0;
     const Shop small = makeShop(60, 6, 4, 11);
 
-    stepOneKnobs(small);
+    stepOneKnobs(small);  // step 1 changes the knobs of the default constraints
 
     std::printf("== steps 2 to 6: every version is correct ==\n");
     // ScoreChecks::Full recomputes the whole score after every move and throws
@@ -394,13 +399,17 @@ int main(int argc, char** argv) {
     std::printf("== step 8: the move keeps the score right ==\n");
     {
         bool ok = true;
+        Run with, without;
         try {
-            solve(small, constraints(Variant::AllFast), 20000, 4, true, true);
+            with = solve(small, constraints(Variant::AllFast), 20000, 4, true, true);
+            without = solve(small, constraints(Variant::AllFast), 20000, 4, true, false);
         } catch (const std::exception& error) {
             std::printf("    %s\n", error.what());
             ok = false;
         }
         check(ok, "LevelLoadMove under ScoreChecks::Full");
+        check(ok && with.machine != without.machine,
+              "LevelLoadMove is applied: the same seed ends on another plan");
     }
 
     if (measure) {

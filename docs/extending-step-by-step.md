@@ -63,14 +63,18 @@ makes step 2 enough for a correct constraint.
 
 No code. Every constraint takes the same five knobs per solve: `weight`, `level` (hard, medium,
 soft), `exponent`, `offset` and `clip`, and can be dropped or picked several times. In Python they
-are the arguments of a pick:
+are the arguments of a pick. Only the constraints you pass are scored, so start from the defaults
+and replace the one you change:
 
 ```python
 from optimaru import vehicle_routing as vrp
-from optimaru.vehicle_routing.constraints import TravelTimeCost, VehicleCapacityCost, get_constraints
+from optimaru.vehicle_routing.constraints import VehicleCapacityCost, get_constraints
 
-picks = get_constraints([VehicleCapacityCost(level="soft", weight=50), TravelTimeCost()])
-result = vrp.solve_request(request, constraints=picks)  # a constraint left out is not scored
+picks = [
+    *[spec for spec in get_constraints() if spec.name != "vehicle_capacity_cost"],  # the others as they are
+    VehicleCapacityCost(level="soft", weight=50),                                  # hard by default
+]
+result = vrp.solve_request(request, constraints=picks)
 ```
 
 In C++ they are the assembly's, as in the program:
