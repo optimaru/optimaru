@@ -170,6 +170,14 @@ profiles = {
   `travel_time_cost` answers from prefix sums, so it slows the search on long
   routes. `RouteSolution.total_driving_meters` and each vehicle's `driving_meters`
   report the meters either way.
+- `VehicleModel.unit_distance_cost` (default 1.0, not negative) is what one of that
+  vehicle's meters costs in `travel_distance_cost`: its raw cost is the route's meters
+  times it. A hired truck paid per kilometer gets its price per meter, an owned van 0,
+  so the meters of the vans cost nothing and the trucks drive only where they must.
+  It acts only once `travel_distance_cost` has a weight: with the default picks the
+  cost is there at weight 0, so the field is accepted and changes nothing until you
+  weight it. A request whose picks leave that cost out while a vehicle sets the field
+  is refused (see below). The reported `driving_meters` stay meters.
 
 Everything round-trips through JSON (`model_validate_json` /
 `model_dump_json`); fields are snake_case, classes PascalCase.

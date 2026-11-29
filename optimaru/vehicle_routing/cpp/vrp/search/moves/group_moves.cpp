@@ -41,6 +41,7 @@ bool sameService(const Vehicle& a, const Vehicle& b) {
            a.maxTravelTime == b.maxTravelTime && a.maxRouteDuration == b.maxRouteDuration &&
            a.maxEndTime == b.maxEndTime && a.maxStops == b.maxStops &&
            a.minLoadRatio == b.minLoadRatio && a.fixedCost == b.fixedCost &&
+           a.unitDistanceCost == b.unitDistanceCost &&
            a.maxRouteRadiusMeters == b.maxRouteRadiusMeters &&
            a.startLocationIndex == b.startLocationIndex &&
            a.endLocationIndex == b.endLocationIndex && a.profileIndex == b.profileIndex &&

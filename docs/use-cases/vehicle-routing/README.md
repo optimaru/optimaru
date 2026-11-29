@@ -44,7 +44,7 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | `max_end_time_cost` | `MaxEndTimeCost` | hard | 1 | per vehicle: time-window lateness (arrival + service past the visit's `max_end_time`, or past the last of its `time_windows` when it meets none), in whole minutes rounded up |
 | `vehicle_break_cost` | `VehicleBreakCost` | hard | 1 | per vehicle: minutes, rounded up, by which its breaks start after their `latest_start` (see [Driver breaks](#driver-breaks)) |
 | `travel_time_cost` | `TravelTimeCost` | soft | 1 | per vehicle: driving seconds — start depot → visits, plus the leg to the end depot when the vehicle has one (`end_depot`) |
-| `travel_distance_cost` | `TravelDistanceCost` | soft | 0 (opt-in) | per vehicle: driving meters over the same legs, from the distances of the vehicle's travel profile |
+| `travel_distance_cost` | `TravelDistanceCost` | soft | 0 (opt-in) | per vehicle: driving meters over the same legs, from the distances of the vehicle's travel profile, times its `unit_distance_cost` (1 by default) |
 | `max_travel_time_cost` | `MaxTravelTimeCost` | hard | 1 | per vehicle: driving seconds above `max_travel_time` (0 = no limit) |
 | `max_route_duration_cost` | `MaxRouteDurationCost` | hard | 1 | per vehicle: route duration seconds above `max_route_duration` (0 = no limit) |
 | `vehicle_max_end_time_cost` | `VehicleMaxEndTimeCost` | hard | 1 | per vehicle: seconds the route ends after the vehicle's `max_end_time` (0 = no limit) |
@@ -130,8 +130,8 @@ name, Python spec class, module-level default instance and catalog name); in
 not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unassigned_penalty_minutes`,
-`capacities`, `demands`, `breaks`, `time_windows`).
+`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`,
+`unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).

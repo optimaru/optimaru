@@ -238,6 +238,9 @@ struct Vehicle {
     double minLoadRatio = 0.0;
     double fixedCost = 0.0;
     double maxRouteRadiusMeters = 0.0;
+    // What one driving meter of this vehicle costs in travelDistanceCost (1.0, the default,
+    // counts the meters as they are). Not a policy: it is read only when that cost is weighted.
+    double unitDistanceCost = 1.0;
     std::vector<int> visitIndices;  // ordered route
 
     // Extra capacity dimensions (weight, volume, ...) beside `capacity`,

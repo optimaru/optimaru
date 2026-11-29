@@ -369,6 +369,7 @@ void verifyPreviews() {
         const std::size_t count = profiled.vehicles.size();
         for (std::size_t v = 0; v < count; ++v) {
             if (v % 2 == 0) profiled.vehicles[v].profileIndex = 1;
+            profiled.vehicles[v].unitDistanceCost = static_cast<double>(v % 3);
             if (v % 3 == 0)
                 profiled.vehicles[v].endLocationIndex =
                         profiled.vehicles[(v + 1) % count].startLocationIndex;
@@ -737,6 +738,16 @@ void verifyRawCostsByHand() {
             [](VehicleRoutePlan& p) {
                 p.vehicles[0].endLocationIndex = p.vehicles[0].startLocationIndex;
                 p.vehicles[0].visitIndices.clear();  // a parked vehicle drives 0
+            },
+            none);
+    // The same 4 legs of 100 m; Vehicle::unitDistanceCost prices each meter.
+    byHand("travelDistanceCost", keep, {400.0, 0.0, 0.0}, park, none);
+    byHand(
+            "travelDistanceCost", [](VehicleRoutePlan& p) { p.vehicles[0].unitDistanceCost = 2.5; },
+            {1000.0, 0.0, 0.0},
+            [](VehicleRoutePlan& p) {
+                p.vehicles[0].unitDistanceCost = 0.0;   // a vehicle whose meters cost nothing
+                p.vehicles[1].unitDistanceCost = 50.0;  // and an idle one, which drives nothing
             },
             none);
     byHand(

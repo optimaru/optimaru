@@ -147,7 +147,7 @@ PYBIND11_MODULE(_core, m) {
                              Seconds maxEndTime, int maxStops, double minLoadRatio,
                              double fixedCost, double maxRouteRadiusMeters, int endLocationIndex,
                              int profileIndex, int profileVisitsIndex, std::vector<int> capacities,
-                             std::vector<Break> breaks) {
+                             std::vector<Break> breaks, double unitDistanceCost) {
                      Vehicle v;
                      v.id = std::move(id);
                      v.capacity = capacity;
@@ -163,6 +163,7 @@ PYBIND11_MODULE(_core, m) {
                      v.minLoadRatio = minLoadRatio;
                      v.fixedCost = fixedCost;
                      v.maxRouteRadiusMeters = maxRouteRadiusMeters;
+                     v.unitDistanceCost = unitDistanceCost;
                      v.capacities = std::move(capacities);
                      v.breaks = std::move(breaks);
                      return v;
@@ -174,7 +175,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("fixed_cost") = 0.0, py::arg("max_route_radius_meters") = 0.0,
                  py::arg("end_location_index") = -1, py::arg("profile_index") = 0,
                  py::arg("profile_visits_index") = -1, py::arg("capacities") = std::vector<int>{},
-                 py::arg("breaks") = std::vector<Break>{})
+                 py::arg("breaks") = std::vector<Break>{}, py::arg("unit_distance_cost") = 1.0)
             .def_readwrite("id", &Vehicle::id)
             .def_readwrite("capacity", &Vehicle::capacity)
             .def_readwrite("start_location_index", &Vehicle::startLocationIndex)
@@ -194,6 +195,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("min_load_ratio", &Vehicle::minLoadRatio)
             .def_readwrite("fixed_cost", &Vehicle::fixedCost)
             .def_readwrite("max_route_radius_meters", &Vehicle::maxRouteRadiusMeters)
+            .def_readwrite("unit_distance_cost", &Vehicle::unitDistanceCost,
+                           "What one driving meter costs in travel_distance_cost (1.0 by default).")
             .def_readwrite("capacities", &Vehicle::capacities,
                            "Extra capacity dimensions beside capacity, against Visit.demands "
                            "(vehicle_capacities_cost); every vehicle lists as many.")

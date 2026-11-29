@@ -140,6 +140,7 @@ class Vehicle:
         profile_visits_index: int = -1,
         capacities: list[int] = ...,
         breaks: list[Break] = ...,
+        unit_distance_cost: float = 1.0,
     ) -> None: ...
     id: str
     capacity: int
@@ -162,6 +163,10 @@ class Vehicle:
     min_load_ratio: float
     fixed_cost: float
     max_route_radius_meters: float
+    unit_distance_cost: float
+    """What one driving meter of this vehicle costs in travel_distance_cost: its raw cost
+    is the route's meters times this (1.0, the default, counts the meters themselves).
+    The reported driving meters stay meters."""
     visit_indices: list[int]
     """The decision: the ordered route (indices into visits)."""
     capacities: list[int]
