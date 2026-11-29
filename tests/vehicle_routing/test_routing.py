@@ -377,6 +377,62 @@ def test_travel_distance_cost_prices_the_distance_matrix():
     assert by_distance.score == "0hard/0medium/-4soft"
 
 
+def _far_visit_request(hired_cost: float, own_cost: float) -> models.RoutePlanRequest:
+    """Two vehicles from one depot and one visit 100 m away; only their price per meter differs."""
+    places = ["S", "F"]
+    return models.RoutePlanRequest(
+        timelimit=0.2,
+        model_input=models.RoutingInput(
+            depots=[models.DepotModel(id="S", location=(0, 0))],
+            vehicles=[
+                models.VehicleModel(id="hired", capacity=5, start_depot="S", unit_distance_cost=hired_cost),
+                models.VehicleModel(id="own", capacity=5, start_depot="S", unit_distance_cost=own_cost),
+            ],
+            visits=[models.VisitModel(id="F", location=(0, 1), service_duration=60)],
+            profiles={
+                "default": models.TravelProfile(
+                    durations={a: {b: 10 for b in places} for a in places},
+                    distances={a: {b: 100 for b in places} for a in places},
+                )
+            },
+        ),
+    )
+
+
+def test_unit_distance_cost_prices_each_vehicles_meters():
+    picks = [UnassignedVisitsCost(), TravelDistanceCost(weight=1)]
+    solution = models.solve_request(_far_visit_request(3.0, 0.5), constraints=picks)
+    assert [stop.visit_id for stop in solution.routes["own"]] == ["F"]
+    assert solution.routes["hired"] == []
+    assert solution.score == "0hard/0medium/-50soft"
+    # The reported meters stay meters.
+    assert solution.total_driving_meters == 100
+    assert solution.vehicle_metrics["own"].driving_meters == 100
+    # The other way round, the first vehicle is the cheap one.
+    solution = models.solve_request(_far_visit_request(0.5, 3.0), constraints=picks)
+    assert [stop.visit_id for stop in solution.routes["hired"]] == ["F"]
+    assert solution.score == "0hard/0medium/-50soft"
+
+
+def test_unit_distance_cost_scales_the_raw_cost_and_defaults_to_the_meters():
+    def raw(hired_cost, own_cost, driver):
+        plan = models.to_plan(_far_visit_request(hired_cost, own_cost).model_input)
+        plan.vehicles[driver].visit_indices = [0]
+        return vrp.constraint_costs(plan, [TravelDistanceCost(weight=1)])["travel_distance_cost"]["costs"][:2]
+
+    assert raw(1.0, 1.0, 0) == [100.0, 0.0]
+    assert raw(2.5, 0.0, 0) == [250.0, 0.0]
+    assert raw(2.5, 0.0, 1) == [0.0, 0.0]
+    assert models.VehicleModel(id="V", capacity=1, start_depot="S").unit_distance_cost == 1.0
+    assert models.to_plan(_far_visit_request(1.0, 1.0).model_input).vehicles[0].unit_distance_cost == 1.0
+    assert vrp.Vehicle("V", 1, 0).unit_distance_cost == 1.0
+
+
+def test_unit_distance_cost_is_not_negative():
+    with pytest.raises(ValueError, match="unit_distance_cost"):
+        models.VehicleModel(id="V", capacity=1, start_depot="S", unit_distance_cost=-0.5)
+
+
 def _steps(steps):
     config = vrp.SolverConfig()
     config.stop.step_limit = steps

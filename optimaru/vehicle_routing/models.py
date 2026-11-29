@@ -140,6 +140,17 @@ class VehicleModel(StrictModel):
     min_load_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     fixed_cost: float = Field(default=0.0, ge=0.0)
     max_route_radius_meters: float = Field(default=0.0, ge=0.0)
+    unit_distance_cost: float = Field(
+        default=1.0,
+        ge=0.0,
+        description=(
+            "What one driving meter of this vehicle costs in `travel_distance_cost`: its raw cost is "
+            "the route's meters times this. 1.0 (the default) counts the meters themselves; price a "
+            "hired truck per meter and give owned ones 0, or weigh vehicle types against each other. "
+            "It acts only through `travel_distance_cost` (opt-in, weight 0 by default); the reported "
+            "`driving_meters` stay meters."
+        ),
+    )
     initial_route: list[str] = Field(
         default_factory=list,
         description=(
@@ -411,6 +422,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
             profile_visits_index,
             capacities=v.capacities,
             breaks=[_core.Break(b.earliest_start, b.latest_start, b.duration) for b in v.breaks],
+            unit_distance_cost=v.unit_distance_cost,
         )
         for v, profile_visits_index in zip(model_input.vehicles, visits_index_of, strict=True)
     ]
@@ -555,6 +567,7 @@ _VEHICLE_COSTS = (
     ("min_load_ratio", 0.0, ("min_capacity_utilization_cost",)),
     ("fixed_cost", 0.0, ("vehicle_fixed_cost",)),
     ("max_route_radius_meters", 0.0, ("max_route_radius_cost",)),
+    ("unit_distance_cost", 1.0, ("travel_distance_cost",)),
     ("capacities", [], ("vehicle_capacities_cost",)),
     ("breaks", [], ("vehicle_break_cost",)),
 )

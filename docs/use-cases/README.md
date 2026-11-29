@@ -495,6 +495,7 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | vehicle routing | vehicle `max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops` (0), `min_load_ratio`, `fixed_cost`, `max_route_radius_meters` (0) | the matching vehicle cost |
 | | vehicle `capacities`, visit `demands` ([]) | `vehicle_capacities_cost` |
 | | vehicle `breaks` ([]) | `vehicle_break_cost` |
+| | vehicle `unit_distance_cost` (1.0) | `travel_distance_cost` (in the defaults at weight 0, so give it a weight) |
 | | visit `max_end_time` (86400), `time_windows` ([]), `unassigned_penalty_minutes` (-1) | `max_end_time_cost`, `max_end_time_cost`, `unassigned_visits_cost` |
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |

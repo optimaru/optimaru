@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Vehicle routing: a price per meter for each vehicle.** `VehicleModel.unit_distance_cost`
+  (C++ `Vehicle::unitDistanceCost`, default 1.0, not negative) multiplies that vehicle's meters in
+  `travel_distance_cost`, so hired trucks can be priced per kilometer while owned vans drive for
+  free. The default keeps every result as it was; the reported `driving_meters` stay meters. A
+  vehicle that sets it needs `travel_distance_cost` among the picks (the defaults hold it at
+  weight 0, which counts but moves no score: give it a weight).
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
   small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
   with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per
