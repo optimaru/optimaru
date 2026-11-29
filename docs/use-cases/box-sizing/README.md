@@ -309,7 +309,9 @@ ruined parcels one at a time, and each goes back to the size it had.
 
 Measured on the 20 instances of [`benchmarks/box-sizing`](../../../benchmarks/box-sizing)
 (the demo instance and 19 generated warehouses, 40 parcel sizes against 12 candidates up to
-8,000 against 300), one thread of an Apple M4 Max, 2026-11-28.
+8,000 against 300), one thread of an Apple M4 Max, 2026-11-28. The CP-SAT figures here are
+on 4 workers; the benchmark's table gives CP-SAT 8 since 2026-11-30, and there it ties the
+engine on 9 of the 12 larger instances (2 on 4 workers).
 
 **Against the exact optimum.** On the eight smallest (up to 300 parcel sizes, 40 candidates,
 six box types) OR-Tools CP-SAT proves the optimum, in under 0.01 s to 11 s on 4 workers. The

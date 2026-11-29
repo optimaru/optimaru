@@ -28,8 +28,7 @@ named `r<requests>` (seed 0) and `r<requests>-2` (seed 1). A cell is the indepen
 distance (Li & Lim units, every leg rounded to a tenth); the runner also compares the engine's
 own unassigned requests and driving time with it (`crosscheck`). `--json` is what
 [`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads, as
-`compare/pickup-delivery.json`. The table below was written by the runner before it, in
-vehicles / distance, and the next refresh writes it in the format of the other comparisons.
+`compare/pickup-delivery.json`.
 
 At 400 requests the CP-SAT model was still being built after 10 minutes at 11 GB
 (2026-10-29), so the ladder stops at 200; the public runner still runs a generated instance of
@@ -48,45 +47,40 @@ The engine runs single-threaded. CP-SAT gets `--workers` search workers;
 its budget starts once its model is built, and the time the runner reports
 for it includes building the model.
 
-CP-SAT's 30 s result on these instances moves from run to run, both ways: against the
-table of 2026-11-12, this one is better at 25 and 30 requests and leaves stops unserved
-at 40 requests on seed 0, where that run had `14 / 3,229.4`. Read a CP-SAT row here as
-one draw.
+CP-SAT's 30 s result on these instances moves from run to run, both ways: at 40 requests
+on seed 0 the table of 2026-11-12 had 14 vehicles / 3,229.4, the one of 2026-11-24 left
+stops unserved, and the one below serves every request (`0hard/-3109.2soft`). Read a CP-SAT
+row here as one draw.
 
 <!-- results:start -->
 ## Results
 
-**Synthetic Li & Lim-shaped instances** (`--synthetic N`, instance seeds 0 and 1):
-customers in a 100 x 100 square, half in six clusters, service time 90, one vehicle per three
-requests. Cells are vehicles / distance.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
-| Requests | Instance seed | engine | CP-SAT |
-| ---: | ---: | --- | --- |
-| 10 | 0 | **4 / 846.3** | **4 / 846.3** |
-| 10 | 1 | **4 / 945.8** | **4 / 945.8** |
-| 15 | 0 | **5 / 1,085.2** | **5 / 1,085.2** |
-| 15 | 1 | **5 / 1,180** | **5 / 1,180** |
-| 20 | 0 | **7 / 1,477.6** | **7 / 1,477.6** |
-| 20 | 1 | **6 / 1,512.1** | **6 / 1,512.1** |
-| 25 | 0 | **8 / 1,636.5** | 8 / 1,653.3 |
-| 25 | 1 | **8 / 1,775.2** | 8 / 1,775.6 |
-| 30 | 0 | **8 / 1,996.9** | 8 / 2,011.7 |
-| 30 | 1 | **10 / 2,383** | 10 / 2,395.4 |
-| 40 | 0 | **11 / 2,776** | incomplete (leaves stops unserved) |
-| 40 | 1 | **14 / 2,722.4** | incomplete (leaves stops unserved) |
-| 50 | 0 | **13 / 3,369.6** | incomplete (leaves stops unserved) |
-| 50 | 1 | **15 / 3,409** | incomplete (leaves stops unserved) |
-| 75 | 0 | **18 / 4,569.7** | no solution in time |
-| 75 | 1 | **18 / 4,599.6** | no solution in time |
-| 100 | 0 | **22 / 5,615.2** | no solution in time |
-| 100 | 1 | **24 / 5,755.6** | no solution in time |
-| 200 | 0 | **36 / 10,509.9** | no solution in time |
-| 200 | 1 | **37 / 11,711.3** | no solution in time |
-| 400 | 0 | 51 / 19,982 | not run |
+| Instance | Size | optimaru engine | OR-Tools CP-SAT |
+| --- | --- | --- | --- |
+| r10 | 10 requests / 4 vehicles | **0hard/-846.3soft** | **0hard/-846.3soft** |
+| r10-2 | 10 requests / 4 vehicles | **0hard/-945.8soft** | **0hard/-945.8soft** |
+| r15 | 15 requests / 5 vehicles | **0hard/-1085.2soft** | **0hard/-1085.2soft** |
+| r15-2 | 15 requests / 5 vehicles | **0hard/-1180soft** | **0hard/-1180soft** |
+| r20 | 20 requests / 7 vehicles | **0hard/-1477.6soft** | **0hard/-1477.6soft** |
+| r20-2 | 20 requests / 7 vehicles | **0hard/-1512.1soft** | **0hard/-1512.1soft** |
+| r25 | 25 requests / 9 vehicles | **0hard/-1636.5soft** | **0hard/-1636.5soft** |
+| r25-2 | 25 requests / 9 vehicles | **0hard/-1775.2soft** | 0hard/-1776.8soft |
+| r30 | 30 requests / 10 vehicles | **0hard/-1996.9soft** | 0hard/-2026.8soft |
+| r30-2 | 30 requests / 10 vehicles | **0hard/-2383soft** | 0hard/-2409.7soft |
+| r40 | 40 requests / 14 vehicles | **0hard/-2776soft** | 0hard/-3109.2soft |
+| r40-2 | 40 requests / 14 vehicles | **0hard/-2722.4soft** | 0hard/-3193.9soft |
+| r50 | 50 requests / 17 vehicles | **0hard/-3369.6soft** | -31hard/-1490.7soft (incomplete: leaves requests unserved) |
+| r50-2 | 50 requests / 17 vehicles | **0hard/-3409soft** | -45hard/-517.8soft (incomplete: leaves requests unserved) |
+| r75 | 75 requests / 25 vehicles | **0hard/-4568soft** | — (no solution in time) |
+| r75-2 | 75 requests / 25 vehicles | **0hard/-4604.6soft** | — (no solution in time) |
+| r100 | 100 requests / 34 vehicles | **0hard/-5611.2soft** | — (no solution in time) |
+| r100-2 | 100 requests / 34 vehicles | **0hard/-5733.8soft** | — (no solution in time) |
+| r200 | 200 requests / 67 vehicles | **0hard/-10444.2soft** | — (no solution in time) |
+| r200-2 | 200 requests / 67 vehicles | **0hard/-11683.7soft** | — (no solution in time) |
 
-CP-SAT is not run at 400 requests: its model takes minutes and gigabytes to build (at 400 requests it was still being built after 10 minutes at 11 GB, 2026-10-29).
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 
 The Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).
-
-Measured 2026-11-24 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->

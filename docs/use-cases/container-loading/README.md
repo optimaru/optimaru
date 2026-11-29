@@ -693,7 +693,7 @@ rounded up: the optimum without slack, a lower bound with it
 | 10 x 20 | 0% | all | 200 | 10 | 11/12/11 | 11 |
 | 20 x 25 | 0% | all | 500 | 20 | 21 | 21 |
 | 4 x 15 | 10% | all | 54/55/53 | 4 | 5 | 4 |
-| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 11/11/10 |
+| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 10/11/11 |
 | 10 x 20 | 10% | all | 178/178/179 | 10/9/10 | 10 | 10 |
 | 20 x 25 | 10% | all | 446/449/450 | 19/19/18 | 20/19/19 | 19 |
 | 40 x 50 | 10% | all | 1803/1801/1801 | 36/37/37 | 37 | 37 |
@@ -702,7 +702,8 @@ A cut container is full to the last unit, which a real load rarely is, and a pla
 rule that never looks ahead leaves gaps: without slack the solve needs one container more
 than the fewest on the small instances (5 for 4), one or two more on the middle ones (11
 or 12 for 10) and one more on the large one (21 for 20). With a tenth of the volume taken
-out again it needs what the volume needs or one more. Most of the result is the
+out again it needs what the volume needs or one more, and two more on one seed of the
+10 x 20 fixed-rotation row (11 for 9). Most of the result is the
 construction's. The search closes a container where a few moves can (every row where
 "solve" is below "construction"); on the larger instances it mostly keeps the hard
 constraints at 0 and the groups together.
@@ -749,7 +750,7 @@ three; before is 0.9.0:
 | catalog 5t, 25 stops, 220 boxes | 30 s | 0/3 → 0/3 | 1171 → 0 | 4.0 → 6.3 | |
 | catalog 5t, 20 stops, 300 boxes | 30 s | 0/3 → 0/3 | 1269 → 0 | 41.7 → 29.7 | |
 | cut 2.5t, 10 stops (about 115 boxes) | 10 s | 0/3 → 3/3 | 212 → 0 | 18.3 → 0 | 0.0/0.0/0.4 |
-| cut 5t, 15 stops (about 200 boxes) | 30 s | 0/3 → 1/3 | 672 → 0 | 30.3 → 5.0 | 21.1 |
+| cut 5t, 15 stops (about 200 boxes) | 30 s | 0/3 → 1/3 | 672 → 0 | 30.3 → 5.0 | 21.2 |
 | cut 5t, 20 stops (about 300 boxes) | 30 s | 0/3 → 0/3 | 1729 → 0 | 63.0 → 11.0 | |
 
 With the weights a warehouse system sends (an unplaced item 1,000, an unloading pair 10,
@@ -760,8 +761,8 @@ leave it out, and where not everything fits cleanly the solve keeps the boxes in
 leaves pairs: on the three largest rows 3.0 to 15 boxes stay out and 44 to 568 pairs are
 left per truck. Where hard 0 comes, it comes within seconds (on the catalog trucks of 15
 stops within 1.3 s, on the cut trucks of 10 stops within 0.4 s). What is left is density:
-every truck that misses hard 0 at the default weights misses it on boxes that found no
-place, not on pairs. A stop's front is ragged, every later stop has to stay behind it, and
+every truck that misses hard 0 at the default weights after 30 s misses it on boxes that
+found no place, not on pairs. A stop's front is ragged, every later stop has to stay behind it, and
 on the larger trucks the room runs out before the last stops are in; the cut positions
 themselves, given to the decoder as a loading order, are not reproduced (the decoder fills
 the first hole it meets), and more time helps slowly (cut 5t, 20 stops, over six seeds:

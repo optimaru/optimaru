@@ -28,16 +28,16 @@ it, otherwise the best its authors' solver found in 100 s.
 | medium | instance_n=50_500 | 50 | 34 | **34** | **34** |
 | large | instance_n=100_1 | 100 | 23 | 24 | **23** |
 | large | instance_n=100_125 | 100 | 14 | **14** | **14** |
-| large | instance_n=100_250 | 100 | 24 | **24** | **24** |
+| large | instance_n=100_250 | 100 | 24 | 25 | **24** |
 | large | instance_n=100_375 | 100 | 57 | 59 | **57** |
 | large | instance_n=100_500 | 100 | 14 | **14** | **14** |
 | very-large | instance_n=1000_1 | 1000 | 135 | 137 | not run (size cap) |
-| very-large | instance_n=1000_125 | 1000 | 546 | 530 | not run (size cap) |
+| very-large | instance_n=1000_125 | 1000 | 546 | 532 | not run (size cap) |
 | very-large | instance_n=1000_250 | 1000 | 140 | 153 | not run (size cap) |
 | very-large | instance_n=1000_375 | 1000 | 229 | 233 | not run (size cap) |
-| very-large | instance_n=1000_500 | 1000 | 591 | 555 | not run (size cap) |
+| very-large | instance_n=1000_500 | 1000 | 591 | 569 | not run (size cap) |
 
-CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-11-24 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 The rows are a sample of each 525-instance data set, not an aggregate result:

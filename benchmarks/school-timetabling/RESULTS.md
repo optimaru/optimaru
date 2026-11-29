@@ -73,8 +73,8 @@ CI publishes all three tables; the tables below cover tracks 1 and 2.
 - **Rescoring**: both backends' solutions are rescored with the CP-SAT
   package's `validate.py` — the hard-violation list + `compute_penalties` raw
   counts × the default weights (20/3/30/10/5/1) — by `school_timetabling_cpsat/validator`,
-  which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**
-  (the table below, written before, shows it as a positive number).
+  which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**,
+  so in the ladder table, whose soft score is minus the penalty, higher is better.
 - That both implementations share the same semantics is pinned separately by
   a parity gate (`cpsat/tests/test_engine_parity.py`, and the 44 hand-computed
   cases of the C++ `st_canonical_test`).
@@ -86,22 +86,22 @@ CI publishes all three tables; the tables below cover tracks 1 and 2.
   and CI always use the fast path. See the plugin section of
   [`docs/use-cases/school-timetabling/python.md`](../../docs/use-cases/school-timetabling/python.md).
 
-## Track 1 on the Python-generated instances (2026-11-24)
+## Track 1 on the Python-generated instances (2026-11-30)
 
 The instances of `gen_quickstart.py`, seed 1 — the ones the harness and CI
-solve now. Environment: one Apple M4 Max Mac (16 cores), **30 s** per instance
-per solver, seed 1, one run, beside the other benchmark lanes (at most ten
-solver threads on the twelve performance cores). CP-SAT is OR-Tools 9.15 with 8
+solve now. Environment: one Apple M4 Max Mac (16 cores), optimaru 0.12.1 (its C++
+canonical solver is the one of 0.13.0), **30 s** per instance per solver, seed 1, one
+run, after the other benchmark lanes had ended, beside two single-threaded jobs. CP-SAT is OR-Tools 9.15 with 8
 workers. The cross-check gate passed. Soft: higher is better; every rescore ==
 self-report.
 
 | instance | solver | final (rescored) | first feasible | moves/s |
 | --- | --- | --- | --- | --- |
-| S: 6 classes/12 teachers/7 rooms | **cpp** | **0hard/175soft** | 1 ms | 14,698,558 |
-| S | cpsat (8 workers) | 0hard/160soft | 2169 ms | n/a |
-| M: 12 classes/20 teachers/13 rooms | **cpp** | **0hard/350soft** | 3 ms | 15,039,135 |
-| M | cpsat (8 workers) | 0hard/127soft | 4119 ms | n/a |
-| L: 24 classes/40 teachers/25 rooms | **cpp** | **0hard/679soft** | 12 ms | 11,209,327 |
+| S: 6 classes/12 teachers/7 rooms | **cpp** | **0hard/175soft** | 0 ms | 16,404,328 |
+| S | cpsat (8 workers) | 0hard/163soft | 1790 ms | n/a |
+| M: 12 classes/20 teachers/13 rooms | **cpp** | **0hard/345soft** | 3 ms | 16,114,951 |
+| M | cpsat (8 workers) | 0hard/-80soft | 4949 ms | n/a |
+| L: 24 classes/40 teachers/25 rooms | **cpp** | **0hard/678soft** | 16 ms | 11,578,706 |
 | L | cpsat (8 workers) | n/a (no feasible solution within 30 s, UNKNOWN) | n/a | n/a |
 
 - These are other instances than the tables below (the C++ bench's former
@@ -112,37 +112,36 @@ self-report.
 
 `school-timetabling-compare` runs track 2 on 20 generated schools, from 3 to 60 classes in steps
 of 3 (the S, M and L schools are its 6-, 12- and 24-class rungs). `scripts/publish_benchmarks.py`
-writes this table from its `--json` output (`compare/school-timetabling.json`); the next refresh
-writes it in the format of the other comparisons' tables, each cell the `hard/soft` score.
+writes this table from its `--json` output (`compare/school-timetabling.json`) in the format of
+the other comparisons' tables, each cell the `hard/soft` score.
 
 <!-- results:start -->
-Weighted penalty of each solver's timetable at the default weights, rescored by `validate.py`;
-a timetable that breaks a hard rule has no penalty here. Lower is better; the best value is bold.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
-| Classes | Teachers | Courses | engine | CP-SAT |
-| ---: | ---: | ---: | ---: | ---: |
-| 3 | 11 | 39 | 156 | **114** |
-| 6 | 15 | 72 | **231** | **231** |
-| 9 | 20 | 105 | **551** | 575 |
-| 12 | 23 | 138 | **1,151** | 1,208 |
-| 15 | 28 | 171 | **1,457** | 1,622 |
-| 18 | 34 | 204 | **1,737** | 1,788 |
-| 21 | 42 | 237 | **1,797** | 2,149 |
-| 24 | 42 | 270 | **2,606** | 3,144 |
-| 27 | 49 | 303 | **2,699** | 3,660 |
-| 30 | 53 | 336 | **3,237** | 4,281 |
-| 33 | 62 | 369 | **3,208** | 4,406 |
-| 36 | 63 | 402 | **3,878** | 5,094 |
-| 39 | 68 | 435 | **4,238** | 5,726 |
-| 42 | 76 | 468 | **4,145** | 7,593 |
-| 45 | 81 | 501 | **4,672** | 8,224 |
-| 48 | 82 | 534 | **5,639** | no solution in time |
-| 51 | 91 | 567 | **5,499** | 8,344 |
-| 54 | 95 | 600 | **5,967** | 9,413 |
-| 57 | 102 | 633 | **5,974** | 9,576 |
-| 60 | 102 | 666 | **6,837** | 10,759 |
+| Instance | Size | optimaru engine | OR-Tools CP-SAT |
+| --- | --- | --- | --- |
+| canonical_3 | 3 classes / 11 teachers / 39 courses | 0hard/-147soft | **0hard/-114soft** |
+| canonical_6 | 6 classes / 15 teachers / 72 courses | 0hard/-294soft | **0hard/-237soft** |
+| canonical_9 | 9 classes / 20 teachers / 105 courses | **0hard/-599soft** | 0hard/-610soft |
+| canonical_12 | 12 classes / 23 teachers / 138 courses | **0hard/-1056soft** | 0hard/-1226soft |
+| canonical_15 | 15 classes / 28 teachers / 171 courses | **0hard/-1407soft** | 0hard/-1611soft |
+| canonical_18 | 18 classes / 34 teachers / 204 courses | **0hard/-1651soft** | 0hard/-2102soft |
+| canonical_21 | 21 classes / 42 teachers / 237 courses | **0hard/-1861soft** | 0hard/-2328soft |
+| canonical_24 | 24 classes / 42 teachers / 270 courses | **0hard/-2699soft** | 0hard/-3294soft |
+| canonical_27 | 27 classes / 49 teachers / 303 courses | **0hard/-2638soft** | 0hard/-3441soft |
+| canonical_30 | 30 classes / 53 teachers / 336 courses | **0hard/-3214soft** | 0hard/-4103soft |
+| canonical_33 | 33 classes / 62 teachers / 369 courses | **0hard/-3068soft** | 0hard/-4750soft |
+| canonical_36 | 36 classes / 63 teachers / 402 courses | **0hard/-3998soft** | 0hard/-5284soft |
+| canonical_39 | 39 classes / 68 teachers / 435 courses | **0hard/-4331soft** | 0hard/-5774soft |
+| canonical_42 | 42 classes / 76 teachers / 468 courses | **0hard/-4345soft** | 0hard/-6259soft |
+| canonical_45 | 45 classes / 81 teachers / 501 courses | **0hard/-4856soft** | 0hard/-7062soft |
+| canonical_48 | 48 classes / 82 teachers / 534 courses | **0hard/-5355soft** | — (no solution in time) |
+| canonical_51 | 51 classes / 91 teachers / 567 courses | **0hard/-5595soft** | 0hard/-8196soft |
+| canonical_54 | 54 classes / 95 teachers / 600 courses | **0hard/-5846soft** | 0hard/-8687soft |
+| canonical_57 | 57 classes / 102 teachers / 633 courses | **0hard/-6121soft** | 0hard/-9670soft |
+| canonical_60 | 60 classes / 102 teachers / 666 courses | **0hard/-7168soft** | 0hard/-10352soft |
 
-Measured 2026-11-24 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 ## Latest measurement (local, 2026-11-04)

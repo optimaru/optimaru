@@ -115,6 +115,13 @@ MISSING = {
     "INFEASIBLE": "infeasible",
     "MODEL_INVALID": "no solution",
 }
+#: A CP-SAT run the harness refused before building the model (container loading's model is
+#: built for up to `MAX_ITEMS` items): no comparison, like the size caps of the public runners.
+NOT_RUN = {"TOO_LARGE"}
+#: Comparisons whose hard level counts requests left unserved: a plan with a hard penalty is
+#: incomplete, as the pickup-delivery tables have always shown it, and the row is decided on the
+#: plans' distance (the last level).
+HARD_IS_INCOMPLETE = {"pickup-delivery"}
 VRP_BUCKETS = (
     ("100-200", 100, 200),
     ("200-400", 200, 400),
@@ -306,7 +313,39 @@ def _readme_of(slug: str) -> Path:
     raise FileNotFoundError(f"{slug}: no README with a results block")
 
 
-def compare_block(results: list[dict], footer: str) -> str:
+def _incomplete(result: dict, hard_is_incomplete: bool) -> set[str]:
+    """The solvers whose plan leaves requests out: a negative `hard` level, where
+    `hard_is_incomplete` (`HARD_IS_INCOMPLETE`) says that level counts requests left unserved."""
+    if not hard_is_incomplete:
+        return set()
+    out = set()
+    for solver, run in _runs(result).items():
+        if run.get("score") is None:
+            continue
+        names = run["score_names"]
+        if "hard" in names and run["score"][names.index("hard")] < 0:
+            out.add(solver)
+    return out
+
+
+def _refused(result: dict) -> bool:
+    """Whether a solver's run was refused before it started (`NOT_RUN`): no comparison."""
+    return any(run.get("score") is None and run.get("status") in NOT_RUN for run in _runs(result).values())
+
+
+def _row_best(result: dict, hard_is_incomplete: bool = False) -> list[str]:
+    """The best solvers of a compared row: none when a run was refused, and an incomplete plan
+    (`_incomplete`) is never best, so a row without a complete plan has none."""
+    if _refused(result):
+        return []
+    left_out = _incomplete(result, hard_is_incomplete)
+    if not left_out:
+        return _best(result)
+    complete = {"runs": [run for run in result.get("runs", []) if run["solver"] not in left_out]}
+    return _best(complete)
+
+
+def compare_block(results: list[dict], footer: str, *, hard_is_incomplete: bool = False) -> str:
     lines = [
         "## Results",
         "",
@@ -323,12 +362,17 @@ def compare_block(results: list[dict], footer: str) -> str:
         if "error" in result:
             lines.append(f"| {result['instance']} | — | failed | failed |")
             continue
-        runs, best = _runs(result), _best(result)
+        runs, best = _runs(result), _row_best(result, hard_is_incomplete)
+        left_out = _incomplete(result, hard_is_incomplete)
         cells = []
         for solver in SOLVERS:
             run = runs.get(solver)
-            if run is None or run.get("score") is None:
+            if run is not None and run.get("score") is None and run.get("status") in NOT_RUN:
+                cells.append("not run (size cap)")
+            elif run is None or run.get("score") is None:
                 cells.append(f"— ({_status(run)})")
+            elif solver in left_out:
+                cells.append(f"{run['score_text']} (incomplete: leaves requests unserved)")
             else:
                 text = run["score_text"]
                 cells.append(f"**{text}**" if solver in best else text)
@@ -806,14 +850,30 @@ def _deciding_level(result: dict) -> tuple[int, list[str]]:
     return level, names
 
 
-def planning_row(result: dict) -> dict:
-    runs = _runs(result)
+def _row_level(result: dict, hard_is_incomplete: bool = False) -> tuple[int, list[str]]:
+    """`_deciding_level`, except that a row with an incomplete plan (`_incomplete`) is decided on
+    the last level, the complete plans' objective."""
     level, names = _deciding_level(result)
+    if _incomplete(result, hard_is_incomplete):
+        level = len(names) - 1
+    return level, names
+
+
+def planning_row(result: dict, *, hard_is_incomplete: bool = False) -> dict:
+    """The homepage row of one compared instance. With `hard_is_incomplete` (`HARD_IS_INCOMPLETE`),
+    a plan with a hard penalty is 'incomplete' and the row is decided on the last level."""
+    runs = _runs(result)
+    level, names = _row_level(result, hard_is_incomplete)
+    incomplete = _incomplete(result, hard_is_incomplete)
     cells = {}
     for solver, key in SOLVERS.items():
         run = runs.get(solver)
-        if run is None or run.get("score") is None:
+        if run is not None and run.get("score") is None and run.get("status") in NOT_RUN:
+            cells[key] = {"value": None, "status": "not run"}
+        elif run is None or run.get("score") is None:
             cells[key] = {"value": None, "status": "no solution"}
+        elif solver in incomplete:
+            cells[key] = {"value": None, "status": "incomplete", "detail": run["score_text"]}
         else:
             cells[key] = {"value": _penalty(run["score"][level]), "detail": run["score_text"]}
     return {
@@ -821,7 +881,7 @@ def planning_row(result: dict) -> dict:
         "size": result["size"],
         "level": _level_label(names[level]),
         "cells": cells,
-        "best": [SOLVERS[name] for name in _best(result)],
+        "best": [SOLVERS[name] for name in _row_best(result, hard_is_incomplete)],
     }
 
 
@@ -869,8 +929,9 @@ def _as_rewards(rows: list[dict], on_objective: list[bool]) -> bool:
 def compare_dataset(slug: str, results: list[dict], seconds: float, dataset_slug: str | None = None) -> dict:
     """The homepage data set of the comparison of use case `slug` (named `dataset_slug`, by default `slug`)."""
     measured = [result for result in results if "error" not in result]
-    rows = [planning_row(result) for result in measured]
-    on_objective = [level == len(names) - 1 for level, names in map(_deciding_level, measured)]
+    hard_is_incomplete = slug in HARD_IS_INCOMPLETE
+    rows = [planning_row(result, hard_is_incomplete=hard_is_incomplete) for result in measured]
+    on_objective = [level == len(names) - 1 for level, names in (_row_level(r, hard_is_incomplete) for r in measured)]
     metric = "reward" if _as_rewards(rows, on_objective) else "penalty"
     caveats = list(dict.fromkeys(result["caveat"] for result in results if result.get("caveat")))
     dataset = _dataset(
@@ -1338,7 +1399,7 @@ def main() -> None:
             continue
         measured = [result for result in compare[slug] if "error" not in result]
         _check_protocol(slug, measured, args)
-        block = compare_block(compare[slug], compare_footer(measured))
+        block = compare_block(compare[slug], compare_footer(measured), hard_is_incomplete=slug in HARD_IS_INCOMPLETE)
         place = COMPARED_ELSEWHERE.get(slug)
         if place is None:
             datasets[slug] = compare_dataset(slug, compare[slug], args.seconds)

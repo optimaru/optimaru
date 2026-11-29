@@ -26,7 +26,7 @@ for it includes building the model.
 <!-- results:start -->
 ## Results
 
-Every cell is the score of that solver's final solution under the use case's own rules, re-scored by its evaluator. Higher is better; ties are all bold.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
@@ -38,18 +38,18 @@ Every cell is the score of that solver's final solution under the use case's own
 | medium-2 | 300 parcels / 40 boxes / 6 types | **0hard/-4737729250soft** | **0hard/-4737729250soft** |
 | medium-3 | 300 parcels / 40 boxes / 6 types | **0hard/-9273233125soft** | **0hard/-9273233125soft** |
 | medium-4 | 300 parcels / 40 boxes / 6 types | **0hard/-7020637375soft** | **0hard/-7020637375soft** |
-| large | 1000 parcels / 80 boxes / 8 types | **0hard/-17595527000soft** | 0hard/-18117095000soft |
+| large | 1000 parcels / 80 boxes / 8 types | **0hard/-17595527000soft** | **0hard/-17595527000soft** |
 | large-2 | 1000 parcels / 80 boxes / 8 types | **0hard/-14207278750soft** | **0hard/-14207278750soft** |
-| large-3 | 1000 parcels / 80 boxes / 8 types | **0hard/-16004120625soft** | 0hard/-16510221625soft |
+| large-3 | 1000 parcels / 80 boxes / 8 types | **0hard/-16004120625soft** | **0hard/-16004120625soft** |
 | large-4 | 1000 parcels / 80 boxes / 8 types | **0hard/-17142974125soft** | **0hard/-17142974125soft** |
-| xlarge | 3000 parcels / 150 boxes / 10 types | **0hard/-57295802625soft** | 0hard/-62669618625soft |
-| xlarge-2 | 3000 parcels / 150 boxes / 10 types | **0hard/-45055190250soft** | 0hard/-49120153250soft |
-| xlarge-3 | 3000 parcels / 150 boxes / 10 types | **0hard/-44929857625soft** | 0hard/-49920395625soft |
-| xlarge-4 | 3000 parcels / 150 boxes / 10 types | **0hard/-54051110125soft** | 0hard/-56654590125soft |
-| huge | 8000 parcels / 300 boxes / 12 types | **0hard/-116005743625soft** | 0hard/-154516914625soft |
-| huge-2 | 8000 parcels / 300 boxes / 12 types | **0hard/-117130812250soft** | 0hard/-175047767250soft |
-| huge-3 | 8000 parcels / 300 boxes / 12 types | **0hard/-122178402000soft** | 0hard/-140974789000soft |
-| huge-4 | 8000 parcels / 300 boxes / 12 types | **0hard/-131846595875soft** | 0hard/-158796992875soft |
+| xlarge | 3000 parcels / 150 boxes / 10 types | **0hard/-57295802625soft** | **0hard/-57295802625soft** |
+| xlarge-2 | 3000 parcels / 150 boxes / 10 types | **0hard/-45055190250soft** | **0hard/-45055190250soft** |
+| xlarge-3 | 3000 parcels / 150 boxes / 10 types | **0hard/-44929857625soft** | **0hard/-44929857625soft** |
+| xlarge-4 | 3000 parcels / 150 boxes / 10 types | **0hard/-54051110125soft** | **0hard/-54051110125soft** |
+| huge | 8000 parcels / 300 boxes / 12 types | **0hard/-116005743625soft** | 0hard/-131644582625soft |
+| huge-2 | 8000 parcels / 300 boxes / 12 types | **0hard/-117130812250soft** | 0hard/-123497997250soft |
+| huge-3 | 8000 parcels / 300 boxes / 12 types | **0hard/-122178402000soft** | **0hard/-122178402000soft** |
+| huge-4 | 8000 parcels / 300 boxes / 12 types | **0hard/-131846595875soft** | 0hard/-162584132875soft |
 
-Measured 2026-11-28 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 4 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
