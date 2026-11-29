@@ -238,7 +238,7 @@ public:
             if (load[m] > load[heaviest]) heaviest = m;
             if (load[m] < load[lightest]) lightest = m;
         }
-        if (heaviest == lightest) return false;  // nothing to level: the step is skipped
+        if (heaviest == lightest) return false;  // nothing to level: the move mix takes the step
 
         std::vector<int> candidates;  // the jobs that may go: no conflict on the lightest machine
         for (std::size_t job = 0; job < s.machine.size(); ++job)

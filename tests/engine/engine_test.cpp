@@ -1401,12 +1401,63 @@ void testNearbyAndLnsOnRandomTsp() {
 // ===========================================================================
 namespace {
 
+void testScoresAgree() {
+    std::printf("== ScoreChecks: what counts as the same soft score ==\n");
+    using optimaru::scores_agree;
+    // Box sizing's soft score of -1873706508.692967 against its recompute's
+    // -...969: a few units in the last place, which the absolute bound of 1e-6
+    // alone called corruption.
+    check(scores_agree({-1, -1873706508.692967}, {-1, -1873706508.692969}),
+          "a few units in the last place of a large soft score agree");
+    check(!scores_agree({-1, -1873706508.0}, {-1, -1873706508.01}),
+          "a difference of 0.01 at that size does not");
+    check(scores_agree({0, -12.0000004}, {0, -12.0}), "small scores: within 1e-6 agree");
+    check(!scores_agree({0, -12.00001}, {0, -12.0}), "small scores: 1e-5 does not");
+    check(!scores_agree({1, -12.0}, {0, -12.0}), "hard levels must be equal");
+}
+
+void testFailingCustomMoveCostsNoSteps() {
+    std::printf("== Local search: a custom move that finds nothing ==\n");
+    // A step on which the use case's move finds nothing (apply() returns
+    // false) goes to the move mix instead. Before, the step was lost, and the
+    // selector, hearing nothing, kept drawing the operator on nearly every
+    // step: the 100-city tour never got shorter than its construction. With
+    // an operator that always fails it must improve at least half as much as
+    // without it.
+    const auto run = [](bool with_failing_move, std::int64_t steps, int& calls) {
+        TspSolution s = buildRandomTsp(1, 100);
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::minutes(1);
+        config.stop.step_limit = steps;
+        config.perturbation.enabled = false;
+        config.custom_moves.share = 1.0;
+        config.run.seed = 7;
+        optimaru::Solver<TspSolution> solver(config);
+        if (with_failing_move)
+            solver.add_move_operator(std::make_unique<CountingMove<TspSolution>>(calls));
+        TspCalculator calculator;
+        return solver.solve(s, calculator);
+    };
+    int unused = 0, calls = 0;
+    const Score start = run(false, 1, unused);
+    const Score plain = run(false, 20000, unused);
+    const Score failing = run(true, 20000, calls);
+    std::printf(
+            "    tour: construction %s, 20000 steps without the operator %s, with it %s "
+            "(drawn %d times)\n",
+            start.str().c_str(), plain.str().c_str(), failing.str().c_str(), calls);
+    check(calls > 0 && failing.soft - start.soft >= 0.5 * (plain.soft - start.soft),
+          "an operator that always fails costs the search no steps");
+}
+
 // In stages the share of custom operators can be narrower from the first
 // restart on (AcceptanceSettings::later_stage_custom_move_share). With a
 // one-entry history on the 100-city tour the first stage is over within a
 // fraction of the run, so most of it is later stages. The counting operator
 // makes no move, so its share is 0.1: the search has to get on at nearly its
-// own pace for the stages to fit in the steps.
+// own pace for the stages to fit in the steps. The selector takes turns
+// evenly (Uniform), so the draws measure the share alone: an adaptive one
+// would hear every failed draw as a rejection and draw the operator less.
 void testCustomMoveShareInLaterStages() {
     std::printf("== late acceptance: the custom move share in later stages ==\n");
     auto staged = [](double share) {
@@ -1419,6 +1470,7 @@ void testCustomMoveShareInLaterStages() {
         config.acceptance.history_length = 1;
         config.acceptance.history_growth = 2.0;
         config.acceptance.later_stage_custom_move_share = share;
+        config.ruin_recreate.selection_type = optimaru::SelectionScheme::Uniform;
         int calls = 0;
         optimaru::Solver<TspSolution> solver(config);
         solver.add_move_operator(std::make_unique<CountingMove<TspSolution>>(calls));
@@ -3120,6 +3172,8 @@ int main() {
     testPinnedEntities();
     testRouletteWheelSelector();
     testCustomMoveProbability();
+    testScoresAgree();
+    testFailingCustomMoveCostsNoSteps();
     testLnsEscapesLocalOptimum(optimum);
     testHistoryStages();
     testOperatorPools();

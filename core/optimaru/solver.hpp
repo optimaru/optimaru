@@ -388,7 +388,7 @@ private:
                 const MoveChoice choice =
                         choose_move(strategies, *move_selector, rng, stages.in_later_stage());
                 MoveOperator<Solution>* op = choice.op;
-                const int selector_index = choice.selector_index;
+                int selector_index = choice.selector_index;
                 const bool custom = selector_index > 0;
 
                 // The candidate: its score, the entities it touched (for the
@@ -413,9 +413,27 @@ private:
                     if (custom) editor.track_touched_lists();
                     custom_entities.clear();
                     applied = op->apply(operator_context, rng, custom_entities);
-                    if (applied) candidate_score = editor.score();
-                    entities = custom_entities.data();
-                    entity_count = static_cast<int>(custom_entities.size());
+                    if (applied) {
+                        candidate_score = editor.score();
+                        entities = custom_entities.data();
+                        entity_count = static_cast<int>(custom_entities.size());
+                    } else if (custom) {
+                        // The use case's move found nothing to do: the step
+                        // goes to the move mix instead of being lost, and the
+                        // selector hears nothing, so a move that is rarely
+                        // possible keeps the weight its successes earned
+                        // without costing the steps it cannot use.
+                        // The failed attempt's trial is closed as before (it
+                        // restores whatever the operator's bookkeeping
+                        // touched) and the move mix starts from a fresh one.
+                        editor.end_trial(false);
+                        editor.begin_trial();
+                        op = nullptr;
+                        selector_index = -1;
+                        applied = true;
+                        previewed = moves.sample(editor, rng, move, candidate_score);
+                        entity_count = move.entity_count;
+                    }
                 }
                 // How it solves, 8: the acceptor.
                 if (applied) {
@@ -461,7 +479,7 @@ private:
                 // Built-in strategies and caller-provided operators may scan
                 // a neighbourhood or run a repair. Do not defer the clock
                 // sample after those potentially expensive steps.
-                if (op != nullptr) force_time_check = true;
+                if (op != nullptr || custom) force_time_check = true;
             }
             acceptor->on_step_end(current_score);
 
