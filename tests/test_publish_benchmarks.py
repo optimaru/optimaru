@@ -61,6 +61,9 @@ def test_planning_row_of_a_run_refused_as_too_large() -> None:
     row = publish.planning_row(result)
     assert row["cells"]["ortools"] == {"value": None, "status": "not run"}
     assert row["best"] == []
+    # The README table says so too, and bolds no winner.
+    block = publish.compare_block([result], "footer")
+    assert "| 0hard/-7soft | not run (size cap) |" in block
 
 
 def test_planning_row_with_requests_left_unserved() -> None:
@@ -72,6 +75,11 @@ def test_planning_row_with_requests_left_unserved() -> None:
         "engine": {"value": 900.0, "detail": "0hard/-900soft"},
         "ortools": {"value": None, "status": "incomplete", "detail": "-31hard/-500soft"},
     }
+    # An incomplete plan is never best: with no complete plan the row has none.
+    assert publish.planning_row(_compared([-2, -900], [-31, -500]), hard_is_incomplete=True)["best"] == []
+    assert publish.planning_row(_compared([-2, -900], None), hard_is_incomplete=True)["best"] == []
+    block = publish.compare_block([_compared([0, -900], [-31, -500])], "footer", hard_is_incomplete=True)
+    assert "| **0hard/-900soft** | -31hard/-500soft (incomplete: leaves requests unserved) |" in block
     # Elsewhere a hard penalty is a value like any other.
     assert publish.planning_row(_compared([0, -900], [-31, -500]))["cells"]["ortools"]["value"] == 31.0
 
@@ -636,7 +644,10 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
     text = target.read_text()
     assert "<!-- results:start -->\n## Results\n\nEvery cell is the score" in text and "stale table" not in text
     assert "| r10 | 10 requests / 3 vehicles | 0hard/-600.5soft | **0hard/-590soft** |" in text
-    assert "| r40 | 40 requests / 13 vehicles | **0hard/-2776soft** | -3hard/-2100soft |" in text
+    assert (
+        "| r40 | 40 requests / 13 vehicles | **0hard/-2776soft** | -3hard/-2100soft (incomplete: leaves requests unserved) |"
+        in text
+    )
     assert "| r75 | 75 requests / 25 vehicles | **0hard/-4569.7soft** | — (no solution in time) |" in text
     # The link to the Li & Lim tables follows the footer, inside the block.
     assert (

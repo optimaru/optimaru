@@ -36,8 +36,8 @@ What the CP-SAT model covers, and what it refuses:
 
 The engine runs single-threaded. CP-SAT gets `--workers` search workers; its budget
 starts once its model is built, and the time the runner reports for it includes building
-the model. The model is built for up to 50 items; a larger instance is reported as
-`TOO_LARGE` for CP-SAT.
+the model. The model is built for up to 50 items; on a larger instance CP-SAT is not run
+(the harness reports `TOO_LARGE`, the table "not run (size cap)").
 
 <!-- results:start -->
 ## Results
@@ -62,10 +62,10 @@ Every cell is the score of that solver's final solution under the use case's own
 | large-2 | 32 items / 6 containers (optimum 4) | **0hard/-5soft** | **0hard/-5soft** |
 | large-3 | 32 items / 6 containers (optimum 4) | **0hard/-5soft** | **0hard/-5soft** |
 | large-4 | 32 items / 6 containers (optimum 4) | **0hard/-4soft** | 0hard/-5soft |
-| xlarge | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
-| xlarge-2 | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
-| xlarge-3 | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
-| xlarge-4 | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
+| xlarge | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
+| xlarge-2 | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
+| xlarge-3 | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
+| xlarge-4 | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
 
 Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

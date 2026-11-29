@@ -71,8 +71,8 @@ Every cell is the score of that solver's final solution under the use case's own
 | r30-2 | 30 requests / 10 vehicles | **0hard/-2383soft** | 0hard/-2409.7soft |
 | r40 | 40 requests / 14 vehicles | **0hard/-2776soft** | 0hard/-3109.2soft |
 | r40-2 | 40 requests / 14 vehicles | **0hard/-2722.4soft** | 0hard/-3193.9soft |
-| r50 | 50 requests / 17 vehicles | **0hard/-3369.6soft** | -31hard/-1490.7soft |
-| r50-2 | 50 requests / 17 vehicles | **0hard/-3409soft** | -45hard/-517.8soft |
+| r50 | 50 requests / 17 vehicles | **0hard/-3369.6soft** | -31hard/-1490.7soft (incomplete: leaves requests unserved) |
+| r50-2 | 50 requests / 17 vehicles | **0hard/-3409soft** | -45hard/-517.8soft (incomplete: leaves requests unserved) |
 | r75 | 75 requests / 25 vehicles | **0hard/-4568soft** | — (no solution in time) |
 | r75-2 | 75 requests / 25 vehicles | **0hard/-4604.6soft** | — (no solution in time) |
 | r100 | 100 requests / 34 vehicles | **0hard/-5611.2soft** | — (no solution in time) |
