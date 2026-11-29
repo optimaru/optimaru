@@ -25,7 +25,8 @@
   orders ride beside depot deliveries, with breaks, capacity dimensions, several windows and
   every other routing input. On a plan with such a visit `vehicle_capacity_cost` and
   `vehicle_capacities_cost` hold the most a route carries at any one point instead of its
-  summed demand; a plan without one scores and solves exactly as before. The field acts through
+  summed demand, and the group operators' insertion scan holds the load on every leg; a plan
+  without one scores and solves exactly as before. The field acts through
   those two costs (a request whose constraints leave out both is refused), and a
   `picked_up_at` outside `after` is refused. Guide: "Pickups on the route".
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one

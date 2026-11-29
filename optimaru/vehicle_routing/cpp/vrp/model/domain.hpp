@@ -319,6 +319,12 @@ struct VehicleRoutePlan {
     // walk, which is right for any plan. Every solve and score entry point runs
     // the check first, so a plan changed between two of them is re-read.
     bool oneWindowEach = false;
+    // True once checkSchedulesAndLoads has found a visit whose load is picked
+    // up on the route (hasPickups): the insertion scan (visit_insertion.hpp)
+    // then holds each route's load profile instead of its summed demand.
+    // False (the default) takes the summed demand, which is never below the
+    // peak, so it is safe for any plan.
+    bool pickups = false;
 
     Score score;
 

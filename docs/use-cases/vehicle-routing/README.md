@@ -407,12 +407,13 @@ group) counts as loaded at the depot. Without pickups the peak is the summed dem
 demands of 0 or more), so nothing else changes. `picked_up_at` acts through the two
 capacity costs, so a request whose constraints leave out both is refused.
 
-A plan with pickups has groups, so every entry point scores it with the default
-constraints. The capacity costs then preview a move by walking the candidate route instead
-of from prefix sums. The group operators' insertion scan still holds the summed demand,
-which is never below the peak: it may pass up a slot that fits only because earlier stops
-emptied the vehicle, which the engine's moves, judged by the score, can still reach. The
-CP-SAT reference reads no `picked_up_at`; the [pickup-delivery](../pickup-delivery/README.md)
+A plan with pickups has groups, so every entry point scores it on the constraint assembly
+(the default constraints unless the request picks others). The capacity costs then preview
+a move by walking the candidate route instead of from prefix sums. The group operators'
+insertion scan holds the load on every leg against `capacity` the same way, so a pair goes
+where it fits only because earlier stops emptied the vehicle; it still reads no extra
+dimension. `min_capacity_utilization_cost` and the solution's `VehicleMetrics.load` stay the
+summed demand of the route's visits, the load it delivers. The CP-SAT reference reads no `picked_up_at`; the [pickup-delivery](../pickup-delivery/README.md)
 use case solves requests that are all pickup-and-delivery pairs.
 
 ## Starting from an existing solution

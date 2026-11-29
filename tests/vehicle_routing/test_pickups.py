@@ -186,3 +186,33 @@ def test_picked_up_at_needs_a_capacity_cost():
     with pytest.raises(ValueError, match="visit Q .*sets picked_up_at, but the constraints leave out"):
         solve(model_input, picks, seconds=0)
     solve(model_input, without(get_constraints(), "vehicle_capacities_cost"), seconds=0)
+
+
+def test_orders_beyond_the_summed_capacity_are_all_routed():
+    # Two vehicles of 10, each with depot deliveries of 5 + 5 and four orders of 10: 60 summed
+    # per vehicle, never more than 10 on board when every order is delivered before the next.
+    visits = [
+        VisitModel(id=f"shop{k}", location=(37.5 + 0.01 * k, 127.0), demand=5, service_duration=60) for k in range(4)
+    ]
+    for k in range(8):
+        base = (37.5 + 0.004 * k, 127.02 + 0.01 * (k % 2))
+        group = f"o{k}"
+        visits += [
+            VisitModel(id=f"p{k}", location=base, demand=0, group=group, service_duration=60),
+            VisitModel(
+                id=f"d{k}",
+                location=(base[0] + 0.002, base[1] + 0.002),
+                demand=10,
+                group=group,
+                after=[f"p{k}"],
+                picked_up_at=f"p{k}",
+                service_duration=60,
+            ),
+        ]
+    model_input = RoutingInput(
+        depots=[DepotModel(id="D", location=(37.5, 127.0))],
+        vehicles=[VehicleModel(id=v, capacity=10, start_depot="D", end_depot="D") for v in ("V1", "V2")],
+        visits=visits,
+    )
+    solution = solve(model_input, seconds=2.0, full_assert=True)
+    assert solution.feasible and not solution.unassigned
