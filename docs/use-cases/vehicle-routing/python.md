@@ -174,9 +174,10 @@ profiles = {
   vehicle's meters costs in `travel_distance_cost`: its raw cost is the route's meters
   times it. A hired truck paid per kilometer gets its price per meter, an owned van 0,
   so the meters of the vans cost nothing and the trucks drive only where they must.
-  It acts only once `travel_distance_cost` has a weight; a request whose picks leave
-  that cost out while a vehicle sets the field is refused (see below). The reported
-  `driving_meters` stay meters.
+  It acts only once `travel_distance_cost` has a weight: with the default picks the
+  cost is there at weight 0, so the field is accepted and changes nothing until you
+  weight it. A request whose picks leave that cost out while a vehicle sets the field
+  is refused (see below). The reported `driving_meters` stay meters.
 
 Everything round-trips through JSON (`model_validate_json` /
 `model_dump_json`); fields are snake_case, classes PascalCase.

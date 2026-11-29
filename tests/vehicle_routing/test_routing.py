@@ -428,9 +428,10 @@ def test_unit_distance_cost_scales_the_raw_cost_and_defaults_to_the_meters():
     assert vrp.Vehicle("V", 1, 0).unit_distance_cost == 1.0
 
 
-def test_unit_distance_cost_is_not_negative():
+@pytest.mark.parametrize("value", [-0.5, float("inf"), float("nan")])
+def test_unit_distance_cost_is_a_finite_non_negative_number(value):
     with pytest.raises(ValueError, match="unit_distance_cost"):
-        models.VehicleModel(id="V", capacity=1, start_depot="S", unit_distance_cost=-0.5)
+        models.VehicleModel(id="V", capacity=1, start_depot="S", unit_distance_cost=value)
 
 
 def _steps(steps):

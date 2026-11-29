@@ -130,8 +130,8 @@ name, Python spec class, module-level default instance and catalog name); in
 not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`, `unassigned_penalty_minutes`,
-`capacities`, `demands`, `breaks`, `time_windows`).
+`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`,
+`unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).

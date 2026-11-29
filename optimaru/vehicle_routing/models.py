@@ -143,6 +143,7 @@ class VehicleModel(StrictModel):
     unit_distance_cost: float = Field(
         default=1.0,
         ge=0.0,
+        allow_inf_nan=False,
         description=(
             "What one driving meter of this vehicle costs in `travel_distance_cost`: its raw cost is "
             "the route's meters times this. 1.0 (the default) counts the meters themselves; price a "
