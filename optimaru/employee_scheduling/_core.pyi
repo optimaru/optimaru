@@ -429,7 +429,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
-        """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+        """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
         """Probability that a step draws destroy-and-repair as an ordinary,
@@ -448,10 +448,10 @@ class SolverConfig:
         """Give up on a pair after this many improving passes (default 4)."""
 
     strategies: Strategies
-    """A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+    """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         guided: bool
         """Violation/skill-guided move selection (default True). False = uniform
@@ -485,10 +485,10 @@ class SolverConfig:
         rather than always filled."""
 
     custom_moves: CustomMoves
-    """A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         change_weight: float
         """Assignment-shape change move relative weight; 0 disables it."""
@@ -506,7 +506,7 @@ class SolverConfig:
         """Sequence-shape 2-opt* tail-swap relative weight; unused by employee scheduling."""
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

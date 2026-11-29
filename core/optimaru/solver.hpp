@@ -135,6 +135,7 @@ public:
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
+        check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
         std::vector<std::unique_ptr<StopCriterion>> custom_stops;
@@ -188,6 +189,7 @@ public:
     // way: on every start's thread at once.
     template <typename ObjectiveFactory>
     Score solve_multistart(Solution& solution, ObjectiveFactory&& make_objective) {
+        check_move_table(config_);  // before the copies and the objectives
         require_pinned_values<Traits>(solution);
         const int starts = std::max(1, config_.run.parallel_starts);
         if (starts == 1) {
@@ -257,7 +259,6 @@ private:
     std::shared_ptr<std::atomic<bool>> stop_requested_ = std::make_shared<std::atomic<bool>>(false);
     // Run-scoped stop of one multi-start start (null outside solve_multistart).
     std::shared_ptr<std::atomic<bool>> run_stop_;
-    // The draw of the custom operators' gate (custom_operators_get_a_turn).
 
     // The search: construction has run, `editor` holds its solution. Leaves
     // the best solution found in place and returns its score.
@@ -291,8 +292,8 @@ private:
         MoveMixSampler<Solution> moves(config_, nearby_, index);
         BuiltinStrategies<Solution> strategies(config_, nearby_, index, repair, ruins);
         StagnationKick<Solution> kick(config_.perturbation, repair, ruins, moves);
-        // Adaptive selection over {move mix, custom operators...}; only
-        // consulted when custom move operators are registered.
+        // Adaptive selection over {move mix, custom operators...}, on the
+        // steps the move table gives the use case's moves.
         auto move_selector =
                 make_operator_selection_scheme(config_.ruin_recreate, 1 + move_operators_.size());
         OperatorContext<Solution> operator_context{editor, nearby_, index.lists(),
@@ -381,8 +382,9 @@ private:
                 // search goes on with the history it has.)
                 steps_since_best_or_lns = 0;
             } else {
-                // How it solves, 6-8: a built-in strategy, a use-case move or
-                // the move mix (choose_move).
+                // How it solves, 6: one draw from the move table picks a
+                // built-in strategy, a use-case move or the move mix
+                // (choose_move).
                 const MoveChoice choice =
                         choose_move(strategies, *move_selector, rng, stages.in_later_stage());
                 MoveOperator<Solution>* op = choice.op;
@@ -401,7 +403,7 @@ private:
                 Score candidate_score;
                 const int* entities = move.entities;
                 int entity_count = 0;
-                // How it solves, 9: the candidate's score, incremental, or a
+                // How it solves, 7: the candidate's score, incremental, or a
                 // preview of a move not applied yet (MoveMixSampler::sample).
                 editor.begin_trial();
                 if (op == nullptr) {
@@ -415,7 +417,7 @@ private:
                     entities = custom_entities.data();
                     entity_count = static_cast<int>(custom_entities.size());
                 }
-                // How it solves, 10: the acceptor.
+                // How it solves, 8: the acceptor.
                 if (applied) {
                     const bool accepted = acceptor->accepts(
                             candidate_score, current_score, best_score, entities, entity_count,
@@ -463,7 +465,7 @@ private:
             }
             acceptor->on_step_end(current_score);
 
-            // How it solves, 11: a new best.
+            // How it solves, 9: a new best.
             if (current_score > best_score) {
                 best_score = current_score;
                 Snapshot::capture(best, solution);  // reuses the snapshot's storage
@@ -498,21 +500,21 @@ private:
         int selector_index = -1;
     };
 
-    // How a step chooses its move, in three stages and in this order:
-    //  1. built-in strategies (BuiltinStrategies::draw): each by its own
-    //     probability, in priority order; the first that hits is the move;
-    //  2. the use case's own moves (custom_operators_get_a_turn): within their
-    //     gate the adaptive selector picks one of them or the move mix;
-    //  3. the move mix (MoveMixSampler::sample): one ordinary move, drawn by
-    //     relative weight, its entity and value steered by the use case's hints.
-    // The random draws happen in exactly this order; a change to it changes
-    // every seeded result.
+    // How a step chooses its move: one draw from the move table
+    // (MoveTable::draw), whose entries are the built-in strategies, each with
+    // its weight as its share of steps; the use case's own moves, with
+    // CustomMoveSettings::share (use_case_move_share); and the move mix, with
+    // the steps left. On a step that goes to the use case's moves the
+    // adaptive selector picks one of them or the move mix. The table's draw
+    // comes first and the selector's second; a change to the order of the
+    // table's entries, or to when it skips its draw, changes seeded results.
     MoveChoice choose_move(BuiltinStrategies<Solution>& strategies,
                            OperatorSelectionScheme& move_selector, std::mt19937_64& rng,
                            bool in_later_stage) {
         MoveChoice choice;
-        choice.op = strategies.draw(rng);
-        if (choice.op == nullptr && custom_operators_get_a_turn(rng, in_later_stage)) {
+        const auto pick = strategies.table().draw(rng, use_case_move_share(in_later_stage));
+        choice.op = pick.strategy;
+        if (pick.use_case_moves) {
             choice.selector_index = move_selector.select(rng);
             if (choice.selector_index > 0) {
                 choice.op =
@@ -522,13 +524,14 @@ private:
         return choice;
     }
 
-    // Whether this step asks the adaptive selector to choose between the move
-    // mix and the caller's operators (CustomMoveSettings::share).
-    bool custom_operators_get_a_turn(std::mt19937_64& rng, bool in_later_stage) {
-        if (move_operators_.empty()) return false;
-        double gate = config_.custom_moves.share;
-        if (in_later_stage) gate *= config_.acceptance.later_stage_custom_move_share;
-        return gate >= 1.0 || (gate > 0.0 && random_unit(rng) < gate);
+    // The share of steps that goes to the caller's operators
+    // (CustomMoveSettings::share, scaled in a later stage of late acceptance);
+    // 0 without any.
+    double use_case_move_share(bool in_later_stage) const {
+        if (move_operators_.empty()) return 0.0;
+        double share = config_.custom_moves.share;
+        if (in_later_stage) share *= config_.acceptance.later_stage_custom_move_share;
+        return share;
     }
 
     // The acceptor a search starting at `initial_score` judges its moves by:

@@ -155,7 +155,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
-        """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+        """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         descent_weight: float
         """Probability that a step runs a best-improvement descent over a nearby entity pair
@@ -166,10 +166,10 @@ class SolverConfig:
         ruin_recreate_max_ruin: int
 
     strategies: Strategies
-    """A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+    """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         share: float
         """Upper bound on the probability of drawing the custom operator (TeamCountMove) in a step. 1 = unlimited."""
@@ -178,16 +178,16 @@ class SolverConfig:
         `constraints=`. The only path across the medium-level team-count barrier, so default True."""
 
     custom_moves: CustomMoves
-    """A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

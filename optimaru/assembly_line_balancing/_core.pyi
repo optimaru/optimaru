@@ -165,7 +165,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class Strategies:
-        """``config.strategies``: A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+        """``config.strategies``: A step's move: built-in strategies, each with its weight as its share of steps."""
 
         ruin_recreate_weight: float
         """Destroy-and-repair as an ordinary acceptor-judged move (the engine's
@@ -176,28 +176,28 @@ class SolverConfig:
         """Assignment-shape best-improvement descent strategy weight. 0 = off."""
 
     strategies: Strategies
-    """A step's move, first: built-in strategies, each drawn by its own weight in a fixed order."""
+    """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         share: float
-        """Gate on how often a step may draw CloseStationMove; 1 = unrestricted."""
+        """Share of all steps that may draw CloseStationMove; 1 = every step the built-in strategies leave."""
         close_station: bool
         """Enable the station-closing macro move: it empties one used station in a
         single step, the only way past the stations-used step function."""
 
     custom_moves: CustomMoves
-    """A step's move, next: this use case's own moves, chosen adaptively on their share of steps."""
+    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
     class Moves:
-        """``config.moves``: A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move, otherwise: the move mix, by relative weight (0 turns a move off)."""
+    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

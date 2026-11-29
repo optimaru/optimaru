@@ -7,9 +7,9 @@ A solve runs in stages, and every setting belongs to one of them::
     stop           when the search stops
     cost           what a solution is scored on (beyond the `constraints=` of solve)
     perturbation   when the search counts as stalled, and the ruin & recreate kick it takes
-    strategies     a step's move, first: a built-in strategy drawn by its weight
-    custom_moves   a step's move, next: one of the use case's own moves
-    moves          a step's move, otherwise: the move mix
+    strategies     a step's move (one draw among these three): a built-in strategy, by its share
+    custom_moves   a step's move: the use case's own moves, by their share
+    moves          a step's move: the move mix, on the steps left
     selection      what the move mix moves: nearby candidates and the use case's hints
     acceptance     whether the candidate s' becomes the current solution
     ruin_recreate  the ruin operators, their selection and the repair, shared by the

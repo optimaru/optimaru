@@ -160,8 +160,8 @@ PYBIND11_MODULE(_core, m) {
                            &Solver::Config::value_recommender_probability)
             // Assignment best-improvement descent strategy weight. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Gate on how often a step may draw CloseStationMove. 1 = engine
-            // default (unrestricted).
+            // Share of all steps that may draw CloseStationMove. 1 = engine
+            // default, every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // CloseStationMove: the domain macro move that empties one station in
             // a single step (see cpp/alb/solver.cpp).

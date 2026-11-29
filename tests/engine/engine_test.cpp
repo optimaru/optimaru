@@ -31,6 +31,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
 #include "optimaru/score/score.hpp"
+#include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
@@ -1025,7 +1026,7 @@ private:
 };
 
 void testCustomMoveProbability() {
-    std::printf("== Local search: custom move probability gate ==\n");
+    std::printf("== Local search: the share of custom moves ==\n");
     auto run = [](double probability) {
         TaskAssignment s = buildTaskInstance();
         optimaru::Settings config;
@@ -1042,8 +1043,8 @@ void testCustomMoveProbability() {
         return calls;
     };
 
-    check(run(0.0) == 0, "zero gate bypasses custom move selection");
-    check(run(1.0) > 0, "one gate preserves unrestricted custom move selection");
+    check(run(0.0) == 0, "share 0 never draws a custom move");
+    check(run(1.0) > 0, "share 1 lets the selector draw them on every step");
 }
 
 void testLnsEscapesLocalOptimum(const Score& optimum) {
@@ -1400,14 +1401,14 @@ void testNearbyAndLnsOnRandomTsp() {
 // ===========================================================================
 namespace {
 
-// In stages the gate on custom operators can be narrower from the first
+// In stages the share of custom operators can be narrower from the first
 // restart on (AcceptanceSettings::later_stage_custom_move_share). With a
 // one-entry history on the 100-city tour the first stage is over within a
 // fraction of the run, so most of it is later stages. The counting operator
-// makes no move, so its gate is 0.1: the search has to get on at nearly its
+// makes no move, so its share is 0.1: the search has to get on at nearly its
 // own pace for the stages to fit in the steps.
 void testCustomMoveShareInLaterStages() {
-    std::printf("== late acceptance: the custom move gate in later stages ==\n");
+    std::printf("== late acceptance: the custom move share in later stages ==\n");
     auto staged = [](double share) {
         TspSolution s = buildRandomTsp(1, 100);
         optimaru::Settings config;
@@ -3021,6 +3022,91 @@ void testOperatorPools() {
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");
 }
 
+// The step's move table: one draw, every entry's number a share of all steps.
+void testMoveTable() {
+    std::printf("== the move table ==\n");
+    using Table = optimaru::MoveTable<TspSolution>;
+    // Stand-ins: the table only hands the pointers back.
+    auto* a = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x10});
+    auto* b = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x20});
+    const int draws = 200000;
+    auto shares = [&](const Table& table, double use_case_share) {
+        std::mt19937_64 rng(7);
+        double first = 0, second = 0, use_case = 0;
+        for (int i = 0; i < draws; ++i) {
+            const auto pick = table.draw(rng, use_case_share);
+            first += pick.strategy == a;
+            second += pick.strategy == b;
+            use_case += pick.use_case_moves;
+        }
+        return std::vector<double>{first / draws, second / draws, use_case / draws};
+    };
+    auto near = [](double x, double y) { return std::abs(x - y) < 0.005; };
+
+    Table table;
+    table.add_strategy(0.10, a);
+    table.add_strategy(0.0, b);  // share 0: not in the table
+    table.add_strategy(0.05, b);
+    check(table.strategy_count() == 2, "a strategy with share 0 is left out");
+    auto s = shares(table, 0.30);
+    check(near(s[0], 0.10) && near(s[1], 0.05) && near(s[2], 0.30),
+          "every entry gets its share of all steps, not of the steps before it left");
+    s = shares(table, 1.0);
+    check(near(s[2], 0.85), "the use case's moves get at most what the strategies leave");
+
+    Table crowded;
+    crowded.add_strategy(1.5, a);
+    crowded.add_strategy(0.5, b);
+    s = shares(crowded, 1.0);
+    check(near(s[0], 0.75) && near(s[1], 0.25) && s[2] == 0.0,
+          "strategies over 1 share every step by weight");
+
+    // A weight that is not a number is refused, not left to spoil the draw.
+    struct Named : optimaru::MoveOperator<TspSolution> {
+        const char* name() const override { return "named"; }
+        bool apply(optimaru::OperatorContext<TspSolution>&, std::mt19937_64&,
+                   std::vector<int>&) override {
+            return false;
+        }
+        void undo_last(optimaru::OperatorContext<TspSolution>&) override {}
+    } named;
+    bool refused = false;
+    try {
+        Table bad;
+        bad.add_strategy(std::nan(""), &named);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a weight that is not a finite number is refused");
+    auto refuses = [](optimaru::Settings settings) {
+        try {
+            optimaru::check_move_table(settings);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, infLater;
+    infLater.acceptance.later_stage_custom_move_share = INFINITY;
+    nanWeight.strategies.descent_weight = std::nan("");
+    hugeWeights.strategies.descent_weight = 1e308;
+    hugeWeights.strategies.ruin_recreate_weight = 1e308;
+    nanShare.custom_moves.share = std::nan("");
+    check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
+                  refuses(infLater),
+          "check_move_table refuses a NaN weight, an infinite total and a NaN share");
+    std::mt19937_64 nanRng(5), nanUntouched(5);
+    check(!Table().draw(nanRng, std::nan("")).use_case_moves && nanRng() == nanUntouched(),
+          "a NaN share counts as 0 and draws nothing");
+
+    // Nothing to choose between: no random number is used.
+    const Table empty;
+    std::mt19937_64 rng(3), untouched(3);
+    check(!empty.draw(rng, 0.0).use_case_moves && empty.draw(rng, 1.0).use_case_moves &&
+                  rng() == untouched(),
+          "without strategies, a share of 0 or 1 draws nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -3037,6 +3123,7 @@ int main() {
     testLnsEscapesLocalOptimum(optimum);
     testHistoryStages();
     testOperatorPools();
+    testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);
     testPortableDraws();

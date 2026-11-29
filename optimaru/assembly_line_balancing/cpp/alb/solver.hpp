@@ -48,9 +48,9 @@ public:
         // application. 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Upper gate on how often a step may draw CloseStationMove instead
-        // of the ordinary mix; the adaptive selector still chooses inside the
-        // gate. 1 = unrestricted (engine default).
+        // Share of all steps that may draw CloseStationMove instead
+        // of the ordinary mix; the adaptive selector still chooses on those
+        // steps. 1 = every step the built-in strategies leave (engine default).
         double custom_move_probability = 1.0;
 
         // CloseStationMove: empty one used station in a single move (see

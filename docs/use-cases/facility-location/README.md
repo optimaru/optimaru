@@ -142,7 +142,7 @@ A solve that starts from nothing runs
 restart on it draws the two macro moves on a tenth of the steps `custom_moves.share`
 allows: a later stage takes worse solutions for a long while, and the macro moves, which
 each make a pass over every consumer, would take the steps that settle who goes where. A
-solve from a given assignment has no stages and keeps the full gate.
+solve from a given assignment has no stages and keeps the full share.
 
 Measured on the six instances that
 [`benchmarks/facility-location`](../../../benchmarks/facility-location) had before its
@@ -153,8 +153,8 @@ seeds, one thread), as the mean cost above OR-Tools CP-SAT's at 30 s on 8 worker
 | --- | ---: |
 | 0.5.0: no swaps, one history | 1.91% |
 | stages | 1.71% |
-| swaps and stages, the full gate throughout | 0.51% |
-| swaps and stages, a tenth of the gate from the first restart on (the default) | 0.07% |
+| swaps and stages, the full share throughout | 0.51% |
+| swaps and stages, a tenth of the share from the first restart on (the default) | 0.07% |
 
 A short solve gains too: after 50,000 steps the mean cost of a 200-consumer instance over
 8 seeds is 3.10 million, against 3.22 million in 0.5.0. From a given assignment the mean

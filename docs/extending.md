@@ -43,9 +43,10 @@ A cost that should be **on by default** adds one more step, the fast path
    ([details](#3-expose-a-switch-recommended)).
 4. Tests: `full_assert`, undo, and the same seeds with the move on and off.
 
-The engine asks a use case's moves after the built-in strategies, and picks among them and
-the move mix adaptively (`Solver::choose_move` in
-[`solver.hpp`](../core/optimaru/solver.hpp)), so there is no weight to tune.
+A use case's moves are one entry of the step's move table, beside the built-in strategies
+and the move mix; on their share of steps (`config.custom_moves.share`) the engine picks
+among them and the move mix adaptively (`Solver::choose_move` in
+[`solver.hpp`](../core/optimaru/solver.hpp)), so there is no weight per move to tune.
 Python then switches it: `config.custom_moves.my = False`.
 
 ## Where things are

@@ -17,6 +17,7 @@
 #include "optimaru/search/strategies/granular_local_search.hpp"
 #include "optimaru/search/strategies/iterated_local_search.hpp"
 #include "optimaru/search/strategies/route_elimination.hpp"
+#include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
 #include "optimaru/search/ruin/pool.hpp"
@@ -33,11 +34,11 @@ namespace optimaru {
 // The built-in strategies of one solve (StrategySettings): route elimination,
 // the ejection chain, the iterated local search, descent and destroy-repair
 // as a move. Each is a plugin like any other MoveOperator, one file each in
-// this directory, drawn by weight before the ordinary move mix gets its turn
-// (draw()). Their weights are small by necessity — each costs orders of
-// magnitude more than one sampled move — and the header of StrategySettings
-// records why that is a configured number here rather than something the
-// solver's adaptive selector is asked to discover.
+// this directory, and an entry of the step's move table (search/move_table.hpp)
+// with its weight as its share of steps. Their weights are small by necessity
+// — each costs orders of magnitude more than one sampled move — and the
+// header of StrategySettings records why that is a configured number here
+// rather than something the solver's adaptive selector is asked to discover.
 template <typename Solution>
 class BuiltinStrategies {
     using Traits = SolutionTraits<Solution>;
@@ -73,57 +74,35 @@ public:
         // Descent has a neighbourhood on both shapes and is registered on both.
         if constexpr (Traits::shape == Shape::Sequence) {
             if (st.route_elimination_weight > 0.0) {
-                weighted_.push_back({st.route_elimination_weight, &route_elimination_});
+                table_.add_strategy(st.route_elimination_weight, &route_elimination_);
             }
             if (st.ejection_chain_weight > 0.0) {
-                weighted_.push_back({st.ejection_chain_weight, &ejection_chain_});
+                table_.add_strategy(st.ejection_chain_weight, &ejection_chain_);
             }
             if (st.iterated_local_search_weight > 0.0) {
-                weighted_.push_back({st.iterated_local_search_weight, &iterated_local_search_});
+                table_.add_strategy(st.iterated_local_search_weight, &iterated_local_search_);
             }
         }
         if (st.descent_weight > 0.0) {
-            weighted_.push_back({st.descent_weight, &descent_});
+            table_.add_strategy(st.descent_weight, &descent_);
         }
         if (st.ruin_recreate_weight > 0.0) {
-            weighted_.push_back({st.ruin_recreate_weight, &ruin_recreate_move_});
+            table_.add_strategy(st.ruin_recreate_weight, &ruin_recreate_move_);
         }
     }
 
-    // weighted_ points at the members.
+    // The table points at the members.
     BuiltinStrategies(const BuiltinStrategies&) = delete;
     BuiltinStrategies& operator=(const BuiltinStrategies&) = delete;
 
     // How many strategies this solve draws among.
-    std::size_t size() const { return weighted_.size(); }
+    std::size_t size() const { return table_.strategy_count(); }
 
-    // Offer each strategy its own draw, in priority order, and take the first
-    // that hits; null means this step falls through to the ordinary move mix.
-    //
-    // The draws are sequential, so a weight is the probability of firing GIVEN
-    // that everything before it missed, not a share of all steps: at the
-    // vehicle-routing defaults route elimination runs on 0.10 of steps, the
-    // ejection chain on 0.9 x 0.05, the iterated local search on
-    // 0.9 x 0.95 x 0.05, descent on 0.9 x 0.95 x 0.95 x 0.03 and
-    // destroy-repair on 0.9 x 0.95 x 0.95 x 0.97 x 0.05. The weights are small
-    // enough that the difference barely shows, and they were measured through
-    // this same code so the numbers are self-consistent — but the ORDER in
-    // the constructor is a priority, and raising a weight dilutes everything
-    // after it.
-    MoveOperator<Solution>* draw(std::mt19937_64& rng) {
-        for (const Weighted& s : weighted_) {
-            if (random_unit(rng) < s.weight) return s.op;
-        }
-        return nullptr;
-    }
+    // The step's move table, holding these strategies; the solver draws
+    // every step's move from it (Solver::choose_move).
+    const MoveTable<Solution>& table() const { return table_; }
 
 private:
-    // A strategy and the probability a step draws it.
-    struct Weighted {
-        double weight;
-        MoveOperator<Solution>* op;
-    };
-
     RouteElimination<Solution> route_elimination_;
     Descent<Solution> descent_;
     RuinRecreateMove<Solution> ruin_recreate_move_;
@@ -133,7 +112,7 @@ private:
     // descent and would otherwise retrain the destroy-repair move's.
     std::unique_ptr<OperatorSelectionScheme> ils_ruin_selector_;
     IteratedLocalSearchMove<Solution> iterated_local_search_;
-    std::vector<Weighted> weighted_;
+    MoveTable<Solution> table_;
 };
 
 }  // namespace optimaru

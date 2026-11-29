@@ -64,10 +64,10 @@ public:
         // value range. 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Upper gate on how often a step may draw one of the domain's macro
+        // Share of all steps that may draw one of the domain's macro
         // moves (CloseFacilityMove, SwapFacilityMove) instead of the ordinary
-        // mix; the adaptive selector still chooses inside the gate. 1 =
-        // unrestricted (the engine's default). In a solve that the
+        // mix; the adaptive selector still chooses on those steps. 1 = every step the built-in
+        // strategies leave (the engine's default). In a solve that the
         // construction starts, the macro moves are drawn on a tenth of this
         // from the first restart of late acceptance on (see runEngine in
         // solver.cpp, and swap_facility_moves for what that is worth).
@@ -100,7 +100,7 @@ public:
         // xlarge; 2026-11-12, 30 s, three seeds, solved from the construction), as
         // the mean cost above CP-SAT's at 30 s on 8 workers. Stages are late
         // acceptance restarting with a doubled history; the share is what the
-        // gate on the macro moves is multiplied by, in the first five rows
+        // share of the macro moves is multiplied by, in the first five rows
         // for the whole solve:
         //   as in 0.5.0 (no swaps, no stages)                    1.91%
         //   stages                                               1.71%
@@ -117,7 +117,7 @@ public:
         // first restart on (which is ahead of 0.5.0 at every step limit from
         // 20,000 to 2 million, also on 30 and on 1,200 consumers).
         //
-        // From a given assignment (no stages, so the full gate; 300,000
+        // From a given assignment (no stages, so the full share; 300,000
         // steps, 36 seeds, the mean cost above CP-SAT's score of the
         // instance), from a rough assignment and from a solved 80% of the
         // consumers with the rest left to place, with swaps against without:
@@ -127,7 +127,7 @@ public:
         //                   closing another
         //   60 consumers    0.15% against 2.40%, 0.19% against 2.62%
         //   200 consumers   0.78% against 3.00%, 0.80% against 2.72%
-        // A tenth of the gate there gives 0.50%, 1.22%, 1.00% and 0.95% on
+        // A tenth of the share there gives 0.50%, 1.22%, 1.00% and 0.95% on
         // the last four.
         bool swap_facility_moves = true;
     };

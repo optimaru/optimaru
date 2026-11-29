@@ -200,7 +200,7 @@ solves, brute-force optima (0/1 multidimensional instances and instances with ev
 fact), the zero budget with a seed, determinism, multi-start and validation, and
 `CoreRepackMove`: a move raises the value within the capacity, incremental == full
 recompute after it and after its undo, and plain knapsacks of 300 to 2,000 items end on
-their dynamic-programming optimum.
+their dynamic-programming optimum (the 1,320-item one within 0.05%).
 `ks_plugin_test`: default assembly == monolith bit for bit (score and raw totals),
 plugin incremental == full recompute per constraint after each move, partial
 assemblies, overrides (exponent on the total, per-constraint hard rounding), raw
@@ -240,7 +240,7 @@ A new move is an `optimaru::MoveOperator<…>` next to it, registered with
 `engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`runEngine`).
 Registered operators do not reach the engine's multi-start threads, which is why the
 solver runs its parallel starts itself (`optimaru::solve_parallel_starts`). A move
-that costs much more than a flip wants the gate `custom_moves.share` there.
+that costs much more than a flip wants a small `custom_moves.share` there.
 
 **Changing the construction heuristic.** `optimaru/knapsack/cpp/ks/construct/construction.cpp` decides every item
 before the engine starts. It is the reference's greedy; `ks_test` and the

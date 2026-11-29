@@ -27,9 +27,9 @@ namespace optimaru {
 //   construction   the first solution
 //   stop           when the search stops
 //   perturbation   when a stalled search is kicked, and the kick
-//   strategies     a step's move, first: a built-in strategy, by its weight
-//   custom_moves   a step's move, next: the caller's operators
-//   moves          a step's move, otherwise: the move mix
+//   strategies     a step's move (one draw, search/move_table.hpp): a strategy, by its share
+//   custom_moves   a step's move: the caller's operators, by their share
+//   moves          a step's move: the move mix, on the steps left
 //   selection      what the move mix moves: nearby candidates, entity/value hints
 //   acceptance     whether the candidate becomes the current solution
 //   ruin_recreate  the ruin operators, their selection and the repair
@@ -166,11 +166,11 @@ struct AcceptanceSettings {
     // With history_growth: what CustomMoveSettings::share is
     // multiplied by once late acceptance has started over for the first
     // time. The first stage is the descent from the start, where a use
-    // case's macro moves do their work at the gate it set. A later stage
+    // case's macro moves do their work at the share it set. A later stage
     // takes worse solutions for a long while, the adaptive selector counts
     // outcomes and not what a move costs, and macro moves that each make a
     // pass over the solution then take the steps of the moves that polish. 1
-    // = the same gate throughout; 0 = custom operators in the first stage
+    // = the same share throughout; 0 = custom operators in the first stage
     // only.
     double later_stage_custom_move_share = 1.0;
     int tabu_tenure = 7;  // EntityTabu
@@ -266,24 +266,28 @@ struct SelectionSettings {
     NeighborSettings nearby;
 };
 
-// The caller's MoveOperators (Solver::add_move_operator), asked after the
-// built-in strategies.
+// The caller's MoveOperators (Solver::add_move_operator): their entry in the
+// step's move table (search/move_table.hpp), beside the built-in strategies.
 struct CustomMoveSettings {
-    // Upper gate for caller-registered MoveOperators. The adaptive selector
-    // still chooses between the built-in mix and custom operators inside the
-    // gate; outside it, the ordinary move mix runs directly. This prevents an
-    // expensive macro move with one recent reward from monopolizing the clock.
-    // 1 preserves the original unrestricted behavior.
+    // The share of all steps that goes to the caller's MoveOperators; on
+    // those steps the adaptive selector chooses one of them or the move mix,
+    // by what each has found. The other steps go to the built-in strategies
+    // (their weights) and the move mix. This keeps an expensive macro move
+    // with one recent reward from monopolizing the clock. It gets at most the
+    // steps the strategies leave: 1 means every one of them.
     double share = 1.0;
 };
 
-// A step's move, first: the built-in strategies, each drawn by its own weight in
-// a fixed order (Solver::choose_move); the first that hits is the move.
+// The built-in strategies: each an entry of the step's move table
+// (search/move_table.hpp, drawn once per step by Solver::choose_move), with
+// its weight as its share of all steps. Weights that add up to 1 or more
+// leave no step for the move mix or the use case's own moves (they then
+// share every step in proportion), so keep their sum well below 1.
 struct StrategySettings {
     // Destroy-and-repair as an ORDINARY move, in addition to the stagnation
     // kick (PerturbationSettings): a small ruin is applied, repaired, scored, and UNDONE if the
     // acceptor rejects it. Implemented as a move operator plugin
-    // (search/strategies/ruin_recreate_move.hpp) drawn with this probability per step.
+    // (search/strategies/ruin_recreate_move.hpp) drawn on this share of steps.
     // The candidate is judged by the normal acceptance criterion. The kick
     // is the opposite — rare and unconditional.
     // 0 disables it, which is the default.
@@ -299,7 +303,7 @@ struct StrategySettings {
     // Neighbourhoods too expensive to fire every step, and too useful to leave
     // out. Each is a MoveOperator in search/strategies/, one file per strategy, implementing the
     // same interface a caller gets from Solver::add_move_operator(); these weights are the
-    // probability that a step draws that plugin instead of the ordinary move mix.
+    // share of all steps that draws that plugin.
     //
     // WHY A WEIGHT AND NOT ADAPTIVE SELECTION. The obvious next step is to drop
     // these numbers into the adaptive pool that already weights the ruin

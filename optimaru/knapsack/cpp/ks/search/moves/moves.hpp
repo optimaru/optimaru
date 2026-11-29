@@ -44,7 +44,7 @@ namespace ks {
 // window is narrowed first), and when the selection is over capacity.
 //
 // One move costs a pass over the items plus the table, far more than a flip,
-// so Solver gates how often a step may draw it (custom_move_probability).
+// so the solver gives it a small share of all steps (custom_moves.share, 0.001).
 class CoreRepackMove final : public optimaru::MoveOperator<KnapsackProblem> {
 public:
     explicit CoreRepackMove(const KnapsackProblem& problem) : order_(densityOrder(problem)) {

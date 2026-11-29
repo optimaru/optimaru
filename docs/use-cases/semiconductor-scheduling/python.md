@@ -87,7 +87,7 @@ For finer control build `fab.SolverConfig()` and pass `config=`:
 | `acceptance.late_acceptance_size` | 0 (= clamp(16 x rows, 400, 3200)) | for `LATE_ACCEPTANCE` |
 | `acceptance.entity_tabu_size`, `acceptance.great_deluge_water_level_step`, `acceptance.step_counting_hill_climbing_size`, `acceptance.record_to_record_start_gap`, `acceptance.record_to_record_end_gap` | 7, (0, 0), 400, 0.02, 0.0 | the parameters of the other rules: see [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule) |
 | `selection.machine_move_probability` | 0.55 | share of change moves that switch a machine (else a priority shift of 1..8) |
-| `custom_moves.priority_swap`, `custom_moves.share` | True, 0.45 | the priority swap of two operations, and its gate |
+| `custom_moves.priority_swap`, `custom_moves.share` | True, 0.45 | the priority swap of two operations, and its share of steps |
 | `moves.change_weight`, `moves.swap_weight` | 1, 0 | the engine's assignment-shape move mix |
 | `perturbation.enabled`, `ruin_recreate_*` | off | the engine's ALNS (a recreate decodes once per candidate value) |
 | `stop.target_score`, `full_assert`, `on_new_best` | | stop early, verify every move, `on_new_best(step, score)` |

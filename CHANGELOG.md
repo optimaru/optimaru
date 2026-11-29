@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **One draw picks a step's move.** The built-in strategies, the use case's own moves and the move
+  mix are entries of one table (`MoveTable`, `core/optimaru/search/move_table.hpp`), drawn once per
+  step by `Solver::choose_move`; before, each strategy got a draw of its own in a fixed order and
+  the use case's moves had a gate of their own after them. Every number is now a share of all
+  steps: a strategy's weight (`config.strategies.*_weight`) was the probability of firing given
+  that the strategies before it had missed, and `config.custom_moves.share` was a share of the steps
+  the strategies left. On the steps that go to the use case's moves the adaptive selector still
+  picks one of them or the move mix, and their share is at most what the strategies leave
+  (`share = 1`: every such step). Strategies whose weights add up to 1 or more now take every
+  step, in proportion, and leave none to the move mix (before, the mix kept the product of the
+  misses): keep their sum well below 1. A solve now refuses (`ValueError` in Python) a
+  strategy weight, `custom_moves.share` or `acceptance.later_stage_custom_move_share` that is not
+  a finite number, and weights whose sum is not; a NaN weight used to turn its strategy off
+  silently, and in one draw it would spoil every entry after it. A table with nothing to choose between draws no random number, so seeded results
+  are unchanged where a solve has no strategy, or one strategy and no use-case moves below share 1:
+  every use case at its defaults except vehicle routing (five strategies), employee scheduling and
+  knapsack (one strategy beside use-case moves at a share below 1), which were measured at 30 s
+  against 0.12.0 (vehicle routing: 18 Solomon and Homberger instances, 6 seeds; the other two: every
+  benchmark instance, 3 seeds) and solve as well within seed noise. `docs/how-it-solves.md` makes
+  the three one step, 6. Move choice; the steps after it are now 7 to 9.
+
 ## 0.12.0
 
 **From 0.11.0.** Vehicle routing gains several time windows per visit, driver breaks

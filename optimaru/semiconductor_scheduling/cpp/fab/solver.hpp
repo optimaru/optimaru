@@ -62,7 +62,7 @@ public:
         // (the built-in swap would trade whole values between unrelated
         // rows, so it is off). The priority swap exchanges the ranks of two
         // rows of different lots, both machines kept; custom_move_probability
-        // gates how often a step may draw it.
+        // is the share of all steps that may draw it.
         double change_weight = 1.0;
         double swap_weight = 0.0;
         double machine_move_probability = 0.55;

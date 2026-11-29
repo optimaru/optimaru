@@ -349,15 +349,17 @@ core/optimaru/
 │   │                             (Solver::run) draws; it holds no loop of its own
 │   ├── operators.hpp             the plugin points for custom operators
 │   │                             (MoveOperator / RuinOperator)
+│   ├── move_table.hpp            the step's one draw among the strategies,
+│   │                             the use case's moves and the move mix
 │   ├── moves/                    the ordinary small moves, one file each:
 │   │                             change, swap, relocate, element swap, 2-opt,
 │   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the
 │   │                             sequence moves' preview / apply / undo
 │   ├── move_mix/                 move_mix, the weighted draw among the small
 │   │                             moves, and move_draw, where they draw from
-│   ├── strategies/               the built-in strategies, large moves drawn by
-│   │                             probability ahead of the mix: strategies.hpp
-│   │                             (the draw), descent, ejection chain, iterated
+│   ├── strategies/               the built-in strategies, large moves with a
+│   │                             fixed share of steps: strategies.hpp (their
+│   │                             move table entries), descent, ejection chain, iterated
 │   │                             local search (with granular_local_search, its
 │   │                             descent), route elimination, ruin_recreate_move
 │   ├── ruin/                     the ruin operators (random, related, worst,
