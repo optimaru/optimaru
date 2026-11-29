@@ -40,7 +40,15 @@ ctest --test-dir build
   `-1` = unassigned.
 - `Facility` — a plain problem fact; the score calculator maintains its aggregates
   (assigned demand, consumer count).
-- Distance = `ceil(Euclidean degree distance x 111 km)` (`Location.distance_to`).
+- Distance = `ceil(Euclidean degree distance x 111 km)` (`Location.distance_to`), or the
+  problem's `distances` when given: consumer-to-facility meters, consumer-major
+  (`distances[consumer][facility]`), such as road distances from a routing service. A given
+  matrix must be consumer count x facility count and non-negative, or scoring and solving
+  raise `ValueError`. `total_distance_meters()` reports meters from the same source.
+- `Consumer.distance_weight` (default 1, finite, at least 0) is what one meter of that
+  consumer's distance costs in `distance_from_facility_cost`. Give it a consumer's volume or
+  its trips per period and that cost becomes volume x distance, the transport side of a
+  network study; at 1 it counts plain meters, as before.
 
 ## Constraints
 
@@ -48,7 +56,7 @@ ctest --test-dir build
 |---|---|---|---|---|
 | `facility_capacity_cost` | `FacilityCapacityCost` | hard | 1 | `max(0, assigned demand - capacity)` while used |
 | `facility_setup_cost` | `FacilitySetupCost` | soft | 2 | its setup cost while it serves at least one consumer |
-| `distance_from_facility_cost` | `DistanceFromFacilityCost` | soft | 6 | summed consumer-to-facility distance (m) |
+| `distance_from_facility_cost` | `DistanceFromFacilityCost` | soft | 6 | summed consumer-to-facility distance (m) x each consumer's `distance_weight`, rounded to an integer per consumer |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`), none is a reward and all
 three are scored by default (`default_enabled`);

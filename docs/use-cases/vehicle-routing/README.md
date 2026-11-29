@@ -39,12 +39,12 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 | --- | --- | --- | --- | --- |
-| `vehicle_capacity_cost` | `VehicleCapacityCost` | hard | 1 | per vehicle: summed visit demand above the capacity |
-| `vehicle_capacities_cost` | `VehicleCapacitiesCost` | hard | 1 | per vehicle: summed visit `demands` above its `capacities`, added over the extra dimensions (see [Capacity dimensions](#capacity-dimensions)) |
+| `vehicle_capacity_cost` | `VehicleCapacityCost` | hard | 1 | per vehicle: summed visit demand above the capacity (the peak load when loads are [picked up on the route](#pickups-on-the-route)) |
+| `vehicle_capacities_cost` | `VehicleCapacitiesCost` | hard | 1 | per vehicle: summed visit `demands` above its `capacities`, added over the extra dimensions (see [Capacity dimensions](#capacity-dimensions); the peak loads when loads are picked up on the route) |
 | `max_end_time_cost` | `MaxEndTimeCost` | hard | 1 | per vehicle: time-window lateness (arrival + service past the visit's `max_end_time`, or past the last of its `time_windows` when it meets none), in whole minutes rounded up |
 | `vehicle_break_cost` | `VehicleBreakCost` | hard | 1 | per vehicle: minutes, rounded up, by which its breaks start after their `latest_start` (see [Driver breaks](#driver-breaks)) |
 | `travel_time_cost` | `TravelTimeCost` | soft | 1 | per vehicle: driving seconds — start depot → visits, plus the leg to the end depot when the vehicle has one (`end_depot`) |
-| `travel_distance_cost` | `TravelDistanceCost` | soft | 0 (opt-in) | per vehicle: driving meters over the same legs, from the distances of the vehicle's travel profile |
+| `travel_distance_cost` | `TravelDistanceCost` | soft | 0 (opt-in) | per vehicle: driving meters over the same legs, from the distances of the vehicle's travel profile, times its `unit_distance_cost` (1 by default) |
 | `max_travel_time_cost` | `MaxTravelTimeCost` | hard | 1 | per vehicle: driving seconds above `max_travel_time` (0 = no limit) |
 | `max_route_duration_cost` | `MaxRouteDurationCost` | hard | 1 | per vehicle: route duration seconds above `max_route_duration` (0 = no limit) |
 | `vehicle_max_end_time_cost` | `VehicleMaxEndTimeCost` | hard | 1 | per vehicle: seconds the route ends after the vehicle's `max_end_time` (0 = no limit) |
@@ -130,8 +130,8 @@ name, Python spec class, module-level default instance and catalog name); in
 not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unassigned_penalty_minutes`,
-`capacities`, `demands`, `breaks`, `time_windows`).
+`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`,
+`unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`, `picked_up_at`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).
@@ -377,6 +377,44 @@ only the first window's start and the last one's end, and neither breaks nor dim
 the score judges what it proposes. `vehicle_capacities_cost` and `vehicle_break_cost` are
 engine-only: the CP-SAT reference has no plugin for them and reads none of the three
 inputs.
+
+## Pickups on the route
+
+A visit's load leaves the depot on the vehicle by default. `picked_up_at` on `VisitModel`
+(`Visit.pickup_visit_index` on a plan, -1 for the depot) names another visit of its
+[group](#visit-groups), one it lists in `after`, where its load is picked up instead: the
+vehicle carries it from that visit to this one. A pickup-and-delivery order is two visits,
+and depot deliveries ride on the same routes:
+
+```python
+VisitModel(id="o7-pickup", group="o7", location=..., demand=0)
+VisitModel(id="o7-delivery", group="o7", after=["o7-pickup"], picked_up_at="o7-pickup",
+           location=..., demand=3, demands=[120])
+VisitModel(id="shop", location=..., demand=5)                     # from the depot
+```
+
+The group keeps the two on one vehicle (`visit_group_cost`) and `after` keeps the pickup
+first (`visit_order_cost`); a `picked_up_at` not in `after` is refused. Each visit keeps its
+own window, service duration and unassigned penalty, so the pickup may have a window of its
+own.
+
+When some visit sets it, the two capacity costs hold the **peak load** instead of the
+summed demand: the vehicle leaves the depot with the loads of the visits not picked up on
+the route, drops each visit's load there and takes on the loads picked up there, and the
+most it carries at any one point, in each dimension, is held against `capacity` and
+`capacities`. A delivery whose pickup is not earlier on the same route (a split or reversed
+group) counts as loaded at the depot. Without pickups the peak is the summed demand (with
+demands of 0 or more), so nothing else changes. `picked_up_at` acts through the two
+capacity costs, so a request whose constraints leave out both is refused.
+
+A plan with pickups has groups, so every entry point scores it on the constraint assembly
+(the default constraints unless the request picks others). The capacity costs then preview
+a move by walking the candidate route instead of from prefix sums. The group operators'
+insertion scan holds the load on every leg against `capacity` the same way, so a pair goes
+where it fits only because earlier stops emptied the vehicle; it still reads no extra
+dimension. `min_capacity_utilization_cost` and the solution's `VehicleMetrics.load` stay the
+summed demand of the route's visits, the load it delivers. The CP-SAT reference reads no `picked_up_at`; the [pickup-delivery](../pickup-delivery/README.md)
+use case solves requests that are all pickup-and-delivery pairs.
 
 ## Starting from an existing solution
 

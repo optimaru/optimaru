@@ -8,8 +8,9 @@ namespace vrp {
 // Soft, weight 0 (opt-in): travelDistanceCost -- each vehicle's driving
 // meters for the whole route, start depot -> visits..., plus the leg to the
 // end depot when the route has one, read from the distance matrix of the
-// vehicle's profile. Raw cost per vehicle = its driving meters; 0 = a vehicle
-// that stays parked (and the pool list). Give it a weight to price distance
+// vehicle's profile. Raw cost per vehicle = its driving meters times its
+// Vehicle::unitDistanceCost (1 by default, so the meters themselves); 0 = a
+// vehicle that stays parked (and the pool list). Give it a weight to price distance
 // beside or instead of travelTimeCost. It has no piecewise preview: a move
 // is previewed by writing the candidate route out and walking it.
 struct TravelDistanceCost final : detail::PerVehicleConstraint {
@@ -20,7 +21,7 @@ struct TravelDistanceCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("travelDistanceCost", weight, kDefaultLevel) {}
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u)) return 0;
-        return static_cast<double>(detail::routeMeters(p, u, m));
+        return static_cast<double>(detail::routeMeters(p, u, m)) * p.vehicles[u].unitDistanceCost;
     }
 };
 

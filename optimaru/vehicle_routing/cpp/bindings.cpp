@@ -62,7 +62,7 @@ PYBIND11_MODULE(_core, m) {
                              Seconds minStart, Seconds maxEnd, Seconds service,
                              std::int64_t unassignedPenalty, int groupIndex,
                              std::vector<int> afterVisitIndices, const WindowList& timeWindows,
-                             std::vector<int> demands) {
+                             std::vector<int> demands, int pickupVisitIndex) {
                      Visit v;
                      v.id = std::move(id);
                      v.name = std::move(name);
@@ -80,6 +80,7 @@ PYBIND11_MODULE(_core, m) {
                          v.maxEndTime = v.timeWindows.back().end;
                      }
                      v.demands = std::move(demands);
+                     v.pickupVisitIndex = pickupVisitIndex;
                      return v;
                  }),
                  py::arg("id"), py::arg("name"), py::arg("location_index"), py::arg("demand"),
@@ -87,10 +88,12 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("unassigned_penalty_minutes") = Visit::kUnassignedPenaltyAuto,
                  py::arg("group_index") = -1, py::arg("after_visit_indices") = std::vector<int>{},
                  py::arg("time_windows") = WindowList{}, py::arg("demands") = std::vector<int>{},
+                 py::arg("pickup_visit_index") = -1,
                  "time_windows: several (start, end) windows in time order, instead of "
                  "min_start_time / max_end_time, which then become the first start and the last "
                  "end. demands: the demand in each extra capacity dimension "
-                 "(Vehicle.capacities).")
+                 "(Vehicle.capacities). pickup_visit_index: the visit of its group where its "
+                 "load is picked up, one of after_visit_indices; -1 for the depot.")
             .def_readwrite("id", &Visit::id)
             .def_readwrite("name", &Visit::name)
             .def_readwrite("location_index", &Visit::locationIndex)
@@ -114,6 +117,9 @@ PYBIND11_MODULE(_core, m) {
                     "max_end_time from them.")
             .def_readwrite("demands", &Visit::demands,
                            "Demand in each extra capacity dimension (Vehicle.capacities).")
+            .def_readwrite("pickup_visit_index", &Visit::pickupVisitIndex,
+                           "The visit of its group where this visit's load is picked up (one of "
+                           "after_visit_indices); -1 when it is loaded at the depot.")
             .def("unassigned_penalty", &Visit::unassignedPenalty,
                  "The medium-level cost charged when this visit is left unrouted.")
             // Derived fields, recomputed by calculate_score / solve.
@@ -147,7 +153,7 @@ PYBIND11_MODULE(_core, m) {
                              Seconds maxEndTime, int maxStops, double minLoadRatio,
                              double fixedCost, double maxRouteRadiusMeters, int endLocationIndex,
                              int profileIndex, int profileVisitsIndex, std::vector<int> capacities,
-                             std::vector<Break> breaks) {
+                             std::vector<Break> breaks, double unitDistanceCost) {
                      Vehicle v;
                      v.id = std::move(id);
                      v.capacity = capacity;
@@ -163,6 +169,7 @@ PYBIND11_MODULE(_core, m) {
                      v.minLoadRatio = minLoadRatio;
                      v.fixedCost = fixedCost;
                      v.maxRouteRadiusMeters = maxRouteRadiusMeters;
+                     v.unitDistanceCost = unitDistanceCost;
                      v.capacities = std::move(capacities);
                      v.breaks = std::move(breaks);
                      return v;
@@ -174,7 +181,7 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("fixed_cost") = 0.0, py::arg("max_route_radius_meters") = 0.0,
                  py::arg("end_location_index") = -1, py::arg("profile_index") = 0,
                  py::arg("profile_visits_index") = -1, py::arg("capacities") = std::vector<int>{},
-                 py::arg("breaks") = std::vector<Break>{})
+                 py::arg("breaks") = std::vector<Break>{}, py::arg("unit_distance_cost") = 1.0)
             .def_readwrite("id", &Vehicle::id)
             .def_readwrite("capacity", &Vehicle::capacity)
             .def_readwrite("start_location_index", &Vehicle::startLocationIndex)
@@ -194,6 +201,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("min_load_ratio", &Vehicle::minLoadRatio)
             .def_readwrite("fixed_cost", &Vehicle::fixedCost)
             .def_readwrite("max_route_radius_meters", &Vehicle::maxRouteRadiusMeters)
+            .def_readwrite("unit_distance_cost", &Vehicle::unitDistanceCost,
+                           "What one driving meter costs in travel_distance_cost (1.0 by default).")
             .def_readwrite("capacities", &Vehicle::capacities,
                            "Extra capacity dimensions beside capacity, against Visit.demands "
                            "(vehicle_capacities_cost); every vehicle lists as many.")

@@ -57,6 +57,15 @@ void checkVisitGroups(const VehicleRoutePlan& plan) {
             ++waitingFor[static_cast<std::size_t>(v)];
             followers[static_cast<std::size_t>(earlier)].push_back(v);
         }
+        // The load is picked up at a visit this one comes after, so the order
+        // keeps the pickup first and the group keeps both on one vehicle.
+        if (visit.pickupVisitIndex != -1 &&
+            std::find(visit.afterVisitIndices.begin(), visit.afterVisitIndices.end(),
+                      visit.pickupVisitIndex) == visit.afterVisitIndices.end()) {
+            throw std::invalid_argument("visit " + visit.id + ": pickupVisitIndex " +
+                                        std::to_string(visit.pickupVisitIndex) +
+                                        " is not one of the visits it comes after");
+        }
     }
     // Every visit can be listed behind the ones it comes after, or there is a
     // cycle.
@@ -125,6 +134,7 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
 
 void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
     plan.oneWindowEach = !plan.hasTimeWindows();
+    plan.pickups = plan.hasPickups();
     for (Visit& visit : plan.visits) {
         const std::vector<TimeWindow>& windows = visit.timeWindows;
         for (std::size_t k = 0; k < windows.size(); ++k) {

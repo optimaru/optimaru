@@ -7,8 +7,13 @@ decision variable (facility index, -1 = unassigned).
 Score, at the default weights:
 
 - hard = -(sum over used facilities of `max(0, assigned demand - capacity)`) — `facility_capacity_cost`, hard x1
-- soft = -(2 x setup cost of used facilities + 6 x consumer-facility distance (m)) —
-  `facility_setup_cost` soft x2, `distance_from_facility_cost` soft x6
+- soft = -(2 x setup cost of used facilities + 6 x consumer-facility distance (m) x the
+  consumer's `distance_weight`) — `facility_setup_cost` soft x2, `distance_from_facility_cost` soft x6
+
+`Consumer(id, location, demand, distance_weight=1.0)`: a volume or trips per period as the
+weight make the distance cost volume x distance. `FacilityLocationProblem(..., distances=[...])`
+takes consumer-to-facility meters (consumer-major, such as road distances) in place of the
+Euclidean distance; a matrix of the wrong shape or with a negative value raises `ValueError`.
 
 The problem carries no weights. Pick, re-weight or flip constraints with
 `optimaru.facility_location.constraints`, and read the defaults with `fl.constraint_info()`:
@@ -93,5 +98,6 @@ solved = solve_request(request)
 
 A request is refused when it sets a field that acts only through a cost while its
 constraints leave that cost out ([Parameters and their costs](../README.md#parameters-and-their-costs)).
-This use case has no such field: every field a cost reads is required, so
-`models.parameter_uses(model)` is always empty.
+The one such field here is a consumer's `distance_weight`: a value other than 1 needs
+`distance_from_facility_cost` in the selection. `distances` is not checked, since
+`total_distance_meters()` reports from it whatever the constraints.

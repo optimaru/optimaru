@@ -22,7 +22,7 @@ namespace fl {
 //   - soft 2 (facilitySetupCost): setupCost_f enters when consumerCnt_f goes
 //     0 -> 1 and leaves when it drops back to 0.
 //   - soft 3 (distanceFromFacilityCost): one precomputed matrix lookup per
-//     change.
+//     change (the weighted, integral matrix, so the sums are exact).
 //
 // before_assign retracts the consumer's contribution while
 // `facility` still holds the OLD value; after_assign inserts the NEW
@@ -50,7 +50,7 @@ private:
     // score).
     std::int64_t overCapacity_ = 0;   // hard 1
     std::int64_t usedSetupCost_ = 0;  // soft 2 (unweighted)
-    std::int64_t distance_ = 0;       // soft 3 (unweighted meters)
+    std::int64_t distance_ = 0;       // soft 3 (meters x distance weight)
 
     void insert(int consumerIndex, int facilityIndex);
     void retract(int consumerIndex, int facilityIndex);

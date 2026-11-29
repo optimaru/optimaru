@@ -80,6 +80,10 @@ acceptance by default); its parameters are listed under
   `Vehicle.break_positions` say where the route takes them. The same fields on
   `VisitModel` / `VehicleModel` in the JSON layer. See [Time windows](README.md#time-windows),
   [Driver breaks](README.md#driver-breaks) and [Capacity dimensions](README.md#capacity-dimensions).
+- `Visit(..., pickup_visit_index=k)` (`VisitModel.picked_up_at` in the JSON layer) picks the
+  visit's load up at visit `k` of its group, one of its `after_visit_indices`, instead of at
+  the depot; the capacity costs then hold each route's peak load. See
+  [Pickups on the route](README.md#pickups-on-the-route).
 - `VehicleRoutePlan(..., profile_visits=[vrp.ProfileVisits(forbidden, preferred)])`
   lists, per kind of vehicle, the visits it may not serve and those it is preferred
   for; `Vehicle.profile_visits_index` picks one (-1 for none). Scored by
@@ -170,6 +174,14 @@ profiles = {
   `travel_time_cost` answers from prefix sums, so it slows the search on long
   routes. `RouteSolution.total_driving_meters` and each vehicle's `driving_meters`
   report the meters either way.
+- `VehicleModel.unit_distance_cost` (default 1.0, not negative) is what one of that
+  vehicle's meters costs in `travel_distance_cost`: its raw cost is the route's meters
+  times it. A hired truck paid per kilometer gets its price per meter, an owned van 0,
+  so the meters of the vans cost nothing and the trucks drive only where they must.
+  It acts only once `travel_distance_cost` has a weight: with the default picks the
+  cost is there at weight 0, so the field is accepted and changes nothing until you
+  weight it. A request whose picks leave that cost out while a vehicle sets the field
+  is refused (see below). The reported `driving_meters` stay meters.
 
 Everything round-trips through JSON (`model_validate_json` /
 `model_dump_json`); fields are snake_case, classes PascalCase.

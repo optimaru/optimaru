@@ -28,7 +28,9 @@ straight lines between the coordinates. A profile also names the visits its
 vehicles may not serve (`forbidden_visits`) and those they are preferred for
 (`preferred_visits`). A visit may give several `time_windows`, a vehicle extra
 `capacities` (against the visits' `demands`) and its driver's `breaks`; the solution
-reports where each route takes its breaks (`RouteSolution.breaks`).
+reports where each route takes its breaks (`RouteSolution.breaks`). A visit's load may
+be picked up at another visit of its group (`picked_up_at`) instead of at the depot:
+a pickup-and-delivery order is two visits on one route.
 """
 
 from typing import Any
@@ -140,6 +142,18 @@ class VehicleModel(StrictModel):
     min_load_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     fixed_cost: float = Field(default=0.0, ge=0.0)
     max_route_radius_meters: float = Field(default=0.0, ge=0.0)
+    unit_distance_cost: float = Field(
+        default=1.0,
+        ge=0.0,
+        allow_inf_nan=False,
+        description=(
+            "What one driving meter of this vehicle costs in `travel_distance_cost`: its raw cost is "
+            "the route's meters times this. 1.0 (the default) counts the meters themselves; price a "
+            "hired truck per meter and give owned ones 0, or weigh vehicle types against each other. "
+            "It acts only through `travel_distance_cost` (opt-in, weight 0 by default); the reported "
+            "`driving_meters` stay meters."
+        ),
+    )
     initial_route: list[str] = Field(
         default_factory=list,
         description=(
@@ -217,6 +231,17 @@ class VisitModel(StrictModel):
             "their order; empty (the default) is 0 in each."
         ),
     )
+    picked_up_at: str | None = Field(
+        default=None,
+        description=(
+            "Id of the visit of its group, named in `after`, where this visit's load (`demand` "
+            "and `demands`) is picked up; the vehicle carries it from there to this visit. None "
+            "(the default): loaded at the depot. When some visit sets it, the capacity costs hold "
+            "the most a route carries at any one point instead of its summed demand: the vehicle "
+            "leaves with the loads of the visits not picked up on the route, drops each visit's "
+            "load there and takes on the loads picked up there."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_windows(self):
@@ -289,6 +314,10 @@ class RoutingInput(StrictModel):
                     raise ValueError(f"visit {visit.id} comes after visit {earlier}, which is not in its group")
             if len(set(visit.after)) != len(visit.after):
                 raise ValueError(f"visit {visit.id}: `after` names a visit twice")
+            if visit.picked_up_at is not None and visit.picked_up_at not in visit.after:
+                raise ValueError(
+                    f"visit {visit.id}: picked_up_at {visit.picked_up_at!r} is not one of the visits in its `after`"
+                )
         # Every visit can be listed behind the ones it comes after, or there is a cycle.
         waiting = {visit.id: len(visit.after) for visit in self.visits}
         followers: dict[str, list[str]] = {}
@@ -411,6 +440,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
             profile_visits_index,
             capacities=v.capacities,
             breaks=[_core.Break(b.earliest_start, b.latest_start, b.duration) for b in v.breaks],
+            unit_distance_cost=v.unit_distance_cost,
         )
         for v, profile_visits_index in zip(model_input.vehicles, visits_index_of, strict=True)
     ]
@@ -432,6 +462,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
                 [visit_index[earlier] for earlier in visit.after],
                 time_windows=visit.time_windows,
                 demands=visit.demands,
+                pickup_visit_index=-1 if visit.picked_up_at is None else visit_index[visit.picked_up_at],
             )
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
@@ -555,6 +586,7 @@ _VEHICLE_COSTS = (
     ("min_load_ratio", 0.0, ("min_capacity_utilization_cost",)),
     ("fixed_cost", 0.0, ("vehicle_fixed_cost",)),
     ("max_route_radius_meters", 0.0, ("max_route_radius_cost",)),
+    ("unit_distance_cost", 1.0, ("travel_distance_cost",)),
     ("capacities", [], ("vehicle_capacities_cost",)),
     ("breaks", [], ("vehicle_break_cost",)),
 )
@@ -565,6 +597,7 @@ _VISIT_COSTS = (
     ("unassigned_penalty_minutes", -1, ("unassigned_visits_cost",)),
     ("group", None, ("visit_group_cost",)),
     ("after", [], ("visit_order_cost",)),
+    ("picked_up_at", None, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
 )
 
 
@@ -628,9 +661,9 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         for v in request.model_input.vehicles
     )
     if constraints is None and not has_route_policy:
-        # Visit groups, profile visit lists, several windows on a visit, breaks and capacity
-        # dimensions need no entry above: Solver.solve itself scores such a plan on the default
-        # constraints.
+        # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
+        # dimensions and loads picked up on the route need no entry above: Solver.solve itself
+        # scores such a plan on the default constraints.
         solver.solve(plan)
     else:
         if constraints is None:

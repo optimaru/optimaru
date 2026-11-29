@@ -29,6 +29,7 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
     if (vehicle.maxRouteDuration > 0) {
         endLimit_ = std::min(endLimit_, vehicle.departureTime + vehicle.maxRouteDuration);
     }
+    if (plan.pickups) rebuildLoads(plan, route);  // an empty route too: improve() reads it
     if (route.empty()) return;
 
     const Matrix& drive = plan.durationsOf(vehicle);
@@ -37,6 +38,7 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
     for (std::size_t i = 0; i < route.size(); ++i) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(route[i])];
         Stop& stop = stops_[i];
+        stop.visit = route[i];
         stop.location = visit.locationIndex;
         stop.minStart = visit.minStartTime;
         stop.service = visit.serviceDuration;
@@ -73,19 +75,85 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
     }
 }
 
+void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector<int>& route) {
+    // The rule of detail::PeakLoad: loaded at the depot unless the pickup is
+    // earlier on this route; each stop drops its own load, then takes on the
+    // loads picked up there.
+    if (position_.size() != plan.visits.size()) {
+        position_.assign(plan.visits.size(), 0);
+        stamp_.assign(plan.visits.size(), 0);
+    }
+    ++epoch_;
+    const std::size_t n = route.size();
+    std::vector<std::int64_t> pickedUp(n, 0);
+    std::int64_t load = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Visit& visit = plan.visits[static_cast<std::size_t>(route[i])];
+        const int pickup = visit.pickupVisitIndex;
+        if (pickup >= 0 && stamp_[static_cast<std::size_t>(pickup)] == epoch_) {
+            pickedUp[static_cast<std::size_t>(position_[static_cast<std::size_t>(pickup)])] +=
+                    visit.demand;
+        } else {
+            load += visit.demand;
+        }
+        position_[static_cast<std::size_t>(route[i])] = static_cast<int>(i);
+        stamp_[static_cast<std::size_t>(route[i])] = epoch_;
+    }
+    onBoard_.assign(n + 1, 0);
+    onBoard_[0] = load;
+    peak_ = load;
+    for (std::size_t i = 0; i < n; ++i) {
+        load += pickedUp[i] - plan.visits[static_cast<std::size_t>(route[i])].demand;
+        onBoard_[i + 1] = load;
+        peak_ = std::max(peak_, load);
+    }
+}
+
 void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, int first, int last,
                             VisitInsertion& best) const {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicle_)];
     const int count = size();
     if (vehicle.maxStops > 0 && count + 1 > vehicle.maxStops) return;
-    if (demand_ + visit.demand > vehicle.capacity) return;
+    // The legs that carry the visit's load: from the depot, or from its
+    // pickup when that is earlier on the route (`from`), up to the leg into
+    // the visit's slot.
+    int from = 0;
+    if (plan.pickups) {
+        if (peak_ > vehicle.capacity) return;
+        const int pickup = visit.pickupVisitIndex;
+        if (pickup >= 0 && stamp_[static_cast<std::size_t>(pickup)] == epoch_) {
+            from = position_[static_cast<std::size_t>(pickup)] + 1;
+        }
+    } else if (demand_ + visit.demand > vehicle.capacity) {
+        return;
+    }
+    std::int64_t carried = std::numeric_limits<std::int64_t>::min();  // most on those legs
+    const int firstSlot = std::max(first, 0);
+    if (plan.pickups) {
+        for (int k = from; k < firstSlot && k <= count; ++k) {
+            carried = std::max(carried, onBoard_[static_cast<std::size_t>(k)]);
+        }
+    }
 
     const Seconds due = visit.maxEndTime - visit.serviceDuration;
     const Seconds travelBudget =
             vehicle.maxTravelTime > 0 ? vehicle.maxTravelTime - travel_ : kNoLimit;
     const Matrix& drive = plan.durationsOf(vehicle);
     const auto here = static_cast<std::size_t>(visit.locationIndex);
-    for (int i = std::max(first, 0); i <= std::min(last, count); ++i) {
+    for (int i = firstSlot; i <= std::min(last, count); ++i) {
+        if (plan.pickups) {
+            // A slot before the pickup carries the load from the depot.
+            const std::int64_t extra = visit.demand;
+            if (i < from) {
+                std::int64_t most = onBoard_[0];
+                for (int k = 1; k <= i; ++k)
+                    most = std::max(most, onBoard_[static_cast<std::size_t>(k)]);
+                if (most + extra > vehicle.capacity) continue;
+            } else {
+                carried = std::max(carried, onBoard_[static_cast<std::size_t>(i)]);
+                if (carried + extra > vehicle.capacity) continue;
+            }
+        }
         const bool front = i == 0;
         const Stop* previous = front ? nullptr : &stops_[static_cast<std::size_t>(i) - 1];
         const int previousLocation = front ? vehicle.startLocationIndex : previous->location;

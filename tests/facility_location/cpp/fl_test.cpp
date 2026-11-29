@@ -9,11 +9,14 @@
 //   (d) a demo-scale instance reaches 0hard with every consumer assigned
 //   (e) the parallel multi-start path (its own workers, so CloseFacilityMove
 //       is registered in each) returns a consistent best solution
+//   (f) consumer distance weights and a given distance matrix: hand-computed
+//       scores, refused shapes, and (b) and (c) again with both set
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -199,13 +202,28 @@ FacilityLocationProblem buildRandomInstance(int facilityCount, int consumerCount
 // the before/set/after hook contract is exercised exactly like in the
 // engine.
 // -------------------------------------------------------------------------
-void verifyIncremental() {
-    std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
+// Random weights in [0, 40) (some zero) and a random given matrix on `p`.
+void weighAndGiveDistances(FacilityLocationProblem& p, std::uint64_t seed) {
+    std::mt19937_64 rng(seed);
+    std::uniform_real_distribution<double> weight(0.0, 40.0);
+    p.distances.assign(p.consumers.size(), std::vector<std::int64_t>(p.facilities.size(), 0));
+    for (std::size_t c = 0; c < p.consumers.size(); ++c) {
+        p.consumers[c].distanceWeight = (c % 7 == 0) ? 0.0 : weight(rng);
+        for (std::size_t f = 0; f < p.facilities.size(); ++f) {
+            p.distances[c][f] = static_cast<std::int64_t>(rng() % 200000);
+        }
+    }
+}
+
+void verifyIncremental(bool weighted = false) {
+    std::printf("== (b) Verifying incremental scoring == full recompute%s ==\n",
+                weighted ? " (weights + given distances)" : "");
     FacilityLocationProblem p = buildRandomInstance(/*facilities*/ 8,
                                                     /*consumers*/ 40,
                                                     /*seed*/ 7,
                                                     /*demandEach*/ 15,
                                                     /*slack*/ 1);  // tight: over-capacity happens
+    if (weighted) weighAndGiveDistances(p, 99);
 
     FacilityLocationIncrementalScoreCalculator calc;
     optimaru::Editor<FacilityLocationProblem> editor(p, calc);
@@ -355,6 +373,89 @@ void verifyParallelSolve() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (f) Consumer distance weights and a given distance matrix.
+// -------------------------------------------------------------------------
+void verifyWeightsAndMatrix() {
+    std::printf("== (f) Distance weights and a given distance matrix ==\n");
+    {
+        // 0.25 deg = 27750 m; weight 2.5 -> 69375 weighted meters.
+        FacilityLocationProblem p;
+        addFacility(p, 0.0, 0.0, 100, 10);
+        addConsumer(p, 0.25, 0.0, 5, 0);
+        p.consumers[0].distanceWeight = 2.5;
+        checkScore("weighted distance (Euclidean)", ScoreCalculator::score(p), 0,
+                   -(2.0 * 100 + 6.0 * 69375));
+        check(p.totalDistanceMeters() == 27750, "total_distance_meters stays unweighted");
+    }
+    {
+        FacilityLocationProblem p;
+        addFacility(p, 0.0, 0.0, 100, 10);
+        addConsumer(p, 0.25, 0.0, 5, 0);
+        p.consumers[0].distanceWeight = 2.5;
+        p.distances = {{1001}};
+        // llround(1001 x 2.5) = 2503 (2502.5 rounds away from zero).
+        checkScore("weighted distance (given matrix)", ScoreCalculator::score(p), 0,
+                   -(2.0 * 100 + 6.0 * 2503));
+        check(p.totalDistanceMeters() == 1001, "total_distance_meters reads the given matrix");
+    }
+    const auto refused = [](FacilityLocationProblem p, const char* label) {
+        bool threw = false;
+        try {
+            ScoreCalculator::score(p);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, label);
+    };
+    FacilityLocationProblem base;
+    addFacility(base, 0.0, 0.0, 100, 10);
+    addFacility(base, 1.0, 0.0, 100, 10);
+    addConsumer(base, 0.25, 0.0, 5, 0);
+    FacilityLocationProblem p = base;
+    p.distances = {{1, 2}, {3, 4}};
+    refused(p, "a matrix with a row too many is refused");
+    p.distances = {{1}};
+    refused(p, "a row with a value too few is refused");
+    p.distances = {{1, -2}};
+    refused(p, "a negative distance is refused");
+    p = base;
+    p.consumers[0].distanceWeight = -1.0;
+    refused(p, "a negative weight is refused");
+    p.consumers[0].distanceWeight = std::nan("");
+    refused(p, "a NaN weight is refused");
+    p.consumers[0].distanceWeight = 1e12;  // 27750 m x 1e12 > 2^53
+    refused(p, "a weighted distance above 2^53 is refused");
+    p = base;
+    p.distances = {{FacilityLocationProblem::kMaxExactCost + 1, 0}};
+    refused(p, "a given distance above 2^53 is refused");
+    {
+        bool threw = false;
+        FacilityLocationProblem wrong = base;
+        wrong.distances = {{1}};
+        try {
+            (void)wrong.totalDistanceMeters();
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "total_distance_meters refuses a wrong matrix");
+    }
+    std::printf("\n");
+
+    verifyIncremental(/*weighted*/ true);
+
+    std::printf("== (f) FULL_ASSERT solve with weights + given distances ==\n");
+    FacilityLocationProblem solved = buildRandomInstance(6, 30, 11, 15, 2);
+    weighAndGiveDistances(solved, 5);
+    Solver::Config config;
+    config.time_limit = std::chrono::seconds(1);
+    config.seed = 5;
+    config.score_checks = optimaru::ScoreChecks::Full;
+    Solver(config).solve(solved);
+    check(solved.score.hard == 0, "weighted FULL_ASSERT solve reaches 0hard");
+    std::printf("\n");
+}
+
 }  // namespace
 
 int main() {
@@ -363,6 +464,7 @@ int main() {
     verifyFullAssertSolve();
     verifyDemoScaleSolve();
     verifyParallelSolve();
+    verifyWeightsAndMatrix();
 
     if (failures == 0) {
         std::printf("All facility-location checks PASSED.\n");

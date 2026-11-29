@@ -134,12 +134,14 @@ class VehicleCapacityCost(Constraint):
     label_en = "Vehicle capacity"
     label_ko = "차량 용량"
     description_en = (
-        "The summed demand of a vehicle's visits above its capacity. One unit of cost is one unit "
-        "of demand over capacity; 0 means no vehicle is overloaded."
+        "The summed demand of a vehicle's visits above its capacity; when some load is picked up "
+        "on the route (`picked_up_at`), the most the vehicle carries at any one point instead. One "
+        "unit of cost is one unit of demand over capacity; 0 means no vehicle is overloaded."
     )
     description_ko = (
-        "차량이 맡은 방문지의 수요 합이 차량 용량을 넘는 만큼을 더합니다. 용량을 넘은 수요 1단위가 "
-        "비용 1이며, 0이면 어떤 차량도 용량을 넘지 않습니다."
+        "차량이 맡은 방문지의 수요 합이 차량 용량을 넘는 만큼을 더합니다. 경로 중에 싣는 짐이 있으면"
+        "(`picked_up_at`) 수요 합 대신 경로 중 한 시점에 가장 많이 실은 양을 봅니다. 용량을 넘은 수요 "
+        "1단위가 비용 1이며, 0이면 어떤 차량도 용량을 넘지 않습니다."
     )
 
 
@@ -155,13 +157,14 @@ class VehicleCapacitiesCost(Constraint):
     label_ko = "차량 추가 용량"
     description_en = (
         "For each extra capacity dimension of a vehicle (weight, volume, ...), the summed demand "
-        "of its visits above that capacity, added over the dimensions. One unit of cost is one "
-        "unit of demand over a capacity; 0 means no vehicle is overloaded in any dimension."
+        "of its visits above that capacity (the most carried at any one point when some load is "
+        "picked up on the route), added over the dimensions. One unit of cost is one unit of "
+        "demand over a capacity; 0 means no vehicle is overloaded in any dimension."
     )
     description_ko = (
-        "차량의 추가 용량 차원(무게, 부피 등)마다 차량이 맡은 방문지의 수요 합이 그 용량을 넘는 "
-        "만큼을 모든 차원에 걸쳐 더합니다. 용량을 넘은 수요 1단위가 비용 1이며, 0이면 어떤 차량도 "
-        "어느 차원에서도 용량을 넘지 않습니다."
+        "차량의 추가 용량 차원(무게, 부피 등)마다 차량이 맡은 방문지의 수요 합(경로 중에 싣는 짐이 "
+        "있으면 한 시점에 가장 많이 실은 양)이 그 용량을 넘는 만큼을 모든 차원에 걸쳐 더합니다. 용량을 "
+        "넘은 수요 1단위가 비용 1이며, 0이면 어떤 차량도 어느 차원에서도 용량을 넘지 않습니다."
     )
 
 
@@ -233,7 +236,8 @@ class TravelTimeCost(Constraint):
 class TravelDistanceCost(Constraint):
     """Driving meters per vehicle, start depot -> visits (-> end depot). Default: soft, weight 0 (opt-in).
 
-    Read from the distance matrix of the vehicle's travel profile; an idle vehicle drives nothing.
+    Read from the distance matrix of the vehicle's travel profile, each meter priced at the
+    vehicle's ``unit_distance_cost`` (1 by default); an idle vehicle drives nothing.
     Its move previews walk the candidate route (``travel_time_cost`` answers from prefix sums),
     so weighing it in slows the search on long routes."""
 
@@ -242,13 +246,15 @@ class TravelDistanceCost(Constraint):
     label_ko = "운행 거리"
     description_en = (
         "Each vehicle's driving meters from its `start_depot` through its visits, plus the leg to its "
-        "`end_depot` when it has one, from the distances of the vehicle's travel profile. One unit of "
-        "cost is one meter; 0 means no vehicle drives. Opt-in: the default weight is 0."
+        "`end_depot` when it has one, from the distances of the vehicle's travel profile, times the "
+        "vehicle's `unit_distance_cost`. One unit of cost is one meter at the default "
+        "`unit_distance_cost` of 1; 0 means no vehicle drives. Opt-in: the default weight is 0."
     )
     description_ko = (
         "차량마다 출발 차고지(`start_depot`)에서 방문지들을 거쳐 가는 운행 거리(미터)를 차량의 이동 "
-        "프로필 거리로 더합니다. 도착 차고지(`end_depot`)가 있으면 그곳까지의 구간도 셉니다. 1미터가 비용 "
-        "1이며, 0이면 아무 차량도 운행하지 않습니다. 기본 가중치가 0이므로 쓰려면 가중치를 직접 지정해야 "
+        "프로필 거리로 더합니다. 도착 차고지(`end_depot`)가 있으면 그곳까지의 구간도 셉니다. 차량마다 "
+        "운행 거리에 그 차량의 `unit_distance_cost`(미터당 비용)를 곱하며, 기본값 1에서는 1미터가 비용 "
+        "1입니다. 0이면 아무 차량도 운행하지 않습니다. 기본 가중치가 0이므로 쓰려면 가중치를 직접 지정해야 "
         "합니다."
     )
 

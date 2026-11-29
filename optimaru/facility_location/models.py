@@ -11,6 +11,8 @@ to store or transfer the engine shape as-is (debug dumps, regression snapshots,
     problem2 = clone.to_core()                               # pydantic -> engine
 """
 
+from typing import Annotated
+
 from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse
@@ -27,6 +29,11 @@ __all__ = [
     "solve_request",
     "with_initial_solution",
 ]
+
+
+#: The largest given distance, in meters: 2^53, where the score stops holding every integer. The engine also
+#: refuses a distance x `distance_weight` above it.
+MAX_EXACT_METERS = 2**53
 
 
 class LocationModel(StrictModel):
@@ -53,11 +60,16 @@ class FacilityModel(StrictModel):
 
 
 class ConsumerModel(StrictModel):
-    """Facility is a facility index (-1 = unassigned)."""
+    """Facility is a facility index (-1 = unassigned).
+
+    `distance_weight` is what one meter of this consumer's distance costs in
+    `distance_from_facility_cost` (1 = plain meters): a volume or a number of trips per
+    period makes that cost volume x distance."""
 
     id: str
     location: LocationModel
     demand: int = Field(ge=0)
+    distance_weight: float = Field(default=1.0, ge=0, allow_inf_nan=False)
     facility: int = -1
 
 
@@ -73,18 +85,34 @@ class FacilityLocationProblemModel(StrictModel):
     consumers: list[ConsumerModel]
     south_west_corner: LocationModel = Field(default_factory=lambda: LocationModel(latitude=-90.0, longitude=-180.0))
     north_east_corner: LocationModel = Field(default_factory=lambda: LocationModel(latitude=90.0, longitude=180.0))
+    #: Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
+    #: distances. Empty: the Euclidean `Location.distance_to`.
+    #: At most 2^53 m each (where the score stops being exact).
+    distances: list[list[Annotated[int, Field(ge=0, le=MAX_EXACT_METERS)]]] = Field(default_factory=list)
     score_hard: int | None = None
     score_soft: float | None = None
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`facility` is a raw position the engine reads without a range check."""
+        """`facility` is a raw position the engine reads without a range check; `distances`, when
+        given, needs one row per consumer and one value per facility (the field bounds each value)."""
         value_count = len(self.facilities)
         for consumer in self.consumers:
             if not -1 <= consumer.facility < value_count:
                 raise ValueError(
                     f"consumer {consumer.id!r}: facility {consumer.facility!r} is out of range -1..{value_count - 1}"
                 )
+        if self.distances:
+            if len(self.distances) != len(self.consumers):
+                raise ValueError(
+                    f"distances has {len(self.distances)} rows; it needs one per consumer ({len(self.consumers)})"
+                )
+            for consumer, row in zip(self.consumers, self.distances, strict=True):
+                if len(row) != value_count:
+                    raise ValueError(
+                        f"distances row of consumer {consumer.id!r} has {len(row)} values; "
+                        f"it needs one per facility ({value_count})"
+                    )
         return self
 
     def to_core(self) -> "_core.FacilityLocationProblem":
@@ -95,11 +123,12 @@ class FacilityLocationProblemModel(StrictModel):
             [self._consumer_to_core(c) for c in self.consumers],
             self.south_west_corner.to_core(),
             self.north_east_corner.to_core(),
+            [list(row) for row in self.distances],
         )
 
     @staticmethod
     def _consumer_to_core(c: ConsumerModel) -> "_core.Consumer":
-        consumer = _core.Consumer(c.id, c.location.to_core(), c.demand)
+        consumer = _core.Consumer(c.id, c.location.to_core(), c.demand, c.distance_weight)
         consumer.facility = c.facility
         return consumer
 
@@ -121,24 +150,32 @@ class FacilityLocationProblemModel(StrictModel):
                     id=c.id,
                     location=LocationModel.from_core(c.location),
                     demand=c.demand,
+                    distance_weight=c.distance_weight,
                     facility=c.facility,
                 )
                 for c in problem.consumers
             ],
             south_west_corner=LocationModel.from_core(problem.south_west_corner),
             north_east_corner=LocationModel.from_core(problem.north_east_corner),
+            distances=[list(row) for row in problem.distances],
             score_hard=problem.score.hard,
             score_soft=problem.score.soft,
         )
 
 
 def parameter_uses(problem: FacilityLocationProblemModel) -> list[ParameterUse]:
-    """The parameters `problem` sets away from their defaults that act only through a cost: none.
+    """The parameters `problem` sets away from their defaults that act only through a cost.
 
-    Every field a cost reads (setup costs, capacities, demands, locations) is required, and the
-    two corners are read by nothing; the table is "Parameters and their costs" in
-    docs/use-cases/README.md. Kept so every use case answers the same question."""
-    return []
+    `solve` refuses a model whose selection holds none of a parameter's costs
+    (`optimaru._constraint.require_costs`); the table is "Parameters and their costs" in
+    docs/use-cases/README.md. Only a consumer's `distance_weight` other than 1 counts: setup
+    costs, capacities, demands and locations are required, `distances` also gives the reported
+    meters (`total_distance_meters`), and the two corners are read by nothing."""
+    return [
+        ParameterUse(f"consumer {consumer.id}", "distance_weight", 1.0, ("distance_from_facility_cost",))
+        for consumer in problem.consumers
+        if consumer.distance_weight != 1.0
+    ]
 
 
 def with_initial_solution(problem, solution):

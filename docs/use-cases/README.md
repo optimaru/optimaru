@@ -453,6 +453,7 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | employee scheduling | shift `required_skill` ("") | `required_skill_cost` |
 | | worker `unavailable_dates`, `undesired_dates`, `desired_dates` ([]) | `employee_unavailability_cost`, `undesired_day_cost`, `desired_day_cost` |
 | | worker `desired_shifts` ([]) | `desired_shift_cost` (opt-in: not in the defaults) |
+| facility location | consumer `distance_weight` (1.0) | `distance_from_facility_cost` |
 | flight crew scheduling | assignment `required_skill` ("") | `required_skill_cost` |
 | | employee `unavailable_days` ([]) | `employee_unavailability_cost` |
 | knapsack | `resource_capacities`, item `resource_usage` ({}) | `resource_capacity_cost` |
@@ -490,13 +491,16 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | vehicle routing | vehicle `max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops` (0), `min_load_ratio`, `fixed_cost`, `max_route_radius_meters` (0) | the matching vehicle cost |
 | | vehicle `capacities`, visit `demands` ([]) | `vehicle_capacities_cost` |
 | | vehicle `breaks` ([]) | `vehicle_break_cost` |
+| | vehicle `unit_distance_cost` (1.0) | `travel_distance_cost` (in the defaults at weight 0, so give it a weight) |
 | | visit `max_end_time` (86400), `time_windows` ([]), `unassigned_penalty_minutes` (-1) | `max_end_time_cost`, `max_end_time_cost`, `unassigned_visits_cost` |
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
+| | visit `picked_up_at` (None) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 
-Facility location, food packaging and order picking check nothing: every field a cost
-reads there is required (order picking's layout has a default, and its response reports
-the meters walked from it whatever the constraints). Some fields are read by nothing at all, so no selection can
+Food packaging and order picking check nothing: every field a cost reads there is
+required (order picking's layout has a default, and its response reports the meters walked
+from it whatever the constraints). Facility location's `distances` is not checked either:
+`total_distance_meters()` reports from it. Some fields are read by nothing at all, so no selection can
 give them an effect: food packaging's job `min_start_time` and `priority`, meeting
 scheduling's `entire_group_meeting`, school timetabling's `subject_ids`,
 `homeroom_class_id` and `grade`, and facility location's map corners.

@@ -1,8 +1,11 @@
 #include "fl/score/score_calculator.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "fl/constraints/distance_from_facility_cost.hpp"
@@ -31,14 +34,50 @@ void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
     if (problem.prepared) return;
 
     const int facilityCount = problem.facilityCount();
-    problem.distanceMeters.assign(static_cast<std::size_t>(problem.consumerCount()) * facilityCount,
-                                  0);
-    for (int c = 0; c < problem.consumerCount(); ++c) {
-        const Location& consumerLocation = problem.consumers[c].location;
-        for (int f = 0; f < facilityCount; ++f) {
-            problem.distanceMeters[static_cast<std::size_t>(c) * facilityCount + f] =
-                    problem.facilities[f].location.distanceTo(consumerLocation);
+    const int consumerCount = problem.consumerCount();
+    problem.checkDistances();
+    for (const Consumer& consumer : problem.consumers) {
+        if (!(consumer.distanceWeight >= 0.0) || !std::isfinite(consumer.distanceWeight)) {
+            throw std::invalid_argument("consumer " + consumer.id +
+                                        ": distance_weight must be finite and non-negative");
         }
+    }
+    const std::size_t cells = static_cast<std::size_t>(consumerCount) * facilityCount;
+    problem.distanceMeters.assign(cells, 0);
+    problem.weightedDistance.assign(cells, 0);
+    // Exactness bound: no assignment can sum to more than every consumer at its farthest
+    // facility, so that sum stays at or below 2^53 (doubles hold every integer up to it).
+    const auto limit = static_cast<double>(FacilityLocationProblem::kMaxExactCost);
+    std::int64_t farthestSum = 0;  // each term <= 2^53, so int64 holds 1023 of them
+    for (int c = 0; c < consumerCount; ++c) {
+        const double weight = problem.consumers[c].distanceWeight;
+        std::int64_t farthest = 0;
+        for (int f = 0; f < facilityCount; ++f) {
+            const std::size_t cell = static_cast<std::size_t>(c) * facilityCount + f;
+            const std::int64_t meters = problem.metersBetween(c, f);
+            problem.distanceMeters[cell] = meters;
+            // Weight 1 keeps the meters exactly (no round trip through double).
+            std::int64_t weighted = meters;
+            if (weight != 1.0) {
+                const double product = static_cast<double>(meters) * weight;
+                if (!(product <= limit)) {
+                    throw std::invalid_argument(
+                            "consumer " + problem.consumers[c].id +
+                            ": distance x distance_weight is above 2^53; use a smaller weight "
+                            "or coarser units");
+                }
+                weighted = static_cast<std::int64_t>(std::llround(product));
+            }
+            problem.weightedDistance[cell] = weighted;
+            farthest = std::max(farthest, weighted);
+        }
+        farthestSum += farthest;
+        if (farthestSum > FacilityLocationProblem::kMaxExactCost) break;
+    }
+    if (farthestSum > FacilityLocationProblem::kMaxExactCost) {
+        throw std::invalid_argument(
+                "the weighted distances can sum above 2^53, where the score stops being exact; "
+                "use smaller distance weights or coarser units");
     }
 
     problem.prepared = true;
@@ -51,13 +90,13 @@ Score ScoreCalculator::score(FacilityLocationProblem& problem) {
     std::vector<std::int64_t> usedDemand(problem.facilities.size(), 0);
     std::vector<int> consumerCnt(problem.facilities.size(), 0);
 
-    std::int64_t distance = 0;  // soft 3 (unweighted meters)
+    std::int64_t distance = 0;  // soft 3 (meters x distance weight, unweighted by the constraint)
     for (int c = 0; c < problem.consumerCount(); ++c) {
         const Consumer& consumer = problem.consumers[c];
         if (!consumer.isAssigned()) continue;  // unassigned: contributes nothing
         usedDemand[consumer.facility] += consumer.demand;
         ++consumerCnt[consumer.facility];
-        distance += problem.distanceOf(c, consumer.facility);
+        distance += problem.weightedDistanceOf(c, consumer.facility);
     }
 
     // hard 1: facilityCapacityCost — only facilities with at least one

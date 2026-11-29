@@ -30,6 +30,7 @@ VEHICLE = {
     "min_load_ratio": (0.5, "min_capacity_utilization_cost"),
     "fixed_cost": (100.0, "vehicle_fixed_cost"),
     "max_route_radius_meters": (5000.0, "max_route_radius_cost"),
+    "unit_distance_cost": (2.0, "travel_distance_cost"),
     "capacities": ([5], "vehicle_capacities_cost"),
     "breaks": ([{"earliest_start": 12 * 3600, "latest_start": 13 * 3600, "duration": 1800}], "vehicle_break_cost"),
 }

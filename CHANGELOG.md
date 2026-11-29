@@ -42,6 +42,33 @@
   - `optimaru._api.solve_by_request` and `request_solve(picks=...)` are removed: no use case
     needs them now.
 
+- **Vehicle routing: a price per meter for each vehicle.** `VehicleModel.unit_distance_cost`
+  (C++ `Vehicle::unitDistanceCost`, default 1.0, not negative) multiplies that vehicle's meters in
+  `travel_distance_cost`, so hired trucks can be priced per kilometer while owned vans drive for
+  free. The default keeps every result as it was; the reported `driving_meters` stay meters. A
+  vehicle that sets it needs `travel_distance_cost` among the picks (the defaults hold it at
+  weight 0, which counts but moves no score: give it a weight).
+- **Facility location: weighted and given distances.** `Consumer.distance_weight` (default 1)
+  multiplies that consumer's meters in `distance_from_facility_cost` (rounded to an integer per
+  consumer-facility pair, so incremental and full scores stay exact): give it a volume or trips
+  per period and the cost becomes volume x distance. `FacilityLocationProblem.distances`
+  (consumer-major meters, empty by default) replaces the Euclidean distance, e.g. with road
+  distances; a matrix of the wrong shape or with a value outside 0..2^53 raises `ValueError`, and
+  `total_distance_meters()` reads it. A weighted distance above 2^53, or weighted distances that
+  can sum above it, are refused too (the score would stop being exact). Every score and solve
+  from Python rebuilds the distance tables, so inputs changed after a score are the ones used. Both are in the pydantic models and kept by
+  `with_initial_solution`. A `distance_weight` other than 1 needs `distance_from_facility_cost`
+  in the selection (`models.parameter_uses`). Defaults score exactly as before.
+- **Vehicle routing: loads picked up on the route.** A visit may name the visit of its group
+  where its load is picked up (`VisitModel.picked_up_at`, `Visit.pickup_visit_index`; one of
+  the visits in its `after`) instead of leaving the depot with it, so pickup-and-delivery
+  orders ride beside depot deliveries, with breaks, capacity dimensions, several windows and
+  every other routing input. On a plan with such a visit `vehicle_capacity_cost` and
+  `vehicle_capacities_cost` hold the most a route carries at any one point instead of its
+  summed demand, and the group operators' insertion scan holds the load on every leg; a plan
+  without one scores and solves exactly as before. The field acts through
+  those two costs (a request whose constraints leave out both is refused), and a
+  `picked_up_at` outside `after` is refused. Guide: "Pickups on the route".
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
   small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
   with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per
@@ -50,6 +77,9 @@
   guide's code equal to the program's.
 - The README shows the engine's flowchart (the one on optimaru.com) and lists the steps above
   for contributors; its repository layout puts the engine in `core/optimaru/`, where it is.
+- Examples: the max-cut notebook runs again. Its "no hall limit" solve left
+  `partition_size_bounds_cost` out while the problem still set the size bounds, which solves refuse
+  since 0.7.0; that problem now has no bounds. All 24 notebooks run on this checkout.
 - Docs: settings written with their group throughout the use-case guides, counts and paths
   brought up to date (vehicle-routing guide: 21 catalog rows, several windows in the example).
 
