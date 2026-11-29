@@ -20,6 +20,10 @@ constraint pulls the large consumers closer than the small ones. Every snippet b
 and run, and every figure measured, on optimaru 0.4.3; the speeds in the table below, in the
 paragraph on weight 0 of step 4, the ratio at the start of step 5 and the first three rows of
 the table of step 6 on 0.5.1. A later change to the solver moves the figures, not the steps.
+The engine now does the same weighting without a new constraint: give each consumer a
+`distance_weight` (its demand, a volume, trips per period) and `distance_from_facility_cost`
+counts meters x weight (see the [guide](README.md#domain-assignment-shape)). The example stays
+as the walk through the steps.
 
 ## How an assignment is scored
 

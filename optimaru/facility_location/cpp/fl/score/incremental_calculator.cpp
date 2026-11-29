@@ -54,7 +54,7 @@ void FacilityLocationIncrementalScoreCalculator::insert(int consumerIndex, int f
         usedSetupCost_ += problem_->facilities[facilityIndex].setupCost;
 
     // soft 3: distanceFromFacilityCost.
-    distance_ += problem_->distanceOf(consumerIndex, facilityIndex);
+    distance_ += problem_->weightedDistanceOf(consumerIndex, facilityIndex);
 }
 
 // Exact mirror of insert.
@@ -69,7 +69,7 @@ void FacilityLocationIncrementalScoreCalculator::retract(int consumerIndex, int 
     if (consumerCnt_[facilityIndex] == 0)
         usedSetupCost_ -= problem_->facilities[facilityIndex].setupCost;
 
-    distance_ -= problem_->distanceOf(consumerIndex, facilityIndex);
+    distance_ -= problem_->weightedDistanceOf(consumerIndex, facilityIndex);
 }
 
 void FacilityLocationIncrementalScoreCalculator::before_assign(int consumerIndex) {

@@ -458,6 +458,7 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | employee scheduling | shift `required_skill` ("") | `required_skill_cost` |
 | | worker `unavailable_dates`, `undesired_dates`, `desired_dates` ([]) | `employee_unavailability_cost`, `undesired_day_cost`, `desired_day_cost` |
 | | worker `desired_shifts` ([]) | `desired_shift_cost` (opt-in: not in the defaults) |
+| facility location | consumer `distance_weight` (1.0) | `distance_from_facility_cost` |
 | flight crew scheduling | assignment `required_skill` ("") | `required_skill_cost` |
 | | employee `unavailable_days` ([]) | `employee_unavailability_cost` |
 | knapsack | `resource_capacities`, item `resource_usage` ({}) | `resource_capacity_cost` |
@@ -500,9 +501,10 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 
-Facility location, food packaging and order picking check nothing: every field a cost
-reads there is required (order picking's layout has a default, and its response reports
-the meters walked from it whatever the constraints). Some fields are read by nothing at all, so no selection can
+Food packaging and order picking check nothing: every field a cost reads there is
+required (order picking's layout has a default, and its response reports the meters walked
+from it whatever the constraints). Facility location's `distances` is not checked either:
+`total_distance_meters()` reports from it. Some fields are read by nothing at all, so no selection can
 give them an effect: food packaging's job `min_start_time` and `priority`, meeting
 scheduling's `entire_group_meeting`, school timetabling's `subject_ids`,
 `homeroom_class_id` and `grade`, and facility location's map corners.

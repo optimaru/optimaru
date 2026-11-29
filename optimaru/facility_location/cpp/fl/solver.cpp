@@ -245,6 +245,8 @@ public:
 
         // The consumers of the closing facility, the farthest from the new
         // one first: they are the ones the other facilities have to take.
+        // Ranked by meters, not by weighted distance: the move's search was
+        // measured on meters, and with the default weights both orders agree.
         members_.clear();
         for (int c = 0; c < consumerCount; ++c) {
             if (plan_[c] == closing) members_.push_back(c);
@@ -353,7 +355,9 @@ private:
 
 // Per facility, the `reach` nearest consumers in ascending distance
 // (flattened facilityIndex * reach + rank): whom SwapFacilityMove looks at
-// for a facility that has room.
+// for a facility that has room. In meters, like every nearness here: a
+// consumer's distance_weight scales its cost, not where it stands (ranking by
+// weighted distance would change the search, measured on meters).
 std::shared_ptr<std::vector<int>> buildNearestConsumers(const FacilityLocationProblem& problem,
                                                         int reach) {
     auto nearest = std::make_shared<std::vector<int>>(
