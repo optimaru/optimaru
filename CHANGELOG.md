@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.12.1
+
+**From 0.12.0.** A step's move is drawn once from one table: the built-in strategies, the use
+case's own moves and the move mix, each on its share of all steps. No setting is renamed and no
+default changes; seeded results change only in vehicle routing, employee scheduling and knapsack.
 
 - **One draw picks a step's move.** The built-in strategies, the use case's own moves and the move
   mix are entries of one table (`MoveTable`, `core/optimaru/search/move_table.hpp`), drawn once per
