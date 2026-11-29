@@ -632,7 +632,7 @@ void verifyCoreRepackMove() {
     {
         // Plain knapsacks of 300 to 2,000 items under a step limit: with the
         // move the solve ends on the dynamic-programming optimum on five of
-        // the six at least, and within 0.05% of it on the others (the
+        // the six at least, and within 0.05% of it on the sixth (the
         // built-in moves alone stayed below it on three when this was
         // written). Not all six: the 1,320-item instance misses by a few
         // units on two to three seeds in ten, which a change to the search's
@@ -655,7 +655,8 @@ void verifyCoreRepackMove() {
                 const bool optimal = p.score.hard == 0 && p.totalValue() == optimum;
                 (coreRepacks ? reached : reachedWithout) += optimal;
                 if (coreRepacks && !optimal) {
-                    close = close && p.score.hard == 0 &&
+                    // Only the instance known to miss may, and only by 0.05%.
+                    close = close && itemCount == 1320 && p.score.hard == 0 &&
                             (optimum - p.totalValue()) * 2000 <= optimum;
                     std::printf("  %d items, seed %llu: %lld, optimum %lld\n", itemCount,
                                 static_cast<unsigned long long>(seed),
@@ -665,8 +666,7 @@ void verifyCoreRepackMove() {
             }
         }
         check(reached >= instances - 1 && close,
-              "plain knapsacks reach the dynamic-programming optimum (five of six), or 0.05% of "
-              "it");
+              "plain knapsacks reach the dynamic-programming optimum (1,320 items: 0.05%)");
         // For the record, not a check: the built-in moves may get there too one day.
         std::printf("    without the move %d of %d reach it\n", reachedWithout, instances);
     }

@@ -154,8 +154,8 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         share: float
-        """Gate on how often a step may draw one of the macro moves (CloseFacilityMove,
-        SwapFacilityMove) instead of a change or a swap; 1 = unrestricted. A solve that starts from
+        """Share of all steps that may draw one of the macro moves (CloseFacilityMove,
+        SwapFacilityMove) instead of a change or a swap; 1 = every step the built-in strategies leave. A solve that starts from
         nothing draws them on a tenth of this once late acceptance has started over for the first
         time."""
         close_facility: bool

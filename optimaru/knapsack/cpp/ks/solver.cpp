@@ -42,9 +42,9 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const KnapsackPr
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;
     // CoreRepackMove costs a pass over the items and a table per draw, so a
-    // step may draw it only this often; inside the gate the adaptive selector
+    // step may draw it only this often; on those steps the adaptive selector
     // chooses between it and the move mix. (With the move off no operator is
-    // registered and the gate has nothing to gate.)
+    // registered and the share has nothing to go to.)
     engineConfig.custom_moves.share = 0.001;
 
     // Nearby swap partners: items of similar weight. The meter owns a copy of

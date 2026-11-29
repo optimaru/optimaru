@@ -233,8 +233,8 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, taking turns evenly with the move mix on their share of steps."""
 
         share: float
-        """Gate on how often a step may draw one of the moves on the set of sizes
-        (CloseBoxMove, OpenBoxMove, SwapBoxMove); 1 = unrestricted. Inside the gate
+        """Share of all steps that may draw one of the moves on the set of sizes
+        (CloseBoxMove, OpenBoxMove, SwapBoxMove); 1 = every step the built-in strategies leave. On those steps
         the three and the move mix take turns evenly, so three steps in four are
         theirs."""
         close_box: bool

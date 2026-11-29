@@ -503,9 +503,9 @@ private:
     // its weight as its share of steps; the use case's own moves, with
     // CustomMoveSettings::share (use_case_move_share); and the move mix, with
     // the steps left. On a step that goes to the use case's moves the
-    // adaptive selector picks one of them or the move mix. The random draws
-    // happen in exactly this order; a change to it changes every seeded
-    // result.
+    // adaptive selector picks one of them or the move mix. The table's draw
+    // comes first and the selector's second; a change to the order of the
+    // table's entries, or to when it skips its draw, changes seeded results.
     MoveChoice choose_move(BuiltinStrategies<Solution>& strategies,
                            OperatorSelectionScheme& move_selector, std::mt19937_64& rng,
                            bool in_later_stage) {

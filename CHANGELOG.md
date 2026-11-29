@@ -10,8 +10,9 @@
   that the strategies before it had missed, and `config.custom_moves.share` was a share of the steps
   the strategies left. On the steps that go to the use case's moves the adaptive selector still
   picks one of them or the move mix, and their share is at most what the strategies leave
-  (`share = 1`: every such step). Strategies whose weights add up to more than 1 share every step
-  in proportion. A table with nothing to choose between draws no random number, so seeded results
+  (`share = 1`: every such step). Strategies whose weights add up to 1 or more now take every
+  step, in proportion, and leave none to the move mix (before, the mix kept the product of the
+  misses): keep their sum well below 1. A table with nothing to choose between draws no random number, so seeded results
   are unchanged where a solve has no strategy, or one strategy and no use-case moves below share 1:
   every use case at its defaults except vehicle routing (five strategies), employee scheduling and
   knapsack (one strategy beside use-case moves at a share below 1), which were measured at 30 s

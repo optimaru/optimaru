@@ -35,7 +35,7 @@ public:
         // from the rare unconditional stagnation kick). 0 disables.
         double ruin_recreate_as_move_weight = 0.0;
         int ruin_recreate_as_move_max_ruin = 12;
-        // Gate for caller-registered custom operators (TeamCountMove): the
+        // Share of all steps for caller-registered custom operators (TeamCountMove): the
         // probability a step may draw them at all. 1 = ungated.
         double custom_move_probability = 1.0;
 

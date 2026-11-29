@@ -280,7 +280,9 @@ struct CustomMoveSettings {
 
 // The built-in strategies: each an entry of the step's move table
 // (search/move_table.hpp, drawn once per step by Solver::choose_move), with
-// its weight as its share of all steps.
+// its weight as its share of all steps. Weights that add up to 1 or more
+// leave no step for the move mix or the use case's own moves (they then
+// share every step in proportion), so keep their sum well below 1.
 struct StrategySettings {
     // Destroy-and-repair as an ORDINARY move, in addition to the stagnation
     // kick (PerturbationSettings): a small ruin is applied, repaired, scored, and UNDONE if the

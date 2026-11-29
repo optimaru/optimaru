@@ -30,9 +30,11 @@ namespace optimaru {
 // against the move mix, which is why the mix stays a choice of the selector
 // on their steps). An entry with share 0 is not in the table.
 //
-// Shares are of all steps. Strategies whose weights add up to more than 1
-// share every step in proportion to their weights; the use case's moves then
-// get no step of their own. They get at most what the strategies leave.
+// Shares are of all steps. Strategies whose weights add up to 1 or more take
+// every step, in proportion to their weights: the move mix and the use case's
+// moves then get none (before this table, each strategy drew on its own and
+// the mix kept the product of the misses). The use case's moves get at most
+// what the strategies leave.
 template <typename Solution>
 class MoveTable {
 public:

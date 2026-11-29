@@ -53,10 +53,10 @@ public:
         // local_search.descent_weight). 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Upper gate on how often a step may draw one of the domain's macro
+        // Share of all steps that may draw one of the domain's macro
         // moves (EmptyBinMove, RepackMove, TradeMove) instead of the ordinary mix; the
-        // adaptive selector still chooses inside the gate. 1 = unrestricted
-        // (engine default).
+        // adaptive selector still chooses on those steps. 1 = every step the built-in
+        // strategies leave (engine default).
         double custom_move_probability = 1.0;
 
         // EmptyBinMove: empty one light bin in a single move (see

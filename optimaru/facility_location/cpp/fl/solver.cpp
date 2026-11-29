@@ -433,13 +433,13 @@ void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
     // A solve that the construction starts restarts late acceptance with a
     // doubled history when it stalls (AcceptanceSettings::history_growth).
     // The first stage is the descent in which the macro moves close what the
-    // construction opened, at the full gate. From the first restart on they
-    // are drawn on a tenth of the steps the gate allows: a later stage takes
+    // construction opened, at the full share. From the first restart on they
+    // are drawn on a tenth of the steps the share allows: a later stage takes
     // a worse solution for a long while, the macro moves cost a pass over
-    // every consumer each, and at the full gate they take the steps that
+    // every consumer each, and at the full share they take the steps that
     // settle who goes where (Config::swap_facility_moves has the
     // measurements). A solve from a given assignment has no stages, for
-    // there is no worse score to start over from, and so the full gate
+    // there is no worse score to start over from, and so the full share
     // throughout.
     if (optimaru::nothing_placed(problem)) {
         engineConfig.acceptance.history_growth = 2.0;

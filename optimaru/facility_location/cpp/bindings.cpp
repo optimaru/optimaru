@@ -147,9 +147,9 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("value_recommender_keep", &Solver::Config::value_recommender_keep)
             // Assignment best-improvement descent strategy weight. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Gate on how often a step may draw a macro move (CloseFacilityMove,
-            // SwapFacilityMove). 1 = unrestricted; a solve in stages draws them
-            // on a tenth of it from the first restart on.
+            // Share of all steps that may draw a macro move (CloseFacilityMove,
+            // SwapFacilityMove). 1 = every step the built-in strategies leave; a solve in stages
+            // draws them on a tenth of it from the first restart on.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // CloseFacilityMove: the domain macro move that takes one facility
             // out of service in a single step (see cpp/fl/solver.cpp).

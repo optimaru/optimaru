@@ -182,7 +182,7 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
 
         share: float
-        """Gate on how often a step may draw CloseStationMove; 1 = unrestricted."""
+        """Share of all steps that may draw CloseStationMove; 1 = every step the built-in strategies leave."""
         close_station: bool
         """Enable the station-closing macro move: it empties one used station in a
         single step, the only way past the stations-used step function."""

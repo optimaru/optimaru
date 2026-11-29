@@ -37,11 +37,11 @@ public:
         double change_weight = 0.75;
         double swap_weight = 0.25;
 
-        // Upper gate on how often a step may draw one of the domain's moves
+        // Share of all steps that may draw one of the domain's moves
         // (CloseBoxMove, OpenBoxMove, SwapBoxMove) instead of the ordinary
-        // mix. Inside the gate the mix and the registered moves take turns
-        // evenly (runEngine sets the engine's selection to Uniform). 1 =
-        // unrestricted (the engine's default): with the three moves on, three
+        // mix. On those steps the mix and the registered moves take turns
+        // evenly (runEngine sets the engine's selection to Uniform). 1 = every step the built-in
+        // strategies leave (the engine's default): with the three moves on, three
         // steps in four are theirs.
         double custom_move_probability = 1.0;
 
