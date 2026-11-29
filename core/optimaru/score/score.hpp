@@ -4,6 +4,7 @@
 #ifndef OPTIMARU_SCORE_SCORE_HPP
 #define OPTIMARU_SCORE_SCORE_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -61,9 +62,14 @@ enum class ScoreChecks { Off, Full };
 
 // Does an incremental (or previewed) score agree with the full recompute?
 // The one definition every check uses: hard exact, soft within
-// floating-point noise of the packed medium/soft value.
+// floating-point noise of the packed medium/soft value: 1e-6, or a relative
+// 1e-12 for large soft values, where a sum taken in another order differs by
+// a few units in the last place (one is about 2.4e-7 at 2e9) and the absolute
+// bound alone flagged a correct objective.
 inline bool scores_agree(const Score& incremental, const Score& full) {
-    return incremental.hard == full.hard && std::fabs(incremental.soft - full.soft) <= 1e-6;
+    const double scale = std::max(std::fabs(incremental.soft), std::fabs(full.soft));
+    return incremental.hard == full.hard &&
+           std::fabs(incremental.soft - full.soft) <= std::max(1e-6, 1e-12 * scale);
 }
 
 class ScoreMismatchError : public std::runtime_error {

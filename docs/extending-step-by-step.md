@@ -308,7 +308,7 @@ public:
             if (load[m] > load[heaviest]) heaviest = m;
             if (load[m] < load[lightest]) lightest = m;
         }
-        if (heaviest == lightest) return false;  // nothing to level: the step is skipped
+        if (heaviest == lightest) return false;  // nothing to level: the move mix takes the step
 
         std::vector<int> candidates;  // the jobs that may go: no conflict on the lightest machine
         for (std::size_t job = 0; job < s.machine.size(); ++job)
@@ -342,11 +342,10 @@ private:
   the score stays current. Group several writes in `begin_batch()` / `end_batch()`.
 - `undo_last()` restores exactly what the last `apply()` changed.
 - Draw only from `rng`, through `optimaru/utils/random.hpp`, so a seeded solve repeats.
-- Return `false` when there is no move to make. Such a step is skipped and is not counted for or
-  against the move, so a move that returns `false` most of the time keeps its place in the draw and
-  wastes the steps it is drawn on: look a little harder inside `apply()`, as this one does, or give
-  the use case's moves a smaller share (`settings.custom_moves.share`,
-  `config.custom_moves.share` in Python).
+- Return `false` when there is no move to make, without changing anything. The step then goes to
+  the move mix instead, and the selector hears nothing, so a move that is possible only now and
+  then keeps the weight its successes earn and costs no steps. It still costs the time `apply()`
+  spends looking: keep that search short.
 
 `solver.add_move_operator(...)` registers it (in `solve()` above). A use case's moves are one entry
 of the step's move table, next to the built-in strategies and the move mix; on their share of the

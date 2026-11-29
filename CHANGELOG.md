@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **A use case's move that finds nothing no longer costs a step.** When a move registered with
+  `add_move_operator` returns `false` from `apply()`, the step goes to the move mix instead of
+  being lost, and the adaptive selector hears nothing. Before, the selector kept drawing such a
+  move at the weight its last success earned, so a move that is possible only now and then could
+  take most of the steps without doing anything (an operator that always fails took 19,961 of
+  20,000 steps on a 100-city tour, which then never got shorter than its construction). Seeded
+  results change only where a use case's move returns `false`: of the fourteen use cases with
+  moves of their own, only pickup and delivery, measured on 60 requests and 8 vehicles over 24
+  seeds against 0.12.1: from scratch at 200,000 steps 0.9% shorter (16 of 24 seeds better), at
+  20,000 steps and from a rough plan within seed noise. A built-in strategy that finds nothing
+  still skips its step.
+- **`ScoreChecks::Full` no longer flags a correct objective with a large soft score.** The check
+  allowed the soft level 1e-6 of difference from the recompute, which a sum taken in another
+  order exceeds by itself once the soft score is large (box sizing's -1,873,706,508.69 differs in
+  the last two digits): it now also allows a relative 1e-12. With `full_assert=True` and large
+  weights, box sizing failed on 18 of 40 seeds of its own test instance; none fail now.
 - **Breaking: school timetabling has the shape of the other use cases.** Its pydantic layer is
   a whole request, like vehicle routing, pickup and delivery, order picking and employee
   scheduling: `solve()` takes the compiled problem, solves it in place and returns it, and

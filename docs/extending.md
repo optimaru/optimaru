@@ -155,8 +155,8 @@ class MyMove final : public optimaru::MoveOperator<MyProblem> {
 public:
     const char* name() const override { return "myMove"; }
 
-    // Do ONE random move. Return false when no move is possible right now
-    // (the step is then skipped).
+    // Do ONE random move. Return false, having changed nothing, when no move
+    // is possible right now (the step then goes to the move mix).
     bool apply(optimaru::OperatorContext<MyProblem>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {
         MyProblem& problem = ctx.editor.solution();  // read freely, never write
@@ -219,10 +219,11 @@ if (config.my_moves)
 
 On the use case's share of the steps (`config.custom_moves.share`), the engine
 chooses between the move mix and every registered operator adaptively (a roulette
-wheel rewarded by each move's outcome), so you don't tune a weight for it. A step
-on which `apply()` returns `false` is skipped and rewards or punishes nothing, so
-a move that finds nothing most of the time still takes its draws: search a little
-harder inside `apply()`, or lower the share. Where the outcomes mislead the wheel, a use case can have them
+wheel rewarded by each move's outcome), so you don't tune a weight for it. When
+`apply()` returns `false` (it must then have changed nothing), the step goes to
+the move mix instead and the selector hears nothing: a move that is possible only
+now and then keeps the weight its successes earn and costs no steps, only the time
+`apply()` spends looking. Where the outcomes mislead the wheel, a use case can have them
 take turns evenly: box sizing sets `engineConfig.ruin_recreate.selection_type =
 optimaru::SelectionScheme::Uniform` in its `runEngine`, because its moves on the
 set of sizes are turned down most of the time and are still the only ones that
