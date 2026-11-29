@@ -96,6 +96,25 @@ struct Location {
 };
 
 // ---------------------------------------------------------------------------
+// TimeWindow, Break
+// ---------------------------------------------------------------------------
+// One window a visit may be served in: service may start at `start` at the
+// earliest, and arrival + service duration should be at `end` at the latest
+// (the visit deadline is measured from the arrival, see maxEndTimeCost).
+struct TimeWindow {
+    Seconds start = 0;
+    Seconds end = 0;
+};
+
+// A rest a vehicle's driver takes: it starts between earliestStart and
+// latestStart and lasts `duration` seconds (see Vehicle::breaks).
+struct Break {
+    Seconds earliestStart = 0;
+    Seconds latestStart = 0;
+    Seconds duration = 0;
+};
+
+// ---------------------------------------------------------------------------
 // Visit  (the list element)
 // ---------------------------------------------------------------------------
 // The input fields are immutable; the derived fields (vehicleIndex,
@@ -139,6 +158,41 @@ struct Visit {
     // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
     int vehicleIndex = -1;  // -1 == unassigned
     Seconds arrivalTime = NULL_TIME;
+
+    // Several windows the visit may be served in, in time order and not
+    // overlapping, instead of the one [minStartTime, maxEndTime]. Empty (the
+    // default): that one window. Given, minStartTime and maxEndTime are the
+    // first window's start and the last one's end (checkSchedulesAndLoads sets
+    // them), which is what the code that reads one window sees.
+    std::vector<TimeWindow> timeWindows = {};
+    // Demand in each extra capacity dimension (Vehicle::capacities); a
+    // dimension past the end of the list is 0.
+    std::vector<int> demands = {};
+
+    // When service starts on an arrival at `arrival`: at once inside a window,
+    // else when the next window opens. With several windows that is the first
+    // window whose deadline the arrival still meets (arrival + service <=
+    // end); when it meets none, the last window's.
+    Seconds serviceStart(Seconds arrival) const {
+        if (timeWindows.empty()) return std::max(arrival, minStartTime);
+        for (const TimeWindow& window : timeWindows) {
+            if (arrival + serviceDuration <= window.end) return std::max(arrival, window.start);
+        }
+        return std::max(arrival, timeWindows.back().start);
+    }
+
+    // The seconds by which a service begun on an arrival at `arrival` ends
+    // past its deadline, measured from the arrival (0 or less = on time): past
+    // maxEndTime, or with several windows past the last window's end when the
+    // arrival meets no window's deadline.
+    Seconds overrun(Seconds arrival) const {
+        const Seconds finished = arrival + serviceDuration;
+        if (timeWindows.empty()) return finished - maxEndTime;
+        for (const TimeWindow& window : timeWindows) {
+            if (finished <= window.end) return 0;
+        }
+        return finished - timeWindows.back().end;
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -185,6 +239,22 @@ struct Vehicle {
     double fixedCost = 0.0;
     double maxRouteRadiusMeters = 0.0;
     std::vector<int> visitIndices;  // ordered route
+
+    // Extra capacity dimensions (weight, volume, ...) beside `capacity`,
+    // scored by vehicleCapacitiesCost against Visit::demands. Every vehicle
+    // of a plan lists the same number (checkSchedulesAndLoads).
+    std::vector<int> capacities = {};
+    // The driver's breaks, taken in this order (earliestStart never
+    // decreases): see walkSchedule in vrp/model/schedule.hpp for where a
+    // route takes each one, and vehicleBreakCost for one that starts late.
+    std::vector<Break> breaks = {};
+
+    // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
+    // Per break: when it starts, NULL_TIME when the route does not take it (an
+    // idle vehicle, or a route over before the break's earliest start), and
+    // how many of the route's visits come before it (-1 when not taken).
+    std::vector<Seconds> breakStartTimes = {};
+    std::vector<int> breakPositions = {};
 
     bool returnsToDepot() const { return endLocationIndex >= 0; }
 
@@ -305,6 +375,28 @@ struct VehicleRoutePlan {
         std::unordered_set<int> seen;
         for (const Visit& visit : visits) {
             if (visit.groupIndex >= 0 && !seen.insert(visit.groupIndex).second) return true;
+        }
+        return false;
+    }
+
+    // Whether some visit has two windows or more / some vehicle breaks / some
+    // vehicle has an extra capacity dimension. Such a plan is scored with the
+    // constraint assembly: the four core constraints read none of them.
+    bool hasTimeWindows() const {
+        for (const Visit& visit : visits) {
+            if (visit.timeWindows.size() > 1) return true;
+        }
+        return false;
+    }
+    bool hasBreaks() const {
+        for (const Vehicle& vehicle : vehicles) {
+            if (!vehicle.breaks.empty()) return true;
+        }
+        return false;
+    }
+    bool hasCapacityDimensions() const {
+        for (const Vehicle& vehicle : vehicles) {
+            if (!vehicle.capacities.empty()) return true;
         }
         return false;
     }

@@ -25,9 +25,10 @@ cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
 | Type                                             | What it holds / does                             |
 | ------------------------------------------------ | ------------------------------------------------ |
 | `struct VehicleRoutePlan` (`domain.hpp`)         | the whole problem and its solution: `locations`, `vehicles`, `visits`, the unassigned pool `unassignedVisitIndices`, one `durationMatrices` and one `distanceMatrices` entry per travel profile, and the `score` |
-| `struct Vehicle`                                 | capacity, start location, end location (`-1` = open route), travel profile, departure time, the optional route policies, and the decision: `std::vector<int> visitIndices`, the ordered visits it serves |
-| `struct Visit`                                   | location, demand, time window, service duration, unassigned penalty, group and the visits it comes after (+ derived `vehicleIndex`, `arrivalTime`) |
-| `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` from the routes |
+| `struct Vehicle`                                 | capacity, start location, end location (`-1` = open route), travel profile, departure time, the optional route policies, extra `capacities`, the driver's `breaks`, and the decision: `std::vector<int> visitIndices`, the ordered visits it serves (+ derived `breakStartTimes`, `breakPositions`) |
+| `struct Visit`                                   | location, demand, time window (or several, `timeWindows`), service duration, unassigned penalty, group and the visits it comes after, extra `demands` (+ derived `vehicleIndex`, `arrivalTime`) |
+| `walkSchedule` (`model/schedule.hpp`)            | times one route: arrivals, the next open window (`Visit::serviceStart`) and where each break goes; every path that times a route calls it |
+| `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` and every vehicle's break starts from the routes |
 | `Score`                                          | the hard / medium / soft levels (lexicographic compare): the engine's `optimaru::HardMediumSoftScore` |
 | `HaversineDrivingTimeCalculator` (`haversine.{hpp,cpp}`) | the straight-line fallback: haversine meters, and those meters at 50 km/h for the seconds; `fillMissingMatrices` fills every profile matrix left empty |
 | `ScoreCalculator` (reference) + `VehicleRoutingIncrementalScoreCalculator` (live) | the four default constraints: a full recompute, and the incremental calculator the search calls |
@@ -64,7 +65,8 @@ the opt-in weight-0 objectives (`EnclosingCircleRadiusCost`,
 (`VisitGroupCost`, `VisitOrderCost`: `Visit::groupIndex` and
 `Visit::afterVisitIndices`), and the two constraints of profile visits
 (`ProfileForbiddenVisitCost`, always on, and `ProfilePreferredVisitCost`:
-`VehicleRoutePlan::profileVisits` and `Vehicle::profileVisitsIndex`); see the
+`VehicleRoutePlan::profileVisits` and `Vehicle::profileVisitsIndex`), and `VehicleCapacitiesCost` (`Vehicle::capacities`
+against `Visit::demands`) and `VehicleBreakCost` (`Vehicle::breaks`); see the
 package README for the table and for how groups are placed and moved
 (`visit_insertion.hpp`, `group_moves.hpp`). A C++ caller that assembles its own
 constraints for `Solver::solve(plan, calculator)` passes the assembly through

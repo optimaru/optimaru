@@ -3,7 +3,7 @@
 Six steps, from a change that needs no build to a constraint on the default fast path.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its nineteen constraints are in the [guide](README.md).
+the model and its twenty-one constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
@@ -26,8 +26,9 @@ vehicle, with the visits of its route, in order, as its **members**. Visits on n
 route sit in one more list, the unassigned pool, which the per-vehicle constraints do not
 evaluate. A move changes one or two routes, so only those are scored again.
 
-There are two scoring paths. The first scores four of the nineteen constraints, so the two
-agree only on a plan with no vehicle limit, no visit group and no profile visit list (`vrp_plugin_test`
+There are two scoring paths. The first scores four of the twenty-one constraints, so the two
+agree only on a plan with no vehicle limit, no visit group, no profile visit list, no visit
+with several windows, no break and no capacity dimension (`vrp_plugin_test`
 checks that on 300 random route layouts):
 
 | | `vrp.solve(plan)` | `vrp.solve(plan, constraints=[...])` |
@@ -105,12 +106,13 @@ print(score(raw, picks))                 # the (hard, soft) those picks give thi
 
 The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
 are described in [`constraints.py`](../../../optimaru/vehicle_routing/constraints.py).
-Stop here if the constraint you need is one of the nineteen: four are objectives that
+Stop here if the constraint you need is one of the twenty-one: four are objectives that
 wait for a weight (`travel_distance_cost`, `enclosing_circle_radius_cost`,
 `route_duration_cost`, `latency_cost`), and seven cost nothing until a vehicle sets their field
 (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`), and two until a travel profile lists
-visits (`forbidden_visits`, `preferred_visits`).
+`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`), two until a travel profile lists
+visits (`forbidden_visits`, `preferred_visits`), and two until a vehicle lists `capacities` or
+`breaks`.
 
 ## 2. A new constraint from one function
 
@@ -118,14 +120,15 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-Seventeen of the nineteen constraints are a sum of one term per vehicle, and
+Nineteen of the twenty-one constraints are a sum of one term per vehicle, and
 [`constraints/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/common.hpp)
 has the base for that, `detail::PerVehicleConstraint`. You write one function,
 `cost(plan, unit, members)`: the raw cost of vehicle `unit` driving the visits
 `members` in that order. It reads the plan's facts and its arguments, and never
 `Visit::vehicleIndex` or `Visit::arrivalTime`: the engine prices routes that do not
 exist yet, and those two fields describe the routes that do. `common.hpp` derives a
-route's times from its members instead: `detail::walkRoute(plan, unit, members,
+route's times from its members instead (windows and breaks included, by `walkSchedule` in
+`model/schedule.hpp`): `detail::walkRoute(plan, unit, members,
 onVisit)` calls `onVisit(visitIndex, arrival)` in route order and returns the
 driving seconds, and `detail::routeMetrics(plan, unit, members)` returns the
 driving seconds, the route's end time and the summed arrival delays.
@@ -504,7 +507,8 @@ that `get_constraints()` carries at weight 0 as well.
 These figures were measured before `travel_distance_cost` and the two profile visit
 constraints joined the catalog: at weight 0 the first is asked on no move, and on a plan
 whose profiles list no visits the other two answer every move with 0 without reading the
-route, so the assembly of nineteen runs as the sixteen did.
+route, so the assembly of nineteen runs as the sixteen did. So do `vehicle_capacities_cost`
+and `vehicle_break_cost` on a plan without capacity dimensions and breaks.
 
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare

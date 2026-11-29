@@ -123,13 +123,70 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
     }
 }
 
+void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
+    for (Visit& visit : plan.visits) {
+        const std::vector<TimeWindow>& windows = visit.timeWindows;
+        for (std::size_t k = 0; k < windows.size(); ++k) {
+            if (windows[k].start > windows[k].end) {
+                throw std::invalid_argument("visit " + visit.id + ": time window " +
+                                            std::to_string(k) + " ends before it starts");
+            }
+            if (k > 0 && windows[k].start < windows[k - 1].end) {
+                throw std::invalid_argument("visit " + visit.id + ": time window " +
+                                            std::to_string(k) +
+                                            " starts before the one before it ends");
+            }
+        }
+        if (!windows.empty()) {
+            visit.minStartTime = windows.front().start;
+            visit.maxEndTime = windows.back().end;
+        }
+    }
+    std::size_t dimensions = 0;
+    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+        const Vehicle& vehicle = plan.vehicles[v];
+        if (v == 0) dimensions = vehicle.capacities.size();
+        if (vehicle.capacities.size() != dimensions) {
+            throw std::invalid_argument("vehicle " + vehicle.id + " lists " +
+                                        std::to_string(vehicle.capacities.size()) +
+                                        " capacities, vehicle " + plan.vehicles.front().id +
+                                        " lists " + std::to_string(dimensions) +
+                                        ": every vehicle lists the same dimensions");
+        }
+        for (std::size_t k = 0; k < vehicle.breaks.size(); ++k) {
+            const Break& pause = vehicle.breaks[k];
+            if (pause.earliestStart > pause.latestStart || pause.duration < 0) {
+                throw std::invalid_argument("vehicle " + vehicle.id + ": break " +
+                                            std::to_string(k) +
+                                            " has latestStart before earliestStart or a "
+                                            "negative duration");
+            }
+            if (k > 0 && pause.earliestStart < vehicle.breaks[k - 1].earliestStart) {
+                throw std::invalid_argument("vehicle " + vehicle.id + ": break " +
+                                            std::to_string(k) +
+                                            " starts earlier than the break before it: list the "
+                                            "breaks in the order they are taken");
+            }
+        }
+    }
+    for (const Visit& visit : plan.visits) {
+        if (visit.demands.size() > dimensions) {
+            throw std::invalid_argument("visit " + visit.id + " lists " +
+                                        std::to_string(visit.demands.size()) +
+                                        " demands, more than the " + std::to_string(dimensions) +
+                                        " capacities of the vehicles");
+        }
+    }
+}
+
 namespace {
 
 // Which visits travel together, worked out once for the solve: construction
 // and the group operators read the same object.
-std::shared_ptr<const VisitGroups> visitGroupsOf(const VehicleRoutePlan& plan) {
+std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
     checkVisitGroups(plan);
     checkProfileVisits(plan);
+    checkSchedulesAndLoads(plan);
     auto groups = std::make_shared<VisitGroups>();
     groups->build(plan);
     return groups;
@@ -297,11 +354,13 @@ void Solver::solve(VehicleRoutePlan& plan) {
     // order with a cycle.
     checkVisitGroups(plan);
     checkProfileVisits(plan);
+    checkSchedulesAndLoads(plan);
     optimaru::check_config(config_);
-    // The four core constraints do not price groups or profile visits, and on
-    // them a split group or a forbidden visit would end as a feasible plan. Such
-    // a plan is scored with the whole default assembly instead, every start on
-    // one of its own.
+    // The four core constraints do not price groups, profile visits, several
+    // windows on a visit, breaks or extra capacity dimensions, and on them a
+    // split group, a forbidden visit or a late break would end as a feasible
+    // plan. Such a plan is scored with the whole default assembly instead,
+    // every start on one of its own.
     if (needsConstraintAssembly(plan)) {
         plan.unassignedVisitIndices.clear();
         solve(plan, [] {
@@ -311,8 +370,9 @@ void Solver::solve(VehicleRoutePlan& plan) {
         });
         return;
     }
-    // No group of two visits or more and no profile visit list from here on,
-    // so nothing below places or moves a group or reads a list.
+    // No group of two visits or more, no profile visit list, no visit with
+    // several windows, no break and no capacity dimension from here on, so
+    // nothing below places or moves a group or reads one of them.
     // Start with an empty pool so the construction heuristic sees every
     // unrouted visit as uninitialized and places it by cheapest insertion.
     // The pool is one of the candidate lists, so "leave this visit
@@ -392,6 +452,7 @@ void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculat
     // Refused before a calculator is made or a start runs.
     checkVisitGroups(plan);
     checkProfileVisits(plan);
+    checkSchedulesAndLoads(plan);
     optimaru::check_config(config_);
     // Nothing to search in an empty plan: one start scores it.
     const bool empty = plan.visits.empty() || plan.vehicles.empty();
@@ -420,8 +481,9 @@ void Solver::solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculat
 Score calculateScore(VehicleRoutePlan& plan) {
     checkVisitGroups(plan);
     checkProfileVisits(plan);
+    checkSchedulesAndLoads(plan);
     if (!needsConstraintAssembly(plan)) return ScoreCalculator::score(plan);
-    // As solve(plan) ends on a plan with groups or profile visits: the derived fields, then the
+    // As solve(plan) ends on a plan the core constraints do not price: the derived fields, then the
     // three levels of the default assembly.
     ScoreCalculator::updateShadowVariables(plan);
     DecomposedCalculator calculator;

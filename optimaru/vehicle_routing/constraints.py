@@ -94,6 +94,8 @@ __all__ = [
     "TravelDistanceCost",
     "TravelTimeCost",
     "UnassignedVisitsCost",
+    "VehicleBreakCost",
+    "VehicleCapacitiesCost",
     "VehicleCapacityCost",
     "VehicleFixedCost",
     "VehicleMaxEndTimeCost",
@@ -115,6 +117,8 @@ __all__ = [
     "travel_distance_cost",
     "travel_time_cost",
     "unassigned_visits_cost",
+    "vehicle_break_cost",
+    "vehicle_capacities_cost",
     "vehicle_capacity_cost",
     "vehicle_fixed_cost",
     "vehicle_max_end_time_cost",
@@ -139,23 +143,68 @@ class VehicleCapacityCost(Constraint):
     )
 
 
+class VehicleCapacitiesCost(Constraint):
+    """Demand loaded beyond the vehicle's extra capacity dimensions. Default: hard, weight 1.
+
+    ``Vehicle.capacities`` against ``Visit.demands`` (weight, volume, ...), beside the one
+    dimension of `VehicleCapacityCost`. Engine-only (no CP-SAT plugin)."""
+
+    name = "vehicle_capacities_cost"
+    label_en = "Vehicle capacities"
+    label_ko = "차량 추가 용량"
+    description_en = (
+        "For each extra capacity dimension of a vehicle (weight, volume, ...), the summed demand "
+        "of its visits above that capacity, added over the dimensions. One unit of cost is one "
+        "unit of demand over a capacity; 0 means no vehicle is overloaded in any dimension."
+    )
+    description_ko = (
+        "차량의 추가 용량 차원(무게, 부피 등)마다 차량이 맡은 방문지의 수요 합이 그 용량을 넘는 "
+        "만큼을 모든 차원에 걸쳐 더합니다. 용량을 넘은 수요 1단위가 비용 1이며, 0이면 어떤 차량도 "
+        "어느 차원에서도 용량을 넘지 않습니다."
+    )
+
+
 class MaxEndTimeCost(Constraint):
     """Minutes (rounded up) by which a visit's service ends after its time window. Default: hard, weight 1.
 
-    Measured from **arrival** + service duration, not service start. The vehicle's own end time is `VehicleMaxEndTimeCost`."""
+    Measured from **arrival** + service duration, not service start. A visit with several
+    windows (``time_windows``) is late against the last when its arrival meets no window's end.
+    The vehicle's own end time is `VehicleMaxEndTimeCost`."""
 
     name = "max_end_time_cost"
     label_en = "Time window end"
     label_ko = "시간창 마감"
     description_en = (
         "Minutes, rounded up, by which a visit's service (arrival + service duration) finishes after "
-        "its time window closes (`max_end_time`). One unit of cost is one late minute at one visit; "
-        "0 means every visit finishes in time."
+        "its time window closes (`max_end_time`, or with several `time_windows` the last one's end "
+        "when it meets none). One unit of cost is one late minute at one visit; 0 means every visit "
+        "finishes in time."
     )
     description_ko = (
-        "방문지의 서비스 종료 시각(도착 시각 + 서비스 시간)이 시간창 마감(`max_end_time`)을 넘은 시간을 "
+        "방문지의 서비스 종료 시각(도착 시각 + 서비스 시간)이 시간창 마감(`max_end_time`, 시간창이 "
+        "여럿(`time_windows`)이면 어느 시간창에도 맞추지 못했을 때 마지막 시간창의 마감)을 넘은 시간을 "
         "분 단위로 올림해 더합니다. 한 방문지에서 늦은 1분이 비용 1이며, 0이면 모든 방문지가 제시간에 "
         "끝납니다."
+    )
+
+
+class VehicleBreakCost(Constraint):
+    """Minutes (rounded up) by which a driver's break starts after its latest start. Default: hard, weight 1.
+
+    The route takes each of ``Vehicle.breaks`` inside its window wherever it can; this
+    counts the breaks it reaches too late. Engine-only (no CP-SAT plugin)."""
+
+    name = "vehicle_break_cost"
+    label_en = "Driver breaks"
+    label_ko = "운전자 휴게"
+    description_en = (
+        "The minutes, rounded up, by which each break of a vehicle's driver starts after its "
+        "latest start. One unit of cost is one minute late; 0 means every break the routes take "
+        "starts in its window."
+    )
+    description_ko = (
+        "차량 운전자의 휴게가 가장 늦은 시작 시각보다 늦게 시작한 시간을 분 단위로 올림해 더합니다. "
+        "1분 늦을 때마다 비용 1이며, 0이면 경로가 넣은 모든 휴게가 제 시간대 안에서 시작합니다."
     )
 
 
@@ -505,7 +554,9 @@ class UnassignedVisitsCost(Constraint):
 
 #: Ready-made default instances (``vehicle_capacity_cost`` is ``VehicleCapacityCost()``).
 vehicle_capacity_cost = VehicleCapacityCost()
+vehicle_capacities_cost = VehicleCapacitiesCost()
 max_end_time_cost = MaxEndTimeCost()
+vehicle_break_cost = VehicleBreakCost()
 travel_time_cost = TravelTimeCost()
 travel_distance_cost = TravelDistanceCost()
 max_travel_time_cost = MaxTravelTimeCost()
@@ -527,7 +578,9 @@ unassigned_visits_cost = UnassignedVisitsCost()
 # The default set, in list_constraints() order (unit constraints, then the two globals).
 _DEFAULTS = (
     vehicle_capacity_cost,
+    vehicle_capacities_cost,
     max_end_time_cost,
+    vehicle_break_cost,
     travel_time_cost,
     travel_distance_cost,
     max_travel_time_cost,

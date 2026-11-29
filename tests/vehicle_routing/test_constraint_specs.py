@@ -75,7 +75,9 @@ def test_list_constraints_matches_the_spec_names():
     available = vrp.list_constraints()
     assert available == [
         "vehicle_capacity_cost",
+        "vehicle_capacities_cost",
         "max_end_time_cost",
+        "vehicle_break_cost",
         "travel_time_cost",
         "travel_distance_cost",
         "max_travel_time_cost",
@@ -245,7 +247,9 @@ def test_score_reweighting_is_linear_without_rescoring():
 # (name, default_level, default_weight, default_enabled), list_constraints() order.
 EXPECTED_INFO = [
     ("vehicle_capacity_cost", "hard", 1.0, True),
+    ("vehicle_capacities_cost", "hard", 1.0, True),
     ("max_end_time_cost", "hard", 1.0, True),
+    ("vehicle_break_cost", "hard", 1.0, True),
     ("travel_time_cost", "soft", 1.0, True),
     ("travel_distance_cost", "soft", 0.0, False),
     ("max_travel_time_cost", "hard", 1.0, True),

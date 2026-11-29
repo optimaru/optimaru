@@ -280,6 +280,7 @@ def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
         "route_duration_seconds": 150,
         "waiting_seconds": 0,
         "service_seconds": 120,
+        "break_seconds": 0,
     }
 
     round_trip = _line({"end_depot": "S"}, ROUND_TRIP)

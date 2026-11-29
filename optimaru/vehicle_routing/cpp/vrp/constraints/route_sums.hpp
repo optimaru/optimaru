@@ -82,9 +82,12 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         }
         // No visit's window opens after any vehicle leaves: arrival is always
         // the service start, so finish times follow from the sums alone.
-        noWaiting_ = true;
+        // Several windows on a visit or a break on a route move finish times
+        // the sums cannot see, so such a plan counts as one with waiting.
+        noWaiting_ = !plan.hasBreaks();
         for (const Visit& visit : plan.visits) {
-            noWaiting_ = noWaiting_ && visit.minStartTime <= earliestDeparture;
+            noWaiting_ = noWaiting_ && visit.minStartTime <= earliestDeparture &&
+                         visit.timeWindows.size() <= 1;
         }
     }
 

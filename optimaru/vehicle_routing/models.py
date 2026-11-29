@@ -26,7 +26,9 @@ Driving seconds and meters come from the vehicle's travel profile
 (`RoutingInput.profiles`, dicts keyed by depot and visit ids); without one,
 straight lines between the coordinates. A profile also names the visits its
 vehicles may not serve (`forbidden_visits`) and those they are preferred for
-(`preferred_visits`).
+(`preferred_visits`). A visit may give several `time_windows`, a vehicle extra
+`capacities` (against the visits' `demands`) and its driver's `breaks`; the solution
+reports where each route takes its breaks (`RouteSolution.breaks`).
 """
 
 from typing import Any
@@ -52,6 +54,8 @@ from .constraints import get_constraints
 __all__ = [
     "DEFAULT_PROFILE",
     "MISSING_TRAVEL_VALUE",
+    "BreakModel",
+    "BreakStop",
     "DepotModel",
     "RoutePlanRequest",
     "RouteSolution",
@@ -62,6 +66,8 @@ __all__ = [
     "VisitModel",
     "VisitStop",
     "parameter_uses",
+    "route_breaks",
+    "service_start",
     "solve_request",
     "to_plan",
     "vehicle_metrics",
@@ -93,6 +99,20 @@ class TravelProfile(_routing.TravelProfile):
     @model_validator(mode="after")
     def _check_visits(self):
         check_profile_jobs(self, "forbidden_visits", "preferred_visits")
+        return self
+
+
+class BreakModel(StrictModel):
+    """A driver's break: it starts between ``earliest_start`` and ``latest_start`` and lasts ``duration``."""
+
+    earliest_start: int = Field(description="Earliest start, in seconds from the day start.")
+    latest_start: int = Field(description="Latest start, in seconds from the day start; not before earliest_start.")
+    duration: int = Field(ge=0, description="Length of the break in seconds.")
+
+    @model_validator(mode="after")
+    def _check_window(self):
+        if self.latest_start < self.earliest_start:
+            raise ValueError(f"latest_start {self.latest_start} is before earliest_start {self.earliest_start}")
         return self
 
 
@@ -128,6 +148,31 @@ class VehicleModel(StrictModel):
             "route holds."
         ),
     )
+    capacities: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Extra capacity dimensions (weight, volume, ...) beside `capacity`, held against the "
+            "visits' `demands` by `vehicle_capacities_cost` (hard). Every vehicle lists the same "
+            "number; empty (the default) for none."
+        ),
+    )
+    breaks: list[BreakModel] = Field(
+        default_factory=list,
+        description=(
+            "The driver's breaks, in the order they are taken (`earliest_start` never decreases). "
+            "The route takes each one inside its window where it can: while waiting at a visit "
+            "when it fits there whole, otherwise before driving on, which moves the later "
+            "arrivals. A break that starts after its `latest_start` costs `vehicle_break_cost` "
+            "(hard); one whose `earliest_start` comes after the route has ended is not taken."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_breaks(self):
+        starts = [pause.earliest_start for pause in self.breaks]
+        if starts != sorted(starts):
+            raise ValueError(f"vehicle {self.id}: list the breaks in the order they are taken (by earliest_start)")
+        return self
 
 
 class VisitModel(StrictModel):
@@ -154,6 +199,37 @@ class VisitModel(StrictModel):
             "be served in either order, and other visits may come in between."
         ),
     )
+    time_windows: list[tuple[int, int]] = Field(
+        default_factory=list,
+        description=(
+            "Several `[start, end]` windows in seconds, in time order and not overlapping, "
+            "instead of `min_start_time` / `max_end_time` (leave those at their defaults). The "
+            "vehicle is served in the first window whose end it can still meet (arrival + "
+            "service <= end), waiting for that window to open; a visit that meets none is late "
+            "against the last (`max_end_time_cost`). Empty (the default): the one window "
+            "`[min_start_time, max_end_time]`."
+        ),
+    )
+    demands: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Demand in each of the vehicles' extra capacity dimensions (`capacities`), in "
+            "their order; empty (the default) is 0 in each."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_windows(self):
+        if not self.time_windows:
+            return self
+        if self.min_start_time != 0 or self.max_end_time != 24 * 3600:
+            raise ValueError(f"visit {self.id}: give time_windows or min_start_time / max_end_time, not both")
+        for k, (start, end) in enumerate(self.time_windows):
+            if end < start:
+                raise ValueError(f"visit {self.id}: time window {k} ends before it starts")
+            if k and start < self.time_windows[k - 1][1]:
+                raise ValueError(f"visit {self.id}: time window {k} starts before the one before it ends")
+        return self
 
 
 class RoutingInput(StrictModel):
@@ -184,7 +260,21 @@ class RoutingInput(StrictModel):
                     raise ValueError(f"profile {name!r}: {field} names unknown visits {unknown[:10]}")
         self._check_initial_routes()
         self._check_groups()
+        self._check_dimensions()
         return self
+
+    def _check_dimensions(self) -> None:
+        """Every vehicle lists as many capacities, and no visit more demands than that."""
+        counts = {len(vehicle.capacities) for vehicle in self.vehicles}
+        if len(counts) > 1:
+            raise ValueError(f"vehicles list {sorted(counts)} capacities: every vehicle lists the same dimensions")
+        dimensions = counts.pop() if counts else 0
+        for visit in self.visits:
+            if len(visit.demands) > dimensions:
+                raise ValueError(
+                    f"visit {visit.id} lists {len(visit.demands)} demands, more than the {dimensions} "
+                    "capacities of the vehicles"
+                )
 
     def _check_groups(self) -> None:
         """A visit comes after visits of its own group only, and the order has no cycle."""
@@ -238,6 +328,21 @@ class VisitStop(StrictModel):
     demand: int
 
 
+class BreakStop(StrictModel):
+    """A break a route takes."""
+
+    break_index: int = Field(description="Which of the vehicle's `breaks` (index in its list).")
+    start_time: int = Field(description="When the break starts, in seconds from the day start.")
+    duration: int
+    position: int = Field(
+        description=(
+            "How many of the route's visits come before the break: it is taken between visit "
+            "`position - 1` and visit `position` (before the first visit at 0, after the last at the "
+            "route's length), while waiting at the latter or before driving to it."
+        )
+    )
+
+
 class VehicleMetrics(StrictModel):
     """Per-vehicle figures derived from a finished route (post-processing).
 
@@ -254,6 +359,7 @@ class VehicleMetrics(StrictModel):
     route_duration_seconds: int = 0  # end_time - departure_time
     waiting_seconds: int = 0  # idle time spent before a visit's window opens
     service_seconds: int = 0
+    break_seconds: int = 0  # the breaks the route takes
 
 
 class RouteSolution(StrictModel):
@@ -264,6 +370,10 @@ class RouteSolution(StrictModel):
     total_driving_seconds: int
     total_driving_meters: int = 0
     vehicle_metrics: dict[str, VehicleMetrics] = Field(default_factory=dict)
+    breaks: dict[str, list[BreakStop]] = Field(
+        default_factory=dict,
+        description="Vehicle id -> the breaks its route takes, in order; vehicles that take none are left out.",
+    )
 
 
 def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
@@ -299,6 +409,8 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
             -1 if v.end_depot is None else depot_index[v.end_depot],
             profile_index[v.profile],
             profile_visits_index,
+            capacities=v.capacities,
+            breaks=[_core.Break(b.earliest_start, b.latest_start, b.duration) for b in v.breaks],
         )
         for v, profile_visits_index in zip(model_input.vehicles, visits_index_of, strict=True)
     ]
@@ -318,6 +430,8 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
                 visit.unassigned_penalty_minutes,
                 group_index.setdefault(visit.group, len(group_index)) if visit.group else -1,
                 [visit_index[earlier] for earlier in visit.after],
+                time_windows=visit.time_windows,
+                demands=visit.demands,
             )
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
@@ -335,17 +449,55 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
     )
 
 
-def vehicle_metrics(plan: "_core.VehicleRoutePlan", routes: dict[str, list[VisitStop]]) -> dict[str, VehicleMetrics]:
+def service_start(visit: "_core.Visit", arrival: int) -> int:
+    """When service starts at ``visit`` on an arrival at ``arrival``: the engine's rule.
+
+    At once inside the window, else when it opens; with several windows the first whose end the
+    arrival still meets (arrival + service <= end), the last when it meets none."""
+    windows = visit.time_windows
+    if not windows:
+        return max(arrival, visit.min_start_time)
+    for start, end in windows:
+        if arrival + visit.service_duration <= end:
+            return max(arrival, start)
+    return max(arrival, windows[-1][0])
+
+
+def route_breaks(plan: "_core.VehicleRoutePlan") -> dict[str, list[BreakStop]]:
+    """The breaks each route of a solved or scored plan takes (its derived break fields)."""
+    out: dict[str, list[BreakStop]] = {}
+    for vehicle in plan.vehicles:
+        taken = [
+            BreakStop(break_index=k, start_time=start, duration=pause.duration, position=position)
+            for k, (pause, start, position) in enumerate(
+                zip(vehicle.breaks, vehicle.break_start_times, vehicle.break_positions, strict=True)
+            )
+            if position >= 0
+        ]
+        if taken:
+            out[vehicle.id] = taken
+    return out
+
+
+def vehicle_metrics(
+    plan: "_core.VehicleRoutePlan",
+    routes: dict[str, list[VisitStop]],
+    breaks: dict[str, list[BreakStop]] | None = None,
+) -> dict[str, VehicleMetrics]:
     """Post-process finished routes into per-vehicle figures.
 
-    Works for any backend: it only needs the stop order and the arrival times
-    the backend reported, and re-derives departures as
-    ``max(arrival, min_start_time) + service_duration``.
+    Works for any backend: it only needs the stop order, the arrival times and the breaks
+    the backend reported (``breaks``; None reads them off the plan, `route_breaks`), and
+    re-derives departures as ``service_start(visit, arrival) + service_duration``. A break
+    taken after the last visit moves the route end.
     """
+    if breaks is None:
+        breaks = route_breaks(plan)
     visit_by_id = {visit.id: visit for visit in plan.visits}
     metrics: dict[str, VehicleMetrics] = {}
     for vehicle in plan.vehicles:
         stops = routes.get(vehicle.id, [])
+        taken = breaks.get(vehicle.id, [])
         profile = vehicle.profile_index
         load = driving = meters = waiting = service = 0
         previous = vehicle.start_location_index
@@ -355,10 +507,15 @@ def vehicle_metrics(plan: "_core.VehicleRoutePlan", routes: dict[str, list[Visit
             load += visit.demand
             driving += plan.driving_time(previous, visit.location_index, profile)
             meters += plan.driving_distance(previous, visit.location_index, profile)
-            waiting += max(0, visit.min_start_time - stop.arrival_time)
+            start = service_start(visit, stop.arrival_time)
+            waiting += start - stop.arrival_time
             service += visit.service_duration
-            departure = max(stop.arrival_time, visit.min_start_time) + visit.service_duration
+            departure = start + visit.service_duration
             previous = visit.location_index
+        if stops:
+            for pause in taken:
+                if pause.position >= len(stops):
+                    departure = max(departure, pause.start_time) + pause.duration
         if stops and vehicle.end_location_index >= 0:
             leg = plan.driving_time(previous, vehicle.end_location_index, profile)
             driving += leg
@@ -374,6 +531,7 @@ def vehicle_metrics(plan: "_core.VehicleRoutePlan", routes: dict[str, list[Visit
             route_duration_seconds=departure - vehicle.departure_time,
             waiting_seconds=waiting,
             service_seconds=service,
+            break_seconds=sum(pause.duration for pause in taken),
         )
     return metrics
 
@@ -387,9 +545,13 @@ _VEHICLE_COSTS = (
     ("min_load_ratio", 0.0, ("min_capacity_utilization_cost",)),
     ("fixed_cost", 0.0, ("vehicle_fixed_cost",)),
     ("max_route_radius_meters", 0.0, ("max_route_radius_cost",)),
+    ("capacities", [], ("vehicle_capacities_cost",)),
+    ("breaks", [], ("vehicle_break_cost",)),
 )
 _VISIT_COSTS = (
     ("max_end_time", 24 * 3600, ("max_end_time_cost",)),
+    ("time_windows", [], ("max_end_time_cost",)),
+    ("demands", [], ("vehicle_capacities_cost",)),
     ("unassigned_penalty_minutes", -1, ("unassigned_visits_cost",)),
     ("group", None, ("visit_group_cost",)),
     ("after", [], ("visit_order_cost",)),
@@ -456,8 +618,9 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         for v in request.model_input.vehicles
     )
     if constraints is None and not has_route_policy:
-        # Visit groups and profile visit lists need no entry above: Solver.solve itself scores
-        # a plan with either on the default constraints.
+        # Visit groups, profile visit lists, several windows on a visit, breaks and capacity
+        # dimensions need no entry above: Solver.solve itself scores such a plan on the default
+        # constraints.
         solver.solve(plan)
     else:
         if constraints is None:
@@ -479,7 +642,8 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
             )
             assigned.add(visit.id)
         routes[vehicle.id] = stops
-    metrics = vehicle_metrics(plan, routes)
+    breaks = route_breaks(plan)
+    metrics = vehicle_metrics(plan, routes, breaks)
 
     score = plan.score
     return RouteSolution(
@@ -490,6 +654,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         total_driving_seconds=sum(m.driving_seconds for m in metrics.values()),
         total_driving_meters=sum(m.driving_meters for m in metrics.values()),
         vehicle_metrics=metrics,
+        breaks=breaks,
     )
 
 

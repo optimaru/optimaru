@@ -1,6 +1,6 @@
 """Vehicle routing — C++ core with Python helpers.
 
-`Location`, `Visit`, `Vehicle`, `VehicleRoutePlan`, `Score`, `Solver`,
+`Location`, `Visit`, `Vehicle`, `Break`, `VehicleRoutePlan`, `Score`, `Solver`,
 `SolverConfig`, `AcceptorType`, `OperatorSelectionType` and `calculate_score`
 come from the compiled C++ core (`_core`). Each vehicle's ordered
 `visit_indices` list (its route) is the decision; a visit
@@ -27,8 +27,9 @@ each default.
 
 Score convention (hard / medium / soft), at the default weights:
 
-* **hard** — capacity excess (`vehicle_capacity_cost`) + time-window lateness
-  (`max_end_time_cost`), plus the optional route policies
+* **hard** — capacity excess (`vehicle_capacity_cost`, `vehicle_capacities_cost`) +
+  time-window lateness (`max_end_time_cost`) + late breaks (`vehicle_break_cost`), plus
+  the optional route policies
   (`max_travel_time_cost`, `max_route_duration_cost`,
   `vehicle_max_end_time_cost`, `max_stops_cost`, `max_route_radius_cost`).
   0 = feasible.
@@ -45,6 +46,13 @@ and `after` (`Visit.after_visit_indices`) puts a partial order on them
 (`visit_order_cost`, hard). A group operator moves a group between vehicles as one
 unit (`ruin_recreate.group_ruin`).
 
+A visit may have several time windows (`Visit.time_windows`; `max_end_time_cost`
+measures lateness against the last), a vehicle extra capacity dimensions such as
+weight and volume (`Vehicle.capacities` against `Visit.demands`;
+`vehicle_capacities_cost`, hard) and driver breaks (`Vehicle.breaks`, taken inside
+their windows where the route allows; `vehicle_break_cost`, hard, for one that starts
+late).
+
 A vehicle's profile may list visits it may not serve (`ProfileVisits`,
 `TravelProfile.forbidden_visits`; `profile_forbidden_visit_cost`, hard and always on)
 and visits it is preferred for (`TravelProfile.preferred_visits`;
@@ -60,6 +68,7 @@ from .._config import grouped as _grouped
 from .._solve import solve_in_place, solver_config
 from ._core import (
     AcceptorType,
+    Break,
     ConstraintInfo,
     Location,
     OperatorSelectionType,
@@ -82,6 +91,7 @@ SolverConfig = _grouped(SolverConfig, module=__name__)
 
 __all__ = [
     "AcceptorType",
+    "Break",
     "ConstraintInfo",
     "Location",
     "OperatorSelectionType",
@@ -135,7 +145,8 @@ def solve(
     `visit_order_cost` are among them, and they are not among the four core constraints a
     plan is otherwise scored on. That is the whole default set, so the vehicle limits of
     such a plan are scored too. So is a plan whose profiles list visits
-    (`VehicleRoutePlan.profile_visits`). ``parallel_solver_count`` applies there and with
+    (`VehicleRoutePlan.profile_visits`), one with a visit with several time windows, a
+    break or an extra capacity dimension. ``parallel_solver_count`` applies there and with
     ``constraints`` alike: every start scores on its own copy of the constraints.
 
     A list passed as ``constraints`` is used as it is, with one exception:
