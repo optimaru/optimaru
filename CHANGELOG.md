@@ -12,7 +12,10 @@
   picks one of them or the move mix, and their share is at most what the strategies leave
   (`share = 1`: every such step). Strategies whose weights add up to 1 or more now take every
   step, in proportion, and leave none to the move mix (before, the mix kept the product of the
-  misses): keep their sum well below 1. A table with nothing to choose between draws no random number, so seeded results
+  misses): keep their sum well below 1. A solve now refuses (`ValueError` in Python) a
+  strategy weight, `custom_moves.share` or `acceptance.later_stage_custom_move_share` that is not
+  a finite number, and weights whose sum is not; a NaN weight used to turn its strategy off
+  silently, and in one draw it would spoil every entry after it. A table with nothing to choose between draws no random number, so seeded results
   are unchanged where a solve has no strategy, or one strategy and no use-case moves below share 1:
   every use case at its defaults except vehicle routing (five strategies), employee scheduling and
   knapsack (one strategy beside use-case moves at a share below 1), which were measured at 30 s

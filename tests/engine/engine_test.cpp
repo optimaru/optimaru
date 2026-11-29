@@ -3086,12 +3086,14 @@ void testMoveTable() {
         }
         return false;
     };
-    optimaru::Settings fine, nanWeight, hugeWeights, nanShare;
+    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, infLater;
+    infLater.acceptance.later_stage_custom_move_share = INFINITY;
     nanWeight.strategies.descent_weight = std::nan("");
     hugeWeights.strategies.descent_weight = 1e308;
     hugeWeights.strategies.ruin_recreate_weight = 1e308;
     nanShare.custom_moves.share = std::nan("");
-    check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare),
+    check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
+                  refuses(infLater),
           "check_move_table refuses a NaN weight, an infinite total and a NaN share");
     std::mt19937_64 nanRng(5), nanUntouched(5);
     check(!Table().draw(nanRng, std::nan("")).use_case_moves && nanRng() == nanUntouched(),

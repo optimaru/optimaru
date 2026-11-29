@@ -56,14 +56,18 @@ public:
         bool use_case_moves = false;
     };
 
-    // A weight that is not a finite number, or a total that is not, is
-    // refused: in one draw it would take every entry after it with it, not
-    // only its own. (check_move_table refuses them first, by setting name,
-    // before a solve touches the problem; this is the backstop.)
+    // A backstop for check_move_table, which refuses the same settings by
+    // their Python names before a solve touches the problem: an infinite
+    // weight, or weights whose sum is not finite, would take every entry
+    // after them with them in one draw. (A NaN weight is skipped by the
+    // callers' weight > 0 tests before it gets here.)
     void add_strategy(double weight, MoveOperator<Solution>* op) {
-        if (!std::isfinite(weight) || !std::isfinite(strategy_total_ + weight)) {
+        if (!std::isfinite(weight)) {
             throw std::invalid_argument(std::string("the weight of the built-in strategy ") +
                                         op->name() + " must be a finite number");
+        }
+        if (!std::isfinite(strategy_total_ + weight)) {
+            throw std::invalid_argument("the strategy weights must add up to a finite number");
         }
         if (weight <= 0.0) return;
         strategies_.push_back({weight, op});
@@ -106,9 +110,11 @@ private:
 };
 
 // Refuses move-table settings a draw cannot use, by their Python names: a
-// strategy weight or a use-case share that is not a finite number, or
-// strategy weights whose sum is not. Solver::solve calls it before anything
-// is touched.
+// strategy weight, the use-case share or its later-stage factor that is not
+// a finite number, or strategy weights whose sum is not. Every strategy
+// weight is checked whatever the solution's shape, also the sequence-only
+// ones an assignment solve does not register. Solver::solve and
+// solve_multistart call it before anything is touched.
 inline void check_move_table(const Settings& settings) {
     const StrategySettings& st = settings.strategies;
     const std::pair<const char*, double> weights[] = {
@@ -131,6 +137,10 @@ inline void check_move_table(const Settings& settings) {
     }
     if (!std::isfinite(settings.custom_moves.share)) {
         throw std::invalid_argument("custom_moves.share must be a finite number");
+    }
+    if (!std::isfinite(settings.acceptance.later_stage_custom_move_share)) {
+        throw std::invalid_argument(
+                "acceptance.later_stage_custom_move_share must be a finite number");
     }
 }
 

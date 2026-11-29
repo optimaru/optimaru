@@ -149,7 +149,7 @@ use case's moves were tuned against the move mix, so on their steps the adaptive
 selector chooses between them and the mix, by what each has found so far. Their
 share is at most what the strategies leave: `share = 1` means every step the
 strategies do not take. A table with nothing to choose between draws no random
-number.
+number. A share that is not a finite number is refused before the solve starts.
 
 - Code: `Solver::choose_move` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)
   and `MoveTable` in

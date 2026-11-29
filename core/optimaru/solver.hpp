@@ -189,6 +189,7 @@ public:
     // way: on every start's thread at once.
     template <typename ObjectiveFactory>
     Score solve_multistart(Solution& solution, ObjectiveFactory&& make_objective) {
+        check_move_table(config_);  // before the copies and the objectives
         require_pinned_values<Traits>(solution);
         const int starts = std::max(1, config_.run.parallel_starts);
         if (starts == 1) {
