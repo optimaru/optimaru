@@ -9,7 +9,7 @@ namespace st {
 
 // The quickstart model's score as one monolithic function: six pairwise
 // terms plus teacherUnavailabilityCost. The quickstart model has no
-// constraint registry (solve(mode="quickstart") takes no constraints=); the
+// constraint registry (quickstart.solve takes no constraints=); the
 // terms carry the same *Cost names as the canonical model where they mean the
 // same thing (teacherConflictCost, classConflictCost).
 //

@@ -8,6 +8,8 @@ period 3 (fixed_slots); Kim (T_KOR) is unavailable Monday period 1.
 
 import pytest
 
+import optimaru.school_timetabling as st
+
 
 # Also the small problem of tests/_problems.py.
 def demo_problem() -> dict:
@@ -73,6 +75,22 @@ def demo_problem() -> dict:
         ],
         "courses": courses,
     }
+
+
+def solve_dict(problem: dict, *, constraints=None, **fields) -> dict:
+    """`problem` (a `TimetableProblem` dict) through `solve_request`, the result as its JSON dict.
+
+    ``fields`` are the `models.TimetableRequest` fields beside the problem (time_limit_seconds,
+    random_seed, mode, weights, initial_solution, solver_parameters, ...)."""
+    request = st.models.TimetableRequest(model_input=problem, **fields)
+    return st.solve_request(request, constraints=constraints).model_dump(mode="json")
+
+
+def solve_table(problem: dict, **keywords):
+    """`problem` converted and solved with `st.solve`: (the `ConvertedProblem`, the result dict)."""
+    converted = st.convert_problem(problem)
+    st.solve(converted.table, **keywords)
+    return converted, st.convert_solution(converted, constraints=keywords.get("constraints"))
 
 
 @pytest.fixture

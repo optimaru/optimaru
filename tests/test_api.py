@@ -13,7 +13,7 @@ import pytest
 import optimaru
 from optimaru import _api
 
-from ._api_server import DICT_USE_CASES, MODEL_USE_CASES, REQUEST_USE_CASES, ApiStandIn, package_of
+from ._api_server import MODEL_USE_CASES, REQUEST_USE_CASES, ApiStandIn, package_of
 from ._build import use_case_module
 from ._problems import score_of, small_problem
 
@@ -57,7 +57,9 @@ def request_of(slug: str):
             orders=[models.OrderModel(id="order1", items=items)],
         )
     if slug == "school-timetabling":
-        return models.TimetableRequest(model_input=small_problem(package), time_limit_seconds=0.2)
+        from .school_timetabling.conftest import demo_problem
+
+        return models.TimetableRequest(model_input=demo_problem(), time_limit_seconds=0.2)
     if slug == "pickup-delivery":
 
         def stop(name):
@@ -380,7 +382,7 @@ def test_solve_request_returns_the_response_model(api, slug):
     assert set(solution.model_dump(mode="json")) == set(here.model_dump(mode="json"))
 
 
-@pytest.mark.parametrize("slug", sorted(set(REQUEST_USE_CASES) - DICT_USE_CASES))
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
 def test_solve_of_a_compiled_problem_names_solve_request(api, slug):
     package = package_of(slug)
     module = use_case_module(package)
@@ -389,181 +391,57 @@ def test_solve_of_a_compiled_problem_names_solve_request(api, slug):
     assert not api.requests
 
 
-def test_school_timetablings_solve_sends_its_call_as_the_request(api):
-    school = use_case_module("school_timetabling")
-    from optimaru.school_timetabling.models import TimetableProblemModel
-
-    problem = small_problem("school_timetabling")
-    before = dict(problem)
-    keywords = {"time_limit_seconds": 30, "random_seed": 3, "weights": {"teacher_gap_cost": 40}}
-    config = school.canon.SolverConfig()
-    config.stop.step_limit = 300
-
-    solved = school.solve(problem, config=config, **keywords)
-
-    assert problem == before
-    (created,) = api.created()
-    assert created.path == "/api/use-cases/school-timetabling/solve/jobs"
-    request = created.body["request"]
-    assert request["model_input"] == TimetableProblemModel.model_validate(problem).model_dump(mode="json")
-    assert {name: request[name] for name in ("time_limit_seconds", "random_seed", "weights", "mode")} == {
-        "time_limit_seconds": 30.0,
-        "random_seed": 3,
-        "weights": {"teacher_gap_cost": 40.0},
-        "mode": "canonical",
-    }
-    assert request["solver_parameters"] == {"stop": {"step_limit": 300}}
-    assert "constraints" not in created.body
-    here = school.solve.__wrapped__(problem, config=config, **keywords)
-    assert set(solved) == set(here)
-    assert solved["lessons"] == here["lessons"] and solved["penalties"] == here["penalties"]
-
-
-def test_school_timetablings_config_travels_as_the_request_fields(api):
-    school = use_case_module("school_timetabling")
-    config = school.canon.SolverConfig()
-    config.stop.time_limit_seconds = 7
-    config.run.random_seed = 5
-    config.stop.step_limit = 100
-    config.stop.target_score = (0, float("-inf"))
-    config.cost.weights = school.canon.ObjectiveWeights()
-    config.cost.weights.teacher_gap_cost = 33
-
-    school.solve(small_problem("school_timetabling"), config=config, random_seed=9)
-
-    request = api.created()[0].body["request"]
-    assert request["time_limit_seconds"] == 7.0
-    assert request["random_seed"] == 9  # the keyword wins over the config, as it does here
-    assert request["stop_at_first_feasible"] is True
-    assert request["solver_parameters"] == {"stop": {"step_limit": 100}}
-    assert request["weights"]["teacher_gap_cost"] == 33.0
-
-
 def test_school_timetablings_selection_travels_as_its_picks(api):
     school = use_case_module("school_timetabling")
-    from optimaru.school_timetabling.constraints import Assembly
+    from optimaru.school_timetabling.constraints import TeacherGapCost, get_constraints
 
-    problem = small_problem("school_timetabling")
-    picks = Assembly().add("teacher_gap_cost", weight=40).drop("teacher_workday_cost")
-    school.solve(problem, time_limit_seconds=0.2, constraints=picks)
-    # Names, with the costs of what the problem sets (unavailable times, period preferences):
-    # a selection without them is refused before anything is sent.
-    names = [
-        "class_conflict_cost",
-        "teacher_gap_cost",
-        "disallowed_slot_cost",
-        "avoided_period_cost",
-        "non_preferred_period_cost",
+    request = request_of("school-timetabling")
+    picks = [
+        TeacherGapCost(weight=40) if spec.name == "teacher_gap_cost" else spec
+        for spec in get_constraints()
+        if spec.name != "teacher_workday_cost"
     ]
-    school.solve(problem, time_limit_seconds=0.2, constraints=names)
-    with pytest.raises(ValueError, match="sets unavailable, but the constraints leave out disallowed_slot_cost"):
-        school.solve(problem, time_limit_seconds=0.2, constraints=["class_conflict_cost", "teacher_gap_cost"])
+    solved = school.solve_request(request, constraints=picks)
 
-    first, second = (created.body["constraints"] for created in api.created())
-    assert [item["name"] for item in first] == [spec.name for spec in picks]
-    assert next(item for item in first if item["name"] == "teacher_gap_cost")["weight"] == 40
-    assert [item["name"] for item in second] == names
-    assert [[pick.name for pick in keywords["constraints"]] for _, keywords in api.calls] == [
-        [spec.name for spec in picks],
-        names,
-    ]
+    (created,) = api.created()
+    assert [item["name"] for item in created.body["constraints"]] == [spec.name for spec in picks]
+    assert next(item for item in created.body["constraints"] if item["name"] == "teacher_gap_cost")["weight"] == 40
+    ((_, keywords),) = api.calls
+    assert keywords["constraints"] == picks
+    # The result is weighed as the selection weighs it: the gaps at 40, the workdays left out.
+    weights = dict(school.constraints.default_weights(), teacher_gap_cost=40, teacher_workday_cost=0)
+    assert solved.objective_value == sum(weights[name] * count for name, count in solved.penalties.items())
 
 
-def test_school_timetablings_solve_refuses_what_cannot_travel(api):
+def test_school_timetablings_starting_solution_and_mode_travel_in_the_request(api):
     school = use_case_module("school_timetabling")
-    problem = small_problem("school_timetabling")
-    with pytest.raises(ValueError, match="on_new_best is a callback"):
-        school.solve(problem, on_new_best=lambda *_: None)
-    with pytest.raises(ValueError, match="canonical mode only"):
-        school.solve(problem, mode="quickstart", weights={"teacher_gap_cost": 1})
-    with pytest.raises(ValueError, match="unknown mode"):
-        school.solve(problem, mode="fast")
-    assert not api.requests
-
-
-def test_school_timetablings_initial_solution_travels_in_the_request(api):
-    school = use_case_module("school_timetabling")
-    problem = small_problem("school_timetabling")
-    start = school.solve.__wrapped__(problem, time_limit_seconds=0.2, random_seed=1)
-
-    school.solve(problem, time_limit_seconds=0, initial_solution=start)
-
-    request = api.created()[0].body["request"]
-    assert [lesson["course_id"] for lesson in request["initial_solution"]["lessons"]] == [
-        lesson["course_id"] for lesson in start["lessons"]
-    ]
-
-
-def test_school_timetablings_minimal_start_travels_as_a_local_solve_takes_it(api):
-    school = use_case_module("school_timetabling")
-    problem = small_problem("school_timetabling")
-    start = school.solve.__wrapped__(problem, time_limit_seconds=0.2, random_seed=1)
-    # Course and slot only, and a key of another backend's own: what inject_solution reads.
-    # A slot key of its own too, as a CP-SAT result may carry.
+    request = request_of("school-timetabling")
+    start = school.solve_request.__wrapped__(request.model_copy(update={"random_seed": 1}))
+    # Course and slot only, and keys of another backend's own: what inject_solution reads.
     minimal = {
-        "lessons": [{"course_id": x["course_id"], "slot": {**x["slot"], "slot_index": 0}} for x in start["lessons"]],
+        "lessons": [
+            {"course_id": x.course_id, "slot": {"day": x.slot.day, "period": x.slot.period}} for x in start.lessons
+        ],
         "solver": "x",
     }
+    resumed = school.with_initial_solution(request.model_copy(update={"time_limit_seconds": 0.0}), minimal)
 
-    solved = school.solve(problem, time_limit_seconds=0, initial_solution=minimal)
+    solved = school.solve_request(resumed)
 
-    lessons = api.created()[0].body["request"]["initial_solution"]["lessons"]
-    assert [(x["course_id"], x["slot"]) for x in lessons] == [
-        (x["course_id"], {"day": x["slot"]["day"], "period": x["slot"]["period"]}) for x in minimal["lessons"]
+    sent = api.created()[0].body["request"]
+    assert [(x["course_id"], x["slot"]) for x in sent["initial_solution"]["lessons"]] == [
+        (x["course_id"], x["slot"]) for x in minimal["lessons"]
     ]
-    here = school.solve.__wrapped__(problem, time_limit_seconds=0, initial_solution=minimal)
-    assert solved["lessons"] == here["lessons"]
-    with pytest.raises(ValueError, match="initial_solution has no lessons"):
-        school.solve(problem, initial_solution={"status": "FEASIBLE"})
+    assert solved.lessons == school.solve_request.__wrapped__(resumed).lessons
 
-
-@pytest.mark.parametrize("domain", ["canon", "quickstart"])
-def test_school_timetablings_config_fields_are_plain_but_weights(domain):
-    """The config scan of `_api_request` sends every field that changed: each must be one JSON carries."""
-    school = use_case_module("school_timetabling")
-    config = school.canon.SolverConfig() if domain == "canon" else school.SolverConfig()
-    for group, settings in config.to_dict().items():
-        for name, value in settings.items():
-            if (group, name) in (("cost", "weights"), ("stop", "target_score")):
-                continue  # target_score is infinite by default; only a changed one travels, as a list
-            _api._plain(value, f"{group}.{name}")
-
-
-def test_school_timetablings_quickstart_mode_travels_with_its_config(api):
-    school = use_case_module("school_timetabling")
-    problem = small_problem("school_timetabling")
-    config = school.SolverConfig()
-    config.stop.step_limit = 200
-
-    solved = school.solve(problem, mode="quickstart", config=config, random_seed=2)
-
-    request = api.created()[0].body["request"]
-    assert request["mode"] == "quickstart"
-    assert request["solver_parameters"] == {"stop": {"step_limit": 200}}
-    assert request["weights"] is None
-    here = school.solve.__wrapped__(problem, mode="quickstart", config=config, random_seed=2)
-    assert solved["lessons"] == here["lessons"]
-
-
-def test_school_timetablings_own_score_limit_travels_as_a_solver_parameter(api):
-    school = use_case_module("school_timetabling")
-    config = school.canon.SolverConfig()
-    config.stop.target_score = (0, -50.0)
-
-    school.solve(small_problem("school_timetabling"), config=config, time_limit_seconds=0.2)
-
-    request = api.created()[0].body["request"]
-    assert request["solver_parameters"] == {"stop": {"target_score": [0, -50.0]}}
-    assert request["stop_at_first_feasible"] is False
-
-
-def test_school_timetablings_weights_beside_a_selection_are_refused_before_sending(api):
-    school = use_case_module("school_timetabling")
-    with pytest.raises(ValueError, match="default fast path only"):
-        school.solve(
-            small_problem("school_timetabling"), weights={"teacher_gap_cost": 40}, constraints=["teacher_gap_cost"]
-        )
-    assert not api.requests
+    quick = request.model_copy(update={"mode": "quickstart", "solver_parameters": {"stop": {"step_limit": 200}}})
+    school.solve_request(quick)
+    sent = api.created()[1].body["request"]
+    assert (sent["mode"], sent["solver_parameters"], sent["weights"]) == (
+        "quickstart",
+        {"stop": {"step_limit": 200}},
+        None,
+    )
 
 
 # --- constraints and config as the API reads them back ------------------------------------------

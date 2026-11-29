@@ -2,7 +2,8 @@
 
 import pytest
 
-from optimaru.school_timetabling import canon, convert_problem, convert_solution
+import optimaru.school_timetabling as st
+from optimaru.school_timetabling import convert_problem, convert_solution
 
 
 def test_course_expansion(problem):
@@ -219,7 +220,7 @@ def test_round_trip_rooms_and_penalties(problem):
 
     # penalties are the raw soft costs keyed by the soft constraint names, objective_value the
     # weighted sum at the default weights (cpsat units).
-    costs = canon.constraint_costs(table)
+    costs = st.constraint_costs(table)
     soft = [name for name, entry in costs.items() if entry["level"] == "soft"]
     assert (
         list(result["penalties"])
@@ -235,4 +236,4 @@ def test_round_trip_rooms_and_penalties(problem):
     )
     assert result["penalties"] == {name: int(sum(costs[name]["costs"])) for name in soft}
     assert result["objective_value"] == sum(costs[name]["weight"] * result["penalties"][name] for name in soft)
-    assert result["objective_value"] == -canon.calculate_score(table).soft
+    assert result["objective_value"] == -st.calculate_score(table).soft

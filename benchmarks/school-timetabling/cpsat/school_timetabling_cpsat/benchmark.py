@@ -1,7 +1,7 @@
 """Engine vs CP-SAT comparison for school timetabling (the canonical model, track 2).
 
 Both solvers get the same canonical `TimetableProblem` and wall-clock budget: the engine is
-`optimaru.school_timetabling.solve` (single-threaded), CP-SAT is `teacher_scheduling.solve`,
+`optimaru.school_timetabling.solve` on the converted `Timetable` (single-threaded), CP-SAT is `teacher_scheduling.solve`,
 the reference model of this project. Both timetables are rescored by
 `teacher_scheduling.validate` (`school_timetabling_cpsat.validator`): hard violations, then the
 soft penalty at the default weights.
@@ -61,9 +61,14 @@ def describe(problem: School) -> str:
 
 
 def solve_engine(problem: School, seconds: float, seed: int) -> None:
-    from optimaru.school_timetabling import solve
+    import time
 
-    result = solve(problem.problem, time_limit_seconds=seconds, random_seed=seed, parallel_solver_count=1)
+    import optimaru.school_timetabling as st
+
+    converted = st.convert_problem(problem.problem)
+    start = time.perf_counter()
+    st.solve(converted.table, time_limit_seconds=seconds, random_seed=seed, parallel_solver_count=1)
+    result = st.convert_solution(converted, wall_time_seconds=time.perf_counter() - start)
     problem.timetable = result
     # FEASIBLE means no hard violation; the engine reports no count of them otherwise.
     if result["status"] == "FEASIBLE" and result.get("objective_value") is not None:

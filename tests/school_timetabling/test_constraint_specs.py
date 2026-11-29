@@ -12,9 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 import optimaru.school_timetabling as st
-from optimaru.school_timetabling import canon
 from optimaru.school_timetabling.constraints import (
-    Assembly,
     AvoidedPeriodCost,
     ClassConflictCost,
     ClassGapCost,
@@ -30,9 +28,11 @@ from optimaru.school_timetabling.constraints import (
     get_constraints,
     list_constraints,
     score,
+    spec_named,
 )
 
 from .._picks import replace_default
+from .conftest import solve_dict
 
 NAMES = [
     "unassigned_lessons_cost",
@@ -61,13 +61,8 @@ UNKNOWN_NAMES = ["teacher_gap", "fixed_slots", "class_gap_costs", "teacher_confl
 def test_get_constraints_defaults_to_the_full_registry():
     """The default list matches the core registry in names and order."""
     assert [spec.name for spec in get_constraints()] == NAMES
-    assert list(list_constraints()) == NAMES == list(st.list_constraints()) == list(canon.CONSTRAINT_NAMES)
+    assert list(list_constraints()) == NAMES == list(st.list_constraints()) == list(st.CONSTRAINT_NAMES)
     assert st._core.list_constraints() == NAMES
-
-
-def test_get_constraints_matches_the_default_assembly():
-    """Must be the same set as `Assembly()` without arguments — only the entry point differs."""
-    assert [spec.name for spec in get_constraints()] == [spec.name for spec in Assembly()]
 
 
 def test_passing_a_list_uses_it_as_given():
@@ -85,15 +80,15 @@ def test_empty_list_is_rejected_not_treated_as_the_defaults():
     with pytest.raises(ValueError, match="must not be empty"):
         get_constraints([])
     with pytest.raises(ValueError, match="must not be empty"):
-        canon.DecomposedCalculator([])
+        st.DecomposedCalculator([])
 
 
 def test_a_constraint_picked_twice_scores_both_picks():
     """A list may name a constraint several times: one instance per pick."""
     picks = [TeacherGapCost(), TeacherGapCost(weight=40)]
     assert get_constraints(picks) == picks
-    assert canon.DecomposedCalculator(picks).score(_tiny_table()).soft == -(20 + 40) * 1  # one gap
-    assert list(canon.constraint_costs(_tiny_table(), picks)) == ["teacher_gap_cost", "teacher_gap_cost#2"]
+    assert st.DecomposedCalculator(picks).score(_tiny_table()).soft == -(20 + 40) * 1  # one gap
+    assert list(st.constraint_costs(_tiny_table(), picks)) == ["teacher_gap_cost", "teacher_gap_cost#2"]
 
 
 def test_returned_list_is_a_fresh_copy():
@@ -165,29 +160,29 @@ def test_weight_none_means_the_component_default(problem):
     """weight=None scores like the explicit C++ defaults, and both equal the monolithic score."""
     converted = st.convert_problem(problem)
     table = converted.table
-    st.inject_solution(converted, st.solve(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
+    st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
     explicit = [
         type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), st.constraint_info(), strict=True)
     ]
     raw = st.constraint_costs(table)
-    mono = canon.calculate_score(table)
+    mono = st.calculate_score(table)
     assert score(raw) == score(raw, explicit) == (mono.hard, mono.soft)
-    assert canon.DecomposedCalculator(explicit).score(table).soft == mono.soft
+    assert st.DecomposedCalculator(explicit).score(table).soft == mono.soft
 
 
 def test_default_assembly_matches_monolithic_score(problem):
     """A calculator assembled from the default list must score like the monolith."""
     converted = st.convert_problem(problem)
-    canon.prepare(converted.table)
-    calculator = canon.DecomposedCalculator(get_constraints())
-    mono = canon.calculate_score(converted.table)
+    st.prepare(converted.table)
+    calculator = st.DecomposedCalculator(get_constraints())
+    mono = st.calculate_score(converted.table)
     plugin = calculator.score(converted.table)
     assert (plugin.hard, plugin.soft) == (mono.hard, mono.soft)
 
 
 def test_solve_accepts_the_spec_list(problem):
-    """`solve(constraints=get_constraints())` behaves like passing an Assembly."""
-    result = st.solve(
+    """`solve_request(request, constraints=get_constraints())` solves the defaults on the selection path."""
+    result = solve_dict(
         problem,
         constraints=get_constraints(),
         time_limit_seconds=10.0,
@@ -226,9 +221,9 @@ def test_spec_and_core_refuse_the_same_knobs(knobs, error, message):
     for key, value in knobs.items():
         setattr(pick, key, value)
     with pytest.raises(error, match=f"constraint 'teacher_gap_cost': {re.escape(message)}"):
-        canon.DecomposedCalculator([pick])
+        st.DecomposedCalculator([pick])
     with pytest.raises(error, match=re.escape(message)):
-        canon.DecomposedCalculator().add("teacher_gap_cost", **knobs)
+        st.DecomposedCalculator().add("teacher_gap_cost", **knobs)
 
 
 @pytest.mark.parametrize("spec_class", [FixedSlotsCost, ParallelGroupsCost])
@@ -236,17 +231,17 @@ def test_the_structural_constraints_refuse_soft(problem, spec_class):
     """fixed_slots_cost / parallel_groups_cost are hard and not flippable: level="soft" raises on every path
     (the C++ binding's level guard, the solve path and the pure-Python score)."""
     with pytest.raises(ValueError, match="is always hard; level='soft' is not allowed"):
-        canon.DecomposedCalculator([spec_class(level="soft")])
+        st.DecomposedCalculator([spec_class(level="soft")])
     with pytest.raises(ValueError, match="is always hard"):
-        canon.DecomposedCalculator().add(spec_class.name, level="soft")
+        st.DecomposedCalculator().add(spec_class.name, level="soft")
     with pytest.raises(ValueError, match="is always hard"):
-        st.solve(problem, time_limit_seconds=0.1, constraints=[spec_class(level="soft")])
+        solve_dict(problem, time_limit_seconds=0.1, constraints=[spec_class(level="soft")])
     converted = st.convert_problem(problem)
     costs = st.constraint_costs(converted.table)
     with pytest.raises(ValueError, match="is always hard"):
         score(costs, [spec_class(level="soft")])
     # Re-stating the level is a no-op and a weight is accepted (it scales a zero).
-    calculator = canon.DecomposedCalculator([spec_class(level="hard", weight=3.0), ClassConflictCost()])
+    calculator = st.DecomposedCalculator([spec_class(level="hard", weight=3.0), ClassConflictCost()])
     assert calculator.constraint_costs(converted.table)[spec_class.name]["weight"] == 3.0
     assert costs[spec_class.name]["costs"] == [0.0]
 
@@ -255,16 +250,16 @@ def test_the_structural_constraints_refuse_soft(problem, spec_class):
 def test_near_miss_names_are_unknown(name):
     """One public name per constraint: no other spelling resolves."""
     with pytest.raises(ValueError, match="unknown constraint"):
-        canon.DecomposedCalculator().add(name)
+        st.DecomposedCalculator().add(name)
     with pytest.raises(ValueError, match="unknown constraint"):
-        canon.DecomposedCalculator([SimpleNamespace(name=name, weight=None, level=None, exponent=1.0)])
+        st.DecomposedCalculator([SimpleNamespace(name=name, weight=None, level=None, exponent=1.0)])
     with pytest.raises(ValueError, match="unknown constraint"):
-        Assembly().add(name)
+        spec_named(name)
     assert name not in st.list_constraints()
 
 
 def test_unassigned_lessons_soft_weight_is_the_documented_constant():
-    assert st.UNASSIGNED_LESSONS_SOFT_WEIGHT == canon.UNASSIGNED_LESSONS_SOFT_WEIGHT == 10000.0
+    assert st.UNASSIGNED_LESSONS_SOFT_WEIGHT == st.UNASSIGNED_LESSONS_SOFT_WEIGHT == 10000.0
     relaxed = UnassignedLessonsCost(level="soft", weight=st.UNASSIGNED_LESSONS_SOFT_WEIGHT)
     assert (relaxed.weight, relaxed.level) == (10000.0, "soft")
 
@@ -274,19 +269,19 @@ def test_unassigned_lessons_soft_weight_is_the_documented_constant():
 
 def test_default_costs_have_no_medium_level():
     """convert.py sums the "hard" entries only, which relies on this."""
-    costs = canon.constraint_costs(_tiny_table())
+    costs = st.constraint_costs(_tiny_table())
     assert costs
     assert all(entry["level"] in ("hard", "soft") and "medium_fold" not in entry for entry in costs.values())
 
 
-def _tiny_table() -> "canon.Timetable":
+def _tiny_table() -> "st.Timetable":
     """1 day x 4 periods, one teacher and one class, lessons in periods 1 and 3.
 
     Raw: teacher_gap_cost 1, teacher_workday_cost 1, class_gap_cost 1 (globals);
     the per-slot constraints are 0 in each of the 4 slots.
     """
-    lessons = [canon.Lesson(f"L{k}", 0, k, [0]) for k in range(2)]
-    table = canon.Timetable([0, 0, 0, 0], [1, 2, 3, 4], lessons)
+    lessons = [st.Lesson(f"L{k}", 0, k, [0]) for k in range(2)]
+    table = st.Timetable([0, 0, 0, 0], [1, 2, 3, 4], lessons)
     table.teacher_count = 1
     table.class_count = 1
     table.teacher_max_per_day = [6]
@@ -299,7 +294,7 @@ def _tiny_table() -> "canon.Timetable":
 
 
 def _engine(picks):
-    result = canon.DecomposedCalculator(picks).score(_tiny_table())
+    result = st.DecomposedCalculator(picks).score(_tiny_table())
     return result.hard, result.soft
 
 
@@ -307,7 +302,7 @@ REPEAT = [TeacherGapCost(), TeacherGapCost(weight=0.5, exponent=2)]
 
 
 def test_the_tiny_table_raw_costs():
-    raw = canon.constraint_costs(_tiny_table())
+    raw = st.constraint_costs(_tiny_table())
     nonzero = {key: entry["costs"] for key, entry in raw.items() if any(entry["costs"])}
     assert nonzero == {"teacher_gap_cost": [1.0], "teacher_workday_cost": [1.0], "class_gap_cost": [1.0]}
     assert len(raw["avoided_period_cost"]["costs"]) == 4
@@ -315,7 +310,7 @@ def test_the_tiny_table_raw_costs():
 
 def test_a_repeated_pick_by_hand():
     """teacher gaps x 20 plus 0.5 x teacher gaps^2 (a global: the one total, 1)."""
-    raw = canon.constraint_costs(_tiny_table(), REPEAT)
+    raw = st.constraint_costs(_tiny_table(), REPEAT)
     assert list(raw) == ["teacher_gap_cost", "teacher_gap_cost#2"]
     first, second = raw.values()
     assert first["costs"] == second["costs"] == [1.0]
@@ -324,13 +319,13 @@ def test_a_repeated_pick_by_hand():
     assert second["default_weight"] == 20.0
     expected = (0, -(20 * 1 + 0.5 * 1**2))
     assert score(raw, REPEAT) == expected
-    assert score(canon.constraint_costs(_tiny_table()), REPEAT) == expected  # the default costs hold it once
+    assert score(st.constraint_costs(_tiny_table()), REPEAT) == expected  # the default costs hold it once
     assert _engine(REPEAT) == expected
 
 
 def test_identical_picks_count_twice():
     picks = [ClassGapCost(), ClassGapCost()]
-    assert score(canon.constraint_costs(_tiny_table()), picks) == _engine(picks) == (0, -20.0)
+    assert score(st.constraint_costs(_tiny_table()), picks) == _engine(picks) == (0, -20.0)
 
 
 def test_the_keys_follow_the_pick_order_of_each_name():
@@ -342,7 +337,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         ClassConflictCost(),
         TeacherGapCost(weight=3),
     ]
-    raw = canon.constraint_costs(_tiny_table(), picks)
+    raw = st.constraint_costs(_tiny_table(), picks)
     assert list(raw) == [
         "class_conflict_cost",
         "teacher_gap_cost",
@@ -356,7 +351,7 @@ def test_the_keys_follow_the_pick_order_of_each_name():
         3.0,
     ]
     assert score(raw, picks) == _engine(picks) == (0, -6.0)
-    calculator = canon.DecomposedCalculator(picks)
+    calculator = st.DecomposedCalculator(picks)
     calculator.score(_tiny_table())
     assert [total["name"] for total in calculator.constraint_totals()] == [
         "class_conflict_cost",
@@ -390,8 +385,8 @@ def test_the_keys_follow_the_pick_order_of_each_name():
 )
 def test_offsets_by_hand_on_both_paths(pick, expected):
     """threshold sign(x) max(0, |x| - offset)^e and literal (x - offset)^e: Python mirror == engine == hand."""
-    assert score(canon.constraint_costs(_tiny_table()), [pick]) == expected
-    raw = canon.constraint_costs(_tiny_table(), [pick])
+    assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
+    raw = st.constraint_costs(_tiny_table(), [pick])
     entry = next(iter(raw.values()))
     assert (entry["offset"], entry["clip"]) == (float(pick.offset), pick.clip)
     assert "units" not in entry
@@ -412,7 +407,7 @@ LEVELS = [
 
 def test_each_repeat_carries_its_own_level():
     """hard 2 + 2 = 4; soft 20 + 3 + 4 = 27, on the calculator, add() and the mirror alike."""
-    raw = canon.constraint_costs(_tiny_table(), LEVELS)
+    raw = st.constraint_costs(_tiny_table(), LEVELS)
     assert {key: entry["level"] for key, entry in raw.items()} == {
         "class_conflict_cost": "soft",
         "teacher_gap_cost": "soft",
@@ -423,9 +418,9 @@ def test_each_repeat_carries_its_own_level():
     expected = (-(2 + 2), -(20 + 3 + 4 * 1))
     assert expected == (-4, -27.0)
     assert score(raw, LEVELS) == expected
-    assert score(canon.constraint_costs(_tiny_table()), LEVELS) == expected
+    assert score(st.constraint_costs(_tiny_table()), LEVELS) == expected
     assert _engine(LEVELS) == expected
-    by_name = canon.DecomposedCalculator()
+    by_name = st.DecomposedCalculator()
     for pick in LEVELS:
         by_name.add(pick.name, weight=pick.weight, level=pick.level, offset=pick.offset, clip=pick.clip)
     result = by_name.score(_tiny_table())
@@ -438,15 +433,15 @@ def test_medium_is_refused_on_every_path(problem, level):
     in the calculator, in add(), in solve(), in constraint_costs() and in score(), also as a repeat."""
     for picks in ([TeacherGapCost(level=level)], [ClassConflictCost(), ClassConflictCost(level=level)]):
         with pytest.raises(ValueError, match="this use case has no medium level"):
-            canon.DecomposedCalculator(picks)
+            st.DecomposedCalculator(picks)
         with pytest.raises(ValueError, match="this use case has no medium level"):
-            canon.constraint_costs(_tiny_table(), picks)
+            st.constraint_costs(_tiny_table(), picks)
         with pytest.raises(ValueError, match="this use case has no medium level"):
-            score(canon.constraint_costs(_tiny_table()), picks)
+            score(st.constraint_costs(_tiny_table()), picks)
         with pytest.raises(ValueError, match="this use case has no medium level"):
-            st.solve(problem, time_limit_seconds=0.1, constraints=picks)
+            solve_dict(problem, time_limit_seconds=0.1, constraints=picks)
     with pytest.raises(ValueError, match="this use case has no medium level"):
-        canon.DecomposedCalculator().add("teacher_gap_cost", level=level)
+        st.DecomposedCalculator().add("teacher_gap_cost", level=level)
 
 
 def test_an_unknown_keyword_is_refused():
@@ -454,48 +449,32 @@ def test_an_unknown_keyword_is_refused():
     with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
         TeacherGapCost(hard=True)
     with pytest.raises(TypeError, match="unexpected keyword argument 'hard'"):
-        canon.DecomposedCalculator().add("teacher_gap_cost", hard=True)
+        st.DecomposedCalculator().add("teacher_gap_cost", hard=True)
     with pytest.raises(TypeError, match="unexpected keyword argument 'colour'"):
-        canon.DecomposedCalculator().add("teacher_gap_cost", colour="red")
+        st.DecomposedCalculator().add("teacher_gap_cost", colour="red")
     assert TeacherGapCost(level="hard") == TeacherGapCost(level=Level.HARD)
 
 
 def test_add_takes_the_offset_and_clip_knobs():
-    by_name = canon.DecomposedCalculator()
+    by_name = st.DecomposedCalculator()
     by_name.add("teacher_gap_cost")
     by_name.add("teacher_gap_cost", weight=0.5, exponent=2.0, offset=0.5, clip=False)
     picks = [TeacherGapCost(), TeacherGapCost(weight=0.5, exponent=2.0, offset=0.5, clip=False)]
     assert by_name.score(_tiny_table()).soft == _engine(picks)[1]
     with pytest.raises(TypeError):
-        canon.DecomposedCalculator().add("teacher_gap_cost", 1.0, None, 1.0, 0.5)  # keyword-only
-
-
-def test_assembly_keeps_replace_by_name_and_takes_the_new_knobs():
-    """An Assembly is a builder: add() replaces the name; repeats go into a plain list."""
-    assembly = Assembly().add("teacher_gap_cost", weight=40, offset=1).add(TeacherGapCost(weight=2))
-    assert [spec for spec in assembly if spec.name == "teacher_gap_cost"] == [TeacherGapCost(weight=2)]
-    shifted = Assembly().add("teacher_gap_cost", exponent=2, offset=3, clip=False)
-    assert [spec for spec in shifted if spec.name == "teacher_gap_cost"] == [
-        TeacherGapCost(exponent=2, offset=3, clip=False)
-    ]
-    with pytest.raises(ValueError, match="spec instance"):
-        Assembly().add(TeacherGapCost(), offset=1)
-    with pytest.raises(ValueError, match="spec instance"):
-        Assembly().add(TeacherGapCost(), clip=False)
-    repeated = [*Assembly(), TeacherGapCost(exponent=2, offset=3)]
-    assert len(get_constraints(repeated)) == 18
+        st.DecomposedCalculator().add("teacher_gap_cost", 1.0, None, 1.0, 0.5)  # keyword-only
 
 
 def test_offset_zero_reproduces_the_plain_scores(problem):
     """offset 0 is the plain shaping in both modes, so a selection scores the same with or without it."""
     converted = st.convert_problem(problem)
-    st.inject_solution(converted, st.solve(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
+    st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
     table = converted.table
     plain = replace_default(get_constraints(), "teacher_gap_cost", TeacherGapCost(exponent=2))
     shifted = [type(spec)(exponent=spec.exponent, offset=0.0, clip=False) for spec in plain]
-    raw = canon.constraint_costs(table)
+    raw = st.constraint_costs(table)
     assert score(raw, shifted) == score(raw, plain)
-    first, second = (canon.DecomposedCalculator(picks).score(table) for picks in (plain, shifted))
+    first, second = (st.DecomposedCalculator(picks).score(table) for picks in (plain, shifted))
     assert (first.hard, first.soft) == (second.hard, second.soft)
     for entry in raw.values():
         assert (entry["offset"], entry["clip"]) == (0.0, True)
@@ -524,20 +503,20 @@ def test_full_assert_solves_with_repeats_and_offsets(problem, picks):
     """ScoreChecks::Full re-checks the incremental score after every move; the repeated
     teacher-mask instances share the calculator's one TeacherMaskHub."""
     converted = st.convert_problem(problem)
-    config = canon.SolverConfig()
+    config = st.SolverConfig()
     config.run.full_assert = True
     config.run.random_seed = 3
     config.stop.step_limit = 1500
     config.stop.time_limit_seconds = 30
-    calculator = canon.DecomposedCalculator(picks)
-    canon.Solver(config).solve(converted.table, calculator)
+    calculator = st.DecomposedCalculator(picks)
+    st.Solver(config).solve(converted.table, calculator)
     reported = converted.table.score
-    raw = canon.constraint_costs(converted.table, picks)
+    raw = st.constraint_costs(converted.table, picks)
     assert len(raw) == len(picks)
     python = score(raw, picks)
     assert python.hard == reported.hard
     assert python.soft == pytest.approx(reported.soft)
-    assert score(canon.constraint_costs(converted.table), picks) == python
+    assert score(st.constraint_costs(converted.table), picks) == python
 
 
 # ------------------------------------------------ clip=False with an offset stays off hard
@@ -575,25 +554,13 @@ def test_the_literal_offset_is_refused_on_hard_on_every_path(problem, pick, offs
     message = HARD_REFUSAL.format(q=repr(spec.name))
     repeat = [*get_constraints(), spec]
     knobs = {knob: getattr(spec, knob) for knob in ("weight", "level", "offset", "clip")}
-    assert _refusal(lambda: canon.DecomposedCalculator([spec])) == message
-    assert _refusal(lambda: canon.DecomposedCalculator(repeat)) == message
-    assert _refusal(lambda: canon.DecomposedCalculator().add(spec.name, **knobs)) == message
-    assert _refusal(lambda: canon.constraint_costs(_tiny_table(), [spec])) == message
-    assert _refusal(lambda: score(canon.constraint_costs(_tiny_table()), [spec])) == message
-    assert _refusal(lambda: score(canon.constraint_costs(_tiny_table()), repeat)) == message
-    assert _refusal(lambda: st.solve(problem, time_limit_seconds=0.1, constraints=[spec])) == message
-
-
-def test_an_assembly_with_a_literal_hard_pick_is_refused_where_it_is_used(problem):
-    """Assembly.add builds the spec (a builder checks no catalog); the calculator and solve()
-    that receive the assembly refuse it in the engine's words."""
-    assembly = Assembly().add("teacher_conflict_cost", offset=0.5, clip=False)
-    message = HARD_REFUSAL.format(q="'teacher_conflict_cost'")
-    assert _refusal(lambda: canon.DecomposedCalculator(assembly)) == message
-    assert _refusal(lambda: st.solve(problem, time_limit_seconds=0.1, constraints=assembly)) == message
-    assert _refusal(lambda: score(canon.constraint_costs(_tiny_table()), list(assembly))) == message
-    soft = Assembly().add("teacher_conflict_cost", level="soft", offset=0.5, clip=False)
-    canon.DecomposedCalculator(soft).score(_tiny_table())  # the same pick on soft is fine
+    assert _refusal(lambda: st.DecomposedCalculator([spec])) == message
+    assert _refusal(lambda: st.DecomposedCalculator(repeat)) == message
+    assert _refusal(lambda: st.DecomposedCalculator().add(spec.name, **knobs)) == message
+    assert _refusal(lambda: st.constraint_costs(_tiny_table(), [spec])) == message
+    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), [spec])) == message
+    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), repeat)) == message
+    assert _refusal(lambda: solve_dict(problem, time_limit_seconds=0.1, constraints=[spec])) == message
 
 
 @pytest.mark.parametrize("offset", [0.5, -0.5])
@@ -601,13 +568,13 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     """3 x (0 - offset) in each of the 4 slots, on soft, on every path."""
     pick = TeacherConflictCost(level="soft", weight=3, offset=offset, clip=False)
     expected = (0, -3 * (0 - offset) * 4)
-    assert score(canon.constraint_costs(_tiny_table()), [pick]) == expected
-    raw = canon.constraint_costs(_tiny_table(), [pick])
+    assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
+    raw = st.constraint_costs(_tiny_table(), [pick])
     entry = raw["teacher_conflict_cost"]
     assert (entry["level"], entry["clip"]) == ("soft", False)
     assert score(raw, [pick]) == expected
     assert _engine([pick]) == expected
-    by_name = canon.DecomposedCalculator()
+    by_name = st.DecomposedCalculator()
     by_name.add(pick.name, weight=3, level="soft", offset=offset, clip=False)
     result = by_name.score(_tiny_table())
     assert (result.hard, result.soft) == expected
@@ -627,7 +594,7 @@ def test_the_same_literal_pick_on_soft_is_accepted(offset):
     ],
 )
 def test_the_allowed_combinations_on_hard(pick, expected):
-    assert score(canon.constraint_costs(_tiny_table()), [pick]) == expected
+    assert score(st.constraint_costs(_tiny_table()), [pick]) == expected
     assert _engine([pick]) == expected
 
 
@@ -637,5 +604,5 @@ def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
     assert _engine([moved]) == (0, 6.0)
     kept = SimpleNamespace(name="teacher_conflict_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)
     message = HARD_REFUSAL.format(q="'teacher_conflict_cost'")
-    assert _refusal(lambda: canon.DecomposedCalculator([kept])) == message
-    assert _refusal(lambda: score(canon.constraint_costs(_tiny_table()), [kept])) == message
+    assert _refusal(lambda: st.DecomposedCalculator([kept])) == message
+    assert _refusal(lambda: score(st.constraint_costs(_tiny_table()), [kept])) == message

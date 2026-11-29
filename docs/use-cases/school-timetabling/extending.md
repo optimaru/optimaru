@@ -16,22 +16,24 @@ the model and its seventeen constraints are in [python.md](python.md).
 
 The steps build one example: `specialRoomLastPeriodCost`, the special rooms (lab, gym, music room,
 ...) that lessons take in the last period of a day. It keeps those rooms free at the end of the day
-for the clubs that use them after school. Every snippet below was compiled and run on optimaru 0.5.1,
-and every figure measured on optimaru 0.4.3; a later change to the solver moves the figures, not the
+for the clubs that use them after school. Every snippet below was compiled and run on optimaru 0.5.1
+(the Python calls since brought to the 0.13 API: `solve` on the converted `Timetable`), and every
+figure measured on optimaru 0.4.3; a later change to the solver moves the figures, not the
 steps.
 
 **Two domains, one package.** `optimaru.school_timetabling` holds two independent C++
 domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `score_calculator.cpp`)
 is the small model of the original quickstart: lessons on a combined slot-and-room value,
-seven fixed terms, no constraint registry, reached with `solve(..., mode="quickstart")`
-and benchmarked by track 1. This guide is not about it. Everything below is the
-canonical domain (`st::canon`, the `canonical_*` files), which `solve()` uses by default
-and which carries the constraint catalog.
+seven fixed terms, no constraint registry, in `optimaru.school_timetabling.quickstart` (a
+request reaches it with `mode="quickstart"`) and benchmarked by track 1. This guide is not
+about it. Everything below is the canonical domain (`st::canon`, the `canonical_*` files),
+whose classes are the package's top level (`st.Timetable`, `st.Solver`, ...) and which
+carries the constraint catalog.
 
 ## How a timetable is scored
 
-`solve()` takes a `TimetableProblem` dict ([API_SPEC.md](API_SPEC.md)) and converts it
-into a `canon.Timetable`: one lesson per weekly period of a course, a parallel group
+`convert_problem` turns a `TimetableProblem` dict ([API_SPEC.md](API_SPEC.md)) into a
+`st.Timetable`, which `solve()` solves in place: one lesson per weekly period of a course, a parallel group
 merged into one lesson, fixed slots as pinned lessons. A lesson is assigned a timeslot.
 The score is kept per **unit**: one timeslot, with the lessons assigned to it as its
 **members**. A move changes one or two lessons, so only the slots they leave and join
@@ -39,10 +41,10 @@ are scored again.
 
 There are two scoring paths:
 
-| | `st.solve(problem)` | `st.solve(problem, constraints=[...])` |
+| | `st.solve(table)` | `st.solve(table, constraints=[...])` |
 | --- | --- | --- |
 | Scored by | the monolithic calculators, `cpp/st/score/canonical_score_calculator.cpp` and `cpp/st/score/canonical_incremental_calculator.cpp` | the assembly: one component per constraint, under `cpp/st/constraints/` |
-| Constraints | the seventeen, soft weights from `weights=` | the ones you list, with your knobs |
+| Constraints | the seventeen, soft weights from `config.cost.weights` | the ones you list, with your knobs |
 | Steps per second | 1.31 million | 0.32 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
@@ -50,7 +52,7 @@ The speeds are the M school of `school_timetabling_cpsat/gen_canonical.py` in
 `benchmarks/school-timetabling/cpsat` (12
 classes, 408 lessons, 34 slots), 2 million steps, one thread of an Apple M4 Max;
 [step 6](#6-measure) has the script. With `constraints=` Python builds a
-`canon.DecomposedCalculator` and hands it to `canon.Solver(config).solve(table, calculator)`.
+`st.DecomposedCalculator` and hands it to `st.Solver(config).solve(table, calculator)`.
 
 For the same timetable the two paths give the same score: `st_canonical_plugin_test`
 checks the default assembly against the monolith on 500 random assignments and 3,000
@@ -72,7 +74,7 @@ sys.path.insert(0, "benchmarks/school-timetabling/cpsat")
 from school_timetabling_cpsat.gen_canonical import generate
 
 import optimaru.school_timetabling as st
-from optimaru.school_timetabling.constraints import Assembly, ClassGapCost, TeacherMaxPeriodsCost, get_constraints
+from optimaru.school_timetabling.constraints import ClassGapCost, TeacherMaxPeriodsCost, get_constraints
 
 problem = generate("S")  # a TimetableProblem dict (API_SPEC.md): 6 classes, 204 lessons
 changed = {"class_gap_cost", "teacher_max_periods_cost", "teacher_workday_cost"}
@@ -81,13 +83,13 @@ picks = [
     ClassGapCost(weight=40),                                           # heavier (default 10)
     TeacherMaxPeriodsCost(level="soft", weight=50),                    # hard by default
 ]                                                                      # teacher_workday_cost: dropped
-result = st.solve(problem, time_limit_seconds=10, random_seed=1, constraints=picks)
+converted = st.convert_problem(problem)  # converted.table: the st.Timetable that solve() changes
+st.solve(converted.table, time_limit_seconds=10, random_seed=1, constraints=picks)
+result = st.convert_solution(converted, constraints=picks)  # the Timetable JSON, weighed by the picks
 print(result["status"], result["objective_value"], result["penalties"])
-
-# The same picks, written as edits of the defaults:
-same = Assembly().add("class_gap_cost", weight=40).add(TeacherMaxPeriodsCost(level="soft", weight=50))
-same.drop("teacher_workday_cost")
 ```
+
+`solve_request(request, constraints=picks)` does the same for a `models.TimetableRequest`.
 
 `penalties` in the result are always the raw soft counts of all soft constraints;
 `objective_value` weighs them with your picks (a dropped constraint counts 0). To try weights
@@ -96,8 +98,6 @@ without solving again, score the finished timetable with other picks:
 ```python
 from optimaru.school_timetabling.constraints import score
 
-converted = st.convert_problem(problem)
-st.inject_solution(converted, result["lessons"])            # the result back on a canon.Timetable
 raw = st.constraint_costs(converted.table, picks)          # raw cost of every constraint, per slot or total
 print(score(raw, picks))                                   # the score those picks give this timetable
 ```
@@ -106,8 +106,8 @@ The knobs (`weight`, `level`, `exponent`, `offset`, `clip`), picking a constrain
 partial timetabling (`unassigned_lessons_cost` demoted to soft) are described in
 [`constraints.py`](../../../optimaru/school_timetabling/constraints.py) and
 [python.md](python.md#plugin-constraint-assembly-constraints). On the default path,
-`weights={"teacher_gap_cost": 40}` changes a soft weight without leaving the fast
-path. Stop here if the constraint you need is one of the seventeen.
+`config.cost.weights.teacher_gap_cost = 40` (a request's `weights={"teacher_gap_cost": 40}`)
+changes a soft weight without leaving the fast path. Stop here if the constraint you need is one of the seventeen.
 
 ## 2. A new constraint from two functions
 
@@ -242,16 +242,17 @@ uv sync                                    # rebuilds optimaru.school_timetablin
 ```
 
 ```python
-from optimaru.school_timetabling import canon
 from optimaru.school_timetabling.constraints import SpecialRoomLastPeriodCost
 
 problem = generate("M")
 others = [spec for spec in get_constraints() if spec.name != "special_room_last_period_cost"]
 picks = [*others, SpecialRoomLastPeriodCost(weight=20)]
-config = canon.SolverConfig()
+config = st.SolverConfig()
 config.stop.step_limit = 2_000_000
 config.run.random_seed = 1
-result = st.solve(problem, config=config, constraints=picks)
+converted = st.convert_problem(problem)
+st.solve(converted.table, config=config, constraints=picks)
+result = st.convert_solution(converted, constraints=picks)
 print(result["penalties"]["special_room_last_period_cost"])
 ```
 
@@ -259,10 +260,10 @@ On the M school that count is 9. A default solve of the same length
 (`constraints=None`) leaves it at 22. The new key is in every result's `penalties`
 from this step on, which is a change of the response.
 
-The fast path's soft weights, `canon.ObjectiveWeights`, have no field for the constraint
+The fast path's soft weights, `st.ObjectiveWeights`, have no field for the constraint
 yet; it gets one in [step 5](#5-put-it-on-the-default-path), with its terms in the monolithic
 calculators. Until then the default path does not score it: its `objective_value` weighs the
-count at the component default (0 here), and `weights=` refuses any other value for it
+count at the component default (0 here), and a request's `weights` refuses any other value for it
 (`ValueError: ['special_room_last_period_cost'] not on the default path`). A solve with
 `constraints=` scores it at the weight you pick, as above.
 
@@ -306,8 +307,8 @@ ctest --test-dir build --output-on-failure      # st_test, st_canonical_test, st
   `constraintOrder()`, a check of the new row (`rowIs()` expects a constraint that is on by
   default, so check weight 0 and `!default_enabled` directly), and the label "the
   fifteen other constraints flip both ways";
-- `test_constraint_specs.py`: `NAMES`, the counts in `test_returned_list_is_a_fresh_copy`
-  and `test_assembly_keeps_replace_by_name_and_takes_the_new_knobs`, and the rows of
+- `test_constraint_specs.py`: `NAMES`, the count in `test_returned_list_is_a_fresh_copy`,
+  and the rows of
   `test_constraint_info_reports_the_cpp_defaults`;
 - `test_constraints.py`: `DEFAULT_WEIGHTS` (the new name at 0) and the counts in
   `test_list_constraints_matches_core_registry` and `test_drop_component`;
@@ -324,7 +325,7 @@ It raises `RuntimeError: Score corruption: incremental score ... != full recompu
 (`ScoreMismatchError` in C++) if a move leaves the score stale:
 
 ```python
-st.solve(problem, time_limit_seconds=5, random_seed=1, constraints=picks, full_assert=True)
+st.solve(st.convert_problem(problem).table, time_limit_seconds=5, random_seed=1, constraints=picks, full_assert=True)
 ```
 
 Run it with the constraint picked at a weight above 0. The parity checks of
@@ -409,7 +410,7 @@ because the step-2 loop was short. Two other routes were measured and lost:
 | the constraint derived from `GroupableSlotConstraint` without a group branch | 0.233 million | 0.279 million |
 
 The last row is the trap of step 2: `delta_group_count` drops from 1 to 0 and the six
-per-slot constraints fall back to one call each. `canon.default_calculator()` shows the count
+per-slot constraints fall back to one call each. `st.default_calculator()` shows the count
 after `score(table)`.
 
 **Keep raw costs whole numbers.** Every constraint here counts lessons, rooms or periods, so
@@ -418,7 +419,7 @@ sums stay exact and a hard total is never rounded.
 ## 5. Put it on the default path
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`st.solve(problem)` must score it, and that path scores with the monolithic calculators:
+`st.solve(table)` must score it, and that path scores with the monolithic calculators:
 more steps per second than the assembly (four times as many on the M school with seed 1,
 1.4 to 3.2 times in the other runs of 0.5.1;
 [python.md](python.md#plugin-constraint-assembly-constraints) has the measurement), and
@@ -429,7 +430,7 @@ not 0 until both sides agree.
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 5.0;`. A
 soft weight may be fractional; a hard one must be whole.
 
-**2. The fast path's weight field.** `st.solve(problem, weights=...)` sets the soft weights of
+**2. The fast path's weight field.** `config.cost.weights` (a request's `weights`) sets the soft weights of
 the monolithic calculators through `ObjectiveWeights` (`cpp/st/score/objective_weights.hpp`).
 Add the field, which reads the default from the component:
 
@@ -440,7 +441,7 @@ Add the field, which reads the default from the component:
 and, in `cpp/bindings.cpp`, the field in `kWeightFields`, an argument of the
 `ObjectiveWeights` constructor, and the field in its `__eq__` and `__repr__`; the stub
 `_core.pyi` lists the same field. Python finds the field by the constraint's name, so
-`weights={"special_room_last_period_cost": 8}` works from here on. A hard constraint needs
+`weights={"special_room_last_period_cost": 8}` in a request works from here on. A hard constraint needs
 no field.
 
 **3. The full recompute**, `canonical_score_calculator.hpp` and `.cpp`: a `Breakdown`
@@ -508,18 +509,18 @@ Then also:
 ```python
 import time
 
-from optimaru.school_timetabling import canon
-
 problem = generate("M")
 steps = 2_000_000
 for label, picked in (("default path", None), ("assembly", get_constraints())):
-    config = canon.SolverConfig()
+    config = st.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
     start = time.perf_counter()
-    result = st.solve(problem, config=config, constraints=picked)
+    converted = st.convert_problem(problem)
+    st.solve(converted.table, config=config, constraints=picked)
     seconds = time.perf_counter() - start
+    result = st.convert_solution(converted, constraints=picked)
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  objective {result['objective_value']}")
 ```
 

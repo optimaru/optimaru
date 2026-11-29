@@ -2,11 +2,10 @@
 
 import pytest
 
-import optimaru.school_timetabling as st
 from optimaru.school_timetabling.constraints import AvoidedPeriodCost, get_constraints
 from optimaru.school_timetabling.models import TimetableProblemModel, parameter_uses
 
-from .conftest import demo_problem
+from .conftest import demo_problem, solve_dict
 
 QUICK = {"time_limit_seconds": 0.1, "random_seed": 1}
 
@@ -47,22 +46,22 @@ def test_the_uses_read_the_dict_and_the_model_alike():
 
 
 def test_the_defaults_and_a_full_selection_take_every_parameter():
-    st.solve(full_problem(), **QUICK)
-    st.solve(full_problem(), constraints=get_constraints(), **QUICK)
+    solve_dict(full_problem(), **QUICK)
+    solve_dict(full_problem(), constraints=get_constraints(), **QUICK)
 
 
 @pytest.mark.parametrize("field, cost", sorted(EXPECTED))
 def test_a_selection_without_the_cost_is_refused(field, cost):
     with pytest.raises(ValueError, match=f"sets {field}, but the constraints leave out {cost}"):
-        st.solve(full_problem(), constraints=without(cost), **QUICK)
+        solve_dict(full_problem(), constraints=without(cost), **QUICK)
 
 
 def test_fast_path_weights_of_zero_are_no_refusal():
-    st.solve(full_problem(), weights={"avoided_period_cost": 0, "teacher_free_day_cost": 0}, **QUICK)
+    solve_dict(full_problem(), weights={"avoided_period_cost": 0, "teacher_free_day_cost": 0}, **QUICK)
 
 
 def test_a_weight_zero_pick_counts():
-    st.solve(full_problem(), constraints=[*without("avoided_period_cost"), AvoidedPeriodCost(weight=0)], **QUICK)
+    solve_dict(full_problem(), constraints=[*without("avoided_period_cost"), AvoidedPeriodCost(weight=0)], **QUICK)
 
 
 def test_fixed_slots_and_parallel_groups_need_no_cost():
@@ -73,7 +72,7 @@ def test_fixed_slots_and_parallel_groups_need_no_cost():
         teacher["unavailable"] = []
     picks = without("fixed_slots_cost", "parallel_groups_cost")
     assert parameter_uses(problem) == []
-    st.solve(problem, constraints=picks, **QUICK)
+    solve_dict(problem, constraints=picks, **QUICK)
 
 
 def test_a_zero_teacher_cap_is_the_default_as_convert_reads_it():
@@ -88,4 +87,4 @@ def test_a_zero_teacher_cap_is_the_default_as_convert_reads_it():
 
 
 def test_a_generator_of_picks_is_read_once():
-    st.solve(full_problem(), constraints=(pick for pick in get_constraints()), **QUICK)
+    solve_dict(full_problem(), constraints=(pick for pick in get_constraints()), **QUICK)

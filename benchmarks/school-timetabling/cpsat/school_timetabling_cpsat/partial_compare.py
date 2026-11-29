@@ -71,8 +71,8 @@ def run(args) -> None:
 
     # This checkout's engine, solved here (an API key in the environment is set aside).
     use_checkout_engine("school_timetabling")
-    from optimaru.school_timetabling import solve as engine_solve
-    from optimaru.school_timetabling.constraints import Assembly
+    import optimaru.school_timetabling as st
+    from optimaru.school_timetabling.constraints import UnassignedLessonsCost, get_constraints
     from teacher_scheduling import SolverConfig, Timetable, TimetableProblem
     from teacher_scheduling.partial import UNASSIGNED_WEIGHT, solve_partial, unassigned_courses
     from teacher_scheduling.solver.config import ObjectiveWeights
@@ -160,12 +160,15 @@ def run(args) -> None:
         t0 = time.perf_counter()
         try:
             # Same contract as cpsat's relaxed mode: one unassigned period = UNASSIGNED_WEIGHT.
-            result = engine_solve(
-                problem_dict,
-                time_limit_seconds=float(args.seconds),
-                random_seed=args.seed,
-                constraints=Assembly().add("unassigned_lessons_cost", level="soft", weight=UNASSIGNED_WEIGHT),
-            )
+            picks = [
+                UnassignedLessonsCost(level="soft", weight=UNASSIGNED_WEIGHT)
+                if spec.name == "unassigned_lessons_cost"
+                else spec
+                for spec in get_constraints()
+            ]
+            converted = st.convert_problem(problem_dict)
+            st.solve(converted.table, time_limit_seconds=float(args.seconds), random_seed=args.seed, constraints=picks)
+            result = st.convert_solution(converted, wall_time_seconds=time.perf_counter() - t0, constraints=picks)
         except Exception as e:  # noqa: BLE001 — show backend failures in the table as they are
             rows.append(
                 {

@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- **Breaking: school timetabling has the shape of the other use cases.** Its pydantic layer is
+  a whole request, like vehicle routing, pickup and delivery, order picking and employee
+  scheduling: `solve()` takes the compiled problem, solves it in place and returns it, and
+  `models.solve_request()` takes the request. The request and the response
+  (`TimetableRequest`, `TimetableResultModel`) are unchanged, so a client that sends requests
+  needs no change. What replaces each removed name:
+  - `st.solve(problem_dict, ...)` → `converted = st.convert_problem(problem_dict)`,
+    `st.solve(converted.table, ...)`, `st.convert_solution(converted, constraints=...)`; or
+    `st.solve_request(TimetableRequest(model_input=problem_dict, ...))`. `solve` takes the
+    keywords every use case's `solve` takes and refuses anything but a `st.Timetable`
+    (`TypeError`, naming `solve_request`); with an API key set it is refused like the
+    compiled `solve` of the other request use cases, and `solve_request` goes to the API.
+  - `solve(mode="quickstart")` → a request with `mode="quickstart"`, or the quickstart
+    domain's own `optimaru.school_timetabling.quickstart.solve(table, ...)` on a
+    `quickstart.convert_problem(...)` table.
+  - `solve(weights={...})` → `config.cost.weights` (`st.ObjectiveWeights`) on the compiled
+    path, the request's `weights` field on the request path; `convert_solution(weights=...)`
+    reports at them.
+  - `solve(initial_solution=...)` → `st.with_initial_solution(request, solution)` (new, as in
+    the other request use cases), or `st.inject_solution(converted, lessons)` before
+    `st.solve(converted.table)`: a table that holds placements is the warm start.
+  - `constraints.Assembly` → a pick list: `get_constraints([...])`, or the defaults edited in a
+    comprehension (`[TeacherGapCost(weight=40) if c.name == "teacher_gap_cost" else c for c in
+    get_constraints()]`). `constraints=` no longer takes constraint names; pass specs
+    (`constraints.spec_named(name)` builds one).
+  - `st.canon.X` → `st.X`: `Timetable`, `Lesson`, `Solver`, `SolverConfig`, `ObjectiveWeights`,
+    `DecomposedCalculator`, `default_calculator`, `calculate_score`, `constraint_costs`,
+    `prepare`, `CONSTRAINT_NAMES`. `st.canon` is gone.
+  - The quickstart domain's top-level `st.Timeslot`, `st.Room`, `st.Lesson`, `st.Timetable`,
+    `st.Solver`, `st.SolverConfig`, `st.calculate_score` → `st.quickstart.<name>`;
+    `models.TimeslotModel`, `RoomModel`, `LessonModel`, `TimetableModel` (its pydantic mirror)
+    → `st.quickstart.<name>`.
+  - `models.SolveConfig.to_canon()` → `to_core()` (the `SolverConfig`); the old `to_core()`
+    (the quickstart config) → `to_quickstart()`.
+  - `convert_solution(unassigned_weight=...)` → `convert_solution(constraints=picks)`, which
+    reads the weights and the partial-timetabling weight off the picks
+    (`st.selection_weights(picks)`); `convert_problem` also takes a `TimetableProblemModel`.
+  - `optimaru._api.solve_by_request` and `request_solve(picks=...)` are removed: no use case
+    needs them now.
+
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
   small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
   with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per

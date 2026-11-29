@@ -26,10 +26,8 @@ What a use case's ``__init__.py`` and ``models.py`` do with this module::
     def solve_request(request, *, constraints=None): ...
 
 `model_solve` is for a ``solve()`` that takes the use case's pydantic model (the API calls
-``solve``), `request_solve` for a ``solve_request()`` that the API calls itself,
-`solve_by_request` for a ``solve()`` that takes a dict and is sent as the request of that
-``solve_request()`` (school timetabling), and `compiled_solve` for a ``solve()`` that
-takes compiled objects only. The decorated function is unchanged while no key is set,
+``solve``), `request_solve` for a ``solve_request()`` that the API calls itself, and
+`compiled_solve` for a ``solve()`` that takes compiled objects only. The decorated function is unchanged while no key is set,
 and ``__wrapped__`` is the function that always solves here.
 
 Only the standard library and pydantic are used, and both are imported when a solve is
@@ -49,7 +47,6 @@ __all__ = [
     "compiled_solve",
     "model_solve",
     "request_solve",
-    "solve_by_request",
     "use_api",
     "use_local",
 ]
@@ -853,7 +850,6 @@ def request_solve(
     result: str,
     *,
     prepare: Callable[[Any, Any], Any] | None = None,
-    picks: Callable[[Any], Any] | None = None,
 ) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
     """The ``solve_request()`` of a use case the API solves with ``solve_request``.
 
@@ -864,8 +860,6 @@ def request_solve(
     `prepare` is for a use case whose selection travels inside the request (employee
     scheduling): a function ``(request, constraints) -> request`` that returns the request
     to send, with a ``constraints=`` selection (or None) put where the API reads it.
-    `picks` is for a use case whose ``constraints=`` also takes names or a builder (school
-    timetabling): a function that returns the selection as the specs it stands for.
     """
 
     def decorate(solve_request: Callable[_P, _R]) -> Callable[_P, _R]:
@@ -902,7 +896,7 @@ def request_solve(
             if prepare is not None:
                 request = prepare(request, picked)
             elif picked is not None:
-                body["constraints"] = _constraints_json(picked if picks is None else picks(picked))
+                body["constraints"] = _constraints_json(picked)
             body = {"request": _model_json(request), **body}
             # The seed as sent, which is the one it solves with (employee scheduling's request writes
             # the seed of its settings there while its own is not given).
@@ -933,39 +927,3 @@ def compiled_solve(solve: Callable[_P, _R]) -> Callable[_P, _R]:
         return solve(*args, **keywords)
 
     return solve_here_only
-
-
-def solve_by_request(
-    to_request: Callable[[Any, dict[str, Any]], tuple[Any, Any]],
-) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
-    """The ``solve()`` of a use case whose problem is a dict and that the API solves with ``solve_request``.
-
-    With the API on, ``to_request(problem, keywords)`` turns the call (its first argument,
-    and its keywords with the defaults filled in) into the request and the ``constraints=``
-    selection that the use case's ``solve_request`` takes, and that function, decorated with
-    `request_solve`, sends them. That function is the ``solve_request`` of the use case's
-    ``models`` module, next to the decorated ``solve`` (``<package>.<use case>.models``, as
-    `request_solve` requires). The result comes back as the dict the local call returns. A
-    callback (``on_new_best``) cannot travel and is refused.
-    """
-
-    def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:
-        import importlib
-        import inspect
-
-        signature = inspect.signature(solve)
-
-        @functools.wraps(solve)
-        def solve_here_or_on_the_api(*args: _P.args, **keywords: _P.kwargs) -> _R:
-            if _settings() is None:
-                return solve(*args, **keywords)
-            problem, rest = _bound(solve, signature, args, keywords)
-            if rest.pop("on_new_best", None) is not None:
-                raise ValueError("on_new_best is a callback, which cannot be sent to the optimaru API")
-            request, constraints = to_request(problem, rest)
-            models = importlib.import_module(f"{solve.__module__}.models")
-            return models.solve_request(request, constraints=constraints).model_dump(mode="json")
-
-        return solve_here_or_on_the_api
-
-    return decorate

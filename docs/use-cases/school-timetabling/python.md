@@ -1,16 +1,18 @@
 # optimaru.school_timetabling (Python)
 
 The Python package wrapping the school-timetabling C++ core (`optimaru/school_timetabling/cpp`, built on
-the engine in `core/optimaru/`) with pybind11. It moves API_SPEC.md's
-canonical `TimetableProblem` JSON into the canonical C++ domain (`st::canon`),
-solves it, and returns a canonical `Timetable` JSON.
+the engine in `core/optimaru/`) with pybind11. Its top-level classes (`Timetable`, `Lesson`,
+`Solver`, `SolverConfig`, ...) are the canonical C++ domain (`st::canon`): `convert_problem`
+moves API_SPEC.md's canonical `TimetableProblem` JSON into a `Timetable`, `solve` solves it
+in place, and `convert_solution` returns the canonical `Timetable` JSON. `solve_request`
+does all three for a pydantic request.
 
 `st::canon` has **full parity** with the CP-SAT reference package
 (`teacher_scheduling` in `../../../benchmarks/school-timetabling/cpsat`): it
 implements every hard and soft constraint with `validate.py`'s semantics,
 under **one name per constraint** in every layer (the C++ component, the spec,
 `list_constraints()`, `constraint_info()`, `constraint_costs()`, the CP-SAT
-plugin, the `Timetable.penalties` keys and the `weights` keys), and for the
+plugin, the `Timetable.penalties` keys and the request's `weights` keys), and for the
 same solution both backends report exactly the same hard-violation count and
 weighted soft penalty — [`benchmarks/school-timetabling/cpsat/tests/test_engine_parity.py`](../../../benchmarks/school-timetabling/cpsat/tests/test_engine_parity.py) injects cpsat solutions
 into the engine and gates on that parity.
@@ -27,7 +29,10 @@ uv run pytest -q tests/school_timetabling
 ```python
 from optimaru import school_timetabling as st
 
-result = st.solve(problem_dict, time_limit_seconds=10.0, random_seed=42)
+converted = st.convert_problem(problem_dict)  # converted.table is the compiled problem, a st.Timetable
+st.solve(converted.table, time_limit_seconds=10.0, random_seed=42)  # in place; also returns the table
+print(converted.table.score)  # hard/soft of the engine
+result = st.convert_solution(converted)  # the canonical Timetable JSON
 print(result["status"])  # FEASIBLE (hard 0) | INFEASIBLE (hard violations left)
 print(result["penalties"])  # raw soft counts, keyed by the soft constraint names (same keys as cpsat)
 print(result["objective_value"])  # weighted penalty sum (same unit as cpsat)
@@ -35,14 +40,15 @@ for lesson in result["lessons"]:
     print(lesson["course_id"], lesson["slot"], lesson["room_id"])
 ```
 
-`weights={"teacher_gap_cost": 40, ...}` changes the soft weights of the
-default fast path (`canon.SolverConfig.cost.weights`, a `canon.ObjectiveWeights`
-keyed by the soft constraint names; the model itself carries no weights) and
-`config=` (the mode's `SolverConfig` or `models.SolveConfig`) the search
-options. The low-level API is `convert_problem` /
-`canon.Solver(canon.SolverConfig)` / `convert_solution` / `inject_solution`
-(injects an external solution, for warm starts and checks); the pydantic
-serialization mirrors live in `optimaru.school_timetabling.models`.
+`solve` takes the keywords every use case's `solve` takes: `time_limit_seconds`,
+`random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`,
+`on_new_best`, `config` (a `SolverConfig`, or `models.SolveConfig(...).to_core()`) and
+`constraints` (below). `config.cost.weights` (a `st.ObjectiveWeights` keyed by the soft
+constraint names; the model itself carries no weights) changes the soft weights of the
+default fast path; pass the same `weights=` to `convert_solution` so that `objective_value`
+uses them. A table whose lessons already hold slots is a warm start: `inject_solution`
+writes an earlier result (or another backend's) onto `converted.table`, and `solve` starts
+from it. The pydantic models live in `optimaru.school_timetabling.models`.
 
 ## JSON in, JSON out
 
@@ -50,27 +56,40 @@ serialization mirrors live in `optimaru.school_timetabling.models`.
 `models.TimetableProblemModel` (the same fields as the `TimetableProblem` dict) in
 `model_input`, with the settings of the solve under the names of `solve`'s keywords
 (`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, `solver_parameters`) and this use case's three more, `mode`, `weights` and
+`full_assert`, `solver_parameters`) and this use case's three more: `mode` (`"canonical"`, the
+default, or `"quickstart"`, which solves the [quickstart model](#quickstart-mode-modequickstart)),
+`weights` (the fast path's soft weights by constraint name, canonical model only) and
 `initial_solution` (an earlier `TimetableResultModel`, or any `{"lessons": [...]}` whose lessons
-carry a `course_id` and a `slot`, as `solve(initial_solution=...)` takes). It returns a
-`models.TimetableResultModel`, the same fields as the
-result dict, and leaves the request unchanged.
+carry a `course_id` and a `slot`). It converts the problem, writes the starting solution onto it
+(`inject_solution`), solves with `solve`, and returns a `models.TimetableResultModel`, the same
+fields as the `convert_solution` dict; the request is not changed.
+`with_initial_solution(request, result)` returns a copy of the request that starts from `result`,
+as in the other use cases whose pydantic layer is a whole request.
 
 ```python
-from optimaru.school_timetabling import solve_request
+from optimaru.school_timetabling import solve_request, with_initial_solution
 from optimaru.school_timetabling.models import TimetableRequest
 
-result = solve_request(TimetableRequest(model_input=problem_dict, time_limit_seconds=10.0))
+request = TimetableRequest(model_input=problem_dict, time_limit_seconds=10.0)
+result = solve_request(request)
 print(result.status, result.penalties)
+resumed = solve_request(with_initial_solution(request, result))  # never worse than where it started
 ```
+
+A starting solution's lessons are matched by course id. Periods it leaves out are placed by
+construction, and one holding every period is the exact starting point. `fixed_slots` are
+problem facts: they are kept, and a course's other slots must fit its free periods, so a complete
+solution that moves a fixed lesson is refused. `room_id` is ignored, as it is recomputed. An
+unknown course, a slot outside the calendar, a course given twice at one time, more slots than a
+course has free periods or parallel sections at different times raise `ValueError`; a time a
+course may not use is accepted and scores as a hard violation, so an INFEASIBLE result can be
+resumed.
 
 With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve_request` sends the request
 to the optimaru API (`POST /api/use-cases/school-timetabling/solve/jobs`) and returns the
-`TimetableResultModel` it reads back. `solve(problem, ...)` goes the same way: the dict and the
-keywords become a `TimetableRequest` (`config` travels as the request's fields and
-`solver_parameters`; `on_new_best`, a callback, is refused), and the result comes back as the
-dict a local solve returns. A `constraints=` selection travels as its picks, whether it was
-given as specs, names or an `Assembly`.
+`TimetableResultModel` it reads back; a `constraints=` selection travels beside it as its picks.
+`solve(table)` solves a compiled problem in place, which the API cannot do: with a key set it is
+refused with `TypeError`, naming `solve_request`.
 See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 
 ## Constraints
@@ -97,11 +116,11 @@ See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 
 `st.constraint_info()` reports the same defaults (read off the C++
 components' `kDefaultWeight` / `kDefaultLevel`), `st.constraint_costs(table)`
-the raw costs of a `canon.Timetable`, and
+the raw costs of a `st.Timetable`, and
 `optimaru.school_timetabling.constraints.score(costs, selection)` the engine score of any
 selection, in pure Python.
 
-The quickstart model (`mode="quickstart"`) has no constraint registry; its
+The quickstart model (`mode="quickstart"`, `optimaru.school_timetabling.quickstart`) has no constraint registry; its
 seven terms are named `room_conflict_cost`, `teacher_conflict_cost`,
 `class_conflict_cost`, `teacher_unavailability_cost` (hard),
 `teacher_room_change_cost`, `teacher_time_efficiency_cost` (a reward) and
@@ -117,33 +136,35 @@ weights, move them between hard and soft and drop some.
 
 ```python
 from optimaru import school_timetabling as st
-from optimaru.school_timetabling.constraints import Assembly, ClassConflictCost, TeacherGapCost, get_constraints
+from optimaru.school_timetabling.constraints import TeacherGapCost, get_constraints
+from optimaru.school_timetabling.models import TimetableRequest
 
 print(st.list_constraints())  # the 17 constraint names, in catalog order
 
-result = st.solve(
-    problem_dict,
-    time_limit_seconds=10.0,
-    # Start from the defaults: teacher_gap_cost weight 20 -> 40, teacher_workday_cost dropped.
-    constraints=Assembly().add("teacher_gap_cost", weight=40).drop("teacher_workday_cost"),
-)
-# The same entry point as every other use case: None = the defaults, a list replaces them.
-result = st.solve(problem_dict, time_limit_seconds=10.0, constraints=[ClassConflictCost(), TeacherGapCost(weight=40)])
-# A constraint may be picked several times: the defaults plus the teacher gaps beyond 3, squared.
-result = st.solve(
-    problem_dict,
-    time_limit_seconds=10.0,
-    constraints=[*get_constraints(), TeacherGapCost(weight=1, exponent=2, offset=3)],
-)
+# Start from the defaults: teacher_gap_cost weight 20 -> 40, teacher_workday_cost dropped.
+picks = [
+    TeacherGapCost(weight=40) if spec.name == "teacher_gap_cost" else spec
+    for spec in get_constraints()
+    if spec.name != "teacher_workday_cost"
+]
+converted = st.convert_problem(problem_dict)
+st.solve(converted.table, time_limit_seconds=10.0, constraints=picks)
+result = st.convert_solution(converted, constraints=picks)  # objective_value at the picks' weights
+
+# The same through a request:
+result = st.solve_request(TimetableRequest(model_input=problem_dict, time_limit_seconds=10.0), constraints=picks)
+# None = the defaults, a list replaces them; a constraint may be picked several times:
+# the defaults plus the teacher gaps beyond 3, squared.
+picks = [*get_constraints(), TeacherGapCost(weight=1, exponent=2, offset=3)]
 ```
 
-The low-level `canon.DecomposedCalculator` can score and explain directly:
+The low-level `st.DecomposedCalculator` can score and explain directly:
 
 ```python
-from optimaru.school_timetabling import canon
+from optimaru import school_timetabling as st
 from optimaru.school_timetabling.constraints import ClassConflictCost, TeacherConflictCost, TeacherGapCost
 
-calc = canon.DecomposedCalculator([ClassConflictCost(), TeacherConflictCost(), TeacherGapCost(weight=40)])
+calc = st.DecomposedCalculator([ClassConflictCost(), TeacherConflictCost(), TeacherGapCost(weight=40)])
 calc.add("teacher_max_periods_cost", level="soft", weight=5)  # demote it to a soft penalty
 score = calc.score(converted.table)  # score a fixed assignment (stored in table.score)
 print(calc.constraint_totals())  # weighted cost per constraint: {name, label, cost, level, is_hard}
@@ -152,9 +173,9 @@ print(calc.constraint_totals())  # weighted cost per constraint: {name, label, c
 Rules:
 
 - Every spec and `add` take the five knobs: `weight` (None = the component
-  default: 1 for hard, 20/3/30/10/5/1 for the soft ones — never `weights=`,
-  which belongs to the fast path and must stay at the defaults next to
-  `constraints=`),
+  default: 1 for hard, 20/3/30/10/5/1 for the soft ones — never
+  `config.cost.weights` or a request's `weights`, which belong to the fast path and
+  must stay at the defaults next to `constraints=`),
   `level` (None keeps the default level, otherwise "hard" or "soft", or a
   `Level`; this use case has no medium level, so "medium" raises `ValueError`),
   `exponent` (sign-preserving power shaping) and the keyword-only `offset`
@@ -165,27 +186,22 @@ Rules:
   structural `fixed_slots_cost` / `parallel_groups_cost` included), because
   hard 0 must mean no violation: `ValueError: constraint 'teacher_conflict_cost':
   clip=False with a non-zero offset cannot be hard, because hard 0 must mean no
-  violation; use clip=True (a threshold) or another level`. An `Assembly` holding
-  such a pick is refused where it is used (`canon.DecomposedCalculator`,
-  `solve`). Bad names raise `ValueError`, a wrong knob type `TypeError`, in the
+  violation; use clip=True (a threshold) or another level`. Bad names raise `ValueError`, a wrong knob type `TypeError`, in the
   same words on the Python and the C++ path. `fixed_slots_cost` /
   `parallel_groups_cost` refuse `level="soft"`.
-- `Assembly.add` **replaces** an existing entry with the same name (override
-  semantics: an Assembly holds each name once); a plain list goes through
-  `get_constraints`, where a name picked several times is one instance per
-  pick, each with its own knobs (`canon.constraint_costs(table, picks)` keys the
-  second `"<name>#2"`); `canon.DecomposedCalculator.add` adds another instance
-  too. Every pick also takes `offset` / `clip`; `offset=0` is the plain
+- A name picked several times in the list is one instance per pick, each with
+  its own knobs (`st.constraint_costs(table, picks)` keys the second
+  `"<name>#2"`); `st.DecomposedCalculator.add` adds another instance too. Every pick also takes `offset` / `clip`; `offset=0` is the plain
   shaping. Each repeated pick carries its own level: `[TeacherGapCost(), TeacherGapCost(level="hard",
   offset=2)]` charges every gap on soft and the gaps beyond two on hard.
 - The default assembly matches the monolithic score **bit for bit** (gated by
   `tests/school_timetabling/test_constraints.py` and the C++ `st_canonical_plugin_test`).
-- `penalties` in the `solve` response are always the canonical rescore (raw
+- `penalties` in the result (`convert_solution`, `solve_request`) are always the canonical rescore (raw
   soft counts, independent of the assembly); `objective_value` uses the
   assembly's effective soft weights (a picked soft constraint its weight, the
   sum of the instances' weights for one picked several times, one left out 0;
   any non-negative number). Like the exponent, `offset` / `clip` shape the
-  search score only; `constraints.score(canon.constraint_costs(table, picks),
+  search score only; `constraints.score(st.constraint_costs(table, picks),
   picks)` is the selection's exact score. `status` follows the canonical hard
   rescore too, so an assembly that demotes a hard constraint to soft and ends
   violating it is INFEASIBLE.
@@ -198,10 +214,10 @@ Rules:
 
   ```python
   # Leave unfillable periods unassigned instead of INFEASIBLE (partial timetabling).
-  st.solve(
-      problem_dict,
-      constraints=Assembly().add("unassigned_lessons_cost", level="soft", weight=st.UNASSIGNED_LESSONS_SOFT_WEIGHT),
-  )
+  relaxed = st.UnassignedLessonsCost(level="soft", weight=st.UNASSIGNED_LESSONS_SOFT_WEIGHT)
+  picks = [relaxed if spec.name == "unassigned_lessons_cost" else spec for spec in get_constraints()]
+  st.solve(converted.table, constraints=picks)
+  result = st.convert_solution(converted, constraints=picks)  # unassigned periods reported, not INFEASIBLE
   ```
 
   One unassigned period costs exactly that `weight`. `UNASSIGNED_LESSONS_SOFT_WEIGHT`
@@ -233,22 +249,22 @@ Rules:
   hard, not flippable), so `list_constraints()` holds 17 names.
 - The C++ registry names are the struct names (`teacherGapCost`).
 - The canonical model carries no weights; `weight=None` is the component
-  default everywhere. The fast path's `canon.ObjectiveWeights` /
-  `canon.SolverConfig.cost.weights` / `solve(weights=)` / `models.ObjectiveWeightsModel`
+  default everywhere. The fast path's `st.ObjectiveWeights` /
+  `st.SolverConfig.cost.weights` / a request's `weights` / `models.ObjectiveWeightsModel`
   are keyed by the soft constraint names (`teacher_gap_cost`, ...) and take
   any finite number >= 0 (a bool, NaN, infinity or a negative weight raises,
   as for a constraint pick's weight). A soft constraint added to the catalog
   gets its `ObjectiveWeights` field when it goes onto the default path
   ([extending.md](extending.md), step 5). Until then it solves with
   `constraints=` at its pick's weight, the default path does not score it
-  (`objective_value` weighs it at its component default), and `solve(weights=)`
+  (`objective_value` weighs it at its component default), and a request's `weights`
   and `models.ObjectiveWeightsModel` refuse another value for it.
 - `Timetable.penalties` keys are the soft constraint names; partial
   timetabling reports `unassigned_lessons_cost`.
-- `canon.constraint_costs(table)` is the per-constraint surface;
-  `canon.default_calculator()` takes no weights.
+- `st.constraint_costs(table)` is the per-constraint surface;
+  `st.default_calculator()` takes no weights.
 
-## Canonical conversion (default mode)
+## Canonical conversion
 
 - Each course becomes `periods_per_week` engine Lessons (id `"{course}#k"`).
 - A parallel group (`parallel_group`) folds into **one merged lesson** per
@@ -290,8 +306,12 @@ With full parity, what remains are properties of the search and the design, not 
 
 ## Quickstart mode (`mode="quickstart"`)
 
-The approximate conversion to the 7-term quickstart domain (slotRoom
-composite encoding) remains in `optimaru.school_timetabling.quickstart`. It cannot express
+The approximate 7-term quickstart domain (slotRoom composite encoding) lives in
+`optimaru.school_timetabling.quickstart`: its own classes (`quickstart.Timetable`,
+`quickstart.Solver`, `quickstart.SolverConfig`, ..., and the pydantic mirror
+`quickstart.TimetableModel`), its own `quickstart.solve(table, ...)` with the same keywords
+(it has no constraint selection), and the conversion (`quickstart.convert_problem` /
+`inject_solution` / `convert_solution`). A request reaches it with `mode="quickstart"`. It cannot express
 blocks, parallel sections, forbidden times, period caps, preferred periods and
 the like, and its soft objective is replaced by the engine's built-in
 constraints — every limit is stated in the response `notes`. See the
@@ -303,5 +323,5 @@ A request that sets a field which acts only through a cost, while its constraint
 every such cost out, is refused with `ValueError` naming the field and the costs to add;
 a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
 and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(problem)` with `constraints=`; the `weights=` path scores every cost); a
-compiled problem is solved as given.
+It is checked where the input is the JSON model (`solve_request` with `constraints=`; the
+default fast path scores every cost); a compiled problem is solved as given.

@@ -4,12 +4,9 @@ import pytest
 
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling.models import (
-    LessonModel,
-    RoomModel,
     SolveConfig,
-    TimeslotModel,
-    TimetableModel,
 )
+from optimaru.school_timetabling.quickstart import LessonModel, RoomModel, TimeslotModel, TimetableModel
 
 
 def _small_table_model() -> TimetableModel:
@@ -71,7 +68,7 @@ def test_calculate_score_via_core_bridge():
         ],
     ).to_core()
     table2.set_assignment([0, 0])
-    score = st.calculate_score(table2)
+    score = st.quickstart.calculate_score(table2)
     assert score.hard == -2
     assert not score.is_feasible()
     assert table2.score.hard == -2
@@ -140,7 +137,7 @@ def test_objective_weights_are_generated_from_the_constraint_catalog():
     assert (
         ObjectiveWeightsModel().model_dump() == default_weights() == {row.name: row.default_weight for row in soft_rows}
     )
-    assert ObjectiveWeightsModel().to_core() == st.canon.ObjectiveWeights()
+    assert ObjectiveWeightsModel().to_core() == st.ObjectiveWeights()
 
 
 @pytest.mark.parametrize("old", ["teacher_gap", "teacher_workday", "teacher_free_day", "class_gap"])
@@ -158,7 +155,7 @@ def test_objective_weights_take_non_integer_values():
 
     weights = ObjectiveWeightsModel(teacher_gap_cost=2.5)
     assert weights.to_core().teacher_gap_cost == 2.5
-    assert SolveConfig(cost={"weights": weights}).to_canon().cost.weights.teacher_gap_cost == 2.5
+    assert SolveConfig(cost={"weights": weights}).to_core().cost.weights.teacher_gap_cost == 2.5
 
 
 @pytest.mark.parametrize("bad", [-1, float("nan"), float("inf")])
@@ -171,18 +168,18 @@ def test_objective_weights_refuse_non_finite_and_negative_values(bad):
     with pytest.raises(ValidationError):
         ObjectiveWeightsModel(teacher_gap_cost=bad)
     with pytest.raises(ValueError, match="teacher_gap_cost: weight must be finite and >= 0"):
-        st.canon.ObjectiveWeights(teacher_gap_cost=bad)
-    weights = st.canon.ObjectiveWeights()
+        st.ObjectiveWeights(teacher_gap_cost=bad)
+    weights = st.ObjectiveWeights()
     with pytest.raises(ValueError, match="teacher_gap_cost: weight must be finite and >= 0"):
         weights.teacher_gap_cost = bad
-    assert weights == st.canon.ObjectiveWeights()
+    assert weights == st.ObjectiveWeights()
 
 
 @pytest.mark.parametrize("bad", [True, "20", None])
 def test_core_objective_weights_refuse_bools_and_non_numbers(bad):
     with pytest.raises(TypeError, match="class_gap_cost: weight must be a number"):
-        st.canon.ObjectiveWeights(class_gap_cost=bad)
-    weights = st.canon.ObjectiveWeights()
+        st.ObjectiveWeights(class_gap_cost=bad)
+    weights = st.ObjectiveWeights()
     with pytest.raises(TypeError, match="class_gap_cost: weight must be a number"):
         weights.class_gap_cost = bad
     weights.class_gap_cost = 4  # an int is a real number
@@ -197,7 +194,7 @@ def test_a_term_the_fast_path_does_not_know_is_left_out_of_to_core(monkeypatch):
 
     monkeypatch.setattr(convert, "_WEIGHT_FIELDS", convert._WEIGHT_FIELDS - {"non_preferred_period_cost"})
     assert ObjectiveWeightsModel().model_dump()["non_preferred_period_cost"] == 1.0
-    monkeypatch.setattr(st.canon, "ObjectiveWeights", lambda **kwargs: kwargs)  # what to_core passes on
+    monkeypatch.setattr(convert.canon, "ObjectiveWeights", lambda **kwargs: kwargs)  # what to_core passes on
     passed = ObjectiveWeightsModel().to_core()
     assert "non_preferred_period_cost" not in passed
     assert passed["teacher_gap_cost"] == 20.0

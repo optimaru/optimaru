@@ -4,27 +4,25 @@ The default fast path (the monolithic incremental calculator) scores every
 canonical constraint at its default weight. This module is the optional path
 next to it: pick constraints one by one, change their weights, flip their
 hard/soft level, shape their cost, drop some, then pass the selection to
-``solve(problem, constraints=...)`` or ``canon.DecomposedCalculator``.
+``solve(table, constraints=...)``, ``models.solve_request(request, constraints=...)``
+or ``DecomposedCalculator``.
 
-The shortest form is :func:`get_constraints` — without an argument it is the
+The selection is :func:`get_constraints` — without an argument it is the
 default set, and a list replaces it; a list reads one way, one class call per
 constraint::
 
     import optimaru.school_timetabling as st
     from optimaru.school_timetabling.constraints import ClassConflictCost, TeacherGapCost, get_constraints
 
-    st.solve(problem, constraints=get_constraints())               # defaults as they are
-    st.solve(problem, constraints=[                                # only these two
+    st.solve(table, constraints=get_constraints())                 # defaults as they are
+    st.solve(table, constraints=get_constraints([                  # only these two
         ClassConflictCost(), TeacherGapCost(weight=40),
-    ])
+    ]))
 
-:class:`Assembly` starts from the default set and edits it by name, so "the
-defaults with a small change" is a one-liner (``add`` replaces the constraint of
-that name; a plain list is where a constraint is picked several times)::
+"The defaults with a small change" is a list built from the defaults::
 
-    from optimaru.school_timetabling.constraints import Assembly
-
-    st.solve(problem, constraints=Assembly().add("teacher_gap_cost", weight=40).drop("teacher_workday_cost"))
+    picks = [TeacherGapCost(weight=40) if c.name == "teacher_gap_cost" else c
+             for c in get_constraints() if c.name != "teacher_workday_cost"]
 
 Every spec takes the same five knobs:
 
@@ -53,18 +51,18 @@ A constraint may be picked several times in a list; each pick is scored on its
 own with its own knobs and the picks add up. Teacher gaps plus their square
 beyond three per week::
 
-    st.solve(problem, constraints=[
+    st.solve(table, constraints=[
         *get_constraints(),
         TeacherGapCost(weight=1, exponent=2, offset=3),
     ])
 
-``canon.constraint_costs(table, picks)`` keys the second pick
+``st.constraint_costs(table, picks)`` keys the second pick
 ``"teacher_gap_cost#2"``.
 
 Names are the C++ component names in snake_case (``TeacherGapCost`` ->
 ``teacher_gap_cost``): the one name of each constraint in every layer —
 ``list_constraints()``, ``constraint_info()``, ``constraint_costs()``, the
-CP-SAT reference, the ``Timetable.penalties`` keys and the solve ``weights``
+CP-SAT reference, the ``Timetable.penalties`` keys and the request's ``weights``
 keys. The module also carries ready-made default instances
 (``teacher_gap_cost`` is ``TeacherGapCost()``, and so on).
 """
@@ -74,7 +72,6 @@ from ._core import canon, constraint_info
 
 __all__ = [
     "UNASSIGNED_LESSONS_SOFT_WEIGHT",
-    "Assembly",
     "AvoidedPeriodCost",
     "BlockAdjacencyCost",
     "ClassConflictCost",
@@ -83,6 +80,7 @@ __all__ = [
     "CourseMaxPeriodsPerDayCost",
     "DisallowedSlotCost",
     "FixedSlotsCost",
+    "Level",
     "NonPreferredPeriodCost",
     "ParallelGroupsCost",
     "RoomCapacityCost",
@@ -131,7 +129,7 @@ UNASSIGNED_LESSONS_SOFT_WEIGHT: float = float(canon.UNASSIGNED_LESSONS_SOFT_WEIG
 
 
 def list_constraints() -> list[str]:
-    """Every constraint name a selection accepts, in catalog order (``canon.CONSTRAINT_NAMES``)."""
+    """Every constraint name a selection accepts, in catalog order (``st.CONSTRAINT_NAMES``)."""
     return list(canon.CONSTRAINT_NAMES)
 
 
@@ -495,100 +493,19 @@ def spec_named(name: str, *, weight=None, level=None, exponent=1.0, offset=0.0, 
     return spec_class(weight=weight, level=level, exponent=exponent, offset=offset, clip=clip)
 
 
-class Assembly:
-    """Canonical constraint assembly builder. It starts from the whole default
-    set — the same configuration as the monolithic default path — so "the
-    defaults with a small change" stays short.
-
-    ``add`` inserts a constraint by name (or spec instance) and **replaces the
-    one with the same name** (override semantics: an Assembly is a builder, it
-    holds each name once; to pick a constraint several times pass a plain list
-    such as ``[*Assembly(), TeacherGapCost(exponent=2, offset=3)]``, or use
-    ``canon.DecomposedCalculator.add`` directly). ``drop`` removes the named
-    constraint. Both return self for chaining::
-
-        Assembly().add("teacher_gap_cost", weight=40).drop("teacher_workday_cost")
-
-    ``Assembly(constraints)`` with an iterable of spec instances/names starts
-    from that list instead of the default set. An Assembly is an iterable of
-    specs, so it goes straight into ``canon.DecomposedCalculator(assembly)``.
-    """
-
-    def __init__(self, constraints=None):
-        self._specs: list[Constraint] = []
-        if constraints is None:
-            self._specs = list(_DEFAULTS)
-        else:
-            for constraint in constraints:
-                self.add(constraint)
-
-    def add(
-        self,
-        constraint: str | Constraint,
-        *,
-        weight: float | None = None,
-        level: Level | str | None = None,
-        exponent: float = 1.0,
-        offset: float = 0.0,
-        clip: bool = True,
-    ) -> "Assembly":
-        """Adds a constraint (replacing one with the same name). A name builds a
-        spec from weight/level/exponent/offset/clip; a spec instance is used as
-        is (mixing an instance with keyword overrides raises ValueError).
-        Unknown names raise ValueError."""
-        if isinstance(constraint, str):
-            spec = spec_named(constraint, weight=weight, level=level, exponent=exponent, offset=offset, clip=clip)
-        elif isinstance(constraint, Constraint):
-            if weight is not None or level is not None or exponent != 1.0 or offset != 0.0 or clip is not True:
-                raise ValueError(
-                    "a spec instance cannot be combined with weight/level/exponent/offset/clip "
-                    "(put them in the instance)"
-                )
-            spec = constraint
-        else:
-            raise TypeError(f"expected a constraint name (str) or a Constraint spec: {constraint!r}")
-        for i, existing in enumerate(self._specs):
-            if existing.name == spec.name:
-                self._specs[i] = spec
-                return self
-        self._specs.append(spec)
-        return self
-
-    def drop(self, name: str) -> "Assembly":
-        """Removes the named constraint from the assembly. ValueError if absent (guards against typos)."""
-        remaining = [spec for spec in self._specs if spec.name != name]
-        if len(remaining) == len(self._specs):
-            raise ValueError(f"cannot drop a constraint that is not in the assembly: {name!r}")
-        self._specs = remaining
-        return self
-
-    def __iter__(self):
-        return iter(self._specs)
-
-    def __len__(self) -> int:
-        return len(self._specs)
-
-    def __contains__(self, name: str) -> bool:
-        return any(spec.name == name for spec in self._specs)
-
-    def __repr__(self) -> str:
-        return f"Assembly([{', '.join(spec.name for spec in self._specs)}])"
-
-
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
     """The cost function as a list of specs: ``None`` is the default set (all
     seventeen, in list_constraints() order); a list replaces it — only the
     listed constraints are scored::
 
-        canon.DecomposedCalculator(get_constraints())          # the defaults
-        canon.DecomposedCalculator(get_constraints([           # pick and choose
+        st.DecomposedCalculator(get_constraints())             # the defaults
+        st.DecomposedCalculator(get_constraints([              # pick and choose
             ClassConflictCost(), TeacherGapCost(weight=40),
         ]))
 
     The same contract as the C++ ``applyConstraints``: an empty list is an error
     (not "the defaults"); a constraint named several times is scored once per
-    pick, each with its own knobs. The default set equals what
-    :class:`Assembly` builds without arguments.
+    pick, each with its own knobs.
     """
     return select(constraints, _DEFAULTS)
 
@@ -596,12 +513,12 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
 def score(costs: dict, constraints: list[Constraint] | None = None) -> Score:
     """Scores raw constraint costs with a selection — pure Python, the engine's arithmetic.
 
-    ``costs`` is ``canon.constraint_costs(table)`` (each constraint's raw cost
+    ``costs`` is ``st.constraint_costs(table)`` (each constraint's raw cost
     per slot, or its single total, before weight / exponent / offset / level);
     ``constraints`` the selection (``None`` = the defaults). Equals the engine's
     score of the same assembly on the same table, without a solver. A second
     pick of a constraint reads the same raw costs with its own knobs::
 
-        score(canon.constraint_costs(table), [*get_constraints(), TeacherGapCost(exponent=2, offset=3)])
+        score(st.constraint_costs(table), [*get_constraints(), TeacherGapCost(exponent=2, offset=3)])
     """
     return score_costs(costs, get_constraints(constraints))

@@ -13,6 +13,13 @@ The compiled module wraps the C++ domain in
   (benchmarks/school-timetabling/cpsat) with validate.py's semantics, under
   the same names.
 
+The package does not hand these out as they are laid out here: the canonical
+domain is its top level (`optimaru.school_timetabling.Timetable`, `Lesson`,
+`Solver`, `SolverConfig`, `ObjectiveWeights`, `DecomposedCalculator`,
+`calculate_score`, `constraint_costs`, ...), and the quickstart model is
+`optimaru.school_timetabling.quickstart` (`quickstart.Timetable`,
+`quickstart.Solver`, `quickstart.SolverConfig`, ...).
+
 The quickstart domain uses one assignment-shape int variable per entity (Lesson), so
 the two variables (timeslot, room) are a single composite encoding::
 
@@ -441,7 +448,7 @@ class canon:
 
     class ConstraintSpec(Protocol):
         """Constraint-pick duck type: the `Constraint` specs of
-        `optimaru.school_timetabling.constraints` and `Assembly` items qualify. `weight`
+        `optimaru.school_timetabling.constraints` qualify. `weight`
         None = the component default, `level` None = the default level
         (otherwise "hard" or "soft", or a `Level`; this use case has no
         medium level). `offset` / `clip` are optional (0.0 / True)."""
@@ -483,7 +490,7 @@ class canon:
         hard/soft levels, then pass it to ``Solver.solve(table, calc)`` or score
         a fixed assignment directly.
 
-        Assemble from constraint picks (an `Assembly` / spec list from
+        Assemble from constraint picks (a spec list from
         `optimaru.school_timetabling.constraints`) or add names one by one with :meth:`add`.
         The default set (:func:`default_calculator`) matches
         :func:`calculate_score` bit for bit."""

@@ -113,19 +113,19 @@ is not changed. What comes back:
 - In 19 use cases the request wraps the problem model as `model_input`, and
   `solve_request` returns what `solve` returns for that model: a new, solved
   model.
-- Employee scheduling, order picking, pickup & delivery and vehicle routing
-  answer with a response model of their own (`ScheduleSolution`,
-  `OrderPickingResponse`, `PdpSolution`, `RouteSolution`). Their `solve()` takes
-  the compiled problem only. Order picking's request holds `trolleys` and
-  `orders` itself instead of a `model_input`. An employee scheduling request
-  also has `settings`, the search options of that use case; its
-  `settings.random_seed` and `settings.stop_at_first_feasible` are the request's
-  own fields under another name.
-- School timetabling's `solve` takes and returns dicts (a `TimetableProblem` in,
-  a `Timetable` out) and has three more keywords, `mode`, `weights` and
-  `initial_solution`. Its request, `TimetableRequest`, holds the problem as a
-  `TimetableProblemModel` and those three as fields, and `solve_request`
-  returns a `TimetableResultModel`.
+- Employee scheduling, order picking, pickup & delivery, school timetabling and
+  vehicle routing answer with a response model of their own (`ScheduleSolution`,
+  `OrderPickingResponse`, `PdpSolution`, `TimetableResultModel`, `RouteSolution`).
+  Their `solve()` takes the compiled problem only. Order picking's request holds
+  `trolleys` and `orders` itself instead of a `model_input`. An employee
+  scheduling request also has `settings`, the search options of that use case;
+  its `settings.random_seed` and `settings.stop_at_first_feasible` are the
+  request's own fields under another name. A school timetabling request,
+  `TimetableRequest`, holds the problem as a `TimetableProblemModel` and has three
+  more fields: `mode` (`"canonical"` or `"quickstart"`, the approximate model of
+  `optimaru.school_timetabling.quickstart`), `weights` (the fast path's soft
+  weights) and `initial_solution`; its compiled problem is the `Timetable` that
+  `convert_problem` builds from the problem dict.
 
 `Solver(config).solve(problem)` and `solve_with_constraints(problem, picks)`
 run the same solver locally, even when an API key is set. Set solver options on
@@ -228,14 +228,10 @@ key nothing is sent.
 - What cannot be sent is refused instead of being solved here without notice: a problem
   built from the compiled classes (it is solved in place, which a result that comes back
   as JSON cannot do; pass its model, `Model.from_core(problem)`, and use the model that
-  comes back), the `solve(problem)` of the four use cases whose pydantic layer is a whole
-  request (vehicle routing, pickup and delivery, order picking, employee scheduling: call
-  `solve_request`), a callback (`on_new_best`, employee scheduling's `select`) and a
+  comes back), the `solve(problem)` of the five use cases whose pydantic layer is a whole
+  request (vehicle routing, pickup and delivery, order picking, employee scheduling,
+  school timetabling: call `solve_request`), a callback (`on_new_best`, employee scheduling's `select`) and a
   non-finite number.
-- School timetabling goes to the API like the others. Its `solve(problem, ...)` takes a
-  dict, so it is sent as the `TimetableRequest` that `solve_request` takes (the problem,
-  the keywords, and `config` as the request's fields and `solver_parameters`), and the
-  result comes back as the dict a local solve returns.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
   always runs on this machine.
@@ -389,19 +385,18 @@ the cost that scores it: add one, or leave max_end_time at its default (0)
 
 - **The effective selection** is the one the solve scores: the defaults when
   `constraints` is None, the picks otherwise (employee scheduling: the request's
-  `constraints`; school timetabling: the `constraints=` picks, while the fast path with
-  `weights=` scores every cost). A pick at weight 0 counts: it is a choice the caller
+  `constraints`; school timetabling: the `constraints=` picks, while the default fast
+  path scores every cost). A pick at weight 0 counts: it is a choice the caller
   made, not an omission. So does a cost the defaults hold at weight 0 (an opt-in
   objective): pickup-delivery's `order_time` is accepted with the defaults although
   `squared_order_age_cost` weighs nothing there, as the owner set the rule ("a default
   set that includes the cost changes nothing for default requests"); give that cost a
   weight to use `order_time`. Where several costs read one field, any one of them is enough.
 - **Checked where the input is the JSON model**: `solve_request`, and `solve()` given the
-  pydantic model (or school timetabling's problem dict). A compiled problem is solved as
-  it is given. A pick that the engine refuses (an unknown name, a bad knob) is reported
-  for what it is before the parameter check. With an API key set the request is sent
-  as it is and checked where it is solved, by a server on this release (school
-  timetabling also checks before sending).
+  pydantic model. A compiled problem is solved as it is given. A pick that the engine
+  refuses (an unknown name, a bad knob) is reported for what it is before the parameter
+  check. With an API key set the request is sent as it is and checked where it is
+  solved, by a server on this release.
 - **Not checked**: required fields (they have no unset state); fields that shape times,
   places or quantities every cost reads (durations, dates, locations, service times,
   start times); rules the engine enforces whatever the selection (school timetabling's
@@ -546,8 +541,7 @@ Where a solve runs is decided in [`optimaru/_api.py`](../../optimaru/_api.py): a
 case decorates its `solve` with `_api.model_solve("<slug>", <Model>)` when the optimaru
 API solves it with `solve`, its `solve_request` with `_api.request_solve("<slug>",
 "<Response>")` and its `solve` with `_api.compiled_solve` when the API solves it with
-`solve_request` (or with `_api.solve_by_request(...)` when that `solve` takes a dict that
-becomes the request, as in school timetabling). `tests/test_api.py` fails until a new use
+`solve_request`. `tests/test_api.py` fails until a new use
 case is in one of the tables of `tests/_api_server.py`.
 
 Build and test one use case, from the repository root:
@@ -592,9 +586,7 @@ The contract is the same everywhere:
 - A seed is used once: a result edited and solved again starts from construction
   unless you pass it through `with_initial_solution` again.
 
-School timetabling takes dicts, so it uses a keyword instead:
-`solve(problem, initial_solution=previous)`. Each use case's README lists its
-exceptions. To stop right after the start, use a zero time limit
+Each use case's README lists its exceptions. To stop right after the start, use a zero time limit
 (`stop.time_limit_seconds = 0`, or `time_limit_seconds=0` where `solve()` takes
 one); `stop.step_limit = 0` means no limit, not zero steps.
 

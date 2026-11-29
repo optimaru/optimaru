@@ -92,14 +92,10 @@ key nothing is sent.
 - What cannot be sent is refused instead of being solved here without notice: a problem
   built from the compiled classes (it is solved in place, which a result that comes back
   as JSON cannot do; pass its model, `Model.from_core(problem)`, and use the model that
-  comes back), the `solve(problem)` of the four use cases whose pydantic layer is a whole
-  request (vehicle routing, pickup and delivery, order picking, employee scheduling: call
-  `solve_request`), a callback (`on_new_best`, employee scheduling's `select`) and a
-  non-finite number.
-- School timetabling goes to the API like the others. Its `solve(problem, ...)` takes a
-  dict, so it is sent as the `TimetableRequest` that `solve_request` takes (the problem,
-  the keywords, and `config` as the request's fields and `solver_parameters`), and the
-  result comes back as the dict a local solve returns.
+  comes back), the `solve(problem)` of the five use cases whose pydantic layer is a whole
+  request (vehicle routing, pickup and delivery, order picking, employee scheduling,
+  school timetabling: call `solve_request`), a callback (`on_new_best`, employee
+  scheduling's `select`) and a non-finite number.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
   always runs on this machine.

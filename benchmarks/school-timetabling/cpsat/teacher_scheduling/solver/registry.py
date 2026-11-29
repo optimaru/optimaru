@@ -54,7 +54,7 @@ The knobs on the CP-SAT path:
 A constraint may be listed several times in `solve(constraints=...)`: each
 entry is its own instance with its own knobs, adding its own objective term
 (``Timetable.penalties`` reports each name's raw count once). `merge` keeps
-its replace-by-name semantics, like the engine's `Assembly`.
+its replace-by-name semantics.
 
 A custom constraint without `weight` is looked up with
 `ObjectiveWeights.weight_for(name)`, and defaults to 1 if not found there
