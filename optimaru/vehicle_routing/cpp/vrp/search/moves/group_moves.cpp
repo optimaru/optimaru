@@ -25,6 +25,13 @@ constexpr int kDetached = -2;
 // Groups of the unassigned pool one reinsertion tries to route.
 constexpr int kWaitingPerRepair = 2;
 
+bool sameBreaks(const std::vector<Break>& a, const std::vector<Break>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Break& x, const Break& y) {
+        return x.earliestStart == y.earliestStart && x.latestStart == y.latestStart &&
+               x.duration == y.duration;
+    });
+}
+
 // Whether two vehicles serve any visit identically while they are idle: the
 // same limits, the same depots, the same profile and the same profile visits. (Vehicles that share
 // a depot share its location entry; two entries at one point count as two depots here, which only
@@ -37,7 +44,8 @@ bool sameService(const Vehicle& a, const Vehicle& b) {
            a.maxRouteRadiusMeters == b.maxRouteRadiusMeters &&
            a.startLocationIndex == b.startLocationIndex &&
            a.endLocationIndex == b.endLocationIndex && a.profileIndex == b.profileIndex &&
-           a.profileVisitsIndex == b.profileVisitsIndex;
+           a.profileVisitsIndex == b.profileVisitsIndex && a.capacities == b.capacities &&
+           sameBreaks(a.breaks, b.breaks);
 }
 
 // The vehicles worth offering a unit to: every vehicle with a route and, of

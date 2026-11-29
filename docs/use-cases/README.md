@@ -493,7 +493,9 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | task `priority` MAJOR or CRITICAL (MINOR) | `major_` / `critical_priority_task_end_time_cost` |
 | tournament scheduling | `unavailability_penalties` ([]) | `team_unavailability_cost` |
 | vehicle routing | vehicle `max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops` (0), `min_load_ratio`, `fixed_cost`, `max_route_radius_meters` (0) | the matching vehicle cost |
-| | visit `max_end_time` (86400), `unassigned_penalty_minutes` (-1) | `max_end_time_cost`, `unassigned_visits_cost` |
+| | vehicle `capacities`, visit `demands` ([]) | `vehicle_capacities_cost` |
+| | vehicle `breaks` ([]) | `vehicle_break_cost` |
+| | visit `max_end_time` (86400), `time_windows` ([]), `unassigned_penalty_minutes` (-1) | `max_end_time_cost`, `max_end_time_cost`, `unassigned_visits_cost` |
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 

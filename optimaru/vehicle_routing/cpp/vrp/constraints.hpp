@@ -32,6 +32,8 @@
 #include "vrp/constraints/travel_distance_cost.hpp"
 #include "vrp/constraints/travel_time_cost.hpp"
 #include "vrp/constraints/unassigned_visits_cost.hpp"
+#include "vrp/constraints/vehicle_break_cost.hpp"
+#include "vrp/constraints/vehicle_capacities_cost.hpp"
 #include "vrp/constraints/vehicle_capacity_cost.hpp"
 #include "vrp/constraints/vehicle_fixed_cost.hpp"
 #include "vrp/constraints/vehicle_max_end_time_cost.hpp"
@@ -65,7 +67,9 @@ namespace vrp {
 inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<VehicleCapacityCost>();
+    assembly.emplace<VehicleCapacitiesCost>();
     assembly.emplace<MaxEndTimeCost>();
+    assembly.emplace<VehicleBreakCost>();
     assembly.emplace<VisitGroupCost>();
     assembly.emplace<UnassignedVisitsCost>();
     assembly.emplace<TravelTimeCost>();

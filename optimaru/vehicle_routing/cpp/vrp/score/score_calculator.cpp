@@ -7,6 +7,7 @@
 #include "vrp/constraints/travel_time_cost.hpp"
 #include "vrp/constraints/unassigned_visits_cost.hpp"
 #include "vrp/constraints/vehicle_capacity_cost.hpp"
+#include "vrp/model/schedule.hpp"
 
 namespace vrp {
 
@@ -44,29 +45,26 @@ void ScoreCalculator::updateShadowVariables(VehicleRoutePlan& plan) {
         visit.arrivalTime = NULL_TIME;
     }
 
-    // Walk each route, propagating arrival times along the chain:
+    // Walk each route, propagating arrival times along the chain (walkSchedule
+    // in vrp/model/schedule.hpp: windows and breaks):
     //   arrival        = previousDeparture + drivingTime(prevLoc -> loc)
-    //   startService   = max(arrival, minStartTime)
+    //   startService   = Visit::serviceStart(arrival)
     //   departure      = startService + serviceDuration
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
-        const Vehicle& vehicle = plan.vehicles[v];
-        Seconds prevDeparture = vehicle.departureTime;
-        int prevLocation = vehicle.startLocationIndex;
-
-        for (int visitIdx : vehicle.visitIndices) {
-            Visit& visit = plan.visits[visitIdx];
-            visit.vehicleIndex = static_cast<int>(v);
-
-            Seconds arrival =
-                    prevDeparture + plan.drivingTime(vehicle, prevLocation, visit.locationIndex);
-            visit.arrivalTime = arrival;
-
-            Seconds startService = std::max(arrival, visit.minStartTime);
-            Seconds departure = startService + visit.serviceDuration;
-
-            prevDeparture = departure;
-            prevLocation = visit.locationIndex;
-        }
+        Vehicle& vehicle = plan.vehicles[v];
+        vehicle.breakStartTimes.assign(vehicle.breaks.size(), NULL_TIME);
+        vehicle.breakPositions.assign(vehicle.breaks.size(), -1);
+        walkSchedule(
+                plan, static_cast<int>(v), vehicle.visitIndices,
+                [&](int visitIndex, Seconds arrival) {
+                    Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
+                    visit.vehicleIndex = static_cast<int>(v);
+                    visit.arrivalTime = arrival;
+                },
+                [&](int breakIndex, Seconds start, int position) {
+                    vehicle.breakStartTimes[static_cast<std::size_t>(breakIndex)] = start;
+                    vehicle.breakPositions[static_cast<std::size_t>(breakIndex)] = position;
+                });
     }
 }
 

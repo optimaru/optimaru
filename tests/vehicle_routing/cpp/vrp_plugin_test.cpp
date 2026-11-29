@@ -32,6 +32,10 @@
 //       radius included): previews == applied score under ScoreChecks::Full, a
 //       ScoreChecks::Full solve, and after a 20000-step solve plan.score == a fresh
 //       recompute == the last (incremental) on_new_best report
+//   (p) time windows, breaks and capacity dimensions: raw costs by hand,
+//       arrivals and break starts where walkSchedule puts them, the checks
+//       that refuse a malformed plan, and a ScoreChecks::Full solve(plan) of
+//       a plan with all three on the default assembly
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -780,6 +784,53 @@ void verifyRawCostsByHand() {
     byHand("routeDurationCost", keep, {640.0, 0.0, 0.0}, park, none);
     // 100 + 260 + 420 + 580.
     byHand("latencyCost", keep, {1360.0, 0.0, 0.0}, park, none);
+    // Extra dimensions: demands (2, 30) x 4 against capacities (5, 100): 3 + 20.
+    const auto dimensions = [](VehicleRoutePlan& p) {
+        for (Vehicle& vehicle : p.vehicles) vehicle.capacities = {5, 100};
+        for (Visit& visit : p.visits) visit.demands = {2, 30};
+    };
+    byHand(
+            "vehicleCapacitiesCost", dimensions, {23.0, 0.0, 0.0},
+            [&dimensions](VehicleRoutePlan& p) {
+                dimensions(p);
+                for (Vehicle& vehicle : p.vehicles) vehicle.capacities = {8, 120};
+            },
+            none);
+    // A visit that lists one demand of two dimensions carries 0 in the second.
+    byHand(
+            "vehicleCapacitiesCost",
+            [](VehicleRoutePlan& p) {
+                for (Vehicle& vehicle : p.vehicles) vehicle.capacities = {1, 0};
+                p.visits[0].demands = {3};
+            },
+            {2.0, 0.0, 0.0},
+            [](VehicleRoutePlan& p) {
+                for (Vehicle& vehicle : p.vehicles) vehicle.capacities = {3, 0};
+                p.visits[0].demands = {3};
+            },
+            none);
+    // A break of [0, 100] on a vehicle that leaves at 200 starts at 200: 100 s
+    // late, 2 minutes. With latestStart 200 it is on time.
+    byHand(
+            "vehicleBreakCost",
+            [](VehicleRoutePlan& p) {
+                p.vehicles[0].departureTime = 200;
+                p.vehicles[0].breaks = {Break{0, 100, 30}};
+            },
+            {2.0, 0.0, 0.0},
+            [](VehicleRoutePlan& p) {
+                p.vehicles[0].departureTime = 200;
+                p.vehicles[0].breaks = {Break{0, 200, 30}};
+            },
+            none);
+    // Visit 2 (arrival 420, 60 s of service) with windows [0, 300] and
+    // [350, 400] meets neither: 80 s past the last, 2 minutes. With [500,
+    // 1000] as the second window it waits for that one: on time.
+    byHand(
+            "maxEndTimeCost",
+            [](VehicleRoutePlan& p) { p.visits[2].timeWindows = {{0, 300}, {350, 400}}; },
+            {2.0, 0.0, 0.0},
+            [](VehicleRoutePlan& p) { p.visits[2].timeWindows = {{0, 300}, {500, 1000}}; }, none);
     byHand(
             "vehicleFixedCost", [](VehicleRoutePlan& p) { p.vehicles[0].fixedCost = 50.0; },
             {50.0, 0.0, 0.0},
@@ -873,38 +924,41 @@ void verifyCatalog() {
     std::printf("== (k) Catalog == component constants ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 19, "19 catalog rows");
-    if (rows.size() != 19) return;
+    check(rows.size() == 21, "21 catalog rows");
+    if (rows.size() != 21) return;
     // Unit constraints first, then the globals, in emplace order: the
     // list_constraints() order.
     check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxEndTimeCost>(rows[1], "maxEndTimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<TravelTimeCost>(rows[2], "travelTimeCost", Level::Soft, 1.0, false) &&
-                  rowIs<TravelDistanceCost>(rows[3], "travelDistanceCost", Level::Soft, 0.0,
-                                            false) &&
-                  rowIs<MaxTravelTimeCost>(rows[4], "maxTravelTimeCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxRouteDurationCost>(rows[5], "maxRouteDurationCost", Level::Hard, 1.0,
-                                              false) &&
-                  rowIs<VehicleMaxEndTimeCost>(rows[6], "vehicleMaxEndTimeCost", Level::Hard, 1.0,
+                  rowIs<VehicleCapacitiesCost>(rows[1], "vehicleCapacitiesCost", Level::Hard, 1.0,
                                                false) &&
-                  rowIs<MaxStopsCost>(rows[7], "maxStopsCost", Level::Hard, 1.0, false) &&
-                  rowIs<MaxRouteRadiusCost>(rows[8], "maxRouteRadiusCost", Level::Hard, 1.0,
+                  rowIs<MaxEndTimeCost>(rows[2], "maxEndTimeCost", Level::Hard, 1.0, false) &&
+                  rowIs<VehicleBreakCost>(rows[3], "vehicleBreakCost", Level::Hard, 1.0, false) &&
+                  rowIs<TravelTimeCost>(rows[4], "travelTimeCost", Level::Soft, 1.0, false) &&
+                  rowIs<TravelDistanceCost>(rows[5], "travelDistanceCost", Level::Soft, 0.0,
                                             false) &&
-                  rowIs<EnclosingCircleRadiusCost>(rows[9], "enclosingCircleRadiusCost",
+                  rowIs<MaxTravelTimeCost>(rows[6], "maxTravelTimeCost", Level::Hard, 1.0, false) &&
+                  rowIs<MaxRouteDurationCost>(rows[7], "maxRouteDurationCost", Level::Hard, 1.0,
+                                              false) &&
+                  rowIs<VehicleMaxEndTimeCost>(rows[8], "vehicleMaxEndTimeCost", Level::Hard, 1.0,
+                                               false) &&
+                  rowIs<MaxStopsCost>(rows[9], "maxStopsCost", Level::Hard, 1.0, false) &&
+                  rowIs<MaxRouteRadiusCost>(rows[10], "maxRouteRadiusCost", Level::Hard, 1.0,
+                                            false) &&
+                  rowIs<EnclosingCircleRadiusCost>(rows[11], "enclosingCircleRadiusCost",
                                                    Level::Soft, 0.0, false) &&
-                  rowIs<MinCapacityUtilizationCost>(rows[10], "minCapacityUtilizationCost",
+                  rowIs<MinCapacityUtilizationCost>(rows[12], "minCapacityUtilizationCost",
                                                     Level::Soft, 1.0, false) &&
-                  rowIs<RouteDurationCost>(rows[11], "routeDurationCost", Level::Soft, 0.0,
+                  rowIs<RouteDurationCost>(rows[13], "routeDurationCost", Level::Soft, 0.0,
                                            false) &&
-                  rowIs<LatencyCost>(rows[12], "latencyCost", Level::Soft, 0.0, false) &&
-                  rowIs<VehicleFixedCost>(rows[13], "vehicleFixedCost", Level::Soft, 1.0, false) &&
-                  rowIs<VisitOrderCost>(rows[14], "visitOrderCost", Level::Hard, 1000.0, false) &&
-                  rowIs<ProfileForbiddenVisitCost>(rows[15], "profileForbiddenVisitCost",
+                  rowIs<LatencyCost>(rows[14], "latencyCost", Level::Soft, 0.0, false) &&
+                  rowIs<VehicleFixedCost>(rows[15], "vehicleFixedCost", Level::Soft, 1.0, false) &&
+                  rowIs<VisitOrderCost>(rows[16], "visitOrderCost", Level::Hard, 1000.0, false) &&
+                  rowIs<ProfileForbiddenVisitCost>(rows[17], "profileForbiddenVisitCost",
                                                    Level::Hard, 1000.0, false) &&
-                  rowIs<ProfilePreferredVisitCost>(rows[16], "profilePreferredVisitCost",
+                  rowIs<ProfilePreferredVisitCost>(rows[18], "profilePreferredVisitCost",
                                                    Level::Soft, 600.0, false) &&
-                  rowIs<VisitGroupCost>(rows[17], "visitGroupCost", Level::Hard, 1000.0, true) &&
-                  rowIs<UnassignedVisitsCost>(rows[18], "unassignedVisitsCost", Level::Medium, 1.0,
+                  rowIs<VisitGroupCost>(rows[19], "visitGroupCost", Level::Hard, 1000.0, true) &&
+                  rowIs<UnassignedVisitsCost>(rows[20], "unassignedVisitsCost", Level::Medium, 1.0,
                                               true),
           "info() == the components' kDefaultWeight / kDefaultLevel");
     std::printf("\n");
@@ -1476,6 +1530,159 @@ void verifyNegativeThresholds() {
 }
 }  // namespace
 
+// -------------------------------------------------------------------------
+// (p) Time windows, breaks and capacity dimensions.
+// -------------------------------------------------------------------------
+// The derived arrivals and break starts of vehicle 0 after calculateScore.
+struct Timed {
+    std::vector<Seconds> arrivals;
+    std::vector<Seconds> breakStarts;
+    std::vector<int> breakPositions;
+    Seconds end = 0;
+};
+
+Timed timedRoute(VehicleRoutePlan plan) {
+    calculateScore(plan);
+    Timed timed;
+    for (int visit : plan.vehicles[0].visitIndices)
+        timed.arrivals.push_back(plan.visits[static_cast<std::size_t>(visit)].arrivalTime);
+    timed.breakStarts = plan.vehicles[0].breakStartTimes;
+    timed.breakPositions = plan.vehicles[0].breakPositions;
+    timed.end = detail::routeMetrics(plan, 0, plan.vehicles[0].visitIndices).endTime;
+    return timed;
+}
+
+bool refused(VehicleRoutePlan plan) {
+    try {
+        calculateScore(plan);
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+void verifySchedulesAndLoads() {
+    std::printf("== (p) Time windows, breaks and capacity dimensions ==\n");
+    // Without breaks the hand route arrives at 100, 260, 420, 580 and ends at 640.
+    {
+        // A break of [200, 300] cannot wait for visit 1 (it would start at 320,
+        // too late), so it goes before the drive to visit 1: the vehicle waits
+        // at visit 0 from 160 to 200, rests until 250 and every later arrival
+        // moves by 90 s.
+        VehicleRoutePlan plan = handRouted();
+        plan.vehicles[0].breaks = {Break{200, 300, 50}};
+        const Timed timed = timedRoute(plan);
+        check(timed.arrivals == std::vector<Seconds>{100, 350, 510, 670} && timed.end == 730,
+              "a break before driving moves the later arrivals");
+        check(timed.breakStarts == std::vector<Seconds>{200} &&
+                      timed.breakPositions == std::vector<int>{1},
+              "the break starts at its earliest start, after visit 0");
+        check(rawCosts(plan, "vehicleBreakCost")[0] == 0.0, "a break in its window costs 0");
+        check(needsConstraintAssembly(plan) && plan.hasBreaks(),
+              "a plan with breaks is scored on the assembly");
+    }
+    {
+        // Visit 2 opens at 600 and is reached at 420: a 100 s break from 430
+        // fits in the wait, so nothing moves.
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[2].minStartTime = 600;
+        plan.vehicles[0].breaks = {Break{430, 500, 100}};
+        const Timed timed = timedRoute(plan);
+        check(timed.arrivals == std::vector<Seconds>{100, 260, 420, 760} &&
+                      timed.breakStarts == std::vector<Seconds>{430} &&
+                      timed.breakPositions == std::vector<int>{2},
+              "a break taken while waiting moves nothing");
+    }
+    {
+        // A break of [600, 700] can always wait until the route ends at 640:
+        // taken after the last visit, it moves the end to 700. One whose
+        // earliest start is at the end or later is not taken.
+        VehicleRoutePlan plan = handRouted();
+        plan.vehicles[0].breaks = {Break{600, 700, 60}, Break{800, 900, 60}};
+        const Timed timed = timedRoute(plan);
+        check(timed.arrivals == std::vector<Seconds>{100, 260, 420, 580} && timed.end == 700 &&
+                      timed.breakStarts == std::vector<Seconds>{640, NULL_TIME} &&
+                      timed.breakPositions == std::vector<int>{4, -1},
+              "a break after the last visit moves the end; one past the end is not taken");
+        plan.vehicles[0].visitIndices.clear();
+        const Timed idle = timedRoute(plan);
+        check(idle.breakStarts == std::vector<Seconds>{NULL_TIME, NULL_TIME} && idle.end == 0,
+              "an idle vehicle takes no break");
+    }
+    {
+        // Two windows: arrival 420 + 60 s misses [0, 300], so service waits
+        // for 500; visit 3 is reached at 660.
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[2].timeWindows = {{0, 300}, {500, 1000}};
+        const Timed timed = timedRoute(plan);
+        check(timed.arrivals == std::vector<Seconds>{100, 260, 420, 660},
+              "service waits for the next window");
+        check(plan.hasTimeWindows() && needsConstraintAssembly(plan),
+              "a plan with several windows is scored on the assembly");
+        VehicleRoutePlan scored = plan;
+        calculateScore(scored);
+        check(scored.visits[2].minStartTime == 0 && scored.visits[2].maxEndTime == 1000,
+              "the windows set min and max");
+        VehicleRoutePlan one = handRouted();
+        one.visits[2].timeWindows = {{0, 24 * 3600}};
+        check(!needsConstraintAssembly(one), "one window stays on the core constraints");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[1].timeWindows = {{500, 400}};
+        check(refused(plan), "a window that ends before it starts is refused");
+        plan = handRouted();
+        plan.visits[1].timeWindows = {{0, 500}, {400, 900}};
+        check(refused(plan), "overlapping windows are refused");
+        plan = handRouted();
+        plan.vehicles[0].breaks = {Break{300, 200, 10}};
+        check(refused(plan), "a break whose latest start is before its earliest is refused");
+        plan = handRouted();
+        plan.vehicles[0].breaks = {Break{300, 400, 10}, Break{100, 400, 10}};
+        check(refused(plan), "breaks out of order are refused");
+        plan = handRouted();
+        plan.vehicles[0].capacities = {5};
+        check(refused(plan), "vehicles with different dimensions are refused");
+        plan = handRouted();
+        plan.visits[0].demands = {1};
+        check(refused(plan), "a demand without a capacity is refused");
+    }
+    {
+        // A solve of all three under ScoreChecks::Full: every preview and every
+        // incremental score against a fresh recompute.
+        VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/21);
+        for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+            Vehicle& vehicle = plan.vehicles[v];
+            vehicle.capacities = {40, 400};
+            vehicle.breaks = {Break{vehicle.departureTime + 2 * 3600,
+                                    vehicle.departureTime + 3 * 3600, 30 * 60}};
+        }
+        for (std::size_t i = 0; i < plan.visits.size(); ++i) {
+            Visit& visit = plan.visits[i];
+            visit.demands = {static_cast<int>(i % 7), static_cast<int>(10 * (i % 5))};
+            if (i % 3 == 0) {
+                visit.timeWindows = {{visit.minStartTime, visit.minStartTime + 3600},
+                                     {visit.minStartTime + 4 * 3600, visit.maxEndTime + 4 * 3600}};
+            }
+        }
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(2);
+        config.seed = 5;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        bool corrupted = false;
+        try {
+            Solver(config).solve(plan);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreMismatchError: %s\n", e.what());
+        }
+        check(!corrupted, "2s FULL_ASSERT solve with windows, breaks and dimensions");
+        VehicleRoutePlan again = plan;
+        check(calculateScore(again) == plan.score, "plan.score == calculateScore");
+    }
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1493,6 +1700,7 @@ int main() {
     verifyPluginCallbackLevels();
     verifyRepeatsAndOffsets();
     verifyNegativeThresholds();
+    verifySchedulesAndLoads();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

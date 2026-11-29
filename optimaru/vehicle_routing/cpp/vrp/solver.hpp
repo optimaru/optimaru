@@ -283,17 +283,31 @@ void checkVisitGroups(const VehicleRoutePlan& plan);
 // std::invalid_argument otherwise. Run where checkVisitGroups runs.
 void checkProfileVisits(const VehicleRoutePlan& plan);
 
+// What a plan may say about time windows, breaks and capacity dimensions: a
+// visit's windows each start no later than they end and come in time order
+// without overlapping; a break starts no later than its latestStart, lasts
+// zero seconds or more, and comes no earlier than the break before it; every
+// vehicle lists the same number of capacities, and no visit more demands than
+// that. Throws std::invalid_argument otherwise. A visit with windows gets
+// minStartTime and maxEndTime set to the first window's start and the last
+// one's end, which is what the code that reads one window sees. Run where
+// checkVisitGroups runs.
+void checkSchedulesAndLoads(VehicleRoutePlan& plan);
+
 // Whether the four core constraints leave something of the plan unscored:
-// visit groups (hasVisitGroups) or profile visit lists (hasProfileVisits).
-// solve(plan) and calculateScore score such a plan on the default assembly.
+// visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
+// visit with several windows (hasTimeWindows), breaks (hasBreaks) or extra
+// capacity dimensions (hasCapacityDimensions). solve(plan) and calculateScore
+// score such a plan on the default assembly.
 inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
-    return plan.hasVisitGroups() || plan.hasProfileVisits();
+    return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
+           plan.hasBreaks() || plan.hasCapacityDimensions();
 }
 
 // The score of a plan as it stands, the way solve(plan) scores it: on the
-// four core constraints (ScoreCalculator::score), unless the plan has visit groups
-// or profile visit lists, which those constraints do not price: then on the
-// default constraint assembly.
+// four core constraints (ScoreCalculator::score), unless the plan has
+// something those constraints do not price (needsConstraintAssembly): then on
+// the default constraint assembly.
 // Refreshes the derived fields and stores the score in plan.score. Throws
 // std::invalid_argument for the groups and orders solve() refuses.
 Score calculateScore(VehicleRoutePlan& plan);

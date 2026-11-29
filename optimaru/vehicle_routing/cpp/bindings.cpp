@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
@@ -23,6 +25,20 @@
 namespace py = pybind11;
 using namespace vrp;
 namespace opy = optimaru::python;
+
+namespace {
+
+// Time windows cross to Python as (start, end) tuples.
+using WindowList = std::vector<std::pair<Seconds, Seconds>>;
+
+std::vector<TimeWindow> toWindows(const WindowList& windows) {
+    std::vector<TimeWindow> out;
+    out.reserve(windows.size());
+    for (const auto& [start, end] : windows) out.push_back(TimeWindow{start, end});
+    return out;
+}
+
+}  // namespace
 
 PYBIND11_MODULE(_core, m) {
     m.doc() = "Vehicle routing — C++ core exposed to Python";
@@ -45,7 +61,8 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init([](std::string id, std::string name, int locationIndex, int demand,
                              Seconds minStart, Seconds maxEnd, Seconds service,
                              std::int64_t unassignedPenalty, int groupIndex,
-                             std::vector<int> afterVisitIndices) {
+                             std::vector<int> afterVisitIndices, const WindowList& timeWindows,
+                             std::vector<int> demands) {
                      Visit v;
                      v.id = std::move(id);
                      v.name = std::move(name);
@@ -57,12 +74,23 @@ PYBIND11_MODULE(_core, m) {
                      v.unassignedPenaltyMinutes = unassignedPenalty;
                      v.groupIndex = groupIndex;
                      v.afterVisitIndices = std::move(afterVisitIndices);
+                     v.timeWindows = toWindows(timeWindows);
+                     if (!v.timeWindows.empty()) {
+                         v.minStartTime = v.timeWindows.front().start;
+                         v.maxEndTime = v.timeWindows.back().end;
+                     }
+                     v.demands = std::move(demands);
                      return v;
                  }),
                  py::arg("id"), py::arg("name"), py::arg("location_index"), py::arg("demand"),
                  py::arg("min_start_time"), py::arg("max_end_time"), py::arg("service_duration"),
                  py::arg("unassigned_penalty_minutes") = Visit::kUnassignedPenaltyAuto,
-                 py::arg("group_index") = -1, py::arg("after_visit_indices") = std::vector<int>{})
+                 py::arg("group_index") = -1, py::arg("after_visit_indices") = std::vector<int>{},
+                 py::arg("time_windows") = WindowList{}, py::arg("demands") = std::vector<int>{},
+                 "time_windows: several (start, end) windows in time order, instead of "
+                 "min_start_time / max_end_time, which then become the first start and the last "
+                 "end. demands: the demand in each extra capacity dimension "
+                 "(Vehicle.capacities).")
             .def_readwrite("id", &Visit::id)
             .def_readwrite("name", &Visit::name)
             .def_readwrite("location_index", &Visit::locationIndex)
@@ -73,6 +101,19 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("unassigned_penalty_minutes", &Visit::unassignedPenaltyMinutes)
             .def_readwrite("group_index", &Visit::groupIndex)
             .def_readwrite("after_visit_indices", &Visit::afterVisitIndices)
+            .def_property(
+                    "time_windows",
+                    [](const Visit& v) {
+                        WindowList out;
+                        for (const TimeWindow& w : v.timeWindows) out.emplace_back(w.start, w.end);
+                        return out;
+                    },
+                    [](Visit& v, const WindowList& windows) { v.timeWindows = toWindows(windows); },
+                    "Several (start, end) windows, in time order; empty for the one "
+                    "[min_start_time, max_end_time]. A solve sets min_start_time and "
+                    "max_end_time from them.")
+            .def_readwrite("demands", &Visit::demands,
+                           "Demand in each extra capacity dimension (Vehicle.capacities).")
             .def("unassigned_penalty", &Visit::unassignedPenalty,
                  "The medium-level cost charged when this visit is left unrouted.")
             // Derived fields, recomputed by calculate_score / solve.
@@ -91,12 +132,22 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("forbidden_visit_indices", &ProfileVisits::forbiddenVisitIndices)
             .def_readwrite("preferred_visit_indices", &ProfileVisits::preferredVisitIndices);
 
+    py::class_<Break>(m, "Break", py::module_local())
+            .def(py::init([](Seconds earliestStart, Seconds latestStart, Seconds duration) {
+                     return Break{earliestStart, latestStart, duration};
+                 }),
+                 py::arg("earliest_start"), py::arg("latest_start"), py::arg("duration"))
+            .def_readwrite("earliest_start", &Break::earliestStart)
+            .def_readwrite("latest_start", &Break::latestStart)
+            .def_readwrite("duration", &Break::duration);
+
     py::class_<Vehicle>(m, "Vehicle", py::module_local())
             .def(py::init([](std::string id, int capacity, int startLocationIndex,
                              Seconds departureTime, Seconds maxTravelTime, Seconds maxRouteDuration,
                              Seconds maxEndTime, int maxStops, double minLoadRatio,
                              double fixedCost, double maxRouteRadiusMeters, int endLocationIndex,
-                             int profileIndex, int profileVisitsIndex) {
+                             int profileIndex, int profileVisitsIndex, std::vector<int> capacities,
+                             std::vector<Break> breaks) {
                      Vehicle v;
                      v.id = std::move(id);
                      v.capacity = capacity;
@@ -112,6 +163,8 @@ PYBIND11_MODULE(_core, m) {
                      v.minLoadRatio = minLoadRatio;
                      v.fixedCost = fixedCost;
                      v.maxRouteRadiusMeters = maxRouteRadiusMeters;
+                     v.capacities = std::move(capacities);
+                     v.breaks = std::move(breaks);
                      return v;
                  }),
                  py::arg("id"), py::arg("capacity"), py::arg("start_location_index"),
@@ -120,7 +173,8 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("max_stops") = 0, py::arg("min_load_ratio") = 0.0,
                  py::arg("fixed_cost") = 0.0, py::arg("max_route_radius_meters") = 0.0,
                  py::arg("end_location_index") = -1, py::arg("profile_index") = 0,
-                 py::arg("profile_visits_index") = -1)
+                 py::arg("profile_visits_index") = -1, py::arg("capacities") = std::vector<int>{},
+                 py::arg("breaks") = std::vector<Break>{})
             .def_readwrite("id", &Vehicle::id)
             .def_readwrite("capacity", &Vehicle::capacity)
             .def_readwrite("start_location_index", &Vehicle::startLocationIndex)
@@ -140,6 +194,17 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("min_load_ratio", &Vehicle::minLoadRatio)
             .def_readwrite("fixed_cost", &Vehicle::fixedCost)
             .def_readwrite("max_route_radius_meters", &Vehicle::maxRouteRadiusMeters)
+            .def_readwrite("capacities", &Vehicle::capacities,
+                           "Extra capacity dimensions beside capacity, against Visit.demands "
+                           "(vehicle_capacities_cost); every vehicle lists as many.")
+            .def_readwrite("breaks", &Vehicle::breaks,
+                           "The driver's breaks, in the order they are taken (vehicle_break_cost).")
+            // Derived, recomputed by calculate_score / solve.
+            .def_readonly("break_start_times", &Vehicle::breakStartTimes,
+                          "Per break, when it starts; -1 when the route does not take it.")
+            .def_readonly("break_positions", &Vehicle::breakPositions,
+                          "Per break, how many of the route's visits come before it; -1 when "
+                          "the route does not take it.")
             // The decision: the ordered visit indices of the route.
             .def_readwrite("visit_indices", &Vehicle::visitIndices);
 
@@ -197,6 +262,7 @@ PYBIND11_MODULE(_core, m) {
                                      ": a depot location index is out of range");
                      }
                      checkProfileVisits(plan);
+                     checkSchedulesAndLoads(plan);
                      return plan;
                  }),
                  py::arg("name"), py::arg("locations"), py::arg("vehicles"), py::arg("visits"),
@@ -263,7 +329,8 @@ PYBIND11_MODULE(_core, m) {
             "Recompute the derived fields (vehicle_index, arrival_time) and the "
             "hard / medium / soft score (also stores plan.score). The score is the "
             "one solve(plan) stores: the four core constraints, or the default constraints "
-            "when the plan has a group of two or more visits or a profile visit list.");
+            "when the plan has a group of two or more visits, a profile visit list, a visit "
+            "with several time windows, a break or an extra capacity dimension.");
 
     // The acceptance criteria the engine offers.
     opy::bind_acceptor_type(m);
@@ -442,6 +509,7 @@ PYBIND11_MODULE(_core, m) {
             [](VehicleRoutePlan& plan, const py::object& constraints) {
                 checkVisitGroups(plan);
                 checkProfileVisits(plan);
+                checkSchedulesAndLoads(plan);
                 DecomposedCalculator objective;
                 ConstraintAssembly picks =
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints);

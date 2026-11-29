@@ -30,6 +30,8 @@ VEHICLE = {
     "min_load_ratio": (0.5, "min_capacity_utilization_cost"),
     "fixed_cost": (100.0, "vehicle_fixed_cost"),
     "max_route_radius_meters": (5000.0, "max_route_radius_cost"),
+    "capacities": ([5], "vehicle_capacities_cost"),
+    "breaks": ([{"earliest_start": 12 * 3600, "latest_start": 13 * 3600, "duration": 1800}], "vehicle_break_cost"),
 }
 VISIT = {
     "max_end_time": (12 * 3600, "max_end_time_cost"),
@@ -77,6 +79,23 @@ def test_a_visit_field_without_its_cost_is_refused(field):
     value, cost = VISIT[field]
     with pytest.raises(ValueError, match=f"visit A .*sets {field}, but the constraints leave out {cost}"):
         solve(routing(visit={field: value}), without(get_constraints(), cost))
+
+
+def test_time_windows_need_the_deadline_cost():
+    windows = [(8 * 3600, 10 * 3600), (14 * 3600, 16 * 3600)]
+    model_input = routing(visit={"time_windows": windows})
+    assert [(use.field, use.costs) for use in parameter_uses(model_input)] == [("time_windows", ("max_end_time_cost",))]
+    with pytest.raises(
+        ValueError, match="visit A .*sets time_windows, but the constraints leave out max_end_time_cost"
+    ):
+        solve(model_input, without(get_constraints(), "max_end_time_cost"))
+
+
+def test_demands_need_the_capacities_cost():
+    model_input = routing({"capacities": [5]}, {"demands": [3]})
+    assert {use.field for use in parameter_uses(model_input)} == {"capacities", "demands"}
+    with pytest.raises(ValueError, match="sets capacities, but the constraints leave out vehicle_capacities_cost"):
+        solve(model_input, without(get_constraints(), "vehicle_capacities_cost"))
 
 
 def test_demand_needs_no_cost():

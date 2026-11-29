@@ -9,6 +9,7 @@
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 #include "vrp/model/domain.hpp"
+#include "vrp/model/schedule.hpp"
 #include "vrp/score/score_calculator.hpp"
 
 namespace vrp {
@@ -108,34 +109,15 @@ private:
     std::vector<int> vehicles_;
 };
 
-// The arrival / departure chain of one route,
-// re-derived from its member order:
-//   arrival      = previous departure + drivingTime(previous -> this)
-//   startService = max(arrival, minStartTime)
-//   departure    = startService + serviceDuration
+// The arrival / departure chain of one route, re-derived from its member
+// order by walkSchedule (vrp/model/schedule.hpp: time windows and breaks).
 // Calls onVisit(visitIndex, arrival) in order and returns the driving time of
 // the whole route, start depot -> visits... and on to the end depot when the
 // route has one (0 for an empty route).
 template <typename F>
 inline Seconds walkRoute(const VehicleRoutePlan& plan, int vehicleIndex,
                          const std::vector<int>& members, F&& onVisit) {
-    if (members.empty()) return 0;
-    const Vehicle& vehicle = plan.vehicles[vehicleIndex];
-    const Matrix& drive = plan.durationsOf(vehicle);
-    Seconds previousDeparture = vehicle.departureTime;
-    int previousLocation = vehicle.startLocationIndex;
-    Seconds driving = 0;
-    for (int visitIndex : members) {
-        const Visit& visit = plan.visits[visitIndex];
-        const Seconds leg = drive[previousLocation][visit.locationIndex];
-        const Seconds arrival = previousDeparture + leg;
-        driving += leg;
-        onVisit(visitIndex, arrival);
-        previousDeparture = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
-        previousLocation = visit.locationIndex;
-    }
-    driving += vehicle.endLeg(drive, previousLocation);
-    return driving;
+    return walkSchedule(plan, vehicleIndex, members, onVisit, [](int, Seconds, int) {}).driving;
 }
 
 // The driving meters of the route, start depot -> visits... and on to the
@@ -155,29 +137,18 @@ inline Meters routeMeters(const VehicleRoutePlan& plan, int vehicleIndex,
     return total + vehicle.endLeg(meters, previousLocation);
 }
 
+// Driving, end time and latency of one route. An open route ends at its last
+// visit's departure (and the breaks it takes after it); a closed one after the
+// drive to its end depot.
 inline RouteMetrics routeMetrics(const VehicleRoutePlan& plan, int vehicleIndex,
                                  const std::vector<int>& members) {
-    const Vehicle& vehicle = plan.vehicles[vehicleIndex];
-    RouteMetrics metrics{0, vehicle.departureTime, 0};
-    if (members.empty()) return metrics;
-    const Matrix& drive = plan.durationsOf(vehicle);
-    Seconds previousDeparture = vehicle.departureTime;
-    int previousLocation = vehicle.startLocationIndex;
-    for (int visitIndex : members) {
-        const Visit& visit = plan.visits[visitIndex];
-        const Seconds leg = drive[previousLocation][visit.locationIndex];
-        const Seconds arrival = previousDeparture + leg;
-        metrics.driving += leg;
-        metrics.latency += std::max<Seconds>(0, arrival - vehicle.departureTime);
-        previousDeparture = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
-        previousLocation = visit.locationIndex;
-    }
-    // An open route ends at its last visit's departure; a closed one after
-    // the drive to its end depot.
-    const Seconds endLeg = vehicle.endLeg(drive, previousLocation);
-    metrics.driving += endLeg;
-    metrics.endTime = previousDeparture + endLeg;
-    return metrics;
+    const Seconds departure = plan.vehicles[vehicleIndex].departureTime;
+    Seconds latency = 0;
+    const RouteSchedule schedule = walkSchedule(
+            plan, vehicleIndex, members,
+            [&](int, Seconds arrival) { latency += std::max<Seconds>(0, arrival - departure); },
+            [](int, Seconds, int) {});
+    return RouteMetrics{schedule.driving, schedule.end, latency};
 }
 
 inline double haversineMeters(const Location& a, const Location& b) {

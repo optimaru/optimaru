@@ -44,7 +44,7 @@ void RouteTimeline::rebuild(const VehicleRoutePlan& plan, int vehicleIndex,
         const Seconds leg =
                 drive[static_cast<std::size_t>(location)][static_cast<std::size_t>(stop.location)];
         travel_ += leg;
-        departure = std::max(departure + leg, stop.minStart) + stop.service;
+        departure = visit.serviceStart(departure + leg) + stop.service;
         stop.departure = departure;
         demand_ += visit.demand;
         location = stop.location;
@@ -92,7 +92,7 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
         const Seconds toVisit = drive[static_cast<std::size_t>(previousLocation)][here];
         const Seconds arrival = (front ? vehicle.departureTime : previous->departure) + toVisit;
         if (arrival > due) continue;
-        const Seconds departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
+        const Seconds departure = visit.serviceStart(arrival) + visit.serviceDuration;
 
         Seconds onward;
         Seconds brokenLeg;  // the leg this insertion breaks; none in an idle route

@@ -66,6 +66,8 @@ class Visit:
         unassigned_penalty_minutes: int = -1,
         group_index: int = -1,
         after_visit_indices: list[int] = ...,
+        time_windows: list[tuple[int, int]] = ...,
+        demands: list[int] = ...,
     ) -> None: ...
     id: str
     name: str
@@ -82,6 +84,17 @@ class Visit:
     """Indices into VehicleRoutePlan.visits of the visits of its group this one is
     served after on the route (visit_order_cost). Read the whole list and assign a
     whole list: appending to the value read changes a copy."""
+    time_windows: list[tuple[int, int]]
+    """Several (start, end) windows in time order, not overlapping, instead of the one
+    [min_start_time, max_end_time]; empty (the default) for that one. Arrival waits for
+    the first window whose end it can still meet (arrival + service <= end); a visit
+    that meets none is late against the last (max_end_time_cost). Constructing the
+    visit, and every solve, sets min_start_time and max_end_time to the first start
+    and the last end. Assign a whole list."""
+    demands: list[int]
+    """Demand in each extra capacity dimension (`Vehicle.capacities`,
+    vehicle_capacities_cost); a dimension past the end of the list is 0. Assign a whole
+    list."""
     def unassigned_penalty(self) -> int: ...
     @property
     def vehicle_index(self) -> int:
@@ -100,6 +113,14 @@ class ProfileVisits:
     forbidden_visit_indices: list[int]
     preferred_visit_indices: list[int]
 
+class Break:
+    """A driver's break: it starts between earliest_start and latest_start (seconds from the
+    day start) and lasts duration seconds. See `Vehicle.breaks`."""
+    def __init__(self, earliest_start: int, latest_start: int, duration: int) -> None: ...
+    earliest_start: int
+    latest_start: int
+    duration: int
+
 class Vehicle:
     def __init__(
         self,
@@ -117,6 +138,8 @@ class Vehicle:
         end_location_index: int = -1,
         profile_index: int = 0,
         profile_visits_index: int = -1,
+        capacities: list[int] = ...,
+        breaks: list[Break] = ...,
     ) -> None: ...
     id: str
     capacity: int
@@ -141,6 +164,24 @@ class Vehicle:
     max_route_radius_meters: float
     visit_indices: list[int]
     """The decision: the ordered route (indices into visits)."""
+    capacities: list[int]
+    """Extra capacity dimensions (weight, volume, ...) beside `capacity`, against
+    `Visit.demands` (vehicle_capacities_cost). Every vehicle of a plan lists as many.
+    Assign a whole list."""
+    breaks: list[Break]
+    """The driver's breaks, in the order they are taken (earliest_start never decreases).
+    A break goes on a leg of the route: while waiting at the next visit when it fits there
+    whole, after that visit when it can still start in its window there, otherwise before
+    driving the leg, which moves the arrivals behind it. A break whose earliest_start
+    comes at or after the route's end is not taken; one that starts after its
+    latest_start costs vehicle_break_cost. Assign a whole list."""
+    @property
+    def break_start_times(self) -> list[int]:
+        """Derived: per break, when it starts; -1 when the route does not take it."""
+    @property
+    def break_positions(self) -> list[int]:
+        """Derived: per break, how many of the route's visits come before it; -1 when the
+        route does not take it."""
 
 class VehicleRoutePlan:
     """The problem and its routes. Constructing it assigns location indices and
@@ -190,7 +231,8 @@ def calculate_score(plan: VehicleRoutePlan) -> Score:
     """Recompute the derived fields and the score (also stores plan.score).
 
     The score is the one solve(plan) stores: the four core constraints, or the default
-    constraints when the plan has a group of two or more visits or a profile visit list.
+    constraints when the plan has a group of two or more visits, a profile visit list, a
+    visit with several time windows, a break or an extra capacity dimension.
     """
 
 class SolverConfig:
@@ -399,10 +441,11 @@ class Solver:
     def solve(self, plan: VehicleRoutePlan) -> None:
         """Solve on the four core constraints, which do not include the vehicle limits: for a
         plan that sets one, call solve_with_constraints. A plan with a group of two
-        visits or more (Visit.group_index) or a profile visit list (profile_visits) is the
-        exception: it is scored with the default constraints, visit_group_cost,
-        visit_order_cost and the two profile visit costs among them, every parallel
-        start on a set of its own."""
+        visits or more (Visit.group_index), a profile visit list (profile_visits), a visit
+        with several time windows (Visit.time_windows), a break (Vehicle.breaks) or an
+        extra capacity dimension (Vehicle.capacities) is the exception: it is scored with
+        the default constraints, which price all of them, every parallel start on a set of
+        its own."""
     def solve_with_constraints(self, plan: VehicleRoutePlan, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.vehicle_routing.constraints). The given list replaces the default set;
@@ -416,7 +459,7 @@ class Solver:
 
 def list_constraints() -> list[str]:
     """Constraint names scored by this domain (default assembly order, snake_case):
-    the seventeen per-vehicle constraints (vehicle_capacity_cost ... vehicle_fixed_cost,
+    the nineteen per-vehicle constraints (vehicle_capacity_cost ... vehicle_fixed_cost,
     visit_order_cost, profile_forbidden_visit_cost, profile_preferred_visit_cost), then
     the two globals (visit_group_cost, unassigned_visits_cost).
     The same names optimaru.vehicle_routing.constraints uses."""
@@ -436,7 +479,8 @@ def constraint_costs(plan: VehicleRoutePlan, constraints: Iterable[Any] | None =
     solve scores), each entry carrying its pick's knobs, the k-th pick of a name keyed
     "<name>#<k>" from the second on. "units" (the per-vehicle constraints only) lists
     the vehicle indices the constraint evaluates, so the literal offset (clip=False)
-    charges every vehicle, an idle one included, and not the pool. The medium fold
+    charges every vehicle, an idle one included, and not the pool (vehicle_capacities_cost
+    and vehicle_break_cost list only the vehicles that list capacities or breaks). The medium fold
     belongs to the domain, so EVERY entry carries it."""
 
 class ConstraintInfo(NamedTuple):
@@ -452,7 +496,8 @@ class ConstraintInfo(NamedTuple):
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order: the default level and
     weight of each constraint (unassigned_visits_cost is medium at weight 1 in
-    medium units; the route policies hard at 1; visit_group_cost and
+    medium units; the route policies, vehicle_capacities_cost and vehicle_break_cost hard
+    at 1; visit_group_cost and
     visit_order_cost hard at 1000; travel_time_cost,
     min_capacity_utilization_cost and vehicle_fixed_cost soft at 1). All
     flippable, none a reward; default_enabled is False for the opt-in weight-0

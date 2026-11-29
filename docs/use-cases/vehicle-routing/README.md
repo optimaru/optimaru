@@ -40,7 +40,9 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 | --- | --- | --- | --- | --- |
 | `vehicle_capacity_cost` | `VehicleCapacityCost` | hard | 1 | per vehicle: summed visit demand above the capacity |
-| `max_end_time_cost` | `MaxEndTimeCost` | hard | 1 | per vehicle: time-window lateness (arrival + service past the visit's `max_end_time`), in whole minutes rounded up |
+| `vehicle_capacities_cost` | `VehicleCapacitiesCost` | hard | 1 | per vehicle: summed visit `demands` above its `capacities`, added over the extra dimensions (see [Capacity dimensions](#capacity-dimensions)) |
+| `max_end_time_cost` | `MaxEndTimeCost` | hard | 1 | per vehicle: time-window lateness (arrival + service past the visit's `max_end_time`, or past the last of its `time_windows` when it meets none), in whole minutes rounded up |
+| `vehicle_break_cost` | `VehicleBreakCost` | hard | 1 | per vehicle: minutes, rounded up, by which its breaks start after their `latest_start` (see [Driver breaks](#driver-breaks)) |
 | `travel_time_cost` | `TravelTimeCost` | soft | 1 | per vehicle: driving seconds — start depot → visits, plus the leg to the end depot when the vehicle has one (`end_depot`) |
 | `travel_distance_cost` | `TravelDistanceCost` | soft | 0 (opt-in) | per vehicle: driving meters over the same legs, from the distances of the vehicle's travel profile |
 | `max_travel_time_cost` | `MaxTravelTimeCost` | hard | 1 | per vehicle: driving seconds above `max_travel_time` (0 = no limit) |
@@ -59,7 +61,7 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | `visit_group_cost` | `VisitGroupCost` | hard | 1000 | grouped visits that are not where most of their `group` is: on another vehicle, or unassigned while the others ride |
 | `unassigned_visits_cost` | `UnassignedVisitsCost` | medium | 1 | penalty minutes of the visits left unrouted (`unassigned_penalty_minutes`, by default the service time in whole minutes) |
 
-That is the `list_constraints()` order: the seventeen per-vehicle unit constraints
+That is the `list_constraints()` order: the nineteen per-vehicle unit constraints
 (each vehicle; `constraint_costs()` lists the unassigned pool as one more cell, always
 0, which no route constraint evaluates), then the two globals, `visit_group_cost` and
 `unassigned_visits_cost`. `optimaru.vehicle_routing.constraint_info()` reports exactly this
@@ -68,7 +70,10 @@ constraint is flippable onto any of the three levels (`level="hard"`, `"medium"`
 `"soft"`, or a `Level`), none is a reward, and every one at a weight above 0 is scored
 by default (`default_enabled`); the four opt-in objectives (weight 0) are measured
 but move no score until given a weight. The route-policy constraints cost 0 while their
-vehicle field is 0. The four core constraints
+vehicle field is 0, and `vehicle_capacities_cost` and `vehicle_break_cost` while no vehicle
+lists `capacities` or `breaks`. Those two evaluate only the vehicles that list them (their
+`"units"` in `constraint_costs()`), so a literal offset (`clip=False`) charges only those
+vehicles, and on a plan without them the search never asks either. The four core constraints
 (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
 `travel_time_cost`) are also the monolithic `ScoreCalculator` and the incremental
 calculator, which read the same constants.
@@ -125,7 +130,8 @@ name, Python spec class, module-level default instance and catalog name); in
 not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unassigned_penalty_minutes`).
+`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unassigned_penalty_minutes`,
+`capacities`, `demands`, `breaks`, `time_windows`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).
@@ -282,6 +288,95 @@ profiles = {
   `VehicleRoutePlan(..., profile_visits=[...])`, which a vehicle names by
   `profile_visits_index` (-1 for none). Both constraints are engine-only: the CP-SAT
   reference has no plugin for them.
+
+## Time windows
+
+A visit is served in one window, `[min_start_time, max_end_time]` (the whole day by
+default), or in one of several: `time_windows` on `VisitModel` (`Visit.time_windows` on a
+plan), `[start, end]` pairs in seconds, in time order and not overlapping, given instead of
+`min_start_time` / `max_end_time`.
+
+```python
+VisitModel(id="shop", location=..., service_duration=600,
+           time_windows=[(9 * 3600, 12 * 3600), (14 * 3600, 18 * 3600)])   # closed over lunch
+```
+
+A vehicle that arrives is served in the first window whose end it can still meet (arrival
+plus service duration at the end or before), waiting for that window to open; a window
+it is already too late for is skipped. A visit that meets none is late against the last
+window: `max_end_time_cost` charges arrival + service past the last end, as it charges
+`max_end_time` for one window. A plan with such a visit has its `min_start_time` and
+`max_end_time` set to the first window's start and the last one's end, which is what the
+construction order and the group operators read; they treat the gap between the windows
+as open, and the score corrects them. `vehicle_metrics` counts the wait for the window in
+`waiting_seconds`.
+
+## Driver breaks
+
+A vehicle may list its driver's breaks: `breaks` on `VehicleModel`, each
+`{"earliest_start", "latest_start", "duration"}` in seconds (`vrp.Break` on a plan),
+in the order they are taken (`earliest_start` never decreases).
+
+```python
+VehicleModel(id="truck-1", capacity=40, start_depot="D", end_depot="D",
+             breaks=[{"earliest_start": 11 * 3600, "latest_start": 13 * 3600, "duration": 1800}])
+```
+
+The route takes each break on one of its legs, the drive from the depot or a visit to the
+next visit, or the closing leg, in this order of preference:
+
+1. while waiting at the next visit for its window, when the break fits in the wait whole
+   (it starts at the arrival, the end of a break taken there before it, or `earliest_start`,
+   whichever is latest, and no later than `latest_start`): nothing moves;
+2. after the next visit, when it can still start in its window there: the break waits
+   for a later leg;
+3. before driving the leg: it starts when the vehicle is ready to leave, or at
+   `earliest_start` when that is later (the driver waits for it), and every arrival behind it
+   moves back by the break and that wait.
+
+A break whose `earliest_start` comes before the route would end is taken on the closing leg
+when no earlier leg took it, and moves the route end; one whose `earliest_start` is at the
+end or later is not taken, nor is a break of a vehicle without visits. The arrival times,
+`max_end_time_cost`, the route end and every limit on it (`max_route_duration`,
+`max_end_time`, `route_duration_cost`) include the breaks. A break that starts after its
+`latest_start` (the vehicle leaves too late, or an earlier break pushed it out) costs
+`vehicle_break_cost`: the minutes late, rounded up, hard at weight 1. After a break taken
+while waiting at a visit, the breaks behind it wait for a later leg even when that makes
+them late; give breaks windows that do not overlap to keep clear of that.
+
+`RouteSolution.breaks` reports, per vehicle, the breaks its route takes: `break_index`
+(its place in the vehicle's `breaks`), `start_time`, `duration` and `position` (how many
+of the route's visits come before it). `VehicleMetrics.break_seconds` adds up their
+durations; a break taken while waiting is break time, not `waiting_seconds`. On a solved plan, `Vehicle.break_start_times` and `Vehicle.break_positions`
+hold the same per break (-1 when not taken).
+
+## Capacity dimensions
+
+`capacity` and `demand` are one dimension. A vehicle may hold more, such as weight and
+volume: `capacities` on `VehicleModel` (`Vehicle.capacities`), one number per extra
+dimension, and `demands` on `VisitModel` (`Visit.demands`), the visit's demand in each,
+in the same order. Every vehicle lists the same number of capacities; a visit lists that
+many demands or fewer (a dimension it leaves out is 0). `vehicle_capacities_cost` (hard,
+weight 1) charges, per vehicle, the demand above each capacity, added over the dimensions,
+so give the dimensions in units of comparable size or reweigh it. `capacity` stays in
+force beside them: a vehicle that only has extra dimensions can take a large `capacity`
+and visits `demand=0`. `min_load_ratio` reads `capacity` and `demand` only.
+
+```python
+VehicleModel(id="truck-1", capacity=40, capacities=[1200, 18], start_depot="D")   # pallets; kg, m3
+VisitModel(id="shop", location=..., demand=2, demands=[350, 4])
+```
+
+Each of the three is a plan the four core constraints do not price, so every entry point
+scores it with the default constraints, as it does a plan with visit groups:
+`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and `calculate_score(plan)`
+whenever some visit has two windows or more, some vehicle a break or a capacity dimension.
+That is the constraint assembly, which takes fewer steps per second than the core path; a
+plan without them is solved exactly as before. The group operators' insertion scan reads
+only the first window's start and the last one's end, and neither breaks nor dimensions;
+the score judges what it proposes. `vehicle_capacities_cost` and `vehicle_break_cost` are
+engine-only: the CP-SAT reference has no plugin for them and reads none of the three
+inputs.
 
 ## Starting from an existing solution
 

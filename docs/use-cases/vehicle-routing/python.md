@@ -8,10 +8,12 @@ customer visits have demands, time windows and service durations. Decide
 which vehicle serves which visits, in what order, driving as little as
 possible. Routes are open by default — a vehicle ends its day at its last
 visit; give a vehicle an `end_depot` (its start depot or another) to charge
-and time the leg there. `RouteSolution.vehicle_metrics` reports per-vehicle stops,
-load, driving seconds and meters, waiting and service seconds and the route end
-time; these are post-processed from the finished routes (`vehicle_metrics()`)
-and never scored.
+and time the leg there. A visit may have several time windows, a vehicle extra
+capacity dimensions (weight, volume) and driver breaks. `RouteSolution.vehicle_metrics`
+reports per-vehicle stops, load, driving seconds and meters, waiting, service and break
+seconds and the route end time; these are post-processed from the finished routes
+(`vehicle_metrics()`) and never scored. `RouteSolution.breaks` lists the breaks each
+route takes and when.
 
 ## Install and test
 
@@ -69,6 +71,15 @@ acceptance by default); its parameters are listed under
   partial order on them (`visit_group_cost`, `visit_order_cost`, both hard;
   `VisitModel.group` and `VisitModel.after` in the JSON layer). See
   [Visit groups](README.md#visit-groups).
+- `Visit(..., time_windows=[(start, end), ...])` gives a visit several windows instead
+  of `min_start_time` / `max_end_time` (`max_end_time_cost` measures lateness against the
+  last); `Vehicle(..., capacities=[...])` and `Visit(..., demands=[...])` add capacity
+  dimensions (`vehicle_capacities_cost`, hard); `Vehicle(..., breaks=[vrp.Break(earliest_start,
+  latest_start, duration)])` lists the driver's breaks (`vehicle_break_cost`, hard, for one
+  that starts late), and after a solve or `calculate_score` `Vehicle.break_start_times` and
+  `Vehicle.break_positions` say where the route takes them. The same fields on
+  `VisitModel` / `VehicleModel` in the JSON layer. See [Time windows](README.md#time-windows),
+  [Driver breaks](README.md#driver-breaks) and [Capacity dimensions](README.md#capacity-dimensions).
 - `VehicleRoutePlan(..., profile_visits=[vrp.ProfileVisits(forbidden, preferred)])`
   lists, per kind of vehicle, the visits it may not serve and those it is preferred
   for; `Vehicle.profile_visits_index` picks one (-1 for none). Scored by
@@ -162,6 +173,25 @@ profiles = {
 
 Everything round-trips through JSON (`model_validate_json` /
 `model_dump_json`); fields are snake_case, classes PascalCase.
+
+### Several windows, breaks and capacity dimensions
+
+```python
+from optimaru.vehicle_routing.models import BreakModel
+
+VehicleModel(id="V1", capacity=40, capacities=[1200, 18], start_depot="D1", end_depot="D1",
+             breaks=[BreakModel(earliest_start=11 * 3600, latest_start=13 * 3600, duration=1800)])
+VisitModel(id="C1", location=(37.57, 126.982), demand=2, demands=[350, 4], service_duration=600,
+           time_windows=[(9 * 3600, 12 * 3600), (14 * 3600, 18 * 3600)])
+```
+
+A solution then carries `breaks`, per vehicle that takes one: `BreakStop(break_index,
+start_time, duration, position)`, `position` being how many of the route's visits come
+before the break; `vehicle_metrics[...].break_seconds` adds up their durations, and
+`end_time` includes them. `VisitStop.arrival_time` is the arrival at the visit, the breaks
+before it included; service starts at `models.service_start(visit, arrival_time)`, when its
+window opens. Where a route takes each break, and what a visit with several windows waits
+for, is in the [guide](README.md#time-windows).
 
 ## Parameters and their costs
 

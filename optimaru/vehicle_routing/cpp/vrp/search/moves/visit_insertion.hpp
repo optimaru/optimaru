@@ -20,7 +20,11 @@ namespace vrp {
 // stop's departure and the latest arrival that still keeps the rest of the
 // route on time. Everything else a plan may score (the route radius, the load
 // target, a fixed cost for an idle vehicle, a caller's own constraints) is
-// left to the objective, which judges what this search proposes.
+// left to the objective, which judges what this search proposes. So is what
+// this scan reads only roughly: a visit with several windows (its departures
+// follow Visit::serviceStart, but its slots are judged against its first
+// window's start and its last window's end), a driver's breaks, and the extra
+// capacity dimensions.
 //
 // This is what the group operators (group_moves.hpp) and the construction of
 // groups place visits with: the visits of one group (Visit::groupIndex) go

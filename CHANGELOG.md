@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **Vehicle routing: several time windows per visit.** `VisitModel.time_windows` (`Visit.time_windows`
+  on a plan): `[start, end]` pairs in time order, given instead of `min_start_time` /
+  `max_end_time`. A vehicle is served in the first window whose end it can still meet, waiting for
+  it to open; a visit that meets none is late against the last (`max_end_time_cost`).
+- **Vehicle routing: driver breaks.** `VehicleModel.breaks` (`vrp.Break(earliest_start,
+  latest_start, duration)` in `Vehicle.breaks`): each break goes on a leg of the route, while
+  waiting at a visit when it fits there whole, otherwise before driving on, which moves the later
+  arrivals, the route end and every limit on it. New hard constraint `vehicle_break_cost` (weight
+  1): the minutes a break starts after its `latest_start`. `RouteSolution.breaks` reports the
+  breaks each route takes (`BreakStop`: `break_index`, `start_time`, `duration`, `position`),
+  `VehicleMetrics.break_seconds` their total; `Vehicle.break_start_times` and
+  `Vehicle.break_positions` on a solved plan.
+- **Vehicle routing: capacity dimensions.** `VehicleModel.capacities` and `VisitModel.demands`
+  (`Vehicle.capacities`, `Visit.demands`): extra dimensions such as weight and volume beside
+  `capacity` / `demand`. New hard constraint `vehicle_capacities_cost` (weight 1): the demand above
+  each capacity, added over the dimensions. Every vehicle lists the same number of capacities.
+- A plan with a visit of two windows or more, a break or a capacity dimension is scored on the
+  default constraints by every entry point, as a plan with visit groups is; a plan without them is solved as before. Vehicle routing now has 21
+  constraints; `vehicle_capacities_cost` and `vehicle_break_cost` are engine-only (no CP-SAT
+  plugin). `models.vehicle_metrics` takes the breaks as a third argument (None reads them off the
+  plan) and counts the wait for a later window in `waiting_seconds` (a break taken during the wait
+  counts in `break_seconds` instead).
+
 ## 0.11.0
 
 **From 0.10.1.** Breaking: the `SolverConfig` groups `alns_trigger` and `alns` are renamed
