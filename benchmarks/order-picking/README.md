@@ -27,7 +27,7 @@ for it includes building the model.
 <!-- results:start -->
 ## Results
 
-Every cell is the score of that solver's final solution under the use case's own rules, re-scored by its evaluator. Higher is better; ties are all bold.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
@@ -40,17 +40,17 @@ Every cell is the score of that solver's final solution under the use case's own
 | small-3 | 15 picks / 2 trolleys | **0hard/-8218soft** | **0hard/-8218soft** |
 | small-4 | 27 picks / 2 trolleys | **0hard/-8258soft** | **0hard/-8258soft** |
 | medium | 56 picks / 4 trolleys | **0hard/-20478soft** | 0hard/-20488soft |
-| medium-2 | 71 picks / 4 trolleys | **0hard/-20518soft** | 0hard/-20538soft |
-| medium-3 | 69 picks / 4 trolleys | **0hard/-20514soft** | 0hard/-20552soft |
-| medium-4 | 62 picks / 4 trolleys | **0hard/-20524soft** | 0hard/-20532soft |
-| large | 137 picks / 8 trolleys | **0hard/-40940soft** | 0hard/-41140soft |
-| large-2 | 138 picks / 8 trolleys | **0hard/-40908soft** | 0hard/-41130soft |
-| large-3 | 106 picks / 8 trolleys | **0hard/-40842soft** | 0hard/-40920soft |
-| large-4 | 120 picks / 8 trolleys | **0hard/-40888soft** | 0hard/-41044soft |
-| xlarge | 235 picks / 16 trolleys | **0hard/-81604soft** | -40hard/-99200soft |
-| xlarge-2 | 227 picks / 16 trolleys | **0hard/-81552soft** | 0hard/-92198soft |
-| xlarge-3 | 224 picks / 16 trolleys | **0hard/-81688soft** | 0hard/-94282soft |
-| xlarge-4 | 233 picks / 16 trolleys | **0hard/-81670soft** | 0hard/-94472soft |
+| medium-2 | 71 picks / 4 trolleys | **0hard/-20518soft** | 0hard/-20548soft |
+| medium-3 | 69 picks / 4 trolleys | **0hard/-20520soft** | 0hard/-20542soft |
+| medium-4 | 62 picks / 4 trolleys | **0hard/-20524soft** | 0hard/-20536soft |
+| large | 137 picks / 8 trolleys | **0hard/-40964soft** | 0hard/-41162soft |
+| large-2 | 138 picks / 8 trolleys | **0hard/-40908soft** | 0hard/-41154soft |
+| large-3 | 106 picks / 8 trolleys | **0hard/-40826soft** | 0hard/-40946soft |
+| large-4 | 120 picks / 8 trolleys | **0hard/-40892soft** | 0hard/-41032soft |
+| xlarge | 235 picks / 16 trolleys | **0hard/-81576soft** | 0hard/-92898soft |
+| xlarge-2 | 227 picks / 16 trolleys | **0hard/-81630soft** | 0hard/-91856soft |
+| xlarge-3 | 224 picks / 16 trolleys | **0hard/-81620soft** | 0hard/-90292soft |
+| xlarge-4 | 233 picks / 16 trolleys | **0hard/-81648soft** | 0hard/-99182soft |
 
-Measured 2026-11-24 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

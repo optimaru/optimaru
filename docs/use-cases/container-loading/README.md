@@ -693,7 +693,7 @@ rounded up: the optimum without slack, a lower bound with it
 | 10 x 20 | 0% | all | 200 | 10 | 11/12/11 | 11 |
 | 20 x 25 | 0% | all | 500 | 20 | 21 | 21 |
 | 4 x 15 | 10% | all | 54/55/53 | 4 | 5 | 4 |
-| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 11/11/10 |
+| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 10/11/11 |
 | 10 x 20 | 10% | all | 178/178/179 | 10/9/10 | 10 | 10 |
 | 20 x 25 | 10% | all | 446/449/450 | 19/19/18 | 20/19/19 | 19 |
 | 40 x 50 | 10% | all | 1803/1801/1801 | 36/37/37 | 37 | 37 |
@@ -749,7 +749,7 @@ three; before is 0.9.0:
 | catalog 5t, 25 stops, 220 boxes | 30 s | 0/3 → 0/3 | 1171 → 0 | 4.0 → 6.3 | |
 | catalog 5t, 20 stops, 300 boxes | 30 s | 0/3 → 0/3 | 1269 → 0 | 41.7 → 29.7 | |
 | cut 2.5t, 10 stops (about 115 boxes) | 10 s | 0/3 → 3/3 | 212 → 0 | 18.3 → 0 | 0.0/0.0/0.4 |
-| cut 5t, 15 stops (about 200 boxes) | 30 s | 0/3 → 1/3 | 672 → 0 | 30.3 → 5.0 | 21.1 |
+| cut 5t, 15 stops (about 200 boxes) | 30 s | 0/3 → 1/3 | 672 → 0 | 30.3 → 5.0 | 21.2 |
 | cut 5t, 20 stops (about 300 boxes) | 30 s | 0/3 → 0/3 | 1729 → 0 | 63.0 → 11.0 | |
 
 With the weights a warehouse system sends (an unplaced item 1,000, an unloading pair 10,

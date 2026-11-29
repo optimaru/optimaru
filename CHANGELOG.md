@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Benchmarks: every table measured again, on 0.12.1 and 0.13.0.** All 31 published data sets,
+  school timetabling's track-1 table and container loading's two engine-only tables were run again
+  on 2026-11-29/30 on the same Apple M4 Max Mac, on 0.12.1, with the engine's runs of pickup and
+  delivery and of school timetabling's ladder measured again on 0.13.0 (the only use case whose
+  search 0.13.0 changes is pickup and delivery). Box sizing and container loading now give CP-SAT
+  eight workers like the other tables, and the VRPTW tables were measured four runs side by side.
+  `benchmarks/README.md` says how far the numbers repeated against the tables they replace.
+
 ## 0.13.0
 
 **From 0.12.1.** Breaking for school timetabling's Python API, which now has the shape of the

@@ -38,7 +38,7 @@ for it includes building the model.
 <!-- results:start -->
 ## Results
 
-Every cell is the score of that solver's final solution under the use case's own rules, re-scored by its evaluator. Higher is better; ties are all bold.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
@@ -58,10 +58,10 @@ Every cell is the score of that solver's final solution under the use case's own
 | n1000-2 | 1000 items | **0hard/33706soft** | **0hard/33706soft** |
 | n1000-3 | 1000 items | **0hard/34532soft** | **0hard/34532soft** |
 | n2000 | 2000 items | **0hard/68262soft** | **0hard/68262soft** |
-| n2000-2 | 2000 items | **0hard/68888soft** | **0hard/68888soft** |
+| n2000-2 | 2000 items | 0hard/68887soft | **0hard/68888soft** |
 | n2000-3 | 2000 items | **0hard/67138soft** | **0hard/67138soft** |
 | n5000 | 5000 items | **0hard/170341soft** | **0hard/170341soft** |
 | n5000-2 | 5000 items | **0hard/168536soft** | **0hard/168536soft** |
 
-Measured 2026-11-24 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

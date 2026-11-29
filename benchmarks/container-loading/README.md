@@ -42,7 +42,7 @@ the model. The model is built for up to 50 items; a larger instance is reported 
 <!-- results:start -->
 ## Results
 
-Every cell is the score of that solver's final solution under the use case's own rules, re-scored by its evaluator. Higher is better; ties are all bold.
+Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
@@ -67,7 +67,7 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-3 | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
 | xlarge-4 | 500 items / 30 containers (optimum 20) | **0hard/-21soft** | — (TOO_LARGE) |
 
-Measured 2026-11-28 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 4 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 Every instance is `perfect_packing(containers, boxes per container, seed)` of
@@ -97,13 +97,13 @@ solve returns. Where the three seeds differ they are listed in seed order.
 | 10 x 20 | 0% | all | 200 | 10 | 11/12/11 | 11 |
 | 20 x 25 | 0% | all | 500 | 20 | 21 | 21 |
 | 4 x 15 | 10% | all | 54/55/53 | 4 | 5 | 4 |
-| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 11/11/10 |
+| 10 x 20 | 10% | fixed | 178/178/179 | 10/9/10 | 12/11/12 | 10/11/11 |
 | 10 x 20 | 10% | all | 178/178/179 | 10/9/10 | 10 | 10 |
 | 20 x 25 | 10% | all | 446/449/450 | 19/19/18 | 20/19/19 | 19 |
 | 40 x 50 | 10% | all | 1803/1801/1801 | 36/37/37 | 37 | 37 |
 
-Measured 2026-11-28 on one Apple M4 Max Mac (16 cores), while other jobs were running on
-the machine. Single runs: treat a difference of one container as noise.
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), on optimaru 0.12.1, with nothing
+else timed beside it. Single runs: treat a difference of one container as noise.
 
 ## Vehicle loads
 
@@ -139,16 +139,16 @@ system sends, `vehicle_loads.warehouse_weights()`):
 | cut 2.5t, 10 stops | 30 s | 3/3 | 0 | 0.0 | 0.0/0.0/0.4 |
 | cut 5t, 15 stops | 5 s | 0/3 | 0 | 8.7 | - |
 | cut 5t, 15 stops | 10 s | 0/3 | 0 | 8.7 | - |
-| cut 5t, 15 stops | 30 s | 1/3 | 0 | 5.0 | 21.1 |
+| cut 5t, 15 stops | 30 s | 1/3 | 0 | 5.0 | 21.2 |
 | cut 5t, 20 stops | 5 s | 0/3 | 0 | 18.7 | - |
 | cut 5t, 20 stops | 10 s | 0/3 | 0 | 13.3 | - |
-| cut 5t, 20 stops | 30 s | 0/3 | 0 | 11.0 | -
- |
-Measured 2026-11-28 on one Apple M4 Max Mac (16 cores), four solves at a time, while other
-jobs were running on the machine. What is left is unplaced boxes: the pairs are gone at the
-default weights. With `--warehouse` an unplaced box costs 100 pairs, so the solve keeps boxes in
-and leaves pairs; there the share of trucks at hard 0 is about the same as before (over six
-seeds 13 of 48 where #174 had 15), with fewer pairs and fewer boxes left. 0.9.0 met every
+| cut 5t, 20 stops | 30 s | 0/3 | 0 | 11.0 | - |
+
+Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), on optimaru 0.12.1, four solves at a
+time with nothing else timed beside them. What is left is unplaced boxes: the pairs are gone at
+the default weights. With `--warehouse` an unplaced box costs 100 pairs, so the solve keeps boxes
+in and leaves pairs; there the share of trucks at hard 0 was about the same as before (over six
+seeds 13 of 48 where #174 had 15, measured on 2026-11-28), with fewer pairs and fewer boxes left. 0.9.0 met every
 constraint on none of these trucks and left 150 to 1,730
 pairs per truck after 30 s; the guide has the comparison
 ([How good, how fast](../../docs/use-cases/container-loading/README.md#how-good-how-fast)).
