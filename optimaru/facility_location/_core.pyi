@@ -41,10 +41,13 @@ class Facility:
 class Consumer:
     """Demand served by exactly one facility."""
 
-    def __init__(self, id: str, location: Location, demand: int) -> None: ...
+    def __init__(self, id: str, location: Location, demand: int, distance_weight: float = 1.0) -> None: ...
     id: str
     location: Location
     demand: int
+    distance_weight: float
+    """What one meter of this consumer's distance costs in distance_from_facility_cost (default 1):
+    a volume or a number of trips per period makes that cost volume x distance. Finite, >= 0."""
     facility: int
     """The decision variable: index into problem.facilities; -1 == unassigned."""
     def is_assigned(self) -> bool: ...
@@ -59,11 +62,16 @@ class FacilityLocationProblem:
         consumers: list[Consumer],
         south_west_corner: Location = ...,
         north_east_corner: Location = ...,
+        distances: list[list[int]] = ...,
     ) -> None: ...
     facilities: list[Facility]
     consumers: list[Consumer]
     south_west_corner: Location
     north_east_corner: Location
+    distances: list[list[int]]
+    """Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
+    distances; empty (the default) uses `Location.distance_to`. When given it must be
+    consumer_count x facility_count and non-negative: scoring or solving raises ValueError otherwise."""
     @property
     def score(self) -> Score: ...
     def facility_count(self) -> int: ...
@@ -73,7 +81,7 @@ class FacilityLocationProblem:
     def potential_cost(self) -> int:
         """Setup cost of every facility."""
     def total_distance_meters(self) -> int:
-        """Total consumer->facility distance in meters."""
+        """Total consumer->facility distance in meters (from `distances` when given), unweighted."""
     def used_facility_count(self) -> int: ...
     def assignment(self) -> list[int]:
         """The current facility index per consumer (-1 == unassigned)."""

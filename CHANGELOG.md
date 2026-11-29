@@ -8,6 +8,15 @@
   free. The default keeps every result as it was; the reported `driving_meters` stay meters. A
   vehicle that sets it needs `travel_distance_cost` among the picks (the defaults hold it at
   weight 0, which counts but moves no score: give it a weight).
+- **Facility location: weighted and given distances.** `Consumer.distance_weight` (default 1)
+  multiplies that consumer's meters in `distance_from_facility_cost` (rounded to an integer per
+  consumer-facility pair, so incremental and full scores stay exact): give it a volume or trips
+  per period and the cost becomes volume x distance. `FacilityLocationProblem.distances`
+  (consumer-major meters, empty by default) replaces the Euclidean distance, e.g. with road
+  distances; a matrix of the wrong shape or with a negative value raises `ValueError`, and
+  `total_distance_meters()` reads it. Both are in the pydantic models and kept by
+  `with_initial_solution`. A `distance_weight` other than 1 needs `distance_from_facility_cost`
+  in the selection (`models.parameter_uses`). Defaults score exactly as before.
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one
   small program, `examples/extending/tutorial.cpp`: a constraint as one plain function, checked
   with `ScoreChecks::Full`, made incremental with `delta_cost()`, a global constraint made O(1) per

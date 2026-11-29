@@ -20,7 +20,8 @@ namespace fl {
 // its fold next to its Score adapter, see optimaru/api/score/level.hpp):
 //   hard = -(sum over used facilities of max(0, usedDemand - capacity))
 //   soft = -(2 * sum of used facilities' setup cost
-//            + 6 * sum of consumer->facility meters)
+//            + 6 * sum of consumer->facility meters x the consumer's
+//                  distance_weight, rounded per pair; see weightedDistanceOf)
 // The weights are the components' kDefaultWeight (fl/constraints/*.hpp); the
 // problem carries none. Both levels are integral; the engine
 // stores soft in a double, which is exact for these magnitudes (< 2^53).
@@ -71,6 +72,10 @@ struct Consumer {
     std::string id;
     Location location;
     std::int64_t demand = 0;
+    // What one meter of this consumer's distance costs in distance_from_facility_cost:
+    // 1 counts plain meters; a volume or a number of trips per period makes that cost
+    // volume x distance. Non-negative and finite (ScoreCalculator::prepare checks).
+    double distanceWeight = 1.0;
 
     int facility = -1;  // decision variable; -1 == unassigned
 
@@ -88,6 +93,13 @@ struct FacilityLocationProblem {
     Location southWestCorner{-90.0, -180.0};
     Location northEastCorner{90.0, 180.0};
 
+    // Consumer->facility distances in meters, consumer-major
+    // (distances[consumer][facility]), e.g. road distances from a routing service.
+    // Empty = the Euclidean Location::distanceTo. When given it must be
+    // consumerCount() x facilityCount() and non-negative (ScoreCalculator::prepare
+    // refuses anything else).
+    std::vector<std::vector<std::int64_t>> distances;
+
     // No constraint weights here: the defaults are the
     // components' kDefaultWeight (setup 2, distance 6), and a caller
     // re-weights through a constraint assembly instead.
@@ -101,6 +113,11 @@ struct FacilityLocationProblem {
     // Filled by ScoreCalculator::prepare: consumer->facility meters,
     // flattened as consumerIndex * facilityCount() + facilityIndex.
     std::vector<std::int64_t> distanceMeters;
+    // Filled by ScoreCalculator::prepare, same layout: llround(meters x the
+    // consumer's distanceWeight), what distance_from_facility_cost sums. Integral so
+    // the incremental and the full score add exactly; equal to distanceMeters when
+    // every weight is 1.
+    std::vector<std::int64_t> weightedDistance;
 
     int facilityCount() const { return static_cast<int>(facilities.size()); }
     int consumerCount() const { return static_cast<int>(consumers.size()); }
@@ -108,6 +125,21 @@ struct FacilityLocationProblem {
     std::int64_t distanceOf(int consumerIndex, int facilityIndex) const {
         return distanceMeters[static_cast<std::size_t>(consumerIndex) * facilityCount() +
                               facilityIndex];
+    }
+
+    std::int64_t weightedDistanceOf(int consumerIndex, int facilityIndex) const {
+        return weightedDistance[static_cast<std::size_t>(consumerIndex) * facilityCount() +
+                                facilityIndex];
+    }
+
+    // Meters from consumer c to facility f: the given matrix, else the Euclidean distance.
+    // Reads the inputs, so it holds before prepare too (the summary getters use it).
+    std::int64_t metersBetween(int consumerIndex, int facilityIndex) const {
+        if (!distances.empty()) {
+            return distances[static_cast<std::size_t>(consumerIndex)]
+                            [static_cast<std::size_t>(facilityIndex)];
+        }
+        return facilities[facilityIndex].location.distanceTo(consumers[consumerIndex].location);
     }
 
     // --- summary getters ---
@@ -132,13 +164,12 @@ struct FacilityLocationProblem {
         return cost;
     }
 
-    // Total consumer->facility distance in meters.
+    // Total consumer->facility distance in meters (the given `distances` when set),
+    // unweighted.
     std::int64_t totalDistanceMeters() const {
         std::int64_t distance = 0;
-        for (const Consumer& consumer : consumers) {
-            if (consumer.isAssigned()) {
-                distance += facilities[consumer.facility].location.distanceTo(consumer.location);
-            }
+        for (int c = 0; c < consumerCount(); ++c) {
+            if (consumers[c].isAssigned()) distance += metersBetween(c, consumers[c].facility);
         }
         return distance;
     }

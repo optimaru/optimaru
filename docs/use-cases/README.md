@@ -455,6 +455,7 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | item `segregation_class` (None), `segregation_rules` ([]) | `segregation_cost` |
 | | group rule `all_or_none`, `single_container` (False) | `incomplete_group_cost`, `single_container_cost` |
 | conference scheduling | talk `speakers`, tags, `audience_*`, `content_tags`, `language` ("en"), `favorite_count`, `crowd_control_risk`, `prerequisite_talks`, `mutually_exclusive_talks_tags`; speaker and room `unavailable_timeslots` and tag lists; room `capacity`, `talk_types`; timeslot tags; `minimum_consecutive_talks_pause_in_minutes` (30; 0 needs nothing) | the costs that read each field, listed in `_TALK_COSTS`, `_SPEAKER_COSTS`, `_ROOM_COSTS` and `_TIMESLOT_COSTS` of `conference_scheduling/models.py` |
+| facility location | consumer `distance_weight` (1.0) | `distance_from_facility_cost` |
 | employee scheduling | shift `required_skill` ("") | `required_skill_cost` |
 | | worker `unavailable_dates`, `undesired_dates`, `desired_dates` ([]) | `employee_unavailability_cost`, `undesired_day_cost`, `desired_day_cost` |
 | | worker `desired_shifts` ([]) | `desired_shift_cost` (opt-in: not in the defaults) |
@@ -500,9 +501,10 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 
-Facility location, food packaging and order picking check nothing: every field a cost
-reads there is required (order picking's layout has a default, and its response reports
-the meters walked from it whatever the constraints). Some fields are read by nothing at all, so no selection can
+Food packaging and order picking check nothing: every field a cost reads there is
+required (order picking's layout has a default, and its response reports the meters walked
+from it whatever the constraints). Facility location's `distances` is not checked either:
+`total_distance_meters()` reports from it. Some fields are read by nothing at all, so no selection can
 give them an effect: food packaging's job `min_start_time` and `priority`, meeting
 scheduling's `entire_group_meeting`, school timetabling's `subject_ids`,
 `homeroom_class_id` and `grade`, and facility location's map corners.

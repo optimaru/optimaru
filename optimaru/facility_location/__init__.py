@@ -7,7 +7,7 @@ per consumer.
 Score, at the default weights:
   hard = -(sum over used facilities of max(0, assigned demand - capacity))  # facility_capacity_cost
   soft = -(2 x setup cost of used facilities                                 # facility_setup_cost
-           + 6 x consumer-facility distance)                                 # distance_from_facility_cost
+           + 6 x consumer-facility distance x distance_weight)               # distance_from_facility_cost
 The problem carries no weights: change one through a constraint
 selection, e.g. ``solve(problem, constraints=get_constraints([..., DistanceFromFacilityCost(weight=5)]))``
 (see `optimaru.facility_location.constraints`). `constraint_info()` lists every constraint with its
@@ -109,8 +109,8 @@ def solve(
         fl.solve(problem, constraints=get_constraints())
 
     A model that sets a parameter whose costs the selection leaves out is refused with
-    ValueError (`models.parameter_uses`, empty here: every such field is required); an engine
-    object is solved as it is.
+    ValueError (`models.parameter_uses`: a consumer `distance_weight` other than 1 needs
+    `distance_from_facility_cost`); an engine object is solved as it is.
     """
     cfg = solver_config(
         SolverConfig,

@@ -60,17 +60,22 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("capacity", &Facility::capacity);
 
     py::class_<Consumer>(m, "Consumer", py::module_local())
-            .def(py::init([](std::string id, Location location, std::int64_t demand) {
+            .def(py::init([](std::string id, Location location, std::int64_t demand,
+                             double distanceWeight) {
                      Consumer consumer;
                      consumer.id = std::move(id);
                      consumer.location = location;
                      consumer.demand = demand;
+                     consumer.distanceWeight = distanceWeight;
                      return consumer;
                  }),
-                 py::arg("id"), py::arg("location"), py::arg("demand"))
+                 py::arg("id"), py::arg("location"), py::arg("demand"),
+                 py::arg("distance_weight") = 1.0)
             .def_readwrite("id", &Consumer::id)
             .def_readwrite("location", &Consumer::location)
             .def_readwrite("demand", &Consumer::demand)
+            // Cost of one meter of this consumer's distance in distance_from_facility_cost.
+            .def_readwrite("distance_weight", &Consumer::distanceWeight)
             // The decision variable: index into problem.facilities, -1 ==
             // unassigned.
             .def_readwrite("facility", &Consumer::facility)
@@ -78,23 +83,28 @@ PYBIND11_MODULE(_core, m) {
 
     py::class_<FacilityLocationProblem>(m, "FacilityLocationProblem", py::module_local())
             .def(py::init([](std::vector<Facility> facilities, std::vector<Consumer> consumers,
-                             Location southWestCorner, Location northEastCorner) {
+                             Location southWestCorner, Location northEastCorner,
+                             std::vector<std::vector<std::int64_t>> distances) {
                      FacilityLocationProblem problem;
                      problem.facilities = std::move(facilities);
                      problem.consumers = std::move(consumers);
                      problem.southWestCorner = southWestCorner;
                      problem.northEastCorner = northEastCorner;
+                     problem.distances = std::move(distances);
                      return problem;
                  }),
                  py::arg("facilities"), py::arg("consumers"),
                  py::arg("south_west_corner") = Location{-90.0, -180.0},
-                 py::arg("north_east_corner") = Location{90.0, 180.0})
+                 py::arg("north_east_corner") = Location{90.0, 180.0},
+                 py::arg("distances") = std::vector<std::vector<std::int64_t>>{})
             // NOTE: element access returns copies; use set_assignment for bulk
             // facility writes.
             .def_readwrite("facilities", &FacilityLocationProblem::facilities)
             .def_readwrite("consumers", &FacilityLocationProblem::consumers)
             .def_readwrite("south_west_corner", &FacilityLocationProblem::southWestCorner)
             .def_readwrite("north_east_corner", &FacilityLocationProblem::northEastCorner)
+            // Consumer-major meters (empty = Euclidean); checked when the problem is scored.
+            .def_readwrite("distances", &FacilityLocationProblem::distances)
             // No weight fields: weights come only from
             // constraint selections; the defaults are the components'
             // kDefaultWeight, reported by constraint_info().
