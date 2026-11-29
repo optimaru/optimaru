@@ -27,11 +27,13 @@ SHARED_KEYWORDS = {
 }
 
 # Their pydantic layer models a whole request: solve() takes the compiled problem only.
-REQUEST_MODEL_USE_CASES = ["employee_scheduling", "order_picking", "pickup_delivery", "vehicle_routing"]
-
-# solve() answers with the solution document of its API there, not with a problem that carries
-# a score: an infeasible document does not say how infeasible, so two of them cannot be ordered.
-NO_SCORE_ON_THE_RESULT = {"school_timetabling"}
+REQUEST_MODEL_USE_CASES = [
+    "employee_scheduling",
+    "order_picking",
+    "pickup_delivery",
+    "school_timetabling",
+    "vehicle_routing",
+]
 
 
 # The levels of each use case's compiled Score class, most important first. Two levels where a
@@ -71,12 +73,6 @@ def test_solve_points_a_request_model_at_solve_request(use_case):
         use_case_module(use_case).solve(object())
 
 
-def _feasible(solved) -> bool:
-    if isinstance(solved, dict):  # school timetabling's solution document
-        return solved["status"] == "FEASIBLE"
-    return score_of(solved)[0] == 0
-
-
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_solve_stops_at_the_first_feasible_solution_and_reports_it(use_case):
     """The target and the callback reach the engine: a 20 s solve of a small problem ends as
@@ -94,15 +90,14 @@ def test_solve_stops_at_the_first_feasible_solution_and_reports_it(use_case):
         on_new_best=lambda step, score: reported.append((step, score)),
     )
     assert time.monotonic() - started < 10.0
-    assert _feasible(solved)
+    assert score_of(solved)[0] == 0
     steps = [step for step, _ in reported]
     assert steps and all(isinstance(step, int) for step in steps) and steps == sorted(steps)
     assert reported[-1][1].hard == 0
-    if use_case not in NO_SCORE_ON_THE_RESULT:
-        assert levels_of(reported[-1][1]) == score_of(solved)
+    assert levels_of(reported[-1][1]) == score_of(solved)
 
 
-@pytest.mark.parametrize("use_case", sorted(set(optimaru.__all__) - NO_SCORE_ON_THE_RESULT))
+@pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_parallel_starts_return_the_best_single_start(use_case):
     """Start i searches with random_seed + i and the best score wins, so three step-limited
     starts return what the best of the three single-start solves does. A solver that ran one
@@ -126,7 +121,7 @@ def test_parallel_starts_return_the_best_single_start(use_case):
         assert score(seed, 3) == max(singles)
 
 
-@pytest.mark.parametrize("use_case", sorted(set(optimaru.__all__) - NO_SCORE_ON_THE_RESULT))
+@pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case):
     """A start that reaches the target stops the others, and the best candidate wins, one that
     was stopped on the way included. Whichever start that is, the score on the result is the
@@ -248,43 +243,13 @@ def test_an_employee_scheduling_seed_in_settings_still_counts():
         type(model_input).model_validate({**data, "rules": data["constraints"]})
 
 
-@pytest.mark.parametrize("mode", ["canonical", "quickstart"])
-def test_a_school_timetabling_request_is_the_dict_solve(mode):
-    """TimetableRequest -> solve(dict, ...) -> TimetableResultModel, in both modes: the model's
-    JSON is a problem the converters read, and the result dict has no key the model refuses."""
-    module = use_case_module("school_timetabling")
-    problem = small_problem("school_timetabling")
-    request = module.models.TimetableRequest(
-        model_input=problem,
-        mode=mode,
-        time_limit_seconds=60.0,
-        random_seed=3,
-        solver_parameters={"stop": {"step_limit": 300}},
-    )
-    before = request.model_dump()
-    solved = module.solve_request(request)
-    config = (module.canon.SolverConfig if mode == "canonical" else module.SolverConfig)()
-    config.stop.step_limit = 300
-    direct = module.solve(problem, mode=mode, time_limit_seconds=60.0, random_seed=3, config=config)
-    assert isinstance(solved, module.models.TimetableResultModel)
-    assert (solved.status, solved.penalties, solved.objective_value) == (
-        direct["status"],
-        direct["penalties"],
-        direct["objective_value"],
-    )
-    assert len(solved.lessons) == len(direct["lessons"])
-    assert request.model_dump() == before
-    resumed = module.solve_request(request.model_copy(update={"initial_solution": solved, "time_limit_seconds": 0.0}))
-    assert resumed.status == solved.status
-
-
 def small_request_input(use_case):
     from optimaru.employee_scheduling.demo import generate_demo_data
 
     return generate_demo_data(workers=6, days=4).model_input
 
 
-MODEL_USE_CASES = sorted(set(optimaru.__all__) - set(REQUEST_MODEL_USE_CASES) - {"school_timetabling"})
+MODEL_USE_CASES = sorted(set(optimaru.__all__) - set(REQUEST_MODEL_USE_CASES))
 
 
 @pytest.mark.parametrize("use_case", MODEL_USE_CASES)

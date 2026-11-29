@@ -20,6 +20,11 @@ def _core(build):
     return lambda: build().to_core()
 
 
+def _timetable(build):
+    """School timetabling's compiled problem: the `Timetable` that `convert_problem` builds from a problem dict."""
+    return lambda: importlib.import_module("optimaru.school_timetabling").convert_problem(build()).table
+
+
 SMALL_PROBLEMS = {
     "assembly_line_balancing": _call(".assembly_line_balancing.test_solve", "salbp"),
     "bed_allocation": _core(_call("optimaru.bed_allocation.demo", "generate_demo_data")),
@@ -45,7 +50,7 @@ SMALL_PROBLEMS = {
     ),
     "project_job_scheduling": _core(_call("optimaru.project_job_scheduling.demo", "generate_demo_data")),
     "quadratic_assignment": _call(".quadratic_assignment.test_solve", "demo"),
-    "school_timetabling": _call(".school_timetabling.conftest", "demo_problem"),
+    "school_timetabling": _timetable(_call(".school_timetabling.conftest", "demo_problem")),
     "semiconductor_scheduling": _call(
         ".semiconductor_scheduling.test_semiconductor_scheduling", "_fab_problem", with_assignments=False
     ),

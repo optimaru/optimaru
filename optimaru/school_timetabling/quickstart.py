@@ -1,10 +1,23 @@
-"""Conversion for quickstart mode only: canonical JSON <-> the quickstart domain (`_core.Timetable`).
+"""The quickstart domain: its classes, its solve, and canonical JSON <-> quickstart conversion.
 
-The approximate conversion used by `solve(mode="quickstart")` — for full
-parity use the canonical conversion (`optimaru.school_timetabling.convert`, the st::canon
-domain). The "unsupported" limits left here are limits of what the quickstart
-domain (6 constraints + slotRoom composite encoding) can express; they do not
-apply to canonical mode.
+The quickstart model is the approximate one a request with ``mode="quickstart"``
+solves (`models.solve_request`). It has its own compiled classes — `Timeslot`,
+`Room`, `Lesson`, `Timetable`, `Solver`, `SolverConfig`, `calculate_score` — and
+its own `solve`, which solves a quickstart `Timetable` in place like the
+package's `solve` does a canonical one::
+
+    from optimaru.school_timetabling import quickstart
+
+    converted = quickstart.convert_problem(problem_dict)
+    quickstart.solve(converted.table, time_limit_seconds=10.0, random_seed=42)
+    result = quickstart.convert_solution(converted)
+
+`TimetableModel` (with `TimeslotModel`, `RoomModel` and `LessonModel`) is the
+pydantic mirror of a quickstart `Timetable`. For full parity use the canonical
+domain (the package's top level and `optimaru.school_timetabling.convert`). The
+"unsupported" limits left here are limits of what the quickstart domain (7
+terms + slotRoom composite encoding) can express; they do not apply to the
+canonical model.
 
 Unfolds the canonical problem JSON into the quickstart shape (per Lesson):
 each course becomes `periods_per_week` Lessons (ids like "{course_id}#1"),
@@ -45,12 +58,185 @@ it uses the engine's built-in constraints (minimise teacher room changes,
 favour consecutive teacher lessons, spread a class's subjects).
 """
 
+import time
 from dataclasses import dataclass, field
 
+from pydantic import Field, model_validator
+
+from .._config import grouped as _grouped
+from .._models import StrictModel
+from .._solve import solver_config
 from . import _core
+from ._core import Lesson, Room, Score, Solver, Timeslot, Timetable, calculate_score
 from .convert import _slot_key, slots_by_course
 
-__all__ = ["ConvertedProblem", "convert_problem", "convert_solution", "inject_solution"]
+__all__ = [
+    "ConvertedProblem",
+    "Lesson",
+    "LessonModel",
+    "Room",
+    "RoomModel",
+    "Score",
+    "Solver",
+    "SolverConfig",
+    "Timeslot",
+    "TimeslotModel",
+    "Timetable",
+    "TimetableModel",
+    "calculate_score",
+    "convert_problem",
+    "convert_solution",
+    "inject_solution",
+    "solve",
+]
+
+# The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
+SolverConfig = _grouped(_core.SolverConfig, module=__name__)
+
+
+def solve(
+    table: Timetable,
+    *,
+    time_limit_seconds: float | None = None,
+    random_seed: int | None = None,
+    parallel_solver_count: int | None = None,
+    stop_at_first_feasible: bool = False,
+    full_assert: bool = False,
+    on_new_best=None,
+    config: SolverConfig | None = None,
+    constraints=None,
+) -> Timetable:
+    """Solve a quickstart `table` in place and return it.
+
+    The keywords are those of the package's `solve` (``config`` is this module's
+    `SolverConfig`; None = the engine defaults, a 30 s budget). The quickstart model
+    scores its seven fixed terms and has no constraint selection: ``constraints``
+    must stay None. Lessons that already hold a ``slot_room`` are where the search
+    starts (`inject_solution` writes one), pinned ones are never moved. This solve
+    always runs on this machine: the optimaru API takes the quickstart model as a
+    request with ``mode="quickstart"`` (`models.solve_request`).
+    """
+    if not isinstance(table, Timetable):
+        raise TypeError(
+            f"table must be an instance of quickstart.Timetable: {type(table)!r} "
+            "(quickstart.convert_problem builds one from a problem dict)"
+        )
+    if constraints is not None:
+        raise ValueError("the quickstart model has no constraint selection: constraints must be None")
+    cfg = solver_config(
+        SolverConfig,
+        config,
+        time_limit_seconds=time_limit_seconds,
+        random_seed=random_seed,
+        parallel_solver_count=parallel_solver_count,
+        stop_at_first_feasible=stop_at_first_feasible,
+        full_assert=full_assert,
+        on_new_best=on_new_best,
+    )
+    Solver(cfg).solve(table)
+    return table
+
+
+def _solve_converted(converted: "ConvertedProblem", lessons: list[dict] | None, **keywords) -> dict:
+    """The quickstart path of `models.solve_request`: start from `lessons` (or nothing), solve, convert back."""
+    if lessons is not None:
+        inject_solution(converted, lessons)
+    start = time.perf_counter()
+    solve(converted.table, **keywords)
+    return convert_solution(converted, wall_time_seconds=time.perf_counter() - start)
+
+
+# ---------------------------------------------------------------------------
+# Pydantic mirrors of the quickstart classes, for JSON
+# ---------------------------------------------------------------------------
+
+
+class TimeslotModel(StrictModel):
+    """One lesson cell: (weekday, period). day 0 = Monday, period is 1-based."""
+
+    day: int = Field(ge=0)
+    period: int = Field(ge=1)
+
+
+class RoomModel(StrictModel):
+    """A room. type is informational (regular/science lab/...) — not a hard constraint in the engine."""
+
+    name: str
+    type: str = ""
+
+
+class LessonModel(StrictModel):
+    """Slot_room is the timeslot*room composite variable (-1 = unassigned)."""
+
+    id: str
+    subject: str
+    teacher: str
+    student_group: str
+    slot_room: int = -1
+    pinned: bool = False
+
+
+class TimetableModel(StrictModel):
+    """Pydantic mirror of a quickstart `Timetable` (for JSON). The score is a read-only result and has its own field."""
+
+    timeslots: list[TimeslotModel]
+    rooms: list[RoomModel]
+    lessons: list[LessonModel]
+    teacher_unavailable: dict[str, list[int]] = Field(default_factory=dict)
+    score_hard: int | None = None
+    score_soft: float | None = None
+
+    @model_validator(mode="after")
+    def _check_indices(self):
+        """`slot_room` is a raw value the engine reads without a range check. The slots in
+        `teacher_unavailable` it skips when out of range."""
+        value_count = len(self.timeslots) * len(self.rooms)
+        for lesson in self.lessons:
+            if not -1 <= lesson.slot_room < value_count:
+                raise ValueError(
+                    f"lesson {lesson.id!r}: slot_room {lesson.slot_room!r} is out of range -1..{value_count - 1}"
+                )
+        return self
+
+    def to_core(self) -> "Timetable":
+        """pydantic -> engine objects (the score field is ignored; the engine recomputes it)."""
+        self._check_indices()  # the fields stay mutable after validation
+        return Timetable(
+            [Timeslot(t.day, t.period) for t in self.timeslots],
+            [Room(r.name, r.type) for r in self.rooms],
+            [self._lesson_to_core(l) for l in self.lessons],
+            {name: set(slots) for name, slots in self.teacher_unavailable.items()},
+        )
+
+    @staticmethod
+    def _lesson_to_core(l: LessonModel) -> "Lesson":
+        lesson = Lesson(l.id, l.subject, l.teacher, l.student_group)
+        lesson.slot_room = l.slot_room
+        lesson.pinned = l.pinned
+        return lesson
+
+    @classmethod
+    def from_core(cls, table: "Timetable") -> "TimetableModel":
+        """engine objects -> pydantic (with the current assignment and score)."""
+        return cls(
+            timeslots=[TimeslotModel(day=t.day, period=t.period) for t in table.timeslots],
+            rooms=[RoomModel(name=r.name, type=r.type) for r in table.rooms],
+            lessons=[
+                LessonModel(
+                    id=l.id,
+                    subject=l.subject,
+                    teacher=l.teacher,
+                    student_group=l.student_group,
+                    slot_room=l.slot_room,
+                    pinned=l.pinned,
+                )
+                for l in table.lessons
+            ],
+            teacher_unavailable={name: sorted(slots) for name, slots in table.teacher_unavailable.items()},
+            score_hard=table.score.hard,
+            score_soft=table.score.soft,
+        )
+
 
 # room_type of the placeholder home rooms (an internal marker no real special-room type uses).
 CLASS_ROOM_TYPE = "__class_home_room__"
@@ -72,12 +258,14 @@ class ConvertedProblem:
     notes: list[str] = field(default_factory=list)
 
 
-def convert_problem(problem: dict) -> ConvertedProblem:
-    """Converts a canonical TimetableProblem dict into an engine Timetable.
+def convert_problem(problem) -> ConvertedProblem:
+    """Converts a canonical TimetableProblem (a dict or a `models.TimetableProblemModel`) into a quickstart Timetable.
 
     Reference errors (unknown subject/class/special room) raise ValueError — the
     same layer of failure as the canonical pydantic validation (HTTP 422).
     """
+    if hasattr(problem, "model_dump"):
+        problem = problem.model_dump(mode="json", exclude_none=True)
     notes: list[str] = []
 
     # --- timeslots: periods per weekday -> (day, period) grid ---

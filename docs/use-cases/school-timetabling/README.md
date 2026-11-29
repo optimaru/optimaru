@@ -17,12 +17,18 @@ import json
 
 problem = json.load(open("problem.json"))   # canonical TimetableProblem, see API_SPEC.md
 from optimaru import school_timetabling as st
+from optimaru.school_timetabling.models import TimetableRequest
 
-timetable = st.solve(problem, time_limit_seconds=5.0, random_seed=42)  # canonical Timetable dict
-print(timetable["status"], len(timetable["lessons"]))
+request = TimetableRequest(model_input=problem, time_limit_seconds=5.0, random_seed=42)
+timetable = st.solve_request(request)  # a models.TimetableResultModel
+print(timetable.status, len(timetable.lessons))
+
+converted = st.convert_problem(problem)  # or the compiled problem, a st.Timetable, solved in place
+st.solve(converted.table, time_limit_seconds=5.0, random_seed=42)
+print(converted.table.score, st.convert_solution(converted)["status"])
 ```
 
-`solve` takes `mode` (`"canonical"`, the default, or `"quickstart"`), `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `weights`, `on_new_best`, a full `config` (`optimaru.school_timetabling.canon.SolverConfig` in the default mode, `optimaru.school_timetabling.SolverConfig` in quickstart mode, or a `models.SolveConfig`), `initial_solution` (below) and `constraints` (see below). The C++ side builds and tests with:
+`solve(table, ...)` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`optimaru.school_timetabling.SolverConfig`) and `constraints` (see below), like every use case's `solve`. A request also carries `mode` (`"canonical"`, the default, or `"quickstart"`, the approximate model of `optimaru.school_timetabling.quickstart`), `weights` (the fast path's soft weights) and `initial_solution` (below). The C++ side builds and tests with:
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=school_timetabling && cmake --build build -j
@@ -39,8 +45,7 @@ instance with its own knobs; the instances add up), and besides `weight`, `level
 `exponent` every constraint takes the keyword knobs `offset` and `clip`: `TeacherGapCost(exponent=2, offset=3)` charges
 `max(0, gaps - 3)**2`, `clip=False` shapes `gaps - 3` as it is (refused with an offset on
 hard, the structural `fixed_slots_cost` / `parallel_groups_cost` included, because hard 0
-must mean no violation). `offset=0` is the plain shaping. `constraints.Assembly` stays a
-builder that holds each name once (`add` replaces).
+must mean no violation). `offset=0` is the plain shaping.
 `level` is `"hard"` / `"soft"` or `Level.HARD` / `Level.SOFT`, each repeated pick with its own, and
 `level="medium"` raises `ValueError` (this use case has no medium level).
 Details: [`optimaru/school_timetabling/`](python.md#plugin-constraint-assembly-constraints).
@@ -48,12 +53,12 @@ Details: [`optimaru/school_timetabling/`](python.md#plugin-constraint-assembly-c
 ## Starting from an existing solution
 
 ```python
-timetable = st.solve(problem, time_limit_seconds=5.0, random_seed=42)
-better = st.solve(problem, time_limit_seconds=5.0, random_seed=42, initial_solution=timetable)
-print(better["status"], better["objective_value"])
+timetable = st.solve_request(request)
+better = st.solve_request(st.with_initial_solution(request, timetable))
+print(better.status, better.objective_value)
 ```
 
-Problems here are dicts, so `solve` takes the earlier `Timetable` dict directly in `initial_solution`, in both modes. Lessons are matched by course id, and construction places only the periods the solution leaves out, so a partial solution works. With `time_limit_seconds=0` a complete solution comes back as it went in. `room_id` is ignored, since it is recomputed from the result.
+`with_initial_solution(request, solution)` returns a copy of the request whose `initial_solution` is `solution` (a result as the model or its JSON dict, or any `{"lessons": [...]}` with a `course_id` and a `slot` per lesson), in both modes. On the compiled problem, `inject_solution(converted, lessons)` writes it onto `converted.table`, and `solve` starts from the slots the table holds. Lessons are matched by course id, and construction places only the periods the solution leaves out, so a partial solution works. With `time_limit_seconds=0` a complete solution comes back as it went in. `room_id` is ignored, since it is recomputed from the result.
 
 `fixed_slots` stay pinned, so a course's slots beyond them must fit its free periods. An unknown course, a course given twice at one time, more slots than a course has free periods, or parallel sections at different times raise `ValueError`. A time a course may not use is accepted and scores as a hard violation, so an `INFEASIBLE` result can be resumed.
 

@@ -21,7 +21,6 @@ included, are pinned down.
 import pytest
 
 import optimaru.school_timetabling as st
-from optimaru.school_timetabling import canon
 from optimaru.school_timetabling.constraints import (
     UNASSIGNED_LESSONS_SOFT_WEIGHT,
     Level,
@@ -149,7 +148,7 @@ def _assert_parity(problem_dict: dict, cpsat_result: Timetable, weights: dict[st
     # Engine: inject the same solution into st::canon and read the raw constraint costs.
     converted = st.convert_problem(problem_dict)
     st.inject_solution(converted, [lesson.model_dump(mode="json") for lesson in cpsat_result.lessons])
-    costs = canon.constraint_costs(converted.table)
+    costs = st.constraint_costs(converted.table)
     raw = {name: sum(entry["costs"]) for name, entry in costs.items()}
 
     # Hard-violation counts match exactly (a valid cpsat solution => 0 on both sides).
@@ -167,10 +166,10 @@ def _assert_parity(problem_dict: dict, cpsat_result: Timetable, weights: dict[st
 
     # The score paths must give the same value too: the monolith at these weights, and the plugin
     # assembly at these weights.
-    score = canon.calculate_score(converted.table, canon.ObjectiveWeights(**weights))
+    score = st.calculate_score(converted.table, st.ObjectiveWeights(**weights))
     assert score.hard == 0
     assert -score.soft == engine_soft
-    assert -canon.DecomposedCalculator(picks).score(converted.table).soft == engine_soft
+    assert -st.DecomposedCalculator(picks).score(converted.table).soft == engine_soft
 
 
 def _solve_and_assert(problem_dict: dict, *, weights: dict[str, int] | None = None, time_limit: float = 10.0) -> None:
@@ -218,17 +217,15 @@ def test_parity_partial_solution(problem):
     )
     assert optimum.status.has_solution
 
-    result = st.solve(
-        problem,
-        constraints=[
-            UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT)
-            if spec.name == "unassigned_lessons_cost"
-            else spec
-            for spec in get_constraints()
-        ],
-        time_limit_seconds=10.0,
-        random_seed=7,
-    )
+    picks = [
+        UnassignedLessonsCost(level="soft", weight=UNASSIGNED_LESSONS_SOFT_WEIGHT)
+        if spec.name == "unassigned_lessons_cost"
+        else spec
+        for spec in get_constraints()
+    ]
+    converted = st.convert_problem(problem)
+    st.solve(converted.table, constraints=picks, time_limit_seconds=10.0, random_seed=7)
+    result = st.convert_solution(converted, constraints=picks)
 
     # Unassigned lessons are a result, not a search failure; both sides report them under one name.
     assert result["status"] == "FEASIBLE"
@@ -254,13 +251,15 @@ def test_parity_partial_solution(problem):
 def test_parity_engine_solution_backwards():
     """Reverse direction: re-validate the engine's canonical solve result with cpsat validate."""
     problem_dict = build_sample_problem().model_dump(mode="json")
-    result = st.solve(
-        problem_dict,
+    converted = st.convert_problem(problem_dict)
+    st.solve(
+        converted.table,
         time_limit_seconds=15.0,
         random_seed=42,
         parallel_solver_count=4,
         stop_at_first_feasible=True,  # parity does not depend on quality — the first hard 0 is enough
     )
+    result = st.convert_solution(converted)
     assert result["status"] == "FEASIBLE"
     assert result["notes"] == []
 
@@ -320,7 +319,7 @@ def test_teacher_gap_made_hard_is_forbidden_on_both_paths():
     selection = [
         st.TeacherGapCost(level="hard") if spec.name == "teacher_gap_cost" else spec for spec in get_constraints()
     ]
-    assert canon.DecomposedCalculator(selection).score(converted.table).hard == 0
+    assert st.DecomposedCalculator(selection).score(converted.table).hard == 0
 
     # Fixed lessons in periods 1 and 3 leave a gap that level="hard" cannot accept.
     gapped = make_problem(
@@ -349,13 +348,13 @@ def _tiny_problem():
 
 def _engine_soft(problem: TimetableProblem, result: Timetable, picks) -> float:
     """The engine's soft score of the CP-SAT timetable under the same picks (the CP-SAT plugins are the
-    engine's specs, so they go into canon.constraint_costs as they are)."""
+    engine's specs, so they go into st.constraint_costs as they are)."""
     problem_dict = problem.model_dump(mode="json")
     converted = st.convert_problem(problem_dict)
     st.inject_solution(converted, [lesson.model_dump(mode="json") for lesson in result.lessons])
-    engine = st.constraints.score(canon.constraint_costs(converted.table, picks), picks)
+    engine = st.constraints.score(st.constraint_costs(converted.table, picks), picks)
     assert engine.hard == 0
-    assert canon.DecomposedCalculator(picks).score(converted.table).soft == engine.soft
+    assert st.DecomposedCalculator(picks).score(converted.table).soft == engine.soft
     return engine.soft
 
 
@@ -425,8 +424,8 @@ def _engine_score(problem: TimetableProblem, result: Timetable, picks) -> tuple[
     mirror agree on both levels."""
     converted = st.convert_problem(problem.model_dump(mode="json"))
     st.inject_solution(converted, [lesson.model_dump(mode="json") for lesson in result.lessons])
-    mirror = st.constraints.score(canon.constraint_costs(converted.table, picks), picks)
-    engine = canon.DecomposedCalculator(picks).score(converted.table)
+    mirror = st.constraints.score(st.constraint_costs(converted.table, picks), picks)
+    engine = st.DecomposedCalculator(picks).score(converted.table)
     assert (engine.hard, engine.soft) == (mirror.hard, mirror.soft)
     return mirror.hard, mirror.soft
 
@@ -544,10 +543,10 @@ def test_the_literal_offset_is_refused_on_hard_like_the_engine(name, knobs, offs
     # The engine and the Python mirror refuse the same pick in the same words.
     converted = st.convert_problem(problem.model_dump(mode="json"))
     with pytest.raises(ValueError) as refused:
-        canon.DecomposedCalculator([pick])
+        st.DecomposedCalculator([pick])
     assert str(refused.value) == message
     with pytest.raises(ValueError) as refused:
-        st.constraints.score(canon.constraint_costs(converted.table), [pick])
+        st.constraints.score(st.constraint_costs(converted.table), [pick])
     assert str(refused.value) == message
 
 
@@ -566,8 +565,8 @@ def test_an_offset_that_is_zero_as_a_double_is_no_offset_on_any_path():
     config = CpsatConfig(time_limit_seconds=1.0, num_workers=1)
     solve_cpsat(problem, config, constraints=merge(default_constraints(), pick))
     converted = st.convert_problem(problem.model_dump(mode="json"))
-    canon.DecomposedCalculator([pick])
-    assert st.constraints.score(canon.constraint_costs(converted.table), [pick]).hard == 0
+    st.DecomposedCalculator([pick])
+    assert st.constraints.score(st.constraint_costs(converted.table), [pick]).hard == 0
 
 
 @pytest.mark.parametrize("offset", [1, -1])

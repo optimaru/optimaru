@@ -1,4 +1,4 @@
-"""High-level solve(): canonical (default) / quickstart modes and the config/weights arguments."""
+"""solve() on the compiled table, and solve_request() in both modes with its weights."""
 
 import time
 
@@ -7,9 +7,11 @@ import pytest
 import optimaru.school_timetabling as st
 from optimaru.school_timetabling.models import SolveConfig
 
+from .conftest import solve_dict
+
 
 def test_demo_problem_solves_feasible(problem):
-    result = st.solve(
+    result = solve_dict(
         problem,
         time_limit_seconds=20.0,
         random_seed=42,
@@ -80,7 +82,7 @@ def test_demo_problem_solves_feasible(problem):
 
 
 def test_solve_quickstart_mode(problem):
-    result = st.solve(
+    result = solve_dict(
         problem,
         mode="quickstart",
         time_limit_seconds=10.0,
@@ -94,41 +96,51 @@ def test_solve_quickstart_mode(problem):
     assert result["penalties"] == {}
 
 
+def test_solve_takes_the_compiled_table_and_returns_it(problem):
+    converted = st.convert_problem(problem)
+    solved = st.solve(converted.table, time_limit_seconds=10.0, random_seed=1, stop_at_first_feasible=True)
+    assert solved is converted.table
+    assert solved.score.hard == 0
+    assert (solved.score.hard, solved.score.soft) == (
+        st.calculate_score(solved).hard,
+        st.calculate_score(solved).soft,
+    )
+    with pytest.raises(TypeError, match=r"pass converted\.table"):
+        st.solve(converted)
+    with pytest.raises(TypeError, match="solve_request"):
+        st.solve(problem)
+
+
 def test_solve_accepts_config_objects(problem):
-    # models.SolveConfig works as config in both modes.
+    # models.SolveConfig gives the SolverConfig, and so the quickstart one.
     model_cfg = SolveConfig(acceptance={"late_acceptance_size": 100})
-    result = st.solve(
-        problem,
-        time_limit_seconds=10.0,
-        random_seed=1,
-        stop_at_first_feasible=True,
-        config=model_cfg,
+    converted = st.convert_problem(problem)
+    st.solve(
+        converted.table, time_limit_seconds=10.0, random_seed=1, stop_at_first_feasible=True, config=model_cfg.to_core()
     )
-    assert result["status"] in ("FEASIBLE", "INFEASIBLE")
-    assert len(result["lessons"]) == 40
+    assert len(st.convert_solution(converted)["lessons"]) == 40
+    quick = st.quickstart.convert_problem(problem)
+    st.quickstart.solve(quick.table, time_limit_seconds=5.0, random_seed=1, config=model_cfg.to_quickstart())
+    assert len(st.quickstart.convert_solution(quick)["lessons"]) == 40
 
-    # A mode's _core config can be passed directly too.
-    cfg = st.canon.SolverConfig()
+    # The config is copied: the keywords do not leak into it.
+    cfg = st.SolverConfig()
     cfg.acceptance.late_acceptance_size = 100
-    result = st.solve(
-        problem,
-        time_limit_seconds=5.0,
-        random_seed=1,
-        stop_at_first_feasible=True,
-        config=cfg,
-    )
-    assert result["status"] in ("FEASIBLE", "INFEASIBLE")
+    st.solve(st.convert_problem(problem).table, time_limit_seconds=0.2, random_seed=5, config=cfg)
+    assert (cfg.acceptance.late_acceptance_size, cfg.run.random_seed) == (100, 0)
 
-    # A config type that does not fit the mode is a clear ValueError.
-    with pytest.raises(ValueError, match="config"):
-        st.solve(problem, config=st.SolverConfig())
-    with pytest.raises(ValueError, match="config"):
-        st.solve(problem, mode="quickstart", config=st.canon.SolverConfig())
+    # A config of the other domain does not fit.
+    with pytest.raises(TypeError):
+        st.solve(st.convert_problem(problem).table, config=st.quickstart.SolverConfig())
+    with pytest.raises(TypeError):
+        st.quickstart.solve(quick.table, config=st.SolverConfig())
+    with pytest.raises(ValueError, match="no constraint selection"):
+        st.quickstart.solve(quick.table, constraints=st.get_constraints())
 
 
 def test_solve_weights_override(problem):
     weights = {"teacher_gap_cost": 0, "teacher_workday_cost": 1, "class_gap_cost": 2}
-    result = st.solve(
+    result = solve_dict(
         problem,
         time_limit_seconds=5.0,
         random_seed=3,
@@ -147,14 +159,14 @@ def test_solve_weights_override(problem):
     assert result["objective_value"] == sum(effective[name] * count for name, count in result["penalties"].items())
 
     with pytest.raises(ValueError, match="canonical"):
-        st.solve(problem, mode="quickstart", weights=weights)
+        solve_dict(problem, mode="quickstart", weights=weights)
     with pytest.raises(ValueError, match="mode"):
-        st.solve(problem, mode="cpsat")
+        solve_dict(problem, mode="cpsat")
 
 
 def test_solve_weights_take_non_integer_values(problem):
     """The fast path's soft weights are plain numbers, as on the selection path."""
-    result = st.solve(
+    result = solve_dict(
         problem, time_limit_seconds=2.0, random_seed=3, stop_at_first_feasible=True, weights={"teacher_gap_cost": 2.5}
     )
     defaults = dict(st.constraints.default_weights(), teacher_gap_cost=2.5)
@@ -166,40 +178,50 @@ def test_solve_weights_take_non_integer_values(problem):
 @pytest.mark.parametrize("old", ["teacher_gap", "class_gap", "non_preferred_period"])
 def test_solve_weights_refuse_the_old_keys(problem, old):
     with pytest.raises(ValueError, match="unknown soft weight"):
-        st.solve(problem, time_limit_seconds=0.1, weights={old: 1})
+        solve_dict(problem, time_limit_seconds=0.1, weights={old: 1})
 
 
 def test_weights_and_constraints_do_not_mix(problem):
     """A selection carries its own weights: the fast path's weights next to it would be ignored, so they raise."""
     with pytest.raises(ValueError, match="fast path"):
-        st.solve(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": 1}, constraints=st.Assembly())
-    cfg = st.canon.SolverConfig()
-    cfg.cost.weights = st.canon.ObjectiveWeights(teacher_gap_cost=1)
+        solve_dict(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": 1}, constraints=st.get_constraints())
+    cfg = st.SolverConfig()
+    cfg.cost.weights = st.ObjectiveWeights(teacher_gap_cost=1)
     with pytest.raises(ValueError, match="fast path"):
-        st.solve(problem, time_limit_seconds=0.1, config=cfg, constraints=st.Assembly())
+        st.solve(
+            st.convert_problem(problem).table, time_limit_seconds=0.1, config=cfg, constraints=st.get_constraints()
+        )
 
 
 def test_default_weights_go_with_constraints(problem):
     """weights= equal to the defaults changes nothing, so it is accepted next to a selection like config.cost.weights."""
     defaults = st.constraints.default_weights()  # the six soft names, as the server sends them
     for weights in (defaults, {"teacher_gap_cost": defaults["teacher_gap_cost"]}):
-        result = st.solve(problem, time_limit_seconds=0.5, random_seed=3, weights=weights, constraints=st.Assembly())
+        result = solve_dict(
+            problem, time_limit_seconds=0.5, random_seed=3, weights=weights, constraints=st.get_constraints()
+        )
         assert result["lessons"]
 
 
 @pytest.mark.parametrize("bad", [-20, float("nan"), float("inf")])
 def test_solve_weights_refuse_non_finite_and_negative_values(problem, bad):
     with pytest.raises(ValueError, match="teacher_gap_cost: weight must be finite and >= 0"):
-        st.solve(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": bad})
+        solve_dict(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": bad})
 
 
-def test_solve_weights_refuse_bools(problem):
+def test_fast_path_weights_refuse_bools():
     with pytest.raises(TypeError, match="teacher_gap_cost: weight must be a number, not True"):
-        st.solve(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": True})
+        st.ObjectiveWeights(teacher_gap_cost=True)
 
 
 def _boom(_step, _score):
     raise RuntimeError("boom")
+
+
+def _solve_table(problem: dict, mode: str, **keywords) -> None:
+    """The compiled solve of either domain on `problem`."""
+    domain = st if mode == "canonical" else st.quickstart
+    domain.solve(domain.convert_problem(problem).table, **keywords)
 
 
 @pytest.mark.parametrize("mode", ["canonical", "quickstart"])
@@ -210,7 +232,7 @@ def test_a_raising_on_new_best_raises_from_a_multi_start_solve(problem, mode):
     using up the budget."""
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="boom"):
-        st.solve(problem, mode=mode, time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=_boom)
+        _solve_table(problem, mode, time_limit_seconds=30.0, parallel_solver_count=4, on_new_best=_boom)
     assert time.monotonic() - started < 10.0
 
 
@@ -225,7 +247,7 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting(problem, m
     try:
         started = time.monotonic()
         with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
-            st.solve(problem, mode=mode, time_limit_seconds=30.0, parallel_solver_count=4)
+            _solve_table(problem, mode, time_limit_seconds=30.0, parallel_solver_count=4)
         assert time.monotonic() - started < 10.0
     finally:
         _core._fail_worker_thread_start(-1)
@@ -254,7 +276,7 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total(problem):
     seen = []
     started = time.monotonic()
     package.solve(
-        problem,
+        package.convert_problem(problem).table,
         time_limit_seconds=30.0,
         random_seed=1,
         stop_at_first_feasible=True,
@@ -263,3 +285,12 @@ def test_stop_at_first_feasible_stops_whatever_the_soft_total(problem):
     )
     assert time.monotonic() - started < 20.0
     assert seen[-1].hard == 0 and seen[-1].soft < -1e18
+
+
+def test_a_constraint_given_by_name_is_refused_with_the_way_to_build_it(problem):
+    table = st.convert_problem(problem).table
+    with pytest.raises(TypeError, match="spec_named"):
+        st.solve(table, constraints=["teacher_gap_cost"])
+    request = st.models.TimetableRequest(model_input=problem)
+    with pytest.raises(TypeError, match="spec_named"):
+        st.solve_request(request, constraints=["teacher_gap_cost"])

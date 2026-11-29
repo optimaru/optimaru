@@ -266,7 +266,7 @@ def require_costs(
     uses = list(uses)
     if not uses:
         return
-    # A spec or a dict carries its snake_case name; school timetabling also takes the name itself.
+    # A spec or a dict carries its snake_case name.
     names = {
         str(pick.get("name") if isinstance(pick, Mapping) else getattr(pick, "name", pick)) for pick in constraints
     }

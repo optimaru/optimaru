@@ -1,7 +1,7 @@
-"""Canonical `TimetableProblem` JSON (dict) <-> st::canon domain conversion (full parity).
+"""Canonical `TimetableProblem` JSON (dict) <-> the compiled canonical domain (full parity).
 
 Moves the canonical problem JSON of API_SPEC.md into the canonical C++
-domain (`_core.canon`). st::canon implements every hard and soft constraint of
+domain (the package's `Timetable`, `Lesson`, ...: `st::canon`). st::canon implements every hard and soft constraint of
 the CP-SAT reference package (teacher_scheduling in
 benchmarks/school-timetabling/cpsat) with validate.py's semantics and under the
 same names, so through this conversion the engine backend honours every
@@ -55,6 +55,7 @@ __all__ = [
     "convert_problem",
     "convert_solution",
     "inject_solution",
+    "selection_weights",
 ]
 
 # Constraint name -> its component default weight (kDefaultWeight), every constraint and the
@@ -97,9 +98,9 @@ def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None"
 
 
 def _fast_path_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
-    """The fast path's `canon.ObjectiveWeights` for soft weights keyed by constraint name.
+    """The fast path's `ObjectiveWeights` for soft weights keyed by constraint name.
 
-    The one rule for `solve(weights=)` and `models.ObjectiveWeightsModel.to_core()`. A
+    The one rule for a request's ``weights`` and `models.ObjectiveWeightsModel.to_core()`. A
     name that is not a soft constraint raises ValueError. A field takes its value
     (`ObjectiveWeights` checks it). A soft constraint without a field is not scored
     on this path: its value is checked like any weight (a bool, NaN, infinity or a
@@ -116,9 +117,7 @@ def _fast_path_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
         if checked != _SOFT_DEFAULTS[name]:
             off_path.append(name)
     if off_path:
-        raise ValueError(
-            f"{off_path} not on the default path (no canon.ObjectiveWeights field); pick them with constraints="
-        )
+        raise ValueError(f"{off_path} not on the default path (no ObjectiveWeights field); pick them with constraints=")
     return canon.ObjectiveWeights(**{name: value for name, value in weights.items() if name in _WEIGHT_FIELDS})
 
 
@@ -162,8 +161,14 @@ def _period_mask(periods) -> int:
     return mask
 
 
-def convert_problem(problem: dict) -> ConvertedProblem:
-    """Converts a canonical TimetableProblem dict into an st::canon Timetable."""
+def convert_problem(problem) -> ConvertedProblem:
+    """Converts a canonical TimetableProblem into the compiled problem: ``converted.table``, a `Timetable`.
+
+    ``problem`` is the dict of API_SPEC.md's shape or a `models.TimetableProblemModel`.
+    `solve` solves ``converted.table`` in place and `convert_solution` reads the result
+    back into the canonical Timetable JSON."""
+    if hasattr(problem, "model_dump"):
+        problem = problem.model_dump(mode="json", exclude_none=True)
     # --- timeslots: periods per weekday -> (day, period) grid ---
     periods_per_day = {int(day): int(count) for day, count in problem["calendar"]["periods_per_day"].items()}
     if max(periods_per_day.values()) > 16 or max(periods_per_day) > 7:
@@ -464,12 +469,44 @@ def _find_block_window(
     return None
 
 
+def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
+    """What a selection weighs in a result: (soft weight by constraint name, unassigned-lesson weight).
+
+    Each pick's ``weight=None`` is its component's default weight (the C++
+    kDefaultWeight, `constraint_info()`), as on the fast path. A picked soft constraint
+    takes its effective weight, the sum of them for one picked several times (exactly
+    their linear contribution, ``w1 * c + w2 * c``), and one left out 0. Like a pick's
+    exponent, an offset / clip shapes the search score only; ``constraints.score(
+    constraint_costs(table, picks), picks)`` is the exact score of the selection.
+
+    The second value is a float only for a selection that demotes every instance of
+    `unassigned_lessons_cost` to soft (the sum of their effective weights) or leaves it
+    out altogether (0.0), and None while one instance stays hard: it tells
+    `convert_solution` whether unassigned lessons may remain in the result and what
+    each one costs.
+    """
+    report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
+    unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
+    for spec in constraints:
+        weight = _DEFAULTS[spec.name] if spec.weight is None else float(spec.weight)
+        if spec.name in report:
+            report[spec.name] += weight  # a repeated soft pick: the instances add up
+        if spec.name == "unassigned_lessons_cost":
+            # Hard means unassigned lessons cannot occur (the engine does not enable the moves
+            # either); one hard instance is enough.
+            if spec.level != "soft":
+                unassigned_weight = None
+            elif unassigned_weight is not None:
+                unassigned_weight += weight
+    return report, unassigned_weight
+
+
 def convert_solution(
     converted: ConvertedProblem,
     *,
     wall_time_seconds: float = 0.0,
-    unassigned_weight: float | None = None,
     weights: "canon.ObjectiveWeights | Mapping[str, float] | None" = None,
+    constraints=None,
 ) -> dict:
     """Turns the engine assignment (the slots of `converted.table`) back into a
     canonical Timetable JSON (dict). Merged groups unfold into one canonical
@@ -483,22 +520,28 @@ def convert_solution(
     room_id=null plus a note.
 
     penalties are the raw soft costs of the canonical rescore
-    (`canon.constraint_costs`), keyed by the soft constraint names
+    (`constraint_costs`), keyed by the soft constraint names
     (teacher_gap_cost ... non_preferred_period_cost; the same meaning as
     validate.py's compute_penalties); objective_value is their sum weighted by
     ``weights`` — the same unit as the cpsat backend. ``weights`` is a
-    `canon.ObjectiveWeights` (None = the default weights; a soft constraint it
+    `ObjectiveWeights` (None = the default weights; a soft constraint it
     has no field for counts at its component default weight), or a dict of soft
     weights keyed by constraint name (a name left out counts 0). status follows
     the hard rescore at the components' default weights.
 
-    ``unassigned_weight`` is passed only by a selection that demotes
-    unassigned_lessons_cost to soft (partial timetabling): unassigned periods
-    are then **a result, not a search failure**, so they leave the hard total
-    (status is decided by the other hard constraints only), the unfilled
-    periods appear in penalties as ``unassigned_lessons_cost``, and they add
-    `unassigned_weight` times to objective_value — the same unit as cpsat's
-    relaxed mode."""
+    ``constraints`` is the selection the table was solved with (`solve(constraints=...)`),
+    or None for the fast path. With it, objective_value weighs each soft constraint as the
+    selection does (`selection_weights`) and ``weights`` must be None. A selection that
+    demotes unassigned_lessons_cost to soft (partial timetabling) makes unassigned periods
+    **a result, not a search failure**: they leave the hard total (status is decided by the
+    other hard constraints only), the unfilled periods appear in penalties as
+    ``unassigned_lessons_cost``, and they add that constraint's weight times to
+    objective_value — the same unit as cpsat's relaxed mode."""
+    unassigned_weight = None
+    if constraints is not None:
+        if weights is not None:
+            raise ValueError("give weights (the fast path) or constraints (a selection), not both")
+        weights, unassigned_weight = selection_weights(constraints)
     table = converted.table
     costs = canon.constraint_costs(table)  # the default set: raw costs at the default weights
     raw = {name: sum(entry["costs"]) for name, entry in costs.items()}

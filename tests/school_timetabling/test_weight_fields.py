@@ -1,4 +1,4 @@
-"""A soft constraint without a field in the fast path's `canon.ObjectiveWeights`.
+"""A soft constraint without a field in the fast path's `st.ObjectiveWeights`.
 
 A new soft component joins the catalog before it goes onto the default path, and gets its
 `ObjectiveWeights` field only then (extending.md, step 5). In between it must not break a
@@ -12,9 +12,11 @@ has one (`non_preferred_period_cost`) from the Python side instead, where the we
 import pytest
 
 import optimaru.school_timetabling as st
-from optimaru.school_timetabling import canon, convert
+from optimaru.school_timetabling import convert
 from optimaru.school_timetabling.constraints import NonPreferredPeriodCost, default_weights, get_constraints
 from optimaru.school_timetabling.models import ObjectiveWeightsModel, SolveConfig
+
+from .conftest import solve_dict
 
 HIDDEN = "non_preferred_period_cost"
 
@@ -34,13 +36,13 @@ def test_a_constraint_with_a_field_reads_it():
     """The fields are soft constraints of the catalog (import checks it), and each is read as it is."""
     assert convert._WEIGHT_FIELDS <= set(default_weights())
     assert {"teacher_gap_cost", HIDDEN} <= convert._WEIGHT_FIELDS
-    custom = canon.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
+    custom = st.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
     weights = convert._soft_weights(custom)
     assert (weights["teacher_gap_cost"], weights[HIDDEN]) == (7, 4)
 
 
 def test_a_constraint_without_a_field_takes_its_default(without_field):
-    custom = canon.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
+    custom = st.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
     weights = convert._soft_weights(custom)
     assert weights[HIDDEN] == default_weights()[HIDDEN]  # not the field's 4: the fast path has no such field
     assert weights["teacher_gap_cost"] == 7  # a constraint with a field keeps it
@@ -57,34 +59,34 @@ def test_a_selection_maps_names_and_refuses_unknown_ones():
 def test_both_paths_solve_without_the_field(problem, without_field):
     # With constraints=, the pick's own weight scores it.
     picks = [*[spec for spec in get_constraints() if spec.name != HIDDEN], NonPreferredPeriodCost(weight=4)]
-    result = st.solve(problem, time_limit_seconds=1.0, random_seed=3, constraints=picks)
+    result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3, constraints=picks)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, dict(default_weights(), **{HIDDEN: 4}))
     # The default path: the rescore weighs it at its component default.
-    result = st.solve(problem, time_limit_seconds=1.0, random_seed=3)
+    result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, default_weights())
 
 
 def test_a_weight_the_fast_path_cannot_apply_raises(problem, without_field):
     # The full default dict (what a server sends) is accepted: the hidden weight is at its default.
-    result = st.solve(problem, time_limit_seconds=0.5, random_seed=3, weights=default_weights())
+    result = solve_dict(problem, time_limit_seconds=0.5, random_seed=3, weights=default_weights())
     assert result["lessons"]
     with pytest.raises(ValueError, match="not on the default path"):
-        st.solve(problem, time_limit_seconds=0.1, weights={HIDDEN: 3})
+        solve_dict(problem, time_limit_seconds=0.1, weights={HIDDEN: 3})
 
 
 def test_the_pydantic_config_follows_the_same_rule(without_field):
     """models.SolveConfig.cost.weights: dropped at its default, refused at any other value, like weights=."""
-    assert SolveConfig().to_canon().cost.weights == canon.ObjectiveWeights()
+    assert SolveConfig().to_core().cost.weights == st.ObjectiveWeights()
     assert (
         SolveConfig(cost={"weights": ObjectiveWeightsModel(teacher_gap_cost=2.5)})
-        .to_canon()
+        .to_core()
         .cost.weights.teacher_gap_cost
         == 2.5
     )
     with pytest.raises(ValueError, match="not on the default path"):
-        SolveConfig(cost={"weights": ObjectiveWeightsModel(**{HIDDEN: 8})}).to_canon()
+        SolveConfig(cost={"weights": ObjectiveWeightsModel(**{HIDDEN: 8})}).to_core()
 
 
 @pytest.mark.parametrize(
@@ -95,7 +97,7 @@ def test_the_pydantic_config_follows_the_same_rule(without_field):
         (-1, ValueError, "weight must be finite and >= 0"),
     ],
 )
-def test_an_off_path_weight_is_checked_like_any_weight(problem, without_field, bad, error, match):
+def test_an_off_path_weight_is_checked_like_any_weight(without_field, bad, error, match):
     """A bool, NaN or a negative value raises the usual error, not "not on the default path"."""
     with pytest.raises(error, match=match):
-        st.solve(problem, time_limit_seconds=0.1, weights={HIDDEN: bad})
+        convert._fast_path_weights({HIDDEN: bad})

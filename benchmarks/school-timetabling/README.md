@@ -36,7 +36,7 @@ working directory (`--out-dir`); the comparison prints its table, or JSON with `
 
 ## Track 1: the quickstart model's six constraints
 
-The shared logic is the six constraints of the quickstart model (`mode="quickstart"`)
+The shared logic is the six constraints of the quickstart model (`optimaru.school_timetabling.quickstart`)
 (`room_conflict_cost` / `teacher_conflict_cost` / `class_conflict_cost` hard,
 `teacher_room_change_cost` / `teacher_time_efficiency_cost` (a reward) /
 `class_subject_repeat_cost` soft). The model's seventh term, `teacher_unavailability_cost`,
@@ -174,7 +174,7 @@ are CP-SAT model constraints, so on this path:
   entry, each with its own knobs, its level included (`avoided_period_cost` once hard
   and once soft forbids the avoided periods and still prices its soft repeat);
   `Timetable.penalties` reports each name's raw count once, and `registry.merge` keeps its
-  replace-by-name semantics, like the engine's `Assembly`.
+  replace-by-name semantics.
 
 `Timetable.penalties`, `validate.compute_penalties` and `SolverConfig.weights` are keyed by
 the soft constraint names (`teacher_gap_cost`, ...), the same keys as the engine.
