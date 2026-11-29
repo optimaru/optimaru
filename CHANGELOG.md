@@ -13,8 +13,10 @@
   consumer-facility pair, so incremental and full scores stay exact): give it a volume or trips
   per period and the cost becomes volume x distance. `FacilityLocationProblem.distances`
   (consumer-major meters, empty by default) replaces the Euclidean distance, e.g. with road
-  distances; a matrix of the wrong shape or with a negative value raises `ValueError`, and
-  `total_distance_meters()` reads it. Both are in the pydantic models and kept by
+  distances; a matrix of the wrong shape or with a value outside 0..2^53 raises `ValueError`, and
+  `total_distance_meters()` reads it. A weighted distance above 2^53, or weighted distances that
+  can sum above it, are refused too (the score would stop being exact). Every score and solve
+  from Python rebuilds the distance tables, so inputs changed after a score are the ones used. Both are in the pydantic models and kept by
   `with_initial_solution`. A `distance_weight` other than 1 needs `distance_from_facility_cost`
   in the selection (`models.parameter_uses`). Defaults score exactly as before.
 - **Extending, step by step.** A new guide, `docs/extending-step-by-step.md`, walks through one

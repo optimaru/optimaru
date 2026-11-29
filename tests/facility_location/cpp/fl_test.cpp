@@ -424,6 +424,22 @@ void verifyWeightsAndMatrix() {
     refused(p, "a negative weight is refused");
     p.consumers[0].distanceWeight = std::nan("");
     refused(p, "a NaN weight is refused");
+    p.consumers[0].distanceWeight = 1e12;  // 27750 m x 1e12 > 2^53
+    refused(p, "a weighted distance above 2^53 is refused");
+    p = base;
+    p.distances = {{FacilityLocationProblem::kMaxExactCost + 1, 0}};
+    refused(p, "a given distance above 2^53 is refused");
+    {
+        bool threw = false;
+        FacilityLocationProblem wrong = base;
+        wrong.distances = {{1}};
+        try {
+            (void)wrong.totalDistanceMeters();
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "total_distance_meters refuses a wrong matrix");
+    }
     std::printf("\n");
 
     verifyIncremental(/*weighted*/ true);

@@ -23,6 +23,18 @@ namespace py = pybind11;
 using namespace fl;
 namespace opy = optimaru::python;
 
+namespace {
+
+// Drops the prepared matrices and builds them again from the inputs as they are now:
+// Python may have changed consumers, facilities, weights or distances since the last
+// score, and the C++ `prepared` flag cannot see that. O(consumers x facilities).
+void fresh(FacilityLocationProblem& problem) {
+    problem.prepared = false;
+    ScoreCalculator::prepare(problem);
+}
+
+}  // namespace
+
 PYBIND11_MODULE(_core, m) {
     m.doc() =
             "Facility location — optimaru engine-backed C++ wrapper "
@@ -98,12 +110,17 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("north_east_corner") = Location{90.0, 180.0},
                  py::arg("distances") = std::vector<std::vector<std::int64_t>>{})
             // NOTE: element access returns copies; use set_assignment for bulk
-            // facility writes.
+            // facility writes. Every Python entry point that scores (calculate_score,
+            // Solver.solve, solve_with_constraints, constraint_costs) rebuilds the
+            // prepared matrices first (`fresh`), so inputs changed in any way since
+            // the last score are always the ones used.
             .def_readwrite("facilities", &FacilityLocationProblem::facilities)
             .def_readwrite("consumers", &FacilityLocationProblem::consumers)
             .def_readwrite("south_west_corner", &FacilityLocationProblem::southWestCorner)
             .def_readwrite("north_east_corner", &FacilityLocationProblem::northEastCorner)
-            // Consumer-major meters (empty = Euclidean); checked when the problem is scored.
+            // Consumer-major meters (empty = Euclidean); reading it returns a copy, so
+            // assign the whole matrix. Checked (checkDistances) when the problem is
+            // scored and by total_distance_meters.
             .def_readwrite("distances", &FacilityLocationProblem::distances)
             // No weight fields: weights come only from
             // constraint selections; the defaults are the components'
@@ -138,8 +155,13 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("problem"),
-          "Full recompute of the score (also stores problem.score).");
+    m.def(
+            "calculate_score",
+            [](FacilityLocationProblem& problem) {
+                fresh(problem);
+                return ScoreCalculator::score(problem);
+            },
+            py::arg("problem"), "Full recompute of the score (also stores problem.score).");
 
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
@@ -176,8 +198,14 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             // Solves in place: sets consumer.facility and problem.score. The GIL
             // is released so parallel multi-start workers can fire on_new_best.
-            .def("solve", py::overload_cast<FacilityLocationProblem&>(&Solver::solve),
-                 py::arg("problem"), py::call_guard<py::gil_scoped_release>())
+            .def(
+                    "solve",
+                    [](Solver& solver, FacilityLocationProblem& problem) {
+                        fresh(problem);
+                        py::gil_scoped_release release;
+                        solver.solve(problem);
+                    },
+                    py::arg("problem"))
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.facility_location.constraints). The picks replace the defaults;
             // None keeps them. A name may be picked several times: every pick is
@@ -187,7 +215,7 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, FacilityLocationProblem& problem,
                        const py::object& constraints) {
-                        ScoreCalculator::prepare(problem);
+                        fresh(problem);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -199,5 +227,5 @@ PYBIND11_MODULE(_core, m) {
     // constraint_costs(), list_constraints() and constraint_info(), off the
     // default assembly.
     opy::bind_constraints<FacilityLocationProblem>(
-            m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+            m, "problem", [] { return defaultConstraints(); }, &fresh);
 }

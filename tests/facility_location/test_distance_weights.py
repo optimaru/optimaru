@@ -96,7 +96,7 @@ def test_the_assembly_scores_weights_like_the_monolith():
     [
         ([[1, 2]], "one per consumer"),
         ([[1, 2], [3]], "one per facility"),
-        ([[1, 2], [3, -4]], "negative"),
+        ([[1, 2], [3, -4]], "greater than or equal|outside"),
     ],
 )
 def test_a_wrong_matrix_is_refused(distances, message):
@@ -130,3 +130,57 @@ def test_models_round_trip_and_seed_keeps_the_fields():
     assert seeded.consumers[0].distance_weight == 2.5
     assert seeded.distances == model.distances
     assert [c.facility for c in seeded.consumers] == [c.facility for c in solved.consumers]
+
+
+def test_a_wrong_matrix_is_refused_before_any_score():
+    core = _model().to_core()
+    core.distances = [[1]]
+    with pytest.raises(ValueError, match="one per consumer"):
+        core.total_distance_meters()
+
+
+def test_inputs_changed_after_a_score_are_used():
+    core = _model().to_core()
+    core.set_assignment([1, 1])
+    before = fl.calculate_score(core).soft
+    core.distances = [[5, 10], [5, 20]]
+    assert fl.calculate_score(core).soft == -(2 * 1_000_000 + 6 * 30)
+    assert core.total_distance_meters() == 30
+    consumers = core.consumers
+    consumers[1].distance_weight = 3.0
+    core.consumers = consumers
+    assert fl.calculate_score(core).soft == -(2 * 1_000_000 + 6 * (10 + 60))
+    core.distances = [[1, 2]]  # wrong shape after a score: refused, not read
+    with pytest.raises(ValueError):
+        fl.calculate_score(core)
+    core.distances = []
+    consumers[1].distance_weight = 1.0
+    core.consumers = consumers
+    assert fl.calculate_score(core).soft == before
+
+
+def test_a_weight_of_zero_ignores_the_distance():
+    core = _model(small_weight=0.0, big_weight=0.0).to_core()
+    core.set_assignment([1, 1])
+    assert fl.calculate_score(core).soft == -(2 * 1_000_000)
+
+
+def test_magnitudes_that_lose_exactness_are_refused():
+    with pytest.raises(ValueError, match="2\\^53"):
+        fl.calculate_score(_model(big_weight=1e12).to_core())  # 88,800 m x 1e12 > 2^53
+    with pytest.raises(ValueError, match="2\\^53"):
+        # Each cell fits, their sum does not.
+        fl.calculate_score(_model(distances=[[2**52, 0], [2**52 + 4096, 0]]).to_core())
+    with pytest.raises(ValidationError):
+        _model(distances=[[2**53 + 1, 0], [0, 0]])
+    with pytest.raises(ValidationError):
+        _model(distances=[[2**70, 0], [0, 0]])  # a ValueError, not the binding's TypeError
+
+
+def test_a_weight_written_in_place_after_a_score_is_used():
+    core = _model().to_core()
+    core.set_assignment([1, 1])
+    fl.calculate_score(core)
+    core.distances = [[5, 10], [5, 20]]
+    core.consumers[1].distance_weight = 3.0
+    assert fl.calculate_score(core).soft == -(2 * 1_000_000 + 6 * (10 + 60))

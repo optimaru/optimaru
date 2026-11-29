@@ -11,6 +11,8 @@ to store or transfer the engine shape as-is (debug dumps, regression snapshots,
     problem2 = clone.to_core()                               # pydantic -> engine
 """
 
+from typing import Annotated
+
 from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse
@@ -27,6 +29,11 @@ __all__ = [
     "solve_request",
     "with_initial_solution",
 ]
+
+
+#: The largest given distance, in meters: 2^53, where the score stops holding every integer. The engine also
+#: refuses a distance x `distance_weight` above it.
+MAX_EXACT_METERS = 2**53
 
 
 class LocationModel(StrictModel):
@@ -80,14 +87,15 @@ class FacilityLocationProblemModel(StrictModel):
     north_east_corner: LocationModel = Field(default_factory=lambda: LocationModel(latitude=90.0, longitude=180.0))
     #: Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
     #: distances. Empty: the Euclidean `Location.distance_to`.
-    distances: list[list[int]] = Field(default_factory=list)
+    #: At most 2^53 m each (where the score stops being exact).
+    distances: list[list[Annotated[int, Field(ge=0, le=MAX_EXACT_METERS)]]] = Field(default_factory=list)
     score_hard: int | None = None
     score_soft: float | None = None
 
     @model_validator(mode="after")
     def _check_indices(self):
         """`facility` is a raw position the engine reads without a range check; `distances`, when
-        given, needs one row per consumer and one non-negative value per facility."""
+        given, needs one row per consumer and one value per facility (the field bounds each value)."""
         value_count = len(self.facilities)
         for consumer in self.consumers:
             if not -1 <= consumer.facility < value_count:
@@ -105,8 +113,6 @@ class FacilityLocationProblemModel(StrictModel):
                         f"distances row of consumer {consumer.id!r} has {len(row)} values; "
                         f"it needs one per facility ({value_count})"
                     )
-                if any(meters < 0 for meters in row):
-                    raise ValueError(f"distances row of consumer {consumer.id!r} has a negative distance")
         return self
 
     def to_core(self) -> "_core.FacilityLocationProblem":

@@ -54,7 +54,8 @@ class Consumer:
 
 class FacilityLocationProblem:
     """Problem and solution in one object. NOTE: `facilities` / `consumers` element access
-    returns copies; use set_assignment for bulk facility writes."""
+    returns copies; use set_assignment for bulk facility writes. `distances` returns a copy:
+    assign the whole matrix. Every score and solve reads the inputs as they are then."""
 
     def __init__(
         self,
@@ -71,7 +72,10 @@ class FacilityLocationProblem:
     distances: list[list[int]]
     """Consumer-to-facility meters, consumer-major (`distances[consumer][facility]`), such as road
     distances; empty (the default) uses `Location.distance_to`. When given it must be
-    consumer_count x facility_count and non-negative: scoring or solving raises ValueError otherwise."""
+    consumer_count x facility_count with values in 0..2^53: scoring, solving and
+    `total_distance_meters()` raise ValueError otherwise. The getter returns a copy; assign the
+    whole matrix back. A distance x `distance_weight` above 2^53, or weighted distances that can
+    sum above it, are refused the same way."""
     @property
     def score(self) -> Score: ...
     def facility_count(self) -> int: ...

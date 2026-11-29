@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -96,8 +97,9 @@ struct FacilityLocationProblem {
     // Consumer->facility distances in meters, consumer-major
     // (distances[consumer][facility]), e.g. road distances from a routing service.
     // Empty = the Euclidean Location::distanceTo. When given it must be
-    // consumerCount() x facilityCount() and non-negative (ScoreCalculator::prepare
-    // refuses anything else).
+    // consumerCount() x facilityCount() with values in 0..kMaxExactCost (checkDistances).
+    // Changing it, the consumers or the facilities after a score or a solve needs
+    // `prepared = false` (the Python setters do that), or the old matrices stay in use.
     std::vector<std::vector<std::int64_t>> distances;
 
     // No constraint weights here: the defaults are the
@@ -132,8 +134,41 @@ struct FacilityLocationProblem {
                                 facilityIndex];
     }
 
+    // Largest magnitude the scores keep exact: a given distance, a weighted cell, and the
+    // weighted distances of one consumer at its farthest facility summed over consumers
+    // must stay at or below it (2^53, where doubles stop holding every integer).
+    static constexpr std::int64_t kMaxExactCost = std::int64_t{1} << 53;
+
+    // Throws std::invalid_argument unless `distances` is empty or consumerCount() x
+    // facilityCount() with values in 0..kMaxExactCost. ScoreCalculator::prepare and
+    // totalDistanceMeters() call it, so a wrong matrix is refused, never read out of bounds.
+    void checkDistances() const {
+        if (distances.empty()) return;
+        if (distances.size() != consumers.size()) {
+            throw std::invalid_argument("distances has " + std::to_string(distances.size()) +
+                                        " rows; it needs one per consumer (" +
+                                        std::to_string(consumers.size()) + ")");
+        }
+        for (std::size_t c = 0; c < distances.size(); ++c) {
+            const auto& row = distances[c];
+            if (row.size() != facilities.size()) {
+                throw std::invalid_argument("distances row " + std::to_string(c) + " has " +
+                                            std::to_string(row.size()) +
+                                            " values; it needs one per facility (" +
+                                            std::to_string(facilities.size()) + ")");
+            }
+            for (std::int64_t meters : row) {
+                if (meters < 0 || meters > kMaxExactCost) {
+                    throw std::invalid_argument("distances row " + std::to_string(c) +
+                                                " has a distance outside 0..2^53 m");
+                }
+            }
+        }
+    }
+
     // Meters from consumer c to facility f: the given matrix, else the Euclidean distance.
-    // Reads the inputs, so it holds before prepare too (the summary getters use it).
+    // Reads the inputs, so it holds before prepare too (the summary getters use it); the
+    // caller has run checkDistances().
     std::int64_t metersBetween(int consumerIndex, int facilityIndex) const {
         if (!distances.empty()) {
             return distances[static_cast<std::size_t>(consumerIndex)]
@@ -167,6 +202,7 @@ struct FacilityLocationProblem {
     // Total consumer->facility distance in meters (the given `distances` when set),
     // unweighted.
     std::int64_t totalDistanceMeters() const {
+        checkDistances();
         std::int64_t distance = 0;
         for (int c = 0; c < consumerCount(); ++c) {
             if (consumers[c].isAssigned()) distance += metersBetween(c, consumers[c].facility);

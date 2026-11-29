@@ -35,28 +35,7 @@ void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
 
     const int facilityCount = problem.facilityCount();
     const int consumerCount = problem.consumerCount();
-    if (!problem.distances.empty()) {
-        if (static_cast<int>(problem.distances.size()) != consumerCount) {
-            throw std::invalid_argument(
-                    "distances has " + std::to_string(problem.distances.size()) +
-                    " rows; it needs one per consumer (" + std::to_string(consumerCount) + ")");
-        }
-        for (int c = 0; c < consumerCount; ++c) {
-            const auto& row = problem.distances[c];
-            if (static_cast<int>(row.size()) != facilityCount) {
-                throw std::invalid_argument("distances row " + std::to_string(c) + " has " +
-                                            std::to_string(row.size()) +
-                                            " values; it needs one per facility (" +
-                                            std::to_string(facilityCount) + ")");
-            }
-            for (std::int64_t meters : row) {
-                if (meters < 0) {
-                    throw std::invalid_argument("distances row " + std::to_string(c) +
-                                                " has a negative distance");
-                }
-            }
-        }
-    }
+    problem.checkDistances();
     for (const Consumer& consumer : problem.consumers) {
         if (!(consumer.distanceWeight >= 0.0) || !std::isfinite(consumer.distanceWeight)) {
             throw std::invalid_argument("consumer " + consumer.id +
@@ -66,18 +45,39 @@ void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
     const std::size_t cells = static_cast<std::size_t>(consumerCount) * facilityCount;
     problem.distanceMeters.assign(cells, 0);
     problem.weightedDistance.assign(cells, 0);
+    // Exactness bound: no assignment can sum to more than every consumer at its farthest
+    // facility, so that sum stays at or below 2^53 (doubles hold every integer up to it).
+    const auto limit = static_cast<double>(FacilityLocationProblem::kMaxExactCost);
+    std::int64_t farthestSum = 0;  // each term <= 2^53, so int64 holds 1023 of them
     for (int c = 0; c < consumerCount; ++c) {
         const double weight = problem.consumers[c].distanceWeight;
+        std::int64_t farthest = 0;
         for (int f = 0; f < facilityCount; ++f) {
             const std::size_t cell = static_cast<std::size_t>(c) * facilityCount + f;
             const std::int64_t meters = problem.metersBetween(c, f);
             problem.distanceMeters[cell] = meters;
             // Weight 1 keeps the meters exactly (no round trip through double).
-            problem.weightedDistance[cell] =
-                    weight == 1.0 ? meters
-                                  : static_cast<std::int64_t>(
-                                            std::llround(static_cast<double>(meters) * weight));
+            std::int64_t weighted = meters;
+            if (weight != 1.0) {
+                const double product = static_cast<double>(meters) * weight;
+                if (!(product <= limit)) {
+                    throw std::invalid_argument(
+                            "consumer " + problem.consumers[c].id +
+                            ": distance x distance_weight is above 2^53; use a smaller weight "
+                            "or coarser units");
+                }
+                weighted = static_cast<std::int64_t>(std::llround(product));
+            }
+            problem.weightedDistance[cell] = weighted;
+            farthest = std::max(farthest, weighted);
         }
+        farthestSum += farthest;
+        if (farthestSum > FacilityLocationProblem::kMaxExactCost) break;
+    }
+    if (farthestSum > FacilityLocationProblem::kMaxExactCost) {
+        throw std::invalid_argument(
+                "the weighted distances can sum above 2^53, where the score stops being exact; "
+                "use smaller distance weights or coarser units");
     }
 
     problem.prepared = true;
