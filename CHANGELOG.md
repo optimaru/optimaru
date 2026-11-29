@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.12.0
+
+**From 0.11.0.** Vehicle routing gains several time windows per visit, driver breaks
+(`vehicle_break_cost`) and extra capacity dimensions such as weight and volume
+(`vehicle_capacities_cost`). Nothing is renamed or removed: a plan without the new fields is
+solved as before.
 
 - **Vehicle routing: several time windows per visit.** `VisitModel.time_windows` (`Visit.time_windows`
   on a plan): `[start, end]` pairs in time order, given instead of `min_start_time` /
