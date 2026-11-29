@@ -194,8 +194,9 @@ after the other. Box sizing and container loading, whose tables came with their 
 cases on 2026-11-28 with CP-SAT on four workers, are now measured the same way, on
 eight. The VRPTW tables of vehicle routing (Solomon, Gehring & Homberger) were
 measured in the same session, four single-threaded runs side by side (`--jobs 4`),
-once the CP-SAT jobs had ended; the 0.13.0 runs were two single-threaded jobs beside
-them. Augerat Set A was read from a cache filled from a mirror (each file checked against its pinned SHA-256), as the CVRPLIB site did not
+once the CP-SAT jobs had ended; Augerat Set A ran beside the Solomon runs, and the
+0.13.0 runs, two single-threaded jobs, beside the last 25 minutes of the Gehring &
+Homberger runs. Augerat Set A was read from a cache filled from a mirror (each file checked against its pinned SHA-256), as the CVRPLIB site did not
 answer that night. The two engine-only tables of container loading (where the fewest
 containers is known, vehicle loads) were measured last, with nothing else timed
 beside them.
@@ -226,7 +227,10 @@ with nine releases between them:
   and the 0.13.0 run in the table, of the same C++ search, split 10 and 10 as well,
   most within 6% and one school by 48%. Track 1 gave the engine 175, 345 and 678 (175,
   350 and 679 before). The pickup-delivery generated table is now published by the
-  shared runner too, with other instance names, so it has no row to repeat.
+  shared runner too (`r<requests>` is the old table's instance seed 0, `r<requests>-2`
+  seed 1): on 0.13.0 the engine repeated every distance up to 50 requests, and from 75
+  to 200 requests it was shorter on five of the six instances (by 0.04% to 0.63%) and
+  0.11% longer on `r75-2`.
 - Public sets: the engine's result was the same on every row of Falkenauer bin
   packing (24); on Li & Lim, measured on 0.13.0, it moved on two of the 56 whole
   instances, both for the worse: `lr202` from 3 / 1,197.4 to 4 / 1,249.7 and `lrc203` from

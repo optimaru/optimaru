@@ -300,6 +300,11 @@ Mean gap over the 27 instances: engine 0.11% (27/27), ortools 0.49% (27/27).
 Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
+The VRPTW tables below were measured four runs side by side, with one more single-threaded
+run beside the Solomon runs and two beside the last 25 minutes of the Gehring & Homberger runs
+(the session is described in [benchmarks/README.md](../README.md#publishing-results)); a rerun
+on an idle machine at `--jobs 4` can differ.
+
 <!-- vrptw:start -->
 ## Results: VRPTW
 
