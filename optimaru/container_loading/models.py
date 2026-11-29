@@ -210,7 +210,7 @@ class RateBreakModel(StrictModel):
     """One weight break of a rate table: a container billed at most `max_weight` costs `price` to ship."""
 
     max_weight: int = Field(ge=0, le=MAX_BREAK, description="The heaviest billed weight at this price.")
-    price: float = Field(ge=0, allow_inf_nan=False, description="What one shipment costs to ship.")
+    price: float = Field(ge=0, allow_inf_nan=False, description="What one container costs to ship.")
 
 
 class RateTableModel(StrictModel):
