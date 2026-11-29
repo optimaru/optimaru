@@ -115,6 +115,13 @@ MISSING = {
     "INFEASIBLE": "infeasible",
     "MODEL_INVALID": "no solution",
 }
+#: A CP-SAT run the harness refused before building the model (container loading's model is
+#: built for up to `MAX_ITEMS` items): no comparison, like the size caps of the public runners.
+NOT_RUN = {"TOO_LARGE"}
+#: Comparisons whose hard level counts requests left unserved: a plan with a hard penalty is
+#: incomplete, as the pickup-delivery tables have always shown it, and the row is decided on the
+#: plans' distance (the last level).
+HARD_IS_INCOMPLETE = {"pickup-delivery"}
 VRP_BUCKETS = (
     ("100-200", 100, 200),
     ("200-400", 200, 400),
@@ -806,22 +813,37 @@ def _deciding_level(result: dict) -> tuple[int, list[str]]:
     return level, names
 
 
-def planning_row(result: dict) -> dict:
+def planning_row(result: dict, *, hard_is_incomplete: bool = False) -> dict:
+    """The homepage row of one compared instance. With `hard_is_incomplete` (`HARD_IS_INCOMPLETE`),
+    a plan with a hard penalty is 'incomplete' and the row is decided on the last level."""
     runs = _runs(result)
     level, names = _deciding_level(result)
+    incomplete = {
+        solver
+        for solver, run in runs.items()
+        if hard_is_incomplete and run.get("score") is not None and run["score"][0] < 0
+    }
+    if incomplete:
+        level = len(names) - 1
     cells = {}
     for solver, key in SOLVERS.items():
         run = runs.get(solver)
-        if run is None or run.get("score") is None:
+        if run is not None and run.get("score") is None and run.get("status") in NOT_RUN:
+            cells[key] = {"value": None, "status": "not run"}
+        elif run is None or run.get("score") is None:
             cells[key] = {"value": None, "status": "no solution"}
+        elif solver in incomplete:
+            cells[key] = {"value": None, "status": "incomplete", "detail": run["score_text"]}
         else:
             cells[key] = {"value": _penalty(run["score"][level]), "detail": run["score_text"]}
+    # A solver that was not run is no comparison, so the row has no best (as `_lowest` has it).
+    not_run = any(cell.get("status") == "not run" for cell in cells.values())
     return {
         "instance": result["instance"],
         "size": result["size"],
         "level": _level_label(names[level]),
         "cells": cells,
-        "best": [SOLVERS[name] for name in _best(result)],
+        "best": [] if not_run else [SOLVERS[name] for name in _best(result)],
     }
 
 
@@ -869,7 +891,7 @@ def _as_rewards(rows: list[dict], on_objective: list[bool]) -> bool:
 def compare_dataset(slug: str, results: list[dict], seconds: float, dataset_slug: str | None = None) -> dict:
     """The homepage data set of the comparison of use case `slug` (named `dataset_slug`, by default `slug`)."""
     measured = [result for result in results if "error" not in result]
-    rows = [planning_row(result) for result in measured]
+    rows = [planning_row(result, hard_is_incomplete=slug in HARD_IS_INCOMPLETE) for result in measured]
     on_objective = [level == len(names) - 1 for level, names in map(_deciding_level, measured)]
     metric = "reward" if _as_rewards(rows, on_objective) else "penalty"
     caveats = list(dict.fromkeys(result["caveat"] for result in results if result.get("caveat")))

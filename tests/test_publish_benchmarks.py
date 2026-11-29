@@ -55,6 +55,27 @@ def test_planning_row_of_a_tie_and_of_a_missing_solution() -> None:
     assert alone["cells"]["ortools"] == {"value": None, "status": "no solution"}
 
 
+def test_planning_row_of_a_run_refused_as_too_large() -> None:
+    result = _compared([0, -7], None)
+    result["runs"][1]["status"] = "TOO_LARGE"
+    row = publish.planning_row(result)
+    assert row["cells"]["ortools"] == {"value": None, "status": "not run"}
+    assert row["best"] == []
+
+
+def test_planning_row_with_requests_left_unserved() -> None:
+    # Pickup and delivery: the hard level counts requests left out, so such a plan is incomplete
+    # and the row is decided on the distance of the complete one.
+    row = publish.planning_row(_compared([0, -900], [-31, -500]), hard_is_incomplete=True)
+    assert row["level"] == "soft" and row["best"] == ["engine"]
+    assert row["cells"] == {
+        "engine": {"value": 900.0, "detail": "0hard/-900soft"},
+        "ortools": {"value": None, "status": "incomplete", "detail": "-31hard/-500soft"},
+    }
+    # Elsewhere a hard penalty is a value like any other.
+    assert publish.planning_row(_compared([0, -900], [-31, -500]))["cells"]["ortools"]["value"] == 31.0
+
+
 def test_lowest_counts_only_rows_where_both_solvers_ran() -> None:
     assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": 3}}) == ["engine", "ortools"]
     assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": 2}}) == ["ortools"]
@@ -637,11 +658,13 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
     )
     assert dataset["command"] == "uv run pickup-delivery-compare --seconds 30 --workers 8"
     rows = dataset["sections"][0]["rows"]
+    # r40's CP-SAT plan leaves requests unserved: incomplete, and the row goes by distance.
     assert [(row["level"], row["cells"]["engine"]["value"]) for row in rows] == [
         ("soft", 600.5),
-        ("hard", 0),
+        ("soft", 2776.0),
         ("soft", 4569.7),
     ]
+    assert rows[1]["cells"]["ortools"]["status"] == "incomplete"
     assert "pickup-delivery" not in publish.COMPARED and "pickup-delivery-synthetic" in publish.ORDER
 
 
