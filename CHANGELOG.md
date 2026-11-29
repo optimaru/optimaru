@@ -9,7 +9,7 @@ solved as before.
 
 - **Vehicle routing: several time windows per visit.** `VisitModel.time_windows` (`Visit.time_windows`
   on a plan): `[start, end]` pairs in time order, given instead of `min_start_time` /
-  `max_end_time`. A vehicle is served in the first window whose end it can still meet, waiting for
+  `max_end_time`. A visit is served in the first window whose end it can still meet, waiting for
   it to open; a visit that meets none is late against the last (`max_end_time_cost`).
 - **Vehicle routing: driver breaks.** `VehicleModel.breaks` (`vrp.Break(earliest_start,
   latest_start, duration)` in `Vehicle.breaks`): each break goes on a leg of the route, while

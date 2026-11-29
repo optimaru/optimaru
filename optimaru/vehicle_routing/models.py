@@ -204,7 +204,7 @@ class VisitModel(StrictModel):
         description=(
             "Several `[start, end]` windows in seconds, in time order and not overlapping, "
             "instead of `min_start_time` / `max_end_time` (leave those at their defaults). The "
-            "vehicle is served in the first window whose end it can still meet (arrival + "
+            "visit is served in the first window whose end it can still meet (arrival + "
             "service <= end), waiting for that window to open; a visit that meets none is late "
             "against the last (`max_end_time_cost`). Empty (the default): the one window "
             "`[min_start_time, max_end_time]`."
