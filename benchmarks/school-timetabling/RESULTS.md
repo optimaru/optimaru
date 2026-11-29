@@ -73,8 +73,8 @@ CI publishes all three tables; the tables below cover tracks 1 and 2.
 - **Rescoring**: both backends' solutions are rescored with the CP-SAT
   package's `validate.py` — the hard-violation list + `compute_penalties` raw
   counts × the default weights (20/3/30/10/5/1) — by `school_timetabling_cpsat/validator`,
-  which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**
-  (the table below, written before, shows it as a positive number).
+  which gives the runner a `hard/soft` score of minus each. The penalty is **lower is better**,
+  so the table's soft score, minus the penalty, is higher is better.
 - That both implementations share the same semantics is pinned separately by
   a parity gate (`cpsat/tests/test_engine_parity.py`, and the 44 hand-computed
   cases of the C++ `st_canonical_test`).
@@ -112,8 +112,8 @@ self-report.
 
 `school-timetabling-compare` runs track 2 on 20 generated schools, from 3 to 60 classes in steps
 of 3 (the S, M and L schools are its 6-, 12- and 24-class rungs). `scripts/publish_benchmarks.py`
-writes this table from its `--json` output (`compare/school-timetabling.json`); the next refresh
-writes it in the format of the other comparisons' tables, each cell the `hard/soft` score.
+writes this table from its `--json` output (`compare/school-timetabling.json`) in the format of
+the other comparisons' tables, each cell the `hard/soft` score.
 
 <!-- results:start -->
 Every cell is the score of that solver's final solution under the use case's own rules, re-scored by the comparison's evaluator. Higher is better; ties are all bold.

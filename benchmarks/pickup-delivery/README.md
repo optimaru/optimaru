@@ -28,8 +28,7 @@ named `r<requests>` (seed 0) and `r<requests>-2` (seed 1). A cell is the indepen
 distance (Li & Lim units, every leg rounded to a tenth); the runner also compares the engine's
 own unassigned requests and driving time with it (`crosscheck`). `--json` is what
 [`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads, as
-`compare/pickup-delivery.json`. The table below was written by the runner before it, in
-vehicles / distance, and the next refresh writes it in the format of the other comparisons.
+`compare/pickup-delivery.json`.
 
 At 400 requests the CP-SAT model was still being built after 10 minutes at 11 GB
 (2026-10-29), so the ladder stops at 200; the public runner still runs a generated instance of
@@ -48,10 +47,10 @@ The engine runs single-threaded. CP-SAT gets `--workers` search workers;
 its budget starts once its model is built, and the time the runner reports
 for it includes building the model.
 
-CP-SAT's 30 s result on these instances moves from run to run, both ways: against the
-table of 2026-11-12, this one is better at 25 and 30 requests and leaves stops unserved
-at 40 requests on seed 0, where that run had `14 / 3,229.4`. Read a CP-SAT row here as
-one draw.
+CP-SAT's 30 s result on these instances moves from run to run, both ways: at 40 requests
+on seed 0 the table of 2026-11-12 had 14 vehicles / 3,229.4, the one of 2026-11-24 left
+stops unserved, and the one below serves every request (`0hard/-3109.2soft`). Read a CP-SAT
+row here as one draw.
 
 <!-- results:start -->
 ## Results

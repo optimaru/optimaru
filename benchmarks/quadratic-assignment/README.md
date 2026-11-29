@@ -56,8 +56,9 @@ The comparison instances stop at 25 facilities (6, 8, 10, 12, 14, 16, 20 and 25)
 pair variables; the QAPLIB instances below start at 30 and are above the exact-model cap.
 With the 1 s CI smoke budget CP-SAT returns an 8-facility answer (not always the optimum) and is still
 presolving the 10-facility model (reported as UNKNOWN); with 2 workers it proves the 8-facility optimum
-in about 1.5 s. At 30 s the two solvers tie up to 14 facilities, and from 16 up the engine has the
-lower cost (table below).
+in about 1.5 s. At 30 s the two solvers tie up to 10 facilities and on `random12`, `random12-3` and
+`random14`; the engine has the lower cost on the other 12- and 14-facility instances and from 16 up
+(table below).
 The engine runs single-threaded. CP-SAT gets `--workers` search workers;
 its budget starts once its model is built, and the time the runner reports
 for it includes building the model.

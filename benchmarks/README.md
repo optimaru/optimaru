@@ -207,11 +207,13 @@ with nine releases between them:
 - Generated comparisons: the engine's score was the same on 205 of the 380
   instances (19 × 20): on all 20 of box sizing and container loading, on 17 to 19
   of employee scheduling, knapsack, project-job scheduling, quadratic assignment
-  and tournament scheduling, and on 5 or fewer of bed allocation, conference
-  scheduling, food packaging, maintenance scheduling, meeting scheduling,
-  semiconductor scheduling and sports league scheduling. Where many moved they
-  moved both ways (bed allocation 6 better and 9 worse, conference scheduling 10 and
-  9, meeting scheduling 8 and 10, sports league scheduling 9 and 8): the changes
+  and tournament scheduling, on 8 to 14 of facility location, flight crew
+  scheduling, max-cut, order picking and task assigning, and on 5 or fewer of bed
+  allocation, conference scheduling, food packaging, maintenance scheduling,
+  meeting scheduling, semiconductor scheduling and sports league scheduling. Where
+  many moved they moved both ways (bed allocation 6 better and 9 worse, conference
+  scheduling 10 and 9, meeting scheduling 8 and 10, sports league scheduling 11 and
+  9): the changes
   since 0.6.0 (among them the move table of 0.12.1) draw other random numbers in
   those searches. The median move was under 0.5% in conference scheduling, facility
   location, food packaging and maintenance scheduling, and 2 to 3% in bed allocation,
@@ -219,8 +221,8 @@ with nine releases between them:
   worse (5 better, 11 worse, median 1.7%), within the run-to-run spread its README
   describes. Maintenance scheduling `medium` went from `-12237soft` to `-9257soft`.
 - School timetabling's ladder (now published by the shared runner, with the same
-  `validate.py` penalties as the track-2 harness before) moved on all 20 schools, 10
-  better and 10 worse. It moves as much from run to run: the 0.12.1 run of this session
+  `validate.py` penalties as the track-2 harness before) moved on all 20 schools, 9
+  better and 11 worse. It moves as much from run to run: the 0.12.1 run of this session
   and the 0.13.0 run in the table, of the same C++ search, split 10 and 10 as well,
   most within 6% and one school by 48%. Track 1 gave the engine 175, 345 and 678 (175,
   350 and 679 before). The pickup-delivery generated table is now published by the
