@@ -307,3 +307,25 @@ def test_the_new_costs_evaluate_only_the_vehicles_that_list_them():
     assert raw["vehicle_capacities_cost"]["units"] == []
     picks = [*get_constraints(), VehicleBreakCost(level="soft", offset=5, clip=False)]
     assert score(raw, picks)[1] - score(raw, get_constraints())[1] == 5.0
+
+
+def test_a_break_taken_while_waiting_is_not_waiting_and_unscored_plans_report_none():
+    # A reached at 100, window opens at 500; a 100 s break from 200 fits in the wait.
+    model_input = line(
+        [
+            VehicleModel(
+                id="V",
+                capacity=10,
+                start_depot="D",
+                breaks=[BreakModel(earliest_start=200, latest_start=300, duration=100)],
+                initial_route=["A"],
+            )
+        ],
+        [visit("A", min_start_time=500)],
+    )
+    solution = solve(model_input, seconds=0)
+    assert [(b.start_time, b.position) for b in solution.breaks["V"]] == [(200, 0)]
+    metrics = solution.vehicle_metrics["V"]
+    assert (metrics.waiting_seconds, metrics.break_seconds, metrics.end_time) == (300, 100, 560)
+    plan = vrp.models.to_plan(model_input)  # neither solved nor scored: no derived break fields
+    assert vrp.models.route_breaks(plan) == {}

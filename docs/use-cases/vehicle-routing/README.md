@@ -326,8 +326,8 @@ The route takes each break on one of its legs, the drive from the depot or a vis
 next visit, or the closing leg, in this order of preference:
 
 1. while waiting at the next visit for its window, when the break fits in the wait whole
-   (it starts at the arrival or at `earliest_start`, whichever is later, no later than
-   `latest_start`): nothing moves;
+   (it starts at the arrival, the end of a break taken there before it, or `earliest_start`,
+   whichever is latest, and no later than `latest_start`): nothing moves;
 2. after the next visit, when it can still start in its window there: the break waits
    for a later leg;
 3. before driving the leg: it starts when the vehicle is ready to leave, or at
@@ -340,12 +340,14 @@ end or later is not taken, nor is a break of a vehicle without visits. The arriv
 `max_end_time_cost`, the route end and every limit on it (`max_route_duration`,
 `max_end_time`, `route_duration_cost`) include the breaks. A break that starts after its
 `latest_start` (the vehicle leaves too late, or an earlier break pushed it out) costs
-`vehicle_break_cost`: the minutes late, rounded up, hard at weight 1.
+`vehicle_break_cost`: the minutes late, rounded up, hard at weight 1. After a break taken
+while waiting at a visit, the breaks behind it wait for a later leg even when that makes
+them late; give breaks windows that do not overlap to keep clear of that.
 
 `RouteSolution.breaks` reports, per vehicle, the breaks its route takes: `break_index`
 (its place in the vehicle's `breaks`), `start_time`, `duration` and `position` (how many
 of the route's visits come before it). `VehicleMetrics.break_seconds` adds up their
-durations. On a solved plan, `Vehicle.break_start_times` and `Vehicle.break_positions`
+durations; a break taken while waiting is break time, not `waiting_seconds`. On a solved plan, `Vehicle.break_start_times` and `Vehicle.break_positions`
 hold the same per break (-1 when not taken).
 
 ## Capacity dimensions

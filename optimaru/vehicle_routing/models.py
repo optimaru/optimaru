@@ -357,7 +357,7 @@ class VehicleMetrics(StrictModel):
     departure_time: int
     end_time: int  # departure from the last stop, plus the leg to the end depot if there is one
     route_duration_seconds: int = 0  # end_time - departure_time
-    waiting_seconds: int = 0  # idle time spent before a visit's window opens
+    waiting_seconds: int = 0  # idle time spent before a visit's window opens, breaks taken there excluded
     service_seconds: int = 0
     break_seconds: int = 0  # the breaks the route takes
 
@@ -464,9 +464,14 @@ def service_start(visit: "_core.Visit", arrival: int) -> int:
 
 
 def route_breaks(plan: "_core.VehicleRoutePlan") -> dict[str, list[BreakStop]]:
-    """The breaks each route of a solved or scored plan takes (its derived break fields)."""
+    """The breaks each route of a solved or scored plan takes (its derived break fields).
+
+    A vehicle whose derived fields do not describe its breaks (a plan neither solved nor scored
+    since its breaks were set) is left out."""
     out: dict[str, list[BreakStop]] = {}
     for vehicle in plan.vehicles:
+        if not (len(vehicle.breaks) == len(vehicle.break_start_times) == len(vehicle.break_positions)):
+            continue
         taken = [
             BreakStop(break_index=k, start_time=start, duration=pause.duration, position=position)
             for k, (pause, start, position) in enumerate(
@@ -487,7 +492,8 @@ def vehicle_metrics(
     """Post-process finished routes into per-vehicle figures.
 
     Works for any backend: it only needs the stop order, the arrival times and the breaks
-    the backend reported (``breaks``; None reads them off the plan, `route_breaks`), and
+    the backend reported (``breaks``; None reads them off the plan's last solve or score,
+    `route_breaks`), and
     re-derives departures as ``service_start(visit, arrival) + service_duration``. A break
     taken after the last visit moves the route end.
     """
@@ -512,6 +518,10 @@ def vehicle_metrics(
             service += visit.service_duration
             departure = start + visit.service_duration
             previous = visit.location_index
+        for pause in taken:
+            # A break taken while waiting at a visit is break time, not waiting.
+            if pause.position < len(stops) and pause.start_time >= stops[pause.position].arrival_time:
+                waiting -= pause.duration
         if stops:
             for pause in taken:
                 if pause.position >= len(stops):

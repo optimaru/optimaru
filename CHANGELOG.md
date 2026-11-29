@@ -18,11 +18,12 @@
   (`Vehicle.capacities`, `Visit.demands`): extra dimensions such as weight and volume beside
   `capacity` / `demand`. New hard constraint `vehicle_capacities_cost` (weight 1): the demand above
   each capacity, added over the dimensions. Every vehicle lists the same number of capacities.
-- A plan with any of the three is scored on the default constraints by every entry point, as a
-  plan with visit groups is; a plan without them is solved as before. Vehicle routing now has 21
+- A plan with a visit of two windows or more, a break or a capacity dimension is scored on the
+  default constraints by every entry point, as a plan with visit groups is; a plan without them is solved as before. Vehicle routing now has 21
   constraints; `vehicle_capacities_cost` and `vehicle_break_cost` are engine-only (no CP-SAT
   plugin). `models.vehicle_metrics` takes the breaks as a third argument (None reads them off the
-  plan) and counts the wait for a later window in `waiting_seconds`.
+  plan) and counts the wait for a later window in `waiting_seconds` (a break taken during the wait
+  counts in `break_seconds` instead).
 
 ## 0.11.0
 

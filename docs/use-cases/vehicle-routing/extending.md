@@ -507,9 +507,10 @@ that `get_constraints()` carries at weight 0 as well.
 These figures were measured before `travel_distance_cost` and the two profile visit
 constraints joined the catalog: at weight 0 the first is asked on no move, and on a plan
 whose profiles list no visits the other two answer every move with 0 without reading the
-route, so the assembly of nineteen runs as the sixteen did. `vehicle_capacities_cost` and
+route, so the assembly of nineteen ran as the sixteen did. `vehicle_capacities_cost` and
 `vehicle_break_cost` evaluate only the vehicles that list capacities or breaks
-(`scoped_units()`), so on a plan without them they are asked on no move.
+(`scoped_units()`), so on a plan without them they are asked on no move and the twenty-one
+run as the nineteen did.
 
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
