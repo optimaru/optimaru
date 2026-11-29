@@ -42,9 +42,16 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_link_libraries(group_placement_test PRIVATE optimaru)
         target_compile_options(group_placement_test PRIVATE -Wall -Wextra)
 
+        # The step-by-step example of docs/extending-step-by-step.md: built and
+        # checked with the engine tests so that its code keeps compiling.
+        add_executable(extending_tutorial examples/extending/tutorial.cpp)
+        target_link_libraries(extending_tutorial PRIVATE optimaru)
+        target_compile_options(extending_tutorial PRIVATE -Wall -Wextra)
+
         add_test(NAME engine_test COMMAND engine_test)
         add_test(NAME constraint_level_test COMMAND constraint_level_test)
         add_test(NAME group_placement_test COMMAND group_placement_test)
+        add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 
     # Use cases: each optimaru/<use case>/cpp/ builds its core library, its demo,

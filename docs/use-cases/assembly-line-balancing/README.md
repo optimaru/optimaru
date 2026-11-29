@@ -136,10 +136,10 @@ integral offsets.
 ### Python API
 
 - **`SolverConfig`** is the engine's: `stop.time_limit_seconds`, `stop.step_limit`,
-  `unimproved_*`, `random_seed`, `parallel_solver_count`, `acceptance.late_acceptance_size`,
-  `full_assert`, `perturbation.*`, `ruin_recreate.*`, `moves.change_weight`, `moves.swap_weight`,
+  `stop.unimproved_*`, `run.random_seed`, `run.parallel_solver_count`, `acceptance.late_acceptance_size`,
+  `run.full_assert`, `perturbation.*`, `ruin_recreate.*`, `moves.change_weight`, `moves.swap_weight`,
   `selection.value_recommender_probability`, `strategies.descent_weight`, `custom_moves.share`,
-  `custom_moves.close_station`, `stop.target_score`, `on_new_best(step, score)`. Zero budget =
+  `custom_moves.close_station`, `stop.target_score`, `run.on_new_best(step, score)`. Zero budget =
   `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded search
   = `stop.step_limit = N`.
 - `solve()` takes the engine object (solved in place and returned) or the model (left as

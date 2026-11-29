@@ -6,7 +6,10 @@ under the table below. The examples use real code you can open next to this
 guide: bin packing's `EmptyBinMove` for a move and vehicle routing's
 `LatencyCost` for a cost.
 
-This page is the reference for the contracts. To see a cost added from start to
+This page is the reference for the contracts. To learn them on a toy program
+that builds with the engine alone, read [Extending, step by step](extending-step-by-step.md):
+a constraint written as one plain function, checked, then made incremental, a
+global constraint, and a move, each step measured. To see a cost added from start to
 finish in one use case, read that use case's `use-cases/<slug>/extending.md`
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one): it takes a new
 constraint from a pick in Python to the default fast path in six steps and measures
@@ -124,8 +127,9 @@ The engine already draws the generic moves for the solution's shape:
   enables it.
 
 Their relative weights are fields of `MoveMix` (`settings.moves`), usually
-exposed through the use case's `Solver::Config` and, in Python, as
-`SolverConfig.*_move_weight`. If a reweighting gets you what you need, stop
+exposed through the use case's `Solver::Config` and, in Python, in the `moves`
+group (`config.moves.swap_weight`, for one); the strategies' shares are in the
+`strategies` group. If a reweighting gets you what you need, stop
 there. Write a domain move when the step you want can't be expressed as one of
 these moves, for example "empty the lightest bin" (bin packing) or "close a
 station" (assembly-line balancing).
@@ -213,9 +217,12 @@ if (config.my_moves)
     engine.add_move_operator(std::make_unique<MyMove>());
 ```
 
-The engine chooses between the built-in mix and every registered operator
-adaptively (a roulette wheel rewarded by each move's outcome), so you don't tune
-a weight for it. Where the outcomes mislead the wheel, a use case can have them
+On the use case's share of the steps (`config.custom_moves.share`), the engine
+chooses between the move mix and every registered operator adaptively (a roulette
+wheel rewarded by each move's outcome), so you don't tune a weight for it. A step
+on which `apply()` returns `false` is skipped and rewards or punishes nothing, so
+a move that finds nothing most of the time still takes its draws: search a little
+harder inside `apply()`, or lower the share. Where the outcomes mislead the wheel, a use case can have them
 take turns evenly: box sizing sets `engineConfig.ruin_recreate.selection_type =
 optimaru::SelectionScheme::Uniform` in its `runEngine`, because its moves on the
 set of sizes are turned down most of the time and are still the only ones that

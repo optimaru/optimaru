@@ -35,7 +35,7 @@ What sets this use case apart is that most costs are not functions of the list a
 They cost where the items **stand**, and that is derived: the decoder
 ([`cl/score/packing.hpp`](../../../optimaru/container_loading/cpp/cl/score/packing.hpp))
 places the list's items one after the other and returns a `Packing`, the placed boxes
-with their positions. All twelve unit constraints read a `Packing`; they share
+with their positions. All fourteen unit constraints read a `Packing`; they share
 one decode per container and list through `PackingContext`
 ([`constraints/common.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/common.hpp)),
 so a move that touches a container decodes its candidate list once however many of them
@@ -60,7 +60,7 @@ The speeds are the demo made larger, `cl.generate_demo_data(item_count=120,
 container_count=8)` (120 boxes for three stores, 8 pallets), 200,000 steps, one thread of an
 Apple M4 Max, the median of seven solves; [step 6](#6-measure) has the script. A step is mostly a **preview**: every
 constraint here can say what a candidate list would cost without the move being made
-(the global one too), so the engine applies only the moves it accepts. A preview of a
+(the globals too), so the engine applies only the moves it accepts. A preview of a
 list is a decode of it, from the place where it differs from the list as it is.
 
 ## 1. Change a constraint that exists
@@ -114,7 +114,9 @@ and you write one function, `cost(problem, unit, members)`: the raw cost of cont
   `packing(problem, unit, members)` is the decode of that list: `boxes` (the placed
   items in loading order, each with `item`, `x`, `y`, `z`, `length`, `width`, `height`),
   `unplaced()`, `loadedVolume`, `loadedWeight`, `usedLength`.
-- `ClUnitConstraint`, for a cost of the list alone, such as `container_weight_cost`.
+- `ClUnitConstraint`, for a cost of the list alone. `container_weight_cost` is one while
+  no item is optional; it is written on `detail::PackedConstraint` because an unplaced
+  optional item's weight does not count, and it decodes only then.
 
 `cost()` reads the problem's facts and its arguments, and never the derived fields of an
 `Item` or a `Container` (`item.x`, `container.placedItems`, ...): those describe the lists
@@ -183,7 +185,7 @@ whole thousandths so that it could be flipped to hard.
 
 **2. The assembly**, `cpp/cl/constraints.hpp`: include the header, and add one line to
 `defaultConstraints()`, after `ShippingCost` (the unit constraints come before the
-global one in every list):
+three globals in every list):
 
 ```cpp
     assembly.emplace<GravityHeightCost>();
@@ -342,7 +344,7 @@ shared:
 
 | The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
-| a function of the list alone (weights, counts) | `ClUnitConstraint` with `cost()` over `members` | one pass over each changed list, no decode | [`container_weight_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/container_weight_cost.hpp) |
+| a function of the list alone (weights, counts) | `ClUnitConstraint` with `cost()` over `members` | one pass over each changed list, no decode | `excess()` in [`container_weight_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/container_weight_cost.hpp) |
 | a function of where the items stand | `detail::PackedConstraint`, `packing()` in `cost()` | the decode, once for all such constraints, plus your pass over the boxes | [`used_length_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/used_length_cost.hpp), the example |
 | the same, and not linear in the boxes (pairs, loads passed down) | a function next to `decode()` that keeps its result with the `Packing` | the decode, plus your function once per decode | [`stacking_load_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/stacking_load_cost.hpp) with `stackingExcess()` in `packing.cpp` |
 | anything across containers | `ClGlobalConstraint` with `supports_preview()` and `preview_cost()` | what your preview costs | [`group_split_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/group_split_cost.hpp) |

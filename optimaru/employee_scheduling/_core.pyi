@@ -476,9 +476,10 @@ class SolverConfig:
         employee_window_max_days: int
         """Maximum day-window length for employee window moves (default 3)."""
         share: float
-        """Maximum probability of consulting the adaptive custom-move pool per
-        ordinary search step (default 0.30). This keeps expensive employee window
-        moves from monopolizing the search after a recent reward."""
+        """The share of all steps that goes to the use case's own moves (default 0.30):
+        on those steps the adaptive selector picks one of them or the move mix. This
+        keeps expensive employee window moves from monopolizing the search after a
+        recent reward."""
         employee_unassign: bool
         """Enable the unassign move (default False): empties an over-staffed slot by
         setting an assignment back to unassigned, so coverage slots are optional

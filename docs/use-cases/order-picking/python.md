@@ -96,7 +96,7 @@ or the id of a named location. The fields, their ranges and what is refused are 
 [guide](README.md#warehouse-layout).
 
 `SolverConfig` adjusts the engine knobs (time budget, sequence move weights, ALNS, nearby, ScoreChecks::Full,
-`parallel_solver_count` multistart, ...) — see `_core.pyi`.
+`run.parallel_solver_count` multistart, ...) — see `_core.pyi`.
 
 With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve_request` runs on the
 optimaru API and `solve(solution)` is refused: a compiled solution is solved in place, which the API

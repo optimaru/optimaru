@@ -76,8 +76,8 @@ print(plan.unassigned_delivery_ids())  # []
 - `pdp.Solver(config).solve(plan)` and
   `pdp.Solver(config).solve_with_constraints(plan, constraints)` run the same
   solver locally. Set options before constructing the solver. `SolverConfig` fields include `stop.time_limit_seconds`,
-  `stop.step_limit`, `random_seed`, `parallel_solver_count`, `full_assert`,
-  `stop.target_score`, `on_new_best` and the switches of the request-level
+  `stop.step_limit`, `run.random_seed`, `run.parallel_solver_count`, `run.full_assert`,
+  `stop.target_score`, `run.on_new_best` and the switches of the request-level
   operators: `ruin_recreate.request_ruin` (with `ruin_recreate.request_ruin_max_requests`),
   `custom_moves.bundle` (with `custom_moves.bundle_max_requests`), `custom_moves.pair`,
   `custom_moves.pair_exchange` and `ruin_recreate.pair_ruin`; the stubs in `_core.pyi` list them all.
@@ -174,7 +174,7 @@ print(solution.score, solution.feasible, solution.total_driving_seconds)   # 0ha
 - `PdpRequest` carries `time_limit_seconds` (seconds, default 30; alias
   `timelimit`), `random_seed`, `parallel_solver_count` (alias `num_workers`),
   `stop_at_first_feasible`, `full_assert` and `solver_parameters`, a dict of
-  further `SolverConfig` fields by name.
+  further `SolverConfig` fields by group.
 - `PdpSolution` has `routes` (vehicle id to a list of `PdpStop` with `stop_id`,
   `delivery_id`, `pickup`, `arrival_time`), `unassigned`, `score`, `feasible`,
   `total_driving_seconds`, `total_driving_meters` and `vehicle_metrics`.

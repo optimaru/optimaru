@@ -322,7 +322,7 @@ def generate_demo_data(
     Deterministic for a given random_seed."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
+    """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -335,6 +335,7 @@ class SolverConfig:
         perturbation: dict[str, object] | None = None,
         custom_moves: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
+        selection: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
         ruin_recreate: dict[str, object] | None = None,
         run: dict[str, object] | None = None,

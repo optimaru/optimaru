@@ -138,13 +138,39 @@ key nothing is sent.
 - The API runs a released engine. A `SolverConfig` field or a model field that a newer
   source checkout has and the API's engine does not is refused there by its name.
 
+## How it solves
+
+Every use case runs the same loop. Construction builds a first solution once; then each step
+draws one move, scores only what it changed, and an acceptor keeps or undoes it, with a
+perturbation when the search stalls, until a stop condition holds. The best solution is kept
+apart, so a step that makes things worse never loses it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-solves-dark.png">
+  <img alt="The engine's loop: construction, then each step until a stop condition holds: a stall check with perturbation, one move drawn from the built-in strategies, the use case's own moves or a basic move, an incremental score, the acceptor, and a new best" src="docs/assets/how-it-solves-light.png" width="560">
+</picture>
+
+The flowchart is the one on [optimaru.com](https://optimaru.com/en/solutions/engine/).
+[`docs/how-it-solves.md`](docs/how-it-solves.md) follows it through the code, step by step: where
+each step is, which settings change it and how to add to it.
+
 ## Contributing: add a constraint or a move
 
-[`docs/how-it-solves.md`](docs/how-it-solves.md) follows a solve through the code
-step by step, in the order of the flowchart on
-[optimaru.com](https://optimaru.com/en/solutions/engine/): where each step is, which
-settings change it and how to add to it. Constraints and moves both plug into a use
-case without touching the engine.
+Constraints and moves both plug into a use case without touching the engine. Start with
+[`docs/extending-step-by-step.md`](docs/extending-step-by-step.md): one small program,
+[`examples/extending/tutorial.cpp`](examples/extending/tutorial.cpp), that builds with the engine
+alone and takes a constraint from the easiest way to write it to the fastest, then adds a move:
+
+| Step | You write | |
+| --- | --- | --- |
+| 1 | nothing: reweight, re-level, shape or drop a constraint that exists | a Python call |
+| 2 | a new constraint as one plain function of one unit (`UnitConstraint::cost()`) | correct already: the engine re-costs only the units a move touched |
+| 3 | a solve with `ScoreChecks::Full` | proof that the incremental score is right |
+| 4 | `delta_cost()`, the cost of one member joining or leaving | 8.6 times the steps per second in the example, the same results |
+| 5, 6 | a constraint across units (`GlobalConstraint`), then O(1) per change | |
+| 7, 8 | the built-in moves' weights, then a `MoveOperator` of your own | |
+
+Then, in a real use case:
 
 | To add | You write | Guide |
 | --- | --- | --- |
@@ -152,15 +178,12 @@ case without touching the engine.
 | A move | one `MoveOperator` with `apply()` and `undo_last()`, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
 | A ruin operator or a construction heuristic | a `RuinOperator`, or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup, the short version of both
-recipes and the rules for a pull request;
-[`docs/extending.md`](docs/extending.md) is the full step-by-step guide. For a
-constraint, each use case also has a worked example in its own files,
-`docs/use-cases/<slug>/extending.md`
-([bed allocation's](docs/use-cases/bed-allocation/extending.md), for one): a
-constraint changed from Python, then a new one written as a component, tested, made
-cheaper per move and moved to the default fast path, with the steps per second
-measured at each stage.
+Each use case also has a worked example in its own files, `docs/use-cases/<slug>/extending.md`
+([bed allocation's](docs/use-cases/bed-allocation/extending.md), for one): a constraint changed
+from Python, then a new one written as a component, tested, made cheaper per move and moved to the
+default fast path, with the steps per second measured at each stage.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the rules for a pull request, and
+[`docs/extending.md`](docs/extending.md) the full contracts.
 
 ## Use cases
 
@@ -238,6 +261,11 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   score; the first one reached ends the solve.
 - **Moves**: change / swap (assignment); relocate / swap / 2-opt / Or-opt /
   2-opt\* tail swap / CROSS-exchange (sequence), mixed by weight in `MoveMix`.
+- **One move per step** (`search/move_table.hpp`): each step draws one entry of
+  the move table: a built-in strategy (descent, ejection chain, iterated local
+  search, route elimination, ruin and recreate as a move) on its fixed share, the
+  use case's own moves on `CustomMoveSettings::share`, or the move mix on the
+  steps left; between the use case's moves and the mix an adaptive selector picks.
 - **Nearby selection**: `NeighborSettings::distance` biases moves toward
   k-nearest neighbours.
 - **Ruin & recreate**: adaptive ALNS — random/related/worst/SISR/route ruin +
@@ -260,13 +288,13 @@ mirrors it. The engine is dependency-free, header-only C++17 and contains **no
 domain code**; every use case is a subpackage that consumes it as a library.
 
 ```
+core/optimaru/                     the engine (header-only C++17), below
 optimaru/                          the Python package (pip install optimaru)
 ├── __init__.py                    loads each use case on first access
 ├── _constraint.py                 the constraint-spec base every use case shares
 ├── _solve.py                      the steps the use cases' solve() functions share
 ├── _models.py                     what the use cases' pydantic models share
 ├── _api.py                        solving on the optimaru API: the key, the request, the job
-├── cpp/optimaru/                  the engine (header-only C++17), below
 └── <use case>/                    24 subpackages, e.g. vehicle_routing/
     ├── __init__.py, models.py,    the Python API: solve, pydantic models,
     │   constraints.py, _core.pyi  constraint specs, stubs of the extension
@@ -281,11 +309,13 @@ tests/                             mirrors the package
 ├── test_constraint.py             the constraint-spec base
 ├── test_api.py                    solving on the optimaru API, against a local stand-in
 └── <use case>/                    pytest suite; cpp/ holds the C++ tests
-docs/                              the documentation site (mkdocs.yml): the
-                                   extending guide, one guide per use case
+docs/                              the documentation site (mkdocs.yml): how a
+                                   solve runs, the extending guides, one guide
+                                   per use case
                                    (docs/use-cases/<slug>/), the PyPI page
 CONTRIBUTING.md                    setup, adding a constraint or a move, PR rules
-examples/                          one Jupyter notebook per use case
+examples/                          one Jupyter notebook per use case; extending/,
+                                   the step-by-step constraint and move example
 benchmarks/<slug>/                 the same problems against OR-Tools (CP-SAT,
                                    or the Routing solver for VRP); competing
                                    solvers live only here. cpp/ holds the use
@@ -305,8 +335,10 @@ library" are built from `optimaru/<use case>/cpp/` against these headers.
 core/optimaru/
 ├── solver.hpp                    Solver: construction, then the step loop
 │                                 (Solver::run); multi-start
-├── settings.hpp                  Settings, Limits, AcceptanceSettings, MoveMix,
-│                                 NeighborSettings, AlnsSettings, ...
+├── settings.hpp                  Settings and its groups: Limits (stop),
+│                                 PerturbationSettings, StrategySettings,
+│                                 CustomMoveSettings, MoveMix, AcceptanceSettings,
+│                                 RuinRecreateSettings, RunSettings, ...
 ├── solver_config.hpp             what every use case's Solver::Config shares:
 │                                 its bases, their Settings, parallel starts
 ├── solution/                     the solution as the engine sees it

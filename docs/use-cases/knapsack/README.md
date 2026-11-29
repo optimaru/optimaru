@@ -129,11 +129,11 @@ rejects an exponent other than 1).
 ### Python API
 
 - **`SolverConfig`** is the engine's (the other C++ packages' knobs:
-  `stop.time_limit_seconds`, `stop.step_limit`, `unimproved_*`, `random_seed`,
-  `parallel_solver_count`, `acceptance.late_acceptance_size` (the first stage's:
-  [late acceptance in stages](../README.md#late-acceptance-in-stages)), `full_assert`, `perturbation.*`, `ruin_recreate.*`,
+  `stop.time_limit_seconds`, `stop.step_limit`, `stop.unimproved_*`, `run.random_seed`,
+  `run.parallel_solver_count`, `acceptance.late_acceptance_size` (the first stage's:
+  [late acceptance in stages](../README.md#late-acceptance-in-stages)), `run.full_assert`, `perturbation.*`, `ruin_recreate.*`,
   `moves.change_weight`, `moves.swap_weight`, `strategies.descent_weight`, `selection.nearby_probability` /
-  `selection.nearby_size`, `custom_moves.core_repack`, `stop.target_score`, `on_new_best`), set by attribute. Zero budget =
+  `selection.nearby_size`, `custom_moves.core_repack`, `stop.target_score`, `run.on_new_best`), set by attribute. Zero budget =
   `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded search =
   `stop.step_limit = N`. Without a time limit a solve runs the 30 s budget.
   `on_new_best(step, score)`.
@@ -237,10 +237,12 @@ The solution has the **assignment** shape; the domain solver that configures the
 `Solver::Config`) and runs ruin-and-recreate both on stagnation and as an ordinary
 move, and the domain adds `CoreRepackMove` (`optimaru/knapsack/cpp/ks/search/moves/moves.hpp`).
 A new move is an `optimaru::MoveOperator<…>` next to it, registered with
-`engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`runEngine`).
-Registered operators do not reach the engine's multi-start threads, which is why the
-solver runs its parallel starts itself (`optimaru::solve_parallel_starts`). A move
-that costs much more than a flip wants a small `custom_moves.share` there.
+`engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`registerMoves`,
+which `runEngine` calls). Registered operators do not reach the engine's multi-start threads,
+which is why the solver runs its parallel starts itself (`optimaru::solve_parallel_starts`).
+The use case's moves share one entry of the step's move table, and a move that costs much more
+than a flip wants a small share there: `engineConfigOf` sets `engineConfig.custom_moves.share`
+to 0.001.
 
 **Changing the construction heuristic.** `optimaru/knapsack/cpp/ks/construct/construction.cpp` decides every item
 before the engine starts. It is the reference's greedy; `ks_test` and the

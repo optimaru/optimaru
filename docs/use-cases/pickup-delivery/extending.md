@@ -204,7 +204,7 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no solve changes and the monolithic calculators stay as they are. The
 catalog lists the unit constraints first and the globals after them, so the new
-constraint comes after `requiredVehicleCost` whatever line it is emplaced on.
+constraint comes after `profilePreferredRequestCost` whatever line it is emplaced on.
 
 **3. The Python spec**, `optimaru/pickup_delivery/constraints.py`:
 
@@ -229,7 +229,7 @@ class RideTimeCost(Constraint):
 
 **4. Its default instance**, in the same file: `ride_time_cost = RideTimeCost()`
 with the other instances, that instance in `_DEFAULTS` after
-`required_vehicle_cost` (`_DEFAULTS` is in `list_constraints()` order: the unit
+`profile_preferred_request_cost` (`_DEFAULTS` is in `list_constraints()` order: the unit
 constraints, then the five globals), and both names in `__all__`.
 
 Build and use it:

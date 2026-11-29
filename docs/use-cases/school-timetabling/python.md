@@ -36,7 +36,7 @@ for lesson in result["lessons"]:
 ```
 
 `weights={"teacher_gap_cost": 40, ...}` changes the soft weights of the
-default fast path (`canon.SolverConfig.weights`, a `canon.ObjectiveWeights`
+default fast path (`canon.SolverConfig.cost.weights`, a `canon.ObjectiveWeights`
 keyed by the soft constraint names; the model itself carries no weights) and
 `config=` (the mode's `SolverConfig` or `models.SolveConfig`) the search
 options. The low-level API is `convert_problem` /
@@ -234,7 +234,7 @@ Rules:
 - The C++ registry names are the struct names (`teacherGapCost`).
 - The canonical model carries no weights; `weight=None` is the component
   default everywhere. The fast path's `canon.ObjectiveWeights` /
-  `SolverConfig.weights` / `solve(weights=)` / `models.ObjectiveWeightsModel`
+  `canon.SolverConfig.cost.weights` / `solve(weights=)` / `models.ObjectiveWeightsModel`
   are keyed by the soft constraint names (`teacher_gap_cost`, ...) and take
   any finite number >= 0 (a bool, NaN, infinity or a negative weight raises,
   as for a constraint pick's weight). A soft constraint added to the catalog

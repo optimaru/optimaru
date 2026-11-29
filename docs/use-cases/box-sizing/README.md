@@ -172,7 +172,7 @@ Besides `weight`, `level` and `exponent`, every constraint takes `offset` and `c
 (keyword-only), and may be picked several times. A raw cost `x` is shaped as
 `sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default) or
 `(x - offset) ** exponent`, sign-preserving (`clip=False`); `offset=0` is the plain shaping.
-The shaping applies per box for the four per-box constraints, and to the one count for the
+The shaping applies per box for the six per-box constraints, and to the one count for the
 two others (so `BoxTypeCost(weight=w, exponent=2)` charges `w x count²`). `clip=False` with
 an offset is refused on hard, because hard 0 must mean no violation. Each pick is its own
 instance with its own knobs, and the instances add up;
@@ -298,9 +298,10 @@ each group orders its boxes by that price plus its shipping price, ties to the s
   to that gap and descends again. It never takes a step that gives up feasibility, and it
   counts in steps, so a seeded solve with a step limit is reproducible.
 
-The engine's change and swap moves and these three take turns evenly (the adaptive
-selection of the other use cases rewards a move by its outcome, and here a move on the set
-is turned down most of the time and is still the only kind that reaches another set). The
+On their share of the steps (`custom_moves.share`, every step the built-in strategies leave
+by default) these three and the engine's move mix (change and swap) take turns evenly: the
+adaptive selection of the other use cases rewards a move by its outcome, and here a move on
+the set is turned down most of the time and is still the only kind that reaches another set. The
 ruin-and-recreate kicks are off by default (`perturbation.enabled`): a kick re-places the
 ruined parcels one at a time, and each goes back to the size it had.
 

@@ -47,7 +47,8 @@ from an assignment use case:
 - `vrp.solve(plan)` does not score a vehicle limit (`max_stops`, ...), a
   `min_load_ratio` or a `fixed_cost`: pass `constraints=get_constraints()` for the
   whole set. `solve_request` does that itself when a vehicle sets one, and every
-  entry point does for a plan with a [visit group](README.md#visit-groups).
+  entry point does for a plan with a [visit group](README.md#visit-groups), a profile
+  visit list, a visit with several windows, a break or a capacity dimension.
 - A step is not one move. A step of the iterated local search, of the descent or of
   a ruin and its repair tries hundreds of candidate routes
   ([step 4](#4-make-it-cheaper-per-move) counts them).
@@ -149,8 +150,9 @@ namespace vrp {
 
 // Soft, weight 0 (opt-in, default_enabled = false): waitingTimeCost -- the
 // time a vehicle stands at a visit before the visit's window opens. Raw cost
-// per vehicle = the sum over its visits of max(0, minStartTime - arrival), in
-// seconds; 0 = no vehicle arrives early (and the pool list). Give it a weight
+// per vehicle = the sum over its visits of serviceStart(arrival) - arrival
+// (the wait for the window it is served in), in seconds; 0 = no vehicle
+// arrives early (and the pool list). Give it a weight
 // to keep vehicles from standing idle at closed doors.
 struct WaitingTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
@@ -162,7 +164,7 @@ struct WaitingTimeCost final : detail::PerVehicleConstraint {
         if (detail::isPool(p, u)) return 0;
         Seconds waiting = 0;
         detail::walkRoute(p, u, m, [&](int visitIndex, Seconds arrival) {
-            waiting += std::max<Seconds>(0, p.visits[visitIndex].minStartTime - arrival);
+            waiting += p.visits[visitIndex].serviceStart(arrival) - arrival;
         });
         return static_cast<double>(waiting);
     }
@@ -276,12 +278,12 @@ ctest --test-dir build --output-on-failure     # this use case's: vrp_test, vrp_
 uv run pytest -q tests/vehicle_routing tests/test_constraints_contract.py
 ```
 
-**The counts.** A twentieth constraint fails one check of `vrp_plugin_test` and three
+**The counts.** A twenty-second constraint fails one check of `vrp_plugin_test` and three
 Python tests. Update them:
 
-- `vrp_plugin_test.cpp`: `rows.size() == 19` in `verifyCatalog()`. Add the row after
-  `profilePreferredVisitCost`, `rowIs<WaitingTimeCost>(rows[17], "waitingTimeCost", Level::Soft,
-  0.0, false)`; the two globals become rows 18 and 19;
+- `vrp_plugin_test.cpp`: `rows.size() == 21` in `verifyCatalog()`. Add the row after
+  `profilePreferredVisitCost`, `rowIs<WaitingTimeCost>(rows[19], "waitingTimeCost", Level::Soft,
+  0.0, false)`; the two globals become rows 20 and 21;
 - `tests/vehicle_routing/test_constraint_specs.py`: the list in
   `test_list_constraints_matches_the_spec_names`, and `EXPECTED_INFO`, which
   `test_constraint_info_reports_the_cpp_defaults` and

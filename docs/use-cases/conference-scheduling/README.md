@@ -186,7 +186,7 @@ Knobs that were measured but stay off by default (bench key = config field):
   so the default is 0. It does reach feasibility faster (84->19 ms at 60).
 - `descent=` / `strategies.descent_weight` — default 0 for the same reason as ST (not unmeasured: in ST
   assignment-shape descent was weaker than as-move, and here as-move replaces it).
-- `la=` (`history_length`) — even after aggregation raised throughput 3-10x,
+- `la=` / `acceptance.late_acceptance_size` — even after aggregation raised throughput 3-10x,
   480/2000 (@120) and 3200/6400 (@200) all failed to beat the automatic value
   `clamp(8 x talk, 800, 3200)`. Kept automatic.
 

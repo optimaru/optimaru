@@ -7,6 +7,12 @@ and says, for each step, where it is in the code, which settings change it, and
 how to add to it. The steps and their names are those of the flowchart on
 [optimaru.com](https://optimaru.com/en/solutions/engine/).
 
+![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
+
+The picture is a capture of that flowchart (`docs/assets/how-it-solves-light.png` and
+`how-it-solves-dark.png`, which the README shows): when a step's name or box changes there,
+capture both again.
+
 The loop itself is `Solver::run` in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. Built-in operators live under [`core/optimaru/search/`](../core/optimaru/search/),
 the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the

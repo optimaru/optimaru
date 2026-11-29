@@ -67,11 +67,11 @@ print(problem.assignment(), problem.bins_used(), problem.bin_loads())
 ```
 
 For finer control build `bp.SolverConfig()` and set attributes (time budget
-`stop.time_limit_seconds`, `stop.step_limit`, `parallel_solver_count`, the ALNS knobs, the
+`stop.time_limit_seconds`, `stop.step_limit`, `run.parallel_solver_count`, the ALNS knobs, the
 move mix, the bin-emptying macro moves `custom_moves.empty_bin` / `custom_moves.empty_bin_candidates` and
 `custom_moves.repack` / `custom_moves.repack_partner_bins`, `custom_moves.trade` and `acceptance.fill_tie_break` (see the use
 case README's [Search](README.md#search)), `stop.target_score`, the
-`on_new_best(step, score)` callback, `full_assert`, ...), then call
+`run.on_new_best(step, score)` callback, `run.full_assert`, ...), then call
 `bp.Solver(cfg).solve(problem)` or `bp.solve(problem, config=cfg)`. Zero budget is
 `stop.time_limit_seconds = 0`, a fixed number of steps is `stop.step_limit`.
 
