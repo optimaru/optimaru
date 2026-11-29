@@ -200,7 +200,7 @@ solves, brute-force optima (0/1 multidimensional instances and instances with ev
 fact), the zero budget with a seed, determinism, multi-start and validation, and
 `CoreRepackMove`: a move raises the value within the capacity, incremental == full
 recompute after it and after its undo, and plain knapsacks of 300 to 2,000 items end on
-their dynamic-programming optimum.
+their dynamic-programming optimum (five of the six at least, the others within 0.05%).
 `ks_plugin_test`: default assembly == monolith bit for bit (score and raw totals),
 plugin incremental == full recompute per constraint after each move, partial
 assemblies, overrides (exponent on the total, per-constraint hard rounding), raw
