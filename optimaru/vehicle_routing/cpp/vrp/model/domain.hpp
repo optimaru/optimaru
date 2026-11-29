@@ -301,6 +301,14 @@ struct VehicleRoutePlan {
     // ProfileVisits); empty for a plan without such lists.
     std::vector<ProfileVisits> profileVisits;
 
+    // True once checkSchedulesAndLoads has found no visit with several windows:
+    // the schedule walk (vrp/model/schedule.hpp) then reads minStartTime alone
+    // and skips Visit::timeWindows, which sits on another cache line. False
+    // (the default, and on a plan that has such a visit) takes the general
+    // walk, which is right for any plan. Every solve and score entry point runs
+    // the check first, so a plan changed between two of them is re-read.
+    bool oneWindowEach = false;
+
     Score score;
 
     // The entry of `vehicle`, or nullptr when it names none.

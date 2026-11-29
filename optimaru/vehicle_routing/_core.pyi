@@ -479,7 +479,8 @@ def constraint_costs(plan: VehicleRoutePlan, constraints: Iterable[Any] | None =
     solve scores), each entry carrying its pick's knobs, the k-th pick of a name keyed
     "<name>#<k>" from the second on. "units" (the per-vehicle constraints only) lists
     the vehicle indices the constraint evaluates, so the literal offset (clip=False)
-    charges every vehicle, an idle one included, and not the pool. The medium fold
+    charges every vehicle, an idle one included, and not the pool (vehicle_capacities_cost
+    and vehicle_break_cost list only the vehicles that list capacities or breaks). The medium fold
     belongs to the domain, so EVERY entry carries it."""
 
 class ConstraintInfo(NamedTuple):

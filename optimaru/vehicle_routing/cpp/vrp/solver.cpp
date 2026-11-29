@@ -124,6 +124,7 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
 }
 
 void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
+    plan.oneWindowEach = !plan.hasTimeWindows();
     for (Visit& visit : plan.visits) {
         const std::vector<TimeWindow>& windows = visit.timeWindows;
         for (std::size_t k = 0; k < windows.size(); ++k) {

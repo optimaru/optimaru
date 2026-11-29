@@ -19,15 +19,17 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
 
     explicit VehicleCapacitiesCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("vehicleCapacitiesCost", weight, kDefaultLevel) {}
-    // A vehicle without a dimension costs 0 whatever its route: answered without
-    // writing the candidate route out. Otherwise declined, for cost().
-    bool supports_piecewise_preview() const override { return true; }
-    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece*, int,
-                        double& out) const override {
-        if (!detail::isPool(p, u) && !p.vehicles[u].capacities.empty()) return false;
-        out = 0.0;
-        return true;
+    // It evaluates the vehicles that list capacities (all of them or none, since every vehicle
+    // lists as many): on any other vehicle it costs 0 whatever the route, so the calculator never
+    // asks it there (on a plan without them, never at all), and the literal offset (clip = false)
+    // charges only those vehicles.
+    void on_reset(const VehicleRoutePlan& plan) override {
+        scope_.clear();
+        for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+            if (!plan.vehicles[v].capacities.empty()) scope_.push_back(static_cast<int>(v));
+        }
     }
+    const std::vector<int>* scoped_units() const override { return &scope_; }
 
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u)) return 0;
@@ -43,6 +45,9 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
         }
         return static_cast<double>(over);
     }
+
+private:
+    std::vector<int> scope_;
 };
 
 }  // namespace vrp

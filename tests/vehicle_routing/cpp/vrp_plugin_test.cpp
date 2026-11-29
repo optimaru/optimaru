@@ -512,13 +512,12 @@ void verifyPiecewiseByHand() {
               c->name + ": piecewise answer equals cost() of the written-out route");
         ++compared;
     }
-    // The three summed components, visitOrderCost, the two profile visit
-    // components, vehicleCapacitiesCost and vehicleBreakCost: this plan states
-    // no order, no profile visits, no dimension and no break, so the last five
-    // answer 0 for any candidate route.
-    check(compared == 8,
-          "the three summed unit components, visitOrderCost, the two profile visit "
-          "components, vehicleCapacitiesCost and vehicleBreakCost compared");
+    // The three summed components, visitOrderCost and the two profile visit
+    // components: this plan states no order and no profile visits, so their
+    // answer is 0 for any candidate route.
+    check(compared == 6,
+          "the three summed unit components, visitOrderCost and the two profile visit "
+          "components compared");
     // The pool as a unit: every summed component costs it 0 from pieces too.
     for (const auto& c : constraints) {
         if (!c->supports_piecewise_preview()) continue;

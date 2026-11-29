@@ -625,13 +625,15 @@ def test_offsets_by_hand_on_both_paths(pick, expected):
 
 def test_the_route_constraints_evaluate_the_vehicles_and_not_the_pool():
     """Every per-vehicle entry lists the vehicles as its "units"; the literal offset charges
-    exactly those (3 x 2 soft on an all-zero max_stops_cost), never the pool's cell."""
+    exactly those (3 x 2 soft on an all-zero max_stops_cost), never the pool's cell. The two
+    costs of capacity dimensions and breaks evaluate only the vehicles that list them: none here."""
     raw = vrp.constraint_costs(_hand_plan())
     for name, entry in raw.items():
         if entry["global"]:
             assert "units" not in entry
         else:
-            assert entry["units"] == [0, 1, 2], name
+            scoped = name in ("vehicle_capacities_cost", "vehicle_break_cost")
+            assert entry["units"] == ([] if scoped else [0, 1, 2]), name
             assert len(entry["costs"]) == 4 and entry["costs"][3] == 0.0, name
     pick = MaxStopsCost(level="soft", offset=2, clip=False)  # refused on hard, its default
     assert raw["max_stops_cost"]["costs"] == [0.0, 0.0, 0.0, 0.0]

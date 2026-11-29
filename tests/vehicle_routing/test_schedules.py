@@ -288,3 +288,22 @@ def test_the_three_together_solve_feasibly_with_full_assert():
     for vehicle in plan.vehicles:
         vehicle.visit_indices = [IDS.index(stop.visit_id) - 1 for stop in solution.routes[vehicle.id]]
     assert str(vrp.calculate_score(plan)) == solution.score
+
+
+def test_the_new_costs_evaluate_only_the_vehicles_that_list_them():
+    # The literal offset charges the vehicles in scope: the one with a break, not the other.
+    from optimaru.vehicle_routing.constraints import VehicleBreakCost, get_constraints, score
+
+    pause = BreakModel(earliest_start=10 * HOUR, latest_start=11 * HOUR, duration=60)
+    model_input = line(
+        [
+            VehicleModel(id="V", capacity=10, start_depot="D", breaks=[pause]),
+            VehicleModel(id="W", capacity=10, start_depot="D"),
+        ],
+        [visit("A")],
+    )
+    raw = vrp.constraint_costs(vrp.models.to_plan(model_input))
+    assert raw["vehicle_break_cost"]["units"] == [0]
+    assert raw["vehicle_capacities_cost"]["units"] == []
+    picks = [*get_constraints(), VehicleBreakCost(level="soft", offset=5, clip=False)]
+    assert score(raw, picks)[1] - score(raw, get_constraints())[1] == 5.0

@@ -147,7 +147,8 @@ class VehicleCapacitiesCost(Constraint):
     """Demand loaded beyond the vehicle's extra capacity dimensions. Default: hard, weight 1.
 
     ``Vehicle.capacities`` against ``Visit.demands`` (weight, volume, ...), beside the one
-    dimension of `VehicleCapacityCost`. Engine-only (no CP-SAT plugin)."""
+    dimension of `VehicleCapacityCost`. Evaluates only the vehicles that list capacities.
+    Engine-only (no CP-SAT plugin)."""
 
     name = "vehicle_capacities_cost"
     label_en = "Vehicle capacities"
@@ -192,7 +193,8 @@ class VehicleBreakCost(Constraint):
     """Minutes (rounded up) by which a driver's break starts after its latest start. Default: hard, weight 1.
 
     The route takes each of ``Vehicle.breaks`` inside its window wherever it can; this
-    counts the breaks it reaches too late. Engine-only (no CP-SAT plugin)."""
+    counts the breaks it reaches too late. Evaluates only the vehicles that list breaks.
+    Engine-only (no CP-SAT plugin)."""
 
     name = "vehicle_break_cost"
     label_en = "Driver breaks"

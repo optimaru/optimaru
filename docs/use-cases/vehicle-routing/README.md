@@ -71,7 +71,9 @@ constraint is flippable onto any of the three levels (`level="hard"`, `"medium"`
 by default (`default_enabled`); the four opt-in objectives (weight 0) are measured
 but move no score until given a weight. The route-policy constraints cost 0 while their
 vehicle field is 0, and `vehicle_capacities_cost` and `vehicle_break_cost` while no vehicle
-lists `capacities` or `breaks`. The four core constraints
+lists `capacities` or `breaks`. Those two evaluate only the vehicles that list them (their
+`"units"` in `constraint_costs()`), so a literal offset (`clip=False`) charges only those
+vehicles, and on a plan without them the search never asks either. The four core constraints
 (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
 `travel_time_cost`) are also the monolithic `ScoreCalculator` and the incremental
 calculator, which read the same constants.

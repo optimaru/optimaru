@@ -44,7 +44,8 @@ namespace vrp {
 // past the window, or an earlier break that pushed it out). After a break
 // taken while waiting, the breaks behind it wait for a later leg.
 //
-// A vehicle without breaks takes the plain walk: one test per route.
+// A vehicle without breaks, on a plan whose visits have one window each
+// (VehicleRoutePlan::oneWindowEach), takes the plain walk: one test per route.
 
 // What walkSchedule returns: the route's driving seconds (start depot through
 // the end depot when it has one) and when it ends (the departure from its
@@ -69,7 +70,7 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
     Seconds departure = vehicle.departureTime;
     int previousLocation = vehicle.startLocationIndex;
 
-    if (vehicle.breaks.empty()) {
+    if (vehicle.breaks.empty() && plan.oneWindowEach) {
         for (int visitIndex : members) {
             const Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
             const Seconds leg = drive[static_cast<std::size_t>(previousLocation)]
@@ -77,7 +78,7 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
             const Seconds arrival = departure + leg;
             schedule.driving += leg;
             onVisit(visitIndex, arrival);
-            departure = visit.serviceStart(arrival) + visit.serviceDuration;
+            departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
             previousLocation = visit.locationIndex;
         }
         const Seconds endLeg = vehicle.endLeg(drive, previousLocation);
@@ -142,14 +143,14 @@ inline RouteSchedule walkSchedule(const VehicleRoutePlan& plan, int vehicleIndex
 // latestStart, summed: vehicleBreakCost's raw cost of one route.
 inline std::int64_t lateBreakMinutes(const VehicleRoutePlan& plan, int vehicleIndex,
                                      const std::vector<int>& members) {
-    const std::vector<Break>& breaks =
-            plan.vehicles[static_cast<std::size_t>(vehicleIndex)].breaks;
+    const std::vector<Break>& breaks = plan.vehicles[static_cast<std::size_t>(vehicleIndex)].breaks;
     if (breaks.empty() || members.empty()) return 0;
     std::int64_t late = 0;
     walkSchedule(
             plan, vehicleIndex, members, [](int, Seconds) {},
             [&](int breakIndex, Seconds start, int) {
-                const Seconds over = start - breaks[static_cast<std::size_t>(breakIndex)].latestStart;
+                const Seconds over =
+                        start - breaks[static_cast<std::size_t>(breakIndex)].latestStart;
                 if (over > 0) late += (over + 59) / 60;
             });
     return late;
