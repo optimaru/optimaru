@@ -11,7 +11,7 @@ to the API, configure your API key
 Documentation: <https://optimaru.github.io/optimaru/> (built from [`docs/`](docs)
 with MkDocs, which generates the API reference from the source code). Each minor release
 has its own documentation in the version menu. `latest/` shows the most recent
-release, `dev/` shows `main`, and paths such as `0.9/` and `0.8/` show their respective releases.
+release, `dev/` shows `main`, and paths such as `0.13/` and `0.12/` show their respective releases.
 
 ## Quick start
 

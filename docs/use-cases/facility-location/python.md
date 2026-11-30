@@ -13,7 +13,8 @@ Score, at the default weights:
 `Consumer(id, location, demand, distance_weight=1.0)`: a volume or trips per period as the
 weight make the distance cost volume x distance. `FacilityLocationProblem(..., distances=[...])`
 takes consumer-to-facility meters (consumer-major, such as road distances) in place of the
-Euclidean distance; a matrix of the wrong shape or with a negative value raises `ValueError`.
+Euclidean distance; a matrix of the wrong shape or with a value outside 0..2^53 raises
+`ValueError`, as do weighted distances that can sum above 2^53.
 
 The problem carries no weights. Pick, re-weight or flip constraints with
 `optimaru.facility_location.constraints`, and read the defaults with `fl.constraint_info()`:
