@@ -121,10 +121,8 @@ How to read it:
 
 - **placed/required** is the score. Placing less also lowers the weighted
   penalty, so read the two together.
-- **hard left** are the hard violations besides unassigned lessons. Even a
-  partial solution must respect every hard constraint on what it places, so
-  anything above 0 is simply broken — this column is the track's consistency
-  gate.
+- **hard left** counts hard violations other than unassigned lessons. A valid
+  partial solution has a value of 0 in this column.
 - Time references (teacher/class unavailability, fixed and forbidden
   placements) pointing at the removed weekday are removed too, because input
   validation rejects times that are not in the calendar.

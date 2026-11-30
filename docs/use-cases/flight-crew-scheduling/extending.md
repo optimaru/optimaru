@@ -73,7 +73,7 @@ def generate_schedule(days=7, round_trips_per_day=2, teams_per_airport=2, seed=0
     return fc.FlightCrewSchedule(airports, employees, flights, seats)
 ```
 
-Pass the constraints you want, with the knobs that differ from the defaults:
+Pass the constraints with any settings you want to override:
 
 ```python
 from optimaru.flight_crew_scheduling.constraints import EmployeeUnavailabilityCost, RequiredSkillCost, get_constraints

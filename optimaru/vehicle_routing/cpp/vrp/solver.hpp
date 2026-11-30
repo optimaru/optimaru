@@ -51,7 +51,7 @@ namespace vrp {
 //
 // Unassigned visits: leaving a visit out of every route is modelled with
 // the plan's virtual unassigned pool (see VehicleRoutePlan). solve() fills the
-// pool for you, so a plan built with visits simply left out of every route is
+// pool for you, so a plan built with visits left out of every route is
 // accepted as-is.
 class Solver {
 public:

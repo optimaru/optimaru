@@ -26,7 +26,7 @@ struct ConstraintBreakdown {
     Score toScore() const;
 };
 
-// The food-packaging constraints as a straightforward full recompute over
+// The food-packaging constraints recomputed from scratch over
 // the job lists — the reference the incremental calculator is verified
 // against.
 //

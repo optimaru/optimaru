@@ -7,7 +7,7 @@ namespace pdp {
 
 // Hard, weight 1e12 (ScoreCalculator::kPinnedPenalty): pinnedStopsCost — a
 // route must start with its vehicle's pinnedNodeIndices, in that order. A move
-// that disturbs them, or slips a stop in among them, simply scores worse, so no
+// that disturbs them, or slips a stop in among them, scores worse, so no
 // move operator has to know about pinning. The weight keeps that true when the
 // route also breaks other hard constraints: a solve starts with its pinned stops in
 // place, and short of 1e12 minutes of lateness nothing it could gain elsewhere

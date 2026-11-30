@@ -386,11 +386,9 @@ void Solver::solve(VehicleRoutePlan& plan) {
     // nothing below places or moves a group or reads one of them.
     // Start with an empty pool so the construction heuristic sees every
     // unrouted visit as uninitialized and places it by cheapest insertion.
-    // The pool is one of the candidate lists, so "leave this visit
-    // unassigned" is simply the placement the CH picks when every route would
-    // break a hard constraint — hard dominates medium, so it only wins when
-    // routing genuinely cannot work. Clearing here also makes solve() robust
-    // to a caller-supplied plan whose pool disagrees with its routes.
+    // Leaving a visit unassigned costs medium, so the heuristic prefers the
+    // pool when every route would violate a hard constraint. Clearing the
+    // pool also lets the heuristic rebuild it from the supplied routes.
     plan.unassignedVisitIndices.clear();
 
     if (plan.vehicles.empty() || plan.visits.empty()) {

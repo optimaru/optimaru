@@ -489,15 +489,14 @@ class ProfileForbiddenRequestCost(Constraint):
     label_ko = "운송 불가 요청"
     description_en = (
         "Stops of requests that a vehicle carries although its travel profile lists them in "
-        "`forbidden_requests`, such as a load the vehicle cannot take. One unit of cost is one such stop, "
+        "`forbidden_requests`, such as a load the vehicle cannot take. Each such stop adds 1 to the cost, "
         "so a whole request counts 2; 0 means every vehicle carries only requests it may. Always scored, "
         "even when a constraint list leaves it out."
     )
     description_ko = (
-        "이동 프로필의 `forbidden_requests`에 들어 있는 요청을 그 프로필의 차량이 실은 경우, 그 요청의 "
-        "정차지를 셉니다. 차량이 실을 수 없는 화물 같은 경우입니다. 그런 정차지 하나가 비용 1이라 요청 "
-        "하나는 2이며, 0이면 모든 차량이 실을 수 있는 요청만 싣습니다. 제약 목록에서 빠져도 항상 "
-        "계산됩니다."
+        "차량에 배정된 요청이 이동 프로필의 `forbidden_requests`에 있으면 정차지마다 비용 1을 더합니다. "
+        "픽업과 배송이 모두 배정된 요청의 비용은 2입니다. 비용이 0이면 모든 차량에 운송 가능한 요청만 배정된 것입니다. "
+        "제약 조건 목록에서 생략해도 항상 적용됩니다."
     )
 
 
@@ -518,15 +517,15 @@ class ProfilePreferredRequestCost(Constraint):
     label_ko = "선호 요청"
     description_en = (
         "Stops of requests that some vehicle's travel profile lists in `preferred_requests` but that a "
-        "vehicle whose profile does not prefer them carries. One unit of cost is one such stop, so a whole "
+        "vehicle whose profile does not prefer them carries. Each such stop adds 1 to the cost, so a whole "
         "request counts 2; 0 means every preferred request rides a vehicle that prefers it, or stays "
         "unassigned. The default weight, 300 per stop, trades one such request for ten minutes of driving."
     )
     description_ko = (
-        "어떤 차량의 이동 프로필이 `preferred_requests`로 선호하는 요청을, 그 요청을 선호하지 않는 "
-        "프로필의 차량이 실은 경우 그 요청의 정차지를 셉니다. 그런 정차지 하나가 비용 1이라 요청 하나는 "
-        "2이며, 0이면 선호 요청이 모두 선호하는 차량에 배정되었거나 미배정으로 남았습니다. 기본 가중치는 "
-        "정차지당 300으로, 그런 요청 하나를 운행 10분과 맞바꿉니다."
+        "어느 차량의 이동 프로필에든 `preferred_requests`로 지정된 요청을 해당 요청을 선호하지 않는 차량에 "
+        "배정하면 정차지마다 비용 1을 더합니다. 픽업과 배송이 모두 배정된 요청의 비용은 2입니다. "
+        "비용이 0이면 각 선호 요청이 해당 요청을 선호하는 차량에 배정되었거나 미배정 상태입니다. "
+        "기본 가중치에서는 요청 하나의 가중 비용이 주행 시간 10분의 비용과 같습니다."
     )
 
 

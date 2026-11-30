@@ -89,7 +89,7 @@ struct Project {
 // ---------------------------------------------------------------------------
 // One struct carries both global resources (always renewable) and local
 // ones (per project, renewable flag): project < 0 == global. Only `capacity` and `renewable` feed
-// the constraints; `project` is informational (a local resource is simply never referenced by
+// the constraints; `project` is informational (a local resource is never referenced by
 // another project's execution modes).
 //
 //   renewable      capacity applies per day (e.g. people, machines)

@@ -62,7 +62,7 @@ that leaves those two out the move only costs steps, and `custom_moves.team_coun
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults:
+To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.tournament_scheduling as ts

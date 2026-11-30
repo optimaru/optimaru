@@ -25,7 +25,7 @@ namespace fl {
 // function of one facility and its consumers, so all three decompose per
 // unit and none of them needs a GlobalConstraint. "Facility serves at least
 // one consumer" — the condition gating both the capacity and the setup-cost
-// term — is simply `!members.empty()` here.
+// term — is `!members.empty()` here.
 //
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /

@@ -61,7 +61,7 @@ not run the same search, which is why the assembly takes more steps per second:
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults:
+To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.order_picking as op

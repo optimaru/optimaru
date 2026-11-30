@@ -57,8 +57,7 @@ Step 5 moves a constraint to the monolithic calculators.
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs and parameters that differ from the
-defaults. An opt-in constraint is picked like any other:
+To configure existing constraints in Python, pass the constraints with any settings you want to override. An opt-in constraint is picked like any other:
 
 ```python
 import optimaru.employee_scheduling as es

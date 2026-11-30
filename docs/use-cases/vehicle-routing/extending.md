@@ -59,7 +59,7 @@ from an assignment use case:
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults.
+To configure existing constraints in Python, pass the constraints with any settings you want to override.
 The examples use one generated plan: 100 visits and 10 vehicles that leave at 07:30,
 half of the windows 08:00 to 12:00 and half 13:00 to 18:00.
 

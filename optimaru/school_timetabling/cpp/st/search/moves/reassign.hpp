@@ -78,7 +78,7 @@ private:
 
     // An unassigned, movable lesson. The cursor walks the lesson vector so a
     // bounded probe finds one without scanning the whole timetable; when
-    // almost everything is placed the probes simply come up empty and the
+    // almost everything is placed the probes find no candidates and the
     // operator yields its turn (cheap).
     int seedUnassigned(const Timetable& table, std::mt19937_64& rng) {
         const int lessonCount = static_cast<int>(table.lessons.size());

@@ -13,7 +13,7 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
 
     // Intern skills: employee skill sets first, then required skills (any
-    // required skill nobody holds still gets an id and simply never matches).
+    // required skill nobody holds still gets an ID and never matches).
     std::unordered_map<std::string, int> skillIds;
     const auto internSkill = [&](const std::string& skill) {
         auto [it, inserted] = skillIds.emplace(skill, static_cast<int>(skillIds.size()));

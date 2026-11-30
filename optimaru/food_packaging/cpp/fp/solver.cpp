@@ -162,7 +162,7 @@ void Solver::solve(PackagingSchedule& schedule) {
     const int movableJobs = static_cast<int>(schedule.engineToJob.size());
     if (schedule.jobs.empty() || schedule.lines.empty() || movableJobs == 0) {
         // Nothing searchable: score the instance as-is (with no
-        // lines the jobs simply stay unassigned).
+        // lines the jobs stay unassigned).
         ScoreCalculator::score(schedule);
         return;
     }

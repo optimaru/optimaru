@@ -70,7 +70,7 @@ One constraint may be picked several times, in every package: each pick is
 its own instance with its own knobs (and, where the constraint has domain
 parameters, its own parameters), scored independently, and the instances add
 up. ``x**2 + x**3`` is two picks, ``exponent=2`` and ``exponent=3``; two
-identical picks simply count twice. ``constraint_costs()`` keys the k-th
+identical picks count twice. ``constraint_costs()`` keys the k-th
 instance of a name ``"<name>#<k>"`` (the first keeps the plain name), and
 ``instance_keys`` / ``score_costs`` follow the same rule.
 """
