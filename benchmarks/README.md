@@ -181,17 +181,25 @@ The published numbers are single runs on one machine, one Apple M4 Max Mac (16
 cores), and every results block and homepage data set names it. The whole set was
 measured again there from 2026-11-29 22:39 to 2026-11-30 05:12 KST (the results
 blocks carry the publishing date, 2026-11-30), in one session: on optimaru 0.12.1, except
-the engine's runs of pickup and delivery (the generated table and Li & Lim) and of
-school timetabling's ladder, which were measured again on 0.13.0 once it was released
-during the run. 0.13.0 changes the search of pickup and delivery only (#207; #202 to #204
-keep default solves bit for bit, and #205 changes school timetabling's Python API, not
-its C++). One
+the engine's runs of the use cases whose search 0.13.0 changes, measured again on 0.13.0
+once it was released during the run. #207 (a use case's move that finds nothing hands its
+step to the move mix) changes the search of every use case with moves of its own whose
+moves can find nothing; on the benchmark instances that is seen in pickup and delivery, bin
+packing, box sizing and project job scheduling, whose engine runs (the generated tables,
+Li & Lim, Falkenauer, RG30 and its generated instances) are 0.13.0's. School timetabling's
+ladder is 0.13.0's too (#205 changes its Python path, not its C++); #202 to #204 keep
+default solves bit for bit. Box sizing and bin packing gave the same result on every
+instance on both versions; project job scheduling moved on 2 of the 20 rows of its
+comparison and 10 of its 20 generated RCPSP instances (4 shorter, 6 longer), and repeated
+RG30. The 0.13.0 runs of bin packing, box sizing and project job scheduling were made
+later the same morning (09:18 to 09:38), at most ten threads again, with the other work on
+the machine moved to the efficiency cores. One
 CP-SAT job at a time (8 workers) beside two single-threaded jobs, at most ten
 solver threads on twelve performance cores, with builds and other work kept to
 the efficiency cores (`taskpolicy -b` on macOS). In the generated comparisons
 that means the engine's runs and CP-SAT's were made at the same time, not one
-after the other, except in pickup and delivery and school timetabling, whose engine
-column is the 0.13.0 run. Box sizing and container loading, whose tables came with their use
+after the other, except in the tables whose engine column is a 0.13.0 run (box sizing,
+pickup and delivery, project job scheduling, school timetabling). Box sizing and container loading, whose tables came with their use
 cases on 2026-11-28 with CP-SAT on four workers, are now measured the same way, on
 eight. The VRPTW tables of vehicle routing (Solomon, Gehring & Homberger) were
 measured in the same session, four single-threaded runs side by side (`--jobs 4`),
@@ -245,7 +253,7 @@ with nine releases between them:
   instances (3 seeds, 2M steps, 0.12.1 against 0.13.0) agreed on 159 of 168 runs, with 1,230
   against 1,232 vehicles in all; `lr202` drifts on its own (12 seeds at 5M steps: 3.08 to
   3.33 vehicles on average). On RG30 `Pat5` went from 72
-  to 71; on the generated RCPSP instances 10 of 20 repeated, 8 shorter and 2 longer;
+  to 71; on the generated RCPSP instances 9 of 20 repeated, 6 shorter and 5 longer;
   QAPLIB repeated on 16 of 28 (mean gap 0.26% to 0.23%, worst 1.63% to 1.91%); SALBP-1
   on 17 of 20, with more stations on `instance_n=100_250` (24 to 25) and on two of the
   1000-task instances (530 to 532, 555 to 569).

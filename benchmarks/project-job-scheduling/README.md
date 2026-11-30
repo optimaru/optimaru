@@ -48,9 +48,9 @@ Every cell is the score of that solver's final solution under the use case's own
 | large | 156 jobs / 6 projects / 19 res | **0hard/-1medium/-21soft** | 0hard/-1583medium/-597soft |
 | large-2 | 156 jobs / 6 projects / 19 res | **0hard/-13medium/-23soft** | 0hard/-1066medium/-600soft |
 | large-3 | 156 jobs / 6 projects / 19 res | **0hard/-5medium/-19soft** | 0hard/-1177medium/-586soft |
-| large-4 | 156 jobs / 6 projects / 19 res | **0hard/0medium/-21soft** | 0hard/-1257medium/-589soft |
+| large-4 | 156 jobs / 6 projects / 19 res | **0hard/0medium/-20soft** | 0hard/-1257medium/-589soft |
 | xlarge | 300 jobs / 10 projects / 31 res | **0hard/-11medium/-35soft** | — (no solution in time) |
-| xlarge-2 | 300 jobs / 10 projects / 31 res | **0hard/-5medium/-31soft** | — (no solution in time) |
+| xlarge-2 | 300 jobs / 10 projects / 31 res | **0hard/-5medium/-32soft** | — (no solution in time) |
 | xlarge-3 | 300 jobs / 10 projects / 31 res | **0hard/-9medium/-34soft** | — (no solution in time) |
 
 Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
