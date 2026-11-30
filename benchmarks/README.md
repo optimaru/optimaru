@@ -177,39 +177,40 @@ date. Two guides quote their table by hand and are updated with it (the
 "Latest run" line of `docs/use-cases/knapsack/README.md` and of
 `docs/use-cases/max-cut/README.md`).
 
-The published numbers are single runs on one machine, one Apple M4 Max Mac (16
-cores), and every results block and homepage data set names it. The whole set was
-measured again there from 2026-11-29 22:39 to 2026-11-30 05:12 KST (the results
-blocks carry the publishing date, 2026-11-30), in one session: on optimaru 0.12.1, except
-the engine's runs of the use cases whose search 0.13.0 changes, measured again on 0.13.0
-once it was released during the run. #207 (a use case's move that finds nothing hands its
-step to the move mix) changes the search of every use case with moves of its own whose
-moves can find nothing; on the benchmark instances that is seen in pickup and delivery, bin
-packing, box sizing and project job scheduling, whose engine runs (the generated tables,
-Li & Lim, Falkenauer, RG30 and its generated instances) are 0.13.0's. School timetabling's
-ladder is 0.13.0's too (#205 changes its Python path, not its C++); #202 to #204 keep
-default solves bit for bit. Box sizing and bin packing gave the same result on every
-instance on both versions; project job scheduling moved on 2 of the 20 rows of its
-comparison and 10 of its 20 generated RCPSP instances (4 shorter, 6 longer), and repeated
-RG30. The 0.13.0 runs of bin packing, box sizing and project job scheduling were made
-later the same morning (09:18 to 09:38), at most ten threads again, with the other work on
-the machine moved to the efficiency cores. One
-CP-SAT job at a time (8 workers) beside two single-threaded jobs, at most ten
-solver threads on twelve performance cores, with builds and other work kept to
-the efficiency cores (`taskpolicy -b` on macOS). In the generated comparisons
-that means the engine's runs and CP-SAT's were made at the same time, not one
-after the other, except in the tables whose engine column is a 0.13.0 run (box sizing,
-pickup and delivery, project job scheduling, school timetabling). Box sizing and container loading, whose tables came with their use
-cases on 2026-11-28 with CP-SAT on four workers, are now measured the same way, on
-eight. The VRPTW tables of vehicle routing (Solomon, Gehring & Homberger) were
-measured in the same session, four single-threaded runs side by side (`--jobs 4`),
-once the CP-SAT jobs had ended; Augerat Set A ran beside the Solomon runs, and the
-0.13.0 runs, two single-threaded jobs, beside the last 25 minutes of the Gehring &
-Homberger runs. Augerat Set A was read from a cache filled from a mirror (each file checked against its pinned SHA-256), as the CVRPLIB site did not
-answer that night. The last runs, from 04:58, were school timetabling's track 1 and container
+The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and
+every results block and homepage data set names it. The whole set was measured again there
+from 2026-11-29 22:39 to 2026-11-30 05:12 KST, with the 0.13.0 runs of three use cases at
+09:18 to 09:38 (the results blocks carry the publishing date, 2026-11-30): on optimaru
+0.12.1, except the engine's runs of the use cases where 0.13.0's search change shows,
+measured again on 0.13.0 once it was released during the run. #207 (a use case's move that
+finds nothing hands its step to the move mix) can change the search of every use case with
+moves of its own; on the benchmark instances seeded traces of the two versions differ in
+pickup and delivery, bin packing, box sizing and project job scheduling, whose engine runs
+(the generated tables, Li & Lim, Falkenauer, RG30 and its generated instances) are 0.13.0's.
+School timetabling's ladder is 0.13.0's too (#205 changes its Python path, not its C++), and
+the additions of #202 to #204 keep default solves bit for bit. Box sizing and bin packing
+gave the same result on every instance on both versions; project job scheduling moved on 2
+of the 20 rows of its comparison and 10 of its 20 generated RCPSP instances (4 shorter, 6
+longer), and repeated RG30. The 0.13.0 runs of bin packing (both solvers of the Falkenauer
+table), box sizing and project job scheduling were made later the same morning (09:18 to
+09:38), at most ten threads again, with the other work on the machine moved to the
+efficiency cores. One CP-SAT job at a time (8 workers) beside two single-threaded jobs, at
+most ten solver threads on twelve performance cores, with builds and other work kept to the
+efficiency cores (`taskpolicy -b` on macOS). In the generated comparisons that means the
+engine's runs and CP-SAT's were made at the same time, not one after the other, except in
+the tables whose engine column is a later 0.13.0 run (box sizing, pickup and delivery,
+project job scheduling and its RG30 tables, school timetabling). Box sizing and container
+loading, whose tables came with their use cases on 2026-11-28 with CP-SAT on four workers,
+are now measured the same way, on eight. The VRPTW tables of vehicle routing (Solomon,
+Gehring & Homberger) were measured in the same session, four single-threaded runs side by
+side (`--jobs 4`), once the CP-SAT jobs had ended; Augerat Set A ran beside the Solomon
+runs, and the 0.13.0 runs, two single-threaded jobs, beside the last 25 minutes of the
+Gehring & Homberger runs. Augerat Set A was read from a cache filled from a mirror (each
+file checked against its pinned SHA-256), as the CVRPLIB site did not answer that night. The
+last runs of the night, from 04:58, were school timetabling's track 1 and container
 loading's engine-only tables (where the fewest containers is known, then vehicle loads), one
-after the other; track 1 and the known-optimum table ran beside the last two 0.13.0 jobs, and
-the vehicle-load table ran alone.
+after the other; track 1 and the known-optimum table ran beside the last two 0.13.0 jobs,
+and the vehicle-load table ran alone.
 
 How far a number repeats differs by use case. Against the tables this run
 replaced (2026-11-24 on optimaru 0.6.0; box sizing and container loading 2026-11-28),
