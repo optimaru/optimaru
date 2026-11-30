@@ -16,7 +16,7 @@
 **From 0.12.1.** Breaking for school timetabling's Python API, which now has the shape of the
 other request use cases (its request and response models are unchanged). A use case's move that
 finds nothing hands its step to the move mix (of the engine changes, only this one alters seeded
-results, in pickup and delivery alone);
+results: pickup and delivery, bin packing, box sizing and project job scheduling);
 vehicle routing gains loads picked up on the route and a price per meter per vehicle, facility
 location weighted and given distances; a step-by-step extending guide.
 
@@ -26,11 +26,16 @@ location weighted and given distances; a step-by-step extending guide.
   move at the weight its last success earned, so a move that is possible only now and then could
   take most of the steps without doing anything (an operator that always fails took 19,961 of
   20,000 steps on a 100-city tour, which then never got shorter than its construction). Seeded
-  results change only where a use case's move returns `false`: of the fourteen use cases with
-  moves of their own, only pickup and delivery, measured on 60 requests and 8 vehicles over 24
-  seeds against 0.12.1: from scratch at 200,000 steps 0.9% shorter (16 of 24 seeds better), at
-  20,000 steps and from a rough plan within seed noise. A built-in strategy that finds nothing
-  still skips its step.
+  results change only where a use case's move returns `false`. Of the fourteen use cases with
+  moves of their own, four search differently on their benchmark instances (seeded, step-limited,
+  against 0.12.1; an earlier version of this entry named pickup and delivery only, from a screen on
+  the tests' small instances): pickup and delivery (60 requests, 8 vehicles, 24 seeds: 0.9% shorter
+  at 200,000 steps from scratch, 16 of 24 seeds better, seed noise at 20,000 steps and from a rough
+  plan; all 56 Li & Lim instances, 3 seeds at 2,000,000 steps: 159 of 168 runs identical, 1,232
+  vehicles against 1,230), bin packing (other search paths, the same final scores on its benchmark
+  instances), box sizing (6 better and 7 worse of 240 runs, the rest equal) and project job
+  scheduling (48 better and 35 worse of 240). A built-in strategy that finds nothing still skips
+  its step.
 - **`ScoreChecks::Full` no longer flags a correct objective with a large soft score.** The check
   allowed the soft level 1e-6 of difference from the recompute, which a sum taken in another
   order exceeds by itself once the soft score is large (box sizing's -1,873,706,508.69 differs in
