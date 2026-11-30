@@ -108,7 +108,7 @@ struct Lesson {
 // ---------------------------------------------------------------------------
 // Slots are enumerated (day, period) pairs: dayOfSlot[s] is the 0-based day,
 // periodOfSlot[s] the 1-based period of the day. Days may differ in length
-// (e.g. Fri has 6 periods while Mon~Thu have 7) — simply enumerate the slots
+// (e.g. Fri has 6 periods while Mon~Thu have 7) — enumerate the slots
 // that exist. Periods must fit a 16-bit mask (period <= 16) and days a byte
 // mask (day < 8).
 struct Timetable {

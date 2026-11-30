@@ -1,7 +1,7 @@
 # optimaru
 
-A metaheuristic optimization engine for real-world routing, scheduling,
-timetabling and allocation, with 24 ready-to-use models you call from Python.
+A metaheuristic optimization engine with 24 Python models for routing,
+scheduling, timetabling and allocation.
 
 This repository contains the free, open-source edition. The Enterprise edition
 hosts the same engine as the optimaru API. To switch an existing Python program
@@ -63,10 +63,9 @@ their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the
 
 ## Solving on the optimaru API
 
-The optimaru API is the Enterprise edition of the engine: the same engine, run as a
-hosted service. The body of its solve request is the Python call (the first argument and
-the keywords of `solve` or `solve_request`, as JSON), so a program that uses this
-package moves onto it with one setting, an API key. Give it in the environment:
+The Enterprise edition runs the engine as a hosted service. The Python package
+sends the first argument and keyword arguments of `solve` or `solve_request` as JSON.
+Set the API key in your environment:
 
 ```bash
 export OPTIMARU_API_KEY=om_live_...
@@ -80,10 +79,9 @@ import optimaru
 optimaru.use_api("om_live_...")
 ```
 
-With a key, `solve(model, ...)` and `solve_request(request, ...)` send the problem to
-the API, wait for the solve job and return what they return on this machine: a new
-solved model, or the response model. The rest of the program stays as it is. Without a
-key nothing is sent.
+With an API key, `solve(model, ...)` and `solve_request(request, ...)` wait for the
+remote job and return a new solved model or a response model, respectively. Without
+an API key, both functions run locally.
 
 - `OPTIMARU_API_URL`, or `optimaru.use_api(key, url=...)`, names another API than
   `https://app.optimaru.com`. It must be an https URL (http is accepted for localhost).

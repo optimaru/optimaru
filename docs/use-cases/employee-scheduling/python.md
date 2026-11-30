@@ -162,7 +162,7 @@ default_enabled)` per constraint, the eight defaults first.
 
 A constraint may be picked **several times**, with different options (two day patterns,
 one cap per worker group), other knobs (`x**2 + x**3` is two picks, `exponent=2`
-and `exponent=3`) or the same ones (identical picks simply count twice): each
+and `exponent=3`) or the same ones (identical picks count twice): each
 instance is scored on its own, `constraint_totals()` tells them apart by `label`
 (`"Day pattern[A,OFF,B]"`), and `constraint_costs()` keys the second instance
 `"day_pattern_cost#2"`. An empty list is an error: `get_constraints()`,

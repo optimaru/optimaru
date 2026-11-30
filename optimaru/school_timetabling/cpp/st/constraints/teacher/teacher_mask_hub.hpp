@@ -100,7 +100,7 @@ private:
 
     // One (teacher, day) busy-mask flip -> every family metric, the
     // monolithic setTeacherDayMask fold (subscription-independent: the
-    // unused totals are simply never read).
+    // unused totals are never read).
     void maskChanged(int teacher, int day, std::uint16_t oldMask, std::uint16_t newMask) {
         const TeacherLimits& limits = limits_[teacher];
         const int oldBusy = st::bits::popcount(oldMask);

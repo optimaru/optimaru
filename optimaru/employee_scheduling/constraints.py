@@ -49,7 +49,7 @@ the same bounds into pydantic constraints.
 
 One constraint may be picked several times, with different parameters, scope
 or knobs, its level included (``x**2 + x**3`` is two picks, ``exponent=2``
-and ``exponent=3``) or with the same ones (identical picks simply count
+and ``exponent=3``) or with the same ones (identical picks count
 twice); the C++ factory scores each instance on its own,
 ``constraint_totals()`` tells them apart by label and ``constraint_costs()``
 keys the k-th instance ``"<name>#<k>"``.
@@ -194,7 +194,7 @@ class RequiredSkillCost(_Scoped):
     )
     description_ko = (
         "배정된 근무 가운데 맡은 직원에게 그 근무의 필수 기술이 없는 근무를 셉니다(고정 근무는 다시 따지지 않습니다). "
-        "그런 근무 하나가 비용 1이며, 0이면 모든 근무를 그 기술을 가진 사람이 맡습니다."
+        "해당 근무마다 비용 1을 더하며, 0이면 모든 근무를 그 기술을 가진 사람이 맡습니다."
     )
 
 

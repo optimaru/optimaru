@@ -35,7 +35,7 @@ struct Team {
 // `index` is the round number: every constraint
 // compares/offsets round *indices* (same day, next day, first/last round),
 // not positions in the rounds vector. Indices must be >= 0 and are normally
-// contiguous 0..N-1, but sparse indices work too (a missing index simply has
+// contiguous 0..N-1, but sparse indices work too (a missing index has
 // no round).
 struct Round {
     int index = 0;

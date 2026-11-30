@@ -105,7 +105,7 @@ private:
 // Why a macro move: medium 3 (assignmentCountImbalanceCost) is
 // LoadBalance::unfairness over the teams that currently hold at least one
 // assignment — an unloaded team
-// simply drops out of the balance. With A assignments over n loaded teams the
+// drops out of the balance. With A assignments over n loaded teams the
 // best reachable unfairness is sqrt(r * (n - r) / n), r = A mod n: ZERO
 // whenever n divides A. On the demo (72 assignments, 7 teams) the 7-team
 // optimum is sqrt(10/7) = 1.19523 medium — 1.19523e6 of engine soft — while a

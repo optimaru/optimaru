@@ -65,7 +65,7 @@ list is a decode of it, from the place where it differs from the list as it is.
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults:
+To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.container_loading as cl

@@ -455,8 +455,8 @@ class VisitOrderCost(Constraint):
     )
     description_ko = (
         "한 경로에서 순서가 뒤바뀐 방문지 쌍을 셉니다. `after`에 적힌 방문지보다 먼저 방문한 경우입니다. "
-        "뒤바뀐 쌍 하나가 비용 1이며, 0이면 모든 경로가 순서를 지킵니다. 두 방문지가 서로 다른 차량에 "
-        "있는 경우는 `visit_group_cost`가 셉니다."
+        "순서를 어긴 쌍마다 비용 1을 더하며, 0이면 모든 경로가 순서를 지킵니다. 두 방문지가 서로 다른 차량에 배정되면 "
+        "`visit_group_cost`에서 비용을 계산합니다."
     )
 
 
@@ -471,7 +471,7 @@ class VisitGroupCost(Constraint):
     label_ko = "방문지 묶음"
     description_en = (
         "Visits that are not where most of their `group` is: on another vehicle, or left unassigned "
-        "while the others ride (or riding while the others wait). One unit of cost is one such visit; "
+        "while the others ride (or riding while the others wait). Each such visit adds 1 to the cost; "
         "0 means every group rides one vehicle together or waits together."
     )
     description_ko = (
@@ -494,16 +494,16 @@ class ProfileForbiddenVisitCost(Constraint):
 
     name = "profile_forbidden_visit_cost"
     label_en = "Forbidden visits"
-    label_ko = "방문 불가 방문지"
+    label_ko = "차량별 방문 제한"
     description_en = (
         "Visits served by a vehicle whose travel profile lists them in `forbidden_visits`, such as a "
-        "job that needs a skill the technician lacks. One unit of cost is one such visit; 0 means "
+        "job that needs a skill the technician lacks. Each such visit adds 1 to the cost; 0 means "
         "every vehicle serves only visits it may. Always scored, even when a constraint list leaves it out."
     )
     description_ko = (
         "이동 프로필의 `forbidden_visits`에 들어 있는 방문지를 그 프로필의 차량이 맡은 경우를 셉니다. "
-        "기사에게 없는 기술이 필요한 작업 같은 경우입니다. 그런 방문지 하나가 비용 1이며, 0이면 모든 "
-        "차량이 맡을 수 있는 방문지만 맡습니다. 제약 목록에서 빠져도 항상 계산됩니다."
+        "기사에게 없는 기술이 필요한 작업 같은 경우입니다. 위반한 방문지마다 비용 1을 더하며, 0이면 모든 "
+        "차량이 맡을 수 있는 방문지만 맡습니다. 제약 조건 목록에서 생략해도 항상 적용됩니다."
     )
 
 
@@ -524,15 +524,14 @@ class ProfilePreferredVisitCost(Constraint):
     label_ko = "선호 방문지"
     description_en = (
         "Visits that some vehicle's travel profile lists in `preferred_visits` but that a vehicle "
-        "whose profile does not prefer them serves. One unit of cost is one such visit; 0 means every "
+        "whose profile does not prefer them serves. Each such visit adds 1 to the cost; 0 means every "
         "preferred visit rides a vehicle that prefers it, or stays unassigned. The default weight, 600, "
         "trades one such visit for ten minutes of driving."
     )
     description_ko = (
-        "어떤 차량의 이동 프로필이 `preferred_visits`로 선호하는 방문지를, 그 방문지를 선호하지 않는 "
-        "프로필의 차량이 맡은 경우를 셉니다. 그런 방문지 하나가 비용 1이며, 0이면 선호 방문지가 모두 "
-        "선호하는 차량에 배정되었거나 미배정으로 남았습니다. 기본 가중치 600은 그런 방문지 하나를 "
-        "운행 10분과 맞바꿉니다."
+        "어느 차량의 이동 프로필에든 `preferred_visits`로 지정된 방문지를 해당 방문지를 선호하지 않는 차량에 "
+        "배정하면 방문지마다 비용 1을 더합니다. 비용이 0이면 각 선호 방문지가 해당 방문지를 선호하는 차량에 "
+        "배정되었거나 미배정 상태입니다. 기본 가중치에서는 방문지 하나의 가중 비용이 주행 시간 10분의 비용과 같습니다."
     )
 
 

@@ -56,7 +56,7 @@ whatever its weight; step 5 only decides whether the default score counts it.
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults:
+To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.semiconductor_scheduling as fab

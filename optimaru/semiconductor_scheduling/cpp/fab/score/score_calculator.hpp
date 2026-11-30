@@ -11,7 +11,7 @@ namespace fab {
 // ---------------------------------------------------------------------------
 // ScoreCalculator — the monolithic full recompute
 // ---------------------------------------------------------------------------
-// The straightforward scorer: rawCostsOf() walks an assignment list exactly
+// rawCostsOf() walks an assignment list exactly
 // like the Python reference `constraint_costs` (and yields the same
 // per-item lists), and the score is the default weighted sum:
 //

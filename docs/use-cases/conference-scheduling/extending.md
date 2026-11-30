@@ -53,7 +53,7 @@ calculator.
 
 ## 1. Change a constraint that exists
 
-No build. Pass the constraints you want, with the knobs that differ from the defaults:
+To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.conference_scheduling as cs
