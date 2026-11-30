@@ -10,6 +10,11 @@
   Box sizing and container loading now give CP-SAT eight workers like the other tables, and the
   VRPTW tables were measured four runs side by side. `benchmarks/README.md` says how far the numbers
   repeated against the tables they replace.
+- Docs brought up to 0.13.0: the facility-location guide states the 0..2^53 range of a given
+  `distances` matrix and of the weighted distances, the vehicle-routing Python page lists
+  `Vehicle.unit_distance_cost`, the pickup-and-delivery guide no longer says vehicle routing
+  cannot carry pairs, and the solve walkthrough says that a use case's move that finds nothing
+  hands its step to the move mix.
 
 ## 0.13.0
 

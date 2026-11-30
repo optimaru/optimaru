@@ -146,7 +146,7 @@ share of all steps:
 | Entry | Share of steps | What the step does |
 | --- | --- | --- |
 | each built-in strategy | its weight, `config.strategies.*_weight` | searches a large neighbourhood in one move |
-| the use case's own moves | `config.custom_moves.share` | the adaptive selector picks one of them or the move mix |
+| the use case's own moves | `config.custom_moves.share` | the adaptive selector picks one of them or the move mix; one that finds nothing hands the step to the move mix |
 | the move mix | every step left | one ordinary small move |
 
 The strategies have fixed shares: an adaptive weight was measured for them and

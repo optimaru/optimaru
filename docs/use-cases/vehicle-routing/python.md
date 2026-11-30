@@ -84,6 +84,9 @@ acceptance by default); its parameters are listed under
   visit's load up at visit `k` of its group, one of its `after_visit_indices`, instead of at
   the depot; the capacity costs then hold each route's peak load. See
   [Pickups on the route](README.md#pickups-on-the-route).
+- `Vehicle(..., unit_distance_cost=c)` (`VehicleModel.unit_distance_cost`, default 1.0) is
+  what one of that vehicle's driving meters costs in `travel_distance_cost` (opt-in, weight
+  0 by default); see [Depots and travel profiles](#depots-and-travel-profiles).
 - `VehicleRoutePlan(..., profile_visits=[vrp.ProfileVisits(forbidden, preferred)])`
   lists, per kind of vehicle, the visits it may not serve and those it is preferred
   for; `Vehicle.profile_visits_index` picks one (-1 for none). Scored by

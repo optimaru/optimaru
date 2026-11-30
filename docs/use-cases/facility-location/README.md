@@ -43,12 +43,14 @@ ctest --test-dir build
 - Distance = `ceil(Euclidean degree distance x 111 km)` (`Location.distance_to`), or the
   problem's `distances` when given: consumer-to-facility meters, consumer-major
   (`distances[consumer][facility]`), such as road distances from a routing service. A given
-  matrix must be consumer count x facility count and non-negative, or scoring and solving
-  raise `ValueError`. `total_distance_meters()` reports meters from the same source.
+  matrix must be consumer count x facility count with every value in 0..2^53, or scoring and
+  solving raise `ValueError`. `total_distance_meters()` reports meters from the same source.
 - `Consumer.distance_weight` (default 1, finite, at least 0) is what one meter of that
   consumer's distance costs in `distance_from_facility_cost`. Give it a consumer's volume or
   its trips per period and that cost becomes volume x distance, the transport side of a
-  network study; at 1 it counts plain meters, as before.
+  network study; at 1 it counts plain meters, as before. A weighted distance above 2^53, or
+  weighted distances that can sum above it, raise `ValueError` too: past 2^53 the score
+  would stop being exact.
 
 ## Constraints
 
