@@ -489,8 +489,9 @@ def _error_of(status: int, text: str, headers: Any) -> ApiError:
         message = body.get("message") if isinstance(body.get("message"), str) else ""
         detail = body.get("detail")
     reason = detail.get("reason") if isinstance(detail, dict) else None
+    reason_hint = _ERROR_HINTS.get(reason) if isinstance(reason, str) else None
     # The hints by status are for an answer that is not the API's own: one with a code says what it means.
-    said = _ERROR_HINTS.get(reason) or _ERROR_HINTS.get(code) or (None if code else _ERROR_HINTS.get(status))
+    said = reason_hint or _ERROR_HINTS.get(code) or (None if code else _ERROR_HINTS.get(status))
     if code == "VALIDATION_ERROR" and isinstance(detail, list) and detail and isinstance(detail[0], dict):
         # pydantic's list of errors: say where the first one is.
         loc, msg = detail[0].get("loc"), detail[0].get("msg")
@@ -562,7 +563,11 @@ def _send(
             text = response.read().decode(errors="replace")
     except urllib.error.HTTPError as error:
         with error:
-            raise _error_of(error.code, error.read().decode(errors="replace"), error.headers) from None
+            try:
+                text = error.read().decode(errors="replace")
+            except (OSError, http.client.HTTPException):
+                text = ""  # The status and headers still describe the failure.
+        raise _error_of(error.code, text, error.headers) from None
     except (OSError, http.client.HTTPException) as error:  # URLError is an OSError
         reason = getattr(error, "reason", None) or error
         raise ApiError(f"could not reach the optimaru API at {url}: {reason}") from error
