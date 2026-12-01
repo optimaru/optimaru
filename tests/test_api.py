@@ -204,6 +204,38 @@ def test_an_error_body_of_another_shape_is_still_an_api_error(api):
         knapsack.solve(model_of("knapsack"))
 
 
+@pytest.mark.parametrize("reason", [[], {}])
+def test_a_non_string_error_reason_preserves_the_api_error(reason):
+    import json
+
+    detail = {"reason": reason}
+    error = _api._error_of(503, json.dumps({"code": "QUEUE_UNAVAILABLE", "detail": detail}), {})
+    assert (error.status, error.code, error.detail) == (503, "QUEUE_UNAVAILABLE", detail)
+
+
+def test_an_unreadable_error_body_preserves_the_http_status(monkeypatch):
+    import http.client
+    import io
+    import urllib.error
+    from email.message import Message
+
+    class TruncatedBody(io.BytesIO):
+        def read(self, *args):
+            raise http.client.IncompleteRead(b'{"detail":')
+
+    headers = Message()
+    headers["Retry-After"] = "7"
+
+    class Opener:
+        def open(self, request, *, timeout):
+            raise urllib.error.HTTPError(request.full_url, 503, "Unavailable", headers, TruncatedBody())
+
+    monkeypatch.setattr(_api, "_opener", lambda direct: Opener())
+    with pytest.raises(optimaru.ApiError, match="503") as raised:
+        _api._send("GET", "https://app.example.com/job", KEY)
+    assert (raised.value.status, raised.value.retry_after) == (503, 7.0)
+
+
 def test_an_upper_case_scheme_is_still_plain_http_and_skips_a_proxy(monkeypatch):
     optimaru.use_api(KEY, url="HTTP://LocalHost:8000")
     assert _api._settings() == (KEY, "http://localhost:8000")

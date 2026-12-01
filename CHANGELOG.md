@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hosted solves preserve the HTTP status in `ApiError` when an error response has an invalid
+  reason or its body cannot be read. Transient HTTP failures remain eligible for polling retries.
+
 - **Benchmarks: every table measured again, on 0.12.1 and 0.13.0.** All 31 published data sets,
   school timetabling's track-1 table and container loading's two engine-only tables were run again
   on 2026-11-29/30 on the same Apple M4 Max Mac, on 0.12.1, with the engine's runs of the use cases
