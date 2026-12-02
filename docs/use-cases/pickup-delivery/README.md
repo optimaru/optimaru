@@ -6,13 +6,10 @@ Quickstarts `vehicle-routing` example (Apache-2.0); see the repository [NOTICE](
 A transport **request** is a pickup and a dropoff that **one** vehicle must
 serve, **pickup first**, without ever exceeding its capacity in between.
 
-That coupling is the entire difference from [vehicle-routing](../vehicle-routing),
-and it is why this is a separate use case: here every stop drags its partner along,
-and every part of the solver that differs — the constraints, the moves, the ruin
-operators — follows from that one fact. Vehicle routing can carry such pairs too, as
-visit groups whose delivery names its pickup ([Pickups on the route](../vehicle-routing/README.md#pickups-on-the-route)),
-beside visits loaded at the depot; this use case is the one built for plans where every
-request is a pair.
+This model assumes every request has two stops. Its constraints, search moves and
+ruin operators account for the pickup and dropoff as a pair. For a plan that mixes
+pickup-and-delivery pairs with deliveries loaded at the depot, use
+[vehicle routing](../vehicle-routing/README.md#pickups-on-the-route).
 
 Uses adaptive large-neighborhood search, running on the generic
 engine in [`core/optimaru/`](../../../core/optimaru).

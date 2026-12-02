@@ -1,12 +1,10 @@
 # optimaru
 
-A metaheuristic optimization engine for real-world routing, scheduling,
-timetabling and allocation problems — with 24 ready-to-use models.
+optimaru is a metaheuristic optimization engine with 24 Python models for routing,
+scheduling, timetabling and allocation. The Python wheel includes the compiled C++17 solver.
 
-The solver core is C++17 and ships compiled in the wheel; you use it from
-Python. Every business rule and preference is a constraint *plugin*: switch it
-on or off, change its weight, make it hard or soft, or pick it several times
-with different settings — without touching the solver.
+Business rules and preferences are constraint plugins. You can choose which constraints to use,
+set their weights and levels, and include the same constraint more than once with different settings.
 
 ```bash
 pip install optimaru

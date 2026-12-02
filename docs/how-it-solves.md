@@ -1,11 +1,10 @@
 # How a solve runs, in the code
 
-Every use case runs the same loop: build a first solution, then improve it one
-move at a time, each move judged by an acceptor, with perturbation when the
-search stalls, until a limit is reached. This page follows that loop step by step
-and says, for each step, where it is in the code, which settings change it, and
-how to add to it. The steps and their names are those of the flowchart on
-[optimaru.com](https://optimaru.com/en/solutions/engine/).
+Each use case builds an initial solution and searches for improvements one move at a time.
+An acceptor decides which moves to keep. If the search stalls, the solver can perturb the
+current solution to explore a different part of the search space. The loop runs until a
+stop condition is met. The steps below match the [flowchart on optimaru.com](https://optimaru.com/en/solutions/engine/)
+and link to the code, settings and extension points for each step.
 
 ![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
 
