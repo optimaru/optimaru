@@ -164,6 +164,7 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
         Page(("Extending a use case",), "extending.md", "Contributing"),
         Page(("Extending, step by step",), "extending-step-by-step.md", "Contributing"),
         Page(("Modeling your own problem in Python",), "modeling.md", "Docs"),
+        Page(("Coming from another solver",), "coming-from-another-solver.md", "Docs"),
         Page(("Use cases", "Overview and constraint contract"), "use-cases/README.md", "Docs"),
     ]
     for use_case in use_cases:

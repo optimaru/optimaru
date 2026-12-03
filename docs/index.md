@@ -89,6 +89,9 @@ their defaults. See the [use-case guides](use-cases/README.md) and the
 - **[Using optimaru from an AI assistant](ai-assistants.md)**: the MCP server
   (`pip install "optimaru[mcp]"`, `python -m optimaru.mcp`) and the site's `llms.txt` /
   `llms-full.txt`.
+- **[Coming from another solver](coming-from-another-solver.md)**: for people who model with a
+  local-search constraint solver or a MIP/CP modeling tool: their concepts mapped to optimaru's
+  names, and how to port a model and a constraint.
 - **[Changelog](changelog.md)**.
 
 The source, the benchmarks against OR-Tools and the notebooks are on

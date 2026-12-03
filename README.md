@@ -247,7 +247,9 @@ Each use case also has a worked example in its own files, `docs/use-cases/<slug>
 from Python, then a new one written as a component, tested, made cheaper per move and moved to the
 default fast path, with the steps per second measured at each stage.
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the rules for a pull request, and
-[`docs/extending.md`](docs/extending.md) the full contracts.
+[`docs/extending.md`](docs/extending.md) the full contracts. Coming from another solver or modeling
+tool? [`docs/coming-from-another-solver.md`](docs/coming-from-another-solver.md) maps its concepts
+to optimaru's names.
 
 ## Use-case guides
 
