@@ -27,9 +27,8 @@
 // case needs; placement_objective(defaults, prepare) is that for a use case
 // on bind_constraints(). `Reported` is the module's Score type:
 // optimaru::Score or HardMediumSoftScore (decoded with the domain's medium
-// fold); a use case with its own Score passes optimaru::Score and sets
-// names.score_object and
-// names.score_levels.
+// fold); a use case with a Score of its own passes optimaru::Score and sets
+// names.score_object and names.score_levels.
 //
 // The rows are keyed by the use case's ids (names.element / list / value),
 // never by indices. Python's shape of them is in docs/use-cases/README.md
