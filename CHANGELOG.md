@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
+
+**From 0.13.0.** Additive: vehicle routing gains reload stops, so a vehicle can make several
+trips a day (`VisitModel.reload`, `VehicleMetrics.trips`); `VehicleMetrics.stops` no longer counts
+reload stops. Plans without reload stops score and search as before. Hosted solves keep the HTTP
+status of malformed error responses.
 
 - **Vehicle routing: several trips per vehicle.** A visit with `reload=True` (C++
   `Visit::reload`) is a reload stop, usually at a depot: the vehicle takes on there the
