@@ -9,6 +9,10 @@ easiest way to write it (one plain function) to the fastest, then adds a move, a
 step. [`docs/extending.md`](docs/extending.md) is the full reference, with real use-case code to
 copy from.
 
+A question, or an idea you want to talk through before writing code, goes to
+[GitHub Discussions](https://github.com/optimaru/optimaru/discussions); bugs go to the
+[issues](https://github.com/optimaru/optimaru/issues).
+
 ## Set up
 
 ```sh

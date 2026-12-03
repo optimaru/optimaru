@@ -15,6 +15,11 @@ finish in one use case, read that use case's `use-cases/<slug>/extending.md`
 constraint from a pick in Python to the default fast path in six steps and measures
 the steps per second at each.
 
+A problem that is none of the use cases does not need C++ at first:
+[Modeling your own problem in Python](modeling.md) writes its constraints as Python
+functions on the same engine, slower per step. This page is where such a model goes once
+it has to run faster.
+
 ## In short
 
 A cost and a move are independent: adding one never touches the other, and neither

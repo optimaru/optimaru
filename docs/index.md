@@ -1,8 +1,31 @@
 # optimaru
 
-optimaru is a metaheuristic optimization engine with 24 Python models for routing,
-scheduling, timetabling and allocation. The Python wheel includes the precompiled
-solver, which is written in header-only C++17.
+optimaru plans routes, schedules, timetables and packings. It is a metaheuristic optimization
+engine with 24 ready-made Python models: you describe the problem in Python or JSON, pick and weigh
+the constraints, and the search returns a good plan within the time you give it. The Python wheel
+includes the precompiled solver, which is written in header-only C++17.
+
+<img alt="Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds" src="assets/vehicle-routing-routes.png" width="560">
+
+*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of the
+[vehicle-routing notebook](../examples/vehicle-routing.ipynb)
+([open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)).*
+
+**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
+mean gap of **1.45%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.24% at the same budget
+([vehicle-routing benchmark](../benchmarks/vehicle-routing/README.md);
+measured 2026-11-30, every other use case in [`benchmarks/`](../benchmarks/README.md)).
+
+| Family | Use cases |
+| --- | --- |
+| Routing and logistics | [vehicle routing](use-cases/vehicle-routing/README.md) (CVRPTW), [pickup and delivery](use-cases/pickup-delivery/README.md) (PDPTW), [order picking](use-cases/order-picking/README.md), [facility location](use-cases/facility-location/README.md) |
+| Scheduling | [employee shifts](use-cases/employee-scheduling/README.md), [flight crew](use-cases/flight-crew-scheduling/README.md), [maintenance](use-cases/maintenance-scheduling/README.md), [project jobs](use-cases/project-job-scheduling/README.md) (RCPSP), [semiconductor fab](use-cases/semiconductor-scheduling/README.md), [food packaging](use-cases/food-packaging/README.md), [task assigning](use-cases/task-assigning/README.md), [meetings](use-cases/meeting-scheduling/README.md) |
+| Timetabling | [school timetabling](use-cases/school-timetabling/README.md), [conference](use-cases/conference-scheduling/README.md), [sports league](use-cases/sports-league-scheduling/README.md), [tournament](use-cases/tournament-scheduling/README.md) |
+| Allocation and packing | [bed allocation](use-cases/bed-allocation/README.md), [bin packing](use-cases/bin-packing/README.md), [box sizing](use-cases/box-sizing/README.md), [container loading](use-cases/container-loading/README.md) (3D), [knapsack](use-cases/knapsack/README.md), [assembly-line balancing](use-cases/assembly-line-balancing/README.md), [quadratic assignment](use-cases/quadratic-assignment/README.md), [max-cut](use-cases/max-cut/README.md) |
+
+Every use case has a [notebook](../examples) that opens
+in Colab.
 
 ## Quick start
 
@@ -66,4 +89,6 @@ their defaults. See the [use-case guides](use-cases/README.md) and the
 - **[Changelog](changelog.md)**.
 
 The source, the benchmarks against OR-Tools and the notebooks are on
-[GitHub](https://github.com/optimaru/optimaru).
+[GitHub](https://github.com/optimaru/optimaru). Questions and ideas go to
+[GitHub Discussions](https://github.com/optimaru/optimaru/discussions), bugs to the
+[issues](https://github.com/optimaru/optimaru/issues).

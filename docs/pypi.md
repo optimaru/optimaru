@@ -3,6 +3,18 @@
 optimaru is a metaheuristic optimization engine with 24 Python models for routing,
 scheduling, timetabling and allocation. The Python wheel includes the compiled C++17 solver.
 
+![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)
+
+*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of the
+[vehicle-routing notebook](https://github.com/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
+([open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)).*
+
+**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
+mean gap of **1.45%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.24% at the same budget
+([details](https://github.com/optimaru/optimaru/blob/main/benchmarks/vehicle-routing/README.md);
+measured 2026-11-30).
+
 Business rules and preferences are constraint plugins. You can choose which constraints to use,
 set their weights and levels, and include the same constraint more than once with different settings.
 
@@ -111,6 +123,40 @@ instances such as `vehicle_capacity_cost`, which is `VehicleCapacityCost()`.
 `constraint_info()` on a use case lists its constraints with their default level
 and weight.
 
+## Your own problem, in Python
+
+`optimaru.modeling` solves a problem that none of the use cases covers, written in Python, with
+the same engine. Declare the decisions and write each constraint as a function of one unit; the
+engine re-asks only the units a move touched:
+
+```python
+import math, random
+from optimaru import modeling as om
+
+rng = random.Random(0)
+points = [(50, 50)] + [(rng.uniform(0, 100), rng.uniform(0, 100)) for _ in range(20)]  # 0: depot
+demands = [rng.randint(1, 9) for _ in range(20)]
+model = om.ListModel(lists=3, elements=20)  # 20 visits in three ordered routes
+
+@model.constraint(level="hard")
+def capacity(route, visits):
+    return max(0, sum(demands[v] for v in visits) - 40)
+
+@model.constraint(level="soft")
+def driving(route, visits):
+    stops = [0, *(v + 1 for v in visits), 0]
+    return sum(math.dist(points[a], points[b]) for a, b in zip(stops, stops[1:]))
+
+solution = om.solve(model, time_limit_seconds=5)
+print(solution.lists, solution.score)
+```
+
+A model can carry scenarios, and a constraint with a risk measure (`om.expected()`,
+`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them. Python constraints are
+slower than the use cases' C++ ones, and a model solves single-start on your machine, never on
+the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
+details.
+
 ## The optimaru API
 
 The optimaru API is the Enterprise edition: this engine as a hosted service. Its solve
@@ -162,7 +208,9 @@ and `constraint_info()` their defaults.
 
 - Website: <https://optimaru.com>
 - Source, docs and benchmarks against OR-Tools: <https://github.com/optimaru/optimaru>
-- Example notebooks, one per use case: <https://github.com/optimaru/optimaru/tree/main/examples>
+- Example notebooks, one per use case, each opens in Colab: <https://github.com/optimaru/optimaru/tree/main/examples>
+- Documentation: <https://optimaru.github.io/optimaru/>
+- Questions and ideas: <https://github.com/optimaru/optimaru/discussions>
 
 This package is the free, open-source edition (Apache-2.0). The Enterprise
 edition hosts the same engine as the optimaru API.

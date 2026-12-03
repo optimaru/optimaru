@@ -19,6 +19,39 @@
   adds components for picks the default assembly does not hold, and marks their spec classes
   `scored_here`. This repository has no such header; nothing changes in how it solves.
 
+- **Your own problem, in Python: `optimaru.modeling`.** A new subpackage (not a use case)
+  defines a problem without C++ and solves it with the same engine. An `AssignmentModel`
+  (every entity takes one of the values, optionally none) or a `ListModel` (elements in
+  ordered lists, optionally left out) holds the decisions; each constraint is a Python
+  function of one unit (a value and its entities, a list and its elements), which the engine
+  re-asks only for the units a move touched, or of the whole solution (`scope="global"`), on
+  the hard, medium or soft level with a weight. A model can carry scenarios: a constraint
+  with a risk measure (`expected`, `quantile`, `cvar`, `worst_case`) is evaluated per
+  scenario, summed per scenario and aggregated over the solution's totals. `solve`,
+  `calculate_score`, `constraint_costs`, a grouped `SolverConfig` and `on_new_best` work as
+  in the use cases; a model solves single-start and on this machine only (with an API key
+  set, `solve` refuses it). `setup.py` builds its extension, `optimaru.modeling._engine`,
+  with every use case or when `OPTIMARU_USE_CASES` names `modeling`; CI tests it in a job of
+  its own. Guide: `docs/modeling.md`; notebook: `examples/modeling.ipynb`; a knapsack and a
+  capacitated vehicle routing model score as the built-in use cases do
+  (`tests/modeling/test_parity.py`). No default solve changes.
+
+- **Docs: a front page for newcomers.** The README opens with what optimaru is, a route map drawn
+  by the vehicle-routing notebook (`docs/assets/vehicle-routing-routes.png`), the CVRPLIB Set X
+  benchmark in one line, the 24 use cases linked to their guides and a ten-line example; the
+  details that were there before follow below. The docs home page gets the picture, the benchmark
+  line and the linked table; the PyPI page the picture and the benchmark line. Every notebook in
+  `examples/` has an "Open in Colab" badge and a first cell that installs optimaru where it is
+  missing. GitHub Discussions is linked from the README,
+  `CONTRIBUTING.md` and the issue chooser.
+
+## 0.14.0
+
+**From 0.13.0.** Additive: vehicle routing gains reload stops, so a vehicle can make several
+trips a day (`VisitModel.reload`, `VehicleMetrics.trips`); `VehicleMetrics.stops` no longer counts
+reload stops. Plans without reload stops score and search as before. Hosted solves keep the HTTP
+status of malformed error responses.
+
 - **Vehicle routing: several trips per vehicle.** A visit with `reload=True` (C++
   `Visit::reload`) is a reload stop, usually at a depot: the vehicle takes on there the
   depot loads of the visits up to its next reload stop, so a route makes one trip more per

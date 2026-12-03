@@ -5,6 +5,7 @@ so the site follows the packages under optimaru/ without hand-kept lists:
 
 - reference/<use case>.md: mkdocstrings sections for optimaru.<use case>
   (the package, `models`, `constraints` and the `_core` extension stubs);
+- reference/modeling.md: the generic modeling layer, `optimaru.modeling`;
 - reference/constraint-base.md: the shared constraint-spec base;
 - reference/api.md: the setting that moves a solve to the optimaru API;
 - SUMMARY.md: the site navigation (read by mkdocs-literate-nav).
@@ -54,6 +55,7 @@ nav["Home"] = "index.md"
 nav["How a solve runs, in the code"] = "how-it-solves.md"
 nav["Extending a use case"] = "extending.md"
 nav["Extending, step by step"] = "extending-step-by-step.md"
+nav["Modeling your own problem in Python"] = "modeling.md"
 nav["Use cases", "Overview and constraint contract"] = "use-cases/README.md"
 for use_case in use_cases():
     slug = use_case.replace("_", "-")
@@ -74,6 +76,14 @@ for use_case in use_cases():
     mkdocs_gen_files.set_edit_path(path, f"../optimaru/{use_case}/__init__.py")
     nav["API reference", f"optimaru.{use_case}"] = path
 
+with mkdocs_gen_files.open("reference/modeling.md", "w") as page:
+    page.write(
+        "# `optimaru.modeling`\n\nGenerated from `optimaru/modeling/` and the stubs of its compiled extension. "
+        "[Modeling your own problem in Python](../modeling.md) is the guide.\n\n::: optimaru.modeling\n\n"
+        "::: optimaru.modeling._engine\n    options:\n      members:\n        - SolverConfig\n"
+    )
+mkdocs_gen_files.set_edit_path("reference/modeling.md", "../optimaru/modeling/__init__.py")
+nav["API reference", "optimaru.modeling"] = "reference/modeling.md"
 with mkdocs_gen_files.open("reference/constraint-base.md", "w") as page:
     page.write("# Constraint-spec base\n\n::: optimaru._constraint\n")
 nav["API reference", "optimaru._constraint"] = "reference/constraint-base.md"
