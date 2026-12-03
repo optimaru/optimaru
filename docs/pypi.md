@@ -168,7 +168,7 @@ details.
 Every use case answers two read-only questions about a solution, locally, like
 `constraint_costs`: `recommend_placements` scores every place of one element or entity
 and returns the best ones, and `explain_placements` says what each placed one costs and
-what keeps each unplaced one out, constraint by constraint. Continuing the example:
+what keeps each unplaced one out, constraint by constraint. Continuing the vehicle routing example above:
 
 ```python
 best = vrp.recommend_placements(plan, "C1", top=2)
