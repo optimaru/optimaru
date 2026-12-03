@@ -15,6 +15,18 @@
   `core/optimaru/python/constraint_binding.hpp`, and employee scheduling's factory) lets a pick
   whose name the build does not score raise its own error in place of "unknown constraint".
 
+- **Vehicle routing: several trips per vehicle.** A visit with `reload=True` (C++
+  `Visit::reload`) is a reload stop, usually at a depot: the vehicle takes on there the
+  depot loads of the visits up to its next reload stop, so a route makes one trip more per
+  reload stop it holds. With one in the plan the capacity costs hold the most a route
+  carries at any one point, per trip (a load picked up on the route rides on past it), as
+  does the group operators' insertion scan. A reload stop has no demand, does not count
+  toward `max_stops`, and is optional (left off every route it costs nothing unless its
+  `unassigned_penalty_minutes` says otherwise). `VehicleMetrics.trips` counts a route's
+  trips, `VehicleMetrics.stops` no longer counts reload stops, and unused reload stops are
+  not listed in `RouteSolution.unassigned`. Plans without reload
+  stops score and search as before. The guide's "Several trips: reload stops" has the
+  recipe for up to k trips per vehicle.
 - Hosted solves preserve the HTTP status in `ApiError` when an error response has an invalid
   reason or its body cannot be read. Transient HTTP failures remain eligible for polling retries.
 

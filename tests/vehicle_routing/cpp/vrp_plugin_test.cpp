@@ -40,6 +40,11 @@
 //       hand in both capacity costs, the check that refuses a pickup outside
 //       afterVisitIndices, and a ScoreChecks::Full solve(plan) of paired
 //       pickups and depot deliveries on the default assembly
+//   (r) reload stops (Visit::reload): the per-trip peak by hand in both
+//       capacity costs, with a pickup riding past a reload stop, maxStopsCost
+//       and the unassigned penalty leaving reload stops out, the check that
+//       refuses a loaded reload stop, and a ScoreChecks::Full solve(plan) of a
+//       plan with reload stops at every depot on the default assembly
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -1781,6 +1786,107 @@ void verifyPickups() {
     std::printf("\n");
 }
 
+// A reload stop at the hand instance's depot (location 0), appended to the
+// plan's visits; returns its index.
+int addReload(VehicleRoutePlan& plan) {
+    Visit visit;
+    visit.id = "r" + std::to_string(plan.visits.size());
+    visit.name = visit.id;
+    visit.locationIndex = 0;
+    visit.maxEndTime = 24 * 3600;
+    visit.serviceDuration = 120;
+    visit.reload = true;
+    plan.visits.push_back(visit);
+    return static_cast<int>(plan.visits.size()) - 1;
+}
+
+void verifyReloads() {
+    std::printf("== (r) Reload stops ==\n");
+    {
+        // Hand route 0 1 2 3, demand 3 each against 10: 12 in one trip, two over.
+        VehicleRoutePlan plan = handRouted();
+        const int reload = addReload(plan);
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 2.0, "one trip holds the summed demand");
+        check(plan.hasReloads() && needsConstraintAssembly(plan),
+              "a plan with reload stops is scored on the assembly");
+        // 0 1 r 2 3: 6, then 6.
+        plan.vehicles[0].visitIndices = {0, 1, reload, 2, 3};
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "each trip holds its own load");
+        plan.vehicles[0].capacity = 5;
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "the charge is the largest trip's");
+        // Extra dimension (2 each against 3): 4 per trip, one over.
+        for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {3};
+        for (int k = 0; k < 4; ++k) plan.visits[static_cast<std::size_t>(k)].demands = {2};
+        check(rawCosts(plan, "vehicleCapacitiesCost")[0] == 1.0, "per trip in every dimension");
+    }
+    {
+        // Visit 3's load (3) picked up at visit 1 rides past the reload stop:
+        // 0 1 r 2 3 carries 6, 3 + 3, then 3 + 3 (visit 2), 3, 0.
+        VehicleRoutePlan plan = handRouted();
+        const int reload = addReload(plan);
+        plan.visits[1].groupIndex = 0;
+        plan.visits[3].groupIndex = 0;
+        plan.visits[3].afterVisitIndices = {1};
+        plan.visits[3].pickupVisitIndex = 1;
+        plan.vehicles[0].visitIndices = {0, 1, reload, 2, 3};
+        plan.vehicles[0].capacity = 5;
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "a picked-up load rides on");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        const int reload = addReload(plan);
+        const int spare = addReload(plan);
+        plan.vehicles[0].visitIndices = {0, 1, reload, 2, 3};
+        plan.vehicles[0].maxStops = 4;
+        check(rawCosts(plan, "maxStopsCost")[0] == 0.0, "a reload stop is not a stop");
+        check(plan.visits[static_cast<std::size_t>(spare)].unassignedPenalty() == 0,
+              "a reload stop is optional by default");
+        plan.visits[static_cast<std::size_t>(spare)].unassignedPenaltyMinutes = 4;
+        check(rawCosts(plan, "unassignedVisitsCost")[0] == 4.0,
+              "unless its penalty says otherwise");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        const int reload = addReload(plan);
+        plan.visits[static_cast<std::size_t>(reload)].demand = 1;
+        check(refused(plan), "a reload stop with a demand is refused");
+    }
+    {
+        // Two reload stops at every depot, tight capacities.
+        VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/29);
+        for (Vehicle& vehicle : plan.vehicles) vehicle.capacity = 12;
+        for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+            for (int k = 0; k < 2; ++k) {
+                Visit visit;
+                visit.id = "r" + std::to_string(v) + "-" + std::to_string(k);
+                visit.name = visit.id;
+                visit.locationIndex = plan.vehicles[v].startLocationIndex;
+                visit.maxEndTime = 24 * 3600;
+                visit.serviceDuration = 600;
+                visit.reload = true;
+                plan.visits.push_back(visit);
+            }
+        }
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(2);
+        config.seed = 7;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        bool corrupted = false;
+        try {
+            Solver(config).solve(plan);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreMismatchError: %s\n", e.what());
+        }
+        check(!corrupted, "2s FULL_ASSERT solve with reload stops");
+        VehicleRoutePlan again = plan;
+        check(calculateScore(again) == plan.score,
+              "plan.score == calculateScore with reload stops");
+        check(plan.score.hard == 0, "the reload stops make the tight capacities feasible");
+    }
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1800,6 +1906,7 @@ int main() {
     verifyNegativeThresholds();
     verifySchedulesAndLoads();
     verifyPickups();
+    verifyReloads();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

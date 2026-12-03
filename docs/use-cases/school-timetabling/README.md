@@ -50,6 +50,7 @@ must mean no violation). `offset=0` is the plain shaping.
 `level="medium"` raises `ValueError` (this use case has no medium level).
 Details: [`optimaru/school_timetabling/`](python.md#plugin-constraint-assembly-constraints).
 
+
 ## Enterprise constraints
 
 These 6 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.school_timetabling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).

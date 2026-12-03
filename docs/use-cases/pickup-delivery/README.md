@@ -446,6 +446,7 @@ A profile may consist of these lists alone and drive as another profile does
   `profile_requests_index`. Both constraints are engine-only: the CP-SAT reference
   has no plugin for them.
 
+
 ## Enterprise constraints
 
 These 8 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.pickup_delivery.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).

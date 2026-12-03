@@ -145,6 +145,7 @@ Measured on one thread (2026-11-12), the move off and on:
 The tables of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling)
 have the 30 s runs instance by instance, beside CP-SAT's.
 
+
 ## Enterprise constraints
 
 These 3 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.project_job_scheduling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).

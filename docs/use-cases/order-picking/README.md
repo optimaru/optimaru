@@ -164,6 +164,7 @@ op.solve(solution, constraints=[
 `op.constraint_costs(solution, picks)` keys the second pick
 `distance_from_previous_pick_task_cost#2`. The CP-SAT reference takes integral offsets.
 
+
 ## Enterprise constraints
 
 These 5 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.order_picking.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).

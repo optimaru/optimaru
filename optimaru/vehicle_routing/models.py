@@ -243,6 +243,33 @@ class VisitModel(StrictModel):
         ),
     )
 
+    reload: bool = Field(
+        default=False,
+        description=(
+            "A reload stop, usually at a depot's location: the vehicle unloads what it carries from "
+            "the depot and takes on the loads of the visits up to its next reload stop (or the end "
+            "of the route), so a route makes one trip more per reload stop it holds. The capacity "
+            "costs then hold the most a route carries at any one point, which is per trip. A reload "
+            "stop has no demand, no demands, no group, no `after` and no `picked_up_at`; it does not "
+            "count toward a vehicle's `max_stops`, and it is optional: left off every route it "
+            "costs nothing unless `unassigned_penalty_minutes` says otherwise. Its "
+            "`service_duration` is the time to load. A reload stop serves one trip of one vehicle: for "
+            "up to k trips per vehicle, give k - 1 reload stops per vehicle (kept to it, if need be, "
+            "with a travel profile's `forbidden_visits`). Unused reload stops are not listed in the "
+            "solution's `unassigned`."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_reload(self):
+        if self.reload and (
+            self.demand != 0 or any(self.demands) or self.group or self.after or self.picked_up_at is not None
+        ):
+            raise ValueError(
+                f"visit {self.id}: a reload stop has demand 0 and no demands, group, after or picked_up_at"
+            )
+        return self
+
     @model_validator(mode="after")
     def _check_windows(self):
         if not self.time_windows:
@@ -379,7 +406,8 @@ class VehicleMetrics(StrictModel):
     order and arrival times with the vehicle's travel profile.
     """
 
-    stops: int = 0
+    stops: int = 0  # visits served, reload stops not counted
+    trips: int = 0  # the trips that serve at least one visit; 0 for an idle vehicle
     load: int = 0  # total demand carried
     driving_seconds: int = 0
     driving_meters: int = 0
@@ -393,7 +421,7 @@ class VehicleMetrics(StrictModel):
 
 class RouteSolution(StrictModel):
     routes: dict[str, list[VisitStop]]  # vehicle id -> ordered stops
-    unassigned: list[str] = Field(default_factory=list)  # visit ids
+    unassigned: list[str] = Field(default_factory=list)  # visit ids; unused reload stops are not listed
     score: str
     feasible: bool
     total_driving_seconds: int
@@ -463,6 +491,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
                 time_windows=visit.time_windows,
                 demands=visit.demands,
                 pickup_visit_index=-1 if visit.picked_up_at is None else visit_index[visit.picked_up_at],
+                reload=visit.reload,
             )
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
@@ -537,10 +566,19 @@ def vehicle_metrics(
         taken = breaks.get(vehicle.id, [])
         profile = vehicle.profile_index
         load = driving = meters = waiting = service = 0
+        served = trips = 0
+        open_trip = False  # a reload stop (or the start) with no visit after it yet
         previous = vehicle.start_location_index
         departure = vehicle.departure_time
         for stop in stops:
             visit = visit_by_id[stop.visit_id]
+            if visit.reload:
+                open_trip = True
+            else:
+                served += 1
+                if open_trip or trips == 0:
+                    trips += 1
+                    open_trip = False
             load += visit.demand
             driving += plan.driving_time(previous, visit.location_index, profile)
             meters += plan.driving_distance(previous, visit.location_index, profile)
@@ -563,7 +601,8 @@ def vehicle_metrics(
             meters += plan.driving_distance(previous, vehicle.end_location_index, profile)
             departure += leg
         metrics[vehicle.id] = VehicleMetrics(
-            stops=len(stops),
+            stops=served,
+            trips=trips,
             load=load,
             driving_seconds=driving,
             driving_meters=meters,
@@ -598,6 +637,7 @@ _VISIT_COSTS = (
     ("group", None, ("visit_group_cost",)),
     ("after", [], ("visit_order_cost",)),
     ("picked_up_at", None, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
+    ("reload", False, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
 )
 
 
@@ -662,8 +702,8 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     )
     if constraints is None and not has_route_policy:
         # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
-        # dimensions and loads picked up on the route need no entry above: Solver.solve itself
-        # scores such a plan on the default constraints.
+        # dimensions, loads picked up on the route and reload stops need no entry above:
+        # Solver.solve itself scores such a plan on the default constraints.
         solver.solve(plan)
     else:
         if constraints is None:
@@ -691,7 +731,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     score = plan.score
     return RouteSolution(
         routes=routes,
-        unassigned=[v.id for v in plan.visits if v.id not in assigned],
+        unassigned=[v.id for v in plan.visits if v.id not in assigned and not v.reload],
         score=str(score),
         feasible=score.is_feasible(),
         total_driving_seconds=sum(m.driving_seconds for m in metrics.values()),

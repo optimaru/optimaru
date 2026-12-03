@@ -69,6 +69,7 @@ class Visit:
         time_windows: list[tuple[int, int]] = ...,
         demands: list[int] = ...,
         pickup_visit_index: int = -1,
+        reload: bool = False,
     ) -> None: ...
     id: str
     name: str
@@ -101,6 +102,14 @@ class Visit:
     load (`demand` and `demands`) is picked up, one of `after_visit_indices`; -1 (the
     default) when it is loaded at the depot. On a plan with such a visit the capacity
     costs hold the most a route carries at any one point instead of its summed demand."""
+    reload: bool
+    """A reload stop: the vehicle unloads what it carries from the depot and takes on the
+    depot loads of the visits up to its next reload stop (or the end of the route), so a
+    route makes one trip more per reload stop it holds. The capacity costs then hold the
+    most a route carries at any one point, which is per trip. A reload stop has no demand,
+    no demands, no group, no `after_visit_indices` and no pickup; it does not count
+    toward `Vehicle.max_stops`, and left off every route it costs nothing unless
+    `unassigned_penalty_minutes` says otherwise. Its service duration is the time to load."""
     def unassigned_penalty(self) -> int: ...
     @property
     def vehicle_index(self) -> int:
