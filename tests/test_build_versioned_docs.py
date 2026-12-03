@@ -61,3 +61,18 @@ def test_a_tag_keeps_its_own_banner_template(tmp_path):
     (tmp_path / "overrides" / "main.html").write_text("own")
     docs.prepare_release_tree(tmp_path, "v0.9.0")
     assert (tmp_path / "overrides" / "main.html").read_text() == "own"
+
+
+def test_the_root_gets_the_newest_llms_txt_that_exists(tmp_path):
+    for folder in ("latest", "dev"):
+        (tmp_path / folder).mkdir()
+    for name in docs.LLMS_FILES:
+        (tmp_path / "dev" / name).write_text(f"dev {name}")
+    # A release from before the files existed: the root takes dev's.
+    assert docs.copy_llms_txt(tmp_path, ["latest", "dev"]) == "dev"
+    assert (tmp_path / "llms.txt").read_text() == "dev llms.txt"
+    for name in docs.LLMS_FILES:
+        (tmp_path / "latest" / name).write_text(f"latest {name}")
+    assert docs.copy_llms_txt(tmp_path, ["latest", "dev"]) == "latest"
+    assert (tmp_path / "llms-full.txt").read_text() == "latest llms-full.txt"
+    assert docs.copy_llms_txt(tmp_path, ["0.4"]) is None

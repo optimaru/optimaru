@@ -186,6 +186,15 @@ earlier release than yours; a request carries all its own fields. The
 [guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#solving-on-the-optimaru-api)
 has the details.
 
+## From an AI assistant
+
+`pip install "optimaru[mcp]"` adds an MCP server for AI assistants, `python -m optimaru.mcp` (or
+`optimaru-mcp`), on stdio. Its tools list the use cases, give a use case's constraints and the JSON
+schema of its input, solve (on your machine, or on the optimaru API when `OPTIMARU_API_KEY` is set;
+the time limit is capped by `OPTIMARU_MCP_MAX_SECONDS`, 60 by default) and score a solution. The
+documentation site also carries `llms.txt` and `llms-full.txt`. The
+[guide](https://optimaru.github.io/optimaru/latest/ai-assistants/) has client configuration.
+
 ## Use cases
 
 | Family | `optimaru.…` |

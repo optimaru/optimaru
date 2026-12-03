@@ -1,0 +1,115 @@
+# Using optimaru from an AI assistant
+
+An AI assistant can read optimaru's documentation in a form made for language models, and it can
+solve with optimaru through an MCP server that the package ships. Both are optional; neither
+changes how the package solves.
+
+## The documentation as text: llms.txt
+
+Every version of this site carries two plain-text files in the [llms.txt](https://llmstxt.org/)
+format, written from the same pages as the site on every build:
+
+- `llms.txt`: what optimaru is, then one link per page with its first sentence. The per-use-case
+  "Adding a constraint" guides and the changelog are under "Optional".
+- `llms-full.txt`: the text of every page outside "Optional" (the home page, how a solve runs, the
+  extending guides, the use-case overview and every use case's guide, Python and C++ pages) in one
+  file, its links made absolute.
+
+They sit at the root of each version built since they were added (`dev/llms.txt`, and every
+release from the one after 0.13), and the site's root holds the newest release's pair, or dev's
+while no release has them: <https://optimaru.github.io/optimaru/llms.txt> and
+<https://optimaru.github.io/optimaru/llms-full.txt>. Give an assistant one of these addresses when
+it should answer from the documentation rather than from what it remembers.
+
+## The MCP server
+
+The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) is how an assistant calls
+tools on your machine. optimaru's server is an optional extra, built on the official MCP Python
+SDK:
+
+```bash
+pip install "optimaru[mcp]"
+python -m optimaru.mcp     # or: optimaru-mcp
+```
+
+It talks over stdio, so you do not start it yourself: the assistant's MCP client starts it as a
+subprocess and stops it when it is done.
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `list_use_cases` | The 24 use cases, each with its family and what it decides. |
+| `describe_use_case` | A use case's constraints (name, default level and weight, whether it is on by default, label, description) and the JSON schema of the input `solve` takes: a problem model for most use cases, a request for vehicle routing, pickup and delivery, order picking, employee scheduling and school timetabling. |
+| `solve` | Solves that JSON and returns the solution's JSON (with its score). Takes `time_limit_seconds` (10 by default), `random_seed` and `constraints`, a list of picks such as `[{"name": "travel_time_cost", "weight": 10}]` that replaces the default set. |
+| `score_solution` | Scores a solution without solving: the engine's hard and soft score and, per constraint, its level, weight, total raw cost and the number of units (vehicles, shifts, ...) that have a cost. For a request use case it takes the request beside the solution; an employee scheduling request is scored with its own `constraints`, and a school timetabling request with `weights` needs the same costs as `constraints` (quickstart mode is not scored). |
+
+A typical conversation: the assistant lists the use cases, picks one, reads its schema, builds a
+problem from what you told it, solves, explains the score from `score_solution`, then changes a
+constraint's weight or level and solves again.
+
+### Limits
+
+The tools read and compute; none writes a file or keeps anything between calls. A solve is
+bounded:
+
+- Its time limit is at most `OPTIMARU_MCP_MAX_SECONDS` seconds, 60 unless the server's environment
+  says otherwise; a longer one asked for is cut to it, and the answer says which limit it ran with.
+- It runs one search start, whatever a request asks for, and a request's `full_assert` (a slow
+  debugging check) is turned off.
+- Solves run one at a time: a second call waits until the first is done.
+
+### Where it solves
+
+On the machine that runs the server, unless the server's environment has `OPTIMARU_API_KEY`: then
+`solve` goes to the optimaru API exactly as `solve` and `solve_request` do in Python
+([Solving on the optimaru API](use-cases/README.md#solving-on-the-optimaru-api)), and its answer
+says `"solved_on": "optimaru API"`. The problem then leaves the machine. `score_solution`,
+`describe_use_case` and `list_use_cases` always run locally.
+
+### Configuring an MCP client
+
+Most MCP clients (desktop assistants, coding assistants, editor extensions) read a JSON
+configuration with one entry per server: the command to start it, its arguments and its
+environment. The entry for optimaru, in the shape most clients use:
+
+```json
+{
+  "mcpServers": {
+    "optimaru": {
+      "command": "python",
+      "args": ["-m", "optimaru.mcp"],
+      "env": {"OPTIMARU_MCP_MAX_SECONDS": "30"}
+    }
+  }
+}
+```
+
+- `command` must be the Python that has `optimaru[mcp]` installed. With a virtual environment,
+  give its interpreter's full path (`/path/to/venv/bin/python`, or `...\Scripts\python.exe` on
+  Windows), or use the `optimaru-mcp` script from that environment as the command, with no
+  arguments.
+- With [uv](https://docs.astral.sh/uv/), a client can start the server without an installed
+  environment: `"command": "uvx"`, `"args": ["--from", "optimaru[mcp]", "optimaru-mcp"]`.
+- To solve on the optimaru API, add `"OPTIMARU_API_KEY": "om_live_..."` to `env`. Leave it out to
+  solve locally.
+- Clients that add servers from a command line take the same three parts: a name (`optimaru`),
+  the command and its arguments, and the environment variables.
+
+Where the configuration file lives and what the top-level key is called differ between clients;
+their documentation says. To check the server outside a client, run it under the MCP project's
+inspector, or start it by hand: it waits silently for a client on stdin.
+
+### From Python
+
+The tool functions are plain functions of `optimaru.mcp` as well, with the same arguments:
+
+```python
+from optimaru import mcp
+
+mcp.list_use_cases()[0]["use_case"]                 # 'assembly_line_balancing'
+schema = mcp.describe_use_case("knapsack")["input_schema"]
+```
+
+`optimaru.mcp.create_server()` returns the server object, for embedding it or testing it with the
+SDK's in-process client.

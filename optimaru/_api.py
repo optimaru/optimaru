@@ -817,7 +817,8 @@ def model_solve(slug: str, model: type, *, dicts: bool = False) -> Callable[[Cal
     `model`, which is what ``solve(model)`` returns here too. A compiled problem is
     solved in place, which a result that comes back as JSON cannot do: it is refused,
     naming the way out. `dicts` is for a ``solve()`` that also takes a dict of the
-    model's shape and returns the solved model for it.
+    model's shape and returns the solved model for it. The decorated function's
+    ``problem_model`` attribute is `model`.
     """
 
     def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:
@@ -845,6 +846,8 @@ def model_solve(slug: str, model: type, *, dicts: bool = False) -> Callable[[Cal
             # The caller's own class, so that a subclass of the model comes back as one, as it does here.
             return _read(type(problem), _solve_job(settings, slug, body), slug, model)
 
+        # What the problem's JSON is, for tools that build one (optimaru.mcp).
+        solve_here_or_on_the_api.problem_model = model  # type: ignore[attr-defined]
         return solve_here_or_on_the_api
 
     return decorate

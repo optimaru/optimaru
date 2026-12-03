@@ -47,6 +47,18 @@ status of malformed error responses.
   not listed in `RouteSolution.unassigned`. Plans without reload
   stops score and search as before. The guide's "Several trips: reload stops" has the
   recipe for up to k trips per vehicle.
+
+- **An MCP server for AI assistants, and llms.txt.** `pip install "optimaru[mcp]"` installs the
+  official MCP Python SDK and `optimaru-mcp` (also `python -m optimaru.mcp`), a stdio server with four
+  tools: `list_use_cases`, `describe_use_case` (constraints and the input's JSON schema), `solve`
+  (locally, or on the optimaru API when `OPTIMARU_API_KEY` is set; the time limit is capped by
+  `OPTIMARU_MCP_MAX_SECONDS`, 60 by default, with one search start) and `score_solution` (the score
+  and every constraint's raw cost, without solving). The tools are plain functions of
+  `optimaru.mcp` too. `_api.model_solve` records its model as the decorated `solve`'s
+  `problem_model`. The docs site now carries `llms.txt` and `llms-full.txt` (llmstxt.org), written
+  by `scripts/llms_txt.py` from the page list the navigation is built from, in every version and,
+  for the newest release, at the site root; new page "Using optimaru from an AI assistant".
+
 - Hosted solves preserve the HTTP status in `ApiError` when an error response has an invalid
   reason or its body cannot be read. Transient HTTP failures remain eligible for polling retries.
 
