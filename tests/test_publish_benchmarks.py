@@ -849,6 +849,8 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
     assert "| 10 s | 2/2 | 3.00% | 3.00% | 0/2 | 0/2 | 1/2 |" in block
     assert "| 60 s | 2/2 | 1.50% | 1.50% | 0/2 | 1/2 | 2/2 |" in block
     assert "| 100-200 | 1 | 2.00% | 1.00% |" in block and "| 400-600 | 1 | 4.00% | 2.00% |" in block
+    assert "Gap = (distance − best known) / best known, over the runs" in block
+    assert "Between budgets, same seed: from 10 s to 60 s 2 instances ended better and 0 worse." in block
     assert "**Spread over seeds** (0 and 1) on 1 of the instances" in block
     assert "| X-n101-k25 | 100 customers | 2.50% (2.00 – 3.00) | 0.75% (0.50 – 1.00) |" in block
     assert "by 1.00 points at 10 s and 0.50 points at 60 s on average" in block

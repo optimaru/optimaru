@@ -73,7 +73,10 @@ CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items).
 ## Time budgets
 
 The engine alone on all 160 Falkenauer instances at 10 s and 60 s, one run per instance and
-budget (the runner's seed, 1), against the best-known bin count of the OR-Library files.
+budget (the runner's seed, 1), against the best-known bin count of the OR-Library files. Those
+counts date from the files' publication: on `u120_08`, `u120_19` and `u250_07` they are one bin
+above the capacity lower bound, which is the optimum and which the engine reaches, so those three
+have a negative gap.
 `--exact-max-size 0` leaves CP-SAT out; the publisher reads the files from `budgets/` (see
 [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)), the uniform and the
 triplet classes run apart and concatenated into one list:

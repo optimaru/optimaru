@@ -1143,6 +1143,29 @@ def _spread_lines(name: str, entry: dict) -> list[str]:
     return lines
 
 
+def _moved_lines(budgets: dict[float, dict]) -> list[str]:
+    """How many instances ended better or worse with the next budget than with the one before."""
+    steps = []
+    pairs = list(budgets.items())
+    for (shorter, before), (longer, after) in zip(pairs, pairs[1:]):
+        old = {run.instance: run.gap for run in before["runs"]}
+        better = worse = 0
+        for run in after["runs"]:
+            gap, was = run.gap, old.get(run.instance)
+            if gap == was or run.instance not in old:
+                continue
+            if was is None or (gap is not None and gap < was):
+                better += 1
+            else:
+                worse += 1
+        steps.append(
+            f"from {_seconds(shorter)} to {_seconds(longer)} {better} instances ended better and {worse} worse"
+            if better or worse
+            else f"from {_seconds(shorter)} to {_seconds(longer)} no instance's result changed"
+        )
+    return ["", f"Between budgets, same seed: {'; '.join(steps)}."] if steps else []
+
+
 def budgets_block(name: str, entry: dict, args: argparse.Namespace, *, heading: str = "###") -> str:
     """A set's `budgets` block: the summary per budget, the mean gap of each group, the spread."""
     spec = BUDGET_SETS[name]
@@ -1151,7 +1174,7 @@ def budgets_block(name: str, entry: dict, args: argparse.Namespace, *, heading: 
     lines = [
         f"{heading} {spec.title}: gap to the best known by time budget",
         "",
-        f"{len(first_runs)} instances. Gap = ({spec.gap_of}), over the runs with a complete plan; "
+        f"{len(first_runs)} instances. Gap = ({spec.gap_of}, over the runs with a complete plan; "
         "the counts are of all runs. Lower is better.",
         "",
         "| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |",
@@ -1176,6 +1199,7 @@ def budgets_block(name: str, entry: dict, args: argparse.Namespace, *, heading: 
                 continue
             cells = [_gap_text(budget_stats(runs)["meanGap"]) for runs in per_budget]
             lines.append(f"| {label} | {len(per_budget[0])} | {' | '.join(cells)} |")
+    lines += _moved_lines(budgets)
     lines += _spread_lines(name, entry)
     lines += ["", _budgets_footer(entry, args)]
     return "\n".join(lines)
