@@ -1,17 +1,38 @@
 # optimaru
 
-A metaheuristic optimization engine with 24 Python models for routing,
-scheduling, timetabling and allocation.
+[![PyPI](https://img.shields.io/pypi/v/optimaru)](https://pypi.org/project/optimaru/)
+[![Python](https://img.shields.io/pypi/pyversions/optimaru)](https://pypi.org/project/optimaru/)
+[![Docs](https://img.shields.io/badge/docs-optimaru.github.io-2a78d6)](https://optimaru.github.io/optimaru/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
 
-This repository contains the free, open-source edition. The Enterprise edition
-hosts the same engine as the optimaru API. To switch an existing Python program
-to the API, configure your API key
-([Solving on the optimaru API](#solving-on-the-optimaru-api)).
+optimaru plans routes, schedules, timetables and packings. It is one Python package with 24
+ready-made models: you describe the problem in Python or JSON, pick and weigh the constraints,
+and a metaheuristic search written in C++17 returns a good plan within the time you give it.
+Prebuilt wheels, no C++ toolchain, Apache-2.0.
 
-Documentation: <https://optimaru.github.io/optimaru/> (built from [`docs/`](docs)
-with MkDocs, which generates the API reference from the source code). Each minor release
-has its own documentation in the version menu. `latest/` shows the most recent
-release, `dev/` shows `main`, and paths such as `0.13/` and `0.12/` show their respective releases.
+<img alt="Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds" src="docs/assets/vehicle-routing-routes.png" width="560">
+
+*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of
+[`examples/vehicle-routing.ipynb`](examples/vehicle-routing.ipynb).*
+
+**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
+mean gap of **1.45%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.24% at the same budget
+([`benchmarks/vehicle-routing`](benchmarks/vehicle-routing/README.md); measured 2026-11-30, every
+other use case in [`benchmarks/`](benchmarks/README.md)).
+
+## Use cases
+
+| Family | Use cases (each links to its guide) |
+| --- | --- |
+| Routing and logistics | [vehicle routing](docs/use-cases/vehicle-routing) (CVRPTW), [pickup and delivery](docs/use-cases/pickup-delivery) (PDPTW), [order picking](docs/use-cases/order-picking), [facility location](docs/use-cases/facility-location) |
+| Scheduling | [employee shifts](docs/use-cases/employee-scheduling), [flight crew](docs/use-cases/flight-crew-scheduling), [maintenance](docs/use-cases/maintenance-scheduling), [project jobs](docs/use-cases/project-job-scheduling) (RCPSP), [semiconductor fab](docs/use-cases/semiconductor-scheduling), [food packaging](docs/use-cases/food-packaging), [task assigning](docs/use-cases/task-assigning), [meetings](docs/use-cases/meeting-scheduling) |
+| Timetabling | [school timetabling](docs/use-cases/school-timetabling), [conference](docs/use-cases/conference-scheduling), [sports league](docs/use-cases/sports-league-scheduling), [tournament](docs/use-cases/tournament-scheduling) |
+| Allocation and packing | [bed allocation](docs/use-cases/bed-allocation), [bin packing](docs/use-cases/bin-packing), [box sizing](docs/use-cases/box-sizing), [container loading](docs/use-cases/container-loading) (3D), [knapsack](docs/use-cases/knapsack), [assembly-line balancing](docs/use-cases/assembly-line-balancing), [quadratic assignment](docs/use-cases/quadratic-assignment), [max-cut](docs/use-cases/max-cut) |
+
+Every use case has a notebook in [`examples/`](examples) that builds a fictional problem, solves
+it, draws the result and changes the rules; each one opens in Colab from the table there.
 
 ## Quick start
 
@@ -19,47 +40,58 @@ release, `dev/` shows `main`, and paths such as `0.13/` and `0.12/` show their r
 pip install optimaru
 ```
 
-Each use case has a subpackage, such as `optimaru.vehicle_routing` and
-`optimaru.school_timetabling`. Prebuilt wheels are available for Linux, macOS and
-Windows (Python 3.11+, pydantic 2.11+). No C++ toolchain is needed. Every use case has
-two entry points: `solve(problem, ...)` for a problem built in Python, and
-`solve_request(request)` for a pydantic request (JSON in, JSON out).
-
 ```python
 from optimaru import vehicle_routing as vrp
-from optimaru.vehicle_routing.constraints import (
-    TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost, get_constraints,
-)
 
-# Depot at index 0, then three customers.
-locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),
-             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]
+locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),  # depot first,
+             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]  # then customers
 #                    id    name  location demand ready     due        service (s)
 visits = [vrp.Visit(f"C{i}", f"C{i}", i + 1, 2, 8 * 3600, 20 * 3600, 600) for i in range(3)]
 vehicles = [vrp.Vehicle("V1", 6, 0, departure_time=7 * 3600)]
 plan = vrp.VehicleRoutePlan("demo", locations, vehicles, visits)
 
-config = vrp.SolverConfig()
-config.stop.time_limit_seconds = 2
-solver = vrp.Solver(config)
-
-solver.solve(plan)                      # default constraints
-print(plan.score, plan.routes())        # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
-
-# Pick and reweight constraints; the solver does not change.
-solver.solve_with_constraints(plan, get_constraints([
-    VehicleCapacityCost(),
-    UnassignedVisitsCost(),
-    TravelTimeCost(weight=10),
-]))
-print(plan.score)                       # 0hard/0medium/-9660soft
+solved = vrp.solve(plan, time_limit_seconds=2)
+print(solved.score, solved.routes())  # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
 ```
+
+Constraints are plugins: pick them, reweight them, move them between the hard, medium and soft
+levels; the solver does not change.
+
+```python
+from optimaru.vehicle_routing.constraints import TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost
+
+solved = vrp.solve(plan, time_limit_seconds=2, constraints=[
+    VehicleCapacityCost(),            # hard by default
+    UnassignedVisitsCost(),           # leave it out and skipping every visit is free
+    TravelTimeCost(weight=10),        # every driving second counts ten times
+])
+print(solved.score)                   # 0hard/0medium/-9660soft
+```
+
+Prebuilt wheels are available for Linux, macOS and Windows (Python 3.11+, pydantic 2.11+). Each
+use case is a subpackage, such as `optimaru.vehicle_routing` and `optimaru.school_timetabling`,
+with two entry points: `solve(problem, ...)` for a problem built in Python, and
+`solve_request(request)` for a pydantic request (JSON in, JSON out). The compiled `Solver` class
+is there too: `vrp.Solver(config).solve(plan)` solves in place, and
+`solve_with_constraints(plan, get_constraints([...]))` takes the picks.
 
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
 more than once. Each use case's `constraint_info()` function lists its constraints and
 their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the
 [notebooks](examples).
+
+## Documentation and help
+
+- Documentation: <https://optimaru.github.io/optimaru/> (built from [`docs/`](docs)
+  with MkDocs, which generates the API reference from the source code). Each minor release
+  has its own documentation in the version menu. `latest/` shows the most recent
+  release, `dev/` shows `main`, and paths such as `0.13/` and `0.12/` show their respective releases.
+- Questions and ideas: [GitHub Discussions](https://github.com/optimaru/optimaru/discussions).
+  Bugs: [issues](https://github.com/optimaru/optimaru/issues).
+- This repository contains the free, open-source edition. The Enterprise edition hosts the same
+  engine as the optimaru API. To switch an existing Python program to the API, configure your API
+  key ([Solving on the optimaru API](#solving-on-the-optimaru-api)).
 
 ## Solving on the optimaru API
 
@@ -211,19 +243,12 @@ default fast path, with the steps per second measured at each stage.
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the rules for a pull request, and
 [`docs/extending.md`](docs/extending.md) the full contracts.
 
-## Use cases
+## Use-case guides
 
 [`docs/use-cases/README.md`](docs/use-cases/README.md) lists all 24 use cases
-and the constraint contract they share. Each use case's guide in
+([table above](#use-cases)) and the constraint contract they share. Each use case's guide in
 `docs/use-cases/<slug>/` has a short usage example, and `extending.md` beside it
 adds a constraint step by step in that use case's files.
-
-Routing and logistics: vehicle routing (CVRPTW), pickup & delivery (PDPTW),
-order picking, facility location. Scheduling: employee shifts, flight crew,
-maintenance, project-job (RCPSP), semiconductor fab, food packaging, task
-assigning, meeting. Timetabling: school timetabling, conference, sports league,
-tournament. Allocation and packing: bed allocation, bin packing, box sizing,
-container loading (3D), knapsack, assembly-line balancing, quadratic assignment, max-cut.
 
 ```sh
 uv sync                                    # editable install; builds all 24 extensions (and modeling's) in place

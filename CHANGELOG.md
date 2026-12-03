@@ -19,6 +19,15 @@
   capacitated vehicle routing model score as the built-in use cases do
   (`tests/modeling/test_parity.py`). No default solve changes.
 
+- **Docs: a front page for newcomers.** The README opens with what optimaru is, a route map drawn
+  by the vehicle-routing notebook (`docs/assets/vehicle-routing-routes.png`), the CVRPLIB Set X
+  benchmark in one line, the 24 use cases linked to their guides and a ten-line example; the
+  details that were there before follow below. The docs home page gets the picture, the benchmark
+  line and the linked table; the PyPI page the picture and the benchmark line. Every notebook in
+  `examples/` has an "Open in Colab" badge and a first cell that installs optimaru where it is
+  missing. GitHub Discussions is linked from the README,
+  `CONTRIBUTING.md` and the issue chooser.
+
 ## 0.14.0
 
 **From 0.13.0.** Additive: vehicle routing gains reload stops, so a vehicle can make several

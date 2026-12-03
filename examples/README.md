@@ -13,6 +13,9 @@ pip install "optimaru>=0.9.0" matplotlib jupyter
 jupyter lab
 ```
 
+Or open one in Colab from the tables below: its first code cell installs optimaru and matplotlib when
+optimaru is missing, and does nothing where it is installed.
+
 Requires Python 3.11+ and optimaru 0.5.1 or later; the vehicle-routing and pickup-delivery notebooks
 need 0.6.0 or later, which takes depots and travel profiles, the last section of the order-picking
 notebook ("Another warehouse") needs 0.9.0 or later, which takes the layout, and the box-sizing and
@@ -50,47 +53,47 @@ explained notebook, and the others follow the same outline:
 
 ### Routing and logistics
 
-| Notebook | The question it answers |
-| --- | --- |
-| [Vehicle routing](vehicle-routing.ipynb) | Which truck serves which customer, in what order, within capacity and time windows? |
-| [Pickup and delivery](pickup-delivery.ipynb) | How do you route vehicles when every order has a pickup that must come before its dropoff? |
-| [Order picking](order-picking.ipynb) | How do trolleys walk a warehouse to collect the items of many orders? |
-| [Facility location](facility-location.ipynb) | Which facilities should open, and which consumers should each one serve? |
+| Notebook | The question it answers | |
+| --- | --- | --- |
+| [Vehicle routing](vehicle-routing.ipynb) | Which truck serves which customer, in what order, within capacity and time windows? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb) |
+| [Pickup and delivery](pickup-delivery.ipynb) | How do you route vehicles when every order has a pickup that must come before its dropoff? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/pickup-delivery.ipynb) |
+| [Order picking](order-picking.ipynb) | How do trolleys walk a warehouse to collect the items of many orders? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/order-picking.ipynb) |
+| [Facility location](facility-location.ipynb) | Which facilities should open, and which consumers should each one serve? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/facility-location.ipynb) |
 
 ### Scheduling
 
-| Notebook | The question it answers |
-| --- | --- |
-| [Employee scheduling](employee-scheduling.ipynb) | Who works which shift, given coverage, skills and rest rules? |
-| [Flight crew scheduling](flight-crew-scheduling.ipynb) | Which crew member takes each seat on each flight? |
-| [Maintenance scheduling](maintenance-scheduling.ipynb) | When does each job run, and which crew does it? |
-| [Project job scheduling](project-job-scheduling.ipynb) | How do you sequence the jobs of several projects on shared resources? |
-| [Semiconductor scheduling](semiconductor-scheduling.ipynb) | Which machine runs each lot operation, and when? |
-| [Food packaging](food-packaging.ipynb) | In what order should each production line run its jobs, given cleaning time between products? |
-| [Task assigning](task-assigning.ipynb) | Which employee takes each task, and in what order? |
-| [Meeting scheduling](meeting-scheduling.ipynb) | When and where does each meeting happen, so that the people who need to attend can? |
+| Notebook | The question it answers | |
+| --- | --- | --- |
+| [Employee scheduling](employee-scheduling.ipynb) | Who works which shift, given coverage, skills and rest rules? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/employee-scheduling.ipynb) |
+| [Flight crew scheduling](flight-crew-scheduling.ipynb) | Which crew member takes each seat on each flight? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/flight-crew-scheduling.ipynb) |
+| [Maintenance scheduling](maintenance-scheduling.ipynb) | When does each job run, and which crew does it? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/maintenance-scheduling.ipynb) |
+| [Project job scheduling](project-job-scheduling.ipynb) | How do you sequence the jobs of several projects on shared resources? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/project-job-scheduling.ipynb) |
+| [Semiconductor scheduling](semiconductor-scheduling.ipynb) | Which machine runs each lot operation, and when? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/semiconductor-scheduling.ipynb) |
+| [Food packaging](food-packaging.ipynb) | In what order should each production line run its jobs, given cleaning time between products? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/food-packaging.ipynb) |
+| [Task assigning](task-assigning.ipynb) | Which employee takes each task, and in what order? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/task-assigning.ipynb) |
+| [Meeting scheduling](meeting-scheduling.ipynb) | When and where does each meeting happen, so that the people who need to attend can? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/meeting-scheduling.ipynb) |
 
 ### Timetabling
 
-| Notebook | The question it answers |
-| --- | --- |
-| [School timetabling](school-timetabling.ipynb) | When does each class meet each teacher during the week? |
-| [Conference scheduling](conference-scheduling.ipynb) | Which timeslot and room does each talk get? |
-| [Sports league scheduling](sports-league-scheduling.ipynb) | Who plays whom in each round, and at home or away? |
-| [Tournament scheduling](tournament-scheduling.ipynb) | Which teams play on which court each day, fairly? |
+| Notebook | The question it answers | |
+| --- | --- | --- |
+| [School timetabling](school-timetabling.ipynb) | When does each class meet each teacher during the week? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/school-timetabling.ipynb) |
+| [Conference scheduling](conference-scheduling.ipynb) | Which timeslot and room does each talk get? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/conference-scheduling.ipynb) |
+| [Sports league scheduling](sports-league-scheduling.ipynb) | Who plays whom in each round, and at home or away? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/sports-league-scheduling.ipynb) |
+| [Tournament scheduling](tournament-scheduling.ipynb) | Which teams play on which court each day, fairly? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/tournament-scheduling.ipynb) |
 
 ### Allocation and packing
 
-| Notebook | The question it answers |
-| --- | --- |
-| [Bed allocation](bed-allocation.ipynb) | Which bed does each patient get for their stay? |
-| [Bin packing](bin-packing.ipynb) | What is the smallest number of bins that holds every item? |
-| [Box sizing](box-sizing.ipynb) | Which few box sizes should a warehouse stock, so that it ships the least air? |
-| [Container loading](container-loading.ipynb) | Where does every box stand: on which pallet, in which carton, and in what order into the van? |
-| [Knapsack](knapsack.ipynb) | Which items give the most value within a weight limit? |
-| [Assembly-line balancing](assembly-line-balancing.ipynb) | How do you split ordered tasks across as few stations as possible? |
-| [Quadratic assignment](quadratic-assignment.ipynb) | Where should each facility go, so that heavy flows travel short distances? |
-| [Max-cut](max-cut.ipynb) | How do you split a graph in two to maximize the weight of the edges between the sides? |
+| Notebook | The question it answers | |
+| --- | --- | --- |
+| [Bed allocation](bed-allocation.ipynb) | Which bed does each patient get for their stay? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bed-allocation.ipynb) |
+| [Bin packing](bin-packing.ipynb) | What is the smallest number of bins that holds every item? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bin-packing.ipynb) |
+| [Box sizing](box-sizing.ipynb) | Which few box sizes should a warehouse stock, so that it ships the least air? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/box-sizing.ipynb) |
+| [Container loading](container-loading.ipynb) | Where does every box stand: on which pallet, in which carton, and in what order into the van? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/container-loading.ipynb) |
+| [Knapsack](knapsack.ipynb) | Which items give the most value within a weight limit? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/knapsack.ipynb) |
+| [Assembly-line balancing](assembly-line-balancing.ipynb) | How do you split ordered tasks across as few stations as possible? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/assembly-line-balancing.ipynb) |
+| [Quadratic assignment](quadratic-assignment.ipynb) | Where should each facility go, so that heavy flows travel short distances? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/quadratic-assignment.ipynb) |
+| [Max-cut](max-cut.ipynb) | How do you split a graph in two to maximize the weight of the edges between the sides? | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/max-cut.ipynb) |
 
 ## Going further
 
