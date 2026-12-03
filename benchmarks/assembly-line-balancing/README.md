@@ -68,3 +68,41 @@ it, otherwise the best its authors' solver found in 100 s.
 
 CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
+
+## Time budgets
+
+The engine alone on the instances of the table above at 10 s and 60 s, one run per instance and
+budget (the runner's seed, 1), against the archive's upper bound (an engine plan with fewer
+stations has a negative gap). `--exact-max-size 0` leaves CP-SAT out; the publisher reads the
+files from `budgets/` (see [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)),
+the four data sets concatenated into one list:
+
+```sh
+uv run assembly-line-balancing-public-bench --dataset large --instance instance_n=100_1 \
+  --instance instance_n=100_125 --instance instance_n=100_250 --instance instance_n=100_375 \
+  --instance instance_n=100_500 --exact-max-size 0 --seconds 10 --json   # and small, medium, very-large
+```
+
+<!-- budgets:start -->
+## Results: time budgets
+
+### SALBP-1: gap to the best known by time budget
+
+20 instances. Gap = (stations − archive upper bound) / archive upper bound, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 20/20 | 0.91% | 0.00% | 14/20 | 14/20 | 16/20 |
+| 60 s | 20/20 | 0.91% | 0.00% | 14/20 | 14/20 | 16/20 |
+
+| Data set | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| small | 5 | 0.00% | 0.00% |
+| medium | 5 | 0.00% | 0.00% |
+| large | 5 | 2.40% | 2.40% |
+| very-large | 5 | 1.25% | 1.25% |
+
+Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+<!-- budgets:end -->

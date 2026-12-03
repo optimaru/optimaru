@@ -166,12 +166,70 @@ check, and the public-instance runners show their own budgets. Every results
 block, `RESULTS.md` and `PUBLIC_BENCHMARKS.md` state the budget it was measured with (30 s per solver
 and instance for most); pass that `--seconds` to reproduce it.
 
+## Gap to the best known by time budget
+
+How close the engine comes to the best-known solutions of public instance sets, and how that
+moves with the time it gets: the engine alone, on its default settings and one thread, at 10 s
+and 60 s per instance, and at 300 s as well on CVRPLIB Set X. No other solver is run for these
+tables. The gap is (value − best known) / best known, averaged over the runs with a complete plan;
+"within 1%" counts all runs, so a run without a complete plan counts against it. Each set's
+README has the full tables: the median, the runs at the best known and within 2%, and the mean
+gap by size or class where the set has them.
+
+- **One seed per instance and budget** (seed 0; the bin packing, QAPLIB and SALBP runners'
+  default, 1): a row is one run, not an average. To show how far one run moves, ten Set X
+  instances (two per size bucket) are also run with seeds 1 and 2 at every budget; the vehicle
+  routing README has that spread.
+- **Distances** are the ones the best-known solutions are listed under: on CVRPLIB Set X the
+  rounded integer Euclidean distance of CVRPLIB, on Solomon and Gehring & Homberger the DIMACS
+  convention (distance alone, every distance truncated to one decimal). Li & Lim is the exception:
+  its best-known solutions rank fewest vehicles first on unrounded distances, while the harness
+  rounds each leg to a tenth and puts no price on a vehicle, so a gap there compares distances of
+  plans that may differ in vehicles, and can be negative.
+- **References**: CVRPLIB's best-known solutions (read at the commit `vrptw.MIRROR_COMMIT` pins for
+  VRPTW, from the catalog mirror for Set X), SINTEF's Li & Lim table, OR-Library's best-known bin
+  counts for Falkenauer, the QAPLIB solution files and the SALBP archive's upper bounds (an engine
+  plan below one has a negative gap).
+- **Left out**: Augerat Set A (27 small instances, most at their optimum within 30 s already) and
+  RG30, whose runner carries no reference makespans. The generated comparisons have no best known.
+
+The runs are made on one machine with at most four single-threaded runs side by side, and the
+measuring session's own other work (builds, tests) kept to the efficiency cores (`taskpolicy -b`);
+every table states the machine, the engine and how many runs shared it. The tables below were measured on 2026-12-03 on
+`main` at 1122cd3 (after 0.13.0, before 0.14.0): the public sets of pickup and delivery, bin
+packing, QAPLIB and SALBP from 10:52 to 12:26 KST, four lanes side by side, and the vehicle
+routing sets from 15:03 to 19:54 KST (`--jobs 4`; the seed spread two runs per seed, side by
+side). The machine was not idle: other sessions' builds and a virtual machine kept the one-minute
+load average at a median of about 20 in the first window and 12 in the second, with peaks above
+60, but every run kept a core of its own (about 95% CPU), every run used its whole budget, and
+the machine did not sleep (`pmset -g log`). For comparison, Set X's 30 s table in the vehicle
+routing README (measured on 0.12.1 on 2026-11-30) has a mean gap of 1.45%, between this table's
+10 s and 60 s rows.
+
+<!-- budgets:start -->
+| Set | Instances | 10 s: mean gap · within 1% | 60 s: mean gap · within 1% | 300 s: mean gap · within 1% |
+| --- | ---: | ---: | ---: | ---: |
+| [CVRPLIB Set X](vehicle-routing/README.md) | 100 | 1.63% · 29% | 1.32% · 40% | 1.09% · 56% |
+| [Solomon VRPTW (100 customers)](vehicle-routing/README.md) | 56 | 1.01% · 59% | 0.87% · 64% | not run |
+| [Gehring & Homberger VRPTW (200 to 1000 customers)](vehicle-routing/README.md) | 300 | 7.79% · 11% | 5.73% · 14% | not run |
+| [Li & Lim PDPTW (100 customers)](pickup-delivery/cpsat/PUBLIC_BENCHMARKS.md) | 56 | -0.69% · 95% | -0.69% · 95% | not run |
+| [Falkenauer bin packing](bin-packing/README.md) | 160 | -0.03% · 100% | -0.03% · 100% | not run |
+| [QAPLIB (30 to 50 facilities)](quadratic-assignment/cpsat/PUBLIC_BENCHMARKS.md) | 28 | 0.28% · 86% | 0.21% · 89% | not run |
+| [SALBP-1](assembly-line-balancing/README.md) | 20 | 0.91% · 70% | 0.91% · 70% | not run |
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget, at most 4 runs side by side. Each set's README has the tables by size or class where the set has them, and the median, the runs at the best known and within 2%. Instances without a reference solution are left out (5 of QAPLIB (30 to 50 facilities)).
+<!-- budgets:end -->
+
 ## Publishing results
 
 [`scripts/publish_benchmarks.py`](../scripts/publish_benchmarks.py) writes the
 results blocks of these READMEs (between `<!-- results:start -->` and
-`<!-- results:end -->`) and the homepage's benchmark data from the JSON the
-harnesses print; its docstring lists the file each harness's output goes in.
+`<!-- results:end -->`, and the `budgets` blocks of the time-budget tables) and the homepage's
+benchmark data from the JSON the harnesses print; its docstring lists the file each harness's
+output goes in. The time-budget files (`budgets/<set>.<seconds>s.json`) are published all
+together, with `--engine` naming the engine they measured and `--side-by-side` the most runs
+that shared the machine at once; the homepage gets them in
+`src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
 date. Two guides quote their table by hand and are updated with it (the
 "Latest run" line of `docs/use-cases/knapsack/README.md` and of

@@ -67,3 +67,32 @@ cd benchmarks/quadratic-assignment/cpsat && uv run quadratic-assignment-public-b
 The CP-SAT reference is disabled by default on these instances because its
 current linearization creates O(n^4) pair variables. Use `--exact-max-size N`
 when measuring that model deliberately; build time is included in its result.
+
+## Time budgets
+
+The engine alone on the same instances at 10 s and 60 s, one run per instance and budget (the
+runner's seed, 1), against the QAPLIB best-known value; the publisher reads the files from
+`budgets/` (see [benchmarks/README.md](../../README.md#gap-to-the-best-known-by-time-budget)):
+
+```sh
+for s in 10 60; do
+  uv run quadratic-assignment-public-bench --all --exact-max-size 0 --seconds $s --json > budgets/qaplib.${s}s.json
+done
+```
+
+<!-- budgets:start -->
+## Results: time budgets
+
+### QAPLIB (30 to 50 facilities): gap to the best known by time budget
+
+28 instances. Gap = (cost − best known) / best known, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 28/28 | 0.28% | 0.00% | 15/28 | 24/28 | 28/28 |
+| 60 s | 28/28 | 0.21% | 0.00% | 18/28 | 25/28 | 28/28 |
+
+Between budgets, same seed: from 10 s to 60 s 10 instances ended better and 0 worse.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. 5 more instances of the run have no reference solution and no gap, so they are left out. One seed per row — a snapshot, not a statistical study.
+<!-- budgets:end -->

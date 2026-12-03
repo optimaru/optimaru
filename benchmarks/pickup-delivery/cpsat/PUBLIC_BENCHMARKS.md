@@ -153,3 +153,44 @@ Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and inst
 
 The independent scorer verifies every stop exactly once, same vehicle,
 pickup-before-delivery, running load, all time windows and depot return time.
+
+## Time budgets
+
+The engine alone on all 56 whole instances at 10 s and 60 s, one run per instance and budget
+(seed 0), against the distance of the best-known solution. That solution ranks fewest vehicles
+first and its distance is unrounded, while the engine minimizes the distance of legs rounded to a
+tenth with no price on a vehicle: a negative gap is a shorter plan that may use more vehicles. The
+publisher reads the files from `budgets/` (see
+[benchmarks/README.md](../../README.md#gap-to-the-best-known-by-time-budget)):
+
+```bash
+for s in 10 60; do
+  uv run pickup-delivery-public-bench --all --backend engine --seconds $s --out budgets/pdp-li-lim.${s}s.json
+done
+```
+
+<!-- budgets:start -->
+## Results: time budgets
+
+### Li & Lim PDPTW (100 customers): gap to the best known by time budget
+
+56 instances. Gap = (distance − best-known distance) / best-known distance, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 56/56 | -0.69% | -0.02% | 45/56 | 53/56 | 54/56 |
+| 60 s | 56/56 | -0.69% | -0.02% | 45/56 | 53/56 | 54/56 |
+
+| Class | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| lc1 | 9 | -4.71% | -4.71% |
+| lc2 | 8 | -0.01% | -0.01% |
+| lr1 | 12 | 0.19% | 0.19% |
+| lr2 | 11 | 0.10% | 0.10% |
+| lrc1 | 8 | -0.06% | -0.06% |
+| lrc2 | 8 | 0.14% | 0.14% |
+
+Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+<!-- budgets:end -->

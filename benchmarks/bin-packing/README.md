@@ -73,6 +73,49 @@ CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items).
 "Best known" is the bin count the OR-Library file states. For u120_19 the file states 50;
 49 is the capacity bound, ceil(total weight / capacity), and a packing with 49 bins exists.
 
+## Time budgets
+
+The engine alone on all 160 Falkenauer instances at 10 s and 60 s, one run per instance and
+budget (the runner's seed, 1), against the best-known bin count of the OR-Library files. Those
+counts date from the files' publication: on `u120_08`, `u120_19` and `u250_07` they are one bin
+above the capacity lower bound, which is the optimum and which the engine reaches, so those three
+have a negative gap. `--exact-max-size 0` leaves CP-SAT out; the publisher reads the files from `budgets/` (see
+[benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)), the uniform and the
+triplet classes run apart and concatenated into one list:
+
+```sh
+U=$(for c in u120 u250 u500 u1000; do for i in $(seq -w 0 19); do printf -- "--instance ${c}_$i "; done; done)
+uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10s.json  # then T: t60 ... t501
+```
+
+<!-- budgets:start -->
+## Results: time budgets
+
+### Falkenauer bin packing: gap to the best known by time budget
+
+160 instances. Gap = (bins − best known) / best known, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
+| 60 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
+
+| Class | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| u120 | 20 | -0.20% | -0.20% |
+| u250 | 20 | -0.05% | -0.05% |
+| u500 | 20 | 0.00% | 0.00% |
+| u1000 | 20 | 0.00% | 0.00% |
+| t60 | 20 | 0.00% | 0.00% |
+| t120 | 20 | 0.00% | 0.00% |
+| t249 | 20 | 0.00% | 0.00% |
+| t501 | 20 | 0.00% | 0.00% |
+
+Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+<!-- budgets:end -->
+
 ## Search quality against a recorded baseline
 
 A search review found the C++ search 1-2 bins behind a pure-Python simulated-annealing
