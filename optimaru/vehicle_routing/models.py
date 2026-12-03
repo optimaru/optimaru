@@ -670,7 +670,6 @@ def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
     return uses
 
 
-@_api.request_solve("vehicle-routing", "RouteSolution")
 def _has_route_policy(request: RoutePlanRequest) -> bool:
     return any(
         v.max_travel_time
@@ -697,6 +696,7 @@ def _scoring_constraints(request: RoutePlanRequest, plan, constraints):
     return constraints
 
 
+@_api.request_solve("vehicle-routing", "RouteSolution")
 def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSolution:
     """Solve a routing request end-to-end and return the pydantic solution.
 

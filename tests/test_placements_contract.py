@@ -117,11 +117,13 @@ def test_explain_and_recommend_agree_and_change_nothing(use_case):
     assert _snapshot(module, problem) == before
 
 
-@pytest.mark.parametrize("use_case", ["knapsack", "vehicle_routing"])
-def test_the_picks_are_scored(use_case):
+@pytest.mark.parametrize(
+    ("use_case", "name"), [("knapsack", "selected_value_cost"), ("vehicle_routing", "travel_time_cost")]
+)
+def test_the_picks_are_scored(use_case, name):
     """``constraints=`` scores the picks: a selection of one constraint reports only it."""
     module, problem = _solved(use_case)
-    name = module.list_constraints()[0]
+    assert name in module.list_constraints()
     picks = [spec for spec in module.constraints.get_constraints() if spec.name == name]
     explained = module.explain_placements(problem, constraints=picks)
     for row in explained["placed"] + explained["unplaced"]:
