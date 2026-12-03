@@ -755,7 +755,9 @@ def _budget_x(seconds, seed, gaps, **protocol):
     }
 
 
-BUDGET_ARGS = argparse.Namespace(**vars(ARGS), machine_ko="m", engine="optimaru 0.0.0 (main at abc1234)")
+BUDGET_ARGS = argparse.Namespace(
+    **vars(ARGS), machine_ko="m", engine="optimaru 0.0.0 (main at abc1234)", side_by_side=4
+)
 
 
 def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
@@ -764,7 +766,7 @@ def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
         _budget_x(10.0, 0, {"X-n101-k25": (100, 0.0), "X-n106-k14": (105, 1.5), "X-n401-k29": (400, None)}),
         10.0,
     )
-    assert protocol == {"seed": 0, "jobs": 4}
+    assert protocol == {"seed": 0, "jobs": 4, "unreferenced": 0}
     assert [run.group for run in runs] == ["100-200", "100-200", "400-600"]
     stats = publish.budget_stats(runs)
     assert stats == {
@@ -854,7 +856,7 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
     assert "**Spread over seeds** (0 and 1) on 1 of the instances" in block
     assert "| X-n101-k25 | 100 customers | 2.50% (2.00 – 3.00) | 0.75% (0.50 – 1.00) |" in block
     assert "by 1.00 points at 10 s and 0.50 points at 60 s on average" in block
-    assert "with optimaru 0.0.0 (main at abc1234)" in block and "(seed 0, 4 runs side by side)" in block
+    assert "with optimaru 0.0.0 (main at abc1234)" in block and "(seed 0), at most 4 runs side by side." in block
 
     summary = publish.budgets_summary_block(loaded, BUDGET_ARGS)
     assert "| [CVRPLIB Set X](vehicle-routing/README.md) | 2 | 3.00% · 0% | 1.50% · 50% |" in summary
@@ -884,6 +886,20 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
                 "vrp-x.10s.seed1.json": _budget_x(10.0, 1, {"X-n106-k14": (105, 1.0)}),
             },
             "instances the main run has not",
+        ),
+        (
+            {
+                "vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}),
+                "vrp-x.60s.json": _budget_x(60.0, 0, {"X-n101-k25": (100, 1.0), "X-n106-k14": (105, 1.0)}),
+            },
+            "the budgets hold different instances",
+        ),
+        (
+            {
+                "vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}),
+                "vrp-x.10.0s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}),
+            },
+            "same set, budget and seed",
         ),
         ({"vrp-x.10s.seed0.json": _budget_x(10.0, 1, {"X-n101-k25": (100, 1.0)})}, "file name says seed 0"),
         ({"cvrp.10s.json": {}}, "expected <set>"),

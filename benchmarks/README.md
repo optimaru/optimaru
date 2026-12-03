@@ -207,7 +207,8 @@ results blocks of these READMEs (between `<!-- results:start -->` and
 `<!-- results:end -->`, and the `budgets` blocks of the time-budget tables) and the homepage's
 benchmark data from the JSON the harnesses print; its docstring lists the file each harness's
 output goes in. The time-budget files (`budgets/<set>.<seconds>s.json`) are published all
-together, with `--engine` naming the engine they measured; the homepage gets them in
+together, with `--engine` naming the engine they measured and `--side-by-side` the most runs
+that shared the machine at once; the homepage gets them in
 `src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
 date. Two guides quote their table by hand and are updated with it (the

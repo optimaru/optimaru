@@ -70,14 +70,16 @@ Falkenauer: instances 00, 10 and 19 of each class. Bins used; lower is better an
 CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items). Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
+"Best known" is the bin count the OR-Library file states. For u120_19 the file states 50;
+49 is the capacity bound, ceil(total weight / capacity), and a packing with 49 bins exists.
+
 ## Time budgets
 
 The engine alone on all 160 Falkenauer instances at 10 s and 60 s, one run per instance and
 budget (the runner's seed, 1), against the best-known bin count of the OR-Library files. Those
 counts date from the files' publication: on `u120_08`, `u120_19` and `u250_07` they are one bin
 above the capacity lower bound, which is the optimum and which the engine reaches, so those three
-have a negative gap.
-`--exact-max-size 0` leaves CP-SAT out; the publisher reads the files from `budgets/` (see
+have a negative gap. `--exact-max-size 0` leaves CP-SAT out; the publisher reads the files from `budgets/` (see
 [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)), the uniform and the
 triplet classes run apart and concatenated into one list:
 
@@ -88,9 +90,6 @@ uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10
 
 <!-- budgets:start -->
 <!-- budgets:end -->
-
-"Best known" is the bin count the OR-Library file states. For u120_19 the file states 50;
-49 is the capacity bound, ceil(total weight / capacity), and a packing with 49 bins exists.
 
 ## Search quality against a recorded baseline
 

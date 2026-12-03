@@ -39,7 +39,8 @@ whose file is missing keeps its README text and its homepage entry.
   (``pickup-delivery-public-bench --all --backend engine --out FILE``), ``bpp``, ``qaplib`` and
   ``salbp`` (their runners' ``--exact-max-size 0 --json``; SALBP's data sets concatenated into one
   list). ``budgets/<set>.<seconds>s.seed<N>.json`` are runs of some of the same instances with
-  another seed, published as the spread over seeds. ``--engine`` names the engine they measured.
+  another seed, published as the spread over seeds. ``--engine`` names the engine they measured and
+  ``--side-by-side`` the most of their runs that shared the machine at once.
 
 ``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR: each data set
 built from it is published as measured there. Put only one machine's results in a directory, and
@@ -978,7 +979,7 @@ def budget_runs(name: str, data, seconds: float, seed: int | None = None) -> tup
                     _vrp_distance(row["best_known_distance"], row),
                 )
             )
-        return runs, {"seed": protocol["seed"], "jobs": protocol.get("jobs", 1)}
+        return runs, {"seed": protocol["seed"], "jobs": protocol.get("jobs", 1), "unreferenced": 0}
     found = _check_budget_file(what, seconds, seed, data)
     for result in data:
         if name == "pdp-li-lim":
@@ -1023,15 +1024,15 @@ def budget_runs(name: str, data, seconds: float, seed: int | None = None) -> tup
                     str(result["best_known"]),
                 )
             )
-    return runs, {"seed": found, "jobs": 1}
+    return runs, {"seed": found, "jobs": None, "unreferenced": len(data) - len(runs)}
 
 
 def budget_stats(runs: list[BudgetRun]) -> dict:
     """Mean and median gap over the complete runs, and how many runs reach the best known or come
     within 1% and 2% of it (out of all runs: a run without a complete plan is within nothing)."""
     gaps = [run.gap for run in runs if run.gap is not None]
-    # A gap printed as 0.00% is at the best known: floating-point noise is not a miss.
-    tolerance = 1e-9
+    # Half the printed precision: a gap shown as 0.00% is at the best known.
+    tolerance = 0.005
     return {
         "instances": len(runs),
         "complete": len(gaps),
@@ -1058,11 +1059,18 @@ def load_budgets(directory: Path) -> dict[str, dict]:
         seed = None if match["seed"] is None else int(match["seed"])
         runs, protocol = budget_runs(name, json.loads(path.read_text()), seconds, seed)
         entry = found.setdefault(name, {"budgets": {}, "spread": {}})
+        held = entry["budgets"] if seed is None else entry["spread"].setdefault(seconds, {})
+        if (seconds if seed is None else seed) in held:
+            raise SystemExit(f"budgets/{path.name}: another file holds the same set, budget and seed")
         if seed is None:
-            entry["budgets"][seconds] = {"runs": runs, **protocol}
+            held[seconds] = {"runs": runs, **protocol}
         else:
-            entry["spread"].setdefault(seconds, {})[seed] = runs
+            held[seed] = runs
     for name, entry in found.items():
+        instances = {frozenset(run.instance for run in budget["runs"]) for budget in entry["budgets"].values()}
+        if len(instances) > 1:
+            # A run cut short leaves a valid file: its budget would average other instances.
+            raise SystemExit(f"budgets {name}: the budgets hold different instances")
         seeds = {budget["seed"] for budget in entry["budgets"].values()}
         if len(seeds) > 1:
             raise SystemExit(f"budgets {name}: the budgets were run with different seeds {sorted(seeds)}")
@@ -1090,11 +1098,17 @@ def _gap_text(value: float | None) -> str:
 
 def _budgets_footer(entry: dict, args: argparse.Namespace) -> str:
     budgets = list(entry["budgets"].values())
-    seed, jobs = budgets[0]["seed"], max(budget["jobs"] for budget in budgets)
-    side = f", {jobs} runs side by side" if jobs > 1 else ""
+    seed, side = budgets[0]["seed"], args.side_by_side
+    unreferenced = budgets[0]["unreferenced"]
+    left_out = (
+        f" {unreferenced} more instances of the run have no reference solution and no gap, so they are left out."
+        if unreferenced
+        else ""
+    )
     return (
         f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, "
-        f"one run per instance and budget (seed {seed}{side}). One seed per row — a snapshot, not a statistical study."
+        f"one run per instance and budget (seed {seed}), at most {side} runs side by side.{left_out} "
+        "One seed per row — a snapshot, not a statistical study."
     )
 
 
@@ -1220,15 +1234,15 @@ def budgets_summary_block(timed: dict[str, dict], args: argparse.Namespace) -> s
                 cells.append("not run")
                 continue
             stats = budget_stats(budget["runs"])
-            cells.append(f"{_gap_text(stats['meanGap'])} · {round(100 * stats['within1'] / stats['instances'])}%")
+            share = round(100 * stats["within1"] / stats["instances"]) if stats["instances"] else 0
+            cells.append(f"{_gap_text(stats['meanGap'])} · {share}%")
         count = len(next(iter(entry["budgets"].values()))["runs"])
         link = os.path.relpath(BUDGET_SETS[name].readme, BENCHMARKS)
         lines.append(f"| [{BUDGET_SETS[name].title}]({link}) | {count} | {' | '.join(cells)} |")
-    jobs = max(budget["jobs"] for entry in timed.values() for budget in entry["budgets"].values())
     lines += [
         "",
         f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, one run per "
-        f"instance and budget, at most {jobs} runs side by side. Each set's README has the tables by size or class "
+        f"instance and budget, at most {args.side_by_side} runs side by side. Each set's README has the tables by size or class "
         "and the median, the share at the best known and within 2%.",
     ]
     return "\n".join(lines)
@@ -1881,7 +1895,25 @@ def main() -> None:
         default=None,
         help="the engine the budgets/ files measured, e.g. 'optimaru 0.13.0 (main at 1122cd3)'; needed with budgets/",
     )
+    parser.add_argument(
+        "--side-by-side",
+        type=int,
+        default=1,
+        help="the most budgets/ runs that shared the machine at once (each single-threaded), as the tables state it",
+    )
     args = parser.parse_args()
+    # The budgets/ files are checked first: a refusal must leave every README as it was.
+    timed = load_budgets(args.results / "budgets") if (args.results / "budgets").is_dir() else {}
+    if timed:
+        missing = [name for name in BUDGET_SETS if name not in timed]
+        if missing:
+            # The summary in benchmarks/README.md and the vehicle-routing block hold several sets.
+            raise SystemExit(f"the budgets sets are published together; budgets/ has none of {', '.join(missing)}")
+        if not args.engine:
+            raise SystemExit("--engine names the engine version the budgets/ files measured")
+        recorded = max(b["jobs"] or 1 for entry in timed.values() for b in entry["budgets"].values())
+        if recorded > args.side_by_side:
+            raise SystemExit(f"budgets/: a file records {recorded} runs side by side, more than --side-by-side")
 
     datasets: dict[str, dict] = {}
 
@@ -1998,14 +2030,7 @@ def main() -> None:
                 f"{stale} is replaced by compare/school-timetabling.json (school-timetabling-compare --json)"
             )
 
-    timed = load_budgets(args.results / "budgets") if (args.results / "budgets").is_dir() else {}
     if timed:
-        missing = [name for name in BUDGET_SETS if name not in timed]
-        if missing:
-            # The summary in benchmarks/README.md and the vehicle-routing block hold several sets.
-            raise SystemExit(f"the budgets sets are published together; budgets/ has none of {', '.join(missing)}")
-        if not args.engine:
-            raise SystemExit("--engine names the engine version the budgets/ files measured")
         blocks: dict[Path, list[str]] = {}
         for name, entry in timed.items():
             blocks.setdefault(BUDGET_SETS[name].readme, []).append(budgets_block(name, entry, args))
