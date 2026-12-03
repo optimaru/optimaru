@@ -43,6 +43,14 @@ classifiers = [
 # validate_by_name / validate_by_alias, which pydantic has from 2.11.
 dependencies = ["pydantic>=2.11"]
 
+[project.optional-dependencies]
+# `pip install "optimaru[mcp]"`: the MCP server for AI assistants (optimaru/mcp/, `python -m optimaru.mcp`),
+# on the official MCP Python SDK. The package itself never imports it.
+mcp = ["mcp>=2.3,<3"]
+
+[project.scripts]
+optimaru-mcp = "optimaru.mcp:main"
+
 [project.urls]
 Homepage = "https://optimaru.com"
 Source = "https://github.com/optimaru/optimaru"
@@ -53,7 +61,7 @@ Issues = "https://github.com/optimaru/optimaru/issues"
 include-package-data = false
 
 [dependency-groups]
-dev = ["pytest", "numpy", { include-group = "lint" }]
+dev = ["pytest", "numpy", "mcp>=2.3,<3", { include-group = "lint" }]
 # What CI's lint job runs. uv.lock pins the versions, so a local run formats as CI does.
 lint = ["ruff", "clang-format"]
 

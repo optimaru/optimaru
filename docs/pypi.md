@@ -191,6 +191,15 @@ Eleven use cases also declare constraints of the Enterprise edition, 60 in all
 constraint and they travel to the API with the other picks, but this package does not score
 them, and a local solve with one raises `optimaru.EnterpriseOnlyError`.
 
+## From an AI assistant
+
+`pip install "optimaru[mcp]"` adds an MCP server for AI assistants, `python -m optimaru.mcp` (or
+`optimaru-mcp`), on stdio. Its tools list the use cases, give a use case's constraints and the JSON
+schema of its input, solve (on your machine, or on the optimaru API when `OPTIMARU_API_KEY` is set;
+the time limit is capped by `OPTIMARU_MCP_MAX_SECONDS`, 60 by default) and score a solution. The
+documentation site also carries `llms.txt` and `llms-full.txt`. The
+[guide](https://optimaru.github.io/optimaru/latest/ai-assistants/) has client configuration.
+
 ## Use cases
 
 | Family | `optimaru.…` |
