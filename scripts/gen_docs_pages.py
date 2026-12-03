@@ -8,14 +8,20 @@ so the site follows the packages under optimaru/ without hand-kept lists:
 - reference/modeling.md: the generic modeling layer, `optimaru.modeling`;
 - reference/constraint-base.md: the shared constraint-spec base;
 - reference/api.md: the setting that moves a solve to the optimaru API;
-- SUMMARY.md: the site navigation (read by mkdocs-literate-nav).
+- SUMMARY.md: the site navigation (read by mkdocs-literate-nav), from the page list in
+  scripts/llms_txt.py (`site_pages`);
+- llms.txt and llms-full.txt (https://llmstxt.org/), from the same list (scripts/llms_txt.py).
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import mkdocs_gen_files
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import llms_txt  # noqa: E402  (scripts/ is not a package)
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "optimaru"
@@ -24,10 +30,6 @@ DOCS = ROOT / "docs"
 
 def use_cases() -> list[str]:
     return sorted(p.parent.name for p in PACKAGE.glob("*/__init__.py") if (p.parent / "_core.pyi").exists())
-
-
-def title(slug: str) -> str:
-    return slug.replace("-", " ").replace("_", " ").capitalize()
 
 
 def reference_page(use_case: str) -> str:
@@ -51,45 +53,32 @@ def reference_page(use_case: str) -> str:
 
 
 nav = mkdocs_gen_files.Nav()
-nav["Home"] = "index.md"
-nav["How a solve runs, in the code"] = "how-it-solves.md"
-nav["Extending a use case"] = "extending.md"
-nav["Extending, step by step"] = "extending-step-by-step.md"
-nav["Modeling your own problem in Python"] = "modeling.md"
-nav["Use cases", "Overview and constraint contract"] = "use-cases/README.md"
+pages = llms_txt.site_pages(ROOT, use_cases())
+for page in pages:
+    if (DOCS / page.path).exists():
+        nav[page.nav] = page.path
 for use_case in use_cases():
     slug = use_case.replace("_", "-")
-    guide = DOCS / "use-cases" / slug
-    section = ("Use cases", title(slug))
-    nav[(*section, "Guide")] = f"use-cases/{slug}/README.md"
-    for name, label in (
-        ("python.md", "Python"),
-        ("cpp.md", "C++"),
-        ("API_SPEC.md", "API spec"),
-        ("extending.md", "Adding a constraint"),
-    ):
-        if (guide / name).exists():
-            nav[(*section, label)] = f"use-cases/{slug}/{name}"
     path = f"reference/{slug}.md"
-    with mkdocs_gen_files.open(path, "w") as page:
-        page.write(reference_page(use_case))
+    with mkdocs_gen_files.open(path, "w") as out:
+        out.write(reference_page(use_case))
     mkdocs_gen_files.set_edit_path(path, f"../optimaru/{use_case}/__init__.py")
     nav["API reference", f"optimaru.{use_case}"] = path
 
-with mkdocs_gen_files.open("reference/modeling.md", "w") as page:
-    page.write(
+with mkdocs_gen_files.open("reference/modeling.md", "w") as out:
+    out.write(
         "# `optimaru.modeling`\n\nGenerated from `optimaru/modeling/` and the stubs of its compiled extension. "
         "[Modeling your own problem in Python](../modeling.md) is the guide.\n\n::: optimaru.modeling\n\n"
         "::: optimaru.modeling._engine\n    options:\n      members:\n        - SolverConfig\n"
     )
 mkdocs_gen_files.set_edit_path("reference/modeling.md", "../optimaru/modeling/__init__.py")
 nav["API reference", "optimaru.modeling"] = "reference/modeling.md"
-with mkdocs_gen_files.open("reference/constraint-base.md", "w") as page:
-    page.write("# Constraint-spec base\n\n::: optimaru._constraint\n")
+with mkdocs_gen_files.open("reference/constraint-base.md", "w") as out:
+    out.write("# Constraint-spec base\n\n::: optimaru._constraint\n")
 nav["API reference", "optimaru._constraint"] = "reference/constraint-base.md"
-with mkdocs_gen_files.open("reference/api.md", "w") as page:
+with mkdocs_gen_files.open("reference/api.md", "w") as out:
     # The setting and its error, as optimaru exports them; the decorators are for use cases, not users.
-    page.write(
+    out.write(
         "# Solving on the optimaru API\n\n::: optimaru._api\n    options:\n      members:\n"
         + "".join(
             f"        - {name}\n"
@@ -97,7 +86,15 @@ with mkdocs_gen_files.open("reference/api.md", "w") as page:
         )
     )
 nav["API reference", "optimaru.use_api"] = "reference/api.md"
-nav["Changelog"] = "changelog.md"
+for page in llms_txt.CLOSING_PAGES:
+    nav[page.nav] = page.path
+
+site_url = mkdocs_gen_files.config["site_url"] or "/"
+llms_pages = [page for page in pages + llms_txt.CLOSING_PAGES if (DOCS / page.path).exists()]
+with mkdocs_gen_files.open("llms.txt", "w") as out:
+    out.write(llms_txt.llms_txt(llms_pages, site_url, ROOT))
+with mkdocs_gen_files.open("llms-full.txt", "w") as out:
+    out.write(llms_txt.llms_full_txt(llms_pages, site_url, ROOT))
 
 with mkdocs_gen_files.open("SUMMARY.md", "w") as summary:
     summary.writelines(nav.build_literate_nav())

@@ -77,6 +77,10 @@ with two entry points: `solve(problem, ...)` for a problem built in Python, and
 is there too: `vrp.Solver(config).solve(plan)` solves in place, and
 `solve_with_constraints(plan, get_constraints([...]))` takes the picks.
 
+An AI assistant can use optimaru too: `pip install "optimaru[mcp]"` adds an MCP server
+(`python -m optimaru.mcp`) that lists the use cases, solves and scores, and the docs site carries
+`llms.txt` and `llms-full.txt` ([Using optimaru from an AI assistant](docs/ai-assistants.md)).
+
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
 more than once. Each use case's `constraint_info()` function lists its constraints and
@@ -351,6 +355,7 @@ optimaru/                          the Python package (pip install optimaru)
 ├── modeling/                      a problem of your own in Python (not a use case):
 │                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
 │                                  header-only modeling/ it compiles into optimaru.modeling._engine)
+├── mcp/                           the MCP server for AI assistants (pip install "optimaru[mcp]")
 └── <use case>/                    24 subpackages, e.g. vehicle_routing/
     ├── __init__.py, models.py,    the Python API: solve, pydantic models,
     │   constraints.py, _core.pyi  constraint specs, stubs of the extension

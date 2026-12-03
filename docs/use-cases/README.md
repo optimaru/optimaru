@@ -276,6 +276,13 @@ what the package does with it. A new use case decides where it solves when it is
 `optimaru/_api.py` has one decorator for each answer (see
 [Layout of a use case](#layout-of-a-use-case)).
 
+### From an AI assistant
+
+`pip install "optimaru[mcp]"` adds an MCP server, `python -m optimaru.mcp`, whose `solve` tool
+takes the same problem or request JSON as above (time limit capped, one start) and goes to the API
+in the same way when `OPTIMARU_API_KEY` is set; [Using optimaru from an AI assistant](../ai-assistants.md)
+has its tools and client configuration.
+
 ## Constraints: names and knobs
 
 Every constraint is one named component, `<Subject>Cost` in C++ and Python and

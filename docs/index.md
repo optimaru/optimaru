@@ -86,6 +86,9 @@ their defaults. See the [use-case guides](use-cases/README.md) and the
   or soft cost) or a move, step by step. Every use case has a worked example
   of its own, "Adding a constraint" under its name. Contributors start with
   [CONTRIBUTING.md](https://github.com/optimaru/optimaru/blob/main/CONTRIBUTING.md).
+- **[Using optimaru from an AI assistant](ai-assistants.md)**: the MCP server
+  (`pip install "optimaru[mcp]"`, `python -m optimaru.mcp`) and the site's `llms.txt` /
+  `llms-full.txt`.
 - **[Changelog](changelog.md)**.
 
 The source, the benchmarks against OR-Tools and the notebooks are on

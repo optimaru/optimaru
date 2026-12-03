@@ -11,6 +11,8 @@ folder of its own:
     <out>/latest/          a copy of the newest release's folder
     <out>/index.html ...   a redirect page for every page of latest/, so the
                            addresses of the unversioned site keep working
+    <out>/llms.txt         the newest release's llms.txt and llms-full.txt
+    <out>/llms-full.txt    (dev's while no release has them), where readers look first
 
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
@@ -91,6 +93,10 @@ def prepare_release_tree(tree: Path, ref: str) -> None:
         if "/{kind}/main/" not in text:
             print(f"warning: {ref}: repository links not pinned to the tag", file=sys.stderr)
         hooks.write_text(text.replace("/{kind}/main/", f"/{{kind}}/{ref}/"))
+    # llms-full.txt makes the same links absolute (releases since the file was added).
+    llms = tree / "scripts" / "llms_txt.py"
+    if llms.is_file():
+        llms.write_text(llms.read_text().replace("/{kind}/main/", f"/{{kind}}/{ref}/"))
     banner = ROOT / "overrides" / "main.html"
     target = tree / "overrides" / "main.html"
     if banner.is_file() and not target.exists():
@@ -174,6 +180,25 @@ def write_redirects(out: Path, site_url: str, newest: str, versions: set[str]) -
     return count
 
 
+#: The files for language models (https://llmstxt.org/) that the site root carries too.
+LLMS_FILES = ("llms.txt", "llms-full.txt")
+
+
+def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
+    """Copy llms.txt and llms-full.txt to the root of `out` from the first of `folders` that has them.
+
+    Their links are absolute and name the folder they were built for (latest/ holds the newest
+    release's own folder), so the root's copy leads to a version that exists. Releases before the files were added have none, and the root then takes dev's.
+    Returns the folder copied from, or None.
+    """
+    for folder in folders:
+        if all((out / folder / name).is_file() for name in LLMS_FILES):
+            for name in LLMS_FILES:
+                shutil.copyfile(out / folder / name, out / name)
+            return folder
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output directory (emptied first)")
@@ -239,6 +264,7 @@ def main() -> None:
         (out / "index.html").write_text(
             REDIRECT.format(url=f"{site_url}{DEV}/", href=f"{DEV}/", href_js=json.dumps(f"{DEV}/"))
         )
+    copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")
 
