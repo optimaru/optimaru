@@ -3,6 +3,18 @@
 optimaru is a metaheuristic optimization engine with 24 Python models for routing,
 scheduling, timetabling and allocation. The Python wheel includes the compiled C++17 solver.
 
+![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)
+
+*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of the
+[vehicle-routing notebook](https://github.com/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
+([open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)).*
+
+**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
+mean gap of **1.45%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.24% at the same budget
+([details](https://github.com/optimaru/optimaru/blob/main/benchmarks/vehicle-routing/README.md);
+measured 2026-11-30).
+
 Business rules and preferences are constraint plugins. You can choose which constraints to use,
 set their weights and levels, and include the same constraint more than once with different settings.
 
@@ -191,7 +203,9 @@ and `constraint_info()` their defaults.
 
 - Website: <https://optimaru.com>
 - Source, docs and benchmarks against OR-Tools: <https://github.com/optimaru/optimaru>
-- Example notebooks, one per use case: <https://github.com/optimaru/optimaru/tree/main/examples>
+- Example notebooks, one per use case, each opens in Colab: <https://github.com/optimaru/optimaru/tree/main/examples>
+- Documentation: <https://optimaru.github.io/optimaru/>
+- Questions and ideas: <https://github.com/optimaru/optimaru/discussions>
 
 This package is the free, open-source edition (Apache-2.0). The Enterprise
 edition hosts the same engine as the optimaru API.

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Questions and ideas
+    url: https://github.com/optimaru/optimaru/discussions
+    about: How to model a problem, which constraints to pick, what a score means. Issues are for bugs and concrete changes.
   - name: How a solve runs, in the code
     url: https://github.com/optimaru/optimaru/blob/main/docs/how-it-solves.md
     about: Where each step of the search is, and how to add to it.
