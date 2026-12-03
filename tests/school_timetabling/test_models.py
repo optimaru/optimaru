@@ -131,7 +131,8 @@ def test_objective_weights_are_generated_from_the_constraint_catalog():
     from optimaru.school_timetabling.constraints import default_weights, soft_specs
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
 
-    soft_rows = [row for row in st.constraint_info() if row.default_level == "soft"]
+    # disruption_cost (soft, needs a reference plan) is no term of the objective.
+    soft_rows = [row for row in st.constraint_info() if row.default_level == "soft" and row.name != "disruption_cost"]
     assert list(ObjectiveWeightsModel.model_fields) == [spec.name for spec in soft_specs()]
     assert list(ObjectiveWeightsModel.model_fields) == [row.name for row in soft_rows]
     assert (

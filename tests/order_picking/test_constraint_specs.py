@@ -138,7 +138,8 @@ def test_default_instance_carries_no_overrides():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = op.constraint_info()
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    rows = [row for row in op.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == op.list_constraints()
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -153,7 +154,8 @@ def test_constraint_info_reports_the_cpp_defaults():
 def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = op.constraint_costs(build_solution())
-    for row in op.constraint_info():
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    for row in [row for row in op.constraint_info() if row.name != "disruption_cost"]:
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

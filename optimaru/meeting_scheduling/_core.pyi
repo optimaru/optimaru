@@ -321,4 +321,7 @@ def constraint_info() -> list[ConstraintInfo]:
     preferred_attendance_conflict_cost are medium at weight 1 in medium units;
     consecutive_meetings_cost soft at 100, meeting_overlap_cost soft at 10; every
     other constraint at weight 1). All flippable, none a reward, all enabled by
-    default."""
+    default.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

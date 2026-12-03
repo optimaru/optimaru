@@ -24,17 +24,39 @@ other use case in [`benchmarks/`](benchmarks/README.md)).
 
 ## Use cases
 
-| Family | Use cases (each links to its guide) |
-| --- | --- |
-| Routing and logistics | [vehicle routing](docs/use-cases/vehicle-routing) (CVRPTW), [pickup and delivery](docs/use-cases/pickup-delivery) (PDPTW), [order picking](docs/use-cases/order-picking), [facility location](docs/use-cases/facility-location) |
-| Scheduling | [employee shifts](docs/use-cases/employee-scheduling), [flight crew](docs/use-cases/flight-crew-scheduling), [maintenance](docs/use-cases/maintenance-scheduling), [project jobs](docs/use-cases/project-job-scheduling) (RCPSP), [semiconductor fab](docs/use-cases/semiconductor-scheduling), [food packaging](docs/use-cases/food-packaging), [task assigning](docs/use-cases/task-assigning), [meetings](docs/use-cases/meeting-scheduling) |
-| Timetabling | [school timetabling](docs/use-cases/school-timetabling), [conference](docs/use-cases/conference-scheduling), [sports league](docs/use-cases/sports-league-scheduling), [tournament](docs/use-cases/tournament-scheduling) |
-| Allocation and packing | [bed allocation](docs/use-cases/bed-allocation), [bin packing](docs/use-cases/bin-packing), [box sizing](docs/use-cases/box-sizing), [container loading](docs/use-cases/container-loading) (3D), [knapsack](docs/use-cases/knapsack), [assembly-line balancing](docs/use-cases/assembly-line-balancing), [quadratic assignment](docs/use-cases/quadratic-assignment), [max-cut](docs/use-cases/max-cut) |
+| Family | Use case (guide) | Notebook | |
+| --- | --- | --- | --- |
+| Routing and logistics | [vehicle routing](docs/use-cases/vehicle-routing) (CVRPTW) | [`vehicle-routing.ipynb`](examples/vehicle-routing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb) |
+|  | [pickup and delivery](docs/use-cases/pickup-delivery) (PDPTW) | [`pickup-delivery.ipynb`](examples/pickup-delivery.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/pickup-delivery.ipynb) |
+|  | [order picking](docs/use-cases/order-picking) | [`order-picking.ipynb`](examples/order-picking.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/order-picking.ipynb) |
+|  | [facility location](docs/use-cases/facility-location) | [`facility-location.ipynb`](examples/facility-location.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/facility-location.ipynb) |
+| Scheduling | [employee shifts](docs/use-cases/employee-scheduling) | [`employee-scheduling.ipynb`](examples/employee-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/employee-scheduling.ipynb) |
+|  | [flight crew](docs/use-cases/flight-crew-scheduling) | [`flight-crew-scheduling.ipynb`](examples/flight-crew-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/flight-crew-scheduling.ipynb) |
+|  | [maintenance](docs/use-cases/maintenance-scheduling) | [`maintenance-scheduling.ipynb`](examples/maintenance-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/maintenance-scheduling.ipynb) |
+|  | [project jobs](docs/use-cases/project-job-scheduling) (RCPSP) | [`project-job-scheduling.ipynb`](examples/project-job-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/project-job-scheduling.ipynb) |
+|  | [semiconductor fab](docs/use-cases/semiconductor-scheduling) | [`semiconductor-scheduling.ipynb`](examples/semiconductor-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/semiconductor-scheduling.ipynb) |
+|  | [food packaging](docs/use-cases/food-packaging) | [`food-packaging.ipynb`](examples/food-packaging.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/food-packaging.ipynb) |
+|  | [task assigning](docs/use-cases/task-assigning) | [`task-assigning.ipynb`](examples/task-assigning.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/task-assigning.ipynb) |
+|  | [meetings](docs/use-cases/meeting-scheduling) | [`meeting-scheduling.ipynb`](examples/meeting-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/meeting-scheduling.ipynb) |
+| Timetabling | [school timetabling](docs/use-cases/school-timetabling) | [`school-timetabling.ipynb`](examples/school-timetabling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/school-timetabling.ipynb) |
+|  | [conference](docs/use-cases/conference-scheduling) | [`conference-scheduling.ipynb`](examples/conference-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/conference-scheduling.ipynb) |
+|  | [sports league](docs/use-cases/sports-league-scheduling) | [`sports-league-scheduling.ipynb`](examples/sports-league-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/sports-league-scheduling.ipynb) |
+|  | [tournament](docs/use-cases/tournament-scheduling) | [`tournament-scheduling.ipynb`](examples/tournament-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/tournament-scheduling.ipynb) |
+| Allocation and packing | [bed allocation](docs/use-cases/bed-allocation) | [`bed-allocation.ipynb`](examples/bed-allocation.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bed-allocation.ipynb) |
+|  | [bin packing](docs/use-cases/bin-packing) | [`bin-packing.ipynb`](examples/bin-packing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bin-packing.ipynb) |
+|  | [box sizing](docs/use-cases/box-sizing) | [`box-sizing.ipynb`](examples/box-sizing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/box-sizing.ipynb) |
+|  | [container loading](docs/use-cases/container-loading) (3D) | [`container-loading.ipynb`](examples/container-loading.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/container-loading.ipynb) |
+|  | [knapsack](docs/use-cases/knapsack) | [`knapsack.ipynb`](examples/knapsack.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/knapsack.ipynb) |
+|  | [assembly-line balancing](docs/use-cases/assembly-line-balancing) | [`assembly-line-balancing.ipynb`](examples/assembly-line-balancing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/assembly-line-balancing.ipynb) |
+|  | [quadratic assignment](docs/use-cases/quadratic-assignment) | [`quadratic-assignment.ipynb`](examples/quadratic-assignment.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/quadratic-assignment.ipynb) |
+|  | [max-cut](docs/use-cases/max-cut) | [`max-cut.ipynb`](examples/max-cut.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/max-cut.ipynb) |
 
-Every use case has a notebook in [`examples/`](examples) that builds a fictional problem, solves
-it, draws the result and changes the rules; each one opens in Colab from the table there.
+Every notebook builds a fictional problem, solves it, draws the result and changes the rules. They
+are saved with their outputs, so you can read them on GitHub, or run them in Colab without installing
+anything; [`examples/`](examples) says what each one answers.
 A problem none of them covers can be written in Python with `optimaru.modeling`
-([below](#your-own-problem-in-python)).
+([below](#your-own-problem-in-python); notebook [`modeling.ipynb`](examples/modeling.ipynb),
+[open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/modeling.ipynb)).
 
 ## Quick start
 
@@ -317,6 +339,12 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 - **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
   weighted total of each constraint, and `constraint_costs()` the raw per-unit
   costs, from which a caller re-prices an assembly without scoring again.
+- **Minimal-disruption replanning**: `DisruptionCost` (`score/disruption_cost.hpp`)
+  charges, per value or list, the entities a reference plan placed there that are
+  now elsewhere (plus an optional `predecessor_weight` per element whose
+  predecessor changed); it works on any assignment or sequence solution and is
+  in no default assembly. Every use case takes it with its earlier plan as the
+  reference and reports the changes with `disruption()`.
 - **Verification**: `ScoreChecks::Full` compares every incremental score with
   a full recompute and throws `ScoreMismatchError` on a difference.
 - **Construction**: first fit, first fit decreasing, cheapest insertion for

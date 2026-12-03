@@ -51,9 +51,9 @@ from pydantic import Field, model_serializer, model_validator
 from .. import _api
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, apply_solver_parameters
-from .._solve import check_parameters
+from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core
-from .constraints import get_constraints
+from .constraints import DisruptionCost, get_constraints
 
 __all__ = [
     "LocationModel",
@@ -64,6 +64,8 @@ __all__ = [
     "ProductModel",
     "TrolleyModel",
     "WarehouseModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "to_solution",
@@ -478,7 +480,12 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
 
     A parameter set away from its default whose costs the constraints leave out would be
     refused with ValueError (`parameter_uses`, empty for this use case)."""
-    constraints = check_parameters(parameter_uses(request), constraints, get_constraints)
+    constraints = check_parameters(
+        parameter_uses(request),
+        constraints,
+        get_constraints,
+        reference=lambda plan: disruption_reference(request, plan),
+    )
     solution = to_solution(request)
     config = _core.SolverConfig()
     config.stop.time_limit_seconds = request.time_limit_seconds
@@ -564,3 +571,27 @@ def with_initial_solution(
     for trolley in data["trolleys"]:
         trolley["initial_route"] = [stop.pick_task_id for stop in routes.get(trolley["id"], [])]
     return OrderPickingRequest.model_validate(data)
+
+
+def disruption_reference(request: OrderPickingRequest, reference: OrderPickingResponse | dict[str, Any]):
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution, or its JSON) as
+    the engine reads it, matched by trolley and pick task id like `with_initial_solution`.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution."""
+    return to_solution(with_initial_solution(request, reference))
+
+
+def disruption(
+    request: OrderPickingRequest,
+    solution: OrderPickingResponse | dict[str, Any],
+    reference: OrderPickingResponse | dict[str, Any],
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two solutions of `request` matched by trolley and pick task id.
+
+    ``changed`` is the pick tasks on another trolley than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the trolley id they left, and ``reordered``
+    the pick tasks whose predecessor on their route changed. `reference` may be a plan of an
+    earlier request: pick tasks it does not route are new and never count."""
+    plan = to_solution(with_initial_solution(request, solution))
+    earlier = disruption_reference(request, reference)
+    units = [trolley.id for trolley in request.trolleys]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

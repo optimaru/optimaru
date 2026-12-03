@@ -33,6 +33,8 @@ import typing
 from pathlib import Path
 from typing import Any
 
+from .._solve import compile_references
+
 __all__ = [
     "MAX_SECONDS_VARIABLE",
     "create_server",
@@ -210,9 +212,11 @@ def describe_use_case(use_case: str) -> dict[str, Any]:
             'Each pick is {"name": <constraint>, "weight": <number>, "level": "hard"|"medium"|"soft", '
             '"exponent": <number>, "offset": <number>, "clip": <bool>}; every field but the name is optional '
             "and defaults to the constraint's own. A pick list replaces the default set, so list every "
-            "constraint that should count. An Enterprise constraint (enterprise_constraints, picked the same "
-            "way, its parameters as further fields) is solved only on the optimaru API by an account with the "
-            "Enterprise edition; on this machine a pick of one is refused."
+            "constraint that should count. disruption_cost (in no default set) also takes "
+            '"reference": <an earlier solution of this input, as JSON>, and keeps the new plan close to it. '
+            "An Enterprise constraint (enterprise_constraints, picked the same way, its parameters as further "
+            "fields) is solved only on the optimaru API by an account with the Enterprise edition; on this "
+            "machine a pick of one is refused."
         ),
     }
 
@@ -318,17 +322,25 @@ def _compiled(use_case: str, solution: dict[str, Any], request: dict[str, Any] |
     if kind == "problem":
         if request is not None:
             raise ValueError(f"{use_case} takes the solved problem alone as the solution; leave request out")
-        return model.model_validate(solution).to_core(), picks
+        problem = model.model_validate(solution)
+        # A disruption_cost pick's reference (an earlier solution, as JSON) read onto this problem.
+        picks = compile_references(picks, lambda plan: models.disruption_reference(problem, plan))
+        return problem.to_core(), picks
     if request is None:
         raise ValueError(f"{use_case} scores a solution against its request: pass the request too")
-    seeded = models.with_initial_solution(model.model_validate(request), solution)
+    asked = model.model_validate(request)
+    picks = compile_references(picks, lambda plan: models.disruption_reference(asked, plan))
+    seeded = models.with_initial_solution(asked, solution)
     if use_case in ("vehicle_routing", "pickup_delivery"):
         return models.to_plan(seeded.model_input), picks
     if use_case == "order_picking":
         return models.to_solution(seeded), picks
     if use_case == "employee_scheduling":
         if picks is None:
-            picks = models._constraint_specs(seeded.model_input.constraints)
+            picks = compile_references(
+                models._constraint_specs(seeded.model_input.constraints),
+                lambda plan: models.disruption_reference(asked, plan),
+            )
         return models.to_schedule(seeded.model_input), picks
     if use_case == "school_timetabling":
         from ..school_timetabling import convert

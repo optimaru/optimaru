@@ -178,7 +178,8 @@ EXPECTED_INFO = [
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = pjs.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in pjs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == pjs.list_constraints()
     assert [(row.name, row.default_level, row.default_weight) for row in rows] == EXPECTED_INFO
     # Every constraint is flippable, none is a reward, and all four are on by default.
@@ -189,7 +190,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults and carries the domain's medium fold on every entry."""
     raw = pjs.constraint_costs(build_schedule())
     assert list(raw) == pjs.list_constraints()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in pjs.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

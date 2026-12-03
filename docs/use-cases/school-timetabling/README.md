@@ -74,6 +74,8 @@ print(better.status, better.objective_value)
 
 `with_initial_solution(request, solution)` returns a copy of the request whose `initial_solution` is `solution` (a result as the model or its JSON dict, or any `{"lessons": [...]}` with a `course_id` and a `slot` per lesson), in both modes. On the compiled problem, `inject_solution(converted, lessons)` writes it onto `converted.table`, and `solve` starts from the slots the table holds. Lessons are matched by course id, and construction places only the periods the solution leaves out, so a partial solution works. With `time_limit_seconds=0` a complete solution comes back as it went in. `room_id` is ignored, since it is recomputed from the result.
 
+To replan with as few changes as possible, pick `DisruptionCost(reference=timetable)` next to the other constraints (canonical model); `st.disruption(request, better, timetable)` reports the weekly periods at another time, by the `(day, period)` they left. A course's periods are interchangeable: one moved counts 1. See [Replanning](../README.md#replanning-with-minimal-disruption).
+
 `fixed_slots` stay pinned, so a course's slots beyond them must fit its free periods. An unknown course, a course given twice at one time, more slots than a course has free periods, or parallel sections at different times raise `ValueError`. A time a course may not use is accepted and scores as a hard violation, so an `INFEASIBLE` result can be resumed.
 
 ## Extending

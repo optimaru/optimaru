@@ -376,4 +376,7 @@ def constraint_info() -> list[ConstraintInfo]:
     trolley_capacity_cost (hard, 1), distance_from_previous_pick_task_cost (soft, 1),
     distance_from_last_pick_task_to_path_origin_cost (soft, 1),
     order_split_by_trolley_cost (soft, 1000); all flippable, none a reward, all
-    scored by default (default_enabled)."""
+    scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

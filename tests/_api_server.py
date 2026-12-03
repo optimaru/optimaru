@@ -3,8 +3,9 @@
 It speaks the job protocol of the hosted API on a local port (create a job, look at it,
 read its result, cancel it) and solves with this checkout the way the API's runtime
 does: the body's first field through the use case's pydantic model, the keywords as the
-Python call, ``constraints`` as ``dataclasses.replace(<the default spec>, **item)`` and
-``config`` set field by field on a ``SolverConfig()``. A test that solves through it
+Python call, ``constraints`` as ``dataclasses.replace(<the default spec>, **item)`` (on a
+model use case, a ``disruption_cost`` pick's reference plan read onto the problem with
+``models.disruption_reference``) and ``config`` set field by field on a ``SolverConfig()``. A test that solves through it
 therefore checks what the client sends against what a server reads back, not against a
 recording of it.
 
@@ -22,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
+
+from optimaru._solve import compile_references
 
 #: Use cases the API solves with ``solve(problem, ...)``: the model of ``problem``.
 MODEL_USE_CASES = {
@@ -116,6 +119,12 @@ def solve_as_the_api(slug: str, body: dict[str, Any], calls: list) -> dict[str, 
         problem = model.model_validate(body["problem"])
         if body.get("initial_solution") is not None:
             problem = models.with_initial_solution(problem, body["initial_solution"])
+        if keywords.get("constraints") is not None:
+            # A disruption_cost pick's reference plan arrives as JSON: the use case reads it onto
+            # this problem (matched by id) as the engine takes it.
+            keywords["constraints"] = compile_references(
+                keywords["constraints"], lambda plan: models.disruption_reference(problem, plan)
+            )
         core = problem.to_core()
         domain.solve.__wrapped__(core, **keywords)
         # Container loading's model is not the engine object one to one (types with a quantity):

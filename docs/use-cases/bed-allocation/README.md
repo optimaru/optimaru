@@ -44,10 +44,12 @@ ctest --test-dir build
 | `department_specialty_priority_cost` | `DepartmentSpecialtyPriorityCost` | soft | 10 | (priority - 1) x nights of its stays offered at priority > 1 |
 | `preferred_patient_equipment_cost` | `PreferredPatientEquipmentCost` | soft | 50 | nights x preferred items the room lacks, over its stays |
 | `mixed_gender_room_cost` | `MixedGenderRoomCost` (global) | hard | 1000 | one total: shared nights of every opposite-gender pair in one `SAME_GENDER` room |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | stays the reference plan put in the bed that are now in another bed or without one (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-This is the `list_constraints()` order (unit constraints first, the global last). Every
+This is the `list_constraints()` order (unit constraints first, the global last), and
+`disruption_cost`, which is in no default set, after it. Every
 constraint is flippable onto any of the three levels (`level="hard"`, `"medium"` or
-`"soft"`, or a `Level`), none is a reward and all twelve are scored by default;
+`"soft"`, or a `Level`), none is a reward and the twelve others are scored by default;
 `bed_allocation.constraint_info()` reports exactly this table from the C++ components
 (`kDefaultLevel` / `kDefaultWeight`).
 

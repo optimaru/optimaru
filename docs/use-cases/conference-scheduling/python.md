@@ -35,6 +35,9 @@ print(cs.constraint_costs(schedule)["content_conflict_cost"]["costs"])  # raw, b
   the three rewards report it negated, <= 0), before weight, exponent and level: the
   one per-constraint surface. `constraint_info()` — the catalog (default level and
   weight, `level_flippable`, `reward`, `default_enabled`), read off the C++ components.
+- `disruption(solved, reference)` — how far a solved model moved from a reference plan:
+  the talks in another timeslot or room (what `DisruptionCost` counts), by the
+  `(timeslot id, room id)` they left (see [Replanning](../README.md#replanning-with-minimal-disruption)).
 - Serialization is the pydantic v2 mirror in `optimaru.conference_scheduling.models`
   (`ConferenceScheduleModel.from_core / to_core`, `SolveConfig`).
 

@@ -355,7 +355,8 @@ GLOBALS = {
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = pdp.constraint_info()
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    rows = [row for row in pdp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == pdp.list_constraints()
     assert [(row.name, row.default_level, row.default_weight, row.default_enabled) for row in rows] == EXPECTED_INFO
     # Every constraint is flippable in the engine (the coupling constraints are structural
@@ -369,7 +370,8 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     plan.rebuild_unassigned_pool()
     raw = pdp.constraint_costs(plan)
     assert list(raw) == pdp.list_constraints()
-    for row in pdp.constraint_info():
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    for row in [row for row in pdp.constraint_info() if row.name != "disruption_cost"]:
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

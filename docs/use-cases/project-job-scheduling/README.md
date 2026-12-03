@@ -50,6 +50,7 @@ stock), so each has one raw total, and the exponent shapes that total.
 | `renewable_resource_capacity_cost` | `RenewableResourceCapacityCost` | hard | 1 | resource-unit-days of use above capacity, summed over (renewable resource, day) |
 | `project_delay_cost` | `ProjectDelayCost` | medium | 1 | days the SINK of each project ends after its critical-path end date (release + critical path duration), summed over the projects |
 | `makespan_cost` | `MakespanCost` | soft | 1 | the latest SINK end date, an absolute day index (one value for the schedule, a max, not a sum) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `list_constraints()` and `constraint_info()` report them in this order;
 `optimaru.project_job_scheduling.constraint_info()` reports exactly this table from the C++ components

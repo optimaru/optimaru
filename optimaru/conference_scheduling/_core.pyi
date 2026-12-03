@@ -307,4 +307,7 @@ def constraint_info() -> list[ConstraintInfo]:
     constraints at their default weights (talk_type_incompatibility_cost hard
     100000, ..., language_diversity_cost soft 10). Every one is scored by default
     (default_enabled); the three *_diversity_cost rewards have reward=True and
-    level_flippable=False, every other constraint flips both ways."""
+    level_flippable=False, every other constraint flips both ways.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

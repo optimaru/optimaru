@@ -57,7 +57,8 @@ from ._core import (
     list_constraints,
 )
 from .constraints import get_constraints as _get_constraints
-from .models import BedPlanModel, solve_request, with_initial_solution
+from .models import BedPlanModel, disruption, solve_request, with_initial_solution
+from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -78,6 +79,7 @@ __all__ = [
     "calculate_score",
     "constraint_costs",
     "constraint_info",
+    "disruption",
     "list_constraints",
     "solve",
     "solve_request",
@@ -152,7 +154,11 @@ def solve(
         raise TypeError(f"plan must be a BedPlan or a models.BedPlanModel: {type(plan)!r}")
     core_plan = plan.to_core()
     constraints = check_parameters(
-        _parameter_uses(plan), constraints, _get_constraints, lambda picks: constraint_costs(core_plan, picks)
+        _parameter_uses(plan),
+        constraints,
+        _get_constraints,
+        lambda picks: constraint_costs(core_plan, picks),
+        reference=lambda earlier: _disruption_reference(plan, earlier),
     )
     solve_in_place(Solver(cfg), core_plan, constraints)
     return BedPlanModel.from_core(core_plan)

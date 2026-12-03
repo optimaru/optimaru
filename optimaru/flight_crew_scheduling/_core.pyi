@@ -263,4 +263,7 @@ def constraint_info() -> list[ConstraintInfo]:
     transfer_between_two_flights_cost (hard, 1), employee_unavailability_cost (hard, 10),
     first_assignment_not_departing_from_home_cost (soft, 1000),
     last_assignment_not_arriving_at_home_cost (soft, 1000); all flippable, none a reward,
-    all scored by default (default_enabled)."""
+    all scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

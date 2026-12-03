@@ -259,6 +259,17 @@ py::dict paramsOf(const py::handle& pick) {
 void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
                          const py::dict& params) {
     const std::string name = pick.attr("name").cast<std::string>();
+    if (name == opy::kDisruptionName) {
+        // The engine's disruption constraint, built from the pick's reference
+        // (opy::disruption_of; a spec's params() and add()'s keywords carry
+        // it): no factory entry, no scope.
+        const py::object none = py::none();
+        calc.add(opy::disruption_of<EmployeeSchedule>(
+                pick, params.contains("reference") ? py::object(params["reference"]) : none,
+                params.contains("predecessor_weight") ? py::object(params["predecessor_weight"])
+                                                      : none));
+        return;
+    }
     const FactoryEntry* entry = nullptr;
     for (const FactoryEntry& candidate : factory())
         if (name == candidate.name) entry = &candidate;
@@ -277,6 +288,7 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
         std::string known;
         for (const FactoryEntry& candidate : factory())
             known += (known.empty() ? "" : ", ") + std::string(candidate.name);
+        known += ", " + std::string(opy::kDisruptionName);
         throw py::value_error("unknown constraint '" + name + "'; available: " + known);
     }
     if (opy::python_name(built.metadata().name) != name) {

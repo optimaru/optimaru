@@ -58,6 +58,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `color_conflict_cost` | `ColorConflictCost` | hard | 1 | per bin: every item beyond the first of its colour (`sum over colours of max(0, n_c - 1)`) |
 | `item_conflict_cost` | `ItemConflictCost` | hard | 1 | per bin: the listed conflict pairs with both items in it |
 | `used_bins_cost` | `UsedBinsCost` (global) | soft | 1 | the number of bins holding at least one item |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per bin: items the reference plan packed there that are now in another bin or unpacked (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none

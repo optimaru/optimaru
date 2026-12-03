@@ -72,6 +72,7 @@ crewDate = startDateIndex * crewCount + crewIndex     # -1 == unassigned
 | `after_ideal_end_date_cost` | `AfterIdealEndDateCost` | soft | 1,000,000 | per cell: days its jobs end after their `ideal_end_date` |
 | `crew_conflict_cost` | `CrewConflictCost` | hard | 1 | global total: overlapping calendar days summed over same-crew job pairs |
 | `tag_conflict_cost` | `TagConflictCost` | soft | 1,000 | global total: shared tags x overlapping days summed over job pairs |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (start date, crew) cell: jobs the reference plan started there that now have another crew or start date, or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The rows are in `list_constraints()` order (the four per-job unit constraints first, the two
 global ones after them). Every constraint is flippable (`level="hard"` / `level="soft"`, or

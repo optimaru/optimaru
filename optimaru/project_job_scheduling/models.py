@@ -24,6 +24,7 @@ from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -36,6 +37,8 @@ __all__ = [
     "ProjectModel",
     "ResourceModel",
     "ResourceRequirementModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -375,6 +378,21 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by allocation id.
+
+    ``changed`` is the allocations whose (execution mode, delay) differs from `reference` (what
+    `DisruptionCost` counts), ``by_unit`` the same by the engine's (mode, delay) value index they
+    left (``delay * max_mode_count + mode_slot``). `reference` may be a plan of an earlier problem:
+    allocations it leaves out are new and never count. SOURCE/SINK and pinned allocations keep the
+    value `solved` gives them, so they never count either."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)
+
+
 # The parameters that act only through a cost: (field, default, the costs that read it).
 _PROJECT_COSTS = (
     ("release_date", 0, ("project_delay_cost",)),
@@ -421,3 +439,12 @@ def solve_request(request: ProjectJobScheduleRequest, *, constraints=None) -> Pr
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

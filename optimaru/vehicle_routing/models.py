@@ -49,7 +49,7 @@ from .._routing import (
     profile_job_rules,
     profile_matrices,
 )
-from .._solve import check_parameters
+from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core
 from .constraints import get_constraints
 
@@ -67,6 +67,8 @@ __all__ = [
     "VehicleModel",
     "VisitModel",
     "VisitStop",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "route_breaks",
     "service_start",
@@ -678,6 +680,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         constraints,
         get_constraints,
         lambda picks: _core.constraint_costs(plan, picks),
+        reference=lambda solution: disruption_reference(request, solution),
     )
 
     cfg = _core.SolverConfig()
@@ -760,3 +763,43 @@ def with_initial_solution(problem: RoutePlanRequest, solution: RouteSolution | d
     for vehicle in data["model_input"]["vehicles"]:
         vehicle["initial_route"] = [stop.visit_id for stop in routes.get(vehicle["id"], [])]
     return RoutePlanRequest.model_validate(data)
+
+
+def disruption(
+    request: RoutePlanRequest, solution: RouteSolution | dict[str, Any], reference: RouteSolution | dict[str, Any]
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two solutions of `request` matched by vehicle and visit id.
+
+    ``changed`` is the visits on another vehicle than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the vehicle id they left, and ``reordered``
+    the visits whose predecessor on their route changed. `reference` may be a plan of an earlier
+    request (`disruption_reference`)."""
+    from .constraints import DisruptionCost
+
+    plan = to_plan(with_initial_solution(request, solution).model_input)
+    earlier = disruption_reference(request, reference)
+    units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
+
+
+def disruption_reference(
+    request: RoutePlanRequest, reference: RouteSolution | dict[str, Any]
+) -> "_core.VehicleRoutePlan":
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution of an earlier
+    request, or its JSON) as the engine reads it, matched by vehicle and visit id.
+
+    What the request no longer has drops out: the route of a vehicle it does not list, and visits it
+    does not list. Visits the reference does not route (new ones, or unassigned there) never count.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution."""
+    routes = RouteSolution.model_validate(reference).routes
+    vehicles = {vehicle.id for vehicle in request.model_input.vehicles}
+    visits = {visit.id for visit in request.model_input.visits}
+    known = {
+        vehicle: [stop.visit_id for stop in stops if stop.visit_id in visits]
+        for vehicle, stops in routes.items()
+        if vehicle in vehicles
+    }
+    data = request.model_dump()
+    for vehicle in data["model_input"]["vehicles"]:
+        vehicle["initial_route"] = known.get(vehicle["id"], [])
+    return to_plan(RoutePlanRequest.model_validate(data).model_input)

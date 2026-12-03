@@ -24,6 +24,18 @@
   (`teacher_ids`, `class_ids`, `course_subject_ids`, filled by `convert_problem`) for constraints
   whose parameters name them, and `convert_solution` counts a picked constraint of that kind at
   its pick's weight when a build scores it.
+- **Replanning with minimal disruption, in every use case.** A new engine constraint,
+  `DisruptionCost` (`core/optimaru/score/disruption_cost.hpp`), charges each entity a reference
+  plan placed that is now elsewhere: per value on assignments, per list on routes and sequences
+  (unassigned included), plus an optional `predecessor_weight` per element whose predecessor
+  changed. It is incremental and verified by `ScoreChecks::Full`. Every use case has its spec
+  (`constraints.DisruptionCost(reference=<the earlier plan>, weight=...)`, matched by id like
+  `with_initial_solution`; a request use case takes it in `constraints=`, and on the API the
+  plan travels inside the pick) and a `disruption()` report (`DisruptionReport`: changed count,
+  by unit, reordered); a model use case's `models.disruption_reference(problem, plan)` gives the
+  reference a compiled problem's solve takes. `constraint_info()` lists it last, with
+  `default_enabled` false; it is in no default set, so a default solve is unchanged (checked with
+  the same seed and step limit on six use cases).
 
 - **Your own problem, in Python: `optimaru.modeling`.** A new subpackage (not a use case)
   defines a problem without C++ and solves it with the same engine. An `AssignmentModel`

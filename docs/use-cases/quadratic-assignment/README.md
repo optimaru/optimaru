@@ -88,6 +88,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `location_capacity_cost` | `LocationCapacityCost` | hard | 1 | per location: `max(0, demand of its facility - capacity)` for a location with a capacity, else 0 |
 | `assignment_cost` | `AssignmentCost` | soft | 1 | one total: `sum assignment_costs[f][location of f]` (0 without a matrix) |
 | `flow_distance_cost` | `FlowDistanceCost` | soft | 1 | one total: `sum over facilities a, b of flows[a][b] * distances[loc a][loc b]` (the diagonal `a == b` included) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per location: 1 when the facility the reference plan put there now stands elsewhere (the reference may leave new locations empty; see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The three side constraints are `UnitConstraint`s over the locations (the exponent
 shapes each location's cost); the two objectives are `GlobalConstraint`s on the

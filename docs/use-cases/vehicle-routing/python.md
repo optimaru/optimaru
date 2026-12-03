@@ -214,6 +214,26 @@ before it included; service starts at `models.service_start(visit, arrival_time)
 window opens. Where a route takes each break, and what a visit with several windows waits
 for, is in the [guide](README.md#time-windows).
 
+## Replanning
+
+To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
+the earlier plan as its reference (in no default set; see the constraint table and
+[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+
+```python
+from optimaru.vehicle_routing import disruption
+from optimaru.vehicle_routing.constraints import DisruptionCost, get_constraints
+from optimaru.vehicle_routing.models import solve_request
+
+first = solve_request(request)
+picks = [*get_constraints(), DisruptionCost(reference=first, weight=100, predecessor_weight=0.1)]
+again = solve_request(changed_request, constraints=picks)
+disruption(changed_request, again, first)  # DisruptionReport(changed=..., by_unit={vehicle id: ...}, reordered=...)
+```
+
+The reference may name vehicles and visits the changed request no longer has: they drop out
+(`models.disruption_reference`).
+
 ## Parameters and their costs
 
 A request that sets a field which acts only through a cost, while its constraints leave

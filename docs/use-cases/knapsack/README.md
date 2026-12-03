@@ -80,6 +80,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `selection_group_bounds_cost` | `SelectionGroupBoundsCost` | hard | 1 | per group `max(0, min_selected - n) + max(0, n - max_selected)`, `n` = selected members |
 | `item_dependency_cost` | `ItemDependencyCost` | hard | 1 | `(item, required)` pairs with the item selected and the required item not (a self-dependency never counts) |
 | `selected_value_cost` | `SelectedValueCost` | soft | 1 | **reward**: `-(selected value)`, always <= 0, so the soft score is `+selected value` |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per reference choice (not selected, selected): items whose selection differs from the reference plan (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is global (one raw total, kept up to date from each flip), all
 seven are scored by default (`default_enabled`), and the six hard ones are
@@ -148,6 +149,10 @@ rejects an exponent other than 1).
   object. `from_core()` returns each item's `resource_usage` with its keys sorted (the
   engine keeps it in a map). `solve(model)` returns a copy of the model with only the
   selection and the results filled in, so it keeps the model's own order.
+- `disruption(solved, reference)` reports how far a solved model moved from a reference
+  plan (`changed`: items whose selection differs, `by_unit` keyed by the reference choice,
+  `True` selected / `False` not); `DisruptionCost(reference=...)` keeps it in a solve (see
+  [Replanning](../README.md#replanning-with-minimal-disruption)).
 
 ## C++
 

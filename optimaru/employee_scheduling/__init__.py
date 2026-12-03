@@ -44,6 +44,7 @@ from .constraints import (
     DayPatternCost,
     DesiredDayCost,
     DesiredShiftCost,
+    DisruptionCost,
     EmployeeUnavailabilityCost,
     LocationImbalanceCost,
     LocationRunGapCost,
@@ -72,7 +73,7 @@ from .constraints import (
     WorkerPairingCost,
 )
 from .helpers import list_constraints, make_random_roster, summary, to_dataframe
-from .models import solve_request, with_initial_solution
+from .models import disruption, solve_request, with_initial_solution
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -88,6 +89,7 @@ __all__ = [
     "DecomposedCalculator",
     "DesiredDayCost",
     "DesiredShiftCost",
+    "DisruptionCost",
     "Employee",
     "EmployeeSchedule",
     "EmployeeUnavailabilityCost",
@@ -124,6 +126,7 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "default_calculator",
+    "disruption",
     "list_constraints",
     "make_random_roster",
     "minutes",

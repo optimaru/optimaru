@@ -124,6 +124,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | warehouse distance (m) start -> first pick -> ... -> last pick |
 | `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | warehouse distance (m) from the last pick back to the start; 0 for an empty trolley |
 | `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | distinct orders with a pick on the trolley — summed, the (order, trolley) pairs. **Not** 0 for an unsplit order: an order on one trolley counts 1, so the minimum is the number of orders with assigned picks |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level),
@@ -190,6 +191,8 @@ better = solve_request(next_request)
 `with_initial_solution` returns a new request whose trolleys carry `initial_route`, a list of pick task ids. The solve keeps those routes as its starting point and construction places only the tasks in no route, so a partial solution works. With `time_limit_seconds=0` a complete solution comes back as it went in. An unknown id or a task routed twice raises `ValueError`.
 
 A pick task id is `<order id>-<item position>`, so keep each order's `items` in the order they were solved in: moved, the same id names a different item.
+
+To replan with as few changes as possible, pick `DisruptionCost(reference=solution)` next to the other constraints; `disruption(request, new_solution, solution)` reports the pick tasks that left their trolley, by trolley id, and how many changed predecessor. See [Replanning](../README.md#replanning-with-minimal-disruption).
 
 ## Extending
 

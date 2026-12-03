@@ -121,6 +121,7 @@ volume in both: no air, and a fill of 1 for that shipment, so `fill_ratio` never
 | `shipping_cost` | `ShippingCost` | soft | 0 (opt-in) | per box: over its parcels, `quantity x` the price of a shipment's billed weight in the rate table of its zone; 0 without rate tables |
 | `box_type_limit_cost` | `BoxTypeLimitCost` | hard | 1 | the distinct boxes in use (the required ones included) above `max_box_types`: one number |
 | `box_type_cost` | `BoxTypeCost` | soft | 0 (opt-in) | the distinct boxes in use (the required ones included): one number |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per box: parcels the reference plan shipped in it that are now in another box or none, 1 each whatever the quantity (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`) and none is a reward. Five are
 scored by default; `board_area_cost`, `shipping_cost` and `box_type_cost` have weight 0 and
@@ -128,7 +129,8 @@ score nothing until they are picked with a weight (`default_enabled` is `False`)
 request that leaves them alone solves as it did before they existed.
 `box_sizing.constraint_info()` reports exactly this table from the C++ components
 (`kDefaultLevel` / `kDefaultWeight`), in this order: the six per-box constraints, then the
-two that count the boxes in use.
+two that count the boxes in use, then `disruption_cost`, which is in no default set (it is
+scored only when picked, with a reference plan).
 
 - The two hard per-box costs are not multiplied by the quantity: they say how far a size is
   from fitting, not how many shipments had it. A parcel is one shipment in one box, so the

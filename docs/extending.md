@@ -443,6 +443,12 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   ([`score/group_placement.hpp`](../core/optimaru/score/group_placement.hpp)),
   which also answers the move previews; see
   [`vrp/constraints/visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp).
+  A rule that needs nothing of the domain but the solution's shape can be
+  written once for every use case, as
+  [`score/disruption_cost.hpp`](../core/optimaru/score/disruption_cost.hpp)
+  (`DisruptionCost`, distance from a reference plan) is; such a constraint is
+  built from its pick by the shared binding, not added to a use case's
+  assembly.
 - **Rewards and structural constraints.** A reward sets `reward = true;` in its
   constructor (its raw cost must be `<= 0`, and it can never be hard). A
   structural constraint that must keep its level sets `level_flippable = false;`.

@@ -84,9 +84,11 @@ from typing import Any, ClassVar, NamedTuple, NoReturn
 
 __all__ = [
     "Constraint",
+    "Disruption",
     "EnterpriseConstraint",
     "EnterpriseOnlyError",
     "Level",
+    "ListDisruption",
     "Score",
     "enterprise_constraints",
     "instance_keys",
@@ -335,6 +337,57 @@ def refuse_enterprise_picks(constraints: Iterable[Any] | None) -> None:
             and callable(refuse)
         ):
             refuse()
+@dataclass(frozen=True)
+class Disruption(Constraint, abstract=True):
+    """The base of every use case's ``DisruptionCost``: how far a plan moves from a reference plan.
+
+    Minimal-disruption replanning: a solve that picks it prefers plans that keep what the
+    reference decided. Its raw cost is 1 per entity whose value differs from the reference
+    (an item in another bin, a shift with another employee, a talk in another slot or room),
+    counted at the value it left; an entity the reference leaves unassigned, or does not
+    hold, never counts. Soft, weight 1 by default. It is in no default set, so a solve that
+    does not pick it is unchanged, and it needs a ``reference``:
+
+    - a solved model of the use case, or its JSON dict (what ``solve`` or ``solve_request``
+      returned for the earlier problem). The package matches it onto the problem by id, as
+      ``with_initial_solution`` matches a starting plan, and refuses it where that would;
+      a reference may leave entities out (new ones), but names none the problem lacks;
+    - on the compiled path, the compiled problem holding the earlier plan, or its plain
+      values (one value per entity, -1 = none).
+
+    The engine's constraint is the same in every use case (``core/optimaru/score/
+    disruption_cost.hpp``): O(1) per change on the assignment shape. ``constraint_info()``
+    lists it last, with ``default_enabled`` false. The reference travels with the pick to
+    the optimaru API, as a dict.
+    """
+
+    name = "disruption_cost"
+    label_en = "Changes from the reference plan"
+    label_ko = "기준 계획 대비 변경"
+
+    reference: Any = field(default=None, kw_only=True, repr=False, hash=False)
+
+
+@dataclass(frozen=True)
+class ListDisruption(Disruption, abstract=True):
+    """`Disruption` on lists (the sequence shape): routes, lines, trolleys, task queues.
+
+    1 per element on another list than in the reference, plus ``predecessor_weight`` per
+    element whose predecessor differs (the element before it, or the start of its list).
+    The predecessor term is off by default (0.0): add it, lighter than 1 (say 0.1), when
+    the order within a list matters too. On the compiled path the plain reference is the
+    element ids of every list.
+    """
+
+    predecessor_weight: float = field(default=0.0, kw_only=True)
+
+    def __post_init__(self):
+        super().__post_init__()
+        weight = self.predecessor_weight
+        if isinstance(weight, bool) or not isinstance(weight, numbers.Real):
+            raise TypeError(f"constraint {self.name!r}: predecessor_weight must be a number, not {weight!r}")
+        if not math.isfinite(float(weight)) or weight < 0:
+            raise ValueError(f"constraint {self.name!r}: predecessor_weight must be finite and >= 0, not {weight!r}")
 
 
 def _check_knobs(

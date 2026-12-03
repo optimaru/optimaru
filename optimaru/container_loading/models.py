@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -46,6 +47,8 @@ __all__ = [
     "StackingRuleModel",
     "StopZoneModel",
     "UnloadingViolationModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -1066,6 +1069,24 @@ def with_initial_solution(problem, solution):
     return _without_outputs(problem, orders, instance_orders)
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by container
+    and item id.
+
+    ``changed`` is the items in another container than in `reference`, or now in none (what
+    `DisruptionCost` counts), ``by_unit`` the same by the container id they left (an instance of a
+    type with a quantity as "<id>#<k>"), and ``reordered`` the items whose predecessor in their
+    loading order changed. Both read the placed items' loading orders, as `with_initial_solution`
+    does. `reference` may be a plan of an earlier problem: items it does not load never count."""
+    from .constraints import DisruptionCost
+
+    seeded = with_initial_solution(solved, solved)
+    plan = seeded.to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    units = [copy_id for _, copy_id, _ in seeded.copies()]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
+
+
 def _without_outputs(problem: ContainerLoadingProblemModel, orders: dict[str, list[str]], instance_orders=None):
     """`problem` with `orders` as its initial loading orders (by container id; `instance_orders`
     for the types with a quantity other than 1) and no outputs."""
@@ -1144,3 +1165,12 @@ def solve_request(request: ContainerLoadingRequest, *, constraints=None) -> Cont
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

@@ -82,7 +82,9 @@ and `optimaru.bed_allocation.constraints.score()` applies it, so `score(raw)` eq
 ## Constraints (12 of them)
 
 In `list_constraints()` order; `constraint_info()` reports the default level and weight of
-each from the C++ components (`kDefaultLevel` / `kDefaultWeight`):
+each from the C++ components (`kDefaultLevel` / `kDefaultWeight`), and lists
+`disruption_cost` last, which is in no default set (`ba.disruption(solved, reference)` reports
+what it counts):
 
 | Level | Constraint (Python name) | C++ component | Default weight | Penalty |
 |---|---|---|---|---|
@@ -96,6 +98,7 @@ each from the C++ components (`kDefaultLevel` / `kDefaultWeight`):
 | soft | `department_specialty_priority_cost` | `DepartmentSpecialtyPriorityCost` | 10 | nights x (priority-1) x 10 |
 | soft | `preferred_patient_equipment_cost` | `PreferredPatientEquipmentCost` | 50 | nights x (missing preferred equipment) x 50 |
 | hard | `mixed_gender_room_cost` (global, last) | `MixedGenderRoomCost` | 1000 | overlapping mixed-gender nights in a SAME_GENDER room x 1000 |
+| soft | `disruption_cost` (needs a reference plan; in no default set) | `DisruptionCost` | 1 | stays moved off their reference bed (to another bed, or to "no bed") x 1 (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Pick, reweight or flip them through `optimaru.bed_allocation.constraints`
 (`ba.solve(plan, constraints=[BedConflictCost(), UnassignedStaysCost(weight=3), ...])`).

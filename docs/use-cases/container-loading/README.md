@@ -346,15 +346,18 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `group_split_cost` | `GroupSplitCost` (global) | soft | 1 | over the groups: the containers whose list holds one of its items, beyond the first |
 | `incomplete_group_cost` | `IncompleteGroupCost` (global) | hard | 1 | over the groups whose rule sets `all_or_none`: the smaller of the items placed and the items left out |
 | `single_container_cost` | `SingleContainerCost` (global) | hard | 1 | over the groups whose rule sets `single_container`: the containers holding a placed item of the group, beyond the first |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per container: items the reference plan loaded there that are now in another container's list or in none, plus `predecessor_weight` per item whose predecessor in its loading order changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none
 is a reward, and fourteen of the seventeen are scored by default (`default_enabled`):
 `used_length_cost`, `load_balance_cost` and `shipping_cost` weigh 0 until a selection gives
-them a weight.
+them a weight. `disruption_cost`, last, is not one of the seventeen: it is in no default set
+and is scored only when picked with a reference plan.
 `container_loading.constraint_info()` reports exactly this table from the C++ components
 (`kDefaultLevel` / `kDefaultWeight`). The unit constraints come first in
-`list_constraints()`, the three globals last. An item in no list contributes nothing.
+`list_constraints()`, the three globals last (`disruption_cost` is not in it). An item in no
+list contributes nothing.
 
 What the raw costs mean exactly:
 

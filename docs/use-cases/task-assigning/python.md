@@ -109,9 +109,10 @@ Outside that range:
 | soft[2] | `major_priority_task_end_time_cost` | `MajorPriorityTaskEndTimeCost` | soft | 2 | endTime of MAJOR tasks |
 | soft[2] | `minor_priority_task_end_time_cost` | `MinorPriorityTaskEndTimeCost` | soft | 1 | endTime of MINOR tasks |
 | soft[0] | `unassigned_tasks_cost` | `UnassignedTasksCost` | medium | 1 | 1 per unassigned task |
+| soft[2] | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per employee: tasks its reference queue held that are on another employee or unassigned, plus `predecessor_weight` per task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `list_constraints()` / `constraint_info()` order (unit constraints first, the global
-`unassigned_tasks_cost` last). Pick, re-weight or flip them through
+`unassigned_tasks_cost` last; only `constraint_info()` lists `disruption_cost`, after it). Pick, re-weight or flip them through
 `optimaru.task_assigning.constraints` (`solve(solution, constraints=[RequiredSkillCost(), ...])`); a
 weight is in units of its level, `level="hard"` makes a constraint hard (one hard unit =
 10^9 engine units), `level="medium"` puts it on soft0 (one engine-hard unit, below the

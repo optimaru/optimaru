@@ -102,6 +102,7 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `partition_size_bounds_cost` | `PartitionSizeBoundsCost` | hard | 1 | per side: `max(0, min - n) + max(0, n - max)`, `n` = the side's size |
 | `partition_imbalance_cost` | `PartitionImbalanceCost` | soft | 0 (opt-in) | one total: `abs(n0 - n1)` |
 | `cut_weight_cost` | `CutWeightCost` | soft | 1 | **reward**, one total: `-(cut weight)`, always <= 0, so the soft score is `+cut weight` (0 = nothing cut, the worst value) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per side: vertices the reference plan put there that are now on the other side (the same cut with its sides swapped moves every vertex) (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The first four are unit constraints (`constraint_costs()` reports
 `[side 0, side 1]`), the last two globals (one total). Five are scored by
@@ -171,6 +172,10 @@ offsets; it rejects an exponent other than 1).
 - `MaxCutProblemModel.to_core()` / `from_core()` convert to and from the real engine
   object; `from_core` reports `cut_weight` and the score once the core was scored, and
   lists `fixed_partition` in vertex order.
+- `disruption(solved, reference)` reports how far a solved model moved from a reference
+  plan (`changed`: vertices on the other side, `by_unit` by the side they left);
+  `DisruptionCost(reference=...)` keeps it in a solve (see
+  [Replanning](../README.md#replanning-with-minimal-disruption)).
 
 ## C++
 

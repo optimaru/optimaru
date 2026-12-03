@@ -79,6 +79,7 @@ def test_picks_reweight_what_is_scored():
         constraints=[
             {"name": row["name"], "weight": 2 * row["default_weight"]}
             for row in mcp.describe_use_case("knapsack")["constraints"]
+            if row["default_enabled"]  # not disruption_cost, which needs a reference plan
         ],
     )
     assert doubled["score"]["soft"] == 2 * plain["score"]["soft"] != 0
@@ -184,3 +185,10 @@ def test_describe_lists_the_enterprise_constraints_and_a_local_solve_refuses_the
             time_limit_seconds=0.1,
             constraints=[{"name": "travel_time_cost"}, {"name": "emission_cost", "load_factor": 0.2}],
         )
+
+
+def test_score_solution_reads_a_disruption_reference_given_as_json():
+    use_case_module("knapsack")
+    first = mcp.solve("knapsack", _input_of("knapsack"), time_limit_seconds=0.3, random_seed=1)["solution"]
+    picks = [{"name": "disruption_cost", "reference": first}]
+    assert mcp.score_solution("knapsack", first, constraints=picks)["score"]["soft"] == 0

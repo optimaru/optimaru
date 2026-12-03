@@ -38,6 +38,7 @@ print(result.score.hard, result.score.soft)
 | `consecutive_meetings_cost` | `ConsecutiveMeetingsCost` | soft | 100 | back-to-back meeting pairs (one ends at the grain the other starts) |
 | `meeting_overlap_cost` | `MeetingOverlapCost` | soft | 10 | overlapping grains of any two meetings |
 | `room_change_cost` | `RoomChangeCost` | soft | 1 | attendee room switches between meetings at most 2 grains apart |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (time grain, room) cell: meetings the reference plan started there that now start elsewhere or are unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The first five are unit constraints (one cost per (time grain, room) cell, so `exponent`
 shapes per cell); the other seven compare pairs of meetings and are global (one total,

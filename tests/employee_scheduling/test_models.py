@@ -13,6 +13,7 @@ from optimaru.employee_scheduling.constraints import (
     SPEC_CLASSES,
     AssignmentCost,
     DayPatternCost,
+    DisruptionCost,
     MaxConsecutiveDaysCost,
     RequiredSkillCost,
     UnassignedShiftsCost,
@@ -408,9 +409,11 @@ def test_selection_finds_the_coverage_rule_by_its_engine_name():
 
 def test_there_is_one_rule_model_per_spec_in_factory_order():
     enterprise = es.constraints.ENTERPRISE_SPEC_CLASSES
+    # disruption_cost comes after the factory's (the factory does not build it: it needs a
+    # reference plan), then the Enterprise constraints.
+    assert list(CONSTRAINT_MODELS) == [*(spec.name for spec in SPEC_CLASSES), "disruption_cost", *(s.name for s in enterprise)]
     assert [spec.name for spec in SPEC_CLASSES] == list(es.CONSTRAINT_NAMES)
-    assert list(CONSTRAINT_MODELS) == [spec.name for spec in (*SPEC_CLASSES, *enterprise)]
-    for spec in (*SPEC_CLASSES, *enterprise):
+    for spec in (*SPEC_CLASSES, DisruptionCost, *enterprise):
         model = constraint_model(spec)
         assert model.spec_class is spec
         assert model.__name__ == f"{spec.__name__}Model"  # no "Rule" suffix
