@@ -68,6 +68,21 @@ def test_describe_solve_and_score_every_use_case(slug):
     assert {row["name"] for row in scored["constraints"]} <= {row.name for row in package.constraint_info()}
     json.dumps(scored)
 
+    if package_of(slug) == "semiconductor_scheduling":  # its values are decode priorities, not places
+        with pytest.raises(NotImplementedError):
+            mcp.explain(slug, answer["solution"], request=request)
+        return
+    explained = mcp.explain(slug, answer["solution"], request=request, top=3)
+    json.dumps(explained)
+    rows = explained["placed"] + explained["unplaced"]
+    assert rows and all(len(explained[key]) <= 3 for key in ("placed", "unplaced", "skipped"))
+    assert explained["counts"]["placed"] >= len(explained["placed"])
+    target = rows[0]["id"]
+    recommended = mcp.recommend(slug, answer["solution"], target, request=request, top=2)
+    json.dumps(recommended)
+    assert 1 <= len(recommended["rows"]) <= 2
+    assert recommended["rows"][0]["score_change"] >= recommended["rows"][-1]["score_change"]
+
 
 def test_picks_reweight_what_is_scored():
     use_case_module("knapsack")
@@ -95,6 +110,20 @@ def test_a_request_use_case_scores_against_its_request():
     answer = mcp.solve("vehicle-routing", request, time_limit_seconds=0.3)
     with pytest.raises(ValueError, match="pass the request too"):
         mcp.score_solution("vehicle-routing", answer["solution"])
+
+
+def test_recommend_and_explain_are_bounded():
+    use_case_module("knapsack")
+    answer = mcp.solve("knapsack", _input_of("knapsack"), time_limit_seconds=0.3, random_seed=1)
+    item = answer["solution"]["items"][0]["id"]
+    assert len(mcp.recommend("knapsack", answer["solution"], item, top=10_000)["rows"]) == 2  # True, False
+    with pytest.raises(ValueError, match="top"):
+        mcp.recommend("knapsack", answer["solution"], item, top=0)
+    with pytest.raises(ValueError, match="no item with id"):
+        mcp.recommend("knapsack", answer["solution"], "no-such-item")
+    explained = mcp.explain("knapsack", answer["solution"], top=1)
+    assert len(explained["placed"]) <= 1 and sum(explained["counts"].values()) == len(answer["solution"]["items"])
+    assert explained["change"] == "reassign"
 
 
 def test_the_time_limit_is_capped(monkeypatch):
@@ -159,10 +188,18 @@ def test_the_server_over_an_in_process_client():
                 "solve", {"use_case": "knapsack", "problem": problem, "time_limit_seconds": 0.3}
             )
             wrong = await client.call_tool("describe_use_case", {"use_case": "travelling_salesman"})
-            return tools, listed, solved, wrong
+            solution = solved.structured_content["solution"]
+            explained = await client.call_tool("explain", {"use_case": "knapsack", "solution": solution})
+            item = solution["items"][0]["id"]
+            recommended = await client.call_tool(
+                "recommend", {"use_case": "knapsack", "solution": solution, "target": item, "top": 1}
+            )
+            return tools, listed, solved, wrong, explained, recommended
 
-    tools, listed, solved, wrong = asyncio.run(session())
-    assert set(tools) == {"list_use_cases", "describe_use_case", "solve", "score_solution"}
+    tools, listed, solved, wrong, explained, recommended = asyncio.run(session())
+    assert not explained.is_error and explained.structured_content["change"] == "reassign"
+    assert not recommended.is_error and len(recommended.structured_content["rows"]) == 1
+    assert set(tools) == {"list_use_cases", "describe_use_case", "solve", "score_solution", "recommend", "explain"}
     assert all(tool.annotations.read_only_hint for tool in tools.values())
     assert "problem" in tools["solve"].input_schema["required"]
     assert not listed.is_error and "knapsack" in json.dumps(listed.structured_content)

@@ -2,14 +2,17 @@
 
 Run it as ``python -m optimaru.mcp`` or ``optimaru-mcp``; it speaks MCP over stdio, so an MCP
 client starts it as a subprocess. It is built on the official MCP Python SDK (the ``mcp``
-package, which only this module imports) and offers four tools:
+package, which only this module imports) and offers six tools:
 
 - ``list_use_cases``: the 24 use cases, with what each one decides and the shape of its input;
 - ``describe_use_case``: a use case's constraints (name, default level and weight, label,
   description), its Enterprise constraints (solved on the optimaru API only) and the JSON schema of the problem or request that ``solve`` takes;
 - ``solve``: solve that JSON, on this machine or, when ``OPTIMARU_API_KEY`` is set, on the
   optimaru API (the package's own `optimaru.use_api` path), and return the solution's JSON;
-- ``score_solution``: the score of a solution and the raw cost of each constraint, without solving.
+- ``score_solution``: the score of a solution and the raw cost of each constraint, without solving;
+- ``recommend``: the best places for one element of a solution (a visit, a shift, an item), each
+  with its score and the change of every constraint;
+- ``explain``: what each placed element costs, by constraint, and what keeps the unplaced ones out.
 
 The tools read and compute; none writes a file or keeps state between calls. A solve is bounded:
 its time limit is at most ``OPTIMARU_MCP_MAX_SECONDS`` (60 by default), it runs one search
@@ -36,12 +39,15 @@ from typing import Any
 from .._solve import compile_references
 
 __all__ = [
+    "MAX_ROWS",
     "MAX_SECONDS_VARIABLE",
     "create_server",
     "describe_use_case",
+    "explain",
     "list_use_cases",
     "main",
     "max_seconds",
+    "recommend",
     "score_solution",
     "solve",
 ]
@@ -50,6 +56,8 @@ __all__ = [
 MAX_SECONDS_VARIABLE = "OPTIMARU_MCP_MAX_SECONDS"
 _DEFAULT_MAX_SECONDS = 60.0
 _DEFAULT_SECONDS = 10.0
+#: The most rows recommend returns, and explain per list (placed, unplaced, skipped).
+MAX_ROWS = 50
 _PACKAGE = Path(__file__).resolve().parent.parent
 # One solve at a time: the SDK runs tools in worker threads, and the cap is meant for the machine.
 _SOLVING = threading.Lock()
@@ -87,7 +95,9 @@ _INSTRUCTIONS = (
     "the use case that fits, describe_use_case for its input schema and constraints, then solve with a "
     "problem that follows the schema. A solution's score is hard/[medium/]soft: hard 0 means every hard "
     "constraint holds; higher is better on every level. score_solution re-scores a solution, for "
-    "instance one a person edited, and lists the raw cost of every constraint."
+    "instance one a person edited, and lists the raw cost of every constraint. recommend ranks the "
+    "places of one element of a solution (where could this visit or shift go?) and explain says what "
+    "each placed element costs and what keeps each unplaced one out, constraint by constraint."
 )
 
 
@@ -396,8 +406,73 @@ def score_solution(
     return {"use_case": name, "score": {"hard": total.hard, "soft": total.soft}, "constraints": rows}
 
 
+def _rows(top: int | None, default: int) -> int:
+    rows = default if top is None else top
+    if isinstance(rows, bool) or not isinstance(rows, int) or rows < 1:
+        raise ValueError(f"top must be a positive whole number, not {top!r}")
+    return min(rows, MAX_ROWS)
+
+
+def recommend(
+    use_case: str,
+    solution: dict[str, Any],
+    target: Any,
+    request: dict[str, Any] | None = None,
+    top: int | None = None,
+    constraints: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The best places for one element of a solution, best first, without solving.
+
+    ``solution`` and ``request`` are read as score_solution reads them. ``target`` is the id of
+    what is placed: a visit, a shift, an item, a lesson (``recommend`` refuses an id that is not
+    one). ``top`` rows (5 by default, at most 50) come back, each with where (``list`` and
+    ``positions`` for a route or sequence, ``value`` for an assignment), the ``score`` there, the
+    ``score_change`` from the current score (level by level, most important first; positive is
+    better) and ``constraints``: every constraint whose total changes, with ``before``, ``after``
+    and ``change`` (positive = more penalty). The element's current place is among the rows at a
+    change of zero. Nothing is changed.
+    """
+    name = _package_name(use_case)
+    package, _ = _modules(name)
+    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    from .._placements import as_json
+
+    rows = package.recommend_placements(core, target, top=_rows(top, 5), constraints=picks)
+    return {"use_case": name, "target": target, "rows": as_json(rows)}
+
+
+def explain(
+    use_case: str,
+    solution: dict[str, Any],
+    request: dict[str, Any] | None = None,
+    top: int | None = None,
+    constraints: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """What each placed element of a solution costs, and what keeps each unplaced one out.
+
+    ``solution`` and ``request`` are read as score_solution reads them. ``placed`` rows are the
+    solution with that element taken out (``change`` "unassign", for routes and sequences) or moved
+    to its best other value (``change`` "reassign", with the value as ``alternative``), the best
+    change first: the elements the score gains most from moving lead. ``unplaced`` rows carry the
+    element's ``best`` place and ``blocked_by``, the constraints that get worse there, hard first.
+    ``skipped`` lists the ids not analysed alone, with the reason. Each list is cut to ``top`` rows
+    (20 by default, at most 50); ``counts`` gives the full lengths. Nothing is changed.
+    """
+    name = _package_name(use_case)
+    package, _ = _modules(name)
+    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    from .._placements import as_json
+
+    rows = _rows(top, 20)
+    report = as_json(package.explain_placements(core, constraints=picks))
+    counts = {key: len(report[key]) for key in ("placed", "unplaced", "skipped")}
+    for key in counts:
+        report[key] = report[key][:rows]
+    return {"use_case": name, **report, "counts": counts}
+
+
 def create_server() -> Any:
-    """The MCP server with the four tools, on the official MCP Python SDK (``pip install "optimaru[mcp]"``)."""
+    """The MCP server with the six tools, on the official MCP Python SDK (``pip install "optimaru[mcp]"``)."""
     try:
         from mcp.server.mcpserver import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError
@@ -416,14 +491,19 @@ def create_server() -> Any:
         def call(*args: Any, **keywords: Any) -> Any:
             try:
                 return tool(*args, **keywords)
-            except (ValueError, TypeError, ApiError) as error:  # pydantic's ValidationError is a ValueError
+            except (
+                ValueError,
+                TypeError,
+                NotImplementedError,
+                ApiError,
+            ) as error:  # pydantic's ValidationError is a ValueError
                 raise ToolError(f"{type(error).__name__}: {error}") from error
 
         return call
 
     server = MCPServer("optimaru", instructions=_INSTRUCTIONS, version=__version__)
     local = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
-    for tool in (list_use_cases, describe_use_case, score_solution):
+    for tool in (list_use_cases, describe_use_case, score_solution, recommend, explain):
         server.tool(annotations=local)(reported(tool))
     # A solve may go to the optimaru API, and its result depends on the time it gets.
     remote = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False, open_world_hint=True)
