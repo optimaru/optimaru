@@ -270,7 +270,9 @@ template <typename Solution, typename Reported = Score, typename Build>
 void bind_placement_analysis(py::module_& m, const char* argument, Build build,
                              PlacementNames<Solution> names) {
     using Traits = SolutionTraits<Solution>;
-    constexpr bool kSequence = Traits::shape == Shape::Sequence;
+    // static: a lambda reads it without a capture (MSVC refuses an implicit capture in `if
+    // constexpr`).
+    static constexpr bool kSequence = Traits::shape == Shape::Sequence;
 
     m.def(
             "recommend_placements",

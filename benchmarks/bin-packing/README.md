@@ -17,7 +17,7 @@ uv run python -m bin_packing_cpsat.benchmark --seconds 1 --workers 2 --cpsat-gra
 uv run bin-packing-quality-bench --seconds 2 --seeds 1,2,3 --check
 ```
 
-The CP-SAT plugins ([`external_solver.bin_packing.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.0/src/external_solver/bin_packing/constraints.py)) subclass the use case's
+The CP-SAT plugins ([`external_solver.bin_packing.constraints`](https://github.com/optimaru/external-solver/blob/v0.3.1/src/external_solver/bin_packing/constraints.py)) subclass the use case's
 constraint specs (`bin_capacity_cost`, `color_conflict_cost`, `item_conflict_cost`,
 `used_bins_cost`) and take their default levels and weights from
 `bin_packing.constraint_info()`. External-solver's `tests/bin_packing/test_constraint_parity.py` pins every

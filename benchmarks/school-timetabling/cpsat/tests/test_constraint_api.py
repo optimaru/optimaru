@@ -173,7 +173,9 @@ def test_catalog_defaults_are_the_engine_defaults():
     import optimaru.school_timetabling as st
 
     engine = st.constraint_info()
-    assert [spec.name for spec in catalog()] == [row.name for row in engine] == list(st.list_constraints())
+    # disruption_cost (engine only: it needs a reference plan, the benchmark solves from scratch).
+    engine = [row for row in engine if row.name != "disruption_cost"]
+    assert [spec.name for spec in catalog()] == [row.name for row in engine]
     for spec, row in zip(catalog(), engine, strict=True):
         assert spec.default_level == row.default_level
         assert spec.default_weight == row.default_weight
