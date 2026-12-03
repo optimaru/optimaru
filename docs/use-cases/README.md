@@ -33,6 +33,10 @@ Each use case is an independent problem built on the engine in
 | [tournament-scheduling](tournament-scheduling) | `optimaru.tournament_scheduling` |
 | [vehicle-routing](vehicle-routing) | `optimaru.vehicle_routing` |
 
+A problem that is none of these can be written in Python with `optimaru.modeling`
+([Modeling your own problem in Python](../modeling.md)) and solved by the same engine,
+with the same `solve`, `calculate_score` and `constraint_costs`.
+
 Every use case is a C++ domain on the optimaru engine with a pybind11 Python
 package; they all share one constraint contract (below). Seven of them
 (assembly-line-balancing, bin-packing, container-loading, knapsack, max-cut,
@@ -615,3 +619,7 @@ builds the extensions in place, next to the Python files. `OPTIMARU_USE_CASES`
 (comma-separated) limits the build to some use cases. uv rebuilds when a
 `.cpp` / `.hpp` under `optimaru/`, `setup.py`, `pyproject.toml` or
 `OPTIMARU_USE_CASES` changes; `uv sync --reinstall-package optimaru` forces it.
+The generic modeling layer, `optimaru/modeling/` ([its guide](../modeling.md)), is not a
+use case and has no `_core.pyi`: `setup.py` builds its one extension,
+`optimaru.modeling._engine`, from `optimaru/modeling/cpp/bindings.cpp` with every use case,
+or when `OPTIMARU_USE_CASES` names `modeling`.

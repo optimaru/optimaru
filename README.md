@@ -132,6 +132,38 @@ an API key, both functions run locally.
 - The API runs a released engine. A `SolverConfig` field or a model field that a newer
   source checkout has and the API's engine does not is refused there by its name.
 
+## Your own problem, in Python
+
+A problem that none of the use cases covers can be written in Python with `optimaru.modeling`
+and solved by the same engine: declare the decisions (an `AssignmentModel`, every entity takes
+a value, or a `ListModel`, elements in ordered lists), write each constraint as a function of
+one unit (a value and its entities, a list and its elements) or of the whole solution, on the
+hard, medium or soft level:
+
+```python
+from optimaru import modeling as om
+
+weights, values, capacity = [4, 3, 5, 2], [10, 7, 12, 3], 8
+model = om.AssignmentModel(entities=4, values=2)  # item -> 0 (left out) or 1 (packed)
+
+@model.constraint(level="hard")
+def capacity_cost(value, items):
+    return max(0, sum(weights[i] for i in items) - capacity) if value == 1 else 0
+
+@model.constraint(level="soft")
+def value_cost(value, items):  # a negative cost is a reward
+    return -sum(values[i] for i in items) if value == 1 else 0
+
+solution = om.solve(model, time_limit_seconds=1, random_seed=0)
+```
+
+The engine re-asks a unit constraint only for the units a move touched. A model can carry
+scenarios (sampled data), and a constraint with a risk measure (`om.expected()`,
+`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them: routing with random
+travel times by the CVaR of its lateness, for one. Python costs are slower than C++ ones
+(27 to 100 times fewer steps per second with the same moves, on a routing problem and a knapsack); a model solves single-start, on
+this machine. [`docs/modeling.md`](docs/modeling.md) is the guide.
+
 ## How it solves
 
 Every use case runs the same loop. Construction builds a first solution once; then each step
@@ -289,6 +321,9 @@ optimaru/                          the Python package (pip install optimaru)
 ├── _solve.py                      the steps the use cases' solve() functions share
 ├── _models.py                     what the use cases' pydantic models share
 ├── _api.py                        solving on the optimaru API: the key, the request, the job
+├── modeling/                      a problem of your own in Python (not a use case):
+│                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
+│                                  header-only modeling/ it compiles into optimaru.modeling._engine)
 └── <use case>/                    24 subpackages, e.g. vehicle_routing/
     ├── __init__.py, models.py,    the Python API: solve, pydantic models,
     │   constraints.py, _core.pyi  constraint specs, stubs of the extension
@@ -302,6 +337,7 @@ tests/                             mirrors the package
 ├── engine/                        engine tests (C++)
 ├── test_constraint.py             the constraint-spec base
 ├── test_api.py                    solving on the optimaru API, against a local stand-in
+├── modeling/                      the modeling layer, and two use cases rebuilt with it
 └── <use case>/                    pytest suite; cpp/ holds the C++ tests
 docs/                              the documentation site (mkdocs.yml): how a
                                    solve runs, the extending guides, one guide

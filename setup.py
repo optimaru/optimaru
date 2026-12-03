@@ -1,5 +1,6 @@
-"""Builds the `optimaru` wheel: the Python package in optimaru/ and one pybind11
-extension, `optimaru.<use case>._core`, per use case.
+"""Builds the `optimaru` wheel: the Python package in optimaru/, one pybind11
+extension, `optimaru.<use case>._core`, per use case, and the generic modeling
+layer's extension, `optimaru.modeling._engine`.
 
 Every extension compiles its use case's bindings (optimaru/<use case>/cpp/bindings.cpp)
 and the C++ sources under optimaru/<use case>/cpp/<ns>/ (cpp/main.cpp, the demo, is left out)
@@ -10,7 +11,9 @@ against the header-only engine (core/optimaru/).
     python -m build          # sdist + wheel (what the release workflow does)
 
 OPTIMARU_USE_CASES=knapsack,vehicle_routing builds only those extensions; CI uses
-it to test one use case per job. Leave it unset for a release build.
+it to test one use case per job. `modeling` in the list builds the modeling layer's
+extension (it is built with every use case when the variable is unset). Leave it
+unset for a release build.
 """
 
 import os
@@ -26,14 +29,34 @@ ENGINE_INCLUDE = "core"
 
 # Every use case: a subpackage optimaru/<use case>/ with a _core.pyi stub and its C++ in cpp/.
 USE_CASES = sorted(p.parent.name for p in Path(HERE, "optimaru").glob("*/_core.pyi"))
+# The generic modeling layer, optimaru/modeling/: not a use case (no _core.pyi), one
+# extension of its own, optimaru.modeling._engine, built from cpp/bindings.cpp (its C++ is
+# header-only, in cpp/modeling/).
+MODELING = "modeling"
+
+
+def wanted_names():
+    wanted = os.environ.get("OPTIMARU_USE_CASES", "").replace(",", " ").split()
+    unknown = sorted(set(wanted) - set(USE_CASES) - {MODELING})
+    if unknown:
+        known = sorted([*USE_CASES, MODELING])
+        raise SystemExit(f"OPTIMARU_USE_CASES: unknown use case(s) {unknown}; known: {known}")
+    return wanted
 
 
 def selected_use_cases():
-    wanted = os.environ.get("OPTIMARU_USE_CASES", "").replace(",", " ").split()
-    unknown = sorted(set(wanted) - set(USE_CASES))
-    if unknown:
-        raise SystemExit(f"OPTIMARU_USE_CASES: unknown use case(s) {unknown}; known: {sorted(USE_CASES)}")
+    wanted = wanted_names()
     return [name for name in USE_CASES if not wanted or name in wanted]
+
+
+def modeling_extension():
+    cpp = f"optimaru/{MODELING}/cpp"
+    return Pybind11Extension(
+        f"optimaru.{MODELING}._engine",
+        sources=[f"{cpp}/bindings.cpp"],
+        include_dirs=[cpp, ENGINE_INCLUDE],
+        cxx_std=17,
+    )
 
 
 def sources(name):
@@ -70,6 +93,7 @@ packages = setuptools.find_packages(HERE, include=["optimaru", "optimaru.*"])
 setuptools.setup(
     packages=packages,
     package_data={pkg: ["*.pyi", "py.typed"] for pkg in packages},
-    ext_modules=[extension(name) for name in selected_use_cases()],
+    ext_modules=[extension(name) for name in selected_use_cases()]
+    + ([modeling_extension()] if not wanted_names() or MODELING in wanted_names() else []),
     cmdclass={"build_ext": build_ext},
 )

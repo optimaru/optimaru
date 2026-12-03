@@ -111,6 +111,40 @@ instances such as `vehicle_capacity_cost`, which is `VehicleCapacityCost()`.
 `constraint_info()` on a use case lists its constraints with their default level
 and weight.
 
+## Your own problem, in Python
+
+`optimaru.modeling` solves a problem that none of the use cases covers, written in Python, with
+the same engine. Declare the decisions and write each constraint as a function of one unit; the
+engine re-asks only the units a move touched:
+
+```python
+import math, random
+from optimaru import modeling as om
+
+rng = random.Random(0)
+points = [(50, 50)] + [(rng.uniform(0, 100), rng.uniform(0, 100)) for _ in range(20)]  # 0: depot
+demands = [rng.randint(1, 9) for _ in range(20)]
+model = om.ListModel(lists=3, elements=20)  # 20 visits in three ordered routes
+
+@model.constraint(level="hard")
+def capacity(route, visits):
+    return max(0, sum(demands[v] for v in visits) - 40)
+
+@model.constraint(level="soft")
+def driving(route, visits):
+    stops = [0, *(v + 1 for v in visits), 0]
+    return sum(math.dist(points[a], points[b]) for a, b in zip(stops, stops[1:]))
+
+solution = om.solve(model, time_limit_seconds=5)
+print(solution.lists, solution.score)
+```
+
+A model can carry scenarios, and a constraint with a risk measure (`om.expected()`,
+`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them. Python constraints are
+slower than the use cases' C++ ones, and a model solves single-start on your machine, never on
+the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
+details.
+
 ## The optimaru API
 
 The optimaru API is the Enterprise edition: this engine as a hosted service. Its solve

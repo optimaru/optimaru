@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- **Your own problem, in Python: `optimaru.modeling`.** A new subpackage (not a use case)
+  defines a problem without C++ and solves it with the same engine. An `AssignmentModel`
+  (every entity takes one of the values, optionally none) or a `ListModel` (elements in
+  ordered lists, optionally left out) holds the decisions; each constraint is a Python
+  function of one unit (a value and its entities, a list and its elements), which the engine
+  re-asks only for the units a move touched, or of the whole solution (`scope="global"`), on
+  the hard, medium or soft level with a weight. A model can carry scenarios: a constraint
+  with a risk measure (`expected`, `quantile`, `cvar`, `worst_case`) is evaluated per
+  scenario, summed per scenario and aggregated over the solution's totals. `solve`,
+  `calculate_score`, `constraint_costs`, a grouped `SolverConfig` and `on_new_best` work as
+  in the use cases; a model solves single-start and on this machine only (with an API key
+  set, `solve` refuses it). `setup.py` builds its extension, `optimaru.modeling._engine`,
+  with every use case or when `OPTIMARU_USE_CASES` names `modeling`; CI tests it in a job of
+  its own. Guide: `docs/modeling.md`; notebook: `examples/modeling.ipynb`; a knapsack and a
+  capacitated vehicle routing model score as the built-in use cases do
+  (`tests/modeling/test_parity.py`). No default solve changes.
+
 ## 0.14.0
 
 **From 0.13.0.** Additive: vehicle routing gains reload stops, so a vehicle can make several

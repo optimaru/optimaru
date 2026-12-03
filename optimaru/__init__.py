@@ -6,6 +6,9 @@ Each use case is a subpackage, loaded on first access so that importing
     from optimaru import vehicle_routing
     import optimaru.school_timetabling as st
 
+A problem none of them covers can be written in Python with `optimaru.modeling` (not
+a use case, so not in ``__all__``) and solved by the same engine.
+
 A solve runs on this machine. With an API key it runs on the optimaru API, the same
 engine as a hosted service, and returns the same thing: set ``OPTIMARU_API_KEY``, or
 call `use_api`; `use_local` turns it off again, and `ApiError` is what the API refusing
@@ -54,8 +57,12 @@ __all__ = [
 ]
 
 
+# Not a use case, so not in __all__ (which lists them), but loaded on first access too.
+_SUBPACKAGES = ("modeling",)
+
+
 def __getattr__(name):
-    if name in __all__:
+    if name in __all__ or name in _SUBPACKAGES:
         module = importlib.import_module(f"{__name__}.{name}")
         globals()[name] = module
         return module
@@ -63,10 +70,10 @@ def __getattr__(name):
 
 
 def __dir__():
-    return sorted(set(globals()) | set(__all__))
+    return sorted(set(globals()) | set(__all__) | set(_SUBPACKAGES))
 
 
 def _import_all():
-    """Import every use case (used by the wheel smoke test)."""
-    for name in __all__:
+    """Import every use case and the modeling layer (used by the wheel smoke test)."""
+    for name in (*__all__, *_SUBPACKAGES):
         importlib.import_module(f"{__name__}.{name}")
