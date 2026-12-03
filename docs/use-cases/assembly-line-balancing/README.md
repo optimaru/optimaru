@@ -203,6 +203,8 @@ warm = alb.solve(warm, time_limit_seconds=1.0, random_seed=42)
 print({task.id: task.station for task in warm.tasks}, warm.stations_used)
 ```
 
+`recommend_placements` scores a task (by id) at each station and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

@@ -195,10 +195,12 @@ PYBIND11_MODULE(_core, m) {
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
 
     // recommend_placements() and explain_placements() on the objective of
-    // constraint_costs(). A vertex is named by its index, a value is its side (0 or 1).
+    // constraint_costs(). A vertex is named by its id, a value is its side (0 or 1).
     opy::PlacementNames<MaxCutProblem> names;
     names.noun = "vertex";
-    names.element = [](const MaxCutProblem& s, int i) { return py::cast(i); };
+    names.element = [](const MaxCutProblem& s, int i) {
+        return py::cast(s.vertexIds[static_cast<std::size_t>(i)]);
+    };
     names.value = [](const MaxCutProblem& s, int e, int v) -> py::object {
         (void)e;
         return py::cast(v);

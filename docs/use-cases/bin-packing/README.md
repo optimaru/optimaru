@@ -277,6 +277,8 @@ warm = with_initial_solution(solved, solved.model_dump(mode="json")).to_core()
 print(bp.solve(warm, time_limit_seconds=1.0, random_seed=42).score, warm.bin_loads())
 ```
 
+`recommend_placements` scores an item (by id) in each bin and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

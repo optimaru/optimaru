@@ -110,6 +110,8 @@ print(result.score_hard, result.score_medium, result.score_soft)
 
 Stays are matched by id. A stay the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. A stay with no bed has no bed id to carry, so it comes back unassigned and construction places it again. Unknown ids raise `ValueError` before anything reaches the engine, which does not range-check.
 
+`recommend_placements` scores a stay (by id) in each bed or in none and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

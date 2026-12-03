@@ -171,6 +171,53 @@ def test_employee_scheduling_parity_with_calculate_score():
             assert levels_of(es.calculate_score(moved)) == levels_of(row["score"])
 
 
+def test_an_unselected_item_is_unplaced():
+    knapsack = use_case_module("knapsack")
+    model = knapsack.solve(small_problem("knapsack"), time_limit_seconds=0.3, random_seed=7)
+    explained = knapsack.explain_placements(model)
+    selected = {item.id for item in model.items if item.selected}
+    assert {row["id"] for row in explained["placed"]} == selected
+    assert {row["id"] for row in explained["unplaced"]} == {item.id for item in model.items} - selected
+    assert all(row["best"]["value"] is True for row in explained["unplaced"])
+    assert all(row["alternative"] is False for row in explained["placed"])
+
+
+def test_max_cut_names_a_vertex_by_its_id():
+    max_cut = use_case_module("max_cut")
+    _, problem = _solved("max_cut")
+    vertex = problem.vertex_ids[0]
+    rows = max_cut.recommend_placements(problem, vertex, top=2)
+    assert {row["value"] for row in rows} == {0, 1}
+    explained = max_cut.explain_placements(problem)
+    ids = {row["id"] for key in ("placed", "unplaced", "skipped") for row in explained[key]}
+    assert vertex in ids
+
+
+def test_project_job_scheduling_ranks_each_mode_and_delay_once():
+    pjs = use_case_module("project_job_scheduling")
+    _, schedule = _solved("project_job_scheduling")
+    for allocation in schedule.allocations:
+        rows = pjs.recommend_placements(schedule, allocation.id, top=100_000)
+        values = [row["value"] for row in rows]
+        assert len(values) == len(set(values))
+
+
+def test_a_reload_stop_is_skipped_and_refused():
+    from .vehicle_routing.test_reloads import line, reload, routed, visit
+
+    vrp = use_case_module("vehicle_routing")
+    model_input = line(
+        [vrp.models.VehicleModel(id="V", capacity=10, start_depot="D", end_depot="D")],
+        [visit("A", demand=6), visit("B", demand=6), reload("R1")],
+    )
+    plan = routed(model_input, ["A", "R1", "B"])
+    explained = vrp.explain_placements(plan)
+    assert [row["id"] for row in explained["skipped"]] == ["R1"]
+    assert {row["id"] for row in explained["placed"]} == {"A", "B"}
+    with pytest.raises(ValueError, match="reload stop"):
+        vrp.recommend_placements(plan, "R1")
+
+
 def test_pickup_delivery_places_a_request_as_a_pair():
     pdp = use_case_module("pickup_delivery")
     plan = small_problem("pickup_delivery")

@@ -461,8 +461,60 @@ void testSequence() {
 
 }  // namespace
 
+// Value rules: values folded onto a canonical one are ranked once, and never
+// offered as an entity's "other" value; an unplaced value lists the entity as
+// unplaced and is not its best place.
+void testValueRules() {
+    Tasks tasks;
+    const Tasks original = tasks;
+    const int n = static_cast<int>(tasks.assignment.size());
+    optimaru::ValueRules folded;
+    folded.canonical = [](int, int v) { return v % 2; };
+    {
+        optimaru::DecomposedObjective<Tasks> objective;
+        fillTasks(objective);
+        const auto result = optimaru::recommend_values(objective, tasks, 0, 10, folded);
+        check(result.options.size() == 2 && result.options[0].value < 2 &&
+                      result.options[1].value < 2 &&
+                      result.options[0].value != result.options[1].value,
+              "rules: each canonical value ranked once");
+    }
+    {
+        Tasks aliased = tasks;
+        aliased.assignment[0] = 2;  // the same choice as 0
+        optimaru::DecomposedObjective<Tasks> objective;
+        fillTasks(objective);
+        std::vector<int> entities{0};
+        const auto explained = optimaru::explain_values(objective, aliased, entities, folded);
+        check(explained.placed.size() == 1 && explained.placed[0].has_change &&
+                      explained.placed[0].change.value == 1,
+              "rules: the other value is never an alias of the current one");
+    }
+    optimaru::ValueRules unplaced;
+    const int none = tasks.workerCount - 1;
+    unplaced.unplaced = [none](int, int v) { return v == none; };
+    Tasks parked = tasks;
+    parked.assignment[1] = none;
+    std::vector<int> entities(n);
+    for (int e = 0; e < n; ++e) entities[e] = e;
+    optimaru::DecomposedObjective<Tasks> objective;
+    fillTasks(objective);
+    const auto explained = optimaru::explain_values(objective, parked, entities, unplaced);
+    bool listed = false;
+    for (const auto& row : explained.unplaced) {
+        if (row.unit != 1) continue;
+        listed = row.has_change && row.change.value >= 0 && row.change.value != none;
+    }
+    check(listed, "rules: an entity at an unplaced value is unplaced, its best place a real one");
+    for (const auto& row : explained.placed) {
+        check(parked.assignment[row.unit] != none, "rules: no placed row at an unplaced value");
+    }
+    check(tasks.assignment == original.assignment, "rules: nothing changed");
+}
+
 int main() {
     testAssignment();
+    testValueRules();
     testSequence();
     if (failures > 0) {
         std::printf("%d placement analysis check(s) failed\n", failures);

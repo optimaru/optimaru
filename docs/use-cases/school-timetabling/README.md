@@ -78,6 +78,8 @@ To replan with as few changes as possible, pick `DisruptionCost(reference=timeta
 
 `fixed_slots` stay pinned, so a course's slots beyond them must fit its free periods. An unknown course, a course given twice at one time, more slots than a course has free periods, or parallel sections at different times raise `ValueError`. A time a course may not use is accepted and scores as a hard violation, so an `INFEASIBLE` result can be resumed.
 
+`recommend_placements` scores a lesson (by id) at each (day, period) and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

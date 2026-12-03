@@ -83,6 +83,13 @@ struct PlacementNames {
     // explain lists it under "skipped". Assignment entities the traits pin are
     // skipped by explain whatever this says.
     std::function<std::string(const Solution&, int)> refuse;
+    // Assignment, optional, plain C++ (they run without the GIL): the value
+    // that stands for value v of entity e when several mean the same choice
+    // (canonical_value), and whether v means "not placed" (unplaced_value:
+    // explain lists the entity as unplaced and answers its best value that
+    // places it). See ValueRules.
+    std::function<int(const Solution&, int, int)> canonical_value;
+    std::function<bool(const Solution&, int, int)> unplaced_value;
     // The word for what is placed, in messages ("visit", "shift").
     std::string noun = "element";
     // Non-empty: the use case does not answer these questions, and both
@@ -239,6 +246,23 @@ py::list positions_of(const Solution& solution, const std::vector<int>& elements
     return positions;
 }
 
+// The engine's value rules for one solution, from the use case's names.
+template <typename Solution>
+ValueRules value_rules(const PlacementNames<Solution>& names, const Solution& solution) {
+    ValueRules rules;
+    if (names.canonical_value) {
+        rules.canonical = [&names, &solution](int e, int v) {
+            return names.canonical_value(solution, e, v);
+        };
+    }
+    if (names.unplaced_value) {
+        rules.unplaced = [&names, &solution](int e, int v) {
+            return names.unplaced_value(solution, e, v);
+        };
+    }
+    return rules;
+}
+
 }  // namespace placement
 
 // Binds recommend_placements() and explain_placements() on the module.
@@ -293,7 +317,8 @@ void bind_placement_analysis(py::module_& m, const char* argument, Build build,
                     }
                     entity = found;
                     py::gil_scoped_release release;
-                    result = recommend_values(objective, solution, found, top);
+                    result = recommend_values(objective, solution, found, top,
+                                              placement::value_rules(names, solution));
                 }
                 const placement::Context context{placement::keys_of(result.current_totals),
                                                  result.current_totals};
@@ -363,7 +388,8 @@ void bind_placement_analysis(py::module_& m, const char* argument, Build build,
                         entities.push_back(e);
                     }
                     py::gil_scoped_release release;
-                    result = explain_values(objective, solution, entities);
+                    result = explain_values(objective, solution, entities,
+                                            placement::value_rules(names, solution));
                 }
                 const placement::Context context{placement::keys_of(result.current_totals),
                                                  result.current_totals};

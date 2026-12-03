@@ -295,6 +295,11 @@ PYBIND11_MODULE(_core, m) {
         (void)e;
         return py::make_tuple(s.executionModeOf(e, v).id, s.delayOfValue(v));
     };
+    // Mode slots past a job's own modes decode to one of them: rank each
+    // (mode, delay) once.
+    names.canonical_value = [](const ProjectJobSchedule& s, int e, int v) {
+        return s.valueOf(s.delayOfValue(v), s.executionModeIndexOfValue(e, v));
+    };
     opy::bind_placement_analysis<ProjectJobSchedule, Score>(
             m, "schedule",
             opy::placement_objective<ProjectJobSchedule>(

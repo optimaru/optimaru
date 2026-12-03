@@ -564,7 +564,11 @@ PYBIND11_MODULE(_core, m) {
         return optimaru::SolutionTraits<VehicleRoutePlan>::unassigned_list(plan);
     };
     names.refuse = [](const VehicleRoutePlan& plan, int i) -> std::string {
-        const int group = plan.visits[static_cast<std::size_t>(i)].groupIndex;
+        const Visit& visit = plan.visits[static_cast<std::size_t>(i)];
+        if (visit.reload) {
+            return "visit '" + visit.id + "' is a reload stop, which the solver places";
+        }
+        const int group = visit.groupIndex;
         if (group < 0) return "";
         for (std::size_t j = 0; j < plan.visits.size(); ++j) {
             if (static_cast<int>(j) != i && plan.visits[j].groupIndex == group) {

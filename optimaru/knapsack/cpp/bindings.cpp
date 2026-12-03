@@ -216,6 +216,12 @@ PYBIND11_MODULE(_core, m) {
         (void)e;
         return py::bool_(v == 1);
     };
+    // An unselected item is listed as unplaced.
+    names.unplaced_value = [](const KnapsackProblem& s, int e, int v) {
+        (void)s;
+        (void)e;
+        return v == 0;
+    };
     opy::bind_placement_analysis<KnapsackProblem, Score>(
             m, "problem",
             opy::placement_objective<KnapsackProblem>(

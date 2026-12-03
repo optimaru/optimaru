@@ -258,7 +258,7 @@ def constraint_costs(problem: MaxCutProblem, constraints: Iterable[Any] | None =
 def recommend_placements(
     problem: MaxCutProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
 ) -> list[dict[str, Any]]:
-    """The best `top` places for a vertex index, best first (optimaru._placements): "value" (a side (0
+    """The best `top` places for a vertex id, best first (optimaru._placements): "value" (a side (0
     or 1)), "score", "score_change" and "constraints". Read-only."""
 
 def explain_placements(problem: MaxCutProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:

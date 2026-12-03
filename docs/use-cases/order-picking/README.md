@@ -194,6 +194,8 @@ A pick task id is `<order id>-<item position>`, so keep each order's `items` in 
 
 To replan with as few changes as possible, pick `DisruptionCost(reference=solution)` next to the other constraints; `disruption(request, new_solution, solution)` reports the pick tasks that left their trolley, by trolley id, and how many changed predecessor. See [Replanning](../README.md#replanning-with-minimal-disruption).
 
+`recommend_placements` scores a pick task (by id) at each position of each trolley and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

@@ -164,6 +164,8 @@ print(restart.score)
 
 Jobs are matched by id. A job the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. Pinned jobs keep their crew and start date on `problem`, whatever the solution says. `ValueError` is raised for an unknown id, for a job with only one of `crew_id` and `start_date`, and for a start date that is not a weekday inside the work calendar.
 
+`recommend_placements` scores a job (by id) at each (crew, start date) and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

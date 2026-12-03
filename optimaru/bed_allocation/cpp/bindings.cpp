@@ -263,6 +263,11 @@ PYBIND11_MODULE(_core, m) {
         (void)e;
         return v == s.noBedValue() ? py::none() : py::cast(s.beds[static_cast<std::size_t>(v)].id);
     };
+    // A stay on "no bed" is listed as unplaced.
+    names.unplaced_value = [](const BedPlan& s, int e, int v) {
+        (void)e;
+        return v == s.noBedValue();
+    };
     opy::bind_placement_analysis<BedPlan, Score>(m, "plan",
                                                  opy::placement_objective<BedPlan>(
                                                          [] {

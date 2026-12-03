@@ -671,6 +671,32 @@ def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
 
 
 @_api.request_solve("vehicle-routing", "RouteSolution")
+def _has_route_policy(request: RoutePlanRequest) -> bool:
+    return any(
+        v.max_travel_time
+        or v.max_route_duration
+        or v.max_end_time
+        or v.max_stops
+        or v.min_load_ratio
+        or v.fixed_cost
+        or v.max_route_radius_meters
+        for v in request.model_input.vehicles
+    )
+
+
+def _scoring_constraints(request: RoutePlanRequest, plan, constraints):
+    """The constraints `solve_request` would score ``request`` on (None = the defaults)."""
+    constraints = check_parameters(
+        parameter_uses(request.model_input),
+        constraints,
+        get_constraints,
+        lambda picks: _core.constraint_costs(plan, picks),
+    )
+    if constraints is None and _has_route_policy(request):
+        constraints = get_constraints()
+    return constraints
+
+
 def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSolution:
     """Solve a routing request end-to-end and return the pydantic solution.
 
@@ -695,17 +721,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
         cfg.stop.target_score = (0, -(2**63), -(2**63))
     solver = _core.Solver(cfg)
-    has_route_policy = any(
-        v.max_travel_time
-        or v.max_route_duration
-        or v.max_end_time
-        or v.max_stops
-        or v.min_load_ratio
-        or v.fixed_cost
-        or v.max_route_radius_meters
-        for v in request.model_input.vehicles
-    )
-    if constraints is None and not has_route_policy:
+    if constraints is None and not _has_route_policy(request):
         # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
         # dimensions, loads picked up on the route and reload stops need no entry above:
         # Solver.solve itself scores such a plan on the default constraints.
@@ -817,11 +833,12 @@ def recommend_request(
     `optimaru.vehicle_routing.recommend_placements`'s: ``"list"`` (the vehicle id),
     ``"positions"`` (where the visit goes in its route), ``"score"`` (as a string),
     ``"score_change"`` ([hard, medium, soft]) and ``"constraints"``. ``constraints`` picks the
-    cost function as for `solve_request`; None scores the default constraints. Local and
-    read-only: never sent to the optimaru API. A visit in a group of several is refused with
-    ValueError (its group moves together).
+    cost function as for `solve_request`, with the same parameter check; None scores what
+    `solve_request` would. Local and read-only: never sent to the optimaru API. A visit in a
+    group of several, or a reload stop, is refused with ValueError.
     """
     plan = to_plan(request.model_input)
+    constraints = _scoring_constraints(request, plan, constraints)
     return _placements.as_json(_core.recommend_placements(plan, visit_id, top=top, constraints=constraints))
 
 
@@ -834,4 +851,5 @@ def explain_request(request: RoutePlanRequest, *, constraints=None) -> dict[str,
     of several are listed under ``"skipped"``. Local and read-only.
     """
     plan = to_plan(request.model_input)
+    constraints = _scoring_constraints(request, plan, constraints)
     return _placements.as_json(_core.explain_placements(plan, constraints=constraints))

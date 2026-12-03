@@ -797,7 +797,7 @@ Where the use cases differ:
 | Use case | What is placed (`target`) | Where (`"list"` / `"value"`) |
 |---|---|---|
 | assembly line balancing | task id | station index |
-| bed allocation | stay id | bed id, or `None` (no bed) |
+| bed allocation | stay id | bed id, or `None` (no bed); a stay with no bed is listed as unplaced |
 | bin packing | item id | bin number |
 | box sizing | parcel id | box id |
 | conference scheduling | talk code | (timeslot id, room id) |
@@ -806,20 +806,20 @@ Where the use cases differ:
 | facility location | consumer id | facility id |
 | flight crew scheduling | flight assignment id | employee id |
 | food packaging | job id | line id; positions count after the line's pinned jobs; the unassigned jobs are the pool |
-| knapsack | item id | `True` (selected) or `False` |
+| knapsack | item id | `True` (selected) or `False`; an unselected item is listed as unplaced |
 | maintenance scheduling | job id | (crew id, start date) |
-| max-cut | vertex index | side, 0 or 1 |
+| max-cut | vertex id | side, 0 or 1 |
 | meeting scheduling | meeting assignment id | (time grain id, room id) |
 | order picking | pick task id | trolley id |
 | pickup and delivery | request id | vehicle id; `"positions"` holds the pickup's and the dropoff's, which go into one vehicle together, the pickup first, and are taken out together |
-| project job scheduling | allocation id | (execution mode id, delay); the decoder schedules from it, as in a solve |
+| project job scheduling | allocation id | (execution mode id, delay), each pair once; the decoder schedules from it, as in a solve |
 | quadratic assignment | facility id | location id |
 | school timetabling | lesson id | (day, period) |
 | semiconductor scheduling | (refused) | its decision values are decode priorities, not places, and its score reads the assignments as given: both functions raise `NotImplementedError` |
 | sports league scheduling | match id | round index |
 | task assigning | task id | employee id; a task in no list is unassigned |
 | tournament scheduling | team assignment id | team name |
-| vehicle routing | visit id | vehicle id; the unassigned visits are the pool |
+| vehicle routing | visit id | vehicle id; the unassigned visits are the pool; reload stops are skipped |
 
 A visit (vehicle routing) or a request (pickup and delivery) in a group of several is
 refused with `ValueError` by `recommend_placements` and listed under `"skipped"` by
@@ -828,7 +828,12 @@ alone answers no question anyone asks. An entity the use case pins (employee
 scheduling, school timetabling, meeting, conference, flight crew, tournament and
 maintenance scheduling, max-cut, project job scheduling's source and sink jobs) is
 skipped by `explain_placements` and still answered by `recommend_placements`, which
-says what each value would score, not what a solve may do.
+says what each value would score, not what a solve may do. A reload stop (vehicle
+routing) is skipped and refused too: it is placed by the solver around the visits, not
+asked for.
+
+Both functions read and briefly edit the solution object they are given, then put it
+back: do not use that object from another thread while one runs.
 
 The packages that also take their pydantic model in `calculate_score` (assembly line
 balancing, knapsack, max-cut, quadratic assignment, semiconductor scheduling) take it

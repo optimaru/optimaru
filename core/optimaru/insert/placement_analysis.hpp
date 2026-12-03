@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -81,6 +82,20 @@ struct PlacementExplanation {
     std::vector<ConstraintTotal> current_totals;
     std::vector<ExplainedUnit> placed;    // best change first
     std::vector<ExplainedUnit> unplaced;  // best place first
+};
+
+// Assignment shape, optional: which values the scans leave out, and which
+// values mean "not placed" (a no-bed value, an unselected item). Both take
+// (entity, value).
+// - canonical: the value that stands for v when several values mean the
+//   same choice for this entity (a decoder that folds value slots past the
+//   entity's own options). Only canonical values are ranked, and explain's
+//   "best other value" is never one that means the entity's current choice.
+// - unplaced: an entity at such a value is listed as unplaced by explain,
+//   and its row is its best value that is not one of these.
+struct ValueRules {
+    std::function<int(int, int)> canonical;
+    std::function<bool(int, int)> unplaced;
 };
 
 namespace placement_detail {
@@ -235,12 +250,19 @@ std::vector<PlacementOption> best_places(Editor<Solution>& editor,
 }
 
 template <typename Solution>
-std::vector<Candidate> scan_values(Editor<Solution>& editor, int entity, int skip) {
+std::vector<Candidate> scan_values(Editor<Solution>& editor, int entity, int skip,
+                                   const ValueRules& rules) {
     using Traits = SolutionTraits<Solution>;
     std::vector<Candidate> candidates;
     const int values = Traits::value_count(editor.solution());
     for (int v = 0; v < values; ++v) {
-        if (v == skip) continue;
+        if (rules.canonical) {
+            const int c = rules.canonical(entity, v);
+            if (c != v) continue;
+            if (skip >= 0 && c == rules.canonical(entity, skip)) continue;
+        } else if (v == skip) {
+            continue;
+        }
         editor.assign(entity, v);
         candidates.push_back({editor.score(), -1, -1, -1, v, candidates.size()});
     }
@@ -305,7 +327,8 @@ PlacementRecommendation recommend_places(DecomposedObjective<Solution>& objectiv
 // question is what each value would score, not what the search may do.
 template <typename Solution>
 PlacementRecommendation recommend_values(DecomposedObjective<Solution>& objective,
-                                         Solution& solution, int entity, int top) {
+                                         Solution& solution, int entity, int top,
+                                         const ValueRules& rules = {}) {
     using Traits = SolutionTraits<Solution>;
     static_assert(Traits::shape == Shape::Assignment,
                   "recommend_values is for assignment-shaped solutions");
@@ -316,7 +339,7 @@ PlacementRecommendation recommend_values(DecomposedObjective<Solution>& objectiv
     out.current_totals = objective.constraint_totals();
     const int original = Traits::value_of(solution, entity);
     std::vector<placement_detail::Candidate> candidates =
-            placement_detail::scan_values(editor, entity, -2);
+            placement_detail::scan_values(editor, entity, -2, rules);
     placement_detail::keep_best(candidates, top);
     for (const auto& candidate : candidates) {
         out.options.push_back(
@@ -387,7 +410,8 @@ PlacementExplanation explain_places(DecomposedObjective<Solution>& objective, So
 // value.
 template <typename Solution>
 PlacementExplanation explain_values(DecomposedObjective<Solution>& objective, Solution& solution,
-                                    const std::vector<int>& entities) {
+                                    const std::vector<int>& entities,
+                                    const ValueRules& rules = {}) {
     using Traits = SolutionTraits<Solution>;
     static_assert(Traits::shape == Shape::Assignment,
                   "explain_values is for assignment-shaped solutions");
@@ -400,9 +424,18 @@ PlacementExplanation explain_values(DecomposedObjective<Solution>& objective, So
         const int original = Traits::value_of(solution, e);
         ExplainedUnit row;
         row.unit = e;
-        row.placed = original >= 0;
+        row.placed = original >= 0 && !(rules.unplaced && rules.unplaced(e, original));
         std::vector<placement_detail::Candidate> candidates =
-                placement_detail::scan_values(editor, e, original);
+                placement_detail::scan_values(editor, e, original, rules);
+        if (!row.placed && rules.unplaced) {
+            // An unplaced entity's row is its best place: drop the values
+            // that also mean "not placed".
+            candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                            [&](const placement_detail::Candidate& c) {
+                                                return rules.unplaced(e, c.value);
+                                            }),
+                             candidates.end());
+        }
         placement_detail::keep_best(candidates, 1);
         if (!candidates.empty()) {
             row.has_change = true;
