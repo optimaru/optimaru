@@ -216,7 +216,8 @@ CATALOG = [
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = sl.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == sl.list_constraints() == [cls.name for cls, *_ in CATALOG]
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -227,7 +228,9 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = sl.constraint_costs(build_schedule())
     assert list(raw) == sl.list_constraints()
-    for row, (_, _, _, is_global) in zip(sl.constraint_info(), CATALOG, strict=True):
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in sl.constraint_info() if row.name != "disruption_cost"]
+    for row, (_, _, _, is_global) in zip(rows, CATALOG, strict=True):
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

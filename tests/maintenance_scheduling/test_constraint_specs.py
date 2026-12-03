@@ -138,7 +138,8 @@ def test_module_level_instances_keep_every_default():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = mnt.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in mnt.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == mnt.list_constraints()
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -156,7 +157,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = mnt.constraint_costs(build_schedule())
     global_names = {"crew_conflict_cost", "tag_conflict_cost"}
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in mnt.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

@@ -57,7 +57,8 @@ from ._core import calculate_score as _calculate_score
 from ._core import constraint_costs as _constraint_costs
 from .constraints import get_constraints as _get_constraints
 from .constraints import score as _score
-from .models import MaxCutProblemModel, solve_request, with_initial_solution
+from .models import MaxCutProblemModel, disruption, solve_request, with_initial_solution
+from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -75,6 +76,7 @@ __all__ = [
     "calculate_score",
     "constraint_costs",
     "constraint_info",
+    "disruption",
     "list_constraints",
     "solve",
     "solve_request",
@@ -205,7 +207,11 @@ def solve(
     core = _core_of(problem)
     if isinstance(problem, MaxCutProblemModel):
         constraints = check_parameters(
-            _parameter_uses(problem), constraints, _get_constraints, lambda picks: _constraint_costs(core, picks)
+            _parameter_uses(problem),
+            constraints,
+            _get_constraints,
+            lambda picks: _constraint_costs(core, picks),
+            reference=lambda plan: _disruption_reference(problem, plan),
         )
     solve_in_place(Solver(cfg), core, constraints)
     if isinstance(problem, MaxCutProblemModel):

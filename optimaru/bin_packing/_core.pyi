@@ -270,4 +270,7 @@ def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order:
     bin_capacity_cost (hard, 1), color_conflict_cost (hard, 1),
     item_conflict_cost (hard, 1), used_bins_cost (soft, 1); all flippable, none a
-    reward, all scored by default (default_enabled)."""
+    reward, all scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

@@ -105,7 +105,8 @@ def test_get_constraints_contract():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    rows = fab.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in fab.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     expected = [("hard", 1.0)] * 14 + [("soft", 1.0)] * 3 + [("soft", 10.0), ("soft", 1.0), ("soft", 1.0)]
     assert [(row.default_level, row.default_weight) for row in rows] == expected
@@ -115,7 +116,10 @@ def test_constraint_info_reports_the_cpp_defaults():
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = fab.constraint_costs(_problem())
     assert list(raw) == NAMES
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in fab.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

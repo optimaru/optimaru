@@ -51,7 +51,9 @@ ctest --test-dir build
 ## Constraints
 
 37 constraints: 17 hard and 20 soft. Every one is global (one
-total per schedule), scored by default and weighed in minutes.
+total per schedule), scored by default and weighed in minutes. The catalog lists one more,
+last: `disruption_cost`, which counts talks per (timeslot, room) value, is in no default set and
+needs a reference plan (it is not in minutes, so give it a weight in minutes).
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (one global total; 0 = no violation; a reward is <= 0) |
 |---|---|---|---|---|
@@ -92,6 +94,7 @@ total per schedule), scored by default and weighed in minutes.
 | `audience_type_diversity_cost` | `AudienceTypeDiversityCost` | soft (reward) | 1 | sum of -(shared audience types x the timeslot's duration) for each pair of talks in the same timeslot |
 | `audience_level_diversity_cost` | `AudienceLevelDiversityCost` | soft (reward) | 1 | sum of -(the timeslot's duration) for each pair of talks in the same timeslot with different audience levels |
 | `language_diversity_cost` | `LanguageDiversityCost` | soft (reward) | 10 | sum of -(the timeslot's duration) for each pair of talks in the same timeslot with different languages |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (timeslot, room) value: talks the reference plan put there that are now in another timeslot or room, or unscheduled (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `conference_scheduling.constraint_info()` reports exactly this table from the C++
 components (`kDefaultLevel` / `kDefaultWeight`), and the monolithic calculators read the
@@ -100,7 +103,7 @@ they are never hard (`level="hard"` raises `ValueError` on both solvers) and the
 not flippable (`level_flippable=False`). Every other constraint flips both ways
 (`level="hard"` / `level="soft"`). `audience_type_diversity_cost` rewards same-timeslot pairs
 that SHARE an audience type, despite its name.
-`exponent` shapes the one total of each constraint (they are all global).
+`exponent` shapes the one total of each of the 37 constraints (they are all global).
 
 `constraint_costs(schedule)` is the one per-constraint surface (each reward reported
 negated, as its raw cost <= 0), and `constraint_info()` is the catalog.

@@ -265,4 +265,7 @@ class ConstraintInfo(NamedTuple):
 def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order: the three hard side
     constraints, then the two soft objectives, all at weight 1, flippable and
-    scored by default (default_enabled)."""
+    scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

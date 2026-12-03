@@ -53,6 +53,7 @@ from .constraints import (
     Constraint,
     CourseMaxPeriodsPerDayCost,
     DisallowedSlotCost,
+    DisruptionCost,
     FixedSlotsCost,
     NonPreferredPeriodCost,
     ParallelGroupsCost,
@@ -76,7 +77,7 @@ from .convert import (
     inject_solution,
     selection_weights,
 )
-from .models import _picks_only, parameter_uses, solve_request, with_initial_solution
+from .models import _picks_only, disruption, parameter_uses, solve_request, with_initial_solution
 
 # The canonical domain, re-exported from the compiled `_core.canon` submodule.
 CONSTRAINT_NAMES = canon.CONSTRAINT_NAMES
@@ -109,6 +110,7 @@ __all__ = [
     "CourseMaxPeriodsPerDayCost",
     "DecomposedCalculator",
     "DisallowedSlotCost",
+    "DisruptionCost",
     "FixedSlotsCost",
     "Lesson",
     "NonPreferredPeriodCost",
@@ -133,6 +135,7 @@ __all__ = [
     "convert_problem",
     "convert_solution",
     "default_calculator",
+    "disruption",
     "get_constraints",
     "inject_solution",
     "list_constraints",

@@ -491,4 +491,7 @@ def constraint_info() -> list[ConstraintInfo]:
     a reward;
     default_enabled is False for the opt-in weight-0 objectives
     (travel_distance_cost, enclosing_circle_radius_cost, route_duration_cost,
-    latency_cost, squared_order_age_cost)."""
+    latency_cost, squared_order_age_cost).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

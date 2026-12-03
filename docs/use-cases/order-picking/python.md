@@ -110,6 +110,7 @@ cannot do. See [Solving on the optimaru API](../README.md#solving-on-the-optimar
 | `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | warehouse distance from the previous pick (the trolley's start for the first pick) |
 | `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | distance from the last pick back to the start |
 | `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | distinct orders on the trolley (summed: the trolleys an order spans); an unsplit order still counts 1 |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Score: the engine's `Score(int64 hard, double soft)`, at the default weights
 hard = -bucket shortfall, soft = -(travel distance + 1000 x (order, trolley) pairs).

@@ -60,8 +60,9 @@ print([(a.lot_id, a.operation_id, a.machine_id, a.start, a.batch_id) for a in pr
 
 The score is the engine's `Score` type as it is.
 
-Every constraint is a `GlobalConstraint` (the schedule is a function of all values) and
-reports its total as one raw cost:
+Every default constraint is a `GlobalConstraint` (the schedule is a function of all values)
+and reports its total as one raw cost (`disruption_cost`, picked with a reference plan, costs
+per search value):
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 |---|---|---|---|---|
@@ -85,6 +86,7 @@ reports its total as one raw cost:
 | `weighted_tardiness_cost` | `WeightedTardinessCost` | soft | 10 | priority x lateness of completed lots (= `total_weighted_tardiness`) |
 | `cycle_time_cost` | `CycleTimeCost` | soft | 1 | completion - release of completed lots (= `total_cycle_time`) |
 | `makespan_cost` | `MakespanCost` | soft | 1 | latest completion among the lots' last steps (= `makespan`) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per search value (`rank * K + slot`): operation rows the reference plan gave it that now have another machine option or priority rank; a reference schedule's rows take the values a warm start reads from it (`models.search_values`; see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none is

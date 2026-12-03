@@ -21,9 +21,9 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from .. import _api
 from .._constraint import ParameterUse, is_set
 from .._models import SolveConfigBase, SolveRequest, StrictModel, apply_solver_parameters
-from .._solve import check_parameters
+from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core, convert
-from .constraints import default_weights, get_constraints, soft_specs
+from .constraints import DisruptionCost, default_weights, get_constraints, soft_specs
 
 __all__ = [
     "CalendarModel",
@@ -39,6 +39,8 @@ __all__ = [
     "TimetableProblemModel",
     "TimetableRequest",
     "TimetableResultModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -446,6 +448,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         constraints,
         get_constraints,
         lambda picks: constraint_costs(converted.table, picks),
+        reference=lambda plan: disruption_reference(request, plan),
     )
     start = time.perf_counter()
     # The function that solves here: this one is what the API's side runs, and it must not send.
@@ -458,3 +461,67 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         constraints=constraints,
     )
     return TimetableResultModel.model_validate(result)
+
+
+def _converted(request: TimetableRequest, solution: Any) -> convert.ConvertedProblem:
+    """The compiled problem of `request` holding `solution` (as `with_initial_solution` takes it).
+
+    Its lessons get the slots of the solution as `convert.inject_solution` places them: per
+    course (or parallel group), the fixed slots first, then a block, then the rest in
+    (day, period) order. Periods the solution leaves out stay unassigned."""
+    starting = with_initial_solution(request, solution).initial_solution
+    converted = convert.convert_problem(request.model_input.model_dump(mode="json", exclude_none=True))
+    convert.inject_solution(converted, starting.model_dump(mode="json")["lessons"])
+    return converted
+
+
+def disruption_reference(request: TimetableRequest, reference: Any) -> "_core.canon.Timetable":
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a timetable, or its JSON)
+    as the engine reads it, lesson by lesson (`_converted`).
+
+    The engine compares lessons, and a course's lessons take its slots in order: start the solve
+    from the reference too (`with_initial_solution`), so that the lessons line up and a course
+    whose periods stay put costs nothing. `disruption()` compares course by course.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a timetable."""
+    return _converted(request, reference).table
+
+
+def _keep_reference_lessons(plan: convert.ConvertedProblem, reference: convert.ConvertedProblem) -> None:
+    """Renumber the lessons of `plan` within each course (or parallel group) to match `reference`.
+
+    A course's weekly periods are interchangeable lessons, and `inject_solution` hands out
+    a course's slots in order, so one period moved can shift the lessons after it. Here a
+    lesson keeps its reference slot wherever `plan` gives the course that slot, and the
+    course's other slots go to its other lessons: only the periods that really moved differ."""
+    slots, earlier = plan.table.assignment(), reference.table.assignment()
+    for group in plan.groups:
+        left = [slots[i] for i in group.lesson_indices]
+        kept = {}
+        for i in group.lesson_indices:
+            if earlier[i] != -1 and earlier[i] in left:
+                kept[i] = earlier[i]
+                left.remove(earlier[i])
+        rest = iter(left)
+        for i in group.lesson_indices:
+            slots[i] = kept[i] if i in kept else next(rest)
+    plan.table.set_assignment(slots)
+
+
+def disruption(
+    request: TimetableRequest,
+    solution: "TimetableResultModel | StartingSolutionModel | dict[str, Any]",
+    reference: "TimetableResultModel | StartingSolutionModel | dict[str, Any]",
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two timetables of `request` matched by course id and slot.
+
+    ``changed`` is the weekly periods at another time than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), and ``by_unit`` the same by the ``(day, period)`` they left. A course's
+    periods are interchangeable: one moved from Monday 1 to Friday 3 counts 1, wherever it sits
+    among the course's other periods. `reference` may be a timetable of an earlier request: courses
+    or periods it leaves out are new and never count. Canonical model only."""
+    earlier = _converted(request, reference)
+    plan = _converted(request, solution)
+    _keep_reference_lessons(plan, earlier)
+    return disruption_report(
+        _core.canon.constraint_costs, DisruptionCost, plan.table, earlier.table, list(earlier.timeslots)
+    )

@@ -291,4 +291,7 @@ def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order: the eight hard
     constraints (hard, 1), used_stations_cost (soft, 1) and
     workload_imbalance_cost (soft, 0, default_enabled False); all flippable,
-    none a reward."""
+    none a reward.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

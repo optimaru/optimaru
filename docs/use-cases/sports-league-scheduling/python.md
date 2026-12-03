@@ -82,6 +82,7 @@ level and weight are the defaults `constraint_info()` reports:
 | 8 | `home_to_away_hop_cost` | soft | 1 | for consecutive-index pairs with m2.away == m1.home, dist(m1.home, m2.home) |
 | 9 | `away_to_away_hop_cost` | soft | 1 | if m2.away == m1.away, dist(m1.home, m2.home) |
 | 10 | `away_to_home_hop_cost` | soft | 1 | if m2.home == m1.away, dist(m1.home, m1.away) |
+| - | `disruption_cost` | soft | 1 (needs a reference plan; in no default set) | per round position: matches the reference plan put there that are now in another round or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Each spec takes `weight=None` (the default above), `level=None` (the default level,
 otherwise `"hard"` or `"soft"`, or `Level.HARD` / `Level.SOFT`; the domain has no

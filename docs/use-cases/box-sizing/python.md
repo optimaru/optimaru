@@ -29,8 +29,11 @@ distinct boxes in use: its weight is the fixed cost of stocking one more size).
 | `shipping_cost` | `ShippingCost` | soft | 0 (opt-in) |
 | `box_type_limit_cost` | `BoxTypeLimitCost` | hard | 1 |
 | `box_type_cost` | `BoxTypeCost` | soft | 0 (opt-in) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) |
 
-All eight are flippable and none is a reward. The problem carries no weights. Pick, re-weight
+All nine are flippable and none is a reward. `disruption_cost` counts the parcels in another
+box than in a reference plan; it is in no default set, and `bs.disruption(solved, reference)`
+reports what it counts (see [Replanning](../README.md#replanning-with-minimal-disruption)). The problem carries no weights. Pick, re-weight
 or flip constraints with `optimaru.box_sizing.constraints`, and read the defaults with
 `bs.constraint_info()`:
 

@@ -218,6 +218,10 @@ PYBIND11_MODULE(_core, m) {
                             ordered[item.first] = item.second;
                     }
                 }
+                // Picks outside the catalog order (disruption_cost) come last.
+                for (const auto& item : costs) {
+                    if (!ordered.contains(item.first)) ordered[item.first] = item.second;
+                }
                 return ordered;
             },
             py::arg("problem"), py::arg("constraints") = py::none(),

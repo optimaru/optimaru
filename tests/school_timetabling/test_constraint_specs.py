@@ -123,7 +123,8 @@ def test_no_default_classvars_on_the_specs():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    rows = st.constraint_info()
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    rows = [row for row in st.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     expected = (
         [("hard", 1.0, True, False, True)] * 9
@@ -146,7 +147,8 @@ def test_constraint_costs_metadata_matches_constraint_info(problem):
     converted = st.convert_problem(problem)
     costs = st.constraint_costs(converted.table)
     assert list(costs) == NAMES
-    for row in st.constraint_info():
+    # disruption_cost (last, needs a reference plan) is in no default set.
+    for row in [row for row in st.constraint_info() if row.name != "disruption_cost"]:
         entry = costs[row.name]
         assert entry["name"] == row.name
         assert entry["level"] == row.default_level
@@ -156,13 +158,18 @@ def test_constraint_costs_metadata_matches_constraint_info(problem):
         assert "hard" not in entry
 
 
+def _default_rows():
+    """The catalog rows of the default set: disruption_cost (last, needs a reference) is in none."""
+    return [row for row in st.constraint_info() if row.name != "disruption_cost"]
+
+
 def test_weight_none_means_the_component_default(problem):
     """weight=None scores like the explicit C++ defaults, and both equal the monolithic score."""
     converted = st.convert_problem(problem)
     table = converted.table
     st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
     explicit = [
-        type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), st.constraint_info(), strict=True)
+        type(spec)(weight=row.default_weight) for spec, row in zip(get_constraints(), _default_rows(), strict=True)
     ]
     raw = st.constraint_costs(table)
     mono = st.calculate_score(table)

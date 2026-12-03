@@ -89,6 +89,7 @@ solved = solve_request(request)
 | `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments on an unavailable day |
 | `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest assignments not departing from home |
 | `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest assignments not arriving at home |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | reference assignments now with another crew member or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The score has a hard and a soft level (no medium level). `fc.constraint_info()`
 reports this catalog (`ConstraintInfo(name, default_level, default_weight, level_flippable,

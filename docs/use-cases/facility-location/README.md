@@ -59,9 +59,12 @@ ctest --test-dir build
 | `facility_capacity_cost` | `FacilityCapacityCost` | hard | 1 | `max(0, assigned demand - capacity)` while used |
 | `facility_setup_cost` | `FacilitySetupCost` | soft | 2 | its setup cost while it serves at least one consumer |
 | `distance_from_facility_cost` | `DistanceFromFacilityCost` | soft | 6 | summed consumer-to-facility distance (m) x each consumer's `distance_weight`, rounded to an integer per consumer |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | consumers the reference plan assigned to the facility that are now on another facility or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-Every constraint is flippable (`level="hard"` / `level="soft"`), none is a reward and all
-three are scored by default (`default_enabled`);
+Every constraint is flippable (`level="hard"` / `level="soft"`), none is a reward and the
+three others are scored by default (`default_enabled`); `disruption_cost` is scored only when
+picked with a reference plan, and its 1 per consumer competes with meters and setup costs, so
+give it a weight in those units (what keeping one consumer's facility is worth);
 `facility_location.constraint_info()` reports exactly this table from the C++
 components (`kDefaultLevel` / `kDefaultWeight`).
 

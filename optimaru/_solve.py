@@ -16,13 +16,31 @@ steps that are the same from one use case to the next are here, and a package's
 Which problem types a use case takes, and what it returns for each of them, stays in
 its own ``solve()``. So does the solver call of employee scheduling and school
 timetabling, whose constraints path hands the solver a calculator.
+
+Minimal-disruption replanning is written here once as well: `compile_references` turns
+the reference plan of a ``DisruptionCost`` pick (a solved model or its dict) into the
+compiled problem the engine reads, through the use case's ``with_initial_solution``
+(``check_parameters`` calls it when given ``reference=``), and `disruption_report` is the
+body of every use case's ``disruption()``.
 """
 
 import copy
-from collections.abc import Callable
-from typing import Any, TypeVar
+import dataclasses
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, NamedTuple, TypeVar
 
-__all__ = ["FIRST_FEASIBLE_LIMIT", "check_parameters", "solve_in_place", "solver_config"]
+__all__ = [
+    "FIRST_FEASIBLE_LIMIT",
+    "DisruptionReport",
+    "check_parameters",
+    "compile_references",
+    "disruption_report",
+    "solve_in_place",
+    "solver_config",
+]
+
+#: The name of the disruption constraint, the same in every use case.
+DISRUPTION = "disruption_cost"
 
 _Config = TypeVar("_Config")
 
@@ -91,6 +109,8 @@ def check_parameters(
     constraints: Any,
     get_constraints: Callable[[Any], Any],
     check_picks: Callable[[Any], Any] | None = None,
+    *,
+    reference: Callable[[Any], Any] | None = None,
 ) -> list | None:
     """Refuse parameters the selection gives no effect; return ``constraints`` to hand on to the solve.
 
@@ -99,13 +119,91 @@ def check_parameters(
     ``check_picks(picks)`` scores the picks once with its ``constraint_costs``, so a pick the
     engine refuses is reported as itself first (`optimaru._constraint.require_costs`).
     ``constraints`` is read once, into a list, which the caller passes on in its place: a
-    generator would be used up by the check."""
+    generator would be used up by the check. ``reference(plan)``, where given, compiles the
+    reference plan of a ``DisruptionCost`` pick first (`compile_references`)."""
     from ._constraint import require_costs
 
     constraints = None if constraints is None else list(constraints)
+    if reference is not None:
+        constraints = compile_references(constraints, reference)
     require_costs(
         uses,
         get_constraints(constraints),
         check_picks=None if check_picks is None else (lambda: check_picks(constraints)),
     )
     return constraints
+
+
+# ---------------------------------------------------------------------------
+# Minimal-disruption replanning: the reference plan of a DisruptionCost pick
+# ---------------------------------------------------------------------------
+
+
+def _is_plan(value: Any) -> bool:
+    """A reference given in the use case's own model: a pydantic model or its JSON dict."""
+    return isinstance(value, Mapping) or callable(getattr(value, "model_dump", None))
+
+
+def compile_references(constraints: Any, compile: Callable[[Any], Any]) -> list | None:
+    """``constraints`` with the reference of every ``DisruptionCost`` pick compiled.
+
+    A reference given as a solved model or its dict becomes ``compile(reference)``: the
+    compiled problem holding that plan on the problem's own entities and elements, which
+    the use case builds with its ``with_initial_solution`` (matched by id). A compiled
+    reference, or plain values, is left as it is, and so is every other pick. Returns a new
+    list (None stays None); the picks given are not changed."""
+    if constraints is None:
+        return None
+    picks = []
+    for pick in constraints:
+        reference = getattr(pick, "reference", None)
+        if getattr(pick, "name", None) == DISRUPTION and reference is not None and _is_plan(reference):
+            compiled = compile(reference)
+            if dataclasses.is_dataclass(pick) and not isinstance(pick, type):
+                pick = dataclasses.replace(pick, reference=compiled)
+            else:  # a duck-typed pick
+                pick = copy.copy(pick)
+                pick.reference = compiled
+        picks.append(pick)
+    return picks
+
+
+class DisruptionReport(NamedTuple):
+    """How far a plan moved from a reference plan: what every use case's ``disruption()`` returns.
+
+    ``changed`` counts the entities (elements, on lists) the reference places whose value
+    (list) differs in the plan: what ``DisruptionCost`` charges 1 for. ``by_unit`` splits
+    it by where they were in the reference (the bin, employee, slot, vehicle, ... they
+    left), only the units that lost one. ``reordered`` (lists only, None otherwise) counts
+    the elements whose predecessor differs: what ``predecessor_weight`` prices.
+    """
+
+    changed: int
+    by_unit: dict[Any, int]
+    reordered: int | None = None
+
+
+def disruption_report(
+    constraint_costs: Callable[[Any, list], Mapping[str, Any]],
+    spec_type: type,
+    plan: Any,
+    reference: Any,
+    units: Sequence[Any] | None = None,
+) -> DisruptionReport:
+    """The `DisruptionReport` of `plan` against `reference`, two compiled problems of one problem.
+
+    ``constraint_costs`` is the use case's (``constraint_costs(problem, picks)``) and
+    ``spec_type`` its ``DisruptionCost``: the report is the constraint's own per-unit raw
+    cost, so it counts exactly what a solve weighs. ``units`` names the units in their
+    engine order (the values, or the lists); None keys ``by_unit`` by index."""
+    lists = any(field.name == "predecessor_weight" for field in dataclasses.fields(spec_type))
+    moved = constraint_costs(plan, [spec_type(reference=reference)])[DISRUPTION]["costs"]
+    by_unit = {}
+    for index, count in enumerate(moved):
+        if count:
+            by_unit[index if units is None else units[index]] = round(count)
+    reordered = None
+    if lists:
+        both = constraint_costs(plan, [spec_type(reference=reference, predecessor_weight=1.0)])[DISRUPTION]["costs"]
+        reordered = round(sum(both) - sum(moved))
+    return DisruptionReport(round(sum(moved)), by_unit, reordered)

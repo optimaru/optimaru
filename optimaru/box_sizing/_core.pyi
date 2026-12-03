@@ -350,4 +350,7 @@ def constraint_info() -> list[ConstraintInfo]:
     parcel_fit_cost (hard, 1), box_weight_cost (hard, 1), void_volume_cost (soft, 1),
     box_cost (soft, 1), board_area_cost (soft, 0: opt-in), shipping_cost (soft, 0:
     opt-in), box_type_limit_cost (hard, 1), box_type_cost (soft, 0: opt-in); the three
-    opt-in ones default_enabled False; all flippable, none a reward."""
+    opt-in ones default_enabled False; all flippable, none a reward.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

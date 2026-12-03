@@ -65,7 +65,7 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 
 __all__ = [
     "AwayToAwayHopCost",
@@ -74,6 +74,7 @@ __all__ = [
     "ConsecutiveAwayMatchesCost",
     "ConsecutiveHomeMatchesCost",
     "Constraint",
+    "DisruptionCost",
     "HomeToAwayHopCost",
     "Level",
     "RepeatMatchOnNextDayCost",
@@ -86,6 +87,7 @@ __all__ = [
     "away_to_home_hop_cost",
     "consecutive_away_matches_cost",
     "consecutive_home_matches_cost",
+    "disruption_cost",
     "get_constraints",
     "home_to_away_hop_cost",
     "repeat_match_on_next_day_cost",
@@ -289,6 +291,26 @@ class WorkdayClassicMatchesCost(Constraint):
     )
 
 
+class DisruptionCost(Disruption):
+    """Matches in another round than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `LeagueScheduleModel` (or its dict),
+    matched by match id (its rounds must be the problem's, in the same order); per round, the matches
+    the reference played in it that moved to another round, or were left unassigned."""
+
+    description_en = (
+        "Matches played in another round than in the reference plan, or left unassigned, counted at the round "
+        "they left. Matches the reference does not schedule never count; 0 means every match keeps its reference "
+        "round."
+    )
+    description_ko = (
+        "기준 계획과 다른 라운드에 배정되었거나 미배정으로 남은 경기의 수로, 경기가 떠난 라운드에서 "
+        "셉니다. 기준 계획에서 배정되지 않은 경기는 세지 않으며, 0이면 모든 경기가 기준 계획의 "
+        "라운드에 그대로 있습니다."
+    )
+
+
 #: Ready-made default instances (``team_conflict_cost`` is ``TeamConflictCost()``).
 start_to_away_hop_cost = StartToAwayHopCost()
 away_to_end_hop_cost = AwayToEndHopCost()
@@ -300,6 +322,8 @@ repeat_match_on_next_day_cost = RepeatMatchOnNextDayCost()
 home_to_away_hop_cost = HomeToAwayHopCost()
 away_to_away_hop_cost = AwayToAwayHopCost()
 away_to_home_hop_cost = AwayToHomeHopCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order (unit constraints first, globals after).
 _DEFAULTS = (

@@ -226,6 +226,10 @@ struct optimaru::SolutionTraits<fp::PackagingSchedule> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Sequence;
 
     static int list_count(const fp::PackagingSchedule& s) { return s.listCountWithPool(); }
+    // The pool: read off a reference plan, it holds nothing to keep
+    // (DisruptionReference::of), and a reference must be prepared to be read.
+    static int unassigned_list(const fp::PackagingSchedule& s) { return s.lineCount(); }
+    static bool readable(const fp::PackagingSchedule& s) { return s.prepared; }
     static int element_count(const fp::PackagingSchedule& s) {
         return static_cast<int>(s.engineToJob.size());
     }

@@ -18,6 +18,7 @@ from pydantic import Field, TypeAdapter
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -26,6 +27,8 @@ __all__ = [
     "MaintenanceScheduleModel",
     "MaintenanceScheduleRequest",
     "date_to_epoch",
+    "disruption",
+    "disruption_reference",
     "epoch_to_date",
     "parameter_uses",
     "solve_request",
@@ -200,6 +203,28 @@ def with_initial_solution(problem, solution):
             raise ValueError(f"job {job.id}: unknown crew_id {job.crew_id!r}")
     seeded.to_core()  # rejects a start_date that is not a weekday inside the work calendar
     return seeded
+
+
+def disruption_reference(problem: MaintenanceScheduleModel, plan) -> "_core.MaintenanceSchedule":
+    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference."""
+    return with_initial_solution(problem, plan).to_core()
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by job id.
+
+    ``changed`` is the jobs with another crew or another start date than in `reference`, or now
+    unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the ``(start_date, crew_id)``
+    they left. `reference` may be a plan of an earlier problem: jobs it leaves out are new and never
+    count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, MaintenanceScheduleModel) else MaintenanceScheduleModel.model_validate(solved)
+    plan = disruption_reference(solved, solved)
+    units = [(epoch_to_date(day), crew.id) for day in plan.start_dates() for crew in solved.crews]
+    return disruption_report(
+        _core.constraint_costs, DisruptionCost, plan, disruption_reference(solved, reference), units
+    )
 
 
 # The parameters that act only through a cost: (job field, default, the costs that read it).

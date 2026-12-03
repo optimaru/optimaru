@@ -275,4 +275,7 @@ def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order: each component's default
     level and weight (in units of that level; after_ideal_end_time_cost and
     unassigned_jobs_cost are medium, weight 1), whether its level may be flipped,
-    whether it is a reward, and whether it is scored when no constraints are given."""
+    whether it is a reward, and whether it is scored when no constraints are given.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

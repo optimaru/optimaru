@@ -205,8 +205,9 @@ def test_a_rule_may_repeat_with_other_parameters_or_the_same():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    rows = es.constraint_info()
-    # The defaults first; then the constraint-only units, then the constraint-only globals.
+    # The defaults first; then the constraint-only units, then the constraint-only globals; then
+    # disruption_cost, which needs a reference plan (tests/test_disruption_contract.py).
+    rows = [row for row in es.constraint_info() if row.name != "disruption_cost"]
     rest = [name for name in NAMES if name not in DEFAULT_NAMES]
     assert [row.name for row in rows] == (
         DEFAULT_NAMES + [n for n in rest if n not in GLOBALS] + [n for n in rest if n in GLOBALS]
@@ -227,8 +228,8 @@ def test_the_documented_levels_match_the_engine():
 
 
 def test_the_factory_specs_rules_and_catalog_name_the_same_constraints():
-    assert set(es.CONSTRAINT_NAMES) == {row.name for row in es.constraint_info()}
-    assert list(models.CONSTRAINT_MODELS) == list(es.CONSTRAINT_NAMES)
+    assert set(es.CONSTRAINT_NAMES) | {"disruption_cost"} == {row.name for row in es.constraint_info()}
+    assert list(models.CONSTRAINT_MODELS) == [*es.CONSTRAINT_NAMES, "disruption_cost"]
     calculator = es.DecomposedCalculator()
     for name in es.CONSTRAINT_NAMES:
         calculator.add(name)  # every name builds, at its default parameters

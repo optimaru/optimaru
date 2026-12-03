@@ -85,9 +85,12 @@ use clip=True (a threshold) or another level`. On soft it is allowed.
 | `group_split_cost` | `GroupSplitCost` (global) | soft | 1 | over the groups: the containers that hold one of its items, beyond the first |
 | `incomplete_group_cost` | `IncompleteGroupCost` (global) | hard | 1 | over the groups whose rule sets `all_or_none`: the smaller of the items placed and the items left out |
 | `single_container_cost` | `SingleContainerCost` (global) | hard | 1 | over the groups whose rule sets `single_container`: the containers holding a placed item of it, beyond the first |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per container: the items its reference loading order held that are now in another container's or in none, plus `predecessor_weight` per item whose predecessor changed |
 
-All seventeen are flippable and none is a reward; the [guide](README.md#constraints) defines
-each raw cost exactly.
+All eighteen are flippable and none is a reward; the [guide](README.md#constraints) defines
+each raw cost exactly. `disruption_cost` is in no default set: pick it with a reference plan
+(`DisruptionCost(reference=earlier)`), and `cl.disruption(solved, reference)` reports what it
+counts (see [Replanning](../README.md#replanning-with-minimal-disruption)).
 
 ## Install and test
 

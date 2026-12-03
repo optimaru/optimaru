@@ -26,9 +26,9 @@ from .._routing import (
     profile_job_rules,
     profile_matrices,
 )
-from .._solve import check_parameters
+from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core
-from .constraints import get_constraints
+from .constraints import DisruptionCost, get_constraints
 
 __all__ = [
     "DEFAULT_PROFILE",
@@ -43,6 +43,8 @@ __all__ = [
     "TravelProfile",
     "VehicleMetrics",
     "VehicleModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "to_plan",
@@ -524,6 +526,7 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
         constraints,
         get_constraints,
         lambda picks: _core.constraint_costs(plan, picks),
+        reference=lambda solution: disruption_reference(request, solution),
     )
     config = _core.SolverConfig()
     config.stop.time_limit_seconds = request.time_limit_seconds
@@ -612,3 +615,29 @@ def with_initial_solution(problem: PdpRequest, solution: PdpSolution | dict[str,
             raise ValueError(f"vehicle {vehicle['id']}: the route does not start with its pinned stops {pinned}")
         vehicle["initial_route"] = route
     return PdpRequest.model_validate(data)
+
+
+def disruption_reference(request: PdpRequest, reference: PdpSolution | dict[str, Any]) -> _core.PdpRoutePlan:
+    """The reference of a ``DisruptionCost`` pick on `request`: the compiled plan holding the routes of `reference`.
+
+    Its unassigned pool is left empty: the pool is a list to the engine, so a stop in it would
+    count when a later plan routes it, and a stop the reference does not route (unassigned in
+    it, or new since) has nothing to keep."""
+    plan = to_plan(with_initial_solution(request, reference).model_input)
+    plan.unassigned_node_indices = []
+    return plan
+
+
+def disruption(
+    request: PdpRequest, solution: PdpSolution | dict[str, Any], reference: PdpSolution | dict[str, Any]
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two solutions of `request` matched by vehicle and stop id.
+
+    ``changed`` is the stops (pickups and dropoffs) on another vehicle than in `reference`, or now
+    unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the vehicle id they left, and
+    ``reordered`` the stops whose predecessor on their route changed. `reference` may be a plan of
+    an earlier request: stops it does not route are new and never count."""
+    plan = to_plan(with_initial_solution(request, solution).model_input)
+    earlier = disruption_reference(request, reference)
+    units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

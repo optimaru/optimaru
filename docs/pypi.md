@@ -123,6 +123,12 @@ instances such as `vehicle_capacity_cost`, which is `VehicleCapacityCost()`.
 `constraint_info()` on a use case lists its constraints with their default level
 and weight.
 
+To replan after the problem changed without moving more than needed, add
+`DisruptionCost(reference=<the earlier plan>, weight=...)`: it charges every visit,
+shift or item the earlier plan placed that is now elsewhere, and `disruption()` on
+the use case reports how many moved
+([guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#replanning-with-minimal-disruption)).
+
 ## Your own problem, in Python
 
 `optimaru.modeling` solves a problem that none of the use cases covers, written in Python, with

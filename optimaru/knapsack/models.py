@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -25,6 +26,8 @@ __all__ = [
     "KnapsackProblemModel",
     "KnapsackRequest",
     "SelectionGroupModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -224,6 +227,33 @@ def with_initial_solution(problem, solution):
     seeded.total_weight = seeded.total_value = seeded.score_hard = seeded.score_soft = None
     seeded.warm_start = True
     return seeded
+
+
+def disruption_reference(problem: KnapsackProblemModel, plan) -> list[int]:
+    """The selection of `plan` (a solved model or its dict) on `problem`: a ``DisruptionCost`` reference.
+
+    One value per item of `problem`, 1 selected, 0 not, and -1 for an item `plan` does not decide (a
+    new one, which never counts). Not ``with_initial_solution(problem, plan).to_core()``: that runs
+    the greedy selection over the items `plan` leaves out, which would make new items count."""
+    with_initial_solution(problem, plan)  # its checks: an unknown or repeated item, a selected that is no bool
+    if isinstance(plan, BaseModel):
+        plan = plan.model_dump(mode="json")
+    decided = {entry["id"]: entry["selected"] for entry in plan["items"] if "selected" in entry}
+    return [int(decided[item.id]) if item.id in decided else -1 for item in problem.items]
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by item id.
+
+    ``changed`` is the items whose selection differs from `reference` (what `DisruptionCost`
+    counts), ``by_unit`` the same by their selection in `reference` (``True``: selected there and
+    now left out; ``False``: left out there and now selected). `reference` may be a plan of an
+    earlier problem: items it leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, KnapsackProblemModel) else KnapsackProblemModel.model_validate(solved)
+    earlier = disruption_reference(solved, reference)
+    return disruption_report(_core.constraint_costs, DisruptionCost, solved.to_core(), earlier, [False, True])
 
 
 class KnapsackRequest(SolveRequest):

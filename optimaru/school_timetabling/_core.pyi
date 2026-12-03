@@ -63,7 +63,10 @@ def constraint_info() -> list[ConstraintInfo]:
     order: per constraint its Python name, default level, default weight (the
     C++ kDefaultWeight), whether a pick's level may change it (False
     for fixed_slots_cost / parallel_groups_cost), whether it is a reward, and
-    whether it is scored by default."""
+    whether it is scored by default.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
 
 def list_constraints() -> list[str]:
     """The canonical constraint names, in catalog order (= canon.CONSTRAINT_NAMES)."""
