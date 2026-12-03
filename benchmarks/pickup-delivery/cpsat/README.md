@@ -11,7 +11,7 @@ The model is in [`pickup_delivery_cpsat/model`](pickup_delivery_cpsat/model): ex
 v0.3.0's `external_solver.pickup_delivery`, kept here and ported to the optimaru 0.6 input
 (depots, `start_depot` / `end_depot`, travel profiles, and a `travel_distance_cost` plugin),
 because that library is frozen at the 0.5 input. Its plugin registry and errors still come from
-the pinned `external-solver` v0.3.0, which reads no routing input itself.
+the pinned `external-solver` v0.3.1, which reads no routing input itself.
 
 ## Constraints
 

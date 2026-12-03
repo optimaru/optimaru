@@ -70,7 +70,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cpsat-plugins", editable = "../../cpsat-common" },
-    { name = "external-solver", git = "https://github.com/optimaru/external-solver?tag=v0.3.0" },
+    { name = "external-solver", git = "https://github.com/optimaru/external-solver?tag=v0.3.1" },
     { name = "optimaru", editable = "../../../" },
     { name = "ortools", specifier = ">=9.10" },
     { name = "pydantic", specifier = ">=2" },
@@ -81,8 +81,8 @@ dev = [{ name = "pytest" }]
 
 [[package]]
 name = "external-solver"
-version = "0.3.0"
-source = { git = "https://github.com/optimaru/external-solver?tag=v0.3.0#26fd423cb6c0be6e8f739f74bfe22cf80b302002" }
+version = "0.3.1"
+source = { git = "https://github.com/optimaru/external-solver?tag=v0.3.1#a32f9adf8ec95f0c30a94b6a235f7fe51907371c" }
 dependencies = [
     { name = "optimaru" },
     { name = "ortools" },
@@ -160,18 +160,23 @@ wheels = [
 
 [[package]]
 name = "optimaru"
-version = "0.14.0"
+version = "0.15.0"
 source = { editable = "../../../" }
 dependencies = [
     { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.11" }]
+requires-dist = [
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<3" },
+    { name = "pydantic", specifier = ">=2.11" },
+]
+provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "clang-format" },
+    { name = "mcp", specifier = ">=2.3,<3" },
     { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },

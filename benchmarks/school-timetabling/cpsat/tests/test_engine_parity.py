@@ -273,20 +273,26 @@ def test_parity_engine_solution_backwards():
     assert result["objective_value"] == _weighted(truth_penalties, default_weights)
 
 
+# Engine constraints this CP-SAT model leaves out: disruption_cost needs a reference plan, and the
+# benchmark solves from scratch (it is in no default set).
+ENGINE_ONLY = {"disruption_cost"}
+
+
 def test_cpsat_defaults_are_the_engine_defaults():
     """The CP-SAT registry is the engine's specs: same names, order and defaults (constraint_info())."""
     from teacher_scheduling.solver.registry import CONSTRAINT_TYPES, ENGINE_DEFAULTS, default_constraints
 
-    assert [c.name for c in CONSTRAINT_TYPES] == list(st.list_constraints())
+    rows = [row for row in st.constraint_info() if row.name not in ENGINE_ONLY]
+    assert [c.name for c in CONSTRAINT_TYPES] == [row.name for row in rows]
     for constraint_type in CONSTRAINT_TYPES:
         assert issubclass(constraint_type, getattr(st.constraints, constraint_type.__name__))
-    for constraint, row in zip(default_constraints(), st.constraint_info(), strict=True):
+    for constraint, row in zip(default_constraints(), rows, strict=True):
         assert (constraint.weight, constraint.level, constraint.exponent) == (None, None, 1.0)
         assert ENGINE_DEFAULTS[constraint.name] == row
         assert constraint.effective_level == row.default_level
         assert constraint.effective_weight == row.default_weight
     assert CpsatConfig().weights.model_dump() == {
-        row.name: row.default_weight for row in st.constraint_info() if row.default_level == "soft"
+        row.name: row.default_weight for row in rows if row.default_level == "soft"
     }
 
 

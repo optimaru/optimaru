@@ -25,7 +25,7 @@ bin-packing-quality-bench = "bin_packing_cpsat.quality_bench:main"
 override-dependencies = ["optimaru"]
 
 [tool.uv.sources]
-external-solver = { git = "https://github.com/optimaru/external-solver", tag = "v0.3.0" }
+external-solver = { git = "https://github.com/optimaru/external-solver", tag = "v0.3.1" }
 optimaru = { path = "../../..", editable = true }
 cpsat-plugins = { path = "../../cpsat-common", editable = true }
 
