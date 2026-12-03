@@ -407,6 +407,12 @@ class canon:
         course_daily_limit: list[int]
         course_avoided_period_mask: list[int]
         course_preferred_period_mask: list[int]
+        teacher_ids: list[str]
+        """Teacher index -> the problem's teacher id (empty for a table built by hand)."""
+        class_ids: list[str]
+        """Class index -> the problem's class group id (empty for a table built by hand)."""
+        course_subject_ids: list[list[str]]
+        """Per courseKey, the subject id of each member course (empty for a table built by hand)."""
         @property
         def score(self) -> Score: ...
         @property

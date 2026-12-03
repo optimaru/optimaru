@@ -20,6 +20,10 @@
   `scored_here`. This repository has no such header; nothing changes in how it solves.
   The MCP server's `describe_use_case` lists them (`enterprise_constraints`, with their
   parameters), and its `solve` takes them like other picks.
+  School timetabling's table (`canon.Timetable`) now carries the problem's ids
+  (`teacher_ids`, `class_ids`, `course_subject_ids`, filled by `convert_problem`) for constraints
+  whose parameters name them, and `convert_solution` counts a picked constraint of that kind at
+  its pick's weight when a build scores it.
 
 - **Your own problem, in Python: `optimaru.modeling`.** A new subpackage (not a use case)
   defines a problem without C++ and solves it with the same engine. An `AssignmentModel`

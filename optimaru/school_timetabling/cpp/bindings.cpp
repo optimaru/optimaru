@@ -289,6 +289,9 @@ void bindCanon(py::module_& canon) {
             .def_readwrite("course_avoided_period_mask", &cn::Timetable::courseAvoidedPeriodMask)
             .def_readwrite("course_preferred_period_mask",
                            &cn::Timetable::coursePreferredPeriodMask)
+            .def_readwrite("teacher_ids", &cn::Timetable::teacherIds)
+            .def_readwrite("class_ids", &cn::Timetable::classIds)
+            .def_readwrite("course_subject_ids", &cn::Timetable::courseSubjectIds)
             .def_readonly("score", &cn::Timetable::score)
             .def_readonly("prepared", &cn::Timetable::prepared)
             .def("slot_count", &cn::Timetable::slotCount)

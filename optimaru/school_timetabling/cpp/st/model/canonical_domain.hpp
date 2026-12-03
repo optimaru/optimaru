@@ -141,6 +141,14 @@ struct Timetable {
     std::vector<std::uint16_t> courseAvoidedPeriodMask;
     std::vector<std::uint16_t> coursePreferredPeriodMask;
 
+    // The problem's ids, for constraints whose parameters name teachers, classes or subjects
+    // (the solver itself never reads them; convert_problem fills them, and a table built by
+    // hand may leave them empty): teacher index -> id, class index -> id, and per courseKey the
+    // subject id of each member course.
+    std::vector<std::string> teacherIds;
+    std::vector<std::string> classIds;
+    std::vector<std::vector<std::string>> courseSubjectIds;
+
     Score score;
 
     // Set once by ScoreCalculator::prepare (idempotent normalization +

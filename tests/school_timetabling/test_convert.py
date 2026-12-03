@@ -32,6 +32,19 @@ def test_course_expansion(problem):
     assert conv.notes == []  # the canonical conversion has no 'unsupported' notes
 
 
+def test_the_table_carries_the_problems_ids(problem):
+    """Teacher, class and subject ids by dense index, for constraints whose parameters name them."""
+    conv = convert_problem(problem)
+    table = conv.table
+    assert table.teacher_ids == [teacher["id"] for teacher in problem["teachers"]]
+    assert table.class_ids == [group["id"] for group in problem["class_groups"]]
+    assert len(table.course_subject_ids) == len(conv.groups)
+    for group, subjects in zip(conv.groups, table.course_subject_ids, strict=True):
+        assert subjects == [conv.courses_by_id[course_id]["subject_id"] for course_id in group.course_ids]
+    for lesson in table.lessons:
+        assert lesson.class_group_id < len(table.class_ids)
+
+
 def test_special_room_demand_and_capacity(problem):
     conv = convert_problem(problem)
     table = conv.table
