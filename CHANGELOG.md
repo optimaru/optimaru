@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
+
+**From 0.15.0.** Breaking only for code that set the opt-in cooperative parallel starts of 0.15.0:
+`run.cooperation_interval`, `run.cooperation_seconds` and `run.cooperation_margin` are removed and
+refused by name. A solve that left them at their defaults gives the same results as on 0.15.0. New:
+an extension point for a build's own run settings and search hooks (`optimaru/ext/run.hpp`), and
+benchmark tables of the gap to the best known by time budget.
 
 - **Removed: cooperative parallel starts.** The three settings added in 0.15.0,
   `run.cooperation_interval`, `run.cooperation_seconds` and `run.cooperation_margin`, are gone,
