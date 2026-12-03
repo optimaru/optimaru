@@ -92,6 +92,29 @@ hand over their best so far, and the best of all starts is returned. Which start
 gets there first depends on the threads, so with a target and more than one
 start the same seed can give a different solution from run to run.
 
+The starts can also cooperate (off by default). With
+`config.run.cooperation_interval = K` they meet every K steps of their search:
+each publishes its best, and a start whose best lags the best of all by more than
+`config.run.cooperation_margin` (a fraction of the soft score; any hard gap
+counts; default 0) goes on from that best with its own random stream, so the
+copies spread out again. The starts wait for each other at every meeting, so a
+run with a seed and a step limit gives the same solution every time. With
+`config.run.cooperation_seconds = T` instead they meet every T seconds of their
+own search and do not wait (a start reads the best published so far), which
+costs no idle time but is not reproducible. Steps per second differ by orders of
+magnitude between use cases and instances, so pick K from a timed run, about
+a tenth of the steps the budget allows (or T about a tenth of the time limit).
+
+Measured on 2026-12-03 (three seeds, three threads each, at 30 and 120 seconds,
+K and T a tenth of the budget, margin 0): on vehicle routing instances of 500 to
+1,000 customers (CVRPLIB X-n502, X-n801, X-n1001; Gehring and Homberger
+RC1_4_1, RC1_10_1) cooperating starts had the lower mean gap in 16 of the 20
+instance, budget and variant cells, by up to 0.9 points on the 1,000-customer
+instances at 30 seconds; on Li and Lim pickup and delivery (400 and 600
+requests), employee scheduling (80 workers) and school timetabling (60 classes)
+they made no difference beyond run-to-run noise. So it is worth a try on large
+routing problems and costs little elsewhere, but it is no default.
+
 `solve_request` takes a request model, `optimaru.<use case>.models.<Name>Request`,
 and the constraint selection:
 

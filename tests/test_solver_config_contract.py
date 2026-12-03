@@ -15,6 +15,9 @@ SHARED_FIELDS = [
     ("stop", "unimproved_step_limit"),
     ("run", "random_seed"),
     ("run", "parallel_solver_count"),
+    ("run", "cooperation_interval"),
+    ("run", "cooperation_seconds"),
+    ("run", "cooperation_margin"),
     ("acceptance", "late_acceptance_size"),
     ("run", "full_assert"),
 ]
@@ -36,7 +39,10 @@ def test_the_shared_fields_exist_and_copy(use_case):
     config.stop.step_limit = 7
     config.stop.unimproved_step_limit = 5
     config.stop.time_limit_seconds = 1.5
+    config.run.cooperation_interval = 250
+    config.run.cooperation_margin = 0.01
     clone = copy.copy(config)
+    assert (clone.run.cooperation_interval, clone.run.cooperation_margin) == (250, 0.01)
     assert (clone.run.random_seed, clone.run.full_assert) == (123, True)
     assert (clone.stop.step_limit, clone.stop.unimproved_step_limit, clone.stop.time_limit_seconds) == (7, 5, 1.5)
 
@@ -50,6 +56,15 @@ def test_the_shared_fields_refuse_the_same_values_with_the_same_words(use_case):
         config.stop.unimproved_time_limit_seconds = 1e10
     with pytest.raises(ValueError, match=r"run\.parallel_solver_count must be positive"):
         config.run.parallel_solver_count = 0
+    with pytest.raises(ValueError, match=r"run\.cooperation_interval must be >= 0 \(0 = independent\)"):
+        config.run.cooperation_interval = -1
+    with pytest.raises(ValueError, match=r"run\.cooperation_seconds must be finite and >= 0"):
+        config.run.cooperation_seconds = -1
+    with pytest.raises(ValueError, match=r"run\.cooperation_margin must be finite and >= 0"):
+        config.run.cooperation_margin = float("nan")
+    defaults = _config(use_case)
+    assert (defaults.run.cooperation_interval, defaults.run.cooperation_seconds) == (0, 0.0)
+    assert defaults.run.cooperation_margin == 0.0
     if use_case in NO_AUTO_LATE_ACCEPTANCE:
         with pytest.raises(ValueError, match=r"acceptance\.late_acceptance_size must be positive"):
             config.acceptance.late_acceptance_size = 0

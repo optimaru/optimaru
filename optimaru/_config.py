@@ -210,6 +210,9 @@ FIELDS: dict[str, tuple[str, str]] = {
     # run
     "random_seed": ("run", "random_seed"),
     "parallel_solver_count": ("run", "parallel_solver_count"),
+    "cooperation_interval": ("run", "cooperation_interval"),
+    "cooperation_seconds": ("run", "cooperation_seconds"),
+    "cooperation_margin": ("run", "cooperation_margin"),
     "operator_rounds": ("run", "operator_rounds"),
     "full_assert": ("run", "full_assert"),
     "on_new_best": ("run", "on_new_best"),

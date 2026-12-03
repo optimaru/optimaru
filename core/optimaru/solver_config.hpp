@@ -6,7 +6,8 @@
 
 // What the Solver::Config of every use case shares, and the three things every
 // use case's solver does with it: check it, turn it into the engine's
-// Settings, and run independent parallel starts of its own single-start solve.
+// Settings, and run parallel starts (independent or cooperative) of its own
+// single-start solve.
 //
 //   struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
 //       double change_weight = 0.75;  // ... the use case's own knobs
@@ -36,6 +37,7 @@
 #include <vector>
 
 #include "optimaru/score/score.hpp"
+#include "optimaru/search/cooperation.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 
@@ -72,6 +74,14 @@ struct SolverConfigBase {
     // stops the others, which hand over their best so far.
     int parallel_solver_count = 1;
 
+    // Cooperative parallel starts (RunSettings::cooperation_interval and
+    // cooperation_margin): every cooperation_interval steps the starts meet,
+    // and a start whose best lags the best of all by more than the margin goes
+    // on from it. 0 = independent starts.
+    std::int64_t cooperation_interval = 0;
+    std::chrono::milliseconds cooperation_period{0};
+    double cooperation_margin = 0.0;
+
     // ScoreChecks::Full re-verifies the incremental score against a full
     // recompute after every move (a debugging aid; much slower).
     ScoreChecks score_checks = ScoreChecks::Off;
@@ -87,6 +97,10 @@ struct SolverConfigBase {
     // start, and a solver on the engine's own multi-start never reads it.
     // Null in any other solve.
     std::shared_ptr<std::atomic<bool>> stop_flag;
+    // Internal the same way: the cooperative run's hub and this start's place
+    // in it, which settings_from passes on to the engine.
+    std::shared_ptr<CooperationHub> cooperation_hub;
+    int start_index = 0;
 };
 
 // The second base, for a use case that runs the engine's adaptive ruin &
@@ -173,7 +187,18 @@ struct HasAsMoveKnobs<
 // refused before the problem is touched.
 template <typename Config>
 void check_config(const Config& config) {
-    (void)config;  // a Config on neither base below has nothing to check here
+    (void)config;  // a Config on none of the bases below has nothing to check here
+    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+        if (config.cooperation_period.count() < 0) {
+            throw std::invalid_argument("cooperation_period must be >= 0");
+        }
+        if (config.cooperation_interval < 0) {
+            throw std::invalid_argument("cooperation_interval must be >= 0 (0 = independent)");
+        }
+        if (!(config.cooperation_margin >= 0.0) || !std::isfinite(config.cooperation_margin)) {
+            throw std::invalid_argument("cooperation_margin must be finite and >= 0");
+        }
+    }
     if constexpr (std::is_base_of_v<RuinRecreateConfig, Config>) {
         if (config.ruin_recreate_rewards.size() != 4) {
             throw std::invalid_argument("ruin_recreate_rewards must contain exactly 4 values");
@@ -225,6 +250,13 @@ Settings settings_from(const Config& config) {
     settings.stop.stall_time_limit = config.stall_time_limit;
     settings.stop.step_limit = config.step_limit;
     settings.stop.stall_step_limit = config.stall_step_limit;
+    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+        settings.run.cooperation_interval = config.cooperation_interval;
+        settings.run.cooperation_period = config.cooperation_period;
+        settings.run.cooperation_margin = config.cooperation_margin;
+        settings.run.cooperation_hub = config.cooperation_hub;
+        settings.run.start_index = config.start_index;
+    }
     if constexpr (std::is_base_of_v<SolverConfigBase<Score>, Config>) {
         settings.stop.target_score = config.target_score;
         settings.run.on_new_best = config.on_new_best;
@@ -259,9 +291,13 @@ Settings settings_from(const Config& config) {
     return settings;
 }
 
-// Independent parallel starts of a use case's own single-start solve, for a
-// solver the engine's Solver::solve_multistart cannot serve: one that registers
-// custom operators, or whose Settings capture the problem they search.
+// Parallel starts of a use case's own single-start solve, for a solver the
+// engine's Solver::solve_multistart cannot serve: one that registers custom
+// operators, or whose Settings capture the problem they search. Independent,
+// or cooperative with config.cooperation_interval > 0: each start's Config
+// then carries the run's CooperationHub, which settings_from hands to the
+// first engine search of that start (a second search of the same start runs
+// on its own).
 //
 // Start i runs solve_one(start_config, candidate, i) on a copy of `problem`,
 // where start_config is `config` with seed + i, one start, the run's stop flag
@@ -289,21 +325,37 @@ void solve_parallel_starts(const Config& config, Problem& problem, const SolveOn
     std::vector<Problem> candidates(static_cast<std::size_t>(starts), problem);
     std::vector<std::exception_ptr> failures(candidates.size());
     auto stop = std::make_shared<std::atomic<bool>>(false);
-    run_worker_threads(starts, *stop, [&config, &candidates, &failures, &stop, &solve_one](int i) {
-        const auto index = static_cast<std::size_t>(i);
-        try {
-            Config start = config;
-            start.parallel_solver_count = 1;
-            start.stop_flag = stop;
-            start.seed += static_cast<std::uint64_t>(i);
-            if (i != 0) start.on_new_best = nullptr;  // only start 0 reports
-            solve_one(start, candidates[index], i);
-            if (detail::reached_target(start, candidates[index])) stop->store(true);
-        } catch (...) {
-            failures[index] = std::current_exception();
-            stop->store(true);
+    std::shared_ptr<CooperationHub> hub;
+    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+        if (config.cooperation_interval > 0 || config.cooperation_period.count() > 0) {
+            hub = std::make_shared<CooperationHub>(starts);
         }
-    });
+    }
+    run_worker_threads(starts, *stop,
+                       [&config, &candidates, &failures, &stop, &hub, &solve_one](int i) {
+                           const auto index = static_cast<std::size_t>(i);
+                           try {
+                               Config start = config;
+                               start.parallel_solver_count = 1;
+                               start.stop_flag = stop;
+                               start.seed += static_cast<std::uint64_t>(i);
+                               if constexpr (detail::HasSolverConfigBase<Config>::value) {
+                                   start.cooperation_hub = hub;
+                                   start.start_index = i;
+                               }
+                               if (i != 0) start.on_new_best = nullptr;  // only start 0 reports
+                               solve_one(start, candidates[index], i);
+                               // A start whose solve never reached the engine's search must not
+                               // keep the others waiting.
+                               if (hub) hub->leave(i);
+                               if (detail::reached_target(start, candidates[index]))
+                                   stop->store(true);
+                           } catch (...) {
+                               if (hub) hub->leave(i);
+                               failures[index] = std::current_exception();
+                               stop->store(true);
+                           }
+                       });
     for (const std::exception_ptr& failure : failures) {
         if (failure) std::rethrow_exception(failure);
     }
