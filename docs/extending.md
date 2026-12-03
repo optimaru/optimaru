@@ -252,13 +252,6 @@ starts wins, a stopped one included. So the function a start runs (`solve_one`)
 must leave `candidate.score` set also when the stop flag ended its search
 early: score after the engine returns, whatever made it return.
 
-Cooperative starts (`run.cooperation_interval`, `run.cooperation_seconds`) work
-through both as well: `solve_parallel_starts` puts the run's `CooperationHub` on
-each start's Config, and `optimaru::settings_from` passes it on to the engine, so
-a `solve_one` that builds its Settings with `settings_from` cooperates with no
-further code. Only the first engine search of each start meets the others; a
-start that never reaches one leaves the hub when `solve_one` returns.
-
 ### 3. Expose a switch (recommended)
 
 Add a field to the use case's `Solver::Config` (`my_moves = true`), bind it in
@@ -569,6 +562,36 @@ scheduling's factory asks `es::ext::build` in the same place). This repository h
 header, so the code compiles to what it was without the extension point. The spec class
 says the build scores it by setting `scored_here = True`, which turns off the Python
 refusals (`refuse_enterprise_picks`).
+
+## A build's own run settings and search hooks
+
+A build of the engine may carry settings of its own through every solve and look in on
+the search, without changing an engine file. It puts two headers on the include path;
+this repository has neither, so the engine compiles to exactly what it is without them.
+
+`optimaru/ext/run.hpp`, included by `core/optimaru/settings.hpp`, defines in
+`optimaru::ext`:
+
+| Name | Called | What it does |
+| --- | --- | --- |
+| `RunExtension` | a member, `extension`, of `RunSettings` and of `SolverConfigBase` | the build's settings; `settings_from` copies it, so every start of every use case on `SolverConfigBase` carries it |
+| `StartGroup(const RunExtension&, int starts)` | once per multi-start run, before the starts (`Solver::solve_multistart`, `solve_parallel_starts`) | the run's state, shared by its starts |
+| `StartGroup::enter(RunExtension&, int start)` | on each start's copy of the settings, before it runs | tells the start where it is |
+| `StartGroup::leave(int start)` | when the start returned or threw, also when it never reached the search | a start whose thread could not be created neither enters nor leaves: the run's stop flag is raised instead, so a hook that waits for the other starts must also poll `interrupted` |
+| `StepHook<Snapshot>(const RunExtension&)` | at the beginning of every search (`Solver::run`), before any early return | its destructor sees every end of the search |
+| `StepHook::due(step)` | at the head of every step, after the stop condition | must be cheap: one branch when idle |
+| `StepHook::exchange(best, best_score, interrupted)` | when `due` was true | may replace the best snapshot and its score (returns true): the search then restores it, takes a fresh acceptor and goes on from it as from a new best of its own; may wait until `interrupted()` (a stop request or the time limit), and the wait does not count as time without improvement (`StopCondition::pause`) |
+| `StepHook::on_new_best()` | after each new best the search found itself | |
+| `StepHook::finish(best, best_score)` | when the search ends normally, after the best was put back | |
+
+`optimaru/ext/python_config.hpp`, included by `core/optimaru/python/solver_config.hpp`,
+defines `ext::bind_config(cls)`, called at the end of `bind_solver_config` for a `Config` on
+`SolverConfigBase` to bind the build's settings on the Python `SolverConfig`. Each one needs a group: the class names them in
+a `_optimaru_fields` dict, `{flat name: (group, name)}`, which `grouped`
+(`optimaru/_config.py`) reads after `FIELDS`.
+
+With one start there is no `StartGroup`, so a hook has nothing to meet; food packaging's
+`Config` is not on `SolverConfigBase` and carries no `RunExtension`.
 
 ## Checklist
 

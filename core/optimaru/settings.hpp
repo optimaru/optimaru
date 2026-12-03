@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <random>
 #include <vector>
 
@@ -19,9 +18,20 @@
 // units and left SelectionScheme undefined for others.
 #include "optimaru/select/scheme.hpp"
 
-namespace optimaru {
+// Extension point: a build may put `optimaru/ext/run.hpp` on the include path.
+// It defines optimaru::ext::RunExtension, settings of the build's own that
+// every start of a solve carries (RunSettings::extension, and
+// SolverConfigBase::extension in solver_config.hpp), and the hooks the engine
+// calls with them: ext::StartGroup in the multi-start pools
+// (Solver::solve_multistart, solve_parallel_starts) and ext::StepHook in the
+// search (Solver::run). This repository has no such header, so none of it is
+// compiled. docs/extending.md describes the contract.
+#if __has_include("optimaru/ext/run.hpp")
+#include "optimaru/ext/run.hpp"
+#define OPTIMARU_EXT_RUN 1
+#endif
 
-class CooperationHub;  // search/cooperation.hpp
+namespace optimaru {
 
 // Plain structs, set field by field; every field has a working default. A
 // solve's settings are grouped by the stage they act in, in the order a solve
@@ -421,28 +431,13 @@ struct RunSettings {
     // (seeds seed, seed+1, ...) on threads of their own and keeps the best.
     int parallel_starts = 1;
 
-    // Cooperative multi-start (search/cooperation.hpp): every
-    // cooperation_interval steps the starts meet, and a start whose best
-    // lags the best of all by more than cooperation_margin (a fraction of
-    // the soft level; any hard gap counts) goes on from that best with its
-    // own random stream. 0 = independent starts. Reproducible for a seed and
-    // a step limit: the starts meet after the same steps whatever the threads
-    // do. No effect with one start.
-    std::int64_t cooperation_interval = 0;
-    // Or every this much wall time of the start's search (not reproducible:
-    // where a start meets the others depends on its speed). Used when
-    // cooperation_interval is 0.
-    std::chrono::milliseconds cooperation_period{0};
-    double cooperation_margin = 0.0;
-
-    // Internal to the multi-start pools (solve_multistart,
-    // solve_parallel_starts), which set them on each start's copy: the run's
-    // hub and this start's place in it. Null in any other solve.
-    std::shared_ptr<CooperationHub> cooperation_hub;
-    int start_index = 0;
-
     // Called with (step, score) on every new best, from the solving thread.
     std::function<void(std::int64_t, const Score&)> on_new_best;
+
+#ifdef OPTIMARU_EXT_RUN
+    // The build's own run settings (see the extension point above).
+    ext::RunExtension extension;
+#endif
 };
 
 // Everything one solve is configured with, by stage of the solve.

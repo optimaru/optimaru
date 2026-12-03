@@ -264,15 +264,7 @@ is taken again) and the stall counters start over. Then the next step begins.
 The best snapshot is put back into the solution and its score returned. With
 `config.run.parallel_solver_count` above 1, `Solver::solve_multistart` (in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)) runs that
-many solves from different seeds on threads and keeps the best. They are
-independent unless `config.run.cooperation_interval` (or `cooperation_seconds`)
-is set: then, at the head of a step every that many steps (or seconds), a start
-publishes its best to the run's `CooperationHub`
-([`core/optimaru/search/cooperation.hpp`](../core/optimaru/search/cooperation.hpp)),
-and if its best lags the best of all by more than `cooperation_margin` it puts
-that best into its solution, starts a fresh acceptor and goes on with its own
-random stream. The step-based meetings wait for every start, so a seeded,
-step-limited run stays reproducible; the time-based ones do not wait. A use case that
+many solves from different seeds on threads and keeps the best. A use case that
 registers moves of its own on each start goes through `solve_parallel_starts` in
 [`core/optimaru/solver_config.hpp`](../core/optimaru/solver_config.hpp) instead, which
 does the same around the use case's own solve.

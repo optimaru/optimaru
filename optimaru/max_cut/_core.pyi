@@ -201,18 +201,8 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Parallel starts (seed + i each, independent unless cooperation is set); the best wins. Ignored by
+        """Independent starts (seed + i each); the best wins. Ignored by
         solve_with_constraints."""
-        cooperation_interval: int
-        """Cooperative parallel starts: every this many steps the starts meet, and a start whose
-        best lags the best of all by more than `cooperation_margin` goes on from that best with its
-        own random stream. Reproducible for a seed and a step limit. 0 (default) = independent."""
-        cooperation_seconds: float
-        """The same every this many seconds of a start's search, without waiting for the others
-        (not reproducible); used when `cooperation_interval` is 0. 0 (default) = off."""
-        cooperation_margin: float
-        """How far a start's best may lag the best of all before it goes on from it: a fraction of
-        the soft score (any hard gap counts). Default 0."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
         """Called as on_new_best(step, score) on every new best (by the first parallel start

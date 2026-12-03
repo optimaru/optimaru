@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Removed: cooperative parallel starts.** The three settings added in 0.15.0,
+  `run.cooperation_interval`, `run.cooperation_seconds` and `run.cooperation_margin`, are gone,
+  with `core/optimaru/search/cooperation.hpp`. Parallel starts are independent again, as before
+  0.15.0. A config or a request's `solver_parameters` that sets one of them is refused by name,
+  like any unknown setting. A solve that left them at their defaults gives the same results as on
+  0.15.0.
+- **Extension point: a build's own run settings and search hooks.** A build that supplies
+  `optimaru/ext/run.hpp` (and `optimaru/ext/python_config.hpp` for its Python settings) on the
+  include path can carry settings of its own on every start of a solve, act once per multi-start
+  run and per start (`Solver::solve_multistart`, `solve_parallel_starts`), and look in at the head
+  of a step, where it may hand the search a better best to go on from. A compiled `SolverConfig`
+  may name the group of such a setting in `_optimaru_fields` (`optimaru/_config.py`). This
+  repository has no such header, so the engine compiles to what it was; `StopCondition` gains
+  `interrupted()` and `pause()` for such a hook. `docs/extending.md` describes it.
 - **Benchmarks: gap to the best known by time budget.** The engine alone, single-threaded, on
   public sets with best-known solutions at 10 s and 60 s per instance (and 300 s on CVRPLIB Set X):
   Set X, Solomon, Gehring & Homberger, Li & Lim, all 160 Falkenauer bin packing instances, QAPLIB

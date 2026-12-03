@@ -189,9 +189,6 @@ void Solver::solve(PackagingSchedule& schedule) {
                                                        static_cast<std::uint64_t>(std::max(
                                                                1, config_.parallel_solver_count));
         engineConfig.run.parallel_starts = std::max(1, config_.parallel_solver_count);
-        engineConfig.run.cooperation_interval = config_.cooperation_interval;
-        engineConfig.run.cooperation_period = config_.cooperation_period;
-        engineConfig.run.cooperation_margin = config_.cooperation_margin;
         if (config_.on_new_best) {
             auto callback = config_.on_new_best;
             engineConfig.run.on_new_best = [callback](std::int64_t step,
