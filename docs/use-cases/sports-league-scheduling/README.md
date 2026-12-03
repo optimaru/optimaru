@@ -60,6 +60,7 @@ The 10 constraints
 | `home_to_away_hop_cost` | `HomeToAwayHopCost` | soft | 1 | total: km from a team's home ground to the next host after a home round |
 | `away_to_away_hop_cost` | `AwayToAwayHopCost` | soft | 1 | total: km between two consecutive hosts of a team playing away twice |
 | `away_to_home_hop_cost` | `AwayToHomeHopCost` | soft | 1 | total: km back home after an away round (the earlier match's distance) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per round position: matches the reference plan put there that are now in another round or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The order is `list_constraints()`: the three unit constraints (one cost per round
 position) first, then the seven global constraints (one total each). Every constraint is

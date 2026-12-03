@@ -350,7 +350,11 @@ def constraint_info() -> list[ConstraintInfo]:
     ``get_constraints()`` order), then the opt-in constraints
     (``default_enabled=False``; unit constraints before global ones). Every
     default weight is 1; ``desired_day_cost`` / ``desired_shift_cost`` are
-    rewards (``reward=True``, ``level_flippable=False``)."""
+    rewards (``reward=True``, ``level_flippable=False``).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in
+    list_constraints()), which a pick takes with a reference plan:
+    DisruptionCost(reference=...)."""
 
 class SolverConfig:
     """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.

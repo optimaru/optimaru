@@ -57,6 +57,7 @@ solved = solve_request(request)
 | `team_unavailability_cost` | `TeamUnavailabilityCost` | hard | 1 | 1 per fact when an unavailable (team, day) has any assignment |
 | `assignment_count_imbalance_cost` | `AssignmentCountImbalanceCost` | medium | 1 | LoadBalance unfairness of the assignment counts per team |
 | `confrontation_count_imbalance_cost` | `ConfrontationCountImbalanceCost` | soft | 1 | LoadBalance unfairness of the head-to-head counts per team pair |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per team: assignments the reference plan gave it that now hold another team or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `tournament_scheduling.constraint_info()` returns exactly these rows (`ConstraintInfo`:
 `name`, `default_level`, `default_weight`, `level_flippable`, `reward`, `default_enabled`),

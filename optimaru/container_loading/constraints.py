@@ -61,13 +61,14 @@ With a selection the solve is single-start: `run.parallel_solver_count` is ignor
 search is the same one, the domain's moves included.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, ListDisruption, Score, score_costs, select
 
 __all__ = [
     "AxleLoadCost",
     "BalanceLimitCost",
     "Constraint",
     "ContainerWeightCost",
+    "DisruptionCost",
     "GroupSplitCost",
     "IncompleteGroupCost",
     "Level",
@@ -87,6 +88,7 @@ __all__ = [
     "axle_load_cost",
     "balance_limit_cost",
     "container_weight_cost",
+    "disruption_cost",
     "get_constraints",
     "group_split_cost",
     "incomplete_group_cost",
@@ -506,6 +508,32 @@ class SingleContainerCost(Constraint):
     )
 
 
+class DisruptionCost(ListDisruption):
+    """Items in another container than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `ContainerLoadingProblemModel` (or its
+    dict), matched by container and item id (the instances of a type with a quantity by their position,
+    "id#1", "id#2", ...): per container, the items its reference loading order held that left it (to
+    another container, or out of every loading order). ``predecessor_weight`` adds that much per item
+    whose predecessor in its loading order changed (0.0 by default). It counts loading orders, not
+    placements: an item still in its reference container's order counts 0 there even where the
+    decoder finds it no place."""
+
+    description_en = (
+        "Items loaded into another container than in the reference plan, or left out of every container, counted "
+        "at the container they left; with predecessor_weight, also that much per item whose predecessor in its "
+        "container's loading order (the item loaded before it, or the start) changed. Items the reference does "
+        "not load never count; 0 means every container keeps its reference items."
+    )
+    description_ko = (
+        "기준 계획과 다른 컨테이너에 적재되었거나 어느 컨테이너에도 적재되지 않은 물품의 수로, 물품이 "
+        "떠난 컨테이너에서 셉니다. predecessor_weight를 주면 적재 순서에서 바로 앞 "
+        "물품(또는 맨 앞 자리)이 바뀐 물품마다 그만큼 더합니다. 기준 계획에서 적재되지 않은 물품은 "
+        "세지 않으며, 0이면 모든 컨테이너가 기준 계획의 물품을 그대로 유지합니다."
+    )
+
+
 #: Ready-made default instances (``unplaced_item_cost`` is ``UnplacedItemCost()``).
 unplaced_item_cost = UnplacedItemCost()
 container_weight_cost = ContainerWeightCost()
@@ -524,6 +552,8 @@ shipping_cost = ShippingCost()
 group_split_cost = GroupSplitCost()
 incomplete_group_cost = IncompleteGroupCost()
 single_container_cost = SingleContainerCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order (the unit constraints, then the globals).
 _DEFAULTS = (

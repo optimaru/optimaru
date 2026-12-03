@@ -69,12 +69,13 @@ mechanically, so there is no hand-maintained alias table — check them with
 `max_cut.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 
 __all__ = [
     "Constraint",
     "CutWeightCost",
     "DifferentPartitionPairsCost",
+    "DisruptionCost",
     "FixedPartitionCost",
     "Level",
     "PartitionImbalanceCost",
@@ -83,6 +84,7 @@ __all__ = [
     "Score",
     "cut_weight_cost",
     "different_partition_pairs_cost",
+    "disruption_cost",
     "fixed_partition_cost",
     "get_constraints",
     "partition_imbalance_cost",
@@ -191,6 +193,27 @@ class CutWeightCost(Constraint):
     )
 
 
+class DisruptionCost(Disruption):
+    """Vertices on the other side than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `MaxCutProblemModel` (or its dict),
+    matched by vertex id; per side (0, 1), the vertices the reference put there that are now on the other
+    side. Vertices the reference partition leaves out never count. The two sides are compared as they
+    are: the same cut with its sides swapped moves every vertex."""
+
+    description_en = (
+        "Vertices on the other side of the partition than in the reference plan, counted at the side they left. "
+        "Vertices the reference partition leaves out never count; the same cut with its two sides swapped moves "
+        "every vertex. 0 means every vertex keeps its reference side."
+    )
+    description_ko = (
+        "기준 계획과 반대쪽 파티션에 놓인 정점의 수로, 정점이 떠난 쪽에서 셉니다. 기준 계획의 분할에 "
+        "없던 정점은 세지 않으며, 같은 컷이라도 두 쪽을 맞바꾸면 모든 정점이 옮겨진 것으로 셉니다. "
+        "0이면 모든 정점이 기준 계획의 쪽에 그대로 있습니다."
+    )
+
+
 #: Ready-made default instances (``cut_weight_cost`` is ``CutWeightCost()``).
 fixed_partition_cost = FixedPartitionCost()
 same_partition_pairs_cost = SamePartitionPairsCost()
@@ -198,6 +221,8 @@ different_partition_pairs_cost = DifferentPartitionPairsCost()
 partition_size_bounds_cost = PartitionSizeBoundsCost()
 partition_imbalance_cost = PartitionImbalanceCost()
 cut_weight_cost = CutWeightCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (

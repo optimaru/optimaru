@@ -59,6 +59,7 @@ The score has three levels, hard / medium / soft, folded into the engine's `Scor
 | `squared_makespan_cost` | `SquaredMakespanCost` | soft | 1 | per line: (end of its last job - line start)^2, 0 for an empty line |
 | `operator_cleaning_conflict_cost` | `OperatorCleaningConflictCost` | hard | 1 | global: overlapping cleaning minutes of job pairs on lines of one operator |
 | `unassigned_jobs_cost` | `UnassignedJobsCost` | medium | 1 | global: production minutes of the jobs on no line |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per line (then the unassigned pool): jobs the reference plan put there that are now on another line or unassigned, plus `predecessor_weight` per job whose predecessor changed; pinned jobs never count (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `list_constraints()` and `constraint_info()` report them in this order (the unit
 constraints, then the two globals); `food_packaging.constraint_info()` reports exactly

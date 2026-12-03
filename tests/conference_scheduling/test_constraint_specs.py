@@ -216,7 +216,8 @@ def test_every_spec_has_labels_and_descriptions_in_both_languages():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = cs.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in cs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == cs.list_constraints()
     assert [tuple(row) for row in rows] == EXPECTED_INFO
     assert [row.name for row in rows if row.reward] == REWARDS
@@ -227,7 +228,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults for every constraint."""
     raw = cs.constraint_costs(build_schedule())
     assert list(raw) == cs.list_constraints()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in cs.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

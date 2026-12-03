@@ -99,6 +99,7 @@ solved = solve_request(request)
 | 10 | soft | `meeting_overlap_cost` | `MeetingOverlapCost` | 10 | 1 per overlapping grain of distinct meetings |
 | 11 | soft | `larger_room_capacity_cost` | `LargerRoomCapacityCost` | 1 | capacity difference per larger room |
 | 12 | soft | `room_change_cost` | `RoomChangeCost` | 1 | 1 when an attendee's consecutive (gap ≤ 2 grains) meetings change room |
+| 13 | soft | `disruption_cost` | `DisruptionCost` | 1 (needs a reference plan; in no default set) | 1 per meeting the reference plan started in the cell that now starts elsewhere or is unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `list_constraints()` orders them unit constraints first (2, 4, 5, 8, 11), then the
 pair (global) ones; `constraint_info()` reports each default level and weight from the C++

@@ -89,7 +89,8 @@ def test_module_level_instances_keep_every_default():
 
 
 def test_constraint_info_reports_the_cpp_defaults():
-    rows = bs.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in bs.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == NAMES
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -107,7 +108,10 @@ def test_constraint_info_reports_the_cpp_defaults():
 
 def test_constraint_info_matches_the_raw_cost_metadata():
     raw = bs.constraint_costs(by_hand())
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in bs.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (row.default_weight, row.default_level)
         assert entry["global"] == (row.name in ("box_type_limit_cost", "box_type_cost"))

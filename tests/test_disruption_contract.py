@@ -1,0 +1,110 @@
+"""Minimal-disruption replanning, the same in every use case.
+
+The engine's constraint (core/optimaru/score/disruption_cost.hpp) is built from a
+``DisruptionCost`` pick by the shared binding (optimaru/python/constraint_binding.hpp), and
+its spec base and reference handling are shared too (optimaru/_constraint.py, _solve.py).
+What every use case must give is checked here: the catalog row, the spec, the refusals, and
+that a solve weighing the reference keeps it. A use case's own tests check its
+``disruption()`` report and the matching of its reference by id.
+"""
+
+import functools
+import importlib
+
+import pytest
+
+import optimaru
+
+from ._build import use_case_module
+from ._problems import small_problem
+
+# Its solve() takes the canonical table; constraint_costs() is its compiled canon module's.
+CANON = {"school_timetabling"}
+
+
+def _constraints(use_case):
+    use_case_module(use_case)  # skips a use case this build leaves out
+    return importlib.import_module(f"optimaru.{use_case}.constraints")
+
+
+def _costs(use_case, core, picks):
+    module = use_case_module(use_case)
+    if use_case in CANON:
+        return module._core.canon.constraint_costs(core, picks)
+    return module.constraint_costs(core, picks)
+
+
+def _core(use_case):
+    use_case_module(use_case)
+    problem = small_problem(use_case)
+    return problem.to_core() if hasattr(problem, "to_core") else problem
+
+
+@functools.cache
+def _reference(use_case):
+    """A solved compiled problem: the reference plan. Shared by the run, so never written to."""
+    core = _core(use_case)
+    use_case_module(use_case).solve(core, time_limit_seconds=0.3, random_seed=1)
+    return core
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_the_catalog_lists_the_disruption_cost_last_and_off(use_case):
+    module = use_case_module(use_case)
+    rows = module.constraint_info()
+    assert [row.name for row in rows].index("disruption_cost") == len(rows) - 1
+    row = next(row for row in rows if row.name == "disruption_cost")
+    assert tuple(row) == ("disruption_cost", "soft", 1.0, True, False, False)
+    assert "disruption_cost" not in module.list_constraints()
+    assert "disruption_cost" not in [spec.name for spec in _constraints(use_case).get_constraints()]
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_every_use_case_has_the_spec(use_case):
+    constraints = _constraints(use_case)
+    spec = constraints.DisruptionCost
+    assert spec.name == "disruption_cost"
+    assert constraints.disruption_cost == spec()
+    assert {"DisruptionCost", "disruption_cost"} <= set(constraints.__all__)
+    for attribute in ("label_en", "label_ko", "description_en", "description_ko"):
+        assert getattr(spec, attribute).strip(), attribute
+    # The reference stays out of the repr and the hash: it may be a whole plan.
+    picked = spec(weight=2, reference={"big": [1, 2, 3]})
+    assert "big" not in repr(picked)
+    assert hash(picked) == hash(spec(weight=2, reference={"other": 1}))
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_disruption_pick_needs_a_reference(use_case):
+    spec = _constraints(use_case).DisruptionCost
+    solved = _reference(use_case)  # some use cases score only a complete plan
+    with pytest.raises(ValueError, match="needs a reference plan"):
+        _costs(use_case, solved, [spec()])
+    with pytest.raises(TypeError, match="reference must be"):
+        _costs(use_case, solved, [spec(reference=object())])
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_the_reference_costs_nothing_against_itself(use_case):
+    reference = _reference(use_case)
+    spec = _constraints(use_case).DisruptionCost
+    costs = _costs(use_case, reference, [spec(reference=reference)])
+    assert set(costs) == {"disruption_cost"}
+    assert sum(costs["disruption_cost"]["costs"]) == 0
+    assert costs["disruption_cost"]["level"] == "soft"
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_solve_that_weighs_the_reference_heavily_keeps_it(use_case):
+    module = use_case_module(use_case)
+    constraints = _constraints(use_case)
+    reference = _reference(use_case)
+    core = _core(use_case)
+    # Hard: in some use cases other soft costs (or a medium level) outweigh any soft weight here.
+    picks = [
+        *constraints.get_constraints(),
+        constraints.DisruptionCost(reference=reference, weight=1000, level="hard"),
+    ]
+    module.solve(core, time_limit_seconds=2.0, random_seed=2, constraints=picks)
+    costs = _costs(use_case, core, [constraints.DisruptionCost(reference=reference)])
+    assert sum(costs["disruption_cost"]["costs"]) == 0

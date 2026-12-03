@@ -139,7 +139,8 @@ def test_every_default_instance_is_exported():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = bp.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in bp.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == bp.list_constraints()
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -155,7 +156,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint."""
     raw = bp.constraint_costs(build_problem())
     assert list(raw) == NAMES
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in bp.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

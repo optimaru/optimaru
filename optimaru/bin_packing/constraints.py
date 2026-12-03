@@ -55,18 +55,20 @@ Names (`name`) are the C++ component names in snake_case
 so there is no hand-maintained alias table — check them with `bp.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 
 __all__ = [
     "BinCapacityCost",
     "ColorConflictCost",
     "Constraint",
+    "DisruptionCost",
     "ItemConflictCost",
     "Level",
     "Score",
     "UsedBinsCost",
     "bin_capacity_cost",
     "color_conflict_cost",
+    "disruption_cost",
     "get_constraints",
     "item_conflict_cost",
     "score",
@@ -142,11 +144,30 @@ class UsedBinsCost(Constraint):
     description_ko = "물건이 하나라도 담긴 상자의 수입니다. 0이면 담긴 물건이 없습니다."
 
 
+class DisruptionCost(Disruption):
+    """Items in another bin than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `BinPackingProblemModel` (or its
+    dict), matched by item id; per bin, the items it held in the reference that left it."""
+
+    description_en = (
+        "Items packed into another bin than in the reference plan, counted at the bin they left. "
+        "Items the reference does not pack never count; 0 means every item keeps its reference bin."
+    )
+    description_ko = (
+        "기준 계획과 다른 상자에 담긴 물건의 수로, 물건이 떠난 상자에서 셉니다. 기준 계획에서 담기지 않은 "
+        "물건은 세지 않으며, 0이면 모든 물건이 기준 계획의 상자에 그대로 있습니다."
+    )
+
+
 #: Ready-made default instances (``bin_capacity_cost`` is ``BinCapacityCost()``).
 bin_capacity_cost = BinCapacityCost()
 color_conflict_cost = ColorConflictCost()
 item_conflict_cost = ItemConflictCost()
 used_bins_cost = UsedBinsCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost)

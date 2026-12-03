@@ -61,6 +61,7 @@ medium level. The constraints and their defaults:
 | `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments touching an unavailable day (departure through arrival date) |
 | `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest-departure assignments (ties all count) not leaving from home |
 | `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest-departure assignments (ties all count) not landing at home |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | flight assignments the reference plan gave the employee that now have another crew member or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none

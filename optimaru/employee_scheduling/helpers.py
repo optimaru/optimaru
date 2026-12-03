@@ -16,7 +16,8 @@ def list_constraints():
     """Every constraint name the constraint factory accepts (`DecomposedCalculator.add`,
     the spec classes), in factory order — the eight defaults and the 22 opt-in
     constraints. `constraint_info()` has one row per name, the defaults first and
-    marked ``default_enabled``; `constraints.get_constraints()` is the default set."""
+    marked ``default_enabled``, and then ``disruption_cost``, which needs a reference
+    plan; `constraints.get_constraints()` is the default set."""
     return list(CONSTRAINT_NAMES)
 
 

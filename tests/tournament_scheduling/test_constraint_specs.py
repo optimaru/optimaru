@@ -133,7 +133,8 @@ def test_the_spec_no_longer_shadows_the_unavailability_fact():
 
 def test_constraint_info_reports_the_cpp_defaults():
     """The defaults live in C++ only; constraint_info() reads them off the default assembly."""
-    rows = ts.constraint_info()
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
+    rows = [row for row in ts.constraint_info() if row.name != "disruption_cost"]
     assert [row.name for row in rows] == ts.list_constraints()
     assert [
         (row.default_level, row.default_weight, row.level_flippable, row.reward, row.default_enabled) for row in rows
@@ -153,7 +154,10 @@ def test_constraint_info_matches_the_raw_cost_metadata():
     """constraint_costs() reports the same defaults (weight, level) for every constraint,
     and every entry carries the domain's medium fold (1e6 into soft)."""
     raw = ts.constraint_costs(build_schedule())
+    # Not disruption_cost, the catalog's last row: it is in no default set (it needs a reference plan).
     for row in ts.constraint_info():
+        if row.name == "disruption_cost":
+            continue
         entry = raw[row.name]
         assert (entry["weight"], entry["level"]) == (
             row.default_weight,

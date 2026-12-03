@@ -279,4 +279,7 @@ def constraint_info() -> list[ConstraintInfo]:
     weight of each constraint (team_conflict_cost and team_unavailability_cost hard,
     assignment_count_imbalance_cost medium in medium units,
     confrontation_count_imbalance_cost soft; every default weight 1). All flippable,
-    none a reward, all enabled by default."""
+    none a reward, all enabled by default.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

@@ -60,6 +60,7 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | `profile_preferred_visit_cost` | `ProfilePreferredVisitCost` | soft | 600 | per vehicle: its visits that some vehicle's profile lists in `preferred_visits` and its own does not |
 | `visit_group_cost` | `VisitGroupCost` | hard | 1000 | grouped visits that are not where most of their `group` is: on another vehicle, or unassigned while the others ride |
 | `unassigned_visits_cost` | `UnassignedVisitsCost` | medium | 1 | penalty minutes of the visits left unrouted (`unassigned_penalty_minutes`, by default the service time in whole minutes) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: visits its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per visit whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 That is the `list_constraints()` order: the nineteen per-vehicle unit constraints
 (each vehicle; `constraint_costs()` lists the unassigned pool as one more cell, always

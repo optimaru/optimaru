@@ -522,4 +522,7 @@ def constraint_info() -> list[ConstraintInfo]:
     min_capacity_utilization_cost and vehicle_fixed_cost soft at 1). All
     flippable, none a reward; default_enabled is False for the opt-in weight-0
     objectives (travel_distance_cost, enclosing_circle_radius_cost, route_duration_cost,
-    latency_cost)."""
+    latency_cost).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

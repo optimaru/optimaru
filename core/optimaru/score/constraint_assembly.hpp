@@ -100,6 +100,7 @@ struct ConstraintInfo {
 template <typename Solution>
 class ConstraintAssembly {
 public:
+    using solution_type = Solution;
     using Unit = UnitConstraint<Solution>;
     using Global = GlobalConstraint<Solution>;
 

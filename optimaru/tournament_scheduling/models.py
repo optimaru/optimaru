@@ -30,6 +30,7 @@ from .._models import (
     solve_model_request,
     valid_positions,
 )
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -39,6 +40,8 @@ __all__ = [
     "TournamentScheduleModel",
     "TournamentScheduleRequest",
     "UnavailabilityPenaltyModel",
+    "disruption",
+    "disruption_reference",
     "generate_demo_data",
     "parameter_uses",
     "solve_request",
@@ -222,6 +225,21 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by team assignment id.
+
+    ``changed`` is the team assignments holding another team than in `reference`, or none (what
+    `DisruptionCost` counts), ``by_unit`` the same by the name of the team that lost the slot.
+    `reference` may be a plan of an earlier problem with the same teams: assignments it leaves
+    out are new and never count. Pinned assignments keep the team `solved` gives them."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    units = [team.name for team in solved.teams]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
+
+
 def parameter_uses(schedule: TournamentScheduleModel) -> list[ParameterUse]:
     """The parameters `schedule` sets away from their defaults that act only through a cost.
 
@@ -249,3 +267,12 @@ def solve_request(request: TournamentScheduleRequest, *, constraints=None) -> To
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

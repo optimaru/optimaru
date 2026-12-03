@@ -69,10 +69,11 @@ mechanically, so there is no hand-maintained alias table — check them with
 `knapsack.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 
 __all__ = [
     "Constraint",
+    "DisruptionCost",
     "ForbiddenItemsCost",
     "ItemDependencyCost",
     "KnapsackCapacityCost",
@@ -82,6 +83,7 @@ __all__ = [
     "Score",
     "SelectedValueCost",
     "SelectionGroupBoundsCost",
+    "disruption_cost",
     "forbidden_items_cost",
     "get_constraints",
     "item_dependency_cost",
@@ -208,6 +210,27 @@ class SelectedValueCost(Constraint):
     )
 
 
+class DisruptionCost(Disruption):
+    """Items whose selection differs from a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `KnapsackProblemModel` (or its dict),
+    matched by item id. The unit is the value of `selected`: an item the reference selected that is now
+    left out counts at selected, one the reference left out that is now selected at not selected. Items
+    the reference does not list are new and never count."""
+
+    description_en = (
+        "Items whose selection was flipped from the reference plan: selected there and now left out, or left out "
+        "there and now selected, counted at the reference choice. Items the reference does not list never count; "
+        "0 means the selection is the reference one."
+    )
+    description_ko = (
+        "기준 계획과 선택 여부가 달라진 물품의 수입니다(기준 계획에서 선택했으나 지금은 빠졌거나, "
+        "빠졌으나 지금은 선택됨). 기준 계획의 선택 여부에서 셉니다. 기준 계획에 없던 물품은 세지 "
+        "않으며, 0이면 선택이 기준 계획과 같습니다."
+    )
+
+
 #: Ready-made default instances (``knapsack_capacity_cost`` is ``KnapsackCapacityCost()``).
 knapsack_capacity_cost = KnapsackCapacityCost()
 resource_capacity_cost = ResourceCapacityCost()
@@ -216,6 +239,8 @@ forbidden_items_cost = ForbiddenItemsCost()
 selection_group_bounds_cost = SelectionGroupBoundsCost()
 item_dependency_cost = ItemDependencyCost()
 selected_value_cost = SelectedValueCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (

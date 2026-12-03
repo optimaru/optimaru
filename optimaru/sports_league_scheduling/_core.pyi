@@ -270,4 +270,7 @@ def constraint_info() -> list[ConstraintInfo]:
     team_conflict_cost, consecutive_home_matches_cost, consecutive_away_matches_cost,
     repeat_match_on_next_day_cost (hard, 1), home_to_away_hop_cost,
     away_to_away_hop_cost, away_to_home_hop_cost (soft, 1); all flippable, none a
-    reward, all scored by default (default_enabled)."""
+    reward, all scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

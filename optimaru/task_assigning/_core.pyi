@@ -293,4 +293,7 @@ def constraint_info() -> list[ConstraintInfo]:
     required_skill_cost (hard, 1), squared_makespan_cost (soft, 1e7),
     critical_priority_task_end_time_cost (soft, 4), major_priority_task_end_time_cost
     (soft, 2), minor_priority_task_end_time_cost (soft, 1), unassigned_tasks_cost
-    (medium, 1); all flippable, none a reward, all scored by default (default_enabled)."""
+    (medium, 1); all flippable, none a reward, all scored by default (default_enabled).
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""

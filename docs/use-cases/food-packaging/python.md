@@ -112,6 +112,24 @@ details see [`cpp.md`](cpp.md) and the `fp/model/domain.hpp` comments.
 is reassigned by the solver with hill climbing between engine legs — exact when there
 are at least as many operators as lines, an alternating heuristic otherwise (caveat).
 
+## Replanning
+
+To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
+the earlier plan as its reference (in no default set; see the constraint table and
+[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+
+```python
+from optimaru.food_packaging import disruption, solve
+from optimaru.food_packaging.constraints import DisruptionCost, get_constraints
+
+first = solve(problem)  # a model
+picks = [*get_constraints(), DisruptionCost(reference=first, weight=100)]
+again = solve(changed_problem, constraints=picks)
+disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reordered=...)
+```
+
+With a compiled problem, give the reference as `models.disruption_reference(problem, first)`.
+
 ## Parameters and their costs
 
 A request is refused when it sets a field that acts only through a cost while its

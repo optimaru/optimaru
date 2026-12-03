@@ -606,6 +606,59 @@ Each use case's README lists its exceptions. To stop right after the start, use 
 (`stop.time_limit_seconds = 0`, or `time_limit_seconds=0` where `solve()` takes
 one); `stop.step_limit = 0` means no limit, not zero steps.
 
+## Replanning with minimal disruption
+
+When the problem changes after a plan went out (orders added, a vehicle or an
+employee lost), solving again from scratch may move everything. Every use case
+has the constraint `disruption_cost` (`DisruptionCost`) for this: it charges each
+entity the reference plan placed that is now somewhere else. Pick it with the
+plan that went out as its `reference`, next to the other constraints:
+
+```python
+from optimaru.vehicle_routing import disruption
+from optimaru.vehicle_routing.constraints import DisruptionCost, get_constraints
+from optimaru.vehicle_routing.models import solve_request
+
+first = solve_request(request)
+# ... the request changes: new visits, a vehicle less ...
+picks = [*get_constraints(), DisruptionCost(reference=first, weight=500)]
+again = solve_request(changed_request, constraints=picks)
+disruption(changed_request, again, first)  # DisruptionReport(changed=3, by_unit={'truck-2': 3}, reordered=...)
+```
+
+- What counts is the same engine constraint everywhere
+  ([`core/optimaru/score/disruption_cost.hpp`](../../core/optimaru/score/disruption_cost.hpp)).
+  On an assignment (employees, bins, slots, ...) it is the entities whose value
+  differs from the reference; on routes and sequences the elements on another
+  list than in the reference, unassigned included. `predecessor_weight` (routes
+  and sequences only, 0 by default) adds that much for each element whose
+  predecessor changed (the element before it, or the list start), so a heavier
+  `predecessor_weight` also keeps the order. The raw cost is per unit, at the
+  unit the entity left, and it is incremental: a move is priced by what it
+  changes.
+- Entities the reference does not place (new ones, or ones it left unassigned)
+  never count, so a grown problem is planned freely around the kept part.
+- The reference is the plan in the use case's own model: what a solve returned,
+  or its JSON, matched by id. Vehicle routing and employee scheduling read it
+  leniently (`models.disruption_reference`): a vehicle, visit, worker or shift
+  the new request no longer has drops out, and so does a shift the new request
+  pins to another worker. Elsewhere it is read like `with_initial_solution`, so
+  a reference naming an entity the new problem no longer has, or contradicting
+  one of its pins, is refused with `ValueError`: drop those from it first. With a compiled problem passed to `solve()`, give
+  the reference as the engine reads it: `models.disruption_reference(problem, plan)`
+  of a model use case makes it (a request use case's `solve_request` does it
+  itself). On routes, a plan's unassigned pool holds nothing to keep.
+- It is soft with weight 1 and in no default set. Its weight trades changes
+  against the rest of the soft score: one changed entity costs `weight` soft
+  units; `level=` moves it to another level like any constraint.
+  `constraint_info()` lists it last, with `default_enabled` false; a
+  `DisruptionCost()` without a reference is refused.
+- `disruption(...)` in every use case reports how far a plan moved from a
+  reference: `changed` (what the constraint counts), `by_unit` (by the unit the
+  entities left) and, on routes and sequences, `reordered` (elements whose
+  predecessor changed).
+- On the API the reference travels inside the pick, as the plan's JSON.
+
 ## Extending a use case
 
 [`docs/extending.md`](../extending.md) is the step-by-step guide: adding a move

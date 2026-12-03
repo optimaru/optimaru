@@ -539,4 +539,7 @@ def constraint_info() -> list[ConstraintInfo]:
     used_length_cost, load_balance_cost and shipping_cost (soft, 0: opt-in, default_enabled
     False), group_split_cost
     (soft, 1, global), incomplete_group_cost and single_container_cost (hard, 1, global);
-    all flippable, none a reward."""
+    all flippable, none a reward.
+
+    The last row is disruption_cost (soft, 1, default_enabled False; not in list_constraints()),
+    which a pick takes with a reference plan: DisruptionCost(reference=...)."""
