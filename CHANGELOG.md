@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
+
+**From 0.14.0.** Additive. Every use case gains minimal-disruption replanning (`DisruptionCost`)
+and recommend/explain for placements; eleven use cases declare 60 Enterprise constraints, which
+this engine refuses with `optimaru.EnterpriseOnlyError` and the optimaru API solves for Enterprise
+accounts; `constraint_info()` has one more row (`disruption_cost`, off by default). New: the
+generic modeling layer `optimaru.modeling`, an MCP server (`optimaru[mcp]`) and opt-in cooperative
+parallel starts. A default solve searches as before.
 
 - **MCP: `recommend` and `explain`.** The MCP server's two new tools answer on a solution, locally
   and without solving, through `recommend_placements` and `explain_placements`: the best places
