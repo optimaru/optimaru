@@ -9,8 +9,9 @@ which vehicle serves which visits, in what order, driving as little as
 possible. Routes are open by default — a vehicle ends its day at its last
 visit; give a vehicle an `end_depot` (its start depot or another) to charge
 and time the leg there. A visit may have several time windows, a vehicle extra
-capacity dimensions (weight, volume) and driver breaks. `RouteSolution.vehicle_metrics`
-reports per-vehicle stops, load, driving seconds and meters, waiting, service and break
+capacity dimensions (weight, volume) and driver breaks, and a reload stop at a depot lets
+a vehicle make several trips. `RouteSolution.vehicle_metrics`
+reports per-vehicle stops, trips, load, driving seconds and meters, waiting, service and break
 seconds and the route end time; these are post-processed from the finished routes
 (`vehicle_metrics()`) and never scored. `RouteSolution.breaks` lists the breaks each
 route takes and when.
@@ -84,6 +85,11 @@ acceptance by default); its parameters are listed under
   visit's load up at visit `k` of its group, one of its `after_visit_indices`, instead of at
   the depot; the capacity costs then hold each route's peak load. See
   [Pickups on the route](README.md#pickups-on-the-route).
+- `Visit(..., reload=True)` (`VisitModel.reload`) is a reload stop: the vehicle takes on the
+  depot loads of the visits up to its next reload stop there, so a route makes one trip more
+  per reload stop it holds and the capacity costs hold each trip's load. It has no demand, does
+  not count toward `max_stops` and is optional; `VehicleMetrics.trips` counts the trips. See
+  [Several trips: reload stops](README.md#several-trips-reload-stops).
 - `Vehicle(..., unit_distance_cost=c)` (`VehicleModel.unit_distance_cost`, default 1.0) is
   what one of that vehicle's driving meters costs in `travel_distance_cost` (opt-in, weight
   0 by default); see [Depots and travel profiles](#depots-and-travel-profiles).

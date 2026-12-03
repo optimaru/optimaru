@@ -25,10 +25,12 @@ namespace vrp {
 // follow Visit::serviceStart, but its slots are judged against its first
 // window's start and its last window's end), a driver's breaks, and the extra
 // capacity dimensions. On a plan where loads are picked up on the route
-// (Visit::pickupVisitIndex, VehicleRoutePlan::pickups) the scan holds the
-// load on every leg against Vehicle::capacity, as vehicleCapacityCost does:
-// a visit loaded at the depot adds its demand to every leg up to it, one
-// whose pickup is earlier on the route only to the legs from there.
+// (Visit::pickupVisitIndex) or with reload stops (Visit::reload;
+// VehicleRoutePlan::loadProfiles) the scan holds the load on every leg against
+// Vehicle::capacity, as vehicleCapacityCost does: a visit loaded at the depot
+// adds its demand to every leg of its trip up to it, one whose pickup is
+// earlier on the route only to the legs from there. A reload stop is placed
+// on its schedule alone, and does not count toward Vehicle::maxStops.
 //
 // This is what the group operators (group_moves.hpp) and the construction of
 // groups place visits with: the visits of one group (Visit::groupIndex) go
@@ -68,7 +70,8 @@ public:
     Seconds travel() const { return travel_; }
 
 private:
-    // The load profile of `route` (onBoard_, peak_), on a plan with pickups.
+    // The load profile of `route` (onBoard_, peak_, tripStart_, reloads_), on a
+    // plan with load profiles.
     void rebuildLoads(const VehicleRoutePlan& plan, const std::vector<int>& route);
 
     struct Stop {
@@ -86,10 +89,15 @@ private:
     Seconds travel_ = 0;
     Seconds endLimit_ = 0;     // latest route end the vehicle allows
     std::int64_t demand_ = 0;  // of the visits on the route
-    // On a plan with pickups: the load on the leg into each stop, and after
-    // the last one (size() + 1 entries), and the largest of them.
+    int stopsCounted_ = 0;     // the stops Vehicle::maxStops counts: reload stops are not
+    // On a plan with load profiles (pickups or reload stops): the load on the
+    // leg into each stop, and after the last one (size() + 1 entries), and the
+    // largest of them; per slot, the first leg of its trip (the leg behind the
+    // last reload stop before it, else 0); whether the route holds a reload stop.
     std::vector<std::int64_t> onBoard_;
     std::int64_t peak_ = 0;
+    std::vector<int> tripStart_;
+    bool reloads_ = false;
     // Where each visit of the route sits, valid while its stamp is the
     // current epoch.
     std::vector<int> position_;

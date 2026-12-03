@@ -152,15 +152,17 @@ inline RouteMetrics routeMetrics(const VehicleRoutePlan& plan, int vehicleIndex,
 }
 
 // The most a route carries at any one point, in one load dimension, when
-// loads may be picked up on the route (Visit::pickupVisitIndex). The vehicle
-// leaves the depot with the load of every visit not picked up on the route;
-// at each visit it drops that visit's own load, then takes on the loads
-// picked up there. A visit whose pickup visit is not earlier on the same
-// route (a group split apart or out of order, which visitGroupCost and
-// visitOrderCost price) counts as loaded at the depot. Without pickups the
-// peak is the summed demand (with demands of 0 or more), the rule of a plan
-// that has none. The scratch is reused between calls, as in VisitOrderCost:
-// one calculator is used by one thread.
+// loads may be picked up on the route (Visit::pickupVisitIndex) or the route
+// holds reload stops (Visit::reload). The vehicle leaves the depot with the
+// load of every visit before its first reload stop that is not picked up on
+// the route; at each visit it drops that visit's own load, then takes on the
+// loads picked up there; at each reload stop it takes on the depot loads of
+// the visits up to the next one. A visit whose pickup visit is not earlier on
+// the same route (a group split apart or out of order, which visitGroupCost
+// and visitOrderCost price) counts as loaded at the depot. Without pickups and
+// reload stops the peak is the summed demand (with demands of 0 or more), the
+// rule of a plan that has none. The scratch is reused between calls, as in
+// VisitOrderCost: one calculator is used by one thread.
 class PeakLoad {
 public:
     void reset(const VehicleRoutePlan& plan) {
@@ -180,9 +182,13 @@ public:
             stamp_[visit] = epoch_;
         }
         pickedUp_.assign(members.size(), 0);
-        std::int64_t load = 0;
+        tripLoad_.assign(1, 0);  // the depot load of each trip
         for (std::size_t i = 0; i < members.size(); ++i) {
             const Visit& visit = plan.visits[static_cast<std::size_t>(members[i])];
+            if (visit.reload) {
+                tripLoad_.push_back(0);
+                continue;
+            }
             const std::int64_t quantity = demandOf(visit);
             const int pickup = visit.pickupVisitIndex;
             if (pickup >= 0 && stamp_[static_cast<std::size_t>(pickup)] == epoch_ &&
@@ -190,12 +196,19 @@ public:
                 pickedUp_[static_cast<std::size_t>(position_[static_cast<std::size_t>(pickup)])] +=
                         quantity;
             } else {
-                load += quantity;  // on board from the depot
+                tripLoad_.back() += quantity;  // on board from the depot
             }
         }
+        std::int64_t load = tripLoad_.front();
         std::int64_t peak = load;
+        std::size_t trip = 0;
         for (std::size_t i = 0; i < members.size(); ++i) {
-            load += pickedUp_[i] - demandOf(plan.visits[static_cast<std::size_t>(members[i])]);
+            const Visit& visit = plan.visits[static_cast<std::size_t>(members[i])];
+            if (visit.reload) {
+                load += tripLoad_[++trip];
+            } else {
+                load += pickedUp_[i] - demandOf(visit);
+            }
             peak = std::max(peak, load);
         }
         return peak;
@@ -205,6 +218,7 @@ private:
     mutable std::vector<int> position_;
     mutable std::vector<std::uint64_t> stamp_;
     mutable std::vector<std::int64_t> pickedUp_;
+    mutable std::vector<std::int64_t> tripLoad_;
     mutable std::uint64_t epoch_ = 0;
 };
 

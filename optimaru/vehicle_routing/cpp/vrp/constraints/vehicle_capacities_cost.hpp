@@ -13,8 +13,9 @@ namespace vrp {
 // capacity, or no dimension given (the pool list costs 0). The dimensions are
 // added as they are, so give them in units of comparable size or reweigh the
 // constraint. On a plan where some load is picked up on the route
-// (VehicleRoutePlan::hasPickups) each summed demand becomes the most the
-// route carries at any one point in that dimension (detail::PeakLoad).
+// (VehicleRoutePlan::hasPickups) or with reload stops (hasReloads) each summed
+// demand becomes the most the route carries at any one point in that
+// dimension (detail::PeakLoad): per trip, on a route with reload stops.
 struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -30,8 +31,8 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
         for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
             if (!plan.vehicles[v].capacities.empty()) scope_.push_back(static_cast<int>(v));
         }
-        pickups_ = plan.hasPickups();
-        if (pickups_) peakLoad_.reset(plan);
+        profile_ = plan.hasLoadProfiles();
+        if (profile_) peakLoad_.reset(plan);
     }
     const std::vector<int>* scoped_units() const override { return &scope_; }
 
@@ -44,7 +45,7 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
                 return d < visit.demands.size() ? visit.demands[d] : 0;
             };
             std::int64_t load = 0;
-            if (pickups_) {
+            if (profile_) {
                 load = peakLoad_(p, m, demandOf);
             } else {
                 for (int i : m) load += demandOf(p.visits[i]);
@@ -56,7 +57,7 @@ struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
 
 private:
     std::vector<int> scope_;
-    bool pickups_ = false;
+    bool profile_ = false;
     detail::PeakLoad peakLoad_;
 };
 

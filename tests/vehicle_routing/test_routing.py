@@ -272,6 +272,7 @@ def test_routes_are_open_unless_the_vehicle_has_an_end_depot():
     # B arrives at 90 and leaves at 150; the open route ends there.
     assert one_way.vehicle_metrics["V"].model_dump() == {
         "stops": 2,
+        "trips": 1,
         "load": 2,
         "driving_seconds": 30,
         "driving_meters": one_way.total_driving_meters,

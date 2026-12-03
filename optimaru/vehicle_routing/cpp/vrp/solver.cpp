@@ -134,7 +134,7 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
 
 void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
     plan.oneWindowEach = !plan.hasTimeWindows();
-    plan.pickups = plan.hasPickups();
+    plan.loadProfiles = plan.hasLoadProfiles();
     for (Visit& visit : plan.visits) {
         const std::vector<TimeWindow>& windows = visit.timeWindows;
         for (std::size_t k = 0; k < windows.size(); ++k) {
@@ -181,6 +181,18 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
         }
     }
     for (const Visit& visit : plan.visits) {
+        if (visit.reload) {
+            const bool loaded =
+                    visit.demand != 0 || std::any_of(visit.demands.begin(), visit.demands.end(),
+                                                     [](int d) { return d != 0; });
+            if (loaded || visit.groupIndex >= 0 || !visit.afterVisitIndices.empty() ||
+                visit.pickupVisitIndex >= 0) {
+                throw std::invalid_argument(
+                        "visit " + visit.id +
+                        ": a reload stop has no demand, no demands, no group, no visits it "
+                        "comes after and no pickup");
+            }
+        }
         if (visit.demands.size() > dimensions) {
             throw std::invalid_argument("visit " + visit.id + " lists " +
                                         std::to_string(visit.demands.size()) +
