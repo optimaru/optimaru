@@ -462,7 +462,7 @@ def test_a_run_whose_score_disagrees_with_the_scorer_is_not_published() -> None:
 def test_a_pickup_delivery_file_of_one_backend_publishes_the_other_as_not_run() -> None:
     cases = [_pdp("lc101", 10, 53, (2, 155.4))]
     cases[0]["runs"] = [{"solver": "cp-sat", "vehicles": 2, "distance": 155.4, "status": ""}]
-    block = publish.pdp_li_lim_block(cases, ARGS)
+    block = publish.pdp_li_lim_block(cases)
     assert "| lc101 | first 10 of 53 requests | not run | 2 / 155.4 |" in block
     row = publish.pdp_li_lim_dataset(cases, 30)["sections"][0]["rows"][0]
     assert row["cells"]["engine"] == {"value": None, "status": "not run"} and row["best"] == []
