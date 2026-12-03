@@ -105,6 +105,19 @@ inline void refuse_unscored(const py::handle& pick, bool scored) {
     pick.attr("refuse_unscored")();
 }
 
+// Extension point: constraints a build scores beyond its default assembly. The primary
+// template adds nothing. A use case's bindings may specialize it for its assembly type, in a
+// header `<ns>/ext/constraints.hpp` they include when it exists; apply_constraints asks it
+// for every pick whose name the default assembly does not hold, before refusing the pick.
+// add() builds the component of `pick` (its name, its domain parameters from
+// `pick.params()`, at the component's default weight and level) into `into` and returns
+// true, or returns false for a name it does not score. The pick's knobs are re-stated on it
+// afterwards, like on a default component.
+template <typename Assembly>
+struct ConstraintExtension {
+    static bool add(Assembly& /*into*/, const py::handle& /*pick*/) { return false; }
+};
+
 // Whether the assembly holds the Python name `wanted`.
 template <typename Solution>
 bool scores_name(const ConstraintAssembly<Solution>& assembly, const std::string& wanted) {
@@ -413,9 +426,30 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
     if (constraints.is_none()) return assembly;
     std::vector<std::string> picked;  // each name once, in first-pick order
     std::vector<Assembly> copies;     // one single-component assembly per repeat
+    std::vector<Assembly> extended;   // one single-component assembly per extension pick
     for (py::handle item : constraints) {
         const std::string wanted = item.attr("name").template cast<std::string>();
-        refuse_unscored(item, scores_name(assembly, wanted));
+        const bool scored = scores_name(assembly, wanted);
+        if (!scored) {
+            Assembly extension;
+            if (ConstraintExtension<Assembly>::add(extension, item)) {
+                const std::vector<std::string> built = extension.names();
+                if (built.size() != 1 || python_name(built.front()) != wanted) {
+                    throw std::logic_error("the constraint extension built " +
+                                           std::to_string(built.size()) + " components for '" +
+                                           wanted + "'");
+                }
+                try {
+                    restate_knobs(extension, built.front(), read_knobs(item, wanted),
+                                  detail::quoted(wanted));
+                } catch (const std::invalid_argument& error) {
+                    throw py::value_error(error.what());
+                }
+                extended.push_back(std::move(extension));
+                continue;
+            }
+        }
+        refuse_unscored(item, scored);
         const std::string name = resolve_name(assembly, wanted);
         const std::string shown = python_name(name);
         const Knobs knobs = read_knobs(item, shown);
@@ -434,11 +468,12 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
         }
         if (!repeat) picked.push_back(name);
     }
-    if (picked.empty()) {
+    if (picked.empty() && extended.empty()) {
         throw py::value_error("constraints must not be empty (pass None for the defaults)");
     }
     assembly.only(picked);
     for (Assembly& copy : copies) assembly.add_repeats(std::move(copy));
+    for (Assembly& extension : extended) assembly.add_instances(std::move(extension));
     return assembly;
 }
 

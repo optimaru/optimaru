@@ -26,6 +26,13 @@
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
+// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
+// constraint_binding.hpp). This repository has none: the header exists only in builds that add
+// them.
+#if __has_include("mnt/ext/constraints.hpp")
+#include "mnt/ext/constraints.hpp"
+#endif
+
 namespace py = pybind11;
 using namespace mnt;
 namespace opy = optimaru::python;

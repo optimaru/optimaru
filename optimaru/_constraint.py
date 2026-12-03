@@ -293,6 +293,10 @@ class EnterpriseConstraint(Constraint, abstract=True):
     """
 
     edition: ClassVar[str] = "enterprise"
+    #: Whether this build scores the constraint. Always False here; a build that scores it
+    #: (the Enterprise edition, with its C++ component in place) sets it on the class, and
+    #: then no path refuses it.
+    scored_here: ClassVar[bool] = False
     kinds: ClassVar[dict[str, Any]] = {}
     default_level: ClassVar[str] = "soft"
     default_weight: ClassVar[float] = 1.0
@@ -325,7 +329,11 @@ def refuse_enterprise_picks(constraints: Iterable[Any] | None) -> None:
     others itself."""
     for pick in constraints or ():
         refuse = getattr(pick, "refuse_unscored", None)
-        if getattr(pick, "edition", None) == "enterprise" and callable(refuse):
+        if (
+            getattr(pick, "edition", None) == "enterprise"
+            and not getattr(pick, "scored_here", False)
+            and callable(refuse)
+        ):
             refuse()
 
 

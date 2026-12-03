@@ -14,6 +14,10 @@
   (a `ValueError`). The engine's pick reader (`refuse_unscored` in
   `core/optimaru/python/constraint_binding.hpp`, and employee scheduling's factory) lets a pick
   whose name the build does not score raise its own error in place of "unknown constraint".
+  Beside it is an extension point, `ConstraintExtension<Assembly>` (and `es::ext::build` in
+  employee scheduling's factory): a build that has a use case's `<ns>/ext/constraints.hpp`
+  adds components for picks the default assembly does not hold, and marks their spec classes
+  `scored_here`. This repository has no such header; nothing changes in how it solves.
 
 - **Vehicle routing: several trips per vehicle.** A visit with `reload=True` (C++
   `Visit::reload`) is a reload stop, usually at a depot: the vehicle takes on there the

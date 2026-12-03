@@ -542,6 +542,9 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
   instead of solving without it. The API answers an account without the Enterprise edition
   with the same message, as an `ApiError`. Employee scheduling's request takes them in
   `model_input.constraints` like its other constraints.
+- A build that scores them adds their components through the engine's extension point
+  (see [Extending a use case](../extending.md#constraints-beyond-the-default-assembly)) and
+  sets `scored_here` on their spec classes.
 
 | Use case | Enterprise constraints |
 | --- | --- |

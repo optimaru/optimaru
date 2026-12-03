@@ -289,3 +289,17 @@ def test_an_employee_scheduling_enterprise_model_keeps_the_literal_offset_rule()
     with pytest.raises(ValidationError, match="hard"):
         model(clip=False, offset=2)
     model(clip=False, offset=2, level="soft")
+
+
+def test_a_build_that_scores_an_enterprise_constraint_is_not_refused_in_python(monkeypatch):
+    """`scored_here` is the switch a build that scores the constraint sets on its class."""
+    from optimaru._constraint import refuse_enterprise_picks
+
+    vrp = _constraints("vehicle_routing")
+    with pytest.raises(EnterpriseOnlyError):
+        refuse_enterprise_picks([vrp.emission_cost])
+    monkeypatch.setattr(vrp.EmissionCost, "scored_here", True)
+    refuse_enterprise_picks([vrp.emission_cost])
+    # This build has no component for it: the engine's pick reader still refuses it.
+    with pytest.raises(EnterpriseOnlyError, match="'emission_cost'"):
+        use_case_module("vehicle_routing").constraint_costs(_solved("vehicle_routing"), [vrp.emission_cost])

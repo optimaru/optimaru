@@ -487,11 +487,12 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     """
     report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
     unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
-    # An Enterprise pick has no weight in this engine's report: refused, as a local solve refuses it.
+    # An Enterprise pick this build does not score is refused, as a local solve refuses it.
     constraints = list(constraints)  # read twice below; a generator would be used up
     refuse_enterprise_picks(constraints)
     for spec in constraints:
-        weight = _DEFAULTS[spec.name] if spec.weight is None else float(spec.weight)
+        default = _DEFAULTS[spec.name] if spec.name in _DEFAULTS else spec.default_weight  # a scored Enterprise pick
+        weight = default if spec.weight is None else float(spec.weight)
         if spec.name in report:
             report[spec.name] += weight  # a repeated soft pick: the instances add up
         if spec.name == "unassigned_lessons_cost":
