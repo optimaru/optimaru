@@ -361,8 +361,8 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts, one thread each (seed + i); the strictly best wins. The
-        constraints path runs one start."""
+        """Parallel starts (independent unless cooperation is set), one thread each (seed + i);
+        the strictly best wins. The constraints path runs one start."""
         cooperation_interval: int
         """Cooperative parallel starts: every this many steps the starts meet, and a start whose
         best lags the best of all by more than `cooperation_margin` goes on from that best with its

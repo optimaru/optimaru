@@ -203,7 +203,8 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts (seed + i each); ignored by solve_with_constraints."""
+        """Parallel starts (seed + i each, independent unless cooperation is set); ignored by
+        solve_with_constraints."""
         cooperation_interval: int
         """Cooperative parallel starts: every this many steps the starts meet, and a start whose
         best lags the best of all by more than `cooperation_margin` goes on from that best with its

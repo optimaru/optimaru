@@ -137,13 +137,15 @@ private:
     Best result_;
 
     void publish(int start, const Score& score, std::shared_ptr<const void> solution) {
+        // Without a solution the start's best is the one it published last
+        // (a start that took another's best keeps its own old publication,
+        // score and solution together).
+        if (!solution) return;
         Best& slot = published_[static_cast<std::size_t>(start)];
         slot.score = score;
         slot.start = start;
-        if (solution) {
-            slot.solution = std::move(solution);
-            slot.id = ++publications_;
-        }
+        slot.solution = std::move(solution);
+        slot.id = ++publications_;
     }
 
     void drop(std::size_t index) {

@@ -3381,6 +3381,19 @@ void testCooperativeStarts() {
         check(!hub.exchange(1, Score{}, nullptr, best, [] { return false; }) && hub.has_left(1),
               "CooperationHub: a start that left does not meet again");
     }
+    {  // A start that took another's best and publishes nothing new keeps its
+        // own old publication, score and solution together: its new score next
+        // to its old solution would win the tie and hand that solution out.
+        optimaru::CooperationHub hub(2);
+        auto own = std::make_shared<const int>(0);
+        auto better = std::make_shared<const int>(1);
+        optimaru::CooperationHub::Best best;
+        hub.share(0, Score{0, -120.0}, own, best);
+        hub.share(1, Score{0, -100.0}, better, best);
+        hub.share(0, Score{0, -100.0}, nullptr, best);
+        check(best.start == 1 && best.solution == better && best.score == (Score{0, -100.0}),
+              "CooperationHub: a start that took a best does not republish it as its own");
+    }
     {  // Bad values are refused before anything runs.
         optimaru::Settings negative = settingsFor(2, -1);
         TspSolution tour = base;

@@ -281,7 +281,7 @@ class SolverConfig:
         """0 is a non-deterministic seed; any other value is reproducible (with several starts
         and a target that is reached, the start that reaches it first can differ between runs)."""
         parallel_solver_count: int
-        """Independent parallel starts (engine multi-start): worker i gets
+        """Parallel starts (independent unless cooperation is set) (engine multi-start): worker i gets
         random_seed+i and the full budget; the best solution wins. A start that reaches
         `stop.target_score` stops the others. Default 1."""
         cooperation_interval: int

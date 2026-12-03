@@ -373,9 +373,10 @@ private:
             // Cooperative multi-start: an epoch, where a start that lags the
             // best of all goes on from it (search/cooperation.hpp).
             if (cooperation.due(step)) {
-                const bool adopted = cooperation.meet(best, best_score, [&] {
-                    return stop.should_stop(step, best_score, /*force_time_check=*/true);
-                });
+                const auto waiting = StopClock::now();
+                const bool adopted = cooperation.meet(best, best_score,
+                                                      [&] { return stop.should_stop_waiting(); });
+                stop.on_wait(StopClock::now() - waiting);
                 if (adopted) {
                     Snapshot::restore(editor, best);
                     // restore() writes past the editor's list hooks.
@@ -385,6 +386,7 @@ private:
                     acceptor = stages.enabled() ? stages.acceptor(current_score)
                                                 : new_acceptor(current_score);
                     stop.on_improvement(step);
+                    stages.on_new_best(stop.progress());
                     steps_since_best_or_lns = 0;
                     lns_trigger = trigger.unimproved_step_trigger;
                     last_best_step = step;

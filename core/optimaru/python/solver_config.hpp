@@ -198,7 +198,11 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                 return std::chrono::duration<double>(c.cooperation_period).count();
             },
             [](Config& c, double s) {
-                c.cooperation_period = seconds_to_millis(s, "cooperation_seconds");
+                const auto period = seconds_to_millis(s, "cooperation_seconds");
+                if (s > 0.0 && period.count() == 0) {
+                    throw pybind11::value_error("cooperation_seconds must be 0 or at least 0.001");
+                }
+                c.cooperation_period = period;
             });
     cls.def_property(
             "cooperation_margin", [](const Config& c) { return c.cooperation_margin; },

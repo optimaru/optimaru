@@ -560,8 +560,8 @@ class SolverConfig:
         """Seed of the search; the same seed reproduces the same search (with several starts
         and a target that is reached, the start that reaches it first can differ between runs)."""
         parallel_solver_count: int
-        """Independent parallel starts (seed + i each); the best final score wins. A start that
-        reaches `stop.target_score` stops the others. Ignored when a calculator is passed to
+        """Parallel starts (seed + i each, independent unless cooperation is set); the best final
+        score wins. A start that reaches `stop.target_score` stops the others. Ignored when a calculator is passed to
         `Solver.solve`."""
         cooperation_interval: int
         """Cooperative parallel starts: every this many steps the starts meet, and a start whose

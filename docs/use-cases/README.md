@@ -101,7 +101,9 @@ copies spread out again. The starts wait for each other at every meeting, so a
 run with a seed and a step limit gives the same solution every time. With
 `config.run.cooperation_seconds = T` instead they meet every T seconds of their
 own search and do not wait (a start reads the best published so far), which
-costs no idle time but is not reproducible. Steps per second differ by orders of
+costs no idle time but is not reproducible. Only the first engine search of each
+start meets the others: a use case that splits a start into several searches
+(conference scheduling's restart segments) cooperates in the first one. Steps per second differ by orders of
 magnitude between use cases and instances, so pick K from a timed run, about
 a tenth of the steps the budget allows (or T about a tenth of the time limit).
 
