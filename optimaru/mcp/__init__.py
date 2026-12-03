@@ -6,7 +6,7 @@ package, which only this module imports) and offers four tools:
 
 - ``list_use_cases``: the 24 use cases, with what each one decides and the shape of its input;
 - ``describe_use_case``: a use case's constraints (name, default level and weight, label,
-  description) and the JSON schema of the problem or request that ``solve`` takes;
+  description), its Enterprise constraints (solved on the optimaru API only) and the JSON schema of the problem or request that ``solve`` takes;
 - ``solve``: solve that JSON, on this machine or, when ``OPTIMARU_API_KEY`` is set, on the
   optimaru API (the package's own `optimaru.use_api` path), and return the solution's JSON;
 - ``score_solution``: the score of a solution and the raw cost of each constraint, without solving.
@@ -165,6 +165,9 @@ def describe_use_case(use_case: str) -> dict[str, Any]:
     ``constraints`` lists each constraint the use case has: its name, default level and weight,
     whether it is on by default, whether its level can change, whether it is a reward, and its
     label and description. A ``constraints`` list on solve or score_solution picks them by name.
+    ``enterprise_constraints`` lists the use case's Enterprise constraints (name, default level
+    and weight, parameters with their defaults, label, description): picked the same way, they
+    are solved only on the optimaru API by an account with the Enterprise edition.
     """
     name = _package_name(use_case)
     package, _ = _modules(name)
@@ -186,6 +189,17 @@ def describe_use_case(use_case: str) -> dict[str, Any]:
     for row in package.constraint_info():
         label, description = labels.get(row.name, ("", ""))
         constraints.append({**row._asdict(), "label": label, "description": description})
+    enterprise = [
+        {
+            "name": spec.name,
+            "default_level": spec.default_level,
+            "default_weight": spec.default_weight,
+            "parameters": spec.params(),
+            "label": spec.label_en,
+            "description": spec.description_en,
+        }
+        for spec in getattr(specs, "enterprise_constraints", list)()
+    ]
     return {
         "use_case": name,
         "summary": _summary(name),
@@ -193,12 +207,16 @@ def describe_use_case(use_case: str) -> dict[str, Any]:
         "input_model": model.__name__,
         "input_schema": model.model_json_schema(),
         "constraints": constraints,
+        "enterprise_constraints": enterprise,
         "constraint_settings": (
             'Each pick is {"name": <constraint>, "weight": <number>, "level": "hard"|"medium"|"soft", '
             '"exponent": <number>, "offset": <number>, "clip": <bool>}; every field but the name is optional '
             "and defaults to the constraint's own. A pick list replaces the default set, so list every "
             "constraint that should count. disruption_cost (in no default set) also takes "
-            '"reference": <an earlier solution of this input, as JSON>, and keeps the new plan close to it.'
+            '"reference": <an earlier solution of this input, as JSON>, and keeps the new plan close to it. '
+            "An Enterprise constraint (enterprise_constraints, picked the same way, its parameters as further "
+            "fields) is solved only on the optimaru API by an account with the Enterprise edition; on this "
+            "machine a pick of one is refused."
         ),
     }
 

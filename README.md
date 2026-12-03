@@ -192,6 +192,17 @@ an API key, both functions run locally.
 - The API runs a released engine. A `SolverConfig` field or a model field that a newer
   source checkout has and the API's engine does not is refused there by its name.
 
+### Enterprise constraints
+
+Eleven use cases also declare constraints of the Enterprise edition (60 in all, such as
+vehicle routing's `incompatible_visits_cost` and `max_continuous_driving_cost`, pickup and
+delivery's `max_ride_time_cost`, employee scheduling's `max_consecutive_nights_cost`):
+`<use case>.constraints.enterprise_constraints()` lists them. Code names them, and their
+parameters are checked, like any other constraint, and they travel to the API with the other
+picks. This engine does not score them: a local solve with one raises
+`optimaru.EnterpriseOnlyError`. See
+[Enterprise constraints](docs/use-cases/README.md#enterprise-constraints).
+
 ## Your own problem, in Python
 
 A problem that none of the use cases covers can be written in Python with `optimaru.modeling`
@@ -378,7 +389,8 @@ domain code**; every use case is a subpackage that consumes it as a library.
 core/optimaru/                     the engine (header-only C++17), below
 optimaru/                          the Python package (pip install optimaru)
 ├── __init__.py                    loads each use case on first access
-├── _constraint.py                 the constraint-spec base every use case shares
+├── _constraint.py                 the constraint-spec base every use case shares, and the
+│                                  Enterprise constraints' base (EnterpriseConstraint)
 ├── _solve.py                      the steps the use cases' solve() functions share
 ├── _models.py                     what the use cases' pydantic models share
 ├── _api.py                        solving on the optimaru API: the key, the request, the job
@@ -398,6 +410,7 @@ optimaru/                          the Python package (pip install optimaru)
 tests/                             mirrors the package
 ├── engine/                        engine tests (C++)
 ├── test_constraint.py             the constraint-spec base
+├── test_enterprise_constraints.py the Enterprise constraints: declared, sent, refused here
 ├── test_api.py                    solving on the optimaru API, against a local stand-in
 ├── modeling/                      the modeling layer, and two use cases rebuilt with it
 └── <use case>/                    pytest suite; cpp/ holds the C++ tests

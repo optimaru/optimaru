@@ -229,7 +229,9 @@ def test_the_documented_levels_match_the_engine():
 
 def test_the_factory_specs_rules_and_catalog_name_the_same_constraints():
     assert set(es.CONSTRAINT_NAMES) | {"disruption_cost"} == {row.name for row in es.constraint_info()}
-    assert list(models.CONSTRAINT_MODELS) == [*es.CONSTRAINT_NAMES, "disruption_cost"]
+    # The JSON models also accept disruption_cost and the Enterprise constraints, after the factory's.
+    enterprise = [spec.name for spec in es.constraints.ENTERPRISE_SPEC_CLASSES]
+    assert list(models.CONSTRAINT_MODELS) == [*es.CONSTRAINT_NAMES, "disruption_cost", *enterprise]
     calculator = es.DecomposedCalculator()
     for name in es.CONSTRAINT_NAMES:
         calculator.add(name)  # every name builds, at its default parameters

@@ -248,7 +248,8 @@ compiled problem is solved as given.
 ```
 optimaru/vehicle_routing/
 ├── __init__.py       re-exports the core
-├── constraints.py    the constraint specs (one class per C++ component), built on optimaru/_constraint.py
+├── constraints.py    the constraint specs (one class per C++ component), built on optimaru/_constraint.py,
+│                     then the Enterprise ones (enterprise_constraints(), no C++ component)
 ├── models.py         pydantic request/response layer
 ├── _core.pyi         stubs of the compiled module
 └── cpp/              bindings.cpp (the _core module, a thin wrapper), vrp/ (the C++ core), main.cpp (the demo)

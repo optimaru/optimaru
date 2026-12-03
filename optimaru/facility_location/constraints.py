@@ -61,7 +61,10 @@ mechanically, so there is no hand-maintained alias table — check them with
 `fl.list_constraints()`.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, Disruption, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
@@ -69,13 +72,20 @@ __all__ = [
     "DistanceFromFacilityCost",
     "FacilityCapacityCost",
     "FacilitySetupCost",
+    "FacilityUtilizationBalanceCost",
     "Level",
+    "MaxOpenFacilitiesCost",
+    "MaxServiceDistanceCost",
     "Score",
     "disruption_cost",
     "distance_from_facility_cost",
+    "enterprise_constraints",
     "facility_capacity_cost",
     "facility_setup_cost",
+    "facility_utilization_balance_cost",
     "get_constraints",
+    "max_open_facilities_cost",
+    "max_service_distance_cost",
     "score",
 ]
 
@@ -159,6 +169,85 @@ disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (facility_capacity_cost, facility_setup_cost, distance_from_facility_cost)
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class MaxOpenFacilitiesCost(EnterpriseConstraint):
+    """Enterprise: facilities opened beyond `value`. Default: hard, weight 1."""
+
+    name = "max_open_facilities_cost"
+    label_en = "Facilities to open"
+    label_ko = "개설 시설 수"
+    description_en = (
+        "Facilities in use beyond value, a budget on how many sites may open. One unit of cost is one facility "
+        "too many; 0 means at most value facilities serve consumers."
+    )
+    description_ko = (
+        "value를 넘겨 사용하는 시설 수입니다. 열 수 있는 거점 수의 예산에 씁니다. 초과한 시설 하나가 비용 1이며, "
+        "0이면 많아야 value개의 시설이 쓰입니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 5
+
+
+@dataclass(frozen=True)
+class MaxServiceDistanceCost(EnterpriseConstraint):
+    """Enterprise: consumers served from too far away. Default: hard, weight 1."""
+
+    name = "max_service_distance_cost"
+    label_en = "Service distance"
+    label_ko = "서비스 거리"
+    description_en = (
+        "Distance between a consumer and its facility beyond max_distance, a promise such as next-day delivery "
+        "range. One unit of cost is one unit of distance over; 0 means every consumer is within reach."
+    )
+    description_ko = (
+        "소비자와 그 시설 사이 거리가 max_distance를 넘는 만큼입니다. 익일 배송 범위 같은 약속에 씁니다. 초과 거리 1이 "
+        "비용 1이며, 0이면 모든 소비자가 거리 안에 있습니다."
+    )
+    kinds = {"max_distance": "amount"}
+    default_level = "hard"
+    max_distance: float | None = None  # None = no limit
+
+
+@dataclass(frozen=True)
+class FacilityUtilizationBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of utilization across the open facilities. Default: soft, weight 1."""
+
+    name = "facility_utilization_balance_cost"
+    label_en = "Utilization balance"
+    label_ko = "가동률 균형"
+    description_en = (
+        "The gap, in percentage points, between the most and the least utilized open facility (demand served "
+        "over capacity). One unit of cost is one percentage point; 0 means every open facility is as full."
+    )
+    description_ko = (
+        "사용 중인 시설 가운데 가동률(맡은 수요 ÷ 용량)이 가장 높은 것과 낮은 것의 차이(퍼센트포인트)입니다. 1퍼센트포인트가 "
+        "비용 1이며, 0이면 사용 중인 시설의 가동률이 모두 같습니다."
+    )
+
+
+max_open_facilities_cost = MaxOpenFacilitiesCost()
+max_service_distance_cost = MaxServiceDistanceCost()
+facility_utilization_balance_cost = FacilityUtilizationBalanceCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

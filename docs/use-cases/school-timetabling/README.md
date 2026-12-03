@@ -50,6 +50,20 @@ must mean no violation). `offset=0` is the plain shaping.
 `level="medium"` raises `ValueError` (this use case has no medium level).
 Details: [`optimaru/school_timetabling/`](python.md#plugin-constraint-assembly-constraints).
 
+
+## Enterprise constraints
+
+These 6 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.school_timetabling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `course_day_spread_cost` | soft | none | For every course, how many days short its lessons fall of the most they could spread over (one day per lesson, up to the days of the week), so that a subject is met regularly rather than in a block. One unit of cost is one missing day; 0 means every course is spread as widely as it can be. |
+| `late_subject_cost` | soft | `subjects`, `latest_period` | Lessons of the listed subjects (subject ids) placed after latest_period of the day, so that demanding subjects such as mathematics come while students are fresh. One unit of cost is one such lesson; 0 means every listed subject is taught by latest_period. |
+| `teacher_room_change_cost` | soft | none | Times a teacher moves to another room between two lessons in consecutive periods of a day. One unit of cost is one move; 0 means no teacher changes rooms between back-to-back lessons. |
+| `teacher_max_days_cost` | hard | `teachers`, `value` | Days with at least one lesson beyond value for each listed teacher (teacher ids; empty = every teacher), for part-time staff. One unit of cost is one day too many; 0 means every listed teacher comes in on at most value days. |
+| `class_last_period_cost` | hard | `classes`, `last_period` | Lessons of the listed class groups (class ids; empty = every class) placed after last_period, such as younger grades that finish early. One unit of cost is one such lesson; 0 means every listed class is done by last_period. |
+| `teacher_daily_load_balance_cost` | soft | none | Per teacher, the gap between their fullest and their lightest teaching day (days without lessons left out), so that no day is overloaded. One unit of cost is one period; 0 means every teacher teaches as many periods on each of their days. |
+
 ## Starting from an existing solution
 
 ```python

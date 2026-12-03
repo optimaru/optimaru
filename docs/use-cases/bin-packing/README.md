@@ -246,6 +246,17 @@ bins used:
 The full table is in [`benchmarks/bin-packing`](../../../benchmarks/bin-packing/README.md);
 `RepackMove` is what gets its 120-item triplet instance from 41 bins to 40.
 
+
+## Enterprise constraints
+
+These 3 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.bin_packing.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `bin_load_balance_cost` | soft | none | The gap between the heaviest and the lightest used bin, so that the load is shared evenly (pallets, trucks, machines). One unit of cost is one unit of weight; 0 means every used bin carries as much. |
+| `item_group_split_cost` | soft | `groups` | For every group in groups (items sharing a label, such as one customer's order), the number of bins beyond one that hold its items. One unit of cost is one extra bin; 0 means every group is in one bin. |
+| `max_items_per_bin_cost` | hard | `value` | Items a bin holds beyond value, such as slots or handling limits. One unit of cost is one item too many; 0 means no bin holds more than value items. |
+
 ## Starting from an existing solution
 
 `with_initial_solution(problem, solution)` returns a copy of a

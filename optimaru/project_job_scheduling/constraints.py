@@ -63,7 +63,10 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, Disruption, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
@@ -71,16 +74,23 @@ __all__ = [
     "Level",
     "MakespanCost",
     "NonRenewableResourceCapacityCost",
+    "ProjectDeadlineCost",
     "ProjectDelayCost",
     "RenewableResourceCapacityCost",
+    "ResourceLevelingCost",
     "Score",
+    "WeightedProjectDelayCost",
     "disruption_cost",
+    "enterprise_constraints",
     "get_constraints",
     "makespan_cost",
     "non_renewable_resource_capacity_cost",
+    "project_deadline_cost",
     "project_delay_cost",
     "renewable_resource_capacity_cost",
+    "resource_leveling_cost",
     "score",
+    "weighted_project_delay_cost",
 ]
 
 
@@ -214,6 +224,86 @@ _DEFAULTS = (
     project_delay_cost,
     makespan_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class ResourceLevelingCost(EnterpriseConstraint):
+    """Enterprise: the ups and downs of renewable resource use over time. Default: soft, weight 1."""
+
+    name = "resource_leveling_cost"
+    label_en = "Resource leveling"
+    label_ko = "자원 평준화"
+    description_en = (
+        "Per renewable resource, the sum over time of the change in units used from one period to the next, "
+        "so that crews and machines are used steadily rather than in peaks. One unit of cost is one unit of "
+        "change; 0 means every resource is used at a constant level."
+    )
+    description_ko = (
+        "재생 자원마다 기간에서 다음 기간으로 사용량이 바뀐 크기를 모두 더합니다. 인력과 장비를 들쭉날쭉하지 않고 고르게 "
+        "쓰게 합니다. 변화량 1이 비용 1이며, 0이면 모든 자원이 일정하게 쓰입니다."
+    )
+
+
+@dataclass(frozen=True)
+class ProjectDeadlineCost(EnterpriseConstraint):
+    """Enterprise: projects finishing after their deadline. Default: hard, weight 1."""
+
+    name = "project_deadline_cost"
+    label_en = "Project deadline"
+    label_ko = "프로젝트 마감"
+    description_en = (
+        "Periods a project finishes after its deadline in deadlines (on the schedule's clock). One unit of "
+        "cost is one period late; 0 means every listed project meets its deadline."
+    )
+    description_ko = (
+        "프로젝트가 deadlines의 마감(일정과 같은 기준) 뒤에 끝난 기간입니다. 한 기간 지연이 비용 1이며, 0이면 적은 "
+        "프로젝트가 모두 마감을 지킵니다."
+    )
+    kinds = {"deadlines": "index_numbers"}
+    default_level = "hard"
+    deadlines: tuple[tuple[int, float], ...] = ()  # (project, period)
+
+
+@dataclass(frozen=True)
+class WeightedProjectDelayCost(EnterpriseConstraint):
+    """Enterprise: project delays weighted by project. Default: soft, weight 1."""
+
+    name = "weighted_project_delay_cost"
+    label_en = "Weighted project delay"
+    label_ko = "가중 프로젝트 지연"
+    description_en = (
+        "Each project's delay beyond its critical path, times its weight in weights (1 when not listed), so "
+        "that important projects finish first. One unit of cost is one weighted period; 0 means no project "
+        "is delayed."
+    )
+    description_ko = (
+        "프로젝트마다 임계 경로보다 늦어진 기간에 weights의 가중치(없으면 1)를 곱합니다. 중요한 프로젝트를 먼저 끝내게 "
+        "합니다. 가중한 한 기간이 비용 1이며, 0이면 어떤 프로젝트도 늦지 않습니다."
+    )
+    kinds = {"weights": "index_numbers"}
+    weights: tuple[tuple[int, float], ...] = ()  # (project, weight)
+
+
+resource_leveling_cost = ResourceLevelingCost()
+project_deadline_cost = ProjectDeadlineCost()
+weighted_project_delay_cost = WeightedProjectDelayCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

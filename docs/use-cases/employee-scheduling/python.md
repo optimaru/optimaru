@@ -456,7 +456,8 @@ needs it picked.
 optimaru/employee_scheduling/
 ├── __init__.py       re-exports core + constraints + helpers
 ├── _core.pyi         type stub with full API docs
-├── constraints.py    constraint spec classes, one per constraint (declarative assembly)
+├── constraints.py    constraint spec classes, one per constraint (declarative assembly), then the
+│                     Enterprise ones (ENTERPRISE_SPEC_CLASSES, no C++ component)
 ├── models.py         pydantic request/response layer, constraint models generated from the specs
 ├── demo.py           generate_demo_data, a made-up sample request
 ├── helpers.py        pure-Python conveniences (list_constraints, make_random_roster, ...)

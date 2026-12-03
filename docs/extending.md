@@ -545,6 +545,21 @@ declares no defaults: they come from `constraint_info()`. Callers can now write
   on-by-default cost needs its CP-SAT counterpart there, or the comparison in
   `benchmarks/<slug>/` no longer scores the same objective.
 
+### Constraints beyond the default assembly
+
+A build may score constraints that its default assembly does not hold: the Enterprise
+edition scores the `EnterpriseConstraint` specs this way. The Python pick reader
+(`apply_constraints` in `core/optimaru/python/constraint_binding.hpp`) asks
+`ConstraintExtension<Assembly>::add(into, pick)` for every pick whose name the default
+assembly does not hold; the primary template adds nothing. A use case's `bindings.cpp`
+includes `<ns>/ext/constraints.hpp` when that header exists, and a specialization there
+builds the component from the pick's `params()`; the pick's knobs are then re-stated on it
+as on a default component, and it joins the selection after the default ones (employee
+scheduling's factory asks `es::ext::build` in the same place). This repository has no such
+header, so the code compiles to what it was without the extension point. The spec class
+says the build scores it by setting `scored_here = True`, which turns off the Python
+refusals (`refuse_enterprise_picks`).
+
 ## Checklist
 
 Adding a move:

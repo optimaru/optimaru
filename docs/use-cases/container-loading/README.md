@@ -790,6 +790,17 @@ three:
 | without the limits on the fragile boxes (`max_load_on_top`) | 5 | 3 |
 | without both | 4 | |
 
+
+## Enterprise constraints
+
+These 3 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.container_loading.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `center_of_gravity_height_cost` | soft | `max_height_ratio` | Per used container, the height of the load's centre of gravity above max_height_ratio of the container's height (0 = count every millimetre), so that heavy items ride low. One unit of cost is one millimetre; 0 means every load's centre of gravity is low enough. |
+| `heavy_on_top_cost` | soft | none | Weight by which an item outweighs the lightest item it rests on, for loads that should go heaviest first even where the stacking limits allow otherwise. One unit of cost is one unit of weight; 0 means no item rests on a lighter one. |
+| `preferred_orientation_cost` | soft | `items` | Items in items placed rotated from their given orientation, for goods that may be turned but are better shipped as they are (labels facing out, upright). One unit of cost is one turned item; 0 means every listed item keeps its orientation. |
+
 ## Starting from an existing solution
 
 `with_initial_solution(problem, solution)` returns a copy of a

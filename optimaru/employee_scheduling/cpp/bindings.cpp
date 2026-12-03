@@ -22,6 +22,14 @@
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
+// Constraints a build scores beyond the factory below: es::ext::build(name, params, unit,
+// global) in this header builds one by its Python name and returns true, or returns false.
+// This repository has none: the header exists only in builds that add them.
+#if __has_include("es/ext/constraints.hpp")
+#include "es/ext/constraints.hpp"
+#define ES_CONSTRAINT_EXTENSION 1
+#endif
+
 namespace py = pybind11;
 using namespace es;
 
@@ -265,14 +273,24 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
     const FactoryEntry* entry = nullptr;
     for (const FactoryEntry& candidate : factory())
         if (name == candidate.name) entry = &candidate;
-    if (entry == nullptr) {
+    Built built;
+    if (entry != nullptr) {
+        built = entry->build(params);
+    }
+#ifdef ES_CONSTRAINT_EXTENSION
+    else {
+        es::ext::build(name, params, built.unit, built.global);
+    }
+#endif
+    const bool scored = built.unit || built.global;
+    opy::refuse_unscored(pick, scored);
+    if (!scored) {
         std::string known;
         for (const FactoryEntry& candidate : factory())
             known += (known.empty() ? "" : ", ") + std::string(candidate.name);
         known += ", " + std::string(opy::kDisruptionName);
         throw py::value_error("unknown constraint '" + name + "'; available: " + known);
     }
-    Built built = entry->build(params);
     if (opy::python_name(built.metadata().name) != name) {
         throw std::logic_error("factory entry '" + name + "' builds '" + built.metadata().name +
                                "'");

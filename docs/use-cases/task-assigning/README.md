@@ -111,6 +111,20 @@ pydantic model) keys the second pick
 `critical_priority_task_end_time_cost#2`. The CP-SAT reference takes integral offsets on
 every constraint (one term per employee, one for the global total).
 
+
+## Enterprise constraints
+
+These 6 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.task_assigning.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `employee_workload_balance_cost` | soft | none | The gap between the employee with the most task minutes and the one with the fewest. One unit of cost is one minute; 0 means everyone works as long. |
+| `preferred_employee_cost` | soft | `preferred` | Tasks done by someone other than an employee listed for them in preferred, such as the technician who knows the site. One unit of cost is one such task; 0 means every listed task goes to a preferred employee. |
+| `forbidden_employee_cost` | hard | `forbidden` | Tasks done by an employee listed against them in forbidden, such as a customer who asked not to see someone again. One unit of cost is one such task; 0 means no task goes to an excluded employee. |
+| `task_deadline_cost` | soft | `deadlines` | Minutes a task ends after its deadline in deadlines (minutes on the schedule's clock), such as a service-level agreement. One unit of cost is one minute late; 0 means every listed task ends in time. |
+| `max_tasks_per_employee_cost` | hard | `value` | Tasks an employee holds beyond value. One unit of cost is one task too many; 0 means nobody holds more than value tasks. |
+| `task_group_split_cost` | soft | `groups` | For every group in groups (tasks sharing a label, such as the jobs of one site visit), the number of employees beyond one who work on it. One unit of cost is one extra employee; 0 means every group is done by one person. |
+
 ## Starting from an existing solution
 
 ```python

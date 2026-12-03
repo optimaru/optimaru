@@ -45,7 +45,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .._constraint import _check_knobs
+from .._constraint import EnterpriseConstraint, _check_knobs, refuse_enterprise_picks
 from ._core import canon, constraint_info
 from .constraints import default_weights
 
@@ -337,6 +337,9 @@ def convert_problem(problem) -> ConvertedProblem:
     table.teacher_max_consecutive = max_consecutive
     table.teacher_preferred_free_days = free_day_mask
     table.course_daily_limit = daily_limits
+    table.teacher_ids = [t["id"] for t in teachers]
+    table.class_ids = [cg["id"] for cg in class_groups]
+    table.course_subject_ids = [[courses_by_id[c]["subject_id"] for c in group.course_ids] for group in groups]
 
     return ConvertedProblem(
         table=table,
@@ -487,8 +490,12 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     """
     report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
     unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
+    # An Enterprise pick this build does not score is refused, as a local solve refuses it.
+    constraints = list(constraints)  # read twice below; a generator would be used up
+    refuse_enterprise_picks(constraints)
     for spec in constraints:
-        weight = _DEFAULTS[spec.name] if spec.weight is None else float(spec.weight)
+        default = _DEFAULTS[spec.name] if spec.name in _DEFAULTS else spec.default_weight  # a scored Enterprise pick
+        weight = default if spec.weight is None else float(spec.weight)
         if spec.name in report:
             report[spec.name] += weight  # a repeated soft pick: the instances add up
         if spec.name == "unassigned_lessons_cost":
@@ -536,12 +543,18 @@ def convert_solution(
     **a result, not a search failure**: they leave the hard total (status is decided by the
     other hard constraints only), the unfilled periods appear in penalties as
     ``unassigned_lessons_cost``, and they add that constraint's weight times to
-    objective_value — the same unit as cpsat's relaxed mode."""
+    objective_value — the same unit as cpsat's relaxed mode. A picked Enterprise constraint
+    (only a build that scores it gets this far) counts at the pick's weight: hard in the hard
+    total, soft in penalties (its raw cost, rounded) and objective_value."""
     unassigned_weight = None
+    enterprise = []
     if constraints is not None:
         if weights is not None:
             raise ValueError("give weights (the fast path) or constraints (a selection), not both")
+        constraints = list(constraints)  # read twice: a generator would be used up
         weights, unassigned_weight = selection_weights(constraints)
+        # Only a build that scores them gets here with one (selection_weights refuses them otherwise).
+        enterprise = [spec for spec in constraints if isinstance(spec, EnterpriseConstraint)]
     table = converted.table
     costs = canon.constraint_costs(table)  # the default set: raw costs at the default weights
     raw = {name: sum(entry["costs"]) for name, entry in costs.items()}
@@ -555,6 +568,12 @@ def convert_solution(
     # OPTIMAL/FEASIBLE).
     if partial:
         hard_total -= round(costs["unassigned_lessons_cost"]["weight"] * unassigned)
+    # Picked Enterprise constraints: their raw costs as the picks weigh them, hard ones in the
+    # hard total, soft ones in penalties and objective_value under their (pick-keyed) names.
+    extra = canon.constraint_costs(table, enterprise) if enterprise else {}
+    for entry in extra.values():
+        if entry["level"] != "soft":
+            hard_total += round(entry["weight"] * sum(entry["costs"]))
     notes: list[str] = list(converted.notes)
     assignment = table.assignment()
 
@@ -617,6 +636,11 @@ def convert_solution(
     soft_names = [name for name, entry in costs.items() if entry["level"] == "soft"]
     penalties = {name: int(raw[name]) for name in soft_names}
     objective = float(sum(soft_weights[name] * penalties[name] for name in soft_names))
+    for key, entry in extra.items():
+        if entry["level"] == "soft":
+            value = sum(entry["costs"])
+            penalties[key] = round(value)
+            objective += entry["weight"] * value
     if unassigned_weight is not None:
         # The unfilled periods are the penalty term, in cpsat's relaxed-mode unit.
         penalties["unassigned_lessons_cost"] = unassigned

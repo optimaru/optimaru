@@ -63,12 +63,15 @@ import operator
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal
 
-from .._constraint import Constraint, Disruption, Level, Score, instance_keys, score_costs, select
+from .._constraint import Constraint, Disruption, EnterpriseConstraint, Level, Score, instance_keys, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 from ._core import MAX_DAY
 
 __all__ = [
+    "ENTERPRISE_SPEC_CLASSES",
     "SPEC_CLASSES",
     "AssignmentCost",
+    "BackwardRotationCost",
     "Constraint",
     "DayPatternCost",
     "DesiredDayCost",
@@ -81,12 +84,16 @@ __all__ = [
     "LocationRunLengthCost",
     "MaxConsecutiveDaysCost",
     "MaxConsecutiveDaysOffCost",
+    "MaxConsecutiveNightsCost",
     "MaxOneShiftPerDayCost",
+    "MaxTotalMinutesCost",
     "MaxWeeklyMinutesCost",
     "MinConsecutiveDaysCost",
     "MinRestCost",
+    "MinSeniorPerDayCost",
     "MinWeeklyMinutesCost",
     "MinWeeklyRestDaysCost",
+    "NightShareImbalanceCost",
     "RequiredSkillCost",
     "RestAfterConsecutiveWorkCost",
     "RestAfterLocationRunCost",
@@ -95,19 +102,24 @@ __all__ = [
     "ShiftCountImbalanceCost",
     "ShiftCoverageCost",
     "ShiftOverlapCost",
+    "ShiftStartVariationCost",
+    "SplitWeekendCost",
     "TargetDaysOffCost",
     "UnassignedShiftsCost",
     "UndesiredDayCost",
+    "WeekendShareImbalanceCost",
     "WeeklyMinutesGapCost",
     "WorkerDayCountInRangeCost",
     "WorkerLocationCountCost",
     "WorkerPairingCost",
     "assignment_cost",
+    "backward_rotation_cost",
     "day_pattern_cost",
     "desired_day_cost",
     "desired_shift_cost",
     "disruption_cost",
     "employee_unavailability_cost",
+    "enterprise_constraints",
     "get_constraints",
     "instance_keys",
     "location_imbalance_cost",
@@ -115,12 +127,16 @@ __all__ = [
     "location_run_length_cost",
     "max_consecutive_days_cost",
     "max_consecutive_days_off_cost",
+    "max_consecutive_nights_cost",
     "max_one_shift_per_day_cost",
+    "max_total_minutes_cost",
     "max_weekly_minutes_cost",
     "min_consecutive_days_cost",
     "min_rest_cost",
+    "min_senior_per_day_cost",
     "min_weekly_minutes_cost",
     "min_weekly_rest_days_cost",
+    "night_share_imbalance_cost",
     "required_skill_cost",
     "rest_after_consecutive_work_cost",
     "rest_after_location_run_cost",
@@ -129,9 +145,12 @@ __all__ = [
     "shift_count_imbalance_cost",
     "shift_coverage_cost",
     "shift_overlap_cost",
+    "shift_start_variation_cost",
+    "split_weekend_cost",
     "target_days_off_cost",
     "unassigned_shifts_cost",
     "undesired_day_cost",
+    "weekend_share_imbalance_cost",
     "weekly_minutes_gap_cost",
     "worker_day_count_in_range_cost",
     "worker_location_count_cost",
@@ -982,6 +1001,216 @@ _DEFAULTS: tuple[Constraint, ...] = (
     desired_day_cost,
     shift_count_imbalance_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class WeekendShareImbalanceCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: the spread of worked weekends across employees (global). Default: soft, weight 1."""
+
+    name = "weekend_share_imbalance_cost"
+    label_en = "Fair weekends"
+    label_ko = "주말 근무 공평성"
+    description_en = (
+        "The gap between the employee who works the most weekends and the one who works the fewest (a weekend "
+        "counts when any shift falls on its Saturday or Sunday; first_weekday says which weekday day 0 is, "
+        "0 = Monday). One unit of cost is one weekend; 0 means everyone works as many weekends."
+    )
+    description_ko = (
+        "주말 근무가 가장 많은 직원과 가장 적은 직원의 차이입니다. 토요일이나 일요일에 근무가 하나라도 있으면 그 주말을 "
+        "일한 것으로 셉니다(first_weekday는 0일째의 요일, 0 = 월요일). 주말 하나가 비용 1이며, 0이면 모두 같은 수의 "
+        "주말을 일합니다."
+    )
+    bounds = {"first_weekday": {"ge": 0, "le": 6}}
+    first_weekday: int = 0
+
+
+@dataclass(frozen=True)
+class SplitWeekendCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: weekends with only one of the two days worked. Default: soft, weight 1."""
+
+    name = "split_weekend_cost"
+    label_en = "Whole weekends"
+    label_ko = "온전한 주말"
+    description_en = (
+        "Weekends an employee works on exactly one of Saturday and Sunday, so that a weekend is either worked "
+        "or free as a whole (first_weekday: the weekday of day 0, 0 = Monday). One unit of cost is one split "
+        "weekend; 0 means nobody has a weekend cut in half."
+    )
+    description_ko = (
+        "토요일과 일요일 가운데 하루만 일한 주말을 셉니다. 주말을 통째로 일하거나 통째로 쉬게 합니다(first_weekday는 "
+        "0일째의 요일, 0 = 월요일). 반쪽 주말 하나가 비용 1이며, 0이면 아무도 주말이 반으로 나뉘지 않습니다."
+    )
+    bounds = {"first_weekday": {"ge": 0, "le": 6}}
+    first_weekday: int = 0
+
+
+@dataclass(frozen=True)
+class BackwardRotationCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: a shift that starts earlier in the day than the one the day before. Default: soft, weight 1."""
+
+    name = "backward_rotation_cost"
+    label_en = "Forward rotation"
+    label_ko = "정방향 교대"
+    description_en = (
+        "Pairs of consecutive worked days on which the second day's shift starts more than min_minutes earlier "
+        "in the day than the first day's (an evening shift followed by a morning one). Rotating forward, "
+        "morning to evening to night, is easier on sleep. One unit of cost is one such pair; 0 means every "
+        "rotation goes forward."
+    )
+    description_ko = (
+        "연이어 일한 두 날 가운데 둘째 날 근무가 첫째 날보다 하루 중 min_minutes 넘게 이르게 시작하는 경우를 셉니다"
+        "(저녁 근무 다음 날 아침 근무). 아침에서 저녁, 밤으로 도는 정방향 교대가 수면에 덜 해롭습니다. 그런 경우 하나가 "
+        "비용 1이며, 0이면 모든 교대가 정방향입니다."
+    )
+    bounds = {"min_minutes": {"ge": 0}}
+    min_minutes: int = 0
+
+
+@dataclass(frozen=True)
+class MaxConsecutiveNightsCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: nights beyond `value` in a row. Default: hard, weight 1."""
+
+    name = "max_consecutive_nights_cost"
+    label_en = "Max consecutive nights"
+    label_ko = "최대 연속 야간 근무"
+    description_en = (
+        "Nights beyond value (default 3) in each run of consecutive night shifts. A night shift starts at or "
+        "after night_start_minute or before night_end_minute (minutes of the day; defaults 21:00 and 05:00). "
+        "One unit of cost is one night too many; 0 means nobody works more than value nights in a row."
+    )
+    description_ko = (
+        "연속 야간 근무 묶음마다 value(기본 3)를 넘는 밤의 수입니다. 야간 근무는 night_start_minute 이후나 "
+        "night_end_minute 전에 시작하는 근무입니다(하루 중 분, 기본 21:00과 05:00). 초과한 밤 하나가 비용 1이며, "
+        "0이면 아무도 value일 밤보다 길게 연속 야간 근무를 하지 않습니다."
+    )
+    kinds = {"night_start_minute": "minute", "night_end_minute": "minute"}
+    default_level = "hard"
+    bounds = {"value": {"ge": 1}}
+    value: int = 3
+    night_start_minute: int = 1260
+    night_end_minute: int = 300
+
+
+@dataclass(frozen=True)
+class NightShareImbalanceCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: the spread of night shifts across employees (global). Default: soft, weight 1."""
+
+    name = "night_share_imbalance_cost"
+    label_en = "Fair nights"
+    label_ko = "야간 근무 공평성"
+    description_en = (
+        "The gap between the employee with the most night shifts and the one with the fewest. A night shift "
+        "starts at or after night_start_minute or before night_end_minute. One unit of cost is one night "
+        "shift; 0 means everyone works as many nights."
+    )
+    description_ko = (
+        "야간 근무가 가장 많은 직원과 가장 적은 직원의 차이입니다. 야간 근무는 night_start_minute 이후나 "
+        "night_end_minute 전에 시작하는 근무입니다. 야간 근무 하나가 비용 1이며, 0이면 모두 같은 수의 야간 근무를 맡습니다."
+    )
+    kinds = {"night_start_minute": "minute", "night_end_minute": "minute"}
+    night_start_minute: int = 1260
+    night_end_minute: int = 300
+
+
+@dataclass(frozen=True)
+class MinSeniorPerDayCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: days with too few senior staff at work. Default: hard, weight 1."""
+
+    name = "min_senior_per_day_cost"
+    label_en = "Senior staff on duty"
+    label_ko = "숙련자 배치"
+    description_en = (
+        "On every day with at least one assigned shift, how many of the senior_worker_indices employees are "
+        "missing to reach min_count at work that day. One unit of cost is one missing senior on one day; 0 "
+        "means every working day has enough experienced staff."
+    )
+    description_ko = (
+        "배정된 근무가 있는 날마다 senior_worker_indices의 숙련 직원이 min_count명에 몇 명 모자라는지 셉니다. "
+        "하루에 모자란 숙련자 한 명이 비용 1이며, 0이면 근무가 있는 모든 날에 숙련자가 충분합니다."
+    )
+    kinds = {"senior_worker_indices": "indices"}
+    default_level = "hard"
+    bounds = {"min_count": {"ge": 1}}
+    senior_worker_indices: tuple[int, ...] = ()
+    min_count: int = 1
+
+
+@dataclass(frozen=True)
+class ShiftStartVariationCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: how much an employee's start time moves within a week. Default: soft, weight 1."""
+
+    name = "shift_start_variation_cost"
+    label_en = "Stable start times"
+    label_ko = "출근 시각 안정"
+    description_en = (
+        "Per employee and week (seven days from day 0), the minutes between the earliest and the latest start "
+        "time of day of their shifts, so that a week keeps a regular rhythm. One unit of cost is one minute; 0 "
+        "means everyone starts at the same time all week."
+    )
+    description_ko = (
+        "직원별·주별(0일째부터 7일씩)로 근무 시작 시각 가운데 가장 이른 것과 가장 늦은 것의 차이(분)입니다. 한 주의 생활 "
+        "리듬을 일정하게 합니다. 1분이 비용 1이며, 0이면 모두 한 주 내내 같은 시각에 출근합니다."
+    )
+
+
+@dataclass(frozen=True)
+class MaxTotalMinutesCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: minutes beyond `value` over the whole schedule. Default: hard, weight 1."""
+
+    name = "max_total_minutes_cost"
+    label_en = "Max hours in the period"
+    label_ko = "기간 최대 근무 시간"
+    description_en = (
+        "Minutes an employee works beyond value (default 9600, 160 hours) over the whole schedule, such as a "
+        "monthly contract limit. One unit of cost is one minute over; 0 means nobody works more than value "
+        "minutes in the period."
+    )
+    description_ko = (
+        "직원이 일정 전체에서 value(기본 9600분, 160시간)를 넘겨 일한 분입니다. 월 계약 시간 같은 한도에 씁니다. "
+        "1분 초과가 비용 1이며, 0이면 아무도 기간 동안 value분보다 많이 일하지 않습니다."
+    )
+    default_level = "hard"
+    bounds = {"value": {"ge": 1}}
+    value: int = 9600
+
+
+#: Every Enterprise spec (see `enterprise_constraints()`): declared, checked and sent to the API, not scored here.
+ENTERPRISE_SPEC_CLASSES: tuple[type[EnterpriseConstraint], ...] = (
+    WeekendShareImbalanceCost,
+    SplitWeekendCost,
+    BackwardRotationCost,
+    MaxConsecutiveNightsCost,
+    NightShareImbalanceCost,
+    MinSeniorPerDayCost,
+    ShiftStartVariationCost,
+    MaxTotalMinutesCost,
+)
+
+weekend_share_imbalance_cost = WeekendShareImbalanceCost()
+split_weekend_cost = SplitWeekendCost()
+backward_rotation_cost = BackwardRotationCost()
+max_consecutive_nights_cost = MaxConsecutiveNightsCost()
+night_share_imbalance_cost = NightShareImbalanceCost()
+min_senior_per_day_cost = MinSeniorPerDayCost()
+shift_start_variation_cost = ShiftStartVariationCost()
+max_total_minutes_cost = MaxTotalMinutesCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

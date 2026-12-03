@@ -72,6 +72,22 @@ takes the keyword knobs `offset` and `clip`, which shift the per-employee shapin
 because hard 0 must mean no violation). `offset=0` is the plain power shaping; see
 [`python.md`](python.md) for the knob table.
 
+
+## Enterprise constraints
+
+These 8 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.employee_scheduling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `weekend_share_imbalance_cost` | soft | `worker_indices`, `shift_indices`, `first_weekday` | The gap between the employee who works the most weekends and the one who works the fewest (a weekend counts when any shift falls on its Saturday or Sunday; first_weekday says which weekday day 0 is, 0 = Monday). One unit of cost is one weekend; 0 means everyone works as many weekends. |
+| `split_weekend_cost` | soft | `worker_indices`, `shift_indices`, `first_weekday` | Weekends an employee works on exactly one of Saturday and Sunday, so that a weekend is either worked or free as a whole (first_weekday: the weekday of day 0, 0 = Monday). One unit of cost is one split weekend; 0 means nobody has a weekend cut in half. |
+| `backward_rotation_cost` | soft | `worker_indices`, `shift_indices`, `min_minutes` | Pairs of consecutive worked days on which the second day's shift starts more than min_minutes earlier in the day than the first day's (an evening shift followed by a morning one). Rotating forward, morning to evening to night, is easier on sleep. One unit of cost is one such pair; 0 means every rotation goes forward. |
+| `max_consecutive_nights_cost` | hard | `worker_indices`, `shift_indices`, `value`, `night_start_minute`, `night_end_minute` | Nights beyond value (default 3) in each run of consecutive night shifts. A night shift starts at or after night_start_minute or before night_end_minute (minutes of the day; defaults 21:00 and 05:00). One unit of cost is one night too many; 0 means nobody works more than value nights in a row. |
+| `night_share_imbalance_cost` | soft | `worker_indices`, `shift_indices`, `night_start_minute`, `night_end_minute` | The gap between the employee with the most night shifts and the one with the fewest. A night shift starts at or after night_start_minute or before night_end_minute. One unit of cost is one night shift; 0 means everyone works as many nights. |
+| `min_senior_per_day_cost` | hard | `worker_indices`, `shift_indices`, `senior_worker_indices`, `min_count` | On every day with at least one assigned shift, how many of the senior_worker_indices employees are missing to reach min_count at work that day. One unit of cost is one missing senior on one day; 0 means every working day has enough experienced staff. |
+| `shift_start_variation_cost` | soft | `worker_indices`, `shift_indices` | Per employee and week (seven days from day 0), the minutes between the earliest and the latest start time of day of their shifts, so that a week keeps a regular rhythm. One unit of cost is one minute; 0 means everyone starts at the same time all week. |
+| `max_total_minutes_cost` | hard | `worker_indices`, `shift_indices`, `value` | Minutes an employee works beyond value (default 9600, 160 hours) over the whole schedule, such as a monthly contract limit. One unit of cost is one minute over; 0 means nobody works more than value minutes in the period. |
+
 ## Starting from an existing solution
 
 ```python

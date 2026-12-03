@@ -83,19 +83,36 @@ those on: with one of them soft or left out, the engine's stop moves are what tr
 that break it.
 """
 
-from .._constraint import Constraint, Level, ListDisruption, Score, score_costs, select, with_always_on
+from dataclasses import dataclass
+
+from .._constraint import (
+    Constraint,
+    EnterpriseConstraint,
+    Level,
+    ListDisruption,
+    Score,
+    score_costs,
+    select,
+    with_always_on,
+)
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
     "DisruptionCost",
+    "EmissionCost",
     "EnclosingCircleRadiusCost",
+    "IncompatibleRequestsCost",
+    "LastInFirstOutCost",
     "LatencyCost",
     "Level",
     "MaxEndTimeCost",
+    "MaxRideTimeCost",
     "MaxRouteDurationCost",
     "MaxRouteRadiusCost",
     "MaxStopsCost",
     "MaxTravelTimeCost",
+    "MaxWaitingTimeCost",
     "MinCapacityUtilizationCost",
     "PairedRequestCost",
     "PickupBeforeDropoffCost",
@@ -108,21 +125,30 @@ __all__ = [
     "SameVehicleCost",
     "Score",
     "SquaredOrderAgeCost",
+    "TerritoryCost",
     "TravelDistanceCost",
     "TravelTimeCost",
     "UnassignedRequestsCost",
     "VehicleCapacityCost",
     "VehicleFixedCost",
     "VehicleMaxEndTimeCost",
+    "VehicleOvertimeCost",
+    "WorkloadBalanceCost",
     "disruption_cost",
+    "emission_cost",
     "enclosing_circle_radius_cost",
+    "enterprise_constraints",
     "get_constraints",
+    "incompatible_requests_cost",
+    "last_in_first_out_cost",
     "latency_cost",
     "max_end_time_cost",
+    "max_ride_time_cost",
     "max_route_duration_cost",
     "max_route_radius_cost",
     "max_stops_cost",
     "max_travel_time_cost",
+    "max_waiting_time_cost",
     "min_capacity_utilization_cost",
     "paired_request_cost",
     "pickup_before_dropoff_cost",
@@ -135,12 +161,15 @@ __all__ = [
     "same_vehicle_cost",
     "score",
     "squared_order_age_cost",
+    "territory_cost",
     "travel_distance_cost",
     "travel_time_cost",
     "unassigned_requests_cost",
     "vehicle_capacity_cost",
     "vehicle_fixed_cost",
     "vehicle_max_end_time_cost",
+    "vehicle_overtime_cost",
+    "workload_balance_cost",
 ]
 
 
@@ -711,6 +740,208 @@ _DEFAULTS = (
     request_group_cost,
     unassigned_requests_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class MaxRideTimeCost(EnterpriseConstraint):
+    """Enterprise: time a load spends on board beyond its limit. Default: hard, weight 1."""
+
+    name = "max_ride_time_cost"
+    label_en = "Maximum ride time"
+    label_ko = "최대 탑승 시간"
+    description_en = (
+        "Seconds a request spends on board, from its pickup to its dropoff, beyond the limit: max_seconds, or "
+        "max_detour_ratio times the direct driving time between the two stops, whichever is smaller when both "
+        "are set. For passengers, fresh food and other loads that must not ride around. One unit of cost is one "
+        "second over; 0 means every request arrives within its limit."
+    )
+    description_ko = (
+        "요청이 픽업부터 하차까지 차에 머문 시간 가운데 한도를 넘긴 초입니다. 한도는 max_seconds, 또는 두 지점 사이 직행 "
+        "운전 시간의 max_detour_ratio배이며, 둘 다 주면 작은 쪽입니다. 승객, 신선 식품처럼 오래 돌면 안 되는 짐에 씁니다. "
+        "1초 초과가 비용 1이며, 0이면 모든 요청이 한도 안에 도착합니다."
+    )
+    kinds = {"max_seconds": "amount", "max_detour_ratio": "positive"}
+    default_level = "hard"
+    max_seconds: float | None = None
+    max_detour_ratio: float | None = None
+
+
+@dataclass(frozen=True)
+class LastInFirstOutCost(EnterpriseConstraint):
+    """Enterprise: dropoffs whose load is not on top. Default: hard, weight 1."""
+
+    name = "last_in_first_out_cost"
+    label_en = "Last in, first out"
+    label_ko = "후입선출 적재"
+    description_en = (
+        "Dropoffs whose load is not the last one loaded among those still on board, so that a rear-loaded "
+        "vehicle never has to move other loads to reach it. One unit of cost is one such dropoff; 0 means "
+        "every load comes off in reverse loading order."
+    )
+    description_ko = (
+        "내리는 짐이 차에 남은 짐 가운데 마지막에 실은 것이 아닌 하차를 셉니다. 뒤에서 싣는 차량이 다른 짐을 옮기지 "
+        "않고 꺼낼 수 있게 합니다. 그런 하차 하나가 비용 1이며, 0이면 모든 짐이 실은 순서의 반대로 내려집니다."
+    )
+    default_level = "hard"
+
+
+@dataclass(frozen=True)
+class IncompatibleRequestsCost(EnterpriseConstraint):
+    """Enterprise: pairs of requests on board at the same time. Default: hard, weight 1."""
+
+    name = "incompatible_requests_cost"
+    label_en = "Incompatible loads"
+    label_ko = "동시 적재 불가"
+    description_en = (
+        "Pairs of requests that must not be on board together, such as food and chemicals. They may ride the "
+        "same vehicle one after the other. One unit of cost is one listed pair on board at once; 0 means no "
+        "vehicle ever carries both loads of a pair."
+    )
+    description_ko = (
+        "함께 실려 있으면 안 되는 요청의 쌍입니다(예: 식품과 화학 제품). 같은 차량이 차례로 나르는 것은 됩니다. "
+        "쌍 하나가 동시에 실리면 비용 1이며, 0이면 어느 차량도 쌍의 두 짐을 함께 싣지 않습니다."
+    )
+    kinds = {"pairs": "index_pairs"}
+    default_level = "hard"
+    pairs: tuple[tuple[int, int], ...] = ()  # (request, request): positions in plan.deliveries
+
+
+@dataclass(frozen=True)
+class WorkloadBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of one measure of work across the vehicles. Default: soft, weight 1."""
+
+    name = "workload_balance_cost"
+    label_en = "Workload balance"
+    label_ko = "업무량 균형"
+    description_en = (
+        "The gap between the busiest and the least busy counted vehicle, in the chosen measure: route duration "
+        "or driving time (seconds), driving distance (meters), stops, or requests. One unit of cost is one unit "
+        "of that measure; 0 means every counted vehicle does the same amount of work."
+    )
+    description_ko = (
+        "대상 차량 가운데 가장 바쁜 차량과 가장 한가한 차량의 차이를 고른 기준으로 잽니다: 경로 시간이나 운전 시간(초), "
+        "운전 거리(미터), 정차 수, 요청 수. 그 기준의 1이 비용 1이며, 0이면 대상 차량의 업무량이 모두 같습니다."
+    )
+    kinds = {
+        "measure": ("route_duration", "travel_time", "travel_distance", "stops", "requests"),
+        "vehicles": "indices",
+        "used_only": "flag",
+    }
+    measure: str = "route_duration"
+    vehicles: tuple[int, ...] | None = None  # positions in plan.vehicles; None = every vehicle
+    used_only: bool = True  # leave out the vehicles that serve no request
+
+
+@dataclass(frozen=True)
+class MaxWaitingTimeCost(EnterpriseConstraint):
+    """Enterprise: waiting before a time window opens, beyond a limit. Default: soft, weight 1."""
+
+    name = "max_waiting_time_cost"
+    label_en = "Waiting time limit"
+    label_ko = "대기 시간 제한"
+    description_en = (
+        "Seconds a vehicle waits at a stop for its time window to open, beyond max_seconds per stop. Waiting "
+        "with a load on board is counted with_load_factor times. One unit of cost is one second over; 0 means "
+        "no stop makes the driver wait longer than the limit."
+    )
+    description_ko = (
+        "정차지에서 시간 창이 열리기를 기다린 시간 가운데 정차마다 max_seconds를 넘긴 초입니다. 짐을 실은 채 기다린 "
+        "시간은 with_load_factor배로 셉니다. 1초 초과가 비용 1이며, 0이면 어느 정차지에서도 한도보다 오래 기다리지 않습니다."
+    )
+    kinds = {"max_seconds": "amount", "with_load_factor": "amount"}
+    max_seconds: float = 1800.0
+    with_load_factor: float = 1.0
+
+
+@dataclass(frozen=True)
+class VehicleOvertimeCost(EnterpriseConstraint):
+    """Enterprise: route time past the end of the regular shift. Default: soft, weight 1."""
+
+    name = "vehicle_overtime_cost"
+    label_en = "Overtime"
+    label_ko = "초과 근무"
+    description_en = (
+        "Seconds a route ends after the regular end of its driver's shift (regular_end_seconds for every "
+        "vehicle, or per_vehicle), the overtime that is paid extra. One unit of cost is one second of "
+        "overtime; 0 means every route ends within regular hours."
+    )
+    description_ko = (
+        "경로가 기사의 정규 근무 종료(모든 차량에 같은 regular_end_seconds 또는 per_vehicle의 차량별 값) 뒤에 끝난 "
+        "초입니다. 따로 수당이 드는 초과 근무입니다. 1초가 비용 1이며, 0이면 모든 경로가 정규 시간 안에 끝납니다."
+    )
+    kinds = {"regular_end_seconds": "amount", "per_vehicle": "index_numbers"}
+    regular_end_seconds: float | None = None
+    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, seconds)
+
+
+@dataclass(frozen=True)
+class EmissionCost(EnterpriseConstraint):
+    """Enterprise: the carbon emitted on the routes. Default: soft, weight 1."""
+
+    name = "emission_cost"
+    label_en = "Carbon emission"
+    label_ko = "탄소 배출"
+    description_en = (
+        "Grams of CO2 the routes emit: meters driven times the vehicle's grams per meter (per_vehicle, or "
+        "grams_per_meter), raised by load_factor at full load in proportion to the load on board. One unit "
+        "of cost is one gram; 0 means nothing is driven."
+    )
+    description_ko = (
+        "경로가 배출하는 CO2 그램입니다. 달린 미터에 차량의 미터당 그램(per_vehicle 또는 grams_per_meter)을 곱하고, "
+        "실은 양에 비례해 만재 시 load_factor만큼 늘립니다. 1그램이 비용 1이며, 0이면 아무것도 달리지 않습니다."
+    )
+    kinds = {"grams_per_meter": "amount", "per_vehicle": "index_numbers", "load_factor": "amount"}
+    grams_per_meter: float = 0.2
+    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, grams per meter)
+    load_factor: float = 0.0
+
+
+@dataclass(frozen=True)
+class TerritoryCost(EnterpriseConstraint):
+    """Enterprise: requests served outside the vehicle's territories. Default: soft, weight 1."""
+
+    name = "territory_cost"
+    label_en = "Territory"
+    label_ko = "담당 구역"
+    description_en = (
+        "Requests served by a vehicle whose territories do not include the request's zone. A request without "
+        "a zone, or a vehicle without territories, is never counted. One unit of cost is one such request; 0 "
+        "means every vehicle stays in its own territories."
+    )
+    description_ko = (
+        "요청의 구역이 차량의 담당 구역에 없는데 그 차량이 맡은 요청을 셉니다. 구역이 없는 요청이나 담당 구역이 없는 "
+        "차량은 세지 않습니다. 그런 요청 하나가 비용 1이며, 0이면 모든 차량이 자기 구역 안에서만 일합니다."
+    )
+    kinds = {"request_zones": "index_labels", "vehicle_zones": "index_labels"}
+    request_zones: tuple[tuple[int, str], ...] = ()  # (request, zone)
+    vehicle_zones: tuple[tuple[int, str], ...] = ()  # (vehicle, zone); a vehicle may have several
+
+
+max_ride_time_cost = MaxRideTimeCost()
+last_in_first_out_cost = LastInFirstOutCost()
+incompatible_requests_cost = IncompatibleRequestsCost()
+workload_balance_cost = WorkloadBalanceCost()
+max_waiting_time_cost = MaxWaitingTimeCost()
+vehicle_overtime_cost = VehicleOvertimeCost()
+emission_cost = EmissionCost()
+territory_cost = TerritoryCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

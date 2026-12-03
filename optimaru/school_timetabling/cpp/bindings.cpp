@@ -32,6 +32,13 @@
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
+// Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
+// constraint_binding.hpp). This repository has none: the header exists only in builds that add
+// them.
+#if __has_include("st/ext/constraints.hpp")
+#include "st/ext/constraints.hpp"
+#endif
+
 namespace py = pybind11;
 namespace opy = optimaru::python;
 using namespace st;
@@ -282,6 +289,9 @@ void bindCanon(py::module_& canon) {
             .def_readwrite("course_avoided_period_mask", &cn::Timetable::courseAvoidedPeriodMask)
             .def_readwrite("course_preferred_period_mask",
                            &cn::Timetable::coursePreferredPeriodMask)
+            .def_readwrite("teacher_ids", &cn::Timetable::teacherIds)
+            .def_readwrite("class_ids", &cn::Timetable::classIds)
+            .def_readwrite("course_subject_ids", &cn::Timetable::courseSubjectIds)
             .def_readonly("score", &cn::Timetable::score)
             .def_readonly("prepared", &cn::Timetable::prepared)
             .def("slot_count", &cn::Timetable::slotCount)
