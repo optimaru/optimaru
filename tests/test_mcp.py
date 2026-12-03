@@ -168,3 +168,10 @@ def test_the_server_over_an_in_process_client():
     assert not listed.is_error and "knapsack" in json.dumps(listed.structured_content)
     assert not solved.is_error and solved.structured_content["solution"]
     assert wrong.is_error and "unknown use case 'travelling_salesman'" in wrong.content[0].text
+
+
+def test_score_solution_reads_a_disruption_reference_given_as_json():
+    use_case_module("knapsack")
+    first = mcp.solve("knapsack", _input_of("knapsack"), time_limit_seconds=0.3, random_seed=1)["solution"]
+    picks = [{"name": "disruption_cost", "reference": first}]
+    assert mcp.score_solution("knapsack", first, constraints=picks)["score"]["soft"] == 0

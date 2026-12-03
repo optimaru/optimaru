@@ -639,9 +639,12 @@ disruption(changed_request, again, first)  # DisruptionReport(changed=3, by_unit
 - Entities the reference does not place (new ones, or ones it left unassigned)
   never count, so a grown problem is planned freely around the kept part.
 - The reference is the plan in the use case's own model: what a solve returned,
-  or its JSON. It is matched by id like `with_initial_solution`, so a reference
-  naming an entity the new problem no longer has is refused with `ValueError`:
-  drop those from it first. With a compiled problem passed to `solve()`, give
+  or its JSON, matched by id. Vehicle routing and employee scheduling read it
+  leniently (`models.disruption_reference`): a vehicle, visit, worker or shift
+  the new request no longer has drops out, and so does a shift the new request
+  pins to another worker. Elsewhere it is read like `with_initial_solution`, so
+  a reference naming an entity the new problem no longer has, or contradicting
+  one of its pins, is refused with `ValueError`: drop those from it first. With a compiled problem passed to `solve()`, give
   the reference as the engine reads it: `models.disruption_reference(problem, plan)`
   of a model use case makes it (a request use case's `solve_request` does it
   itself). On routes, a plan's unassigned pool holds nothing to keep.

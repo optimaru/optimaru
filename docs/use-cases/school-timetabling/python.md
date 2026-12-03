@@ -66,7 +66,10 @@ fields as the `convert_solution` dict; the request is not changed.
 `with_initial_solution(request, result)` returns a copy of the request that starts from `result`,
 as in the other use cases whose pydantic layer is a whole request.
 `disruption(request, solution, reference)` reports how far `solution` moved from `reference`
-(see [Replanning](../README.md#replanning-with-minimal-disruption)).
+(see [Replanning](../README.md#replanning-with-minimal-disruption)). The solve's `DisruptionCost`
+compares lesson by lesson, and a course's lessons take its slots in order, so start the solve from
+the reference too (`with_initial_solution(request, reference)`): the lessons then line up, and a
+course whose periods stay put costs nothing. The report compares course by course.
 
 ```python
 from optimaru.school_timetabling import solve_request, with_initial_solution

@@ -234,6 +234,12 @@ reproduce `calculate_score` exactly):
 | `worker_pairing_cost` | `WorkerPairingCost` | soft | 1 | (day, location) buckets where a pair of workers fails to share (or, with `penalty`, shares) a shift; raw ≥ 0 (global) |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per worker: shifts the reference plan gave them that now have another worker or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
+`DisruptionCost(reference=<an earlier ScheduleSolution or its JSON>)` keeps a replanned schedule
+close to the earlier one, and `disruption(request, solution, reference)` counts the shifts that
+changed worker. The reference is read with `models.disruption_reference`: workers and shifts the
+request no longer has drop out of it, and so does a shift the request now pins to another worker
+(see [Replanning](../README.md#replanning-with-minimal-disruption)).
+
 A `DayPatternCost.pattern` is comma-separated tokens: a location, `OFF` (a day with
 no work), `*` (any day), `WORK` (any worked day) or `!x` (a worked day not at
 location x). `"Location A,OFF,Location B"` costs 1 each time a day at Location A,

@@ -101,6 +101,7 @@ __all__ = [
     "default_constraints",
     "default_rules",
     "disruption",
+    "disruption_reference",
     "parameter_uses",
     "rule_model",
     "solve_request",
@@ -734,11 +735,39 @@ def disruption(
 
     ``changed`` is the shifts with another employee than in `reference`, or now unassigned (what
     `DisruptionCost` counts), ``by_unit`` the same by the worker id who had them. `reference` may be
-    a plan of an earlier request: shifts it leaves out are new and never count."""
+    a plan of an earlier request (`disruption_reference`)."""
     plan = to_schedule(with_initial_solution(request, solution).model_input)
-    earlier = to_schedule(with_initial_solution(request, reference).model_input)
+    earlier = disruption_reference(request, reference)
     units = [worker.id for worker in request.model_input.workers]
     return disruption_report(_core.constraint_costs, _specs.DisruptionCost, plan, earlier, units)
+
+
+def disruption_reference(
+    request: ScheduleRequest, reference: "ScheduleSolution | Mapping[str, Any]"
+) -> "_core.EmployeeSchedule":
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution of an earlier
+    request, or its JSON) as the engine reads it, matched by worker and shift id.
+
+    What the request no longer has drops out: the assignments of a worker it does not list, and
+    shifts it does not list. So does what a pin of `request` decides (a pinned shift keeps its
+    worker whatever the reference said: that change is the planner's, not the solve's). Shifts the
+    reference does not assign (new ones, or unassigned there) never count. The solve calls it for a
+    ``DisruptionCost`` reference given as a solution."""
+    data = reference.model_dump(mode="json") if isinstance(reference, BaseModel) else dict(reference)
+    workers = {worker.id for worker in request.model_input.workers}
+    shifts = {shift.id: shift for shift in request.model_input.shifts}
+
+    def kept(shift_id: str, worker: str | None) -> bool:
+        shift = shifts.get(shift_id)
+        return shift is not None and not (shift.pinned and shift.worker != worker)
+
+    data["schedule"] = {
+        worker: [item for item in items if kept(item["shift_id"], worker)]
+        for worker, items in data.get("schedule", {}).items()
+        if worker in workers
+    }
+    data["unassigned"] = [shift_id for shift_id in data.get("unassigned", []) if kept(shift_id, None)]
+    return to_schedule(with_initial_solution(request, data).model_input)
 
 
 def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
@@ -769,7 +798,7 @@ def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None
     schedule = to_schedule(model_input)
     specs = compile_references(
         _constraint_specs(model_input.constraints),
-        lambda plan: to_schedule(with_initial_solution(request, plan).model_input),
+        lambda plan: disruption_reference(request, plan),
     )
     calc = _core.DecomposedCalculator(specs)
 

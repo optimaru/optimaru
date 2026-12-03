@@ -65,6 +65,7 @@ __all__ = [
     "TrolleyModel",
     "WarehouseModel",
     "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "to_solution",
@@ -483,7 +484,7 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
         parameter_uses(request),
         constraints,
         get_constraints,
-        reference=lambda plan: to_solution(with_initial_solution(request, plan)),
+        reference=lambda plan: disruption_reference(request, plan),
     )
     solution = to_solution(request)
     config = _core.SolverConfig()
@@ -572,6 +573,13 @@ def with_initial_solution(
     return OrderPickingRequest.model_validate(data)
 
 
+def disruption_reference(request: OrderPickingRequest, reference: OrderPickingResponse | dict[str, Any]):
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a solution, or its JSON) as
+    the engine reads it, matched by trolley and pick task id like `with_initial_solution`.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a solution."""
+    return to_solution(with_initial_solution(request, reference))
+
+
 def disruption(
     request: OrderPickingRequest,
     solution: OrderPickingResponse | dict[str, Any],
@@ -584,6 +592,6 @@ def disruption(
     the pick tasks whose predecessor on their route changed. `reference` may be a plan of an
     earlier request: pick tasks it does not route are new and never count."""
     plan = to_solution(with_initial_solution(request, solution))
-    earlier = to_solution(with_initial_solution(request, reference))
+    earlier = disruption_reference(request, reference)
     units = [trolley.id for trolley in request.trolleys]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

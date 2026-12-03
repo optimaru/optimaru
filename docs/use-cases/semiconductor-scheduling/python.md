@@ -117,6 +117,24 @@ solved = solve_request(request)
 returned unchanged unless the search finds a strictly better schedule; a partial seed
 keeps its machines and relative order and is decoded.
 
+## Replanning
+
+To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
+the earlier plan as its reference (in no default set; see the constraint table and
+[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+
+```python
+from optimaru.semiconductor_scheduling import disruption, solve
+from optimaru.semiconductor_scheduling.constraints import DisruptionCost, get_constraints
+
+first = solve(problem)  # a model
+picks = [*get_constraints(), DisruptionCost(reference=first, weight=100)]
+again = solve(changed_problem, constraints=picks)
+disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reordered=...)
+```
+
+With a compiled problem, give the reference as `models.disruption_reference(problem, first)`.
+
 ## Parameters and their costs
 
 A request that sets a field which acts only through a cost, while its constraints leave

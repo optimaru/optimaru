@@ -44,6 +44,7 @@ __all__ = [
     "VehicleMetrics",
     "VehicleModel",
     "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "to_plan",
@@ -525,7 +526,7 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
         constraints,
         get_constraints,
         lambda picks: _core.constraint_costs(plan, picks),
-        reference=lambda solution: _reference_plan(request, solution),
+        reference=lambda solution: disruption_reference(request, solution),
     )
     config = _core.SolverConfig()
     config.stop.time_limit_seconds = request.time_limit_seconds
@@ -616,8 +617,8 @@ def with_initial_solution(problem: PdpRequest, solution: PdpSolution | dict[str,
     return PdpRequest.model_validate(data)
 
 
-def _reference_plan(request: PdpRequest, reference: PdpSolution | dict[str, Any]) -> _core.PdpRoutePlan:
-    """The compiled plan of `request` holding the routes of `reference`, as a ``DisruptionCost`` reads it.
+def disruption_reference(request: PdpRequest, reference: PdpSolution | dict[str, Any]) -> _core.PdpRoutePlan:
+    """The reference of a ``DisruptionCost`` pick on `request`: the compiled plan holding the routes of `reference`.
 
     Its unassigned pool is left empty: the pool is a list to the engine, so a stop in it would
     count when a later plan routes it, and a stop the reference does not route (unassigned in
@@ -637,6 +638,6 @@ def disruption(
     ``reordered`` the stops whose predecessor on their route changed. `reference` may be a plan of
     an earlier request: stops it does not route are new and never count."""
     plan = to_plan(with_initial_solution(request, solution).model_input)
-    earlier = _reference_plan(request, reference)
+    earlier = disruption_reference(request, reference)
     units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
     return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

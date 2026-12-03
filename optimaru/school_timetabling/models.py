@@ -40,6 +40,7 @@ __all__ = [
     "TimetableRequest",
     "TimetableResultModel",
     "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -447,7 +448,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
         constraints,
         get_constraints,
         lambda picks: constraint_costs(converted.table, picks),
-        reference=lambda plan: _converted(request, plan).table,
+        reference=lambda plan: disruption_reference(request, plan),
     )
     start = time.perf_counter()
     # The function that solves here: this one is what the API's side runs, and it must not send.
@@ -472,6 +473,17 @@ def _converted(request: TimetableRequest, solution: Any) -> convert.ConvertedPro
     converted = convert.convert_problem(request.model_input.model_dump(mode="json", exclude_none=True))
     convert.inject_solution(converted, starting.model_dump(mode="json")["lessons"])
     return converted
+
+
+def disruption_reference(request: TimetableRequest, reference: Any) -> "_core.canon.Timetable":
+    """The reference of a ``DisruptionCost`` pick on `request`: `reference` (a timetable, or its JSON)
+    as the engine reads it, lesson by lesson (`_converted`).
+
+    The engine compares lessons, and a course's lessons take its slots in order: start the solve
+    from the reference too (`with_initial_solution`), so that the lessons line up and a course
+    whose periods stay put costs nothing. `disruption()` compares course by course.
+    ``solve_request`` calls it for a ``DisruptionCost`` reference given as a timetable."""
+    return _converted(request, reference).table
 
 
 def _keep_reference_lessons(plan: convert.ConvertedProblem, reference: convert.ConvertedProblem) -> None:
