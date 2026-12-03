@@ -132,6 +132,8 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 //   unimproved_step_count_limit      Config::stall_step_limit   (0 = no limit)
 //   random_seed                      Config::seed
 //   parallel_solver_count            > 0
+//   cooperation_interval             Config::cooperation_interval, >= 0 (0 = independent)
+//   cooperation_margin               Config::cooperation_margin, finite and >= 0
 //   late_acceptance_size             Config::history_length, >= 0 with 0 = auto;
 //                                    > 0 when `late_acceptance_auto` is false
 //                                    (a use case without an automatic size)
@@ -180,6 +182,32 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                     throw pybind11::value_error("parallel_solver_count must be positive");
                 }
                 c.parallel_solver_count = count;
+            });
+    cls.def_property(
+            "cooperation_interval", [](const Config& c) { return c.cooperation_interval; },
+            [](Config& c, std::int64_t steps) {
+                if (steps < 0) {
+                    throw pybind11::value_error(
+                            "cooperation_interval must be >= 0 (0 = independent)");
+                }
+                c.cooperation_interval = steps;
+            });
+    cls.def_property(
+            "cooperation_seconds",
+            [](const Config& c) {
+                return std::chrono::duration<double>(c.cooperation_period).count();
+            },
+            [](Config& c, double s) {
+                const auto period = seconds_to_millis(s, "cooperation_seconds");
+                if (s > 0.0 && period.count() == 0) {
+                    throw pybind11::value_error("cooperation_seconds must be 0 or at least 0.001");
+                }
+                c.cooperation_period = period;
+            });
+    cls.def_property(
+            "cooperation_margin", [](const Config& c) { return c.cooperation_margin; },
+            [](Config& c, double margin) {
+                c.cooperation_margin = detail::non_negative_gap(margin, "cooperation_margin");
             });
     cls.def_property(
             "late_acceptance_size", [](const Config& c) { return c.history_length; },

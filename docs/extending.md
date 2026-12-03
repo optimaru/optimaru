@@ -249,6 +249,13 @@ starts wins, a stopped one included. So the function a start runs (`solve_one`)
 must leave `candidate.score` set also when the stop flag ended its search
 early: score after the engine returns, whatever made it return.
 
+Cooperative starts (`run.cooperation_interval`, `run.cooperation_seconds`) work
+through both as well: `solve_parallel_starts` puts the run's `CooperationHub` on
+each start's Config, and `optimaru::settings_from` passes it on to the engine, so
+a `solve_one` that builds its Settings with `settings_from` cooperates with no
+further code. Only the first engine search of each start meets the others; a
+start that never reaches one leaves the hub when `solve_one` returns.
+
 ### 3. Expose a switch (recommended)
 
 Add a field to the use case's `Solver::Config` (`my_moves = true`), bind it in

@@ -80,6 +80,19 @@
   and parallel starts mapped to optimaru's names, how to port a model onto a use case, and how a
   constraint of their own becomes a component (with links to the extending guides).
 
+- **Cooperative parallel starts (opt-in).** `config.run.cooperation_interval = K` makes the
+  parallel starts meet every K steps: each publishes its best, and a start whose best lags the
+  best of all by more than `config.run.cooperation_margin` (a fraction of the soft score, any hard
+  gap counts; default 0) goes on from that best with its own random stream. The meetings are
+  synchronous, so a run with a seed and a step limit stays reproducible.
+  `config.run.cooperation_seconds = T` meets every T seconds instead and never waits (not
+  reproducible). Every use case gets them through its `SolverConfig`, whichever pool runs its
+  starts (`Solver::solve_multistart`, `solve_parallel_starts`); the engine part is
+  `core/optimaru/search/cooperation.hpp`. Off by default: a default solve gives the same results
+  as before. On vehicle routing instances of 500 to 1,000 customers it lowered the mean gap in 17
+  of 20 measured cells at equal wall clock and thread count; on pickup and delivery, employee
+  scheduling and school timetabling it made no consistent difference (`docs/use-cases/README.md`).
+
 ## 0.14.0
 
 **From 0.13.0.** Additive: vehicle routing gains reload stops, so a vehicle can make several

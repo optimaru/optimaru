@@ -78,6 +78,15 @@ public:
         // best solution wins.
         int parallel_solver_count = 1;
 
+        // Cooperative parallel starts within each leg (the engine's
+        // RunSettings::cooperation_interval, cooperation_period and
+        // cooperation_margin): the starts meet every this many steps (or this
+        // much time) and the ones that lag go on from the best of all.
+        // 0 / 0 = independent.
+        std::int64_t cooperation_interval = 0;
+        std::chrono::milliseconds cooperation_period{0};
+        double cooperation_margin = 0.0;
+
         // ScoreChecks::Full re-verifies the incremental score against a full
         // recompute after every move (debugging aid; orders of magnitude
         // slower).

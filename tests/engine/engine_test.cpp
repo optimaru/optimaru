@@ -3161,6 +3161,261 @@ void testMoveTable() {
 
 }  // namespace
 
+// ===========================================================================
+// Cooperative parallel starts (RunSettings::cooperation_interval,
+// search/cooperation.hpp)
+// ===========================================================================
+namespace {
+
+struct TourProblem {  // what solve_parallel_starts needs: copies, and a score
+    TspSolution tour;
+    Score score{0, 0.0};
+};
+
+struct CooperativeConfig : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {};
+
+bool sameScore(const Score& a, const Score& b) {
+    return a.hard == b.hard && std::abs(a.soft - b.soft) <= 1e-6 * std::max(1.0, std::abs(a.soft));
+}
+
+double elapsedSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+}  // namespace
+
+void testCooperativeStarts() {
+    std::printf("== cooperative parallel starts ==\n");
+    const TspSolution base = buildRandomTsp(2, 120);
+    const auto nearby = [base](int a, int b) { return dist(base, a, b); };
+    const auto settingsFor = [&nearby](int starts, std::int64_t interval) {
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::seconds(60);
+        config.stop.step_limit = 30000;
+        config.run.seed = 7;
+        config.run.parallel_starts = starts;
+        config.run.cooperation_interval = interval;
+        config.selection.nearby.distance = nearby;
+        config.perturbation.enabled = true;
+        config.perturbation.unimproved_step_trigger = 500;
+        return config;
+    };
+    const auto multistart = [](const optimaru::Settings& config, TspSolution& tour) {
+        return optimaru::Solver<TspSolution>(config).solve_multistart(
+                tour, [] { return std::make_unique<TspCalculator>(); });
+    };
+    {  // A seed and a step limit give the same tour, whatever the threads do.
+        TspSolution first = base;
+        TspSolution second = base;
+        const Score a = multistart(settingsFor(4, 1500), first);
+        const Score b = multistart(settingsFor(4, 1500), second);
+        check(a == b && first.routes == second.routes,
+              "cooperative multi-start: the same seed and step limit give the same tour");
+    }
+    {  // One start has no one to meet: a plain solve.
+        TspSolution cooperative = base;
+        TspSolution plain = base;
+        const Score a = multistart(settingsFor(1, 1500), cooperative);
+        const Score b = multistart(settingsFor(1, 0), plain);
+        check(a == b && cooperative.routes == plain.routes,
+              "cooperation_interval with one start changes nothing");
+    }
+    {  // Through solve_parallel_starts: every start's bests are recorded; the
+        // run returns the best of all, and the starts that lag take a better
+        // start's tour at an epoch.
+        CooperativeConfig config;
+        config.time_limit = std::chrono::seconds(60);
+        config.step_limit = 30000;
+        config.seed = 3;
+        config.parallel_solver_count = 4;
+        config.cooperation_interval = 1500;
+        std::mutex mutex;
+        std::vector<std::vector<std::pair<std::int64_t, Score>>> reported(4);
+        const auto solveOnce = [&](TourProblem& problem) {
+            optimaru::solve_parallel_starts(
+                    config, problem,
+                    [&](const CooperativeConfig& start, TourProblem& candidate, int i) {
+                        optimaru::Settings settings = optimaru::settings_from(start);
+                        settings.selection.nearby.distance = nearby;
+                        settings.perturbation.unimproved_step_trigger = 500;
+                        settings.run.on_new_best = [&mutex, &reported, i](std::int64_t step,
+                                                                          const Score& score) {
+                            std::lock_guard<std::mutex> lock(mutex);
+                            reported[static_cast<std::size_t>(i)].emplace_back(step, score);
+                        };
+                        TspCalculator calculator;
+                        candidate.score = optimaru::Solver<TspSolution>(std::move(settings))
+                                                  .solve(candidate.tour, calculator);
+                    });
+        };
+        TourProblem problem{base, {}};
+        solveOnce(problem);
+        Score best = reported[0].back().second;
+        int taken = 0;
+        for (std::size_t i = 0; i < reported.size(); ++i) {
+            if (reported[i].back().second > best) best = reported[i].back().second;
+            for (const auto& [step, score] : reported[i]) {
+                if (step == 0 || step % config.cooperation_interval != 0) continue;
+                for (std::size_t j = 0; j < reported.size(); ++j) {
+                    if (j == i) continue;
+                    for (const auto& other : reported[j]) {
+                        if (other.first <= step && sameScore(other.second, score)) {
+                            ++taken;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        check(problem.score == best, "cooperative starts: the best of every start is returned");
+        check(taken > 0,
+              "cooperative starts: a start that lags goes on from a better start's tour");
+        TourProblem again{base, {}};
+        for (auto& bests : reported) bests.clear();
+        solveOnce(again);
+        check(again.score == problem.score && again.tour.routes == problem.tour.routes,
+              "cooperative solve_parallel_starts is reproducible for a seed and a step limit");
+    }
+    {  // A time limit alone ends a cooperative run on time.
+        optimaru::Settings config = settingsFor(4, 200);
+        config.stop.step_limit = 0;
+        config.stop.time_limit = std::chrono::milliseconds(500);
+        TspSolution tour = base;
+        const auto start = std::chrono::steady_clock::now();
+        multistart(config, tour);
+        check(elapsedSince(start) < 5.0, "a cooperative run ends at its time limit");
+    }
+    {  // A start that fails while the others wait at an epoch: no deadlock,
+        // the error comes out on the calling thread, the tour is untouched.
+        optimaru::Settings config = settingsFor(3, 500);
+        config.stop.step_limit = 0;
+        config.stop.time_limit = std::chrono::seconds(30);
+        config.run.on_new_best = [](std::int64_t step, const Score&) {
+            if (step >= 700) throw std::runtime_error("boom");
+        };
+        TspSolution tour = base;
+        const TspSolution before = tour;
+        const auto start = std::chrono::steady_clock::now();
+        std::string caught;
+        try {
+            multistart(config, tour);
+        } catch (const std::runtime_error& error) {
+            caught = error.what();
+        }
+        check(caught == "boom" && elapsedSince(start) < 10.0 && tour.routes == before.routes,
+              "cooperative multi-start: a failed start stops the others, its error is rethrown");
+    }
+    {  // Starts that never reach the engine (one throws, one returns) keep no
+        // one waiting.
+        CooperativeConfig config;
+        config.time_limit = std::chrono::seconds(30);
+        config.parallel_solver_count = 3;
+        config.cooperation_interval = 200;
+        for (const bool throws : {false, true}) {
+            TourProblem problem{base, {}};
+            const auto start = std::chrono::steady_clock::now();
+            bool caught = false;
+            try {
+                CooperativeConfig run = config;
+                if (!throws) run.step_limit = 3000;
+                optimaru::solve_parallel_starts(
+                        run, problem,
+                        [&](const CooperativeConfig& start, TourProblem& candidate, int i) {
+                            if (i == 1) {
+                                if (throws) throw std::runtime_error("no engine");
+                                candidate.score = Score{-1, 0.0};
+                                return;
+                            }
+                            optimaru::Settings settings = optimaru::settings_from(start);
+                            settings.selection.nearby.distance = nearby;
+                            optimaru::Solver<TspSolution> engine(std::move(settings));
+                            engine.share_stop_flag(start.stop_flag);
+                            TspCalculator calculator;
+                            candidate.score = engine.solve(candidate.tour, calculator);
+                        });
+            } catch (const std::runtime_error&) {
+                caught = true;
+            }
+            check(caught == throws && elapsedSince(start) < 10.0,
+                  throws ? "cooperative starts: a start that throws before the search stops the "
+                           "others"
+                         : "cooperative starts: a start without an engine search keeps no one "
+                           "waiting");
+        }
+    }
+    {  // A thread that cannot be created: the starts already waiting at an
+        // epoch are stopped and joined.
+        optimaru::Settings config = settingsFor(3, 200);
+        config.stop.step_limit = 0;
+        config.stop.time_limit = std::chrono::seconds(30);
+        optimaru::worker_thread_start_hook = [](int index) {
+            if (index == 2) {
+                throw std::system_error(
+                        std::make_error_code(std::errc::resource_unavailable_try_again),
+                        "injected thread creation failure");
+            }
+        };
+        TspSolution tour = base;
+        const auto start = std::chrono::steady_clock::now();
+        bool caught = false;
+        try {
+            multistart(config, tour);
+        } catch (const std::system_error&) {
+            caught = true;
+        }
+        optimaru::worker_thread_start_hook = nullptr;
+        check(caught && elapsedSince(start) < 10.0,
+              "cooperative multi-start: a thread creation failure stops the waiting starts");
+    }
+    {  // The hub: a start that leaves with its best is a candidate of later
+        // epochs, and the epoch's best goes to the lowest start on ties.
+        optimaru::CooperationHub hub(3);
+        auto solution = std::make_shared<const int>(1);
+        hub.leave(2, Score{0, -1.0}, solution);
+        hub.leave(1);
+        optimaru::CooperationHub::Best best;
+        const bool met = hub.exchange(0, Score{0, -1.0}, std::make_shared<const int>(0), best,
+                                      [] { return false; });
+        check(met && best.start == 0 && best.score == (Score{0, -1.0}),
+              "CooperationHub: the lowest start wins a tie, a start that left counts");
+        check(!hub.exchange(1, Score{}, nullptr, best, [] { return false; }) && hub.has_left(1),
+              "CooperationHub: a start that left does not meet again");
+    }
+    {  // A start that took another's best and publishes nothing new keeps its
+        // own old publication, score and solution together: its new score next
+        // to its old solution would win the tie and hand that solution out.
+        optimaru::CooperationHub hub(2);
+        auto own = std::make_shared<const int>(0);
+        auto better = std::make_shared<const int>(1);
+        optimaru::CooperationHub::Best best;
+        hub.share(0, Score{0, -120.0}, own, best);
+        hub.share(1, Score{0, -100.0}, better, best);
+        hub.share(0, Score{0, -100.0}, nullptr, best);
+        check(best.start == 1 && best.solution == better && best.score == (Score{0, -100.0}),
+              "CooperationHub: a start that took a best does not republish it as its own");
+    }
+    {  // Bad values are refused before anything runs.
+        optimaru::Settings negative = settingsFor(2, -1);
+        TspSolution tour = base;
+        bool refused = false;
+        try {
+            multistart(negative, tour);
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        CooperativeConfig nan;
+        nan.cooperation_margin = std::numeric_limits<double>::quiet_NaN();
+        bool refusedMargin = false;
+        try {
+            optimaru::check_config(nan);
+        } catch (const std::invalid_argument&) {
+            refusedMargin = true;
+        }
+        check(refused && refusedMargin && tour.routes == base.routes,
+              "a negative cooperation_interval and a NaN margin are refused");
+    }
+}
+
 int main() {
     const Score optimum = bruteForceOptimum(buildTaskInstance());
     const Score separableOptimum = bruteForceOptimum(buildSeparableInstance());
@@ -3198,6 +3453,7 @@ int main() {
     testAcceptanceConfig();
     testStallStepLimitAndRequestStop();
     testHardMediumSoftScore();
+    testCooperativeStarts();
 
     if (failures == 0) {
         std::printf("\nAll engine tests PASSED.\n");

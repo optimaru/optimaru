@@ -82,6 +82,19 @@ public:
         return false;
     }
 
+    // Whether to give up waiting for the other starts of a cooperative run
+    // (search/cooperation.hpp): a stop request or the time limit. Not the
+    // stall limits, which do not count the wait (on_wait).
+    bool should_stop_waiting() {
+        if (requested_.reached()) return true;
+        state_.now = StopClock::now();
+        return runtime_.reached(state_);
+    }
+
+    // A cooperative start waited this long for the others: the wait is not
+    // time without improvement.
+    void on_wait(StopClock::duration waited) { state_.last_improvement += waited; }
+
     // Call whenever the best score improves (feeds the stall limits).
     void on_improvement(std::int64_t step) {
         // Improvements are much rarer than move evaluations. Sample here so

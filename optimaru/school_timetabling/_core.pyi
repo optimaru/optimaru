@@ -281,9 +281,19 @@ class SolverConfig:
         """0 is a non-deterministic seed; any other value is reproducible (with several starts
         and a target that is reached, the start that reaches it first can differ between runs)."""
         parallel_solver_count: int
-        """Independent parallel starts (engine multi-start): worker i gets
+        """Parallel starts (independent unless cooperation is set) (engine multi-start): worker i gets
         random_seed+i and the full budget; the best solution wins. A start that reaches
         `stop.target_score` stops the others. Default 1."""
+        cooperation_interval: int
+        """Cooperative parallel starts: every this many steps the starts meet, and a start whose
+        best lags the best of all by more than `cooperation_margin` goes on from that best with its
+        own random stream. Reproducible for a seed and a step limit. 0 (default) = independent."""
+        cooperation_seconds: float
+        """The same every this many seconds of a start's search, without waiting for the others
+        (not reproducible); used when `cooperation_interval` is 0. 0 (default) = off."""
+        cooperation_margin: float
+        """How far a start's best may lag the best of all before it goes on from it: a fraction of
+        the soft score (any hard gap counts). Default 0."""
         full_assert: bool
         """True checks the incremental score against a full recompute after every
         move (debugging; very slow)."""

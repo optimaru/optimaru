@@ -122,6 +122,33 @@ def test_parallel_starts_return_the_best_single_start(use_case):
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_cooperative_starts_are_reproducible(use_case):
+    """Cooperative starts (run.cooperation_interval) meet after the same steps whatever the
+    threads do, so a seeded, step-limited run gives the same score every time, and a run with
+    a time limit alone (cooperation_seconds: the starts do not wait) ends on time. Every use
+    case gets them through its SolverConfig, whichever pool runs its starts."""
+    module = use_case_module(use_case)
+
+    def score(steps, interval):
+        config = module.SolverConfig()
+        config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
+        config.stop.step_limit = steps
+        config.run.random_seed = 5
+        config.run.parallel_solver_count = 3
+        config.run.cooperation_interval = interval
+        return score_of(module.solve(small_problem(use_case), config=config))
+
+    assert score(2000, 300) == score(2000, 300), "a cooperative step-limited run is not reproducible"
+    timed = module.SolverConfig()
+    timed.stop.time_limit_seconds = 0.5
+    timed.run.parallel_solver_count = 3
+    timed.run.cooperation_seconds = 0.05
+    started = time.monotonic()
+    module.solve(small_problem(use_case), config=timed)
+    assert time.monotonic() - started < 10.0
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case):
     """A start that reaches the target stops the others, and the best candidate wins, one that
     was stopped on the way included. Whichever start that is, the score on the result is the
