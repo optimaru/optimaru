@@ -9,7 +9,7 @@ are saved with their outputs, so you can read them on GitHub without running any
 ## Run them
 
 ```bash
-pip install "optimaru>=0.9.0" matplotlib jupyter
+pip install "optimaru>=0.13.0" matplotlib jupyter
 jupyter lab
 ```
 
@@ -20,7 +20,8 @@ Requires Python 3.11+ and optimaru 0.5.1 or later; the vehicle-routing and picku
 need 0.6.0 or later, which takes depots and travel profiles, the last section of the order-picking
 notebook ("Another warehouse") needs 0.9.0 or later, which takes the layout, and the box-sizing and
 container-loading notebooks need 0.9.0 or later, the first release with `optimaru.box_sizing` and
-`optimaru.container_loading`. Each notebook
+`optimaru.container_loading`, and the school-timetabling notebook needs 0.13.0 or later, the
+release whose school-timetabling Python API it uses. Each notebook
 stands alone, so you can download a single file and run it.
 
 Most solves stop on a time limit, so your scores and charts can differ a little from the saved outputs,
