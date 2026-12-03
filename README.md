@@ -226,7 +226,7 @@ tournament. Allocation and packing: bed allocation, bin packing, box sizing,
 container loading (3D), knapsack, assembly-line balancing, quadratic assignment, max-cut.
 
 ```sh
-uv sync                                    # editable install; builds all 24 extensions in place
+uv sync                                    # editable install; builds all 24 extensions (and modeling's) in place
 uv run pytest                              # every Python test
 export OPTIMARU_USE_CASES=knapsack         # or build only the use cases you work on
 uv sync && uv run pytest tests/knapsack    # (uv rebuilds when the variable changes)

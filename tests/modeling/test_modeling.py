@@ -5,10 +5,11 @@ import random
 
 import pytest
 
-pytest.importorskip("optimaru.modeling._engine", reason="the modeling extension is not built")
+from .._build import use_case_module
+
+om = use_case_module("modeling")
 
 from optimaru import _api  # noqa: E402
-from optimaru import modeling as om  # noqa: E402
 from optimaru.modeling import _engine  # noqa: E402
 
 
@@ -349,3 +350,29 @@ def test_solver_config_is_grouped():
     assert config.perturbation.enabled is True
     assert config.strategies.iterated_local_search_weight == 0.0
     assert config.acceptance.rule == om.AcceptorType.LATE_ACCEPTANCE
+
+
+def test_a_fractional_hard_cost_counts_as_a_violation():
+    model = om.AssignmentModel(entities=2, values=2)
+    model.constraint(lambda v, m: 0.3 * len(m) if v == 1 else 0.0, name="overload", level="hard")
+    assert om.calculate_score(model, [1, 0]) == om.Score(-1, 0.0, 0.0)
+    assert om.calculate_score(model, [0, 0]).feasible
+    with pytest.raises(ValueError, match="whole number"):
+        model.constraint(lambda v, m: 0, name="half", level="hard", weight=0.5)
+    with pytest.raises(ValueError, match="whole-number"):
+        om.AssignmentModel(
+            entities=1, values=1, allow_unassigned=True, unassigned_level="hard", unassigned_penalties=[0.5]
+        )
+
+
+def test_a_quantile_rank_is_exact_for_decimal_alphas():
+    totals = list(range(1, 101))
+    assert om.risk_value(om.quantile(0.07), totals) == 7.0
+    assert _engine.risk_value("quantile", 0.07, totals) == 7.0
+
+
+def test_a_unit_scenario_constraint_reports_its_scope():
+    model = om.ListModel(lists=2, elements=2, scenarios=[1, 2])
+    model.constraint(lambda r, el, s: s * len(el), name="load", risk=om.worst_case())
+    costs = om.constraint_costs(model, [[0], [1]])["load"]
+    assert (costs["global"], costs["costs"]) == (False, [4.0])

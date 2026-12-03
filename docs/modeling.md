@@ -88,7 +88,9 @@ A cost is a finite number. Positive is a penalty, negative a reward: a reward ma
 soft or medium, never hard (a hard cost is a violation, so a negative one would cancel
 another; the engine raises ValueError). The score is three levels, higher is better and
 compared hard first: each level is minus the weighted costs on it, `weight` in units of
-the level. Hard is rounded to a whole number per unit; medium and soft stay floats.
+the level. A hard cost is rounded up to a whole number (a violation of 0.3 counts as 1,
+so a solution with any violation is never reported feasible) and a hard weight is a whole
+number; medium and soft stay floats.
 During the search medium is folded into soft as `medium * 10**9 + soft`, as in vehicle
 routing, so one medium unit outweighs any soft total below 10^9.
 

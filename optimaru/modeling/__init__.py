@@ -194,7 +194,7 @@ def risk_value(risk: Risk, totals: Iterable[float]) -> float:
     values = sorted(given)
     if risk.kind == "worst":
         return values[-1]
-    var = values[min(max(math.ceil(risk.alpha * count) - 1, 0), count - 1)]
+    var = values[min(max(math.ceil(risk.alpha * count - 1e-9) - 1, 0), count - 1)]  # as risk.hpp
     if risk.kind == "quantile":
         return var
     return var + sum(max(0.0, t - var) for t in values) / ((1.0 - risk.alpha) * count)
@@ -271,6 +271,8 @@ class Model:
             if len(penalties) != self.items or not all(math.isfinite(p) and p >= 0 for p in penalties):
                 raise ValueError(f"unassigned_penalties must hold {self.items} finite numbers >= 0")
         self.unassigned_penalties = penalties
+        if self.unassigned_level == "hard" and any(v != int(v) for v in (self.unassigned_weight, *penalties)):
+            raise ValueError("a hard unassigned penalty needs a whole-number weight and penalties")
         #: The scenarios a constraint with a risk measure is evaluated on, in order.
         self.scenarios: list[Any] = [] if scenarios is None else list(scenarios)
         if distance is not None and not callable(distance):
@@ -322,12 +324,15 @@ class Model:
                 raise TypeError(f"{label}: risk must be a Risk (expected(), quantile(a), cvar(a), worst_case())")
             if batch and risk is None:
                 raise ValueError(f"{label}: batch=True is for a scenario constraint (give it a risk)")
+            checked = _check_weight(weight, label)
+            if _check_level(level, label) == "hard" and checked != int(checked):
+                raise ValueError(f"{label}: a hard weight must be a whole number, not {weight!r}")
             self.constraints.append(
                 Constraint(
                     name=label,
                     fn=function,
-                    level=_check_level(level, label),
-                    weight=_check_weight(weight, label),
+                    level=level,
+                    weight=checked,
                     scope=scope,
                     risk=risk,
                     batch=bool(batch),
@@ -599,8 +604,9 @@ def constraint_costs(model: AssignmentModel | ListModel, solution: Any) -> dict[
     """What every constraint costs on ``solution``, by name, in the model's order (``unassigned`` last).
 
     Each entry: ``level``, ``weight``, ``global`` (False for a unit constraint),
-    ``costs`` (the raw costs: one per unit for a unit constraint, the single value for a
-    global or a scenario constraint, after its risk measure; the unassigned penalty's sum)
+    ``costs`` (the raw costs, a hard one rounded up: one per unit for a unit constraint, the
+    single value for a global or a scenario constraint, after its risk measure; the
+    unassigned penalty's sum)
     and ``total`` (weighted, positive = a penalty, in units of its level: a level of the
     score is minus the sum of its totals).
     """

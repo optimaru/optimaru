@@ -611,7 +611,7 @@ default fast path, with the steps per second measured on the way.
 
 ## How the extensions are built
 
-[`setup.py`](../../setup.py) builds one extension per use case
+[`setup.py`](../../setup.py) builds one extension per use case (and one for the modeling layer, below)
 (`optimaru.<use case>._core`, for every subpackage with a `_core.pyi`) from
 `optimaru/<use case>/cpp/bindings.cpp` and every `.cpp` under `cpp/<ns>/`
 (not `cpp/main.cpp`, the demo), the same sources as the core library in its `CMakeLists.txt`. `uv sync` installs the package in editable mode and

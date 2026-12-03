@@ -7,11 +7,9 @@ The models are those of examples/modeling.ipynb and docs/modeling.md: a knapsack
 
 import random
 
-import pytest
+from .._build import use_case_module
 
-pytest.importorskip("optimaru.modeling._engine", reason="the modeling extension is not built")
-
-from optimaru import modeling as om  # noqa: E402
+om = use_case_module("modeling")
 
 
 def knapsack_model(weights, values, capacity) -> om.AssignmentModel:
@@ -51,7 +49,7 @@ def cvrp_model(demands, capacity, vehicles, durations) -> om.ListModel:
 
 
 def test_the_knapsack_model_scores_as_the_use_case():
-    knapsack = pytest.importorskip("optimaru.knapsack")
+    knapsack = use_case_module("knapsack")
     rng = random.Random(7)
     weights = [rng.randint(1, 30) for _ in range(25)]
     values = [rng.randint(1, 40) for _ in range(25)]
@@ -83,7 +81,7 @@ def vrp_plan(vrp, points, durations, demands, vehicles, capacity):
 
 
 def test_the_cvrp_model_scores_as_vehicle_routing():
-    vrp = pytest.importorskip("optimaru.vehicle_routing")
+    vrp = use_case_module("vehicle_routing")
     rng = random.Random(11)
     points, durations, demands, vehicles = random_cvrp(rng)
     capacity = 25
@@ -102,7 +100,7 @@ def test_the_cvrp_model_scores_as_vehicle_routing():
 
 
 def test_a_solved_generic_cvrp_is_feasible_and_scores_as_vehicle_routing():
-    vrp = pytest.importorskip("optimaru.vehicle_routing")
+    vrp = use_case_module("vehicle_routing")
     rng = random.Random(5)
     points, durations, demands, vehicles = random_cvrp(rng, visits=10, vehicles=3)
     model = cvrp_model(demands, 25, vehicles, durations)

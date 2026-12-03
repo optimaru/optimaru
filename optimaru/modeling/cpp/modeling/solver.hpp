@@ -225,7 +225,13 @@ py::list costs(const ModelSpec& spec, Solution& solution) {
         entry["name"] = raw[i].name;
         entry["level"] = optimaru::level_name(raw[i].level);
         entry["weight"] = raw[i].weight;
-        entry["global"] = raw[i].is_global;
+        // The declared scope: a scenario constraint of unit scope is kept as an
+        // engine global (its risk is over the whole solution) but is a unit one.
+        bool global = false;
+        for (const ConstraintSpec& c : spec.constraints) {
+            if (c.name == raw[i].name) global = c.global;
+        }
+        entry["global"] = global;
         std::vector<double> units = raw[i].unit_costs;
         const int excluded = excluded_unit(solution);
         if (!raw[i].is_global && excluded >= 0) {

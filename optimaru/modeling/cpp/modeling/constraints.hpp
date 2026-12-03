@@ -61,6 +61,14 @@ inline double checked_cost(const py::handle& result, const std::string& name,
     return value;
 }
 
+// What the objective is handed: a hard cost rounded UP to a whole number, so
+// that a violation of 0.3 still counts as one (the objective would round it to
+// 0 and call the solution feasible). The tolerance keeps a whole number that
+// picked up a rounding residue (a mean over scenarios) where it is.
+inline double level_cost(double value, optimaru::Level level) {
+    return level == optimaru::Level::Hard ? std::ceil(value - 1e-9) : value;
+}
+
 inline py::list to_list(const std::vector<int>& members) {
     py::list out(members.size());
     for (std::size_t i = 0; i < members.size(); ++i) out[i] = py::int_(members[i]);
@@ -139,7 +147,8 @@ struct PyUnitConstraint final : optimaru::UnitConstraint<Solution> {
 
     double cost(const Solution& /*solution*/, int unit,
                 const std::vector<int>& members) const override {
-        return checked_cost(fn_(unit, to_list(members)), this->name, this->level);
+        return level_cost(checked_cost(fn_(unit, to_list(members)), this->name, this->level),
+                          this->level);
     }
     // Every unit but "none" or the pool, which only the unassigned penalty
     // reads (empty scope: there is neither, every unit counts).
@@ -229,7 +238,7 @@ struct PyGlobalConstraint final : PyGlobalBase<Solution> {
 
 protected:
     double evaluate(const py::list& view) const override {
-        return checked_cost(fn_(view), this->name, this->level);
+        return level_cost(checked_cost(fn_(view), this->name, this->level), this->level);
     }
 
 private:
@@ -248,8 +257,9 @@ struct ScenarioGlobalConstraint final : PyGlobalBase<Solution> {
 
 protected:
     double evaluate(const py::list& view) const override {
-        return risk_value(risk_,
-                          scenario_costs(fn_, batch_, scenarios_, this->name, this->level, view));
+        return level_cost(risk_value(risk_, scenario_costs(fn_, batch_, scenarios_, this->name,
+                                                           this->level, view)),
+                          this->level);
     }
 
 private:
@@ -280,20 +290,14 @@ struct ScenarioUnitConstraint final : optimaru::GlobalConstraint<Solution> {
                          const std::vector<int>& members) override {
         if (unit != excluded_) rows_[static_cast<std::size_t>(unit)] = row(unit, members);
     }
-    double cost() const override { return risk_value(risk_, totals()); }
+    double cost() const override {
+        return level_cost(risk_value(risk_, totals(nullptr, 0)), this->level);
+    }
 
     bool supports_preview() const override { return true; }
     double preview_cost(const Solution& /*solution*/, const optimaru::PreviewedUnit* changes,
                         int count) const override {
-        std::vector<double> sums = totals();
-        for (int c = 0; c < count; ++c) {
-            const int unit = changes[c].unit;
-            if (unit == excluded_) continue;
-            const std::vector<double> candidate = row(unit, *changes[c].members);
-            const std::vector<double>& current = rows_[static_cast<std::size_t>(unit)];
-            for (std::size_t s = 0; s < sums.size(); ++s) sums[s] += candidate[s] - current[s];
-        }
-        return risk_value(risk_, std::move(sums));
+        return level_cost(risk_value(risk_, totals(changes, count)), this->level);
     }
 
 private:
@@ -302,11 +306,25 @@ private:
                               to_list(members));
     }
     // Summed afresh at every score, unit by unit in order, so the total does
-    // not depend on the order of the changes that led to it.
-    std::vector<double> totals() const {
+    // not depend on the order of the changes that led to it, and a preview
+    // (the touched units' candidate rows in place of theirs) sums exactly as
+    // the applied move will.
+    std::vector<double> totals(const optimaru::PreviewedUnit* changes, int count) const {
+        std::vector<std::vector<double>> candidates(static_cast<std::size_t>(count));
+        for (int c = 0; c < count; ++c) {
+            if (changes[c].unit != excluded_) {
+                candidates[static_cast<std::size_t>(c)] = row(changes[c].unit, *changes[c].members);
+            }
+        }
         std::vector<double> sums(scenarios_.size(), 0.0);
-        for (const std::vector<double>& r : rows_) {
-            for (std::size_t s = 0; s < sums.size(); ++s) sums[s] += r[s];
+        for (std::size_t u = 0; u < rows_.size(); ++u) {
+            const std::vector<double>* r = &rows_[u];
+            for (int c = 0; c < count; ++c) {
+                if (changes[c].unit == static_cast<int>(u) && changes[c].unit != excluded_) {
+                    r = &candidates[static_cast<std::size_t>(c)];
+                }
+            }
+            for (std::size_t s = 0; s < sums.size(); ++s) sums[s] += (*r)[s];
         }
         return sums;
     }

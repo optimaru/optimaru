@@ -43,7 +43,9 @@ inline double risk_value(const Risk& risk, std::vector<double> totals) {
         case Risk::Kind::Quantile:
         case Risk::Kind::CVaR: {
             std::sort(totals.begin(), totals.end());
-            const auto rank = static_cast<long>(std::ceil(risk.alpha * count)) - 1;
+            // alpha * count in floating point can land just above a whole number
+            // (0.07 * 100 = 7.000000000000001): such a rank is the whole number.
+            const auto rank = static_cast<long>(std::ceil(risk.alpha * count - 1e-9)) - 1;
             const double var = totals[static_cast<std::size_t>(
                     std::clamp<long>(rank, 0, static_cast<long>(totals.size()) - 1))];
             if (risk.kind == Risk::Kind::Quantile) return var;
