@@ -174,7 +174,7 @@ and 60 s per instance, and at 300 s as well on CVRPLIB Set X. No other solver is
 tables. The gap is (value − best known) / best known, averaged over the runs with a complete plan;
 "within 1%" counts all runs, so a run without a complete plan counts against it. Each set's
 README has the full tables: the median, the runs at the best known and within 2%, and the mean
-gap by size or class.
+gap by size or class where the set has them.
 
 - **One seed per instance and budget** (seed 0; the bin packing, QAPLIB and SALBP runners'
   default, 1): a row is one run, not an average. To show how far one run moves, ten Set X
@@ -193,9 +193,9 @@ gap by size or class.
 - **Left out**: Augerat Set A (27 small instances, most at their optimum within 30 s already) and
   RG30, whose runner carries no reference makespans. The generated comparisons have no best known.
 
-The runs are made on one machine with at most four single-threaded runs side by side, the other
-work on the machine kept to the efficiency cores (`taskpolicy -b`); every table states the
-machine, the engine and how many runs shared it. The tables below were measured on 2026-12-03 on
+The runs are made on one machine with at most four single-threaded runs side by side, and the
+measuring session's own other work (builds, tests) kept to the efficiency cores (`taskpolicy -b`);
+every table states the machine, the engine and how many runs shared it. The tables below were measured on 2026-12-03 on
 `main` at 1122cd3 (after 0.13.0, before 0.14.0): the public sets of pickup and delivery, bin
 packing, QAPLIB and SALBP from 10:52 to 12:26 KST, four lanes side by side, and the vehicle
 routing sets from 15:03 to 19:54 KST (`--jobs 4`; the seed spread two runs per seed, side by
@@ -209,7 +209,7 @@ routing README (measured on 0.12.1 on 2026-11-30) has a mean gap of 1.45%, betwe
 <!-- budgets:start -->
 | Set | Instances | 10 s: mean gap · within 1% | 60 s: mean gap · within 1% | 300 s: mean gap · within 1% |
 | --- | ---: | ---: | ---: | ---: |
-| [CVRPLIB Set X](vehicle-routing/README.md) | 100 | 1.63% · 30% | 1.32% · 40% | 1.09% · 56% |
+| [CVRPLIB Set X](vehicle-routing/README.md) | 100 | 1.63% · 29% | 1.32% · 40% | 1.09% · 56% |
 | [Solomon VRPTW (100 customers)](vehicle-routing/README.md) | 56 | 1.01% · 59% | 0.87% · 64% | not run |
 | [Gehring & Homberger VRPTW (200 to 1000 customers)](vehicle-routing/README.md) | 300 | 7.79% · 11% | 5.73% · 14% | not run |
 | [Li & Lim PDPTW (100 customers)](pickup-delivery/cpsat/PUBLIC_BENCHMARKS.md) | 56 | -0.69% · 95% | -0.69% · 95% | not run |
@@ -217,7 +217,7 @@ routing README (measured on 0.12.1 on 2026-11-30) has a mean gap of 1.45%, betwe
 | [QAPLIB (30 to 50 facilities)](quadratic-assignment/cpsat/PUBLIC_BENCHMARKS.md) | 28 | 0.28% · 86% | 0.21% · 89% | not run |
 | [SALBP-1](assembly-line-balancing/README.md) | 20 | 0.91% · 70% | 0.91% · 70% | not run |
 
-Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget, at most 4 runs side by side. Each set's README has the tables by size or class and the median, the share at the best known and within 2%.
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget, at most 4 runs side by side. Each set's README has the tables by size or class where the set has them, and the median, the runs at the best known and within 2%. Instances without a reference solution are left out (5 of QAPLIB (30 to 50 facilities)).
 <!-- budgets:end -->
 
 ## Publishing results

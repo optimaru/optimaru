@@ -1031,8 +1031,8 @@ def budget_stats(runs: list[BudgetRun]) -> dict:
     """Mean and median gap over the complete runs, and how many runs reach the best known or come
     within 1% and 2% of it (out of all runs: a run without a complete plan is within nothing)."""
     gaps = [run.gap for run in runs if run.gap is not None]
-    # Half the printed precision: a gap shown as 0.00% is at the best known.
-    tolerance = 0.005
+    # Floating-point noise is not a miss; a gap of a thousandth of a percent is.
+    tolerance = 1e-9
     return {
         "instances": len(runs),
         "complete": len(gaps),
@@ -1066,6 +1066,7 @@ def load_budgets(directory: Path) -> dict[str, dict]:
             held[seconds] = {"runs": runs, **protocol}
         else:
             held[seed] = runs
+            entry.setdefault("spread_jobs", []).append(protocol["jobs"] or 1)
     for name, entry in found.items():
         instances = {frozenset(run.instance for run in budget["runs"]) for budget in entry["budgets"].values()}
         if len(instances) > 1:
@@ -1239,11 +1240,19 @@ def budgets_summary_block(timed: dict[str, dict], args: argparse.Namespace) -> s
         count = len(next(iter(entry["budgets"].values()))["runs"])
         link = os.path.relpath(BUDGET_SETS[name].readme, BENCHMARKS)
         lines.append(f"| [{BUDGET_SETS[name].title}]({link}) | {count} | {' | '.join(cells)} |")
+    unreferenced = [
+        f"{entry['budgets'][next(iter(entry['budgets']))]['unreferenced']} of {BUDGET_SETS[name].title}"
+        for name, entry in timed.items()
+        if next(iter(entry["budgets"].values()))["unreferenced"]
+    ]
+    left_out = (
+        f" Instances without a reference solution are left out ({_listed(unreferenced)})." if unreferenced else ""
+    )
     lines += [
         "",
         f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, one run per "
         f"instance and budget, at most {args.side_by_side} runs side by side. Each set's README has the tables by size or class "
-        "and the median, the share at the best known and within 2%.",
+        "where the set has them, and the median, the runs at the best known and within 2%." + left_out,
     ]
     return "\n".join(lines)
 
@@ -1273,6 +1282,8 @@ def budgets_dataset(name: str, entry: dict, args: argparse.Namespace) -> dict:
         "stats": [budget_stats(budget["runs"]) for budget in budgets.values()],
         "groupTitle": spec.group_title,
         "groups": groups,
+        # Instances of the run without a reference solution, left out of `stats`.
+        "leftOut": first["unreferenced"],
         "date": args.date,
         "machine": {"en": args.machine, "ko": args.machine_ko},
         "engine": args.engine,
@@ -1314,6 +1325,8 @@ export interface BudgetSet {
   stats: BudgetStats[];
   groupTitle: string;
   groups: BudgetGroup[];
+  /** Instances of the run without a reference solution, left out of the stats. */
+  leftOut: number;
   date: string;
   machine: { en: string; ko: string };
   /** The engine version measured. */
@@ -1898,7 +1911,7 @@ def main() -> None:
     parser.add_argument(
         "--side-by-side",
         type=int,
-        default=1,
+        default=None,
         help="the most budgets/ runs that shared the machine at once (each single-threaded), as the tables state it",
     )
     args = parser.parse_args()
@@ -1911,7 +1924,12 @@ def main() -> None:
             raise SystemExit(f"the budgets sets are published together; budgets/ has none of {', '.join(missing)}")
         if not args.engine:
             raise SystemExit("--engine names the engine version the budgets/ files measured")
-        recorded = max(b["jobs"] or 1 for entry in timed.values() for b in entry["budgets"].values())
+        if args.side_by_side is None:
+            raise SystemExit("--side-by-side states how many budgets/ runs shared the machine at once")
+        recorded = max(
+            [b["jobs"] or 1 for entry in timed.values() for b in entry["budgets"].values()]
+            + [jobs for entry in timed.values() for jobs in entry.get("spread_jobs", [])]
+        )
         if recorded > args.side_by_side:
             raise SystemExit(f"budgets/: a file records {recorded} runs side by side, more than --side-by-side")
 

@@ -90,7 +90,7 @@ done
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 10 s | 28/28 | 0.28% | 0.00% | 15/28 | 24/28 | 28/28 |
-| 60 s | 28/28 | 0.21% | 0.00% | 19/28 | 25/28 | 28/28 |
+| 60 s | 28/28 | 0.21% | 0.00% | 18/28 | 25/28 | 28/28 |
 
 Between budgets, same seed: from 10 s to 60 s 10 instances ended better and 0 worse.
 

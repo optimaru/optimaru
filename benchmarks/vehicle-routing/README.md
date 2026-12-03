@@ -126,17 +126,20 @@ The tables at the end of this file (`budgets` block) measure the engine alone ag
 best-known solutions at several budgets: Set X at 10, 60 and 300 s, Solomon and Gehring &
 Homberger at 10 and 60 s, one run per instance and budget with seed 0, four runs side by side.
 Ten Set X instances (two per size bucket, `--limit-per-bucket 2`) are also run with seeds 1 and 2,
-two runs per seed side by side, to show how far one run moves with its seed. The publisher reads
+the two seeds at once with two runs each, to show how far one run moves with its seed. The publisher reads
 the files from `budgets/` (see [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)):
 
 ```sh
 for s in 10 60 300; do
   uv run python -m vrp_benchmark --series x --backend engine --seconds $s --jobs 4 \
     --catalog-source mirror --out budgets/vrp-x.${s}s.json
+done
+for s in 10 60 300; do  # the two seeds at once, two runs each
   for seed in 1 2; do
     uv run python -m vrp_benchmark --series x --limit-per-bucket 2 --backend engine --seconds $s \
-      --seed $seed --jobs 2 --catalog-source mirror --out budgets/vrp-x.${s}s.seed$seed.json
+      --seed $seed --jobs 2 --catalog-source mirror --out budgets/vrp-x.${s}s.seed$seed.json &
   done
+  wait
 done
 for s in 10 60; do
   for series in solomon homberger; do
@@ -733,7 +736,7 @@ Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, si
 
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 s | 100/100 | 1.63% | 1.41% | 1/100 | 30/100 | 68/100 |
+| 10 s | 100/100 | 1.63% | 1.41% | 1/100 | 29/100 | 68/100 |
 | 60 s | 100/100 | 1.32% | 1.13% | 1/100 | 40/100 | 80/100 |
 | 300 s | 100/100 | 1.09% | 0.95% | 2/100 | 56/100 | 87/100 |
 
@@ -794,8 +797,8 @@ Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 112
 
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 s | 300/300 | 7.79% | 6.55% | 16/300 | 33/300 | 52/300 |
-| 60 s | 300/300 | 5.73% | 4.69% | 18/300 | 42/300 | 61/300 |
+| 10 s | 300/300 | 7.79% | 6.55% | 14/300 | 33/300 | 52/300 |
+| 60 s | 300/300 | 5.73% | 4.69% | 17/300 | 42/300 | 61/300 |
 
 | Customers | Instances | 10 s | 60 s |
 | --- | ---: | ---: | ---: |

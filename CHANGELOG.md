@@ -9,7 +9,8 @@
   the spread. Each set's README has the mean and median gap, the runs at the best known and within
   1% and 2%, and the mean gap by size or class; `benchmarks/README.md` has the summary and the
   protocol. `scripts/publish_benchmarks.py` writes the tables from `budgets/` (`--engine` names the
-  engine measured) and the homepage's `src/data/benchmarkBudgets.ts`.
+  engine measured, `--side-by-side` how many runs shared the machine) and the homepage's
+  `src/data/benchmarkBudgets.ts`.
 
 ## 0.15.0
 

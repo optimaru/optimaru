@@ -918,3 +918,52 @@ def test_the_budget_sets_are_published_together_and_name_their_engine(tmp_path, 
     _write_budgets(tmp_path / "budgets", {"vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})})
     with pytest.raises(SystemExit, match="published together; budgets/ has none of vrptw-solomon"):
         publish.main()
+
+
+def test_at_best_known_means_at_or_below_it_and_unreferenced_instances_are_named() -> None:
+    runs, _ = publish.budget_runs(
+        "vrp-x", _budget_x(10.0, 0, {"X-n101-k25": (100, 0.004), "X-n106-k14": (105, -0.1)}), 10.0
+    )
+    assert publish.budget_stats(runs)["atBest"] == 1
+    qap = [
+        {
+            "instance": name,
+            "size": 30,
+            "qaplib_best_known": best,
+            "budget": 10.0,
+            "seed": 1,
+            "runs": [{"solver": "engine", "objective": 10, "gap_to_qaplib_percent": None if best is None else 0.5}],
+        }
+        for name, best in (("tai30a", 9), ("esc32a", None))
+    ]
+    runs, protocol = publish.budget_runs("qaplib", qap, 10.0)
+    assert [run.instance for run in runs] == ["tai30a"] and protocol["unreferenced"] == 1
+    entry = {"budgets": {10.0: {"runs": runs, **protocol}}, "spread": {}}
+    assert "1 more instances of the run have no reference solution" in publish.budgets_block(
+        "qaplib", entry, BUDGET_ARGS
+    )
+    summary = publish.budgets_summary_block({"qaplib": entry}, BUDGET_ARGS)
+    assert "left out (1 of QAPLIB (30 to 50 facilities))" in summary
+    assert publish.budgets_dataset("qaplib", entry, BUDGET_ARGS)["leftOut"] == 1
+
+
+def test_the_budget_tables_need_the_runs_side_by_side_and_refuse_more_than_it_says(tmp_path, monkeypatch) -> None:
+    files = {}
+    for name in publish.BUDGET_SETS:
+        if name.startswith("vrp"):
+            series = {"vrp-x": "x", "vrptw-solomon": "solomon", "vrptw-homberger": "homberger"}[name]
+            data = _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})
+            data["protocol"]["series"] = series
+            for row in data["results"]:
+                row["instance_class"] = "C1"
+            files[f"{name}.10s.json"] = data
+        else:
+            files[f"{name}.10s.json"] = []
+    _write_budgets(tmp_path / "budgets", files)
+    argv = ["publish", str(tmp_path), "--date", "d", "--machine", "m", "--machine-ko", "m", "--engine", "e"]
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit, match="--side-by-side states"):
+        publish.main()
+    monkeypatch.setattr("sys.argv", [*argv, "--side-by-side", "2"])
+    with pytest.raises(SystemExit, match="records 4 runs side by side, more than --side-by-side"):
+        publish.main()
