@@ -59,7 +59,8 @@ _DEFAULT_SECONDS = 10.0
 #: The most rows recommend returns, and explain per list (placed, unplaced, skipped).
 MAX_ROWS = 50
 _PACKAGE = Path(__file__).resolve().parent.parent
-# One solve at a time: the SDK runs tools in worker threads, and the cap is meant for the machine.
+# One solve (or recommend / explain) at a time: the SDK runs tools in worker threads, and the cap
+# is meant for the machine.
 _SOLVING = threading.Lock()
 _FAMILIES = {
     "Routing and logistics": ("vehicle_routing", "pickup_delivery", "order_picking", "facility_location"),
@@ -356,14 +357,14 @@ def _compiled(use_case: str, solution: dict[str, Any], request: dict[str, Any] |
         from ..school_timetabling import convert
 
         if seeded.mode != "canonical":
-            raise ValueError(f"score_solution scores the canonical school timetabling model, not mode={seeded.mode!r}")
+            raise ValueError(f"only the canonical school timetabling model is scored, not mode={seeded.mode!r}")
         if seeded.weights is not None and picks is None:
-            raise ValueError("this request sets weights: pass the same costs as constraints to score_solution")
+            raise ValueError("this request sets weights: pass the same costs as constraints")
 
         converted = convert.convert_problem(seeded.model_input.model_dump(mode="json", exclude_none=True))
         convert.inject_solution(converted, seeded.initial_solution.model_dump(mode="json")["lessons"])
         return converted.table, picks
-    raise ValueError(f"score_solution cannot read a solution of {use_case}")
+    raise ValueError(f"cannot read a solution of {use_case}")
 
 
 def score_solution(
@@ -413,6 +414,20 @@ def _rows(top: int | None, default: int) -> int:
     return min(rows, MAX_ROWS)
 
 
+def _placement_input(
+    use_case: str, solution: dict[str, Any], request: dict[str, Any] | None, constraints: Any
+) -> tuple[str, Any, Any, Any]:
+    """The use case, its package, the compiled solution and the picks recommend and explain score."""
+    name = _package_name(use_case)
+    package, models = _modules(name)
+    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    if name == "vehicle_routing":
+        # As recommend_request does: refuse picks that leave out a limit the request sets.
+        _, model = _input(name)
+        picks = models._scoring_constraints(model.model_validate(request), core, picks)
+    return name, package, core, picks
+
+
 def recommend(
     use_case: str,
     solution: dict[str, Any],
@@ -424,20 +439,21 @@ def recommend(
     """The best places for one element of a solution, best first, without solving.
 
     ``solution`` and ``request`` are read as score_solution reads them. ``target`` is the id of
-    what is placed: a visit, a shift, an item, a lesson (``recommend`` refuses an id that is not
-    one). ``top`` rows (5 by default, at most 50) come back, each with where (``list`` and
+    what is placed: a visit, a shift, an item (``recommend`` refuses an id that is not one); a
+    school timetabling lesson is ``<course id or parallel group>#<k>``, as explain lists it.
+    Semiconductor scheduling is refused (its values are decode priorities, not places). ``top`` rows (5 by default, at most 50) come back, each with where (``list`` and
     ``positions`` for a route or sequence, ``value`` for an assignment), the ``score`` there, the
     ``score_change`` from the current score (level by level, most important first; positive is
     better) and ``constraints``: every constraint whose total changes, with ``before``, ``after``
     and ``change`` (positive = more penalty). The element's current place is among the rows at a
     change of zero. Nothing is changed.
     """
-    name = _package_name(use_case)
-    package, _ = _modules(name)
-    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    name, package, core, picks = _placement_input(use_case, solution, request, constraints)
     from .._placements import as_json
 
-    rows = package.recommend_placements(core, target, top=_rows(top, 5), constraints=picks)
+    top = _rows(top, 5)
+    with _SOLVING:
+        rows = package.recommend_placements(core, target, top=top, constraints=picks)
     return {"use_case": name, "target": target, "rows": as_json(rows)}
 
 
@@ -456,15 +472,15 @@ def explain(
     change first: the elements the score gains most from moving lead. ``unplaced`` rows carry the
     element's ``best`` place and ``blocked_by``, the constraints that get worse there, hard first.
     ``skipped`` lists the ids not analysed alone, with the reason. Each list is cut to ``top`` rows
-    (20 by default, at most 50); ``counts`` gives the full lengths. Nothing is changed.
+    (20 by default, at most 50); ``counts`` gives the full lengths. Semiconductor scheduling is
+    refused. Nothing is changed; calls run one at a time, as solves do.
     """
-    name = _package_name(use_case)
-    package, _ = _modules(name)
-    core, picks = _compiled(name, solution, request, _picks(name, constraints))
+    name, package, core, picks = _placement_input(use_case, solution, request, constraints)
     from .._placements import as_json
 
     rows = _rows(top, 20)
-    report = as_json(package.explain_placements(core, constraints=picks))
+    with _SOLVING:
+        report = as_json(package.explain_placements(core, constraints=picks))
     counts = {key: len(report[key]) for key in ("placed", "unplaced", "skipped")}
     for key in counts:
         report[key] = report[key][:rows]

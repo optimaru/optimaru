@@ -43,8 +43,8 @@ subprocess and stops it when it is done.
 | `describe_use_case` | A use case's constraints (name, default level and weight, whether it is on by default, label, description), its Enterprise constraints with their parameters (picked like the others, solved only on the optimaru API by an account with the Enterprise edition; a local solve refuses them) and the JSON schema of the input `solve` takes: a problem model for most use cases, a request for vehicle routing, pickup and delivery, order picking, employee scheduling and school timetabling. |
 | `solve` | Solves that JSON and returns the solution's JSON (with its score). Takes `time_limit_seconds` (10 by default), `random_seed` and `constraints`, a list of picks such as `[{"name": "travel_time_cost", "weight": 10}]` that replaces the default set. |
 | `score_solution` | Scores a solution without solving: the engine's hard and soft score and, per constraint, its level, weight, total raw cost and the number of units (vehicles, shifts, ...) that have a cost. For a request use case it takes the request beside the solution; an employee scheduling request is scored with its own `constraints`, and a school timetabling request with `weights` needs the same costs as `constraints` (quickstart mode is not scored). |
-| `recommend` | The best places for one element of a solution (a visit, a shift, an item, named by its id), best first: where (vehicle and positions, or the value), the score there, the score change, and every constraint whose total changes with its total before and after. `top` rows, 5 by default and at most 50. It takes the solution and request as `score_solution` does; nothing is solved or changed. |
-| `explain` | What each placed element of a solution costs and what keeps each unplaced one out: per placed element, the score with it taken out (routes and sequences) or moved to its best other value (assignments), best change first; per unplaced one, its best place and the constraints that block it, hard first. Each list is cut to `top` rows (20 by default, at most 50), with the full counts. |
+| `recommend` | The best places for one element of a solution (a visit, a shift, an item, named by its id), best first: where (vehicle and positions, or the value), the score there, the score change, and every constraint whose total changes with its total before and after. `top` rows, 5 by default and at most 50. It takes the solution and request as `score_solution` does; nothing is solved or changed. A school timetabling lesson is named `<course id or parallel group>#<k>`, as `explain` lists it. Semiconductor scheduling is refused: its values are decode priorities, not places. |
+| `explain` | What each placed element of a solution costs and what keeps each unplaced one out: per placed element, the score with it taken out (routes and sequences) or moved to its best other value (assignments), best change first; per unplaced one, its best place and the constraints that block it, hard first. Each list is cut to `top` rows (20 by default, at most 50), with the full counts. Semiconductor scheduling is refused. |
 
 A typical conversation: the assistant lists the use cases, picks one, reads its schema, builds a
 problem from what you told it, solves, explains the score from `score_solution`, then changes a
@@ -61,7 +61,9 @@ bounded:
   says otherwise; a longer one asked for is cut to it, and the answer says which limit it ran with.
 - It runs one search start, whatever a request asks for, and a request's `full_assert` (a slow
   debugging check) is turned off.
-- Solves run one at a time: a second call waits until the first is done.
+- Solves run one at a time: a second call waits until the first is done. `recommend` and
+  `explain` share that queue: they do not solve, but `explain` scores every element of the
+  solution, which on a large one takes a while.
 
 ### Where it solves
 

@@ -1,4 +1,4 @@
-"""The MCP server (optimaru/mcp/): its four tools as functions, and over the SDK's in-process client."""
+"""The MCP server (optimaru/mcp/): its six tools as functions, and over the SDK's in-process client."""
 
 import asyncio
 import functools
@@ -117,6 +117,7 @@ def test_recommend_and_explain_are_bounded():
     answer = mcp.solve("knapsack", _input_of("knapsack"), time_limit_seconds=0.3, random_seed=1)
     item = answer["solution"]["items"][0]["id"]
     assert len(mcp.recommend("knapsack", answer["solution"], item, top=10_000)["rows"]) == 2  # True, False
+    assert mcp._rows(10_000, 5) == mcp.MAX_ROWS and mcp._rows(None, 5) == 5
     with pytest.raises(ValueError, match="top"):
         mcp.recommend("knapsack", answer["solution"], item, top=0)
     with pytest.raises(ValueError, match="no item with id"):
@@ -124,6 +125,18 @@ def test_recommend_and_explain_are_bounded():
     explained = mcp.explain("knapsack", answer["solution"], top=1)
     assert len(explained["placed"]) <= 1 and sum(explained["counts"].values()) == len(answer["solution"]["items"])
     assert explained["change"] == "reassign"
+
+
+def test_recommend_runs_the_request_parameter_check():
+    use_case_module("vehicle_routing")
+    request = _input_of("vehicle-routing")
+    answer = mcp.solve("vehicle-routing", request, time_limit_seconds=0.3)
+    request["model_input"]["vehicles"][0]["max_stops"] = 1
+    visit = request["model_input"]["visits"][0]["id"]
+    with pytest.raises(ValueError, match="max_stops"):
+        mcp.recommend(
+            "vehicle-routing", answer["solution"], visit, request=request, constraints=[{"name": "travel_time_cost"}]
+        )
 
 
 def test_the_time_limit_is_capped(monkeypatch):
