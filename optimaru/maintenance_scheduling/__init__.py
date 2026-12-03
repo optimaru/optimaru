@@ -45,9 +45,11 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
+    explain_placements,
     generate_demo_data,
     list_constraints,
     plus_business_days,
+    recommend_placements,
 )
 from .constraints import get_constraints as _get_constraints
 from .models import MaintenanceScheduleModel, disruption, solve_request, with_initial_solution
@@ -69,9 +71,11 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "generate_demo_data",
     "list_constraints",
     "plus_business_days",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",

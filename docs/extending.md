@@ -36,6 +36,9 @@ touches the engine in `core/`.
 4. Tests, and the row in the use case's constraint table.
 
 Python then picks it: `solve(problem, constraints=get_constraints([..., MyRuleCost(weight=5)]))`.
+It also shows in the rows of `recommend_placements` and `explain_placements` with no step of its
+own: they score the same objective `constraint_costs` builds
+([`placement_binding.hpp`](../core/optimaru/python/placement_binding.hpp)).
 A cost that should be **on by default** adds one more step, the fast path
 ([step 4](#4-default-fast-path-on-by-default-costs-only)).
 

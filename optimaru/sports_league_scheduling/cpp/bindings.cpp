@@ -16,6 +16,7 @@
 #include "sls/score/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -157,4 +158,25 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<LeagueSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a round index.
+    opy::PlacementNames<LeagueSchedule> names;
+    names.noun = "match";
+    names.element = [](const LeagueSchedule& s, int i) {
+        return py::cast(s.matches[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const LeagueSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.rounds[static_cast<std::size_t>(v)].index);
+    };
+    opy::bind_placement_analysis<LeagueSchedule, Score>(m, "schedule",
+                                                        opy::placement_objective<LeagueSchedule>(
+                                                                [] {
+                                                                    {
+                                                                        return defaultConstraints();
+                                                                    }
+                                                                },
+                                                                &ScoreCalculator::prepare),
+                                                        names);
 }

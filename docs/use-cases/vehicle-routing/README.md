@@ -125,6 +125,15 @@ vrp.solve(plan, time_limit_seconds=5.0, random_seed=42, constraints=[
 `vrp.constraint_costs(plan, picks)` keys the second pick `travel_time_cost#2`; its
 per-vehicle entries list the vehicles they evaluate as `"units"`.
 
+**Where could a visit go?** `vrp.recommend_placements(plan, visit_id, top=5)` scores the
+visit at every position of every route (the unassigned pool is never a candidate) and returns
+the best, each with the constraints whose totals change; `vrp.explain_placements(plan)`
+gives each routed visit the score with it unassigned and each unassigned one its best place
+and the constraints in the way. A visit in a group of several is refused and skipped: its
+group moves together. On a request, `models.recommend_request` and `models.explain_request`
+answer the same in JSON values (see the use-case guide's "Recommend and explain
+placements").
+
 **Names.** Every constraint name ends in `_cost` (C++ struct, header file, registry
 name, Python spec class, module-level default instance and catalog name); in
 `vehicle_fixed_cost` that ending is the constraint's own subject (the vehicle's fixed cost),

@@ -25,6 +25,7 @@
 #include "fp/score/score_calculator.hpp"
 #include "fp/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -257,4 +258,28 @@ PYBIND11_MODULE(_core, m) {
     // lists the lines it evaluates as "units" (never the pool).
     opy::bind_constraints<PackagingSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A job is placed alone at a position after a line's pinned jobs; the
+    // unassigned jobs are the pool.
+    opy::PlacementNames<PackagingSchedule> names;
+    names.noun = "job";
+    names.element = [](const PackagingSchedule& s, int i) {
+        return py::cast(
+                s.jobs[static_cast<std::size_t>(s.engineToJob[static_cast<std::size_t>(i)])].id);
+    };
+    names.list = [](const PackagingSchedule& s, int l) {
+        return py::cast(s.lines[static_cast<std::size_t>(l)].id);
+    };
+    names.pool = [](const PackagingSchedule& s) { return s.lineCount(); };
+    opy::bind_placement_analysis<PackagingSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<PackagingSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

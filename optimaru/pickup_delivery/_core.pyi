@@ -483,6 +483,21 @@ def constraint_costs(plan: PdpRoutePlan, constraints: Iterable[Any] | None = ...
     "units" (every unit counts). The medium fold belongs to the domain, so EVERY entry
     carries it."""
 
+def recommend_placements(
+    plan: PdpRoutePlan, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a request (delivery) id, best first (optimaru._placements): "list" (a
+    vehicle id; positions are the pickup's and the dropoff's, the pickup first) and "positions",
+    "score", "score_change" and "constraints". Read-only. The unit is a request: its two stops go
+    into one vehicle together and are taken out together; a request in a group of several is refused
+    (ValueError) and skipped by explain_placements."""
+
+def explain_placements(plan: PdpRoutePlan, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the element taken out (to the unassigned pool where there is
+    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only. The unit is a
+    request: its two stops go into one vehicle together and are taken out together; a request in a
+    group of several is refused (ValueError) and skipped by explain_placements."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

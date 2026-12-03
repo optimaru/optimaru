@@ -20,6 +20,7 @@
 #include "bp/score/score_calculator.hpp"
 #include "bp/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -225,4 +226,26 @@ PYBIND11_MODULE(_core, m) {
     // default assembly. The units of constraint_costs() are the bins.
     opy::bind_constraints<BinPackingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a bin number.
+    opy::PlacementNames<BinPackingProblem> names;
+    names.noun = "item";
+    names.element = [](const BinPackingProblem& s, int i) {
+        return py::cast(s.items[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const BinPackingProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(v);
+    };
+    opy::bind_placement_analysis<BinPackingProblem, Score>(
+            m, "problem",
+            opy::placement_objective<BinPackingProblem>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

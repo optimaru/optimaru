@@ -94,6 +94,12 @@ why a good schedule can show a positive soft score. A reward is always soft:
 hard = −(1 + 480 + 120 + 1) = **−602**; soft = −(480 − 839 + 1.66) = **+357.34**.
 `calc.constraint_totals()` gives this table (weighted) for any schedule, and
 `es.constraint_costs(schedule, constraints)` the raw per-employee costs.
+`es.recommend_placements(schedule, shift_id, top=5)` ranks the employees for one shift by
+the score with the shift on them, with the constraints each changes, and
+`es.explain_placements(schedule)` gives each assigned shift the score at its best other
+employee and each unassigned one its best employee and the constraints in the way (pinned
+shifts are skipped). On a request, `models.recommend_request(request, shift_id)` and
+`models.explain_request(request)` answer the same in JSON values, on the shifts' `worker`.
 
 **Feasible means hard is 0.** The solver first drives hard to 0, then spends the
 rest of its budget raising soft. If hard ends below 0, the must-constraints cannot all

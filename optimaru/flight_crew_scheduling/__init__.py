@@ -51,7 +51,9 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
+    explain_placements,
     list_constraints,
+    recommend_placements,
 )
 from .constraints import get_constraints as _get_constraints
 from .models import FlightCrewScheduleModel, disruption, solve_request, with_initial_solution
@@ -75,7 +77,9 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",

@@ -34,6 +34,7 @@ from typing import TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._placements import wrap as _wrap_placements
 from .._solve import check_parameters, solve_in_place, solver_config
 from . import _core
 from ._core import (
@@ -91,7 +92,9 @@ __all__ = [
     "constraint_info",
     "constraint_items",
     "disruption",
+    "explain_placements",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",
@@ -234,6 +237,12 @@ def constraint_costs(problem, constraints=None) -> dict:
     lists are `constraint_items`)."""
     core, _model = _core_of(problem)
     return _core.constraint_costs(core, constraints)
+
+
+# Recommend and explain placements (optimaru._placements): they take the model or the engine object.
+recommend_placements, explain_placements = _wrap_placements(
+    lambda problem: _core_of(problem)[0], _core.recommend_placements, _core.explain_placements, __name__
+)
 
 
 def constraint_items(problem) -> dict[str, list[int]]:

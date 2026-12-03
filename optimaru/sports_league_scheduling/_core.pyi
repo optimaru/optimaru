@@ -264,6 +264,16 @@ def constraint_costs(schedule: LeagueSchedule, constraints: Iterable[Any] | None
     `optimaru.sports_league_scheduling.constraints.score()` takes these and produces a score. This is
     the only per-constraint surface."""
 
+def recommend_placements(
+    schedule: LeagueSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a match id, best first (optimaru._placements): "value" (a round
+    index), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: LeagueSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

@@ -465,6 +465,18 @@ class canon:
         first. `optimaru.school_timetabling.constraints.score(costs, selection)` turns it into
         the engine score of any selection."""
 
+    @staticmethod
+    def recommend_placements(
+        table: canon.Timetable, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+    ) -> list[dict[str, Any]]:
+        """The best `top` places for a lesson id, best first (optimaru._placements): "value" (a (day,
+        period) pair), "score", "score_change" and "constraints". Read-only."""
+
+    @staticmethod
+    def explain_placements(table: canon.Timetable, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+        """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+        constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
     class ConstraintSpec(Protocol):
         """Constraint-pick duck type: the `Constraint` specs of
         `optimaru.school_timetabling.constraints` qualify. `weight`

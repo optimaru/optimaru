@@ -345,6 +345,15 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   predecessor changed); it works on any assignment or sequence solution and is
   in no default assembly. Every use case takes it with its earlier plan as the
   reference and reports the changes with `disruption()`.
+- **Recommend and explain placements** (`insert/placement_analysis.hpp`):
+  read-only questions about a solution, solved or partial. `recommend_places()`
+  / `recommend_values()` score every place of one element (or an ordered pair,
+  such as a pickup and its dropoff) or every value of one entity and keep the
+  best N with their constraint totals; `explain_places()` / `explain_values()`
+  give each placed element the score with it taken out, each placed entity the
+  score at its best other value, and each unplaced one its best place. Every
+  use case binds them as `recommend_placements()` and `explain_placements()`
+  (`python/placement_binding.hpp`), keyed by its own ids.
 - **Verification**: `ScoreChecks::Full` compares every incremental score with
   a full recompute and throws `ScoreMismatchError` on a difference.
 - **Construction**: first fit, first fit decreasing, cheapest insertion for
@@ -469,6 +478,9 @@ core/optimaru/
 │   │                             rebuilding a solution
 │   ├── placement.hpp             one element at its best place by a full
 │   │                             scan (best value / cheapest insertion)
+│   ├── placement_analysis.hpp    recommend and explain placements, read-only:
+│   │                             the best N places of an element or entity,
+│   │                             the cost of each placed one
 │   └── repair.hpp                GreedyRepair: ruin a set and put it back
 │                                 (cheapest insertion over nearby candidates,
 │                                 or regret-k)
@@ -525,8 +537,9 @@ core/optimaru/
 │   └── worker_threads.hpp        thread start-up / shutdown for parallel pools
 ├── python/                       pybind11 helpers: constraint specs ->
 │                                 ConstraintAssembly, constraint_info(),
-│                                 constraint_costs(), names, the level guard,
-│                                 the Score class
+│                                 constraint_costs(), recommend_placements()
+│                                 and explain_placements(), names, the level
+│                                 guard, the Score class
 └── testing/                      for the C++ tests: check(), and the
                                   preview-vs-applied-score harness for a use
                                   case's objective tests

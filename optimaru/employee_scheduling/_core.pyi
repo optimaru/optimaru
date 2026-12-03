@@ -334,6 +334,16 @@ def constraint_costs(
     other. Feed the result to ``optimaru.employee_scheduling.constraints.score`` with the
     same list to re-price it."""
 
+def recommend_placements(
+    schedule: EmployeeSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a shift id, best first (optimaru._placements): "value" (an employee
+    name), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: EmployeeSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default and catalog assemblies."""
 

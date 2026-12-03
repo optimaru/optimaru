@@ -21,6 +21,7 @@
 #include "ta/score/score_calculator.hpp"
 #include "ta/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
 // constraint_binding.hpp). This repository has none: the header exists only in builds that add
@@ -283,4 +284,27 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<TaskAssigningSolution>(m, "solution",
                                                  [] { return defaultConstraints(); });
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A task is placed alone; a task in no list is unassigned.
+    opy::PlacementNames<TaskAssigningSolution> names;
+    names.noun = "task";
+    names.element = [](const TaskAssigningSolution& s, int i) {
+        return py::cast(s.tasks[static_cast<std::size_t>(i)].id);
+    };
+    names.list = [](const TaskAssigningSolution& s, int l) {
+        return py::cast(s.employees[static_cast<std::size_t>(l)].id);
+    };
+    names.score_object = [](const optimaru::Score& score) {
+        return py::cast(fromEngineScore(score));
+    };
+    names.score_levels = [](const optimaru::Score& score) {
+        const Score s = fromEngineScore(score);
+        return std::vector<double>{static_cast<double>(s.hard), static_cast<double>(s.soft0),
+                                   static_cast<double>(s.soft1), static_cast<double>(s.soft2)};
+    };
+    opy::bind_placement_analysis<TaskAssigningSolution, optimaru::Score>(
+            m, "solution",
+            opy::placement_objective<TaskAssigningSolution>([] { return defaultConstraints(); }),
+            names);
 }

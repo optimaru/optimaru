@@ -17,6 +17,7 @@
 #include "fl/score/score_calculator.hpp"
 #include "fl/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -235,4 +236,21 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<FacilityLocationProblem>(
             m, "problem", [] { return defaultConstraints(); }, &fresh);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<FacilityLocationProblem> names;
+    names.noun = "consumer";
+    names.element = [](const FacilityLocationProblem& s, int i) {
+        return py::cast(s.consumers[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const FacilityLocationProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.facilities[static_cast<std::size_t>(v)].id);
+    };
+    opy::bind_placement_analysis<FacilityLocationProblem, Score>(
+            m, "problem",
+            opy::placement_objective<FacilityLocationProblem>([] { return defaultConstraints(); },
+                                                              &fresh),
+            names);
 }

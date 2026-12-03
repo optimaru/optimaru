@@ -64,7 +64,7 @@ from pydantic import (
     model_validator,
 )
 
-from .. import _api
+from .. import _api, _placements
 from .._config import set_nested
 from .._constraint import ParameterUse, _check_literal_offset, require_costs
 from .._models import (
@@ -102,7 +102,9 @@ __all__ = [
     "default_rules",
     "disruption",
     "disruption_reference",
+    "explain_request",
     "parameter_uses",
+    "recommend_request",
     "rule_model",
     "solve_request",
     "to_schedule",
@@ -1028,3 +1030,37 @@ RuleTotal = ConstraintTotal
 RULE_MODELS = CONSTRAINT_MODELS
 rule_model = constraint_model
 default_rules = default_constraints
+
+
+def recommend_request(
+    request: ScheduleRequest, shift_id: str, *, top: int = 5, constraints=None
+) -> list[dict[str, Any]]:
+    """The best ``top`` workers for one shift in the request's schedule, best first, as JSON values.
+
+    The schedule is the shifts' ``worker`` (`with_initial_solution` writes a solved schedule
+    into them); a shift without one is unassigned. Each row is
+    `optimaru.employee_scheduling.recommend_placements`'s: ``"value"`` (the worker id),
+    ``"score"`` (as a string), ``"score_change"`` ([hard, soft]) and ``"constraints"``.
+    ``constraints`` replaces the request's own constraints, as for `solve_request`. Local and
+    read-only: never sent to the optimaru API.
+    """
+    if constraints is not None:
+        request = _with_constraints(request, constraints)
+    schedule = to_schedule(request.model_input)
+    specs = _constraint_specs(request.model_input.constraints)
+    return _placements.as_json(_core.recommend_placements(schedule, shift_id, top=top, constraints=specs))
+
+
+def explain_request(request: ScheduleRequest, *, constraints=None) -> dict[str, Any]:
+    """What each assigned shift costs and what keeps each unassigned one out, as JSON values.
+
+    `optimaru.employee_scheduling.explain_placements` on the request's schedule (the shifts'
+    ``worker``): an assigned shift's row moves it to its best other worker
+    (``"alternative"``), an unassigned one's is its best worker and the constraints in the
+    way (``"blocked_by"``); pinned shifts are listed under ``"skipped"``. Local and read-only.
+    """
+    if constraints is not None:
+        request = _with_constraints(request, constraints)
+    schedule = to_schedule(request.model_input)
+    specs = _constraint_specs(request.model_input.constraints)
+    return _placements.as_json(_core.explain_placements(schedule, constraints=specs))

@@ -163,6 +163,28 @@ slower than the use cases' C++ ones, and a model solves single-start on your mac
 the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
 details.
 
+## Where could this go, and what does each part cost?
+
+Every use case answers two read-only questions about a solution, locally, like
+`constraint_costs`: `recommend_placements` scores every place of one element or entity
+and returns the best ones, and `explain_placements` says what each placed one costs and
+what keeps each unplaced one out, constraint by constraint. Continuing the example:
+
+```python
+best = vrp.recommend_placements(plan, "C1", top=2)
+print([(row["list"], row["positions"], row["score_change"]) for row in best])
+print(vrp.explain_placements(plan)["placed"][0]["constraints"])
+```
+
+Output:
+
+```
+PYPI_OUTPUT
+```
+
+The rows are keyed by the use case's ids. The use-case guide's "Recommend and explain
+placements" has the row shapes and what each use case places.
+
 ## The optimaru API
 
 The optimaru API is the Enterprise edition: this engine as a hosted service. Its solve

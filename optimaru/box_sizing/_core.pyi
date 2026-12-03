@@ -345,6 +345,16 @@ def constraint_costs(problem: BoxSizingProblem, constraints: Iterable[Any] | Non
     the second on. optimaru.box_sizing.constraints.score() turns it into a score.
     Raises ValueError for the same facts as calculate_score."""
 
+def recommend_placements(
+    problem: BoxSizingProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a parcel id, best first (optimaru._placements): "value" (a box id),
+    "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(problem: BoxSizingProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

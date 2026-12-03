@@ -19,6 +19,7 @@
 #include "op/score/score_calculator.hpp"
 #include "op/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -328,4 +329,21 @@ PYBIND11_MODULE(_core, m) {
     opy::bind_constraints<OrderPickingSolution>(
             m, "solution", [] { return defaultConstraints(); },
             [](OrderPickingSolution& solution) { checkLayout(solution); });
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<OrderPickingSolution> names;
+    names.noun = "pick task";
+    names.element = [](const OrderPickingSolution& s, int i) {
+        return py::cast(s.pickTasks[static_cast<std::size_t>(i)].id);
+    };
+    names.list = [](const OrderPickingSolution& s, int l) {
+        return py::cast(s.trolleys[static_cast<std::size_t>(l)].id);
+    };
+    opy::bind_placement_analysis<OrderPickingSolution, Score>(
+            m, "solution",
+            opy::placement_objective<OrderPickingSolution>(
+                    [] { return defaultConstraints(); },
+                    [](OrderPickingSolution& solution) { checkLayout(solution); }),
+            names);
 }

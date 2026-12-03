@@ -266,6 +266,16 @@ def constraint_costs(problem: BinPackingProblem, constraints: Iterable[Any] | No
     optimaru.bin_packing.constraints.score() turns it into a score. Raises ValueError for the
     same facts as calculate_score."""
 
+def recommend_placements(
+    problem: BinPackingProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for an item id, best first (optimaru._placements): "value" (a bin number),
+    "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(problem: BinPackingProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

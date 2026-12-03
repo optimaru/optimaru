@@ -285,6 +285,16 @@ def constraint_costs(problem: KnapsackProblem, constraints: Iterable[Any] | None
     entry carrying its pick's knobs, the k-th pick of a name keyed "<name>#<k>" from
     the second on. optimaru.knapsack.constraints.score() turns it into a score."""
 
+def recommend_placements(
+    problem: KnapsackProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for an item id, best first (optimaru._placements): "value" (True
+    (selected) or False), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(problem: KnapsackProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

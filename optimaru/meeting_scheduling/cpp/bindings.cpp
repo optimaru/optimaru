@@ -17,6 +17,7 @@
 #include "ms/score/score_calculator.hpp"
 #include "ms/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -224,4 +225,27 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<MeetingSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a (start time grain id, room id) pair.
+    opy::PlacementNames<MeetingSchedule> names;
+    names.noun = "meeting assignment";
+    names.element = [](const MeetingSchedule& s, int i) {
+        return py::cast(s.meetingAssignments[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const MeetingSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::make_tuple(s.timeGrains[static_cast<std::size_t>(s.timeGrainPosOf(v))].id,
+                              s.rooms[static_cast<std::size_t>(s.roomIndexOf(v))].id);
+    };
+    opy::bind_placement_analysis<MeetingSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<MeetingSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

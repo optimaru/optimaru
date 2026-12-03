@@ -48,6 +48,11 @@ raw = cl.constraint_costs(problem)      # raw per-container costs, re-priced in 
 score(raw), score(raw, picks)
 ```
 
+`cl.recommend_placements(problem, item_id)` places an item at every position of every
+container's loading order and reports the best; the decoder turns that order into the item's
+place, as in a solve, so the scores are those of the decoded loads. `cl.explain_placements(problem)`
+gives each loaded item the score with it unloaded and each unloaded one its best place.
+
 `cl.generate_demo_data()` builds the demo: 40 boxes of six kinds (one fragile) for four
 pallets, for three stores (the groups).
 

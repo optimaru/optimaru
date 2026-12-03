@@ -18,6 +18,7 @@
 #include "cl/score/score_calculator.hpp"
 #include "cl/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -521,4 +522,26 @@ PYBIND11_MODULE(_core, m) {
     // default assembly. The units of constraint_costs() are the containers.
     opy::bind_constraints<ContainerLoadingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). An item is placed alone at a position of a container's loading order; the
+    // decoder turns the order into the item's place, as in a solve.
+    opy::PlacementNames<ContainerLoadingProblem> names;
+    names.noun = "item";
+    names.element = [](const ContainerLoadingProblem& s, int i) {
+        return py::cast(s.items[static_cast<std::size_t>(i)].id);
+    };
+    names.list = [](const ContainerLoadingProblem& s, int l) {
+        return py::cast(s.containers[static_cast<std::size_t>(l)].id);
+    };
+    opy::bind_placement_analysis<ContainerLoadingProblem, Score>(
+            m, "problem",
+            opy::placement_objective<ContainerLoadingProblem>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

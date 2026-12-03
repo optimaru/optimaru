@@ -132,6 +132,8 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   `{name: {"costs": [total], "weight", "exponent", "offset", "clip", "global", "level",
   "reward", "level_flippable", "name", "label", ...}}`; the per-item lists (one item per lot,
   route pair, machine, window, ...) are `constraint_items(problem)`.
+- **`recommend_placements()` / `explain_placements()`** raise `NotImplementedError` here: the
+  decision values are decode priorities, not places, and a schedule is scored as given.
 - **`SolverConfig`**: the engine's knobs (`stop.time_limit_seconds`, `stop.step_limit`,
   `stop.unimproved_*`, `run.random_seed`, `run.parallel_solver_count`, `acceptance.rule` and the
   parameters of each rule (see

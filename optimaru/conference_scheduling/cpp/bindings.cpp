@@ -17,6 +17,7 @@
 #include "cs/score/score_calculator.hpp"
 #include "cs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -334,4 +335,27 @@ PYBIND11_MODULE(_core, m) {
     // one total each; the three *_diversity_cost rewards are <= 0.
     opy::bind_constraints<ConferenceSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a (timeslot id, room id) pair.
+    opy::PlacementNames<ConferenceSchedule> names;
+    names.noun = "talk";
+    names.element = [](const ConferenceSchedule& s, int i) {
+        return py::cast(s.talks[static_cast<std::size_t>(i)].code);
+    };
+    names.value = [](const ConferenceSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::make_tuple(s.timeslots[static_cast<std::size_t>(s.timeslotIndexOf(v))].id,
+                              s.rooms[static_cast<std::size_t>(s.roomIndexOf(v))].id);
+    };
+    opy::bind_placement_analysis<ConferenceSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<ConferenceSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

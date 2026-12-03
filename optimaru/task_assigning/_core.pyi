@@ -288,6 +288,18 @@ def constraint_costs(
     belongs to the domain. `optimaru.task_assigning.constraints.score()` turns it into the
     engine score."""
 
+def recommend_placements(
+    solution: TaskAssigningSolution, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a task id, best first (optimaru._placements): "list" (an employee id)
+    and "positions", "score", "score_change" and "constraints". Read-only. A task in no list is
+    unassigned."""
+
+def explain_placements(solution: TaskAssigningSolution, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the element taken out (to the unassigned pool where there is
+    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only. A task in no
+    list is unassigned."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

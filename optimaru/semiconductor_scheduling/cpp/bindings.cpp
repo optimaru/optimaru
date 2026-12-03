@@ -19,6 +19,7 @@
 #include "fab/score/score_calculator.hpp"
 #include "fab/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 
 namespace py = pybind11;
 using namespace fab;
@@ -381,6 +382,26 @@ PYBIND11_MODULE(_core, m) {
     // constraint reports its total as one element.
     opy::bind_constraints<SemiconductorSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<SemiconductorSchedule> names;
+    names.noun = "operation";
+    names.unsupported =
+            "semiconductor scheduling scores the assignments as given; its decision values are "
+            "decode priorities, not places, so it has no placement to recommend or explain";
+    names.element = [](const SemiconductorSchedule&, int i) { return py::cast(i); };
+    names.value = [](const SemiconductorSchedule&, int, int v) { return py::cast(v); };
+    opy::bind_placement_analysis<SemiconductorSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<SemiconductorSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 
     // The per-item lists (one item per lot, pair, machine, window, ...).
     m.def(

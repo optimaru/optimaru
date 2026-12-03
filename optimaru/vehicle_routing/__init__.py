@@ -85,9 +85,11 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
+    explain_placements,
     list_constraints,
+    recommend_placements,
 )
-from .models import disruption, solve_request, with_initial_solution
+from .models import disruption, explain_request, recommend_request, solve_request, with_initial_solution
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -109,7 +111,11 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
+    "explain_request",
     "list_constraints",
+    "recommend_placements",
+    "recommend_request",
     "solve",
     "solve_request",
     "with_initial_solution",

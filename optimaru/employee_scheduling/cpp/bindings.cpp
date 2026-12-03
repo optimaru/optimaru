@@ -20,6 +20,7 @@
 #include "es/score/score_calculator.hpp"
 #include "es/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the factory below: es::ext::build(name, params, unit,
@@ -564,6 +565,25 @@ PYBIND11_MODULE(_core, m) {
             "level_flippable, name, label[, units]}}. The k-th instance of a name "
             "picked more than once is keyed '<name>#<k>'; a worker-scoped rule "
             "carries the employees it evaluates as 'units'.");
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is an employee name; a pinned shift is
+    // answered by recommend_placements() and skipped by explain_placements().
+    opy::PlacementNames<EmployeeSchedule> names;
+    names.noun = "shift";
+    names.element = [](const EmployeeSchedule& schedule, int i) {
+        return py::cast(schedule.shifts[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const EmployeeSchedule& schedule, int, int v) {
+        return py::cast(schedule.employees[static_cast<std::size_t>(v)].name);
+    };
+    opy::bind_placement_analysis<EmployeeSchedule, Score>(
+            m, "schedule",
+            [](EmployeeSchedule& schedule, const py::object& constraints) {
+                ScoreCalculator::prepare(schedule);
+                return calculatorFor(constraints);
+            },
+            names);
 
     // The constraint catalog: the eight defaults (default_enabled=True),
     // then every other constraint the factory builds (default_enabled=False),

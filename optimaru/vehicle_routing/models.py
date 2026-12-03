@@ -37,7 +37,7 @@ from typing import Any
 
 from pydantic import Field, model_validator
 
-from .. import _api, _routing
+from .. import _api, _placements, _routing
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, apply_solver_parameters
 from .._routing import (
@@ -69,7 +69,9 @@ __all__ = [
     "VisitStop",
     "disruption",
     "disruption_reference",
+    "explain_request",
     "parameter_uses",
+    "recommend_request",
     "route_breaks",
     "service_start",
     "solve_request",
@@ -803,3 +805,33 @@ def disruption_reference(
     for vehicle in data["model_input"]["vehicles"]:
         vehicle["initial_route"] = known.get(vehicle["id"], [])
     return to_plan(RoutePlanRequest.model_validate(data).model_input)
+
+
+def recommend_request(
+    request: RoutePlanRequest, visit_id: str, *, top: int = 5, constraints=None
+) -> list[dict[str, Any]]:
+    """The best ``top`` places for one visit in the request's routes, best first, as JSON values.
+
+    The routes are the vehicles' ``initial_route`` (`with_initial_solution` writes a solved
+    plan into them); a visit in no route is unassigned. Each row is
+    `optimaru.vehicle_routing.recommend_placements`'s: ``"list"`` (the vehicle id),
+    ``"positions"`` (where the visit goes in its route), ``"score"`` (as a string),
+    ``"score_change"`` ([hard, medium, soft]) and ``"constraints"``. ``constraints`` picks the
+    cost function as for `solve_request`; None scores the default constraints. Local and
+    read-only: never sent to the optimaru API. A visit in a group of several is refused with
+    ValueError (its group moves together).
+    """
+    plan = to_plan(request.model_input)
+    return _placements.as_json(_core.recommend_placements(plan, visit_id, top=top, constraints=constraints))
+
+
+def explain_request(request: RoutePlanRequest, *, constraints=None) -> dict[str, Any]:
+    """What each routed visit costs and what keeps each unassigned one out, as JSON values.
+
+    `optimaru.vehicle_routing.explain_placements` on the request's routes (the vehicles'
+    ``initial_route``): a routed visit's row is the plan with it unassigned, an unassigned
+    one's its best place and the constraints in the way (``"blocked_by"``); visits in a group
+    of several are listed under ``"skipped"``. Local and read-only.
+    """
+    plan = to_plan(request.model_input)
+    return _placements.as_json(_core.explain_placements(plan, constraints=constraints))

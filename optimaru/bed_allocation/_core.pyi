@@ -321,6 +321,16 @@ def constraint_costs(plan: BedPlan, constraints: Iterable[Any] | None = ...) -> 
     on. `medium_fold` is on EVERY entry (the fold belongs to the domain), and
     `optimaru.bed_allocation.constraints.score()` applies it."""
 
+def recommend_placements(
+    plan: BedPlan, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a stay id, best first (optimaru._placements): "value" (a bed id, or
+    None for no bed), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(plan: BedPlan, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

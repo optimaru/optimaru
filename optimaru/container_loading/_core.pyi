@@ -531,6 +531,17 @@ def constraint_costs(
     optimaru.container_loading.constraints.score() turns it into a score. Raises
     ValueError for the same facts as calculate_score."""
 
+def recommend_placements(
+    problem: ContainerLoadingProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for an item id, best first (optimaru._placements): "list" (a container id;
+    positions are places in its loading order, which the decoder turns into the item's place) and
+    "positions", "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(problem: ContainerLoadingProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the element taken out (to the unassigned pool where there is
+    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

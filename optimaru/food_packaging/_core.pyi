@@ -271,6 +271,17 @@ def constraint_costs(schedule: PackagingSchedule, constraints: Iterable[Any] | N
     to the domain), and `optimaru.food_packaging.constraints.score()` applies it. The only
     per-constraint surface."""
 
+def recommend_placements(
+    schedule: PackagingSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a job id, best first (optimaru._placements): "list" (a line id;
+    positions count after the line's pinned jobs, and the unassigned jobs are the pool) and
+    "positions", "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: PackagingSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the element taken out (to the unassigned pool where there is
+    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 
