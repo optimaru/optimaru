@@ -110,12 +110,13 @@ a tenth of the steps the budget allows (or T about a tenth of the time limit).
 Measured on 2026-12-03 (three seeds, three threads each, at 30 and 120 seconds,
 K and T a tenth of the budget, margin 0): on vehicle routing instances of 500 to
 1,000 customers (CVRPLIB X-n502, X-n801, X-n1001; Gehring and Homberger
-RC1_4_1, RC1_10_1) cooperating starts had the lower mean gap in 16 of the 20
-instance, budget and variant cells, by up to 0.9 points on the 1,000-customer
-instances at 30 seconds; on Li and Lim pickup and delivery (400 and 600
+RC1_4_1, RC1_10_1) cooperating starts had a lower mean gap than independent ones
+in 17 of the 20 instance, budget and variant cells, by up to 1.3 points (RC1_10_1
+at 30 seconds, time-based). On Li and Lim pickup and delivery (400 and 600
 requests), employee scheduling (80 workers) and school timetabling (60 classes)
-they made no difference beyond run-to-run noise. So it is worth a try on large
-routing problems and costs little elsewhere, but it is no default.
+they made no consistent difference: every variant reached the same solution, or
+the means moved either way within the spread between seeds. So it is worth a try
+on large routing problems, but it is no default.
 
 `solve_request` takes a request model, `optimaru.<use case>.models.<Name>Request`,
 and the constraint selection:

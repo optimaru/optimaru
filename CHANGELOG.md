@@ -67,10 +67,9 @@
   reproducible). Every use case gets them through its `SolverConfig`, whichever pool runs its
   starts (`Solver::solve_multistart`, `solve_parallel_starts`); the engine part is
   `core/optimaru/search/cooperation.hpp`. Off by default: a default solve gives the same results
-  as before. On vehicle routing instances of 500 to 1,000 customers it lowered the mean gap in 16
+  as before. On vehicle routing instances of 500 to 1,000 customers it lowered the mean gap in 17
   of 20 measured cells at equal wall clock and thread count; on pickup and delivery, employee
-  scheduling and school timetabling it made no measurable difference
-  (`docs/use-cases/README.md`).
+  scheduling and school timetabling it made no consistent difference (`docs/use-cases/README.md`).
 
 ## 0.14.0
 
