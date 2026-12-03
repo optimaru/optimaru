@@ -20,6 +20,7 @@
 #include "ks/score/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -203,4 +204,32 @@ PYBIND11_MODULE(_core, m) {
     // one total each.
     opy::bind_constraints<KnapsackProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is True (selected) or False.
+    opy::PlacementNames<KnapsackProblem> names;
+    names.noun = "item";
+    names.element = [](const KnapsackProblem& s, int i) {
+        return py::cast(s.items[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const KnapsackProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::bool_(v == 1);
+    };
+    // An unselected item is listed as unplaced.
+    names.unplaced_value = [](const KnapsackProblem& s, int e, int v) {
+        (void)s;
+        (void)e;
+        return v == 0;
+    };
+    opy::bind_placement_analysis<KnapsackProblem, Score>(
+            m, "problem",
+            opy::placement_objective<KnapsackProblem>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

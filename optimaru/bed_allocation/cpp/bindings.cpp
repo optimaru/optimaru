@@ -21,6 +21,7 @@
 #include "ba/score/score_calculator.hpp"
 #include "ba/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -250,4 +251,30 @@ PYBIND11_MODULE(_core, m) {
     // unassigned_stays_cost.
     opy::bind_constraints<BedPlan>(
             m, "plan", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A stay's values are the beds and "no bed" (None).
+    opy::PlacementNames<BedPlan> names;
+    names.noun = "stay";
+    names.element = [](const BedPlan& s, int i) {
+        return py::cast(s.stays[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const BedPlan& s, int e, int v) -> py::object {
+        (void)e;
+        return v == s.noBedValue() ? py::none() : py::cast(s.beds[static_cast<std::size_t>(v)].id);
+    };
+    // A stay on "no bed" is listed as unplaced.
+    names.unplaced_value = [](const BedPlan& s, int e, int v) {
+        (void)e;
+        return v == s.noBedValue();
+    };
+    opy::bind_placement_analysis<BedPlan, Score>(m, "plan",
+                                                 opy::placement_objective<BedPlan>(
+                                                         [] {
+                                                             {
+                                                                 return defaultConstraints();
+                                                             }
+                                                         },
+                                                         &ScoreCalculator::prepare),
+                                                 names);
 }

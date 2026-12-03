@@ -24,6 +24,7 @@
 #include "mnt/score/score_calculator.hpp"
 #include "mnt/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -266,4 +267,27 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<MaintenanceSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a (crew id, start date) pair.
+    opy::PlacementNames<MaintenanceSchedule> names;
+    names.noun = "job";
+    names.element = [](const MaintenanceSchedule& s, int i) {
+        return py::cast(s.jobs[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const MaintenanceSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::make_tuple(s.crews[static_cast<std::size_t>(s.crewIndexOf(v))].id,
+                              s.startDates[static_cast<std::size_t>(s.dateIndexOf(v))]);
+    };
+    opy::bind_placement_analysis<MaintenanceSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<MaintenanceSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

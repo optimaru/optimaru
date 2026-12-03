@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 #include "vrp/constraints.hpp"
 #include "vrp/model/domain.hpp"
@@ -546,4 +547,49 @@ PYBIND11_MODULE(_core, m) {
             "list_constraints", [] { return opy::constraint_names(defaultConstraints()); },
             "The constraint names of this use case, in default-assembly order.");
     opy::bind_constraint_info(m, [] { return defaultConstraints(); });
+
+    // recommend_placements() and explain_placements(): the objective of
+    // constraint_costs() above. A visit is placed alone; one in a group of two
+    // or more (which includes every visit a load is picked up for) is refused,
+    // since moving it without the rest of its group is never the question.
+    opy::PlacementNames<VehicleRoutePlan> names;
+    names.noun = "visit";
+    names.element = [](const VehicleRoutePlan& plan, int i) {
+        return py::cast(plan.visits[static_cast<std::size_t>(i)].id);
+    };
+    names.list = [](const VehicleRoutePlan& plan, int l) {
+        return py::cast(plan.vehicles[static_cast<std::size_t>(l)].id);
+    };
+    names.pool = [](const VehicleRoutePlan& plan) {
+        return optimaru::SolutionTraits<VehicleRoutePlan>::unassigned_list(plan);
+    };
+    names.refuse = [](const VehicleRoutePlan& plan, int i) -> std::string {
+        const Visit& visit = plan.visits[static_cast<std::size_t>(i)];
+        if (visit.reload) {
+            return "visit '" + visit.id + "' is a reload stop, which the solver places";
+        }
+        const int group = visit.groupIndex;
+        if (group < 0) return "";
+        for (std::size_t j = 0; j < plan.visits.size(); ++j) {
+            if (static_cast<int>(j) != i && plan.visits[j].groupIndex == group) {
+                return "visit '" + plan.visits[static_cast<std::size_t>(i)].id +
+                       "' is in a group of several visits, which move together";
+            }
+        }
+        return "";
+    };
+    opy::bind_placement_analysis<VehicleRoutePlan, Score>(
+            m, "plan",
+            [](VehicleRoutePlan& plan, const py::object& constraints) {
+                checkVisitGroups(plan);
+                checkProfileVisits(plan);
+                checkSchedulesAndLoads(plan);
+                auto objective = std::make_unique<DecomposedCalculator>();
+                ConstraintAssembly picks =
+                        opy::apply_constraints([] { return defaultConstraints(); }, constraints);
+                addAlwaysOnConstraints(picks, plan);
+                picks.into(*objective);
+                return objective;
+            },
+            names);
 }

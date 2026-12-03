@@ -371,6 +371,16 @@ def constraint_costs(
     entries' costs, the (order, trolley) pair count the sum of
     order_split_by_trolley_cost's."""
 
+def recommend_placements(
+    solution: OrderPickingSolution, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a pick task id, best first (optimaru._placements): "list" (a trolley
+    id) and "positions", "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(solution: OrderPickingSolution, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the element taken out (to the unassigned pool where there is
+    one), by constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

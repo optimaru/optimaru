@@ -93,6 +93,8 @@ prepare = canon.prepare
 #: ``{name: {costs, weight, exponent, hard, global, level, reward,
 #: level_flippable, name, label}}``, in list_constraints() order.
 constraint_costs = canon.constraint_costs
+explain_placements = canon.explain_placements
+recommend_placements = canon.recommend_placements
 # The settings by stage of the solve (optimaru._config): config.stop, config.cost, ...
 SolverConfig = _grouped(canon.SolverConfig, module=__name__)
 del canon
@@ -136,12 +138,14 @@ __all__ = [
     "convert_solution",
     "default_calculator",
     "disruption",
+    "explain_placements",
     "get_constraints",
     "inject_solution",
     "list_constraints",
     "parameter_uses",
     "prepare",
     "quickstart",
+    "recommend_placements",
     "selection_weights",
     "solve",
     "solve_request",

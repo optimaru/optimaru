@@ -739,6 +739,120 @@ disruption(changed_request, again, first)  # DisruptionReport(changed=3, by_unit
   predecessor changed).
 - On the API the reference travels inside the pick, as the plan's JSON.
 
+## Recommend and explain placements
+
+Two read-only questions every use case answers about a solution, solved or partial,
+without solving it again. Like `constraint_costs`, they score locally, on the default
+constraints or on `constraints=` picks, change nothing and are never sent to the
+optimaru API:
+
+```python
+from optimaru import vehicle_routing as vrp
+
+vrp.solve(plan)                                     # or any plan you hold
+rows = vrp.recommend_placements(plan, "C7", top=3)  # where could visit C7 go?
+rows[0]   # {"list": "V2", "positions": [4], "score": <Score ...>,
+          #  "score_change": (0, 0, -312),
+          #  "constraints": [{"name": "travel_time_cost", "label": "", "level": "soft",
+          #                   "before": 8471, "after": 8783, "change": 312}]}
+report = vrp.explain_placements(plan)               # what does each visit cost?
+```
+
+- `recommend_placements(solution, target, top=5, constraints=None)` scores every place
+  of one element or entity, named by its id (`target`), and returns the best `top`,
+  best first. A sequence-shaped use case places an element at every position of every
+  list (`"list"`, the list's id, and `"positions"`); an assignment-shaped one tries every
+  value (`"value"`). A placed target is taken out first, so its own place is among the
+  rows at a change of zero.
+- `explain_placements(solution, constraints=None)` returns `{"score", "change",
+  "placed", "unplaced", "skipped"}`. A placed row is the solution with that element
+  taken out (`"change": "unassign"`, sequence shape: moved to the unassigned pool where
+  the use case has one, otherwise out of every list) or with that entity moved to its
+  best other value (`"change": "reassign"`, assignment shape; the value is
+  `"alternative"`). Placed rows are ranked best change first, so the first rows are the
+  elements or entities the score gains most from taking out or moving. An unplaced row
+  carries its best place (`"best"`) and `"blocked_by"`: the constraints whose total gets
+  worse there, hard first, then medium, then soft, the largest first within a level:
+  why it is unassigned. `"skipped"` lists the ids not analysed alone, with the reason
+  (a pinned entity, a grouped visit).
+- Every row carries `"score"` (the use case's `Score`), `"score_change"` (that score
+  minus the current one, level by level, most important first) and `"constraints"`:
+  each constraint whose weighted total changes, keyed as `constraint_costs()` keys it,
+  with `"before"`, `"after"` and `"change"` in units of its level (positive =
+  penalizing; the medium fold is not applied).
+- Ties keep the scan order (list by list and position by position, or value by
+  value); nothing is random. A `target` that matches no id raises `ValueError`.
+
+Recommending is a full scan: one score per place (sequence shape: through the
+objective's move preview where it has one), and the constraint totals only for the
+`top` rows kept. Explaining scores every placed element taken out, or every value of
+every entity, and one full scan per unplaced element. On a solved random vehicle routing
+plan of 200 visits and 16 vehicles a recommendation took 0.2 ms (median over 30 visits,
+1.9 ms at most) and explaining the whole plan 4 ms; on 1,000 visits and 83 vehicles,
+2.9 ms (8.7 ms at most) and 38 ms (Apple M4 Max, one thread on its efficiency cores,
+0.14.0).
+
+Where the use cases differ:
+
+| Use case | What is placed (`target`) | Where (`"list"` / `"value"`) |
+|---|---|---|
+| assembly line balancing | task id | station index |
+| bed allocation | stay id | bed id, or `None` (no bed); a stay with no bed is listed as unplaced |
+| bin packing | item id | bin number |
+| box sizing | parcel id | box id |
+| conference scheduling | talk code | (timeslot id, room id) |
+| container loading | item id | container id; a position in its loading order, which the decoder turns into the item's place, as in a solve |
+| employee scheduling | shift id | employee name (a worker id in the request) |
+| facility location | consumer id | facility id |
+| flight crew scheduling | flight assignment id | employee id |
+| food packaging | job id | line id; positions count after the line's pinned jobs; the unassigned jobs are the pool |
+| knapsack | item id | `True` (selected) or `False`; an unselected item is listed as unplaced |
+| maintenance scheduling | job id | (crew id, start date) |
+| max-cut | vertex id | side, 0 or 1 |
+| meeting scheduling | meeting assignment id | (time grain id, room id) |
+| order picking | pick task id | trolley id |
+| pickup and delivery | request id | vehicle id; `"positions"` holds the pickup's and the dropoff's, which go into one vehicle together, the pickup first, and are taken out together |
+| project job scheduling | allocation id | (execution mode id, delay), each pair once; the decoder schedules from it, as in a solve |
+| quadratic assignment | facility id | location id |
+| school timetabling | lesson id | (day, period) |
+| semiconductor scheduling | (refused) | its decision values are decode priorities, not places, and its score reads the assignments as given: both functions raise `NotImplementedError` |
+| sports league scheduling | match id | round index |
+| task assigning | task id | employee id; a task in no list is unassigned |
+| tournament scheduling | team assignment id | team name |
+| vehicle routing | visit id | vehicle id; the unassigned visits are the pool; reload stops are skipped |
+
+A visit (vehicle routing) or a request (pickup and delivery) in a group of several is
+refused with `ValueError` by `recommend_placements` and listed under `"skipped"` by
+`explain_placements`: its group moves together, and the score of moving one member
+alone answers no question anyone asks. An entity the use case pins (employee
+scheduling, school timetabling, meeting, conference, flight crew, tournament and
+maintenance scheduling, max-cut, project job scheduling's source and sink jobs) is
+skipped by `explain_placements` and still answered by `recommend_placements`, which
+says what each value would score, not what a solve may do. A reload stop (vehicle
+routing) is skipped and refused too: it is placed by the solver around the visits, not
+asked for.
+
+Both functions read and briefly edit the solution object they are given, then put it
+back: do not use that object from another thread while one runs.
+
+The packages that also take their pydantic model in `calculate_score` (assembly line
+balancing, knapsack, max-cut, quadratic assignment, semiconductor scheduling) take it
+here too. Vehicle routing and employee scheduling also answer on a request, in JSON
+values (scores as strings), on the solution the request holds
+(`with_initial_solution` writes one in):
+
+```python
+from optimaru.vehicle_routing.models import recommend_request, explain_request, with_initial_solution
+
+seeded = with_initial_solution(request, solution)
+recommend_request(seeded, "C7", top=3)    # employee_scheduling: recommend_request(seeded, "Shift 3")
+explain_request(seeded)
+```
+
+The other request use cases answer on their compiled problem: `models.to_plan()`
+(pickup and delivery), `models.to_solution()` (order picking) and `convert_problem(...).table`
+(school timetabling).
+
 ## Extending a use case
 
 [`docs/extending.md`](../extending.md) is the step-by-step guide: adding a move

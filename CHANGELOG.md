@@ -79,6 +79,19 @@
   domains, ordered-list variables, incremental scoring, score levels, pinning, warm starts, stop settings
   and parallel starts mapped to optimaru's names, how to port a model onto a use case, and how a
   constraint of their own becomes a component (with links to the extending guides).
+- **Recommend and explain placements, in every use case.** `<package>.recommend_placements(solution,
+  target, top=5, constraints=None)` scores every place of one element (every position of every list)
+  or every value of one entity and returns the best `top`, each with its score, the score change and
+  the constraints whose weighted total changes; `<package>.explain_placements(solution,
+  constraints=None)` gives each placed element the score with it taken out (each placed entity: at
+  its best other value), by constraint, and each unplaced one its best place and the constraints in
+  the way. Both run locally like `constraint_costs`, change nothing and are keyed by the use case's
+  ids. Pickup and delivery places a request (its pickup and dropoff together); a grouped visit or
+  request is refused; semiconductor scheduling, whose values are decode priorities, raises
+  `NotImplementedError`. Vehicle routing and employee scheduling also answer on a request
+  (`models.recommend_request`, `models.explain_request`). The engine part is
+  `core/optimaru/insert/placement_analysis.hpp`, bound by `core/optimaru/python/placement_binding.hpp`.
+  Default solves are unchanged.
 
 - **Cooperative parallel starts (opt-in).** `config.run.cooperation_interval = K` makes the
   parallel starts meet every K steps: each publishes its best, and a start whose best lags the

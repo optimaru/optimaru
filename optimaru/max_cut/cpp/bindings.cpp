@@ -18,6 +18,7 @@
 #include "mc/score/score_calculator.hpp"
 #include "mc/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -192,4 +193,25 @@ PYBIND11_MODULE(_core, m) {
     // side ([side 0, side 1]) and the two globals as one total each.
     opy::bind_constraints<MaxCutProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A vertex is named by its id, a value is its side (0 or 1).
+    opy::PlacementNames<MaxCutProblem> names;
+    names.noun = "vertex";
+    names.element = [](const MaxCutProblem& s, int i) {
+        return py::cast(s.vertexIds[static_cast<std::size_t>(i)]);
+    };
+    names.value = [](const MaxCutProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(v);
+    };
+    opy::bind_placement_analysis<MaxCutProblem, Score>(m, "problem",
+                                                       opy::placement_objective<MaxCutProblem>(
+                                                               [] {
+                                                                   {
+                                                                       return defaultConstraints();
+                                                                   }
+                                                               },
+                                                               &ScoreCalculator::prepare),
+                                                       names);
 }

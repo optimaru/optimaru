@@ -30,6 +30,7 @@
 #include "st/score/score_calculator.hpp"
 #include "st/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -483,6 +484,28 @@ void bindCanon(py::module_& canon) {
             "level_flippable, name, label, default_weight, default_level}}, in "
             "list_constraints() order; the k-th pick of a name is keyed "
             "'<name>#<k>', next to the name's first instance.");
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a (day, period) pair; a pinned lesson is
+    // answered by recommend_placements() and skipped by explain_placements().
+    opy::PlacementNames<cn::Timetable> names;
+    names.noun = "lesson";
+    names.element = [](const cn::Timetable& table, int i) {
+        return py::cast(table.lessons[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const cn::Timetable& table, int, int v) {
+        return py::make_tuple(table.dayOfSlot[static_cast<std::size_t>(v)],
+                              table.periodOfSlot[static_cast<std::size_t>(v)]);
+    };
+    opy::bind_placement_analysis<cn::Timetable, Score>(
+            canon, "table",
+            [](cn::Timetable& table, const py::object& constraints) {
+                cn::ScoreCalculator::prepare(table);
+                auto objective = std::make_unique<cn::DecomposedCalculator>();
+                addPicks(*objective, constraints);
+                return objective;
+            },
+            names);
 
     py::class_<cn::Solver::Config> config(canon, "SolverConfig", py::module_local());
 

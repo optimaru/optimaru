@@ -18,6 +18,7 @@
 #include "bs/score/score_calculator.hpp"
 #include "bs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -270,4 +271,26 @@ PYBIND11_MODULE(_core, m) {
     // default assembly.
     opy::bind_constraints<BoxSizingProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<BoxSizingProblem> names;
+    names.noun = "parcel";
+    names.element = [](const BoxSizingProblem& s, int i) {
+        return py::cast(s.parcels[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const BoxSizingProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.boxes[static_cast<std::size_t>(v)].id);
+    };
+    opy::bind_placement_analysis<BoxSizingProblem, Score>(
+            m, "problem",
+            opy::placement_objective<BoxSizingProblem>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

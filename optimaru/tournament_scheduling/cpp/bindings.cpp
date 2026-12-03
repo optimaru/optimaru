@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 #include "ts/constraints.hpp"
 #include "ts/model/domain.hpp"
@@ -171,4 +172,20 @@ PYBIND11_MODULE(_core, m) {
     // default assembly. In constraint_costs() the scoped team_unavailability_cost
     // lists the teams it evaluates (those with an unavailability fact) as "units".
     opy::bind_constraints<TournamentSchedule>(m, "schedule", [] { return defaultConstraints(); });
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is a team name.
+    opy::PlacementNames<TournamentSchedule> names;
+    names.noun = "team assignment";
+    names.element = [](const TournamentSchedule& s, int i) {
+        return py::cast(s.teamAssignments[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const TournamentSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.teams[static_cast<std::size_t>(v)].name);
+    };
+    opy::bind_placement_analysis<TournamentSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<TournamentSchedule>([] { return defaultConstraints(); }),
+            names);
 }

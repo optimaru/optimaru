@@ -20,6 +20,7 @@
 #include "pjs/score/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -281,4 +282,32 @@ PYBIND11_MODULE(_core, m) {
     // reports one total each.
     opy::bind_constraints<ProjectJobSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). A value is an (execution mode id, delay) pair; the decoder schedules from
+    // it, as in a solve.
+    opy::PlacementNames<ProjectJobSchedule> names;
+    names.noun = "allocation";
+    names.element = [](const ProjectJobSchedule& s, int i) {
+        return py::cast(s.allocations[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const ProjectJobSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::make_tuple(s.executionModeOf(e, v).id, s.delayOfValue(v));
+    };
+    // Mode slots past a job's own modes decode to one of them: rank each
+    // (mode, delay) once.
+    names.canonical_value = [](const ProjectJobSchedule& s, int e, int v) {
+        return s.valueOf(s.delayOfValue(v), s.executionModeIndexOfValue(e, v));
+    };
+    opy::bind_placement_analysis<ProjectJobSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<ProjectJobSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

@@ -255,6 +255,16 @@ def constraint_costs(problem: MaxCutProblem, constraints: Iterable[Any] | None =
     optimaru.max_cut.constraints.score() turns it into a score. Unassigned vertices follow
     the calculate_score rule."""
 
+def recommend_placements(
+    problem: MaxCutProblem, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a vertex id, best first (optimaru._placements): "value" (a side (0
+    or 1)), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(problem: MaxCutProblem, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

@@ -232,6 +232,8 @@ print(restart.score)
 
 Talks are matched by code. A talk the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. Pinned talks keep their value on `problem`, whatever the solution says. `slot_room` is a composite over the timeslot and room lists, so a solution that lists different ones, or the same ones in another order, raises `ValueError`. So do unknown codes and out-of-range values, before anything reaches the engine, which does not range-check.
 
+`recommend_placements` scores a talk (by code) at each (timeslot, room) and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

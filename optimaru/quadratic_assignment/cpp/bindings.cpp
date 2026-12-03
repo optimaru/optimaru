@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 #include "qap/constraints.hpp"
 #include "qap/model/domain.hpp"
@@ -229,4 +230,26 @@ PYBIND11_MODULE(_core, m) {
     // objectives as one total each.
     opy::bind_constraints<QuadraticAssignmentProblem>(
             m, "problem", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<QuadraticAssignmentProblem> names;
+    names.noun = "facility";
+    names.element = [](const QuadraticAssignmentProblem& s, int i) {
+        return py::cast(s.facilities[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const QuadraticAssignmentProblem& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.locations[static_cast<std::size_t>(v)].id);
+    };
+    opy::bind_placement_analysis<QuadraticAssignmentProblem, Score>(
+            m, "problem",
+            opy::placement_objective<QuadraticAssignmentProblem>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

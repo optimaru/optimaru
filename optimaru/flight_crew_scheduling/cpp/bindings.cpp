@@ -16,6 +16,7 @@
 #include "fcs/score/score_calculator.hpp"
 #include "fcs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 namespace py = pybind11;
@@ -194,4 +195,26 @@ PYBIND11_MODULE(_core, m) {
     // default assembly. The units of constraint_costs() are the employees.
     opy::bind_constraints<FlightCrewSchedule>(
             m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs().
+    opy::PlacementNames<FlightCrewSchedule> names;
+    names.noun = "flight assignment";
+    names.element = [](const FlightCrewSchedule& s, int i) {
+        return py::cast(s.flightAssignments[static_cast<std::size_t>(i)].id);
+    };
+    names.value = [](const FlightCrewSchedule& s, int e, int v) -> py::object {
+        (void)e;
+        return py::cast(s.employees[static_cast<std::size_t>(v)].id);
+    };
+    opy::bind_placement_analysis<FlightCrewSchedule, Score>(
+            m, "schedule",
+            opy::placement_objective<FlightCrewSchedule>(
+                    [] {
+                        {
+                            return defaultConstraints();
+                        }
+                    },
+                    &ScoreCalculator::prepare),
+            names);
 }

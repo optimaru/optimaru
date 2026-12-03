@@ -41,7 +41,9 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
+    explain_placements,
     list_constraints,
+    recommend_placements,
 )
 from .constraints import get_constraints as _get_constraints
 from .demo import demo_schedule, generate_demo_data  # demo_schedule: the name before 0.5.1
@@ -65,8 +67,10 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "generate_demo_data",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",

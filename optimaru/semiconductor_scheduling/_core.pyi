@@ -411,6 +411,16 @@ def constraint_costs(
     carrying its pick's knobs, the k-th pick of a name keyed "<name>#<k>" from the
     second on. optimaru.semiconductor_scheduling.constraints.score() turns it into a score."""
 
+def recommend_placements(
+    schedule: SemiconductorSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """Raises NotImplementedError: semiconductor scheduling scores the assignments as given; its
+    decision values are decode priorities, not places."""
+
+def explain_placements(schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Raises NotImplementedError: semiconductor scheduling scores the assignments as given; its
+    decision values are decode priorities, not places."""
+
 def constraint_items(schedule: SemiconductorSchedule) -> dict[str, list[int]]:
     """Per-item raw costs (one item per lot, route pair, machine, window, ...)."""
 

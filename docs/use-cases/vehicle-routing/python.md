@@ -138,6 +138,20 @@ solution = solve_request(request)      # -> RouteSolution
 print(solution.routes, solution.score, solution.total_driving_seconds)
 ```
 
+To ask where a new or unassigned visit fits into a plan you already have, write the plan
+into the request and ask; nothing is solved again and nothing is sent to the API:
+
+```python
+from optimaru.vehicle_routing.models import explain_request, recommend_request, with_initial_solution
+
+seeded = with_initial_solution(request, solution)
+recommend_request(seeded, "C1", top=3)  # [{"list": "V1", "positions": [0], "score": "...", ...}]
+explain_request(seeded)                 # each routed visit unassigned; each unassigned visit's best place
+```
+
+`recommend_placements` and `explain_placements` answer the same on a compiled plan, with the
+`Score` objects (see the use-case guide's "Recommend and explain placements").
+
 ### Depots and travel profiles
 
 A route starts at its vehicle's `start_depot` and ends at its `end_depot`; without

@@ -20,6 +20,7 @@
 #include "pdp/score/score_calculator.hpp"
 #include "pdp/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
+#include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
@@ -479,4 +480,49 @@ PYBIND11_MODULE(_core, m) {
             "list_constraints", [] { return opy::constraint_names(defaultConstraints()); },
             "The constraint names of this use case, in default-assembly order.");
     opy::bind_constraint_info(m, [] { return defaultConstraints(); });
+
+    // recommend_placements() and explain_placements() on the objective of
+    // constraint_costs(). The unit is a request: its pickup and its dropoff go
+    // into one vehicle, the pickup first, and are taken out together; a
+    // request in a group of several (Delivery::groupIndex) is refused, since
+    // its group moves as one.
+    opy::PlacementNames<PdpRoutePlan> names;
+    names.noun = "request";
+    names.list = [](const PdpRoutePlan& plan, int l) {
+        return py::cast(plan.vehicles[static_cast<std::size_t>(l)].id);
+    };
+    names.pool = [](const PdpRoutePlan& plan) {
+        return optimaru::SolutionTraits<PdpRoutePlan>::unassigned_list(plan);
+    };
+    names.units = [](const PdpRoutePlan& plan) {
+        std::vector<opy::PlacementUnit> units;
+        for (const Delivery& delivery : plan.deliveries) {
+            units.push_back(
+                    {py::cast(delivery.id), {delivery.pickupNodeIndex, delivery.dropoffNodeIndex}});
+        }
+        return units;
+    };
+    names.refuse = [](const PdpRoutePlan& plan, int u) -> std::string {
+        const Delivery& delivery = plan.deliveries[static_cast<std::size_t>(u)];
+        if (delivery.groupIndex < 0) return "";
+        for (const Delivery& other : plan.deliveries) {
+            if (&other != &delivery && other.groupIndex == delivery.groupIndex) {
+                return "request '" + delivery.id +
+                       "' is in a group of several requests, which move together";
+            }
+        }
+        return "";
+    };
+    opy::bind_placement_analysis<PdpRoutePlan, Score>(
+            m, "plan",
+            [](PdpRoutePlan& plan, const py::object& constraints) {
+                checkProfileRequestIndices(plan);
+                auto objective = std::make_unique<DecomposedCalculator>();
+                ConstraintAssembly picks =
+                        opy::apply_constraints([] { return defaultConstraints(); }, constraints);
+                addAlwaysOnConstraints(picks, plan);
+                picks.into(*objective);
+                return objective;
+            },
+            names);
 }

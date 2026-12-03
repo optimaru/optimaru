@@ -274,6 +274,16 @@ def constraint_costs(
     keyed "<name>#<k>" from the second on. The medium fold belongs to the domain, so
     EVERY entry carries it."""
 
+def recommend_placements(
+    schedule: TournamentSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a team assignment id, best first (optimaru._placements): "value" (a
+    team name), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: TournamentSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

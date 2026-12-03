@@ -326,6 +326,16 @@ def constraint_costs(
     keyed "<name>#<k>" from the second on. `medium_fold` is on EVERY entry (the fold
     belongs to the domain), and `optimaru.project_job_scheduling.constraints.score()` applies it."""
 
+def recommend_placements(
+    schedule: ProjectJobSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for an allocation id, best first (optimaru._placements): "value" (an
+    (execution mode id, delay) pair), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: ProjectJobSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

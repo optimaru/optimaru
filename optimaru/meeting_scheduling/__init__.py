@@ -43,8 +43,10 @@ from ._core import (
     constraint_costs,
     constraint_info,
     demo_data,  # the name before 0.5.1
+    explain_placements,
     generate_demo_data,
     list_constraints,
+    recommend_placements,
 )
 from .constraints import get_constraints as _get_constraints
 from .models import MeetingScheduleModel, disruption, solve_request, with_initial_solution
@@ -71,8 +73,10 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "generate_demo_data",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",

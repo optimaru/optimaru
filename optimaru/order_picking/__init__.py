@@ -54,8 +54,10 @@ from ._core import (
     constraint_costs,
     constraint_info,
     distance_to_travel,
+    explain_placements,
     generate_demo_data,
     list_constraints,
+    recommend_placements,
     update_shadow_variables,
 )
 from .models import disruption, solve_request, with_initial_solution
@@ -81,8 +83,10 @@ __all__ = [
     "constraint_info",
     "disruption",
     "distance_to_travel",
+    "explain_placements",
     "generate_demo_data",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "update_shadow_variables",

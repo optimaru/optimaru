@@ -286,6 +286,16 @@ def constraint_costs(
     keyed "<name>#<k>" from the second on.
     `optimaru.maintenance_scheduling.constraints.score()` takes these and produces a score."""
 
+def recommend_placements(
+    schedule: MaintenanceSchedule, target: Any, top: int = 5, constraints: Iterable[Any] | None = None
+) -> list[dict[str, Any]]:
+    """The best `top` places for a job id, best first (optimaru._placements): "value" (a (crew id,
+    start date) pair), "score", "score_change" and "constraints". Read-only."""
+
+def explain_placements(schedule: MaintenanceSchedule, constraints: Iterable[Any] | None = None) -> dict[str, Any]:
+    """Per placed one, the score with the entity moved to its best other value ("alternative"), by
+    constraint; per unplaced one, its best place and "blocked_by". Read-only."""
+
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
 

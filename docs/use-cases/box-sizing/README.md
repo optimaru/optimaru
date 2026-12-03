@@ -407,6 +407,8 @@ them, and without it a solve ignores them. So a solved model can be solved again
 scratch as it is. A typical use: last quarter's sizes as the seed, this quarter's parcels as
 the problem.
 
+`recommend_placements` scores a parcel (by id) in each box and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+
 ## Extending
 
 Engine contracts and code skeletons: [docs/extending.md](../../extending.md).

@@ -63,8 +63,10 @@ from ._core import (
     calculate_score,
     constraint_costs,
     constraint_info,
+    explain_placements,
     generate_demo_data,
     list_constraints,
+    recommend_placements,
     update_placements,
 )
 from .constraints import get_constraints as _get_constraints
@@ -90,8 +92,10 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "generate_demo_data",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "update_placements",

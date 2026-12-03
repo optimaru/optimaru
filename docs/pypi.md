@@ -163,6 +163,32 @@ slower than the use cases' C++ ones, and a model solves single-start on your mac
 the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
 details.
 
+## Where could this go, and what does each part cost?
+
+Every use case answers two read-only questions about a solution, locally, like
+`constraint_costs`: `recommend_placements` scores every place of one element or entity
+and returns the best ones, and `explain_placements` says what each placed one costs and
+what keeps each unplaced one out, constraint by constraint. Continuing the vehicle routing example above:
+
+```python
+best = vrp.recommend_placements(plan, "C1", top=2)
+print([(row["list"], row["positions"], row["score_change"]) for row in best])
+print(vrp.explain_placements(plan)["placed"][0]["constraints"])
+```
+
+Output:
+
+```
+[('V1', [1], (0, 0, 0)), ('V1', [0], (0, 0, -205))]
+[{'name': 'travel_time_cost', 'label': '', 'level': 'soft', 'before': 966, 'after': 194, 'change': -772}, {'name': 'unassigned_visits_cost', 'label': '', 'level': 'medium', 'before': 0, 'after': 10, 'change': 10}]
+```
+
+C1 is best where it is (a change of zero); first in the route it would cost 205 seconds more.
+The first explained visit, C2, is the one the plan gains most from dropping: taking it out saves
+772 driving seconds but leaves it unassigned (10 penalty minutes on the medium level). The rows are
+keyed by the use case's ids. The use-case guide's "Recommend and explain placements" has the row
+shapes and what each use case places.
+
 ## The optimaru API
 
 The optimaru API is the Enterprise edition: this engine as a hosted service. Its solve

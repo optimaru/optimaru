@@ -133,6 +133,12 @@ pdp.solve(plan, time_limit_seconds=5.0, random_seed=42, constraints=[
 per-vehicle entries list the vehicles they evaluate as `"units"`. The CP-SAT reference
 takes integral offsets on every plugin; it refuses a non-integral one.
 
+**Where could a request go?** `pdp.recommend_placements(plan, request_id, top=5)` places a
+request, not a stop: every pair of positions in one vehicle with the pickup before the
+dropoff (`"positions"` holds both). `pdp.explain_placements(plan)` takes each assigned request
+out as a whole, and gives each unassigned one its best pair of places and the constraints in
+the way. A request in a group of several is refused and skipped: its group moves together.
+
 `squared_order_age_cost` is the squared order age, not lateness past a due time.
 `max_end_time_cost` bounds a request's service end, `vehicle_max_end_time_cost` a
 vehicle's own end. The model fields keep plain names (`max_stops`, `pinned_stops`,

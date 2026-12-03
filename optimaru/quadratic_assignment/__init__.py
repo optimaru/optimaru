@@ -42,6 +42,7 @@ from typing import Any, TypeVar
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._placements import wrap as _wrap_placements
 from .._solve import check_parameters, solve_in_place, solver_config
 from ._core import (
     AcceptorType,
@@ -59,6 +60,8 @@ from ._core import (
 )
 from ._core import calculate_score as _calculate_score
 from ._core import constraint_costs as _constraint_costs
+from ._core import explain_placements as _explain_placements
+from ._core import recommend_placements as _recommend_placements
 from .constraints import get_constraints as _get_constraints
 from .constraints import score as _score
 from .models import QuadraticAssignmentProblemModel, disruption, solve_request, with_initial_solution
@@ -84,7 +87,9 @@ __all__ = [
     "constraint_costs",
     "constraint_info",
     "disruption",
+    "explain_placements",
     "list_constraints",
+    "recommend_placements",
     "solve",
     "solve_request",
     "with_initial_solution",
@@ -118,6 +123,12 @@ def constraint_costs(problem, constraints=None) -> dict[str, dict[str, Any]]:
     A model needs an assignment covering every location.
     """
     return _constraint_costs(_core_of(problem, complete=True), constraints)
+
+
+# Recommend and explain placements (optimaru._placements): they take the model or the engine object.
+recommend_placements, explain_placements = _wrap_placements(
+    _core_of, _recommend_placements, _explain_placements, __name__
+)
 
 
 def calculate_score(problem, constraints=None):
