@@ -7,8 +7,8 @@ namespace vrp {
 
 // Hard, weight 1: maxStopsCost -- visits on a route beyond Vehicle::maxStops.
 // Raw cost per vehicle = max(0, visits on the route - maxStops) while
-// maxStops > 0; 0 = within the limit, or no limit set (the pool list costs
-// 0).
+// maxStops > 0, reload stops (Visit::reload) not counted; 0 = within the
+// limit, or no limit set (the pool list costs 0).
 struct MaxStopsCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -17,8 +17,9 @@ struct MaxStopsCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("maxStopsCost", weight, kDefaultLevel) {}
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u) || p.vehicles[u].maxStops <= 0) return 0;
-        return static_cast<double>(
-                std::max(0, static_cast<int>(m.size()) - p.vehicles[u].maxStops));
+        int stops = 0;
+        for (int i : m) stops += p.visits[static_cast<std::size_t>(i)].reload ? 0 : 1;
+        return static_cast<double>(std::max(0, stops - p.vehicles[u].maxStops));
     }
 };
 

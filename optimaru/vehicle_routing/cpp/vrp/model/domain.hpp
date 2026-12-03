@@ -140,10 +140,12 @@ struct Visit {
     static constexpr Seconds kUnassignedPenaltyAuto = -1;
     std::int64_t unassignedPenaltyMinutes = kUnassignedPenaltyAuto;
 
-    // The medium penalty actually charged when this visit is unrouted.
+    // The medium penalty actually charged when this visit is unrouted. A
+    // reload stop (below) left off every route costs nothing by default: it is
+    // an offer of one more trip, not a job.
     std::int64_t unassignedPenalty() const {
-        return unassignedPenaltyMinutes == kUnassignedPenaltyAuto ? serviceDuration / 60
-                                                                  : unassignedPenaltyMinutes;
+        if (unassignedPenaltyMinutes != kUnassignedPenaltyAuto) return unassignedPenaltyMinutes;
+        return reload ? 0 : serviceDuration / 60;
     }
 
     // The group this visit travels in, or -1 for none. The visits of one
@@ -162,6 +164,18 @@ struct Visit {
     // pickup visit is one of afterVisitIndices (checkVisitGroups), so
     // visitOrderCost keeps it first.
     int pickupVisitIndex = -1;
+    // A reload stop: the vehicle unloads what it carries from the depot and
+    // takes on the depot loads of the visits up to its next reload stop (or
+    // the end of the route), so a route is one trip more per reload stop it
+    // holds. The vehicle leaves its start depot with the depot loads of the
+    // visits before its first reload stop; loads picked up on the route
+    // (pickupVisitIndex) ride on as before. The capacity costs then hold the
+    // most a route carries at any one point, i.e. per trip
+    // (VehicleRoutePlan::hasReloads). A reload stop has no demand, no demands,
+    // no group and no pickup (checkSchedulesAndLoads), does not count toward
+    // Vehicle::maxStops, and is optional (unassignedPenalty). It is usually at
+    // a depot's location, and its service duration is the time to load.
+    bool reload = false;
 
     // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
     int vehicleIndex = -1;  // -1 == unassigned
@@ -320,11 +334,11 @@ struct VehicleRoutePlan {
     // the check first, so a plan changed between two of them is re-read.
     bool oneWindowEach = false;
     // True once checkSchedulesAndLoads has found a visit whose load is picked
-    // up on the route (hasPickups): the insertion scan (visit_insertion.hpp)
-    // then holds each route's load profile instead of its summed demand.
-    // False (the default) takes the summed demand, which is never below the
-    // peak, so it is safe for any plan.
-    bool pickups = false;
+    // up on the route or a reload stop (hasLoadProfiles): the insertion scan
+    // (visit_insertion.hpp) then holds each route's load profile instead of
+    // its summed demand. False (the default) takes the summed demand, which
+    // is never below the peak of a plan without reload stops.
+    bool loadProfiles = false;
 
     Score score;
 
@@ -429,6 +443,18 @@ struct VehicleRoutePlan {
         }
         return false;
     }
+    // Whether some visit is a reload stop (Visit::reload): the capacity costs
+    // then hold each route's peak load, per trip, which only the constraint
+    // assembly computes.
+    bool hasReloads() const {
+        for (const Visit& visit : visits) {
+            if (visit.reload) return true;
+        }
+        return false;
+    }
+    // Whether a route's load is a profile along it rather than its summed
+    // demand: loads picked up on the route, or reload stops.
+    bool hasLoadProfiles() const { return hasPickups() || hasReloads(); }
     bool hasCapacityDimensions() const {
         for (const Vehicle& vehicle : vehicles) {
             if (!vehicle.capacities.empty()) return true;

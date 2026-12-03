@@ -284,26 +284,27 @@ void checkVisitGroups(const VehicleRoutePlan& plan);
 // std::invalid_argument otherwise. Run where checkVisitGroups runs.
 void checkProfileVisits(const VehicleRoutePlan& plan);
 
-// What a plan may say about time windows, breaks and capacity dimensions: a
-// visit's windows each start no later than they end and come in time order
-// without overlapping; a break starts no later than its latestStart, lasts
-// zero seconds or more, and comes no earlier than the break before it; every
-// vehicle lists the same number of capacities, and no visit more demands than
-// that. Throws std::invalid_argument otherwise. A visit with windows gets
-// minStartTime and maxEndTime set to the first window's start and the last
-// one's end, which is what the code that reads one window sees. Run where
-// checkVisitGroups runs.
+// What a plan may say about time windows, breaks, capacity dimensions and
+// reload stops: a visit's windows each start no later than they end and come
+// in time order without overlapping; a break starts no later than its
+// latestStart, lasts zero seconds or more, and comes no earlier than the
+// break before it; every vehicle lists the same number of capacities, and no
+// visit more demands than that; a reload stop has no demand, no demands, no
+// group, no visits it comes after and no pickup. Throws std::invalid_argument
+// otherwise. A visit with windows gets minStartTime and maxEndTime set to the
+// first window's start and the last one's end, which is what the code that
+// reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
 // Whether the four core constraints leave something of the plan unscored:
 // visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
 // visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
-// capacity dimensions (hasCapacityDimensions) or loads picked up on the route
-// (hasPickups). solve(plan) and calculateScore
+// capacity dimensions (hasCapacityDimensions), loads picked up on the route
+// (hasPickups) or reload stops (hasReloads). solve(plan) and calculateScore
 // score such a plan on the default assembly.
 inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
     return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
-           plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasPickups();
+           plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasLoadProfiles();
 }
 
 // The score of a plan as it stands, the way solve(plan) scores it: on the

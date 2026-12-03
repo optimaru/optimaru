@@ -495,6 +495,7 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | visit `max_end_time` (86400), `time_windows` ([]), `unassigned_penalty_minutes` (-1) | `max_end_time_cost`, `max_end_time_cost`, `unassigned_visits_cost` |
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | visit `picked_up_at` (None) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
+| | visit `reload` (False) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 
 Food packaging and order picking check nothing: every field a cost reads there is

@@ -48,7 +48,7 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | `max_travel_time_cost` | `MaxTravelTimeCost` | hard | 1 | per vehicle: driving seconds above `max_travel_time` (0 = no limit) |
 | `max_route_duration_cost` | `MaxRouteDurationCost` | hard | 1 | per vehicle: route duration seconds above `max_route_duration` (0 = no limit) |
 | `vehicle_max_end_time_cost` | `VehicleMaxEndTimeCost` | hard | 1 | per vehicle: seconds the route ends after the vehicle's `max_end_time` (0 = no limit) |
-| `max_stops_cost` | `MaxStopsCost` | hard | 1 | per vehicle: visits above `max_stops` (0 = no cap) |
+| `max_stops_cost` | `MaxStopsCost` | hard | 1 | per vehicle: visits above `max_stops` (0 = no cap), reload stops not counted |
 | `max_route_radius_cost` | `MaxRouteRadiusCost` | hard | 1 | per vehicle: meters the farthest visit lies beyond `max_route_radius_meters` from the start depot (0 = no limit) |
 | `enclosing_circle_radius_cost` | `EnclosingCircleRadiusCost` | soft | 0 (opt-in) | per vehicle: radius in meters of the smallest circle around its visits (0 with fewer than two) |
 | `min_capacity_utilization_cost` | `MinCapacityUtilizationCost` | soft | 1 | per used vehicle: demand short of `capacity * min_load_ratio` (0 = no target) |
@@ -131,7 +131,8 @@ not an added suffix. `max_end_time_cost` is the visit deadline and
 `vehicle_max_end_time_cost` the vehicle's own end bound. The model FIELDS keep their plain
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
 `max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`,
-`unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`, `picked_up_at`).
+`unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`, `picked_up_at`,
+`reload`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).
@@ -415,6 +416,66 @@ where it fits only because earlier stops emptied the vehicle; it still reads no 
 dimension. `min_capacity_utilization_cost` and the solution's `VehicleMetrics.load` stay the
 summed demand of the route's visits, the load it delivers. The CP-SAT reference reads no `picked_up_at`; the [pickup-delivery](../pickup-delivery/README.md)
 use case solves requests that are all pickup-and-delivery pairs.
+
+## Several trips: reload stops
+
+A vehicle that goes back to a depot to load again makes several trips in one route. A
+visit with `reload=True` is such a stop: the vehicle unloads what it carries from the depot
+and takes on the loads of the visits up to its next reload stop (or the end of the route).
+It leaves its start depot with the loads of the visits before its first reload stop. Give the
+reload stop the depot's location and the loading time as its `service_duration`; its time
+windows work as any visit's.
+
+```python
+from optimaru.vehicle_routing.models import (
+    DepotModel, RoutePlanRequest, RoutingInput, VehicleModel, VisitModel, solve_request,
+)
+from optimaru.vehicle_routing.constraints import (
+    MaxStopsCost, TravelTimeCost, UnassignedVisitsCost, VehicleCapacitiesCost,
+    VehicleCapacityCost, VehicleFixedCost, VisitGroupCost, VisitOrderCost,
+)
+
+depot = (37.50, 127.00)
+visits = [VisitModel(id=f"c{i}", location=(37.50 + 0.01 * i, 127.01), demand=5, service_duration=300)
+          for i in range(4)]
+reloads = [VisitModel(id="reload-1", location=depot, demand=0, reload=True, service_duration=900)]
+vehicles = [VehicleModel(id=f"V{k}", capacity=10, start_depot="D", end_depot="D", fixed_cost=100_000)
+            for k in range(2)]
+solution = solve_request(
+    RoutePlanRequest(
+        time_limit_seconds=1,
+        model_input=RoutingInput(depots=[DepotModel(id="D", location=depot)], vehicles=vehicles,
+                                 visits=visits + reloads),
+    ),
+    constraints=[VehicleCapacityCost(), VehicleCapacitiesCost(), MaxStopsCost(), UnassignedVisitsCost(),
+                 VisitGroupCost(), VisitOrderCost(), TravelTimeCost(), VehicleFixedCost()],
+)
+# One vehicle, two trips: c0 c1 reload-1 c2 c3 (in some order), instead of two vehicles.
+print({v: [s.visit_id for s in stops] for v, stops in solution.routes.items() if stops})
+print({v: m.trips for v, m in solution.vehicle_metrics.items() if m.stops})
+```
+
+**Up to k trips per vehicle.** A reload stop is a visit, so it is served once: give k - 1
+reload stops per vehicle that may make k trips. Several may share a location, and any
+vehicle may use any of them; to keep one to a vehicle or to the vehicles of its depot, list
+the others in that vehicle's travel profile's `forbidden_visits` ([profile
+visits](#profile-visits)). Give about as many as the routes need: each one is one more
+element for the search to place, and a large surplus slows it down.
+
+**What changes.** With a reload stop in the plan the two capacity costs hold the most a
+route carries at any one point, per trip, as with [pickups on the route](#pickups-on-the-route)
+(a load picked up on the route rides on past a reload stop). A reload stop has no demand, no
+`demands`, no group, no `after` and no `picked_up_at` (refused otherwise); it does not count
+toward `max_stops`, and it is optional: left off every route it costs nothing, unless its
+`unassigned_penalty_minutes` says otherwise. The driving to and from it, and its service
+time, count as any visit's toward the route's time and distance, and so does its arrival
+toward `latency_cost` and its location toward the two radius costs. `reload` acts through the
+capacity costs, so a request whose constraints leave out both is refused. In the solution
+the reload stops on a route stay in `routes` (one that costs nothing where it sits, such as
+at the depot before the first visit, may stay there without starting a trip), unused ones are
+not listed in `unassigned`; `VehicleMetrics.stops` leaves them out, and `VehicleMetrics.trips`
+counts the trips that serve at least one visit (0 for an idle vehicle). The group operators' insertion scan holds the load per trip as the costs do. The
+CP-SAT reference reads no `reload`.
 
 ## Starting from an existing solution
 

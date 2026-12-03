@@ -1,6 +1,7 @@
-// Visit groups: the insertion scan against a brute-force enumeration, the
-// order a group's visits are listed and placed in, and groups inside a solve
-// (visits that ride one vehicle together, some of them before others).
+// Visit groups: the insertion scan against a brute-force enumeration (reload
+// stops among the variants), the order a group's visits are listed and placed
+// in, and groups inside a solve (visits that ride one vehicle together, some of
+// them before others).
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -40,12 +41,17 @@ Walk walk(const VehicleRoutePlan& plan, int vehicleIndex, const std::vector<int>
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     Walk result;
     if (route.empty()) return result;
-    std::int64_t demand = 0;
+    std::int64_t demand = 0;  // of the trip so far: a reload stop starts the next
+    std::int64_t most = 0;
+    int stops = 0;
     Seconds departure = vehicle.departureTime;
     int location = vehicle.startLocationIndex;
     for (int visitIndex : route) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
+        if (visit.reload) demand = 0;
         demand += visit.demand;
+        most = std::max(most, demand);
+        if (!visit.reload) ++stops;
         const Seconds leg = plan.drivingTime(vehicle, location, visit.locationIndex);
         result.travel += leg;
         const Seconds arrival = departure + leg;
@@ -53,7 +59,7 @@ Walk walk(const VehicleRoutePlan& plan, int vehicleIndex, const std::vector<int>
         departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
         location = visit.locationIndex;
     }
-    if (demand > vehicle.capacity) result.feasible = false;
+    if (most > vehicle.capacity) result.feasible = false;
     const Seconds endLeg = vehicle.endLeg(plan.durationsOf(vehicle), location);
     result.travel += endLeg;
     const Seconds end = departure + endLeg;
@@ -64,7 +70,7 @@ Walk walk(const VehicleRoutePlan& plan, int vehicleIndex, const std::vector<int>
     if (vehicle.maxTravelTime > 0 && result.travel > vehicle.maxTravelTime) {
         result.feasible = false;
     }
-    if (vehicle.maxStops > 0 && static_cast<int>(route.size()) > vehicle.maxStops) {
+    if (vehicle.maxStops > 0 && stops > vehicle.maxStops) {
         result.feasible = false;
     }
     return result;
@@ -131,6 +137,20 @@ void testScanMatchesBruteForce() {
                  p.vehicles[0].maxTravelTime = 2400;
              }},
             {"stop cap", [](VehicleRoutePlan& p) { p.vehicles[0].maxStops = 7; }},
+            {"reload stops",
+             [](VehicleRoutePlan& p) {
+                 // Visits 2, 4 and 9 become reload stops at the depot; few
+                 // seats, so a trip holds three or four visits.
+                 p.vehicles[0].capacity = 5;
+                 p.vehicles[0].maxStops = 6;
+                 for (int k : {2, 4, 9}) {
+                     Visit& visit = p.visits[static_cast<std::size_t>(k)];
+                     visit.demand = 0;
+                     visit.reload = true;
+                     visit.locationIndex = p.vehicles[0].startLocationIndex;
+                 }
+                 p.loadProfiles = true;
+             }},
     };
     for (const Variant& variant : variants) {
         int scans = 0;

@@ -62,7 +62,7 @@ PYBIND11_MODULE(_core, m) {
                              Seconds minStart, Seconds maxEnd, Seconds service,
                              std::int64_t unassignedPenalty, int groupIndex,
                              std::vector<int> afterVisitIndices, const WindowList& timeWindows,
-                             std::vector<int> demands, int pickupVisitIndex) {
+                             std::vector<int> demands, int pickupVisitIndex, bool reload) {
                      Visit v;
                      v.id = std::move(id);
                      v.name = std::move(name);
@@ -81,6 +81,7 @@ PYBIND11_MODULE(_core, m) {
                      }
                      v.demands = std::move(demands);
                      v.pickupVisitIndex = pickupVisitIndex;
+                     v.reload = reload;
                      return v;
                  }),
                  py::arg("id"), py::arg("name"), py::arg("location_index"), py::arg("demand"),
@@ -88,12 +89,13 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("unassigned_penalty_minutes") = Visit::kUnassignedPenaltyAuto,
                  py::arg("group_index") = -1, py::arg("after_visit_indices") = std::vector<int>{},
                  py::arg("time_windows") = WindowList{}, py::arg("demands") = std::vector<int>{},
-                 py::arg("pickup_visit_index") = -1,
+                 py::arg("pickup_visit_index") = -1, py::arg("reload") = false,
                  "time_windows: several (start, end) windows in time order, instead of "
                  "min_start_time / max_end_time, which then become the first start and the last "
                  "end. demands: the demand in each extra capacity dimension "
                  "(Vehicle.capacities). pickup_visit_index: the visit of its group where its "
-                 "load is picked up, one of after_visit_indices; -1 for the depot.")
+                 "load is picked up, one of after_visit_indices; -1 for the depot. reload: a "
+                 "reload stop, where the vehicle starts its next trip.")
             .def_readwrite("id", &Visit::id)
             .def_readwrite("name", &Visit::name)
             .def_readwrite("location_index", &Visit::locationIndex)
@@ -120,6 +122,10 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("pickup_visit_index", &Visit::pickupVisitIndex,
                            "The visit of its group where this visit's load is picked up (one of "
                            "after_visit_indices); -1 when it is loaded at the depot.")
+            .def_readwrite(
+                    "reload", &Visit::reload,
+                    "A reload stop: the vehicle takes on the depot loads of the visits up to "
+                    "its next reload stop here. No demand, no group; optional by default.")
             .def("unassigned_penalty", &Visit::unassignedPenalty,
                  "The medium-level cost charged when this visit is left unrouted.")
             // Derived fields, recomputed by calculate_score / solve.
