@@ -199,6 +199,29 @@ jobs:
           tests/test_solve_contract.py tests/test_solver_config_contract.py tests/test_constraints_contract.py
           tests/test_api.py
 
+  # The generic modeling layer (optimaru/modeling/): not a use case, so in none of the
+  # matrices above. Its parity tests compare it with knapsack and vehicle routing.
+  modeling-python:
+    name: modeling (Python)
+    runs-on: ubuntu-latest
+    env:
+      OPTIMARU_USE_CASES: modeling,knapsack,vehicle_routing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: py-modeling
+      - name: Install (builds the C++ extensions)
+        run: uv sync --python 3.14 --all-groups
+        env:
+          CC: ccache cc
+          CXX: ccache c++
+      - name: Test
+        run: uv run --python 3.14 python -m pytest -q tests/modeling
+
   benchmark-cpsat:
     name: ${{ matrix.benchmark }} (CP-SAT benchmark)
     needs: use-cases

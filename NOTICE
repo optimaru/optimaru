@@ -54,7 +54,8 @@ contributors.
 
 optimaru/pickup_delivery extends the vehicle-routing translation above and
 is likewise a derivative of the Timefold Quickstarts vehicle-routing example.
-All other use cases are original to optimaru.
+All other use cases are original to optimaru. So is the generic modeling layer in
+optimaru/modeling, which is not a use case.
 
 The following benchmark harnesses transcribe the corresponding quickstart's
 demo data generator or constraint scoring and are derivatives of the same

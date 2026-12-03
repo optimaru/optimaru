@@ -1,6 +1,7 @@
 # Examples
 
-One Jupyter notebook per use case, and one C++ program for contributors,
+One Jupyter notebook per use case, one for a problem of your own written in Python
+([`modeling.ipynb`](modeling.ipynb), see [Going further](#going-further)), and one C++ program for contributors,
 [`extending/tutorial.cpp`](extending/tutorial.cpp) (see [Going further](#going-further)). Each one builds a fictional problem from Python objects, solves
 it with optimaru, draws the result, and then changes the rules to show what happens. The notebooks
 are saved with their outputs, so you can read them on GitHub without running anything.
@@ -93,6 +94,11 @@ explained notebook, and the others follow the same outline:
 
 ## Going further
 
+- [`modeling.ipynb`](modeling.ipynb): a problem none of the use cases covers, written in Python
+  with `optimaru.modeling` (a knapsack and a vehicle routing problem rebuilt and checked against
+  the use cases, then routing under uncertain travel times scored by the CVaR of its lateness).
+  It needs a release with `optimaru.modeling`; its outputs come from the checkout that added it.
+  The guide is [`docs/modeling.md`](../docs/modeling.md).
 - [`extending/tutorial.cpp`](extending/tutorial.cpp), walked through in
   [`docs/extending-step-by-step.md`](../docs/extending-step-by-step.md): a constraint from the easiest
   way to write it to the fastest, then a move, on a toy problem that builds with the engine alone.
