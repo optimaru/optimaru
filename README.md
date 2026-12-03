@@ -33,6 +33,8 @@ other use case in [`benchmarks/`](benchmarks/README.md)).
 
 Every use case has a notebook in [`examples/`](examples) that builds a fictional problem, solves
 it, draws the result and changes the rules; each one opens in Colab from the table there.
+A problem none of them covers can be written in Python with `optimaru.modeling`
+([below](#your-own-problem-in-python)).
 
 ## Quick start
 
