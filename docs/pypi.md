@@ -179,11 +179,15 @@ print(vrp.explain_placements(plan)["placed"][0]["constraints"])
 Output:
 
 ```
-PYPI_OUTPUT
+[('V1', [1], (0, 0, 0)), ('V1', [0], (0, 0, -205))]
+[{'name': 'travel_time_cost', 'label': '', 'level': 'soft', 'before': 966, 'after': 194, 'change': -772}, {'name': 'unassigned_visits_cost', 'label': '', 'level': 'medium', 'before': 0, 'after': 10, 'change': 10}]
 ```
 
-The rows are keyed by the use case's ids. The use-case guide's "Recommend and explain
-placements" has the row shapes and what each use case places.
+C1 is best where it is (a change of zero); first in the route it would cost 205 seconds more.
+The first explained visit, C2, is the one the plan gains most from dropping: taking it out saves
+772 driving seconds but leaves it unassigned (10 penalty minutes on the medium level). The rows are
+keyed by the use case's ids. The use-case guide's "Recommend and explain placements" has the row
+shapes and what each use case places.
 
 ## The optimaru API
 

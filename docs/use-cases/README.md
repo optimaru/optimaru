@@ -786,9 +786,11 @@ report = vrp.explain_placements(plan)               # what does each visit cost?
 Recommending is a full scan: one score per place (sequence shape: through the
 objective's move preview where it has one), and the constraint totals only for the
 `top` rows kept. Explaining scores every placed element taken out, or every value of
-every entity, and one full scan per unplaced element. On a solved vehicle routing plan
-of 200 visits a recommendation takes about RECOMMEND_200 ms, of 1,000 visits about
-RECOMMEND_1000 ms (Apple M4 Max, one thread).
+every entity, and one full scan per unplaced element. On a solved random vehicle routing
+plan of 200 visits and 16 vehicles a recommendation took 0.2 ms (median over 30 visits,
+1.9 ms at most) and explaining the whole plan 4 ms; on 1,000 visits and 83 vehicles,
+2.9 ms (8.7 ms at most) and 38 ms (Apple M4 Max, one thread on its efficiency cores,
+0.14.0).
 
 Where the use cases differ:
 
