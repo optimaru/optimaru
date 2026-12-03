@@ -503,7 +503,7 @@ def default_weights() -> dict[str, float]:
 
 def spec_named(name: str, *, weight=None, level=None, exponent=1.0, offset=0.0, clip=True) -> Constraint:
     """The spec of the constraint called ``name`` with the given knobs; unknown names raise ValueError."""
-    spec_class = _SPEC_BY_NAME.get(name)
+    spec_class = _SPEC_BY_NAME.get(name) or {type(spec).name: type(spec) for spec in enterprise_constraints()}.get(name)
     if spec_class is None:
         raise ValueError(f"unknown constraint name: {name!r} (see list_constraints())")
     return spec_class(weight=weight, level=level, exponent=exponent, offset=offset, clip=clip)

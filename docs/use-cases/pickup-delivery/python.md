@@ -214,7 +214,8 @@ compiled problem is solved as given.
 ```
 optimaru/pickup_delivery/
 ├── __init__.py       re-exports the core, solve, solve_request, with_initial_solution
-├── constraints.py    the constraint specs (one class per C++ component), built on optimaru/_constraint.py
+├── constraints.py    the constraint specs (one class per C++ component), built on optimaru/_constraint.py,
+│                     then the Enterprise ones (enterprise_constraints(), no C++ component)
 ├── models.py         pydantic request/response layer
 ├── _core.pyi         stubs of the compiled module
 └── cpp/              bindings.cpp (the _core module), pdp/ (the C++ core), main.cpp (the demo)

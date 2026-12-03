@@ -253,6 +253,8 @@ class ConstraintModelBase(BaseModel):
         spec = self.to_spec()
         row = _catalog().get(spec.name)
         if row is None:  # an Enterprise constraint: checked by its spec, scored on the API only
+            level = spec.default_level if spec.level is None else str(spec.level)
+            _check_literal_offset(spec.name, level, spec.offset, spec.clip, None)
             return self
         if spec.level == "hard" and row.reward:
             raise ValueError(f"constraint {spec.name!r} is a reward (raw cost <= 0) and cannot be hard")

@@ -582,7 +582,7 @@ class CenterOfGravityHeightCost(EnterpriseConstraint):
         "사용한 컨테이너마다 짐의 무게 중심 높이가 컨테이너 높이의 max_height_ratio를 넘는 만큼(0이면 전부)을 "
         "밀리미터로 셉니다. 무거운 물품을 아래에 싣게 합니다. 1밀리미터가 비용 1이며, 0이면 모든 짐의 무게 중심이 충분히 낮습니다."
     )
-    kinds = {"max_height_ratio": "amount"}
+    kinds = {"max_height_ratio": "ratio"}
     max_height_ratio: float = 0.0
 
 

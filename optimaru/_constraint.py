@@ -188,6 +188,7 @@ _PARAMETER_KINDS = {
     "amount": "a finite number >= 0",
     "positive": "a finite number > 0",
     "fraction": "a number in (0, 1]",
+    "ratio": "a number in [0, 1]",
     "minute": "a minute of the day, an int in [0, 1440)",
     "flag": "True or False",
 }
@@ -261,7 +262,9 @@ def _parameter(name: str, field_name: str, kind: Any, value: Any) -> Any:
         elif kind == "minute":
             checked = int(value) if _an_index(value) and value < 1440 else None
         elif kind == "flag":
-            checked = value if isinstance(value, bool) else None
+            checked = bool(value) if _is_bool(value) else None
+        elif kind == "ratio":
+            checked = value if _a_number(value) and 0 <= value <= 1 else None
         elif kind == "fraction":
             checked = value if _a_number(value) and 0 < value <= 1 else None
         else:
@@ -793,6 +796,8 @@ def score_costs(costs: Mapping[str, Mapping[str, Any]], constraints: Iterable[An
     reads it: an offset of ``Fraction(1, 10**400)`` is 0.0 (no shift), and a
     ``numpy.longdouble`` weight or offset is scored as a double.
     """
+    constraints = list(constraints)
+    refuse_enterprise_picks(constraints)  # never priced here, whatever the costs hold
     hard = 0
     soft = 0.0
     medium = 0.0
@@ -814,7 +819,6 @@ def score_costs(costs: Mapping[str, Mapping[str, Any]], constraints: Iterable[An
                     f"constraint {spec.name!r} is picked more often than the costs hold it ({key!r} is "
                     "missing); compute constraint_costs() with the same constraint list"
                 )
-            refuse_enterprise_picks([spec])
             available = sorted({str(value.get("name", name)) for name, value in costs.items()})
             raise ValueError(f"unknown constraint {spec.name!r}; available: " + ", ".join(map(repr, available)))
         exponent = 1.0 if spec.exponent is None else spec.exponent

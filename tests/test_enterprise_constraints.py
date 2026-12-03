@@ -246,3 +246,46 @@ def test_the_use_case_index_and_the_counts_follow_the_code():
         text = (ROOT / path).read_text().replace("\n", " ")
         assert f"{_NUMBERS[len(listed)]} use cases also declare constraints of the Enterprise edition" in text, path
         assert f"{total} in all" in text, path
+
+
+def test_score_refuses_an_enterprise_pick_even_when_the_costs_hold_its_name():
+    vrp = use_case_module("vehicle_routing")
+    from optimaru.vehicle_routing.constraints import emission_cost, get_constraints, score
+
+    raw = dict(vrp.constraint_costs(_solved("vehicle_routing")))
+    raw["emission_cost"] = dict(raw["travel_time_cost"], name="emission_cost")  # as an API could report it
+    with pytest.raises(EnterpriseOnlyError, match="'emission_cost'"):
+        score(raw, [*get_constraints(), emission_cost])
+
+
+def test_review_edges_of_the_parameter_checks():
+    import numpy as np
+
+    vrp = _constraints("vehicle_routing")
+    assert vrp.WorkloadBalanceCost(used_only=np.bool_(False)).used_only is False
+    loading = _constraints("container_loading")
+    assert loading.CenterOfGravityHeightCost(max_height_ratio=0.5).max_height_ratio == 0.5
+    with pytest.raises(ValueError, match=r"max_height_ratio must be a number in \[0, 1\]"):
+        loading.CenterOfGravityHeightCost(max_height_ratio=50)
+
+
+def test_school_timetabling_names_and_reports_enterprise_picks():
+    use_case_module("school_timetabling")
+    from optimaru.school_timetabling import convert
+    from optimaru.school_timetabling.constraints import LateSubjectCost, get_constraints, spec_named
+
+    assert spec_named("late_subject_cost", weight=2) == LateSubjectCost(weight=2)
+    with pytest.raises(EnterpriseOnlyError):
+        convert.selection_weights([*get_constraints(), LateSubjectCost()])
+
+
+def test_an_employee_scheduling_enterprise_model_keeps_the_literal_offset_rule():
+    use_case_module("employee_scheduling")
+    from pydantic import ValidationError
+
+    from optimaru.employee_scheduling.models import constraint_model
+
+    model = constraint_model("max_consecutive_nights_cost")  # hard by default
+    with pytest.raises(ValidationError, match="hard"):
+        model(clip=False, offset=2)
+    model(clip=False, offset=2, level="soft")

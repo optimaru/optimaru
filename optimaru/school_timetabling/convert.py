@@ -45,7 +45,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from .._constraint import _check_knobs
+from .._constraint import _check_knobs, refuse_enterprise_picks
 from ._core import canon, constraint_info
 from .constraints import default_weights
 
@@ -487,6 +487,8 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     """
     report = dict.fromkeys(_SOFT_DEFAULTS, 0.0)  # soft terms missing from the selection are 0
     unassigned_weight: float | None = 0.0  # without the constraint, unassigned lessons are free
+    # An Enterprise pick has no weight in this engine's report: refused, as a local solve refuses it.
+    refuse_enterprise_picks(constraints)
     for spec in constraints:
         weight = _DEFAULTS[spec.name] if spec.weight is None else float(spec.weight)
         if spec.name in report:

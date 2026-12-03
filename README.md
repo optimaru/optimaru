@@ -132,7 +132,6 @@ an API key, both functions run locally.
 - The API runs a released engine. A `SolverConfig` field or a model field that a newer
   source checkout has and the API's engine does not is refused there by its name.
 
-
 ### Enterprise constraints
 
 Eleven use cases also declare constraints of the Enterprise edition (60 in all, such as
@@ -143,6 +142,7 @@ parameters are checked, like any other constraint, and they travel to the API wi
 picks. This engine does not score them: a local solve with one raises
 `optimaru.EnterpriseOnlyError`. See
 [Enterprise constraints](docs/use-cases/README.md#enterprise-constraints).
+
 ## How it solves
 
 Every use case runs the same loop. Construction builds a first solution once; then each step
