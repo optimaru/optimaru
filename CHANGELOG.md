@@ -10,7 +10,8 @@
   does the group operators' insertion scan. A reload stop has no demand, does not count
   toward `max_stops`, and is optional (left off every route it costs nothing unless its
   `unassigned_penalty_minutes` says otherwise). `VehicleMetrics.trips` counts a route's
-  trips, and `VehicleMetrics.stops` no longer counts reload stops. Plans without reload
+  trips, `VehicleMetrics.stops` no longer counts reload stops, and unused reload stops are
+  not listed in `RouteSolution.unassigned`. Plans without reload
   stops score and search as before. The guide's "Several trips: reload stops" has the
   recipe for up to k trips per vehicle.
 - Hosted solves preserve the HTTP status in `ApiError` when an error response has an invalid

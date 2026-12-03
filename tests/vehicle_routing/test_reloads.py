@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 import optimaru.vehicle_routing as vrp
 from optimaru.vehicle_routing.constraints import (
+    MaxEndTimeCost,
     MaxStopsCost,
     TravelTimeCost,
     UnassignedVisitsCost,
@@ -119,6 +120,18 @@ def test_a_reload_stop_is_optional_and_not_a_stop():
     assert plan.visits[2].unassigned_penalty() == 0
 
 
+def test_an_unused_reload_stop_is_no_unassigned_visit():
+    # R1 closes before any vehicle could reach it, so it stays off every route.
+    model_input = line(
+        [VehicleModel(id="V", capacity=10, start_depot="D", departure_time=3600)],
+        [visit("A", demand=5), reload("R1", max_end_time=600)],
+    )
+    solution = solve(model_input, constraints=[VehicleCapacityCost(), UnassignedVisitsCost(), MaxEndTimeCost()])
+    assert [stop.visit_id for stop in solution.routes["V"]] == ["A"]
+    assert solution.unassigned == []
+    assert solution.score == "0hard/0medium/0soft"
+
+
 def test_a_reload_stop_carries_no_load_and_rides_alone():
     for fields in ({"demand": 1}, {"demands": [1]}, {"group": "g"}, {"after": ["A"]}):
         with pytest.raises(ValidationError, match="reload stop"):
@@ -170,12 +183,14 @@ def test_two_trips_beat_a_second_vehicle_when_vehicles_cost_more_than_driving():
     assert without.feasible and not without.unassigned
     assert sum(1 for stops in without.routes.values() if stops) == 2
 
-    with_reload = solve(line(vehicles, [*visits, reload("R1")]), constraints=picks)
+    with_reload = solve(line(vehicles, [*visits, reload("R1"), reload("R2")]), constraints=picks)
     assert with_reload.feasible and not with_reload.unassigned
     used = [v for v, stops in with_reload.routes.items() if stops]
     assert len(used) == 1
     assert with_reload.vehicle_metrics[used[0]].trips == 2
     assert with_reload.vehicle_metrics[used[0]].stops == 4
+    # A reload stop it does not need, on a route or not, is no unassigned visit.
+    assert not with_reload.unassigned
 
 
 def test_a_reload_stop_asks_for_a_capacity_cost():

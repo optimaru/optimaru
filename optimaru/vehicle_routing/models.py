@@ -253,9 +253,10 @@ class VisitModel(StrictModel):
             "stop has no demand, no demands, no group, no `after` and no `picked_up_at`; it does not "
             "count toward a vehicle's `max_stops`, and it is optional: left off every route it "
             "costs nothing unless `unassigned_penalty_minutes` says otherwise. Its "
-            "`service_duration` is the time to load. For up to k trips per vehicle, give k - 1 "
-            "reload stops per depot (or per vehicle, kept to it with a travel profile's "
-            "`forbidden_visits`)."
+            "`service_duration` is the time to load. A reload stop serves one trip of one vehicle: for "
+            "up to k trips per vehicle, give k - 1 reload stops per vehicle (kept to it, if need be, "
+            "with a travel profile's `forbidden_visits`). Unused reload stops are not listed in the "
+            "solution's `unassigned`."
         ),
     )
 
@@ -406,7 +407,7 @@ class VehicleMetrics(StrictModel):
     """
 
     stops: int = 0  # visits served, reload stops not counted
-    trips: int = 0  # 1 + the reload stops with a visit after them; 0 for an idle vehicle
+    trips: int = 0  # the trips that serve at least one visit; 0 for an idle vehicle
     load: int = 0  # total demand carried
     driving_seconds: int = 0
     driving_meters: int = 0
@@ -420,7 +421,7 @@ class VehicleMetrics(StrictModel):
 
 class RouteSolution(StrictModel):
     routes: dict[str, list[VisitStop]]  # vehicle id -> ordered stops
-    unassigned: list[str] = Field(default_factory=list)  # visit ids
+    unassigned: list[str] = Field(default_factory=list)  # visit ids; unused reload stops are not listed
     score: str
     feasible: bool
     total_driving_seconds: int
@@ -701,8 +702,8 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     )
     if constraints is None and not has_route_policy:
         # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
-        # dimensions and loads picked up on the route need no entry above: Solver.solve itself
-        # scores such a plan on the default constraints.
+        # dimensions, loads picked up on the route and reload stops need no entry above:
+        # Solver.solve itself scores such a plan on the default constraints.
         solver.solve(plan)
     else:
         if constraints is None:
@@ -730,7 +731,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     score = plan.score
     return RouteSolution(
         routes=routes,
-        unassigned=[v.id for v in plan.visits if v.id not in assigned],
+        unassigned=[v.id for v in plan.visits if v.id not in assigned and not v.reload],
         score=str(score),
         feasible=score.is_feasible(),
         total_driving_seconds=sum(m.driving_seconds for m in metrics.values()),

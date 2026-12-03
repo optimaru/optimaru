@@ -468,11 +468,13 @@ route carries at any one point, per trip, as with [pickups on the route](#pickup
 `demands`, no group, no `after` and no `picked_up_at` (refused otherwise); it does not count
 toward `max_stops`, and it is optional: left off every route it costs nothing, unless its
 `unassigned_penalty_minutes` says otherwise. The driving to and from it, and its service
-time, count as any visit's toward the route's time and distance. `reload` acts through the
+time, count as any visit's toward the route's time and distance, and so does its arrival
+toward `latency_cost` and its location toward the two radius costs. `reload` acts through the
 capacity costs, so a request whose constraints leave out both is refused. In the solution
-the reload stops stay in `routes`; `VehicleMetrics.stops` leaves them out, and
-`VehicleMetrics.trips` counts the trips that serve at least one visit (0 for an idle
-vehicle). The group operators' insertion scan holds the load per trip as the costs do. The
+the reload stops on a route stay in `routes` (one that costs nothing where it sits, such as
+at the depot before the first visit, may stay there without starting a trip), unused ones are
+not listed in `unassigned`; `VehicleMetrics.stops` leaves them out, and `VehicleMetrics.trips`
+counts the trips that serve at least one visit (0 for an idle vehicle). The group operators' insertion scan holds the load per trip as the costs do. The
 CP-SAT reference reads no `reload`.
 
 ## Starting from an existing solution
