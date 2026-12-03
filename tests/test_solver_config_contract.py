@@ -15,9 +15,6 @@ SHARED_FIELDS = [
     ("stop", "unimproved_step_limit"),
     ("run", "random_seed"),
     ("run", "parallel_solver_count"),
-    ("run", "cooperation_interval"),
-    ("run", "cooperation_seconds"),
-    ("run", "cooperation_margin"),
     ("acceptance", "late_acceptance_size"),
     ("run", "full_assert"),
 ]
@@ -39,10 +36,7 @@ def test_the_shared_fields_exist_and_copy(use_case):
     config.stop.step_limit = 7
     config.stop.unimproved_step_limit = 5
     config.stop.time_limit_seconds = 1.5
-    config.run.cooperation_interval = 250
-    config.run.cooperation_margin = 0.01
     clone = copy.copy(config)
-    assert (clone.run.cooperation_interval, clone.run.cooperation_margin) == (250, 0.01)
     assert (clone.run.random_seed, clone.run.full_assert) == (123, True)
     assert (clone.stop.step_limit, clone.stop.unimproved_step_limit, clone.stop.time_limit_seconds) == (7, 5, 1.5)
 
@@ -56,15 +50,6 @@ def test_the_shared_fields_refuse_the_same_values_with_the_same_words(use_case):
         config.stop.unimproved_time_limit_seconds = 1e10
     with pytest.raises(ValueError, match=r"run\.parallel_solver_count must be positive"):
         config.run.parallel_solver_count = 0
-    with pytest.raises(ValueError, match=r"run\.cooperation_interval must be >= 0 \(0 = independent\)"):
-        config.run.cooperation_interval = -1
-    with pytest.raises(ValueError, match=r"run\.cooperation_seconds must be finite and >= 0"):
-        config.run.cooperation_seconds = -1
-    with pytest.raises(ValueError, match=r"run\.cooperation_margin must be finite and >= 0"):
-        config.run.cooperation_margin = float("nan")
-    defaults = _config(use_case)
-    assert (defaults.run.cooperation_interval, defaults.run.cooperation_seconds) == (0, 0.0)
-    assert defaults.run.cooperation_margin == 0.0
     if use_case in NO_AUTO_LATE_ACCEPTANCE:
         with pytest.raises(ValueError, match=r"acceptance\.late_acceptance_size must be positive"):
             config.acceptance.late_acceptance_size = 0
@@ -140,3 +125,52 @@ def test_the_acceptance_parameters_refuse_the_same_values_with_the_same_words(us
     config = use_case_module(use_case).SolverConfig()
     with pytest.raises(ValueError, match=message):
         setattr(config.acceptance, name, value)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_no_setting_outside_the_table(use_case):
+    """This build binds no settings of its own (no `_optimaru_fields`), and the settings of
+    0.15.0's cooperative starts are gone: refused by name, like any unknown setting."""
+    from optimaru._config import set_nested
+
+    config = _config(use_case)
+    assert "_optimaru_fields" not in type(config).__dict__
+    for name in ("cooperation_interval", "cooperation_seconds", "cooperation_margin"):
+        assert name not in dir(config.run)
+        with pytest.raises(AttributeError, match=name):
+            setattr(config.run, name, 1)
+        with pytest.raises(ValueError, match=f"unknown solver parameter: run.{name}"):
+            set_nested(config, {"run": {name: 1}})
+
+
+def _compiled(extra=None):
+    """A stand-in for a compiled SolverConfig: two flat properties on a plain class."""
+    store = {}
+
+    def field(name):
+        return property(lambda self: store.get(name, 0), lambda self, value: store.__setitem__(name, value))
+
+    members = {"random_seed": field("random_seed"), "build_own": field("build_own")}
+    if extra is not None:
+        members["_optimaru_fields"] = extra
+    return type("SolverConfig", (), members)
+
+
+def test_a_build_places_its_own_settings():
+    """The extension point of grouped(): `_optimaru_fields` places a setting FIELDS does not
+    know, after the table's own; without it the setting has no group."""
+    from optimaru._config import grouped
+
+    with pytest.raises(RuntimeError, match="no group for build_own"):
+        grouped(_compiled())
+    config = grouped(_compiled({"build_own": ("run", "own")}))()
+    config.run.own = 3
+    assert list(config.to_dict()["run"].items()) == [("random_seed", 0), ("own", 3)]
+    with pytest.raises(AttributeError, match="SolverConfig.build_own is now SolverConfig.run.own"):
+        config.build_own  # noqa: B018
+    with pytest.raises(RuntimeError, match="cannot place random_seed at stop.seed"):
+        grouped(_compiled({"build_own": ("run", "own"), "random_seed": ("stop", "seed")}))
+    with pytest.raises(RuntimeError, match="cannot place build_own at nowhere.own"):
+        grouped(_compiled({"build_own": ("nowhere", "own")}))
+    with pytest.raises(RuntimeError, match="cannot place build_own at run.random_seed"):
+        grouped(_compiled({"build_own": ("run", "random_seed")}))

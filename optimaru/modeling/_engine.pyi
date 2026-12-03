@@ -156,12 +156,6 @@ class SolverConfig:
         random_seed: int
         parallel_solver_count: int
         """Must be 1: a Python model is solved single-start."""
-        cooperation_interval: int
-        """Cooperative parallel starts; with a single start they have nothing to meet."""
-        cooperation_seconds: float
-        """Cooperative parallel starts by time; with a single start they have nothing to meet."""
-        cooperation_margin: float
-        """How far a start may lag before it takes the best of all; unused single-start."""
         full_assert: bool
         on_new_best: Callable[[int, Any], None] | None
         """Called as on_new_best(step, score); `optimaru.modeling.solve` hands it a

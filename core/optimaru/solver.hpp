@@ -6,15 +6,12 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
-#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <random>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -32,7 +29,6 @@
 #include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
-#include "optimaru/search/cooperation.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
 #include "optimaru/search/ruin/pool.hpp"
 #include "optimaru/select/schemes.hpp"
@@ -58,7 +54,7 @@ namespace optimaru {
 //      the next late-acceptance stage (accept/history_stages.hpp)
 //      takes the step;
 // plus the nearby-neighbour precomputation, custom operator registration and
-// multi-start solving, independent or cooperative (search/cooperation.hpp).
+// multi-start solving.
 //
 // docs/how-it-solves.md follows solve() and run() step by step, with where each part is
 // and how to add one; the steps are marked below as "How it solves, <n>".
@@ -165,11 +161,8 @@ public:
         stop_requested_ = std::move(flag);
     }
 
-    // Multi-start solving: config_.run.parallel_starts solves on copies of the
-    // solution (seeds seed + i), keeping the best. Independent by default;
-    // with run.cooperation_interval > 0 (or run.cooperation_period) they meet
-    // every that many steps (or that much time) and the starts that lag go on
-    // from the best of all (CooperationHub).
+    // Multi-start solving: config_.run.parallel_starts independent solves on
+    // copies of the solution (seeds seed + i), keeping the best.
     // make_objective() is invoked once per start, on the calling thread.
     // Solution must be copy-constructible and copy-assignable.
     // A start that reaches Limits::target_score ends the run: the other
@@ -198,15 +191,10 @@ public:
     Score solve_multistart(Solution& solution, ObjectiveFactory&& make_objective) {
         check_move_table(config_);  // before the copies and the objectives
         require_pinned_values<Traits>(solution);
-        check_cooperation(config_.run);
         const int starts = std::max(1, config_.run.parallel_starts);
         if (starts == 1) {
             auto objective = make_objective();
             return solve(solution, *objective);
-        }
-        std::shared_ptr<CooperationHub> hub;
-        if (config_.run.cooperation_interval > 0 || config_.run.cooperation_period.count() > 0) {
-            hub = std::make_shared<CooperationHub>(starts);
         }
 
         std::vector<Solution> copies(starts, solution);
@@ -221,18 +209,26 @@ public:
         auto stop = std::make_shared<std::atomic<bool>>(false);
         std::mutex failure_mutex;
         std::exception_ptr first_failure;
+#ifdef OPTIMARU_EXT_RUN
+        // The extension's view of this run (settings.hpp, extension point).
+        ext::StartGroup ext_starts(config_.run.extension, starts);
+#endif
         run_worker_threads(
                 starts, *stop,
-                [this, &copies, &scores, &objectives, &stop, &hub, &failure_mutex,
+                [this, &copies, &scores, &objectives, &stop, &failure_mutex,
+#ifdef OPTIMARU_EXT_RUN
+                 &ext_starts,
+#endif
                  &first_failure](int i) {
                     try {
                         Settings thread_config = config_;
                         thread_config.run.seed = config_.run.seed + static_cast<std::uint64_t>(i);
                         thread_config.run.parallel_starts = 1;
-                        thread_config.run.cooperation_hub = hub;
-                        thread_config.run.start_index = i;
                         if (i != 0)
                             thread_config.run.on_new_best = nullptr;  // only thread 0 reports
+#ifdef OPTIMARU_EXT_RUN
+                        ext_starts.enter(thread_config.run.extension, i);
+#endif
                         Solver thread_solver(std::move(thread_config));
                         if (acceptor_factory_)
                             thread_solver.set_acceptor_factory(acceptor_factory_);
@@ -242,10 +238,14 @@ public:
                         thread_solver.share_stop_flag(stop_requested_);
                         thread_solver.run_stop_ = stop;
                         scores[i] = thread_solver.solve(copies[i], *objectives[i]);
-                        if (hub) hub->leave(i);
+#ifdef OPTIMARU_EXT_RUN
+                        ext_starts.leave(i);
+#endif
                         if (scores[i] >= config_.stop.target_score) stop->store(true);
                     } catch (...) {
-                        if (hub) hub->leave(i);
+#ifdef OPTIMARU_EXT_RUN
+                        ext_starts.leave(i);
+#endif
                         {
                             std::lock_guard<std::mutex> lock(failure_mutex);
                             if (!first_failure) first_failure = std::current_exception();
@@ -280,9 +280,11 @@ private:
     // the best solution found in place and returns its score.
     Score run(Editor<Solution>& editor, StopCondition& stop) {
         Solution& solution = editor.solution();
-        // A cooperative start leaves its hub however run() ends, so the other
-        // starts never wait for it; a normal end publishes its best first.
-        Cooperation cooperation(config_.run);
+#ifdef OPTIMARU_EXT_RUN
+        // The extension's look at this search (settings.hpp, extension
+        // point), made before any early return so that it sees every end.
+        ext::StepHook<Snapshot> ext_hook(config_.run.extension);
+#endif
         if constexpr (Traits::shape == Shape::Assignment) {
             if (Traits::entity_count(solution) == 0 || Traits::value_count(solution) == 0) {
                 return editor.score();
@@ -370,14 +372,17 @@ private:
         // How it solves, 3: the stop condition, at the head of every step.
         while (!stop.should_stop(step, best_score, force_time_check)) {
             force_time_check = false;
-            // Cooperative multi-start: an epoch, where a start that lags the
-            // best of all goes on from it (search/cooperation.hpp).
-            if (cooperation.due(step)) {
-                const auto waiting = StopClock::now();
-                const bool adopted = cooperation.meet(best, best_score,
-                                                      [&] { return stop.should_stop_waiting(); });
-                stop.on_wait(StopClock::now() - waiting);
-                if (adopted) {
+#ifdef OPTIMARU_EXT_RUN
+            // At the head of a step the extension may hand the search a
+            // better best (ext::StepHook::exchange, which may pause the search
+            // until `interrupted`): the search then goes on from it as from a
+            // new best of its own, with a fresh acceptor.
+            if (ext_hook.due(step)) {
+                const auto paused = StopClock::now();
+                const bool replaced =
+                        ext_hook.exchange(best, best_score, [&stop] { return stop.interrupted(); });
+                stop.pause(StopClock::now() - paused);
+                if (replaced) {
                     Snapshot::restore(editor, best);
                     // restore() writes past the editor's list hooks.
                     if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
@@ -394,6 +399,7 @@ private:
                 }
                 force_time_check = true;
             }
+#endif
             std::int64_t patience = std::max(lns_trigger, 8 * ema_best_gap);
             // A stage has converged only when a whole history has gone by
             // without an improving move.
@@ -530,7 +536,9 @@ private:
             if (current_score > best_score) {
                 best_score = current_score;
                 Snapshot::capture(best, solution);  // reuses the snapshot's storage
-                cooperation.on_new_best();
+#ifdef OPTIMARU_EXT_RUN
+                ext_hook.on_new_best();
+#endif
                 stop.on_improvement(step);
                 stages.on_new_best(stop.progress());
                 steps_since_best_or_lns = 0;
@@ -551,106 +559,10 @@ private:
         }
 
         Snapshot::restore(editor, best);
-        cooperation.finish(best, best_score);
+#ifdef OPTIMARU_EXT_RUN
+        ext_hook.finish(best, best_score);
+#endif
         return best_score;
-    }
-
-    // One start's side of a cooperative multi-start run (CooperationHub):
-    // when it meets the others, what it publishes, and whether it takes the
-    // best of all. Inert outside a cooperative run.
-    class Cooperation {
-    public:
-        explicit Cooperation(const RunSettings& run)
-            : hub_(run.cooperation_hub.get()),
-              start_(run.start_index),
-              interval_(run.cooperation_interval),
-              period_(run.cooperation_period),
-              margin_(run.cooperation_margin),
-              next_(std::chrono::steady_clock::now() + period_) {
-            if (interval_ <= 0 && period_.count() <= 0) hub_ = nullptr;
-        }
-        Cooperation(const Cooperation&) = delete;
-        Cooperation& operator=(const Cooperation&) = delete;
-        ~Cooperation() {
-            if (hub_ != nullptr) hub_->leave(start_);
-        }
-
-        bool due(std::int64_t step) {
-            if (hub_ == nullptr || step == 0) return false;
-            if (interval_ > 0) return step % interval_ == 0;
-            if (step % 16 != 0) return false;  // the clock, every 16 steps
-            const auto now = std::chrono::steady_clock::now();
-            if (now < next_) return false;
-            next_ = now + period_;
-            return true;
-        }
-
-        void on_new_best() { published_ = false; }
-
-        // Publishes `best` (when it changed since the last epoch), waits for
-        // the others and, when this start lags the epoch's best by more than
-        // the margin and has not taken that very solution before, copies it
-        // into `best` and `best_score` and returns true: the caller then
-        // continues from `best`. `abort` ends the wait (the start leaves).
-        template <typename Abort>
-        bool meet(Snapshot& best, Score& best_score, const Abort& abort) {
-            std::shared_ptr<const void> fresh;
-            if (!published_) fresh = std::make_shared<const Snapshot>(best);
-            published_ = true;
-            CooperationHub::Best epoch;
-            const bool met =
-                    interval_ > 0
-                            ? hub_->exchange(start_, best_score, std::move(fresh), epoch, abort)
-                            : hub_->share(start_, best_score, std::move(fresh), epoch);
-            if (!met) {
-                hub_ = nullptr;
-                return false;
-            }
-            if (epoch.start < 0 || epoch.start == start_ || epoch.id == taken_) return false;
-            if (!lags(best_score, epoch.score)) return false;
-            taken_ = epoch.id;
-            best = *std::static_pointer_cast<const Snapshot>(epoch.solution);
-            best_score = epoch.score;
-            return true;
-        }
-
-        // The search ended: leave the hub with the final best as this start's
-        // last publication.
-        void finish(const Snapshot& best, const Score& best_score) {
-            if (hub_ == nullptr) return;
-            hub_->leave(start_, best_score, std::make_shared<const Snapshot>(best));
-            hub_ = nullptr;
-        }
-
-    private:
-        CooperationHub* hub_;
-        int start_;
-        std::int64_t interval_;
-        std::chrono::milliseconds period_;
-        double margin_;
-        std::chrono::steady_clock::time_point next_;
-        bool published_ = false;
-        std::uint64_t taken_ = 0;
-
-        // Whether `own` lags `best` by more than the margin: any hard gap, or
-        // a soft gap above margin x |best soft| (at least margin).
-        bool lags(const Score& own, const Score& best) const {
-            if (!(own < best)) return false;
-            if (own.hard != best.hard) return true;
-            return best.soft - own.soft > margin_ * std::max(1.0, std::abs(best.soft));
-        }
-    };
-
-    static void check_cooperation(const RunSettings& run) {
-        if (run.cooperation_period.count() < 0) {
-            throw std::invalid_argument("cooperation_period must be >= 0");
-        }
-        if (run.cooperation_interval < 0) {
-            throw std::invalid_argument("cooperation_interval must be >= 0 (0 = independent)");
-        }
-        if (!(run.cooperation_margin >= 0.0) || !std::isfinite(run.cooperation_margin)) {
-            throw std::invalid_argument("cooperation_margin must be finite and >= 0");
-        }
     }
 
     // What one step tries: an operator, or the ordinary move mix (op == nullptr).

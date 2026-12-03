@@ -31,6 +31,12 @@ or given per group when the config is made::
 ``SolverConfig`` of each package keeps its own (flat) field names; this module
 puts the groups in front of it, and refuses the flat names with a message naming
 the new place. Nothing here runs during a solve.
+
+A build that binds settings of its own (the extension point of
+``core/optimaru/python/solver_config.hpp``) places them itself: the compiled class
+then has a ``_optimaru_fields`` dict, ``{flat name: (group, name)}``, read by
+`grouped` after `FIELDS`. Its groups are the ones of `GROUPS`, and it can neither
+move a field of `FIELDS` nor take the place of one.
 """
 
 from __future__ import annotations
@@ -210,9 +216,6 @@ FIELDS: dict[str, tuple[str, str]] = {
     # run
     "random_seed": ("run", "random_seed"),
     "parallel_solver_count": ("run", "parallel_solver_count"),
-    "cooperation_interval": ("run", "cooperation_interval"),
-    "cooperation_seconds": ("run", "cooperation_seconds"),
-    "cooperation_margin": ("run", "cooperation_margin"),
     "operator_rounds": ("run", "operator_rounds"),
     "full_assert": ("run", "full_assert"),
     "on_new_best": ("run", "on_new_best"),
@@ -320,13 +323,14 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
     """
     if "_optimaru_raw" in compiled.__dict__:
         return compiled
+    table = _table(compiled)
     fields = config_fields(compiled)
-    missing = [f for f in fields if f not in FIELDS]
+    missing = [f for f in fields if f not in table]
     if missing:
         raise RuntimeError(f"{compiled.__module__}.{compiled.__name__}: no group for {', '.join(missing)}")
     layout: dict[str, dict[str, str]] = {}
     present = set(fields)
-    for flat, (group, short) in FIELDS.items():  # the table's order, not the compiled one
+    for flat, (group, short) in table.items():  # the table's order, not the compiled one
         if flat in present:
             layout.setdefault(group, {})[short] = flat
     groups = tuple(g for g in GROUPS if g in layout)
@@ -336,8 +340,8 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
     compiled_init = compiled.__init__
 
     def _unknown(attr: str) -> str:
-        if attr in FIELDS:
-            group, short = FIELDS[attr]
+        if attr in table:
+            group, short = table[attr]
             return f"SolverConfig.{attr} is now SolverConfig.{group}.{short}"
         return f"SolverConfig has no group {attr!r} (it has: {', '.join(groups)})"
 
@@ -393,6 +397,19 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
         + ". See `optimaru._config`."
     )
     return compiled
+
+
+def _table(compiled: type) -> dict[str, tuple[str, str]]:
+    """`FIELDS`, then the places a build gives its own settings (``_optimaru_fields``)."""
+    extra = compiled.__dict__.get("_optimaru_fields")
+    if not extra:
+        return FIELDS
+    table = dict(FIELDS)
+    for flat, (group, short) in dict(extra).items():
+        if flat in table or group not in GROUPS or (group, short) in table.values():
+            raise RuntimeError(f"{compiled.__module__}.{compiled.__name__}: cannot place {flat} at {group}.{short}")
+        table[flat] = (group, short)
+    return table
 
 
 def set_nested(config: Any, parameters: dict[str, Any], *, refused: frozenset[str] = frozenset()) -> None:

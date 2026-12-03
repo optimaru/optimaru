@@ -380,10 +380,8 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   regret-k (default k=3, nearby-restricted) recreate + polish, adaptive operator
   weights (roulette wheel by default; segmented roulette, alpha-UCB, uniform).
 - **Solving**: `Solver<Solution>(settings).solve(solution, objective)`;
-  `solve_multistart()` (N starts, best wins: independent, or cooperative with
-  `run.cooperation_interval` / `cooperation_seconds`, where the starts that lag
-  go on from the best of all at fixed epochs); `request_stop()` ends a running
-  solve from another thread.
+  `solve_multistart()` (N independent starts, best wins); `request_stop()`
+  ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
   (`search/operators.hpp`) and register them with `Solver::add_move_operator` /
   `add_ruin_operator`; `set_acceptor_factory` swaps the acceptor. (Simulated
@@ -501,8 +499,6 @@ core/optimaru/
 │   │                             (Solver::run) draws; it holds no loop of its own
 │   ├── operators.hpp             the plugin points for custom operators
 │   │                             (MoveOperator / RuinOperator)
-│   ├── cooperation.hpp           CooperationHub, where the starts of a
-│   │                             cooperative multi-start run meet
 │   ├── move_table.hpp            the step's one draw among the strategies,
 │   │                             the use case's moves and the move mix
 │   ├── moves/                    the ordinary small moves, one file each:

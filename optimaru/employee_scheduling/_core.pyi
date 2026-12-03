@@ -570,19 +570,9 @@ class SolverConfig:
         """Seed of the search; the same seed reproduces the same search (with several starts
         and a target that is reached, the start that reaches it first can differ between runs)."""
         parallel_solver_count: int
-        """Parallel starts (seed + i each, independent unless cooperation is set); the best final
-        score wins. A start that reaches `stop.target_score` stops the others. Ignored when a calculator is passed to
+        """Independent parallel starts (seed + i each); the best final score wins. A start that
+        reaches `stop.target_score` stops the others. Ignored when a calculator is passed to
         `Solver.solve`."""
-        cooperation_interval: int
-        """Cooperative parallel starts: every this many steps the starts meet, and a start whose
-        best lags the best of all by more than `cooperation_margin` goes on from that best with its
-        own random stream. Reproducible for a seed and a step limit. 0 (default) = independent."""
-        cooperation_seconds: float
-        """The same every this many seconds of a start's search, without waiting for the others
-        (not reproducible); used when `cooperation_interval` is 0. 0 (default) = off."""
-        cooperation_margin: float
-        """How far a start's best may lag the best of all before it goes on from it: a fraction of
-        the soft score (any hard gap counts). Default 0."""
         full_assert: bool
         """Re-verify every incremental score against a full recompute after every
         move (a debugging aid; much slower)."""
