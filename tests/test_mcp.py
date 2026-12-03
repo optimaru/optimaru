@@ -167,3 +167,20 @@ def test_the_server_over_an_in_process_client():
     assert not listed.is_error and "knapsack" in json.dumps(listed.structured_content)
     assert not solved.is_error and solved.structured_content["solution"]
     assert wrong.is_error and "unknown use case 'travelling_salesman'" in wrong.content[0].text
+
+
+def test_describe_lists_the_enterprise_constraints_and_a_local_solve_refuses_them():
+    described = mcp.describe_use_case("vehicle-routing")
+    names = [row["name"] for row in described["enterprise_constraints"]]
+    assert "emission_cost" in names and len(names) == 12
+    emission = next(row for row in described["enterprise_constraints"] if row["name"] == "emission_cost")
+    assert emission["parameters"]["grams_per_meter"] == 0.2 and emission["label"]
+    json.dumps(described)
+    assert mcp.describe_use_case("knapsack")["enterprise_constraints"] == []
+    with pytest.raises(optimaru.EnterpriseOnlyError):
+        mcp.solve(
+            "vehicle-routing",
+            _input_of("vehicle-routing"),
+            time_limit_seconds=0.1,
+            constraints=[{"name": "travel_time_cost"}, {"name": "emission_cost", "load_factor": 0.2}],
+        )

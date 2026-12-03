@@ -40,7 +40,7 @@ subprocess and stops it when it is done.
 | Tool | What it does |
 | --- | --- |
 | `list_use_cases` | The 24 use cases, each with its family and what it decides. |
-| `describe_use_case` | A use case's constraints (name, default level and weight, whether it is on by default, label, description) and the JSON schema of the input `solve` takes: a problem model for most use cases, a request for vehicle routing, pickup and delivery, order picking, employee scheduling and school timetabling. |
+| `describe_use_case` | A use case's constraints (name, default level and weight, whether it is on by default, label, description), its Enterprise constraints with their parameters (picked like the others, solved only on the optimaru API by an account with the Enterprise edition; a local solve refuses them) and the JSON schema of the input `solve` takes: a problem model for most use cases, a request for vehicle routing, pickup and delivery, order picking, employee scheduling and school timetabling. |
 | `solve` | Solves that JSON and returns the solution's JSON (with its score). Takes `time_limit_seconds` (10 by default), `random_seed` and `constraints`, a list of picks such as `[{"name": "travel_time_cost", "weight": 10}]` that replaces the default set. |
 | `score_solution` | Scores a solution without solving: the engine's hard and soft score and, per constraint, its level, weight, total raw cost and the number of units (vehicles, shifts, ...) that have a cost. For a request use case it takes the request beside the solution; an employee scheduling request is scored with its own `constraints`, and a school timetabling request with `weights` needs the same costs as `constraints` (quickstart mode is not scored). |
 

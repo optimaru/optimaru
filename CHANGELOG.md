@@ -18,6 +18,8 @@
   employee scheduling's factory): a build that has a use case's `<ns>/ext/constraints.hpp`
   adds components for picks the default assembly does not hold, and marks their spec classes
   `scored_here`. This repository has no such header; nothing changes in how it solves.
+  The MCP server's `describe_use_case` lists them (`enterprise_constraints`, with their
+  parameters), and its `solve` takes them like other picks.
 
 - **Your own problem, in Python: `optimaru.modeling`.** A new subpackage (not a use case)
   defines a problem without C++ and solves it with the same engine. An `AssignmentModel`
