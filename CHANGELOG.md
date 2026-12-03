@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **MCP: `recommend` and `explain`.** The MCP server's two new tools answer on a solution, locally
+  and without solving, through `recommend_placements` and `explain_placements`: the best places
+  for one element (`top`, 5 by default, at most 50) and, per placed element, what it costs, per
+  unplaced one, what blocks it (each list cut to `top`, 20 by default, at most 50, with the full
+  counts). They read the solution and request as `score_solution` does.
 - **Enterprise constraints, declared in the open-source package.** Eleven use cases gain 60
   constraints of the Enterprise edition (vehicle routing 12, pickup and delivery 8, employee
   scheduling 8, school timetabling 6, task assigning 6, order picking 5, and three each for bin

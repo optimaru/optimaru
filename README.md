@@ -100,7 +100,8 @@ is there too: `vrp.Solver(config).solve(plan)` solves in place, and
 `solve_with_constraints(plan, get_constraints([...]))` takes the picks.
 
 An AI assistant can use optimaru too: `pip install "optimaru[mcp]"` adds an MCP server
-(`python -m optimaru.mcp`) that lists the use cases, solves and scores, and the docs site carries
+(`python -m optimaru.mcp`) that lists the use cases, solves, scores, recommends places and explains
+what each placement costs, and the docs site carries
 `llms.txt` and `llms-full.txt` ([Using optimaru from an AI assistant](docs/ai-assistants.md)).
 
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
