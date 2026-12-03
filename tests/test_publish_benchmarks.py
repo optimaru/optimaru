@@ -742,3 +742,161 @@ def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refu
         with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/"):
             publish.main()
         (tmp_path / stale).unlink()
+
+
+def _budget_x(seconds, seed, gaps, **protocol):
+    """A `vrp_benchmark --backend engine` file of Set X: instance name -> (customers, gap)."""
+    return {
+        "protocol": {"series": "x", "seconds": seconds, "seed": seed, "backends": ["engine"], "jobs": 4, **protocol},
+        "results": [
+            _vrp(name, "engine", customers, gap, unassigned=0 if gap is not None else 1)
+            for name, (customers, gap) in gaps.items()
+        ],
+    }
+
+
+BUDGET_ARGS = argparse.Namespace(**vars(ARGS), machine_ko="m", engine="optimaru 0.0.0 (main at abc1234)")
+
+
+def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
+    runs, protocol = publish.budget_runs(
+        "vrp-x",
+        _budget_x(10.0, 0, {"X-n101-k25": (100, 0.0), "X-n106-k14": (105, 1.5), "X-n401-k29": (400, None)}),
+        10.0,
+    )
+    assert protocol == {"seed": 0, "jobs": 4}
+    assert [run.group for run in runs] == ["100-200", "100-200", "400-600"]
+    stats = publish.budget_stats(runs)
+    assert stats == {
+        "instances": 3,
+        "complete": 2,
+        "meanGap": 0.75,
+        "medianGap": 0.75,
+        "atBest": 1,
+        "within1": 1,
+        "within2": 2,
+    }
+
+
+def test_budget_files_are_the_engines_alone_at_the_budget_their_name_says() -> None:
+    data = _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})
+    with pytest.raises(SystemExit, match="run with 10 s"):
+        publish.budget_runs("vrp-x", data, 60.0)
+    with pytest.raises(SystemExit, match="the engine's alone"):
+        publish.budget_runs("vrp-x", data | {"protocol": data["protocol"] | {"backends": ["engine", "ortools"]}}, 10.0)
+    with pytest.raises(SystemExit, match="only as a spread file"):
+        publish.budget_runs("vrp-x", _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}, limit_per_bucket=2), 10.0)
+    with pytest.raises(SystemExit, match="holds the x series"):
+        publish.budget_runs("vrptw-solomon", data, 10.0)
+    # A public runner's list: every result at the budget, and no CP-SAT run.
+    bpp = [
+        {
+            "instance": "u120_00",
+            "items": 120,
+            "best_known": 48,
+            "budget": 10.0,
+            "seed": 1,
+            "runs": [{"solver": "engine", "bins": 49, "gap_to_best_known_percent": 100 / 48}],
+        }
+    ]
+    runs, protocol = publish.budget_runs("bpp", bpp, 10.0)
+    assert runs[0].group == "u120" and runs[0].reference == "48" and protocol["seed"] == 1
+    with pytest.raises(SystemExit, match="was run with 10.0 s, not 60"):
+        publish.budget_runs("bpp", bpp, 60.0)
+    both = [bpp[0] | {"runs": [*bpp[0]["runs"], {"solver": "cp-sat", "bins": 48}]}]
+    with pytest.raises(SystemExit, match="the engine's alone"):
+        publish.budget_runs("bpp", both, 10.0)
+
+
+def test_li_lim_gaps_are_to_the_best_known_distance_of_whole_instances() -> None:
+    case = {
+        "instance": "lr202",
+        "requests": 50,
+        "total_requests": 50,
+        "best_known": {"vehicles": 3, "distance": 1000.0},
+        "budget": 10.0,
+        "seed": 0,
+        "runs": [{"solver": "engine", "vehicles": 4, "distance": 990.0, "outcome": "ok"}],
+    }
+    (run,), _ = publish.budget_runs("pdp-li-lim", [case], 10.0)
+    # Shorter than the best known, which ranks fewer vehicles first: a negative gap.
+    assert run.group == "lr2" and run.gap == pytest.approx(-1.0) and run.reference == "3 / 1,000"
+    with pytest.raises(SystemExit, match="cut to 10 requests"):
+        publish.budget_runs("pdp-li-lim", [case | {"requests": 10}], 10.0)
+
+
+def _write_budgets(directory, files: dict[str, object]) -> None:
+    directory.mkdir()
+    for name, data in files.items():
+        (directory / name).write_text(json.dumps(data))
+
+
+def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_path) -> None:
+    x10 = {"X-n101-k25": (100, 2.0), "X-n401-k29": (400, 4.0)}
+    x60 = {"X-n101-k25": (100, 1.0), "X-n401-k29": (400, 2.0)}
+    _write_budgets(
+        tmp_path / "budgets",
+        {
+            "vrp-x.10s.json": _budget_x(10.0, 0, x10),
+            "vrp-x.60s.json": _budget_x(60.0, 0, x60),
+            "vrp-x.10s.seed1.json": _budget_x(10.0, 1, {"X-n101-k25": (100, 3.0)}, limit_per_bucket=1, jobs=2),
+            "vrp-x.60s.seed1.json": _budget_x(60.0, 1, {"X-n101-k25": (100, 0.5)}, limit_per_bucket=1, jobs=2),
+        },
+    )
+    loaded = publish.load_budgets(tmp_path / "budgets")
+    assert list(loaded["vrp-x"]["budgets"]) == [10.0, 60.0]
+    block = publish.budgets_block("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
+    assert "| 10 s | 2/2 | 3.00% | 3.00% | 0/2 | 0/2 | 1/2 |" in block
+    assert "| 60 s | 2/2 | 1.50% | 1.50% | 0/2 | 1/2 | 2/2 |" in block
+    assert "| 100-200 | 1 | 2.00% | 1.00% |" in block and "| 400-600 | 1 | 4.00% | 2.00% |" in block
+    assert "**Spread over seeds** (0 and 1) on 1 of the instances" in block
+    assert "| X-n101-k25 | 100 customers | 2.50% (2.00 – 3.00) | 0.75% (0.50 – 1.00) |" in block
+    assert "by 1.00 points at 10 s and 0.50 points at 60 s on average" in block
+    assert "with optimaru 0.0.0 (main at abc1234)" in block and "(seed 0, 4 runs side by side)" in block
+
+    summary = publish.budgets_summary_block(loaded, BUDGET_ARGS)
+    assert "| [CVRPLIB Set X](vehicle-routing/README.md) | 2 | 3.00% · 0% | 1.50% · 50% |" in summary
+
+    homepage = publish.budgets_dataset("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
+    assert homepage["seconds"] == [10, 60] and homepage["stats"][1]["within1"] == 1
+    assert homepage["groups"][0] == {"label": "100-200", "instances": 1, "meanGaps": [2.0, 1.0]}
+    path = tmp_path / "benchmarkBudgets.ts"
+    publish.write_homepage_budgets(path, [homepage])
+    assert "export const budgetSets: BudgetSet[] = [" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ({"vrp-x.10s.seed1.json": _budget_x(10.0, 1, {"X-n101-k25": (100, 1.0)})}, "needs vrp-x.10s.json"),
+        (
+            {
+                "vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}),
+                "vrp-x.60s.json": _budget_x(60.0, 3, {"X-n101-k25": (100, 1.0)}),
+            },
+            "different seeds",
+        ),
+        (
+            {
+                "vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}),
+                "vrp-x.10s.seed1.json": _budget_x(10.0, 1, {"X-n106-k14": (105, 1.0)}),
+            },
+            "instances the main run has not",
+        ),
+        ({"vrp-x.10s.seed0.json": _budget_x(10.0, 1, {"X-n101-k25": (100, 1.0)})}, "file name says seed 0"),
+        ({"cvrp.10s.json": {}}, "expected <set>"),
+    ],
+)
+def test_budget_files_that_do_not_belong_together_are_refused(tmp_path, files, message) -> None:
+    _write_budgets(tmp_path / "budgets", files)
+    with pytest.raises(SystemExit, match=message):
+        publish.load_budgets(tmp_path / "budgets")
+
+
+def test_the_budget_sets_are_published_together_and_name_their_engine(tmp_path, monkeypatch) -> None:
+    argv = ["publish", str(tmp_path), "--date", "d", "--machine", "m", "--machine-ko", "m"]
+    monkeypatch.setattr("sys.argv", argv)
+    (tmp_path / "compare").mkdir()
+    _write_budgets(tmp_path / "budgets", {"vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})})
+    with pytest.raises(SystemExit, match="published together; budgets/ has none of vrptw-solomon"):
+        publish.main()

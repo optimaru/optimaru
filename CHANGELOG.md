@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Benchmarks: gap to the best known by time budget.** The engine alone, single-threaded, on
+  public sets with best-known solutions at 10 s and 60 s per instance (and 300 s on CVRPLIB Set X):
+  Set X, Solomon, Gehring & Homberger, Li & Lim, all 160 Falkenauer bin packing instances, QAPLIB
+  and SALBP-1, one seed per instance and budget, with three seeds on ten Set X instances to show
+  the spread. Each set's README has the mean and median gap, the runs at the best known and within
+  1% and 2%, and the mean gap by size or class; `benchmarks/README.md` has the summary and the
+  protocol. `scripts/publish_benchmarks.py` writes the tables from `budgets/` (`--engine` names the
+  engine measured) and the homepage's `src/data/benchmarkBudgets.ts`.
+
 ## 0.15.0
 
 **From 0.14.0.** Additive. Every use case gains minimal-disruption replanning (`DisruptionCost`)

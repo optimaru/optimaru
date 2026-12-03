@@ -120,6 +120,32 @@ it below the number of cores, since a run that waits for a core loses search
 time; the JSON records it (`protocol.jobs`). The runs of both backends share one queue, so
 the engine's and OR-Tools' runs are interleaved and meet the same load.
 
+### Time budgets
+
+The tables at the end of this file (`budgets` block) measure the engine alone against the
+best-known solutions at several budgets: Set X at 10, 60 and 300 s, Solomon and Gehring &
+Homberger at 10 and 60 s, one run per instance and budget with seed 0, four runs side by side.
+Ten Set X instances (two per size bucket, `--limit-per-bucket 2`) are also run with seeds 1 and 2,
+two runs per seed side by side, to show how far one run moves with its seed. The publisher reads
+the files from `budgets/` (see [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)):
+
+```sh
+for s in 10 60 300; do
+  uv run python -m vrp_benchmark --series x --backend engine --seconds $s --jobs 4 \
+    --catalog-source mirror --out budgets/vrp-x.${s}s.json
+  for seed in 1 2; do
+    uv run python -m vrp_benchmark --series x --limit-per-bucket 2 --backend engine --seconds $s \
+      --seed $seed --jobs 2 --catalog-source mirror --out budgets/vrp-x.${s}s.seed$seed.json
+  done
+done
+for s in 10 60; do
+  for series in solomon homberger; do
+    uv run python -m vrp_benchmark --series $series --backend engine --seconds $s --jobs 4 \
+      --out budgets/vrptw-$series.${s}s.json
+  done
+done
+```
+
 `uv run pytest` checks the parsers, the rescoring (time windows included) and
 that every backend finds the optimum of a tiny CVRP and a tiny VRPTW instance.
 
@@ -697,3 +723,6 @@ Gap to the CVRPLIB best-known solution under the DIMACS convention (distance alo
 
 Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, single-threaded, 4 runs side by side. Single runs — a snapshot, not a statistical study.
 <!-- vrptw:end -->
+
+<!-- budgets:start -->
+<!-- budgets:end -->

@@ -31,7 +31,15 @@ whose file is missing keeps its README text and its homepage entry.
 - ``bpp.json``: ``bin-packing-public-bench --json``;
 - ``qaplib.json``: ``quadratic-assignment-public-bench --all --json``;
 - ``salbp-<data set>.json``:
-  ``assembly-line-balancing-public-bench --dataset <data set> --json``.
+  ``assembly-line-balancing-public-bench --dataset <data set> --json``;
+- ``budgets/<set>.<seconds>s.json``: the engine alone on a public set at one time budget, for the
+  tables of the gap to the best known by budget (``BUDGET_SETS``; every set at once, as the summary
+  in ``benchmarks/README.md`` holds them all): ``vrp-x``, ``vrptw-solomon`` and ``vrptw-homberger``
+  (``python -m vrp_benchmark --backend engine --out FILE``), ``pdp-li-lim``
+  (``pickup-delivery-public-bench --all --backend engine --out FILE``), ``bpp``, ``qaplib`` and
+  ``salbp`` (their runners' ``--exact-max-size 0 --json``; SALBP's data sets concatenated into one
+  list). ``budgets/<set>.<seconds>s.seed<N>.json`` are runs of some of the same instances with
+  another seed, published as the spread over seeds. ``--engine`` names the engine they measured.
 
 ``--machine`` / ``--machine-ko`` name the machine of every file in RESULTS_DIR: each data set
 built from it is published as measured there. Put only one machine's results in a directory, and
@@ -50,6 +58,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 from pathlib import Path
@@ -819,6 +828,469 @@ def salbp_block(sets: dict[str, list[dict]], args: argparse.Namespace) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------------- time budgets
+
+
+class BudgetSet(NamedTuple):
+    """A public set run by the engine alone at several budgets and compared with the best known."""
+
+    #: Its title in the tables.
+    title: str
+    #: Use-case slug, as in the docs and the homepage.
+    use_case: str
+    #: The file of its `budgets` block.
+    readme: Path
+    #: The head of its group column ("" when it has no group table).
+    group_title: str
+    #: The group labels, in table order.
+    groups: tuple[str, ...]
+    #: What the gap compares, after "Gap = (" in the block's first line.
+    gap_of: str
+
+
+LI_LIM_CLASSES = ("lc1", "lc2", "lr1", "lr2", "lrc1", "lrc2")
+FALKENAUER_CLASSES = ("u120", "u250", "u500", "u1000", "t60", "t120", "t249", "t501")
+SALBP_SIZES = {tasks: name for name, tasks in SALBP_SETS}
+
+#: The sets run at several time budgets, in the order of the summary. RESULTS_DIR/budgets holds
+#: `<set>.<seconds>s.json` (one seed, every instance of the run) and, for the spread over seeds,
+#: `<set>.<seconds>s.seed<N>.json` (other seeds, on a subset of those instances).
+BUDGET_SETS = {
+    "vrp-x": BudgetSet(
+        "CVRPLIB Set X",
+        "vehicle-routing",
+        BENCHMARKS / "vehicle-routing" / "README.md",
+        "Customers",
+        tuple(label for label, _, _ in VRP_BUCKETS),
+        "distance − best known) / best known",
+    ),
+    "vrptw-solomon": BudgetSet(
+        "Solomon VRPTW (100 customers)",
+        "vehicle-routing",
+        BENCHMARKS / "vehicle-routing" / "README.md",
+        "Class",
+        VRPTW_CLASSES,
+        "distance − best known) / best known, DIMACS convention",
+    ),
+    "vrptw-homberger": BudgetSet(
+        "Gehring & Homberger VRPTW (200 to 1000 customers)",
+        "vehicle-routing",
+        BENCHMARKS / "vehicle-routing" / "README.md",
+        "Customers",
+        VRPTW_SIZES,
+        "distance − best known) / best known, DIMACS convention",
+    ),
+    "pdp-li-lim": BudgetSet(
+        "Li & Lim PDPTW (100 customers)",
+        "pickup-delivery",
+        BENCHMARKS / "pickup-delivery" / "cpsat" / "PUBLIC_BENCHMARKS.md",
+        "Class",
+        LI_LIM_CLASSES,
+        "distance − best-known distance) / best-known distance",
+    ),
+    "bpp": BudgetSet(
+        "Falkenauer bin packing",
+        "bin-packing",
+        BENCHMARKS / "bin-packing" / "README.md",
+        "Class",
+        FALKENAUER_CLASSES,
+        "bins − best known) / best known",
+    ),
+    "qaplib": BudgetSet(
+        "QAPLIB (30 to 50 facilities)",
+        "quadratic-assignment",
+        BENCHMARKS / "quadratic-assignment" / "cpsat" / "PUBLIC_BENCHMARKS.md",
+        "",
+        (),
+        "cost − best known) / best known",
+    ),
+    "salbp": BudgetSet(
+        "SALBP-1",
+        "assembly-line-balancing",
+        BENCHMARKS / "assembly-line-balancing" / "README.md",
+        "Data set",
+        tuple(name for name, _ in SALBP_SETS),
+        "stations − archive upper bound) / archive upper bound",
+    ),
+}
+_BUDGET_FILE = re.compile(r"(?P<set>[a-z-]+)\.(?P<seconds>\d+(?:\.\d+)?)s(?:\.seed(?P<seed>\d+))?\.json")
+
+
+class BudgetRun(NamedTuple):
+    """One engine run at a time budget: its gap to the best known in percent (None: no complete plan)."""
+
+    instance: str
+    group: str
+    size: str
+    gap: float | None
+    #: The best known, as the tables show it.
+    reference: str
+
+
+def _engine_only(what: str, result: dict) -> dict | None:
+    """The engine run of a public runner's result, refusing a result with another solver's run."""
+    solvers = [run["solver"] for run in result["runs"]]
+    if solvers != ["engine"]:
+        raise SystemExit(f"{what}: {result['instance']} has runs of {solvers}; a budget run is the engine's alone")
+    run = result["runs"][0]
+    if run.get("outcome") == "mismatch":
+        raise SystemExit(f"{what}: {result['instance']} cannot be published: {run['status']}")
+    return run
+
+
+def _check_budget_file(what: str, seconds: float, seed: int | None, results: list[dict]) -> int:
+    """The seed of a public runner's budgets file, after checking its budget and that it has one seed."""
+    for result in results:
+        if result.get("budget") != seconds:
+            raise SystemExit(f"{what}: {result['instance']} was run with {result.get('budget')} s, not {seconds:g}")
+    found = _seed(results, 0)
+    if seed is not None and found != seed:
+        raise SystemExit(f"{what}: the file name says seed {seed}, its results seed {found}")
+    return found
+
+
+def budget_runs(name: str, data, seconds: float, seed: int | None = None) -> tuple[list[BudgetRun], dict]:
+    """The runs of one budgets file and what it was run with (`seed`, `jobs`)."""
+    what = f"budgets {name} {seconds:g} s"
+    runs: list[BudgetRun] = []
+    if name.startswith("vrp"):
+        protocol = data["protocol"]
+        series = {"vrp-x": "x", "vrptw-solomon": "solomon", "vrptw-homberger": "homberger"}[name]
+        if protocol["series"] != series:
+            raise SystemExit(f"{what}: holds the {protocol['series']} series")
+        if protocol["seconds"] != seconds:
+            raise SystemExit(f"{what}: run with {protocol['seconds']:g} s")
+        if protocol["backends"] != ["engine"]:
+            raise SystemExit(f"{what}: run with {protocol['backends']}; a budget run is the engine's alone")
+        if seed is not None and protocol["seed"] != seed:
+            raise SystemExit(f"{what}: the file name says seed {seed}, its protocol seed {protocol['seed']}")
+        if seed is None and (protocol.get("only") or protocol.get("limit_per_bucket")):
+            # The tables read as the whole series; only the spread over seeds runs a subset.
+            raise SystemExit(f"{what}: a run of chosen or sampled instances is published only as a spread file")
+        for row in data["results"]:
+            gap, _ = _vrp_cell(row)
+            runs.append(
+                BudgetRun(
+                    row["instance"],
+                    _vrp_group(series, row),
+                    f"{row['customer_count']} customers",
+                    gap,
+                    _vrp_distance(row["best_known_distance"], row),
+                )
+            )
+        return runs, {"seed": protocol["seed"], "jobs": protocol.get("jobs", 1)}
+    found = _check_budget_file(what, seconds, seed, data)
+    for result in data:
+        if name == "pdp-li-lim":
+            if result["requests"] != result["total_requests"]:
+                raise SystemExit(f"{what}: {result['instance']} is cut to {result['requests']} requests")
+            run, best = _engine_only(what, result), result["best_known"]
+            gap = None if run["distance"] is None else 100 * (run["distance"] - best["distance"]) / best["distance"]
+            reference = f"{best['vehicles']} / {_number(best['distance'])}"
+            runs.append(BudgetRun(result["instance"], result["instance"][:-2], "100 customers", gap, reference))
+        elif name == "bpp":
+            run = _engine_only(what, result)
+            runs.append(
+                BudgetRun(
+                    result["instance"],
+                    result["instance"].split("_")[0],
+                    f"{result['items']} items",
+                    run.get("gap_to_best_known_percent"),
+                    str(result["best_known"]),
+                )
+            )
+        elif name == "qaplib":
+            run = _engine_only(what, result)
+            if result["qaplib_best_known"] is None:
+                continue  # no reference solution in the archive: nothing to measure a gap to
+            runs.append(
+                BudgetRun(
+                    result["instance"],
+                    "",
+                    f"{result['size']} facilities",
+                    run.get("gap_to_qaplib_percent"),
+                    f"{result['qaplib_best_known']:,}",
+                )
+            )
+        elif name == "salbp":
+            run = _engine_only(what, result)
+            runs.append(
+                BudgetRun(
+                    result["instance"],
+                    SALBP_SIZES[result["tasks"]],
+                    f"{result['tasks']} tasks",
+                    run.get("gap_to_best_known_percent"),
+                    str(result["best_known"]),
+                )
+            )
+    return runs, {"seed": found, "jobs": 1}
+
+
+def budget_stats(runs: list[BudgetRun]) -> dict:
+    """Mean and median gap over the complete runs, and how many runs reach the best known or come
+    within 1% and 2% of it (out of all runs: a run without a complete plan is within nothing)."""
+    gaps = [run.gap for run in runs if run.gap is not None]
+    # A gap printed as 0.00% is at the best known: floating-point noise is not a miss.
+    tolerance = 1e-9
+    return {
+        "instances": len(runs),
+        "complete": len(gaps),
+        "meanGap": round(statistics.fmean(gaps), 2) if gaps else None,
+        "medianGap": round(statistics.median(gaps), 2) if gaps else None,
+        "atBest": sum(gap <= tolerance for gap in gaps),
+        "within1": sum(gap <= 1 + tolerance for gap in gaps),
+        "within2": sum(gap <= 2 + tolerance for gap in gaps),
+    }
+
+
+def load_budgets(directory: Path) -> dict[str, dict]:
+    """The budgets files in `directory`, by set: budgets (seconds -> runs and protocol) and spreads
+    (seconds -> seed -> runs). Refused: a file name of no set, a spread without the main run of its
+    budget, and main runs of one set made with different seeds."""
+    found: dict[str, dict] = {}
+    for path in sorted(directory.glob("*.json")):
+        match = _BUDGET_FILE.fullmatch(path.name)
+        if match is None or match["set"] not in BUDGET_SETS:
+            raise SystemExit(
+                f"budgets/{path.name}: expected <set>.<seconds>s[.seed<N>].json, <set> one of {list(BUDGET_SETS)}"
+            )
+        name, seconds = match["set"], float(match["seconds"])
+        seed = None if match["seed"] is None else int(match["seed"])
+        runs, protocol = budget_runs(name, json.loads(path.read_text()), seconds, seed)
+        entry = found.setdefault(name, {"budgets": {}, "spread": {}})
+        if seed is None:
+            entry["budgets"][seconds] = {"runs": runs, **protocol}
+        else:
+            entry["spread"].setdefault(seconds, {})[seed] = runs
+    for name, entry in found.items():
+        seeds = {budget["seed"] for budget in entry["budgets"].values()}
+        if len(seeds) > 1:
+            raise SystemExit(f"budgets {name}: the budgets were run with different seeds {sorted(seeds)}")
+        for seconds, by_seed in entry["spread"].items():
+            if seconds not in entry["budgets"]:
+                raise SystemExit(f"budgets {name}: a spread at {seconds:g} s needs {name}.{seconds:g}s.json")
+            if seeds & set(by_seed):
+                raise SystemExit(f"budgets {name}: a spread file repeats the seed of the main run")
+            known = {run.instance for run in entry["budgets"][seconds]["runs"]}
+            for runs in by_seed.values():
+                if not {run.instance for run in runs} <= known:
+                    raise SystemExit(f"budgets {name}: a spread at {seconds:g} s has instances the main run has not")
+        entry["budgets"] = dict(sorted(entry["budgets"].items()))
+        entry["spread"] = dict(sorted(entry["spread"].items()))
+    return {name: found[name] for name in BUDGET_SETS if name in found}
+
+
+def _seconds(value: float) -> str:
+    return f"{value:g} s"
+
+
+def _gap_text(value: float | None) -> str:
+    return "—" if value is None else f"{value:.2f}%"
+
+
+def _budgets_footer(entry: dict, args: argparse.Namespace) -> str:
+    budgets = list(entry["budgets"].values())
+    seed, jobs = budgets[0]["seed"], max(budget["jobs"] for budget in budgets)
+    side = f", {jobs} runs side by side" if jobs > 1 else ""
+    return (
+        f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, "
+        f"one run per instance and budget (seed {seed}{side}). One seed per row — a snapshot, not a statistical study."
+    )
+
+
+def _spread_lines(name: str, entry: dict) -> list[str]:
+    """The table of the instances also run with other seeds: mean gap over the seeds (best–worst)."""
+    spread = entry["spread"]
+    if not spread:
+        return []
+    budgets = list(spread)
+    main_seed = next(iter(entry["budgets"].values()))["seed"]
+    seeds = sorted({main_seed, *(seed for by_seed in spread.values() for seed in by_seed)})
+    instances: dict[str, BudgetRun] = {}
+    for by_seed in spread.values():
+        for runs in by_seed.values():
+            for run in runs:
+                instances.setdefault(run.instance, run)
+    lines = [
+        "",
+        f"**Spread over seeds** ({_listed([str(seed) for seed in seeds])}) on {len(instances)} of the instances: "
+        "mean gap over the seeds (best – worst).",
+        "",
+        f"| Instance | Size | {' | '.join(_seconds(seconds) for seconds in budgets)} |",
+        "| --- | --- |" + " ---: |" * len(budgets),
+    ]
+    ranges: dict[float, list[float]] = {seconds: [] for seconds in budgets}
+    for instance, first in instances.items():
+        cells = []
+        for seconds in budgets:
+            main = {run.instance: run for run in entry["budgets"][seconds]["runs"]}
+            gaps = [main[instance].gap] + [
+                {run.instance: run for run in runs}[instance].gap
+                for runs in spread[seconds].values()
+                if instance in {run.instance for run in runs}
+            ]
+            if len(gaps) < len(seeds) or any(gap is None for gap in gaps):
+                cells.append("—")
+                continue
+            ranges[seconds].append(max(gaps) - min(gaps))
+            cells.append(f"{statistics.fmean(gaps):.2f}% ({min(gaps):.2f} – {max(gaps):.2f})")
+        lines.append(f"| {instance} | {first.size} | {' | '.join(cells)} |")
+    widths = [
+        f"{statistics.fmean(values):.2f} points at {_seconds(seconds)}" for seconds, values in ranges.items() if values
+    ]
+    if widths:
+        lines += ["", f"The gap of the worst seed exceeds that of the best by {_listed(widths)} on average."]
+    return lines
+
+
+def budgets_block(name: str, entry: dict, args: argparse.Namespace, *, heading: str = "###") -> str:
+    """A set's `budgets` block: the summary per budget, the mean gap of each group, the spread."""
+    spec = BUDGET_SETS[name]
+    budgets = entry["budgets"]
+    first_runs = next(iter(budgets.values()))["runs"]
+    lines = [
+        f"{heading} {spec.title}: gap to the best known by time budget",
+        "",
+        f"{len(first_runs)} instances. Gap = ({spec.gap_of}), over the runs with a complete plan; "
+        "the counts are of all runs. Lower is better.",
+        "",
+        "| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for seconds, budget in budgets.items():
+        stats = budget_stats(budget["runs"])
+        n = stats["instances"]
+        lines.append(
+            f"| {_seconds(seconds)} | {stats['complete']}/{n} | {_gap_text(stats['meanGap'])} | "
+            f"{_gap_text(stats['medianGap'])} | {stats['atBest']}/{n} | {stats['within1']}/{n} | {stats['within2']}/{n} |"
+        )
+    if spec.groups:
+        lines += [
+            "",
+            f"| {spec.group_title} | Instances | {' | '.join(_seconds(seconds) for seconds in budgets)} |",
+            "| --- | ---: |" + " ---: |" * len(budgets),
+        ]
+        for label in spec.groups:
+            per_budget = [[run for run in budget["runs"] if run.group == label] for budget in budgets.values()]
+            if not per_budget[0]:
+                continue
+            cells = [_gap_text(budget_stats(runs)["meanGap"]) for runs in per_budget]
+            lines.append(f"| {label} | {len(per_budget[0])} | {' | '.join(cells)} |")
+    lines += _spread_lines(name, entry)
+    lines += ["", _budgets_footer(entry, args)]
+    return "\n".join(lines)
+
+
+def budgets_summary_block(timed: dict[str, dict], args: argparse.Namespace) -> str:
+    """The table of benchmarks/README.md: every set's mean gap and share within 1% at each budget."""
+    budgets = sorted({seconds for entry in timed.values() for seconds in entry["budgets"]})
+    lines = [
+        "| Set | Instances | " + " | ".join(f"{_seconds(seconds)}: mean gap · within 1%" for seconds in budgets) + " |",
+        "| --- | ---: |" + " ---: |" * len(budgets),
+    ]
+    for name, entry in timed.items():
+        cells = []
+        for seconds in budgets:
+            budget = entry["budgets"].get(seconds)
+            if budget is None:
+                cells.append("not run")
+                continue
+            stats = budget_stats(budget["runs"])
+            cells.append(f"{_gap_text(stats['meanGap'])} · {round(100 * stats['within1'] / stats['instances'])}%")
+        count = len(next(iter(entry["budgets"].values()))["runs"])
+        link = os.path.relpath(BUDGET_SETS[name].readme, BENCHMARKS)
+        lines.append(f"| [{BUDGET_SETS[name].title}]({link}) | {count} | {' | '.join(cells)} |")
+    jobs = max(budget["jobs"] for entry in timed.values() for budget in entry["budgets"].values())
+    lines += [
+        "",
+        f"Measured {args.date} on {args.machine} with {args.engine}: the engine alone, single-threaded, one run per "
+        f"instance and budget, at most {jobs} runs side by side. Each set's README has the tables by size or class "
+        "and the median, the share at the best known and within 2%.",
+    ]
+    return "\n".join(lines)
+
+
+def budgets_dataset(name: str, entry: dict, args: argparse.Namespace) -> dict:
+    """The homepage entry of a set run at several budgets (`src/data/benchmarkBudgets.ts`)."""
+    spec = BUDGET_SETS[name]
+    budgets = entry["budgets"]
+    groups = []
+    for label in spec.groups:
+        per_budget = [[run for run in budget["runs"] if run.group == label] for budget in budgets.values()]
+        if per_budget[0]:
+            groups.append(
+                {
+                    "label": label,
+                    "instances": len(per_budget[0]),
+                    "meanGaps": [budget_stats(runs)["meanGap"] for runs in per_budget],
+                }
+            )
+    first = next(iter(budgets.values()))
+    return {
+        "slug": name,
+        "useCase": spec.use_case,
+        "title": spec.title,
+        "seconds": [int(s) if float(s).is_integer() else s for s in budgets],
+        "seed": first["seed"],
+        "stats": [budget_stats(budget["runs"]) for budget in budgets.values()],
+        "groupTitle": spec.group_title,
+        "groups": groups,
+        "date": args.date,
+        "machine": {"en": args.machine, "ko": args.machine_ko},
+        "engine": args.engine,
+    }
+
+
+BUDGETS_HEADER = """// GENERATED by optimaru scripts/publish_benchmarks.py — do not edit by hand.
+// The engine alone on public instance sets at several time budgets, against the best known.
+
+export interface BudgetStats {
+  instances: number;
+  /** Runs with a complete plan; the gaps are over these. */
+  complete: number;
+  /** Percent; null when no run has a complete plan. */
+  meanGap: number | null;
+  medianGap: number | null;
+  /** Runs at the best known (or better), within 1% and within 2% of it, out of `instances`. */
+  atBest: number;
+  within1: number;
+  within2: number;
+}
+
+export interface BudgetGroup {
+  /** A size bucket or an instance class. */
+  label: string;
+  instances: number;
+  /** One per budget, in the order of `seconds`. */
+  meanGaps: (number | null)[];
+}
+
+export interface BudgetSet {
+  slug: string;
+  useCase: string;
+  title: string;
+  /** The budgets, in seconds per run. */
+  seconds: number[];
+  seed: number;
+  /** One per budget, in the order of `seconds`. */
+  stats: BudgetStats[];
+  groupTitle: string;
+  groups: BudgetGroup[];
+  date: string;
+  machine: { en: string; ko: string };
+  /** The engine version measured. */
+  engine: string;
+}
+
+"""
+
+
+def write_homepage_budgets(path: Path, sets: list[dict]) -> None:
+    path.write_text(
+        BUDGETS_HEADER + f"export const budgetSets: BudgetSet[] = {json.dumps(sets, indent=2, ensure_ascii=False)};\n"
+    )
+
+
 # ---------------------------------------------------------------------- homepage
 
 
@@ -1380,6 +1852,11 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--ortools", default="9.15")
     parser.add_argument("--homepage", type=Path, default=None)
+    parser.add_argument(
+        "--engine",
+        default=None,
+        help="the engine the budgets/ files measured, e.g. 'optimaru 0.13.0 (main at 1122cd3)'; needed with budgets/",
+    )
     args = parser.parse_args()
 
     datasets: dict[str, dict] = {}
@@ -1497,6 +1974,21 @@ def main() -> None:
                 f"{stale} is replaced by compare/school-timetabling.json (school-timetabling-compare --json)"
             )
 
+    timed = load_budgets(args.results / "budgets") if (args.results / "budgets").is_dir() else {}
+    if timed:
+        missing = [name for name in BUDGET_SETS if name not in timed]
+        if missing:
+            # The summary in benchmarks/README.md and the vehicle-routing block hold several sets.
+            raise SystemExit(f"the budgets sets are published together; budgets/ has none of {', '.join(missing)}")
+        if not args.engine:
+            raise SystemExit("--engine names the engine version the budgets/ files measured")
+        blocks: dict[Path, list[str]] = {}
+        for name, entry in timed.items():
+            blocks.setdefault(BUDGET_SETS[name].readme, []).append(budgets_block(name, entry, args))
+        for path, texts in blocks.items():
+            _replace_block(path, "## Results: time budgets\n\n" + "\n\n".join(texts), "budgets")
+        _replace_block(BENCHMARKS / "README.md", budgets_summary_block(timed, args), "budgets")
+
     for dataset in datasets.values():
         dataset.setdefault("date", args.date)
         dataset.setdefault("seconds", int(args.seconds) if float(args.seconds).is_integer() else args.seconds)
@@ -1512,6 +2004,12 @@ def main() -> None:
         meta = {"ortools": args.ortools, "workers": args.workers}
         write_homepage(target, meta, ordered)
         print(f"homepage: {len(ordered)} data sets ({len(datasets)} from this run)")
+        if timed:
+            write_homepage_budgets(
+                args.homepage / "src" / "data" / "benchmarkBudgets.ts",
+                [budgets_dataset(name, entry, args) for name, entry in timed.items()],
+            )
+            print(f"homepage: {len(timed)} sets run at several budgets")
 
 
 if __name__ == "__main__":

@@ -153,3 +153,21 @@ Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and inst
 
 The independent scorer verifies every stop exactly once, same vehicle,
 pickup-before-delivery, running load, all time windows and depot return time.
+
+## Time budgets
+
+The engine alone on all 56 whole instances at 10 s and 60 s, one run per instance and budget
+(seed 0), against the distance of the best-known solution. That solution ranks fewest vehicles
+first and its distance is unrounded, while the engine minimizes the distance of legs rounded to a
+tenth with no price on a vehicle: a negative gap is a shorter plan that may use more vehicles. The
+publisher reads the files from `budgets/` (see
+[benchmarks/README.md](../../README.md#gap-to-the-best-known-by-time-budget)):
+
+```bash
+for s in 10 60; do
+  uv run pickup-delivery-public-bench --all --backend engine --seconds $s --out budgets/pdp-li-lim.${s}s.json
+done
+```
+
+<!-- budgets:start -->
+<!-- budgets:end -->

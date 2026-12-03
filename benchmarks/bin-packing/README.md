@@ -70,6 +70,22 @@ Falkenauer: instances 00, 10 and 19 of each class. Bins used; lower is better an
 CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 120 items). Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
+## Time budgets
+
+The engine alone on all 160 Falkenauer instances at 10 s and 60 s, one run per instance and
+budget (the runner's seed, 1), against the best-known bin count of the OR-Library files.
+`--exact-max-size 0` leaves CP-SAT out; the publisher reads the files from `budgets/` (see
+[benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)), the uniform and the
+triplet classes run apart and concatenated into one list:
+
+```sh
+U=$(for c in u120 u250 u500 u1000; do for i in $(seq -w 0 19); do printf -- "--instance ${c}_$i "; done; done)
+uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10s.json  # then T: t60 ... t501
+```
+
+<!-- budgets:start -->
+<!-- budgets:end -->
+
 "Best known" is the bin count the OR-Library file states. For u120_19 the file states 50;
 49 is the capacity bound, ceil(total weight / capacity), and a packing with 49 bins exists.
 

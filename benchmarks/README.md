@@ -166,12 +166,49 @@ check, and the public-instance runners show their own budgets. Every results
 block, `RESULTS.md` and `PUBLIC_BENCHMARKS.md` state the budget it was measured with (30 s per solver
 and instance for most); pass that `--seconds` to reproduce it.
 
+## Gap to the best known by time budget
+
+How close the engine comes to the best-known solutions of public instance sets, and how that
+moves with the time it gets: the engine alone, on its default settings and one thread, at 10 s
+and 60 s per instance, and at 300 s as well on CVRPLIB Set X. No other solver is run for these
+tables. The gap is (value − best known) / best known, averaged over the runs with a complete plan;
+"within 1%" counts all runs, so a run without a complete plan counts against it. Each set's
+README has the full tables: the median, the runs at the best known and within 2%, and the mean
+gap by size or class.
+
+- **One seed per instance and budget** (seed 0; the bin packing, QAPLIB and SALBP runners'
+  default, 1): a row is one run, not an average. To show how far one run moves, ten Set X
+  instances (two per size bucket) are also run with seeds 1 and 2 at every budget; the vehicle
+  routing README has that spread.
+- **Distances** are the ones the best-known solutions are listed under: on CVRPLIB Set X the
+  rounded integer Euclidean distance of CVRPLIB, on Solomon and Gehring & Homberger the DIMACS
+  convention (distance alone, every distance truncated to one decimal). Li & Lim is the exception:
+  its best-known solutions rank fewest vehicles first on unrounded distances, while the harness
+  rounds each leg to a tenth and puts no price on a vehicle, so a gap there compares distances of
+  plans that may differ in vehicles, and can be negative.
+- **References**: CVRPLIB's best-known solutions (read at the commit `vrptw.MIRROR_COMMIT` pins for
+  VRPTW, from the catalog mirror for Set X), SINTEF's Li & Lim table, OR-Library's best-known bin
+  counts for Falkenauer, the QAPLIB solution files and the SALBP archive's upper bounds (an engine
+  plan below one has a negative gap).
+- **Left out**: Augerat Set A (27 small instances, most at their optimum within 30 s already) and
+  RG30, whose runner carries no reference makespans. The generated comparisons have no best known.
+
+The runs are made on one machine with at most four single-threaded runs side by side, the other
+work on the machine kept to the efficiency cores (`taskpolicy -b`); every table states the
+machine, the engine and how many runs shared it.
+
+<!-- budgets:start -->
+<!-- budgets:end -->
+
 ## Publishing results
 
 [`scripts/publish_benchmarks.py`](../scripts/publish_benchmarks.py) writes the
 results blocks of these READMEs (between `<!-- results:start -->` and
-`<!-- results:end -->`) and the homepage's benchmark data from the JSON the
-harnesses print; its docstring lists the file each harness's output goes in.
+`<!-- results:end -->`, and the `budgets` blocks of the time-budget tables) and the homepage's
+benchmark data from the JSON the harnesses print; its docstring lists the file each harness's
+output goes in. The time-budget files (`budgets/<set>.<seconds>s.json`) are published all
+together, with `--engine` naming the engine they measured; the homepage gets them in
+`src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
 date. Two guides quote their table by hand and are updated with it (the
 "Latest run" line of `docs/use-cases/knapsack/README.md` and of

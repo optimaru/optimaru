@@ -68,3 +68,20 @@ it, otherwise the best its authors' solver found in 100 s.
 
 CP-SAT runs only up to the exact-model size cap (`--exact-max-size`, 100 tasks). Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
+
+## Time budgets
+
+The engine alone on the instances of the table above at 10 s and 60 s, one run per instance and
+budget (the runner's seed, 1), against the archive's upper bound (an engine plan with fewer
+stations has a negative gap). `--exact-max-size 0` leaves CP-SAT out; the publisher reads the
+files from `budgets/` (see [benchmarks/README.md](../README.md#gap-to-the-best-known-by-time-budget)),
+the four data sets concatenated into one list:
+
+```sh
+uv run assembly-line-balancing-public-bench --dataset large --instance instance_n=100_1 \
+  --instance instance_n=100_125 --instance instance_n=100_250 --instance instance_n=100_375 \
+  --instance instance_n=100_500 --exact-max-size 0 --seconds 10 --json   # and small, medium, very-large
+```
+
+<!-- budgets:start -->
+<!-- budgets:end -->
