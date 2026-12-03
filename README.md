@@ -328,6 +328,12 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 - **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
   weighted total of each constraint, and `constraint_costs()` the raw per-unit
   costs, from which a caller re-prices an assembly without scoring again.
+- **Minimal-disruption replanning**: `DisruptionCost` (`score/disruption_cost.hpp`)
+  charges, per value or list, the entities a reference plan placed there that are
+  now elsewhere (plus an optional `predecessor_weight` per element whose
+  predecessor changed); it works on any assignment or sequence solution and is
+  in no default assembly. Every use case takes it with its earlier plan as the
+  reference and reports the changes with `disruption()`.
 - **Verification**: `ScoreChecks::Full` compares every incremental score with
   a full recompute and throws `ScoreMismatchError` on a difference.
 - **Construction**: first fit, first fit decreasing, cheapest insertion for

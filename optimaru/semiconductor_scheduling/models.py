@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport
 from . import _core
 
 __all__ = [
@@ -18,7 +19,10 @@ __all__ = [
     "SetupTimeModel",
     "TimeWindowModel",
     "TransportTimeModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
+    "search_values",
     "solve_request",
     "with_initial_solution",
 ]
@@ -472,6 +476,46 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def search_values(problem: SemiconductorScheduleModel, solution, among=None) -> list[int]:
+    """The search value (``rank * K + slot``) of every operation row of `problem` that `solution` schedules.
+
+    What a warm start from `solution` gives each row (`_core.seed_state`): the machine option
+    of its assignment and the rank of its start time among the scheduled operations, ``-1``
+    for an operation `solution` leaves out. With `among` (a set of (lot id, operation id)),
+    only those operations are read from `solution`. A `DisruptionCost` reference of this use
+    case is these values: the compiled schedule holds its rows' values only inside a solve."""
+    seeded = with_initial_solution(problem, solution)
+    if among is not None:
+        seeded.assignments = [a for a in seeded.assignments if (a.lot_id, a.operation_id) in among]
+    core = seeded.to_core()
+    slots, ranks = _core.seed_state(core, _core.default_choices(core))
+    width = core.max_option_count
+    held = {(a.lot_id, a.operation_id) for a in seeded.assignments}
+    rows = [(lot.id, operation.id) for lot in problem.lots for operation in lot.operations]
+    return [rank * width + slot if row in held else -1 for row, rank, slot in zip(rows, ranks, slots, strict=True)]
+
+
+def disruption(solved: SemiconductorScheduleModel, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by lot and operation id.
+
+    Both are read as search values (`search_values`): an operation counts when its machine
+    option, or the rank of its start time among the operations `reference` schedules,
+    differs. ``changed`` is their number (what `DisruptionCost` counts on these values),
+    ``by_unit`` the same by the search value index they left. `reference` may be a plan of an
+    earlier problem: operations it leaves out are new and never count. The values are read
+    from the schedules, so a solve whose decoder re-timed operations without the search
+    moving them can still show changes here."""
+    earlier = search_values(solved, reference)
+    rows = [(lot.id, operation.id) for lot in solved.lots for operation in lot.operations]
+    among = {row for row, value in zip(rows, earlier, strict=True) if value >= 0}
+    plan = search_values(solved, solved, among)
+    by_unit: dict[int, int] = {}
+    for now, before in zip(plan, earlier, strict=True):
+        if before >= 0 and now != before:
+            by_unit[before] = by_unit.get(before, 0) + 1
+    return DisruptionReport(sum(by_unit.values()), dict(sorted(by_unit.items())))
+
+
 def parameter_uses(problem: SemiconductorScheduleModel) -> list[ParameterUse]:
     """The parameters `problem` sets away from their defaults that act only through a cost.
 
@@ -512,3 +556,12 @@ def solve_request(request: SemiconductorScheduleRequest, *, constraints=None) ->
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return search_values(problem, plan)

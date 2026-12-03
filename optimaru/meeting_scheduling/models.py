@@ -28,6 +28,7 @@ from .._models import (
     solve_model_request,
     valid_positions,
 )
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -38,6 +39,8 @@ __all__ = [
     "PersonModel",
     "RoomModel",
     "TimeGrainModel",
+    "disruption",
+    "disruption_reference",
     "generate_demo_data",
     "parameter_uses",
     "solve_request",
@@ -235,6 +238,28 @@ def with_initial_solution(problem, solution):
                 f"meeting assignment {assignment.id!r}: grain_room {value!r} is out of range {valid_values}"
             )
     return seeded
+
+
+def disruption_reference(problem: MeetingScheduleModel, plan) -> "_core.MeetingSchedule":
+    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference."""
+    return with_initial_solution(problem, plan).to_core()
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by meeting assignment id.
+
+    ``changed`` is the meetings with another starting time grain or another room than in `reference`,
+    or now unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the
+    ``(time_grain_id, room_id)`` they left. `reference` may be a plan of an earlier problem with the
+    same time grains and rooms: assignments it leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, MeetingScheduleModel) else MeetingScheduleModel.model_validate(solved)
+    plan = disruption_reference(solved, solved)
+    units = [(grain.id, room.id) for grain in solved.time_grains for room in solved.rooms]
+    return disruption_report(
+        _core.constraint_costs, DisruptionCost, plan, disruption_reference(solved, reference), units
+    )
 
 
 # The parameters that act only through a cost: (field, default, the costs that read it).

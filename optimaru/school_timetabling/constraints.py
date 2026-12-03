@@ -67,7 +67,7 @@ keys. The module also carries ready-made default instances
 (``teacher_gap_cost`` is ``TeacherGapCost()``, and so on).
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 from ._core import canon, constraint_info
 
 __all__ = [
@@ -79,6 +79,7 @@ __all__ = [
     "Constraint",
     "CourseMaxPeriodsPerDayCost",
     "DisallowedSlotCost",
+    "DisruptionCost",
     "FixedSlotsCost",
     "Level",
     "NonPreferredPeriodCost",
@@ -99,6 +100,7 @@ __all__ = [
     "course_max_periods_per_day_cost",
     "default_weights",
     "disallowed_slot_cost",
+    "disruption_cost",
     "fixed_slots_cost",
     "get_constraints",
     "list_constraints",
@@ -429,6 +431,27 @@ class ParallelGroupsCost(Constraint):
     )
 
 
+class DisruptionCost(Disruption):
+    """Weekly periods at another time than in a reference plan (minimal-disruption replanning). Default: soft,
+    weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a `TimetableResultModel` (or its dict, or any
+    ``{"lessons": [...]}``) on the request path, matched by course id and slot (day, period), or a solved
+    `Timetable` of the same problem on the compiled path: per time slot, the lessons (weekly periods of a
+    course or parallel group) the reference placed there that are now at another time or unassigned."""
+
+    description_en = (
+        "Weekly periods of a course (or parallel group) placed at another time than in the reference plan, or "
+        "left unassigned, counted at the time slot they left. Periods the reference does not place never count; 0 "
+        "means every lesson keeps its reference time."
+    )
+    description_ko = (
+        "기준 계획과 다른 시간에 배정되었거나 미배정으로 남은 강좌(또는 분반 묶음)의 수업 수로, 수업이 "
+        "떠난 시간(요일과 교시)에서 셉니다. 기준 계획에서 시간이 없던 수업은 세지 않으며, 0이면 모든 "
+        "수업이 기준 계획의 시간을 그대로 유지합니다."
+    )
+
+
 #: Ready-made default instances (``teacher_gap_cost`` is ``TeacherGapCost()``).
 unassigned_lessons_cost = UnassignedLessonsCost()
 class_conflict_cost = ClassConflictCost()
@@ -447,6 +470,8 @@ avoided_period_cost = AvoidedPeriodCost()
 non_preferred_period_cost = NonPreferredPeriodCost()
 fixed_slots_cost = FixedSlotsCost()
 parallel_groups_cost = ParallelGroupsCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (
@@ -476,13 +501,20 @@ def soft_specs() -> tuple[type[Constraint], ...]:
     """The spec classes that are soft by default, in catalog order — the terms of the objective.
 
     Read off ``constraint_info()`` (the C++ kDefaultLevel), so it follows a new
-    soft component by itself."""
-    return tuple(_SPEC_BY_NAME[row.name] for row in constraint_info() if row.default_level == "soft")
+    soft component by itself. The catalog's last row, `DisruptionCost`, is no term of
+    the objective: it is in no default set and needs a reference plan."""
+    return tuple(_SPEC_BY_NAME[row.name] for row in _objective_rows())
 
 
 def default_weights() -> dict[str, float]:
     """Soft constraint name -> its default weight (the C++ kDefaultWeight, via ``constraint_info()``)."""
-    return {row.name: row.default_weight for row in constraint_info() if row.default_level == "soft"}
+    return {row.name: row.default_weight for row in _objective_rows()}
+
+
+def _objective_rows() -> list:
+    """The soft rows of ``constraint_info()`` in the default set: `disruption_cost` (soft, picked
+    with a reference only) is left out by name."""
+    return [row for row in constraint_info() if row.default_level == "soft" and row.name in _SPEC_BY_NAME]
 
 
 def spec_named(name: str, *, weight=None, level=None, exponent=1.0, offset=0.0, clip=True) -> Constraint:

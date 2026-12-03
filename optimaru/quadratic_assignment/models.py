@@ -19,12 +19,15 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
     "ForbiddenAssignmentModel",
     "QuadraticAssignmentProblemModel",
     "QuadraticAssignmentRequest",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -246,6 +249,32 @@ def with_initial_solution(problem, solution):
     seeded.total_cost = seeded.score_hard = seeded.score_soft = None
     seeded.warm_start = True
     return seeded
+
+
+def disruption_reference(problem: QuadraticAssignmentProblemModel, reference) -> _core.QuadraticAssignmentProblem:
+    """The engine object of `problem` holding the assignment of `reference` (a solved model or its dict).
+
+    Unlike `with_initial_solution`, the assignment may leave locations empty (those of a
+    reference from an earlier, smaller problem): `DisruptionCost` reads it, nothing searches
+    from it. Unknown ids and a facility at two locations raise ValueError (`to_core`)."""
+    if isinstance(reference, BaseModel):
+        reference = reference.model_dump(mode="json")
+    if not isinstance(reference, dict) or not isinstance(reference.get("assignment"), dict):
+        raise ValueError("reference must be a problem model or a dict with an 'assignment' mapping")
+    return problem.model_copy(update={"assignment": dict(reference["assignment"])}).to_core()
+
+
+def disruption(solved: QuadraticAssignmentProblemModel, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by location and facility id.
+
+    ``changed`` is the facilities at another location than in `reference` (what
+    `DisruptionCost` counts), ``by_unit`` the same by the location id they left. `reference`
+    may be a plan of an earlier problem: facilities it does not place are new and never count."""
+    from .constraints import DisruptionCost
+
+    plan = disruption_reference(solved, solved)
+    earlier = disruption_reference(solved, reference)
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, list(solved.locations))
 
 
 class QuadraticAssignmentRequest(SolveRequest):

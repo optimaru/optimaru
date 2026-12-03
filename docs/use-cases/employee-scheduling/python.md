@@ -232,6 +232,7 @@ reproduce `calculate_score` exactly):
 | `worker_day_count_in_range_cost` | `WorkerDayCountInRangeCost` | **soft** | 1 | distinct worked days in [`lo`, `hi`] outside [`min_count`, `max_count`] |
 | `location_imbalance_cost` | `LocationImbalanceCost` | soft | 1 | fairness of a per-worker count, by `"ssd"` or `"gap"` (global) |
 | `worker_pairing_cost` | `WorkerPairingCost` | soft | 1 | (day, location) buckets where a pair of workers fails to share (or, with `penalty`, shares) a shift; raw ≥ 0 (global) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per worker: shifts the reference plan gave them that now have another worker or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 A `DayPatternCost.pattern` is comma-separated tokens: a location, `OFF` (a day with
 no work), `*` (any day), `WORK` (any worked day) or `!x` (a worked day not at

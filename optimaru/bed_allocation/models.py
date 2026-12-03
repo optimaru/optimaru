@@ -21,6 +21,7 @@ from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -32,6 +33,8 @@ __all__ = [
     "DepartmentModel",
     "RoomModel",
     "StayModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -313,6 +316,21 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by stay id.
+
+    ``changed`` is the stays in another bed than in `reference`, or now without a bed (what
+    `DisruptionCost` counts), ``by_unit`` the same by the bed id they left. `reference` may be a plan
+    of an earlier problem: stays it leaves out, or leaves without a bed, never count."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    # The engine's values: the beds, then the "no bed" sentinel (which a reference never holds).
+    units = [bed.id for bed in solved.beds] + ["(no bed)"]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
+
+
 class BedPlanRequest(SolveRequest):
     """The bed plan with the settings of one solve (see `SolveRequest` for those)."""
 
@@ -329,3 +347,12 @@ def solve_request(request: BedPlanRequest, *, constraints=None) -> BedPlanModel:
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

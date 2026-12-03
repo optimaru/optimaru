@@ -538,6 +538,49 @@ def test_a_request_use_case_sends_its_selection_beside_the_request(api):
     assert keywords["constraints"] == picks
 
 
+def test_a_disruption_pick_carries_its_reference_plan_as_json(api):
+    """Minimal-disruption replanning on the API: the reference plan travels inside the pick."""
+    module = use_case_module("bin_packing")
+    from optimaru.bin_packing.constraints import DisruptionCost, get_constraints
+
+    problem = model_of("bin-packing")
+    reference = module.solve.__wrapped__(problem, time_limit_seconds=0.1, random_seed=1)
+    picks = [*get_constraints(), DisruptionCost(reference=reference, weight=1000)]
+    solved = module.solve(problem, time_limit_seconds=0.2, random_seed=2, constraints=picks)
+
+    (created,) = api.created()
+    sent = next(item for item in created.body["constraints"] if item["name"] == "disruption_cost")
+    assert sent["reference"] == reference.model_dump(mode="json")
+    assert module.disruption(solved, reference).changed == 0
+
+
+@pytest.mark.parametrize("slug", ["vehicle-routing", "employee-scheduling"])
+def test_a_request_use_case_sends_the_reference_plan_of_its_disruption_pick(api, slug):
+    module = use_case_module(package_of(slug))
+    specs = importlib.import_module(f"optimaru.{package_of(slug)}.constraints")
+    request = request_of(slug)
+    reference = module.solve_request.__wrapped__(request)
+    picks = [*specs.get_constraints(), specs.DisruptionCost(reference=reference, weight=1000)]
+    solved = module.solve_request(request, constraints=picks)
+
+    (created,) = api.created()
+    sent = created.body.get("constraints") or created.body["request"]["model_input"]["constraints"]
+    item = next(item for item in sent if item["name"] == "disruption_cost")
+    assert item["reference"] == reference.model_dump(mode="json")
+    assert module.disruption(request, solved, reference).changed == 0
+
+
+def test_a_compiled_reference_plan_cannot_be_sent(api):
+    module = use_case_module("bin_packing")
+    from optimaru.bin_packing.constraints import DisruptionCost, get_constraints
+
+    problem = model_of("bin-packing")
+    picks = [*get_constraints(), DisruptionCost(reference=problem.to_core())]
+    with pytest.raises(TypeError, match="cannot be sent"):
+        module.solve(problem, time_limit_seconds=0.1, constraints=picks)
+    assert not api.requests
+
+
 def test_a_pick_added_to_the_request_in_place_is_sent_with_its_name(api):
     module = use_case_module("employee_scheduling")
     from optimaru.employee_scheduling import constraints as specs

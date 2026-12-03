@@ -25,6 +25,7 @@ from .._models import (
     solve_model_request,
     valid_positions,
 )
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -35,6 +36,8 @@ __all__ = [
     "SpeakerModel",
     "TalkModel",
     "TimeslotModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -389,6 +392,22 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by talk code.
+
+    ``changed`` is the talks in another timeslot or room than in `reference`, or now unscheduled
+    (what `DisruptionCost` counts), ``by_unit`` the same by the ``(timeslot id, room id)`` they left.
+    `reference` may be a plan of an earlier schedule on the same timeslots and rooms: talks it leaves
+    out are new and never count."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    # The engine's values: slot_room = timeslot index * room count + room index.
+    units = [(timeslot.id, room.id) for timeslot in solved.timeslots for room in solved.rooms]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)
+
+
 class ConferenceScheduleRequest(SolveRequest):
     """The conference schedule with the settings of one solve (see `SolveRequest` for those)."""
 
@@ -405,3 +424,12 @@ def solve_request(request: ConferenceScheduleRequest, *, constraints=None) -> Co
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

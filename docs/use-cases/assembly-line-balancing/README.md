@@ -80,11 +80,12 @@ The score is the engine's `Score` type as it is, with no mapping.
 | `different_station_pairs_cost` | `DifferentStationPairsCost` | hard | 1 | 1 per pair sharing a station (a self-pair always) | per station |
 | `used_stations_cost` | `UsedStationsCost` | soft | 1 | stations with a load > 0 (the SALBP-1 objective) | global |
 | `workload_imbalance_cost` | `WorkloadImbalanceCost` | soft | **0** (opt-in) | max - min load over the used stations | global |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | tasks the reference plan put on the station that are now on another station or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) | per station |
 
 Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
 `Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level),
-none is a reward, and all but `workload_imbalance_cost` are scored by default
-(`default_enabled`);
+none is a reward, and all but `workload_imbalance_cost` and `disruption_cost` are scored by
+default (`default_enabled`);
 `assembly_line_balancing.constraint_info()` reports exactly this table from the C++
 components (`kDefaultLevel` / `kDefaultWeight`). An unassigned task (`station = -1`)
 contributes nothing (the engine convention): an arc, pair or group member counts

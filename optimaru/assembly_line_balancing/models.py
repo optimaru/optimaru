@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -30,6 +31,8 @@ __all__ = [
     "TaskGroupModel",
     "TaskModel",
     "TaskPairModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -257,6 +260,19 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` (a solved model) moved from `reference` (another, or its dict), matched by task id.
+
+    ``changed`` is the tasks on another station than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the station index they left. `reference` may be
+    a plan of an earlier problem: tasks it leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)
+
+
 class AssemblyLineBalancingRequest(SolveRequest):
     """The assembly line balancing problem with the settings of one solve (see `SolveRequest` for those)."""
 
@@ -273,3 +289,12 @@ def solve_request(request: AssemblyLineBalancingRequest, *, constraints=None) ->
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

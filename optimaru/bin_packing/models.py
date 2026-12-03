@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -27,6 +28,8 @@ __all__ = [
     "BinPackingRequest",
     "ConflictModel",
     "ItemModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -153,6 +156,19 @@ def with_initial_solution(problem, solution):
     return seeded
 
 
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by item id.
+
+    ``changed`` is the items in another bin than in `reference` (what `DisruptionCost` counts),
+    ``by_unit`` the same by the bin they left. `reference` may be a plan of an earlier problem:
+    items it leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    plan = with_initial_solution(solved, solved).to_core()
+    earlier = with_initial_solution(solved, reference).to_core()
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier)
+
+
 class BinPackingRequest(SolveRequest):
     """The bin packing problem with the settings of one solve (see `SolveRequest` for those)."""
 
@@ -169,3 +185,12 @@ def solve_request(request: BinPackingRequest, *, constraints=None) -> BinPacking
     from . import SolverConfig, solve
 
     return solve_model_request(solve, SolverConfig, request, constraints=constraints)
+
+
+def disruption_reference(problem, plan):
+    """The reference of a ``DisruptionCost`` pick on `problem`: `plan` (a solved model or its dict) as the engine reads it.
+
+    Matched by id like `with_initial_solution`. ``solve()`` of a model calls it for a reference
+    given as a model or dict; call it to give the reference with a compiled problem (the
+    optimaru API does)."""
+    return with_initial_solution(problem, plan).to_core()

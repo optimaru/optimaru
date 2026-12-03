@@ -93,7 +93,9 @@ print(plan.unassigned_delivery_ids())  # []
   and the raw per-unit costs; `optimaru.pickup_delivery.constraints.score(costs,
   constraints=None)` re-prices those raw costs in pure Python.
 - `pdp.solve_request(request, constraints=None)` and
-  `pdp.with_initial_solution(problem, solution)` are the JSON layer (below).
+  `pdp.with_initial_solution(problem, solution)` are the JSON layer (below);
+  `pdp.disruption(request, solution, reference)` reports how far `solution` moved from
+  `reference` (see [Replanning](../README.md#replanning-with-minimal-disruption)).
 
 ## Constraints
 
@@ -126,6 +128,7 @@ print(plan.unassigned_delivery_ids())  # []
 | `pickup_before_dropoff_cost` | `PickupBeforeDropoffCost` | hard | 1000 | yes |
 | `request_group_cost` | `RequestGroupCost` | hard | 1000 | yes |
 | `unassigned_requests_cost` | `UnassignedRequestsCost` | medium | 1 | yes |
+| `disruption_cost` | `DisruptionCost` | soft | 1 | no (needs a reference plan; see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 Every constraint is flippable onto another level and none is a reward. What each
 raw cost measures, the medium level and the knobs (`weight`, `level`, `exponent`
@@ -213,7 +216,7 @@ compiled problem is solved as given.
 
 ```
 optimaru/pickup_delivery/
-├── __init__.py       re-exports the core, solve, solve_request, with_initial_solution
+├── __init__.py       re-exports the core, solve, solve_request, with_initial_solution, disruption
 ├── constraints.py    the constraint specs (one class per C++ component), built on optimaru/_constraint.py
 ├── models.py         pydantic request/response layer
 ├── _core.pyi         stubs of the compiled module

@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from .._constraint import ParameterUse, is_set
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -25,6 +26,8 @@ __all__ = [
     "MaxCutProblemModel",
     "MaxCutRequest",
     "VertexPairModel",
+    "disruption",
+    "disruption_reference",
     "parameter_uses",
     "solve_request",
     "with_initial_solution",
@@ -209,6 +212,27 @@ def parameter_uses(model: MaxCutProblemModel) -> list[ParameterUse]:
         for field, default, costs in _PROBLEM_COSTS
         if is_set(getattr(model, field), default)
     ]
+
+
+def disruption_reference(problem: MaxCutProblemModel, plan) -> _core.MaxCutProblem:
+    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference.
+
+    A vertex `plan` leaves out has side -1 there (new: it never counts)."""
+    return with_initial_solution(problem, plan).to_core()
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by vertex id.
+
+    ``changed`` is the vertices on the other side than in `reference` (what `DisruptionCost`
+    counts), ``by_unit`` the same by the side (0, 1) they left. The sides are compared as they are:
+    the same cut with its sides swapped moves every vertex. `reference` may be a plan of an earlier
+    problem: vertices its partition leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, MaxCutProblemModel) else MaxCutProblemModel.model_validate(solved)
+    earlier = disruption_reference(solved, reference)
+    return disruption_report(_core.constraint_costs, DisruptionCost, solved.to_core(), earlier)
 
 
 class MaxCutRequest(SolveRequest):

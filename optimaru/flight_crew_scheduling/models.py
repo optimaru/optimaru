@@ -19,6 +19,7 @@ from pydantic import Field, model_validator
 
 from .._constraint import ParameterUse
 from .._models import SolveConfigBase, SolveRequest, StrictModel, entities_by_id, solution_dict, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -30,6 +31,8 @@ __all__ = [
     "FlightModel",
     "SolveConfig",
     "datetime_to_minutes",
+    "disruption",
+    "disruption_reference",
     "minutes_to_datetime",
     "parameter_uses",
     "solve_request",
@@ -259,6 +262,27 @@ def with_initial_solution(problem, solution):
         if employee is not None and (not isinstance(employee, str) or employee not in employee_ids):
             raise ValueError(f"flight assignment {assignment.id!r} has unknown employee {employee!r}")
     return seeded
+
+
+def disruption_reference(problem: FlightCrewScheduleModel, plan) -> "_core.FlightCrewSchedule":
+    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference."""
+    return with_initial_solution(problem, plan).to_core()
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by flight assignment id.
+
+    ``changed`` is the flight assignments with another crew member than in `reference`, or now
+    unassigned (what `DisruptionCost` counts), ``by_unit`` the same by the employee id who had them.
+    `reference` may be a plan of an earlier problem: assignments it leaves out are new and never count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, FlightCrewScheduleModel) else FlightCrewScheduleModel.model_validate(solved)
+    plan = disruption_reference(solved, solved)
+    units = [employee.id for employee in solved.employees]
+    return disruption_report(
+        _core.constraint_costs, DisruptionCost, plan, disruption_reference(solved, reference), units
+    )
 
 
 class FlightCrewScheduleRequest(SolveRequest):

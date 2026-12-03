@@ -45,7 +45,8 @@ from ._core import (
 )
 from .constraints import get_constraints as _get_constraints
 from .demo import demo_schedule, generate_demo_data  # demo_schedule: the name before 0.5.1
-from .models import LeagueScheduleModel, solve_request, with_initial_solution
+from .models import LeagueScheduleModel, disruption, solve_request, with_initial_solution
+from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
@@ -63,6 +64,7 @@ __all__ = [
     "calculate_score",
     "constraint_costs",
     "constraint_info",
+    "disruption",
     "generate_demo_data",
     "list_constraints",
     "solve",
@@ -134,7 +136,11 @@ def solve(
     if isinstance(schedule, LeagueScheduleModel):
         core = schedule.to_core()
         constraints = check_parameters(
-            _parameter_uses(schedule), constraints, _get_constraints, lambda picks: constraint_costs(core, picks)
+            _parameter_uses(schedule),
+            constraints,
+            _get_constraints,
+            lambda picks: constraint_costs(core, picks),
+            reference=lambda plan: _disruption_reference(schedule, plan),
         )
         solve_in_place(Solver(cfg), core, constraints)
         return LeagueScheduleModel.from_core(core)

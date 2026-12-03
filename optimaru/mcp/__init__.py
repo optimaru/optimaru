@@ -195,7 +195,8 @@ def describe_use_case(use_case: str) -> dict[str, Any]:
             'Each pick is {"name": <constraint>, "weight": <number>, "level": "hard"|"medium"|"soft", '
             '"exponent": <number>, "offset": <number>, "clip": <bool>}; every field but the name is optional '
             "and defaults to the constraint's own. A pick list replaces the default set, so list every "
-            "constraint that should count."
+            "constraint that should count. disruption_cost (in no default set) also takes "
+            '"reference": <an earlier solution of this input, as JSON>, and keeps the new plan close to it.'
         ),
     }
 

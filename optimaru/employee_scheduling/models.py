@@ -77,6 +77,7 @@ from .._models import (
     apply_solver_parameters,
     write_groups,
 )
+from .._solve import DisruptionReport, compile_references, disruption_report
 from . import _core
 from . import constraints as _specs
 
@@ -99,6 +100,7 @@ __all__ = [
     "constraint_model",
     "default_constraints",
     "default_rules",
+    "disruption",
     "parameter_uses",
     "rule_model",
     "solve_request",
@@ -290,9 +292,10 @@ def _constraint_model(spec_class: type) -> type[ConstraintModelBase]:
     return model
 
 
-#: {constraint name: its JSON constraint model}, in factory order (= CONSTRAINT_NAMES).
+#: {constraint name: its JSON constraint model}, in factory order (= CONSTRAINT_NAMES), then
+#: ``disruption_cost`` (built from its pick's reference plan, not by the factory).
 CONSTRAINT_MODELS: dict[str, type[ConstraintModelBase]] = {
-    spec.name: _constraint_model(spec) for spec in _specs.SPEC_CLASSES
+    spec.name: _constraint_model(spec) for spec in (*_specs.SPEC_CLASSES, _specs.DisruptionCost)
 }
 # Each model is also a module attribute under its own name (<SpecClass>Model,
 # e.g. MaxConsecutiveDaysCostModel), so constraints pickle (multi-start processes).
@@ -722,6 +725,22 @@ def with_initial_solution(
     return seeded
 
 
+def disruption(
+    request: ScheduleRequest,
+    solution: "ScheduleSolution | Mapping[str, Any]",
+    reference: "ScheduleSolution | Mapping[str, Any]",
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two solutions of `request` matched by shift and worker id.
+
+    ``changed`` is the shifts with another employee than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the worker id who had them. `reference` may be
+    a plan of an earlier request: shifts it leaves out are new and never count."""
+    plan = to_schedule(with_initial_solution(request, solution).model_input)
+    earlier = to_schedule(with_initial_solution(request, reference).model_input)
+    units = [worker.id for worker in request.model_input.workers]
+    return disruption_report(_core.constraint_costs, _specs.DisruptionCost, plan, earlier, units)
+
+
 def _constraint_specs(constraints: list) -> list[_specs.Constraint]:
     """The specs of a constraint list, also when items reached it without validation.
 
@@ -748,7 +767,11 @@ def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None
     different late_acceptance_size / ruin fraction). Applied last, so it wins."""
     model_input = request.model_input
     schedule = to_schedule(model_input)
-    calc = _core.DecomposedCalculator(_constraint_specs(model_input.constraints))
+    specs = compile_references(
+        _constraint_specs(model_input.constraints),
+        lambda plan: to_schedule(with_initial_solution(request, plan).model_input),
+    )
+    calc = _core.DecomposedCalculator(specs)
 
     cfg = _core.SolverConfig()
     cfg.stop.time_limit_seconds = request.time_limit_seconds

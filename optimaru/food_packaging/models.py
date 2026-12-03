@@ -21,6 +21,7 @@ from pydantic import Field
 
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, solve_model_request
+from .._solve import DisruptionReport, disruption_report
 from . import _core
 
 __all__ = [
@@ -31,6 +32,8 @@ __all__ = [
     "PackagingScheduleRequest",
     "ProductModel",
     "datetime_to_minute",
+    "disruption",
+    "disruption_reference",
     "minute_to_datetime",
     "parameter_uses",
     "solve_request",
@@ -311,6 +314,33 @@ def with_initial_solution(
         line.job_ids = job_ids
         line.operator_id = operator_id
     return result
+
+
+def disruption_reference(problem: PackagingScheduleModel, plan) -> "_core.PackagingSchedule":
+    """The compiled `problem` holding `plan` (a solved model or its dict): a ``DisruptionCost`` reference.
+
+    Prepared (``calculate_score`` does it): the engine reads the reference's lists through the
+    pinned-job translation that only a prepared schedule has."""
+    core = with_initial_solution(problem, plan).to_core()
+    _core.calculate_score(core)
+    return core
+
+
+def disruption(solved, reference) -> DisruptionReport:
+    """How far `solved` moved from `reference`, two solved models (or dicts) matched by line and job id.
+
+    ``changed`` is the jobs on another line than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the line id they left, and ``reordered`` the
+    jobs whose predecessor on their line changed. Pinned jobs never count. `reference` may be a plan
+    of an earlier problem: jobs it does not schedule are new and never count."""
+    from .constraints import DisruptionCost
+
+    solved = solved if isinstance(solved, PackagingScheduleModel) else PackagingScheduleModel.model_validate(solved)
+    plan = disruption_reference(solved, solved)
+    units = [line.id for line in solved.lines] + ["(unassigned)"]
+    return disruption_report(
+        _core.constraint_costs, DisruptionCost, plan, disruption_reference(solved, reference), units
+    )
 
 
 class PackagingScheduleRequest(SolveRequest):

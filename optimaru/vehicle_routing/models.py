@@ -49,7 +49,7 @@ from .._routing import (
     profile_job_rules,
     profile_matrices,
 )
-from .._solve import check_parameters
+from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core
 from .constraints import get_constraints
 
@@ -67,6 +67,7 @@ __all__ = [
     "VehicleModel",
     "VisitModel",
     "VisitStop",
+    "disruption",
     "parameter_uses",
     "route_breaks",
     "service_start",
@@ -678,6 +679,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
         constraints,
         get_constraints,
         lambda picks: _core.constraint_costs(plan, picks),
+        reference=lambda solution: to_plan(with_initial_solution(request, solution).model_input),
     )
 
     cfg = _core.SolverConfig()
@@ -760,3 +762,20 @@ def with_initial_solution(problem: RoutePlanRequest, solution: RouteSolution | d
     for vehicle in data["model_input"]["vehicles"]:
         vehicle["initial_route"] = [stop.visit_id for stop in routes.get(vehicle["id"], [])]
     return RoutePlanRequest.model_validate(data)
+
+
+def disruption(
+    request: RoutePlanRequest, solution: RouteSolution | dict[str, Any], reference: RouteSolution | dict[str, Any]
+) -> DisruptionReport:
+    """How far `solution` moved from `reference`, two solutions of `request` matched by vehicle and visit id.
+
+    ``changed`` is the visits on another vehicle than in `reference`, or now unassigned (what
+    `DisruptionCost` counts), ``by_unit`` the same by the vehicle id they left, and ``reordered``
+    the visits whose predecessor on their route changed. `reference` may be a plan of an earlier
+    request: visits it does not route are new and never count."""
+    from .constraints import DisruptionCost
+
+    plan = to_plan(with_initial_solution(request, solution).model_input)
+    earlier = to_plan(with_initial_solution(request, reference).model_input)
+    units = [vehicle.id for vehicle in request.model_input.vehicles] + ["(unassigned)"]
+    return disruption_report(_core.constraint_costs, DisruptionCost, plan, earlier, units)

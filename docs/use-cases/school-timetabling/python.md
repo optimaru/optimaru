@@ -65,6 +65,8 @@ carry a `course_id` and a `slot`). It converts the problem, writes the starting 
 fields as the `convert_solution` dict; the request is not changed.
 `with_initial_solution(request, result)` returns a copy of the request that starts from `result`,
 as in the other use cases whose pydantic layer is a whole request.
+`disruption(request, solution, reference)` reports how far `solution` moved from `reference`
+(see [Replanning](../README.md#replanning-with-minimal-disruption)).
 
 ```python
 from optimaru.school_timetabling import solve_request, with_initial_solution
@@ -113,6 +115,7 @@ See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 | `non_preferred_period_cost` | `NonPreferredPeriodCost` | soft | 1 | lessons outside a non-empty `preferred_periods` |
 | `fixed_slots_cost` | `FixedSlotsCost` | hard, not flippable | 1 | lessons off their fixed slot — always 0: fixed lessons are pinned |
 | `parallel_groups_cost` | `ParallelGroupsCost` | hard, not flippable | 1 | sections of a parallel group apart — always 0: a group is one merged lesson |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (day, period): weekly periods the reference plan put there that are now at another time or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `st.constraint_info()` reports the same defaults (read off the C++
 components' `kDefaultWeight` / `kDefaultLevel`), `st.constraint_costs(table)`

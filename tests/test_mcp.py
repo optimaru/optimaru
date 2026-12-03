@@ -79,6 +79,7 @@ def test_picks_reweight_what_is_scored():
         constraints=[
             {"name": row["name"], "weight": 2 * row["default_weight"]}
             for row in mcp.describe_use_case("knapsack")["constraints"]
+            if row["default_enabled"]  # not disruption_cost, which needs a reference plan
         ],
     )
     assert doubled["score"]["soft"] == 2 * plain["score"]["soft"] != 0

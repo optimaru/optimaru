@@ -63,16 +63,18 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
 
 __all__ = [
     "Constraint",
+    "DisruptionCost",
     "Level",
     "MakespanCost",
     "NonRenewableResourceCapacityCost",
     "ProjectDelayCost",
     "RenewableResourceCapacityCost",
     "Score",
+    "disruption_cost",
     "get_constraints",
     "makespan_cost",
     "non_renewable_resource_capacity_cost",
@@ -177,11 +179,33 @@ class MakespanCost(Constraint):
     )
 
 
+class DisruptionCost(Disruption):
+    """Jobs scheduled in another execution mode or with another delay than in a reference plan
+    (minimal-disruption replanning). Default: soft, weight 1; in no default set.
+
+    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `ProjectJobScheduleModel` (or its
+    dict), matched by allocation id: 1 per allocation whose (execution mode, delay) pair differs from
+    the reference, counted at the (mode, delay) value it left. SOURCE/SINK and pinned allocations keep
+    their value, so they never count."""
+
+    description_en = (
+        "Jobs whose execution mode or delay differs from the reference plan, counted once per job. Jobs the "
+        "reference leaves unplanned never count; 0 means every job keeps its reference mode and delay."
+    )
+    description_ko = (
+        "기준 계획과 실행 모드나 지연 일수가 달라진 작업의 수로, 작업마다 한 번 셉니다. 기준 계획에서 "
+        "정해지지 않은 작업은 세지 않으며, 0이면 모든 작업이 기준 계획의 실행 모드와 지연 일수를 "
+        "그대로 유지합니다."
+    )
+
+
 #: Ready-made default instances (``makespan_cost`` is ``MakespanCost()``).
 non_renewable_resource_capacity_cost = NonRenewableResourceCapacityCost()
 renewable_resource_capacity_cost = RenewableResourceCapacityCost()
 project_delay_cost = ProjectDelayCost()
 makespan_cost = MakespanCost()
+#: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
+disruption_cost = DisruptionCost()
 
 #: Default set — same order as `pjs.list_constraints()`.
 _DEFAULTS = (

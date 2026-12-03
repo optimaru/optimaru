@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "optimaru/score/constraint_assembly.hpp"
+#include "optimaru/score/disruption_cost.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
@@ -92,6 +93,8 @@ std::string resolve_name(const ConstraintAssembly<Solution>& assembly, const std
     for (const std::string& name : assembly.names()) {
         known += (known.empty() ? "" : ", ") + ("'" + python_name(name) + "'");
     }
+    // The disruption constraint is in no assembly; apply_constraints builds it from its pick.
+    known += (known.empty() ? "" : ", ") + std::string("'disruption_cost'");
     throw py::value_error("unknown constraint '" + wanted + "'; available: " + known);
 }
 
@@ -336,6 +339,106 @@ inline void apply_knobs(ConstraintMetadata& constraint, const py::handle& item,
     }
 }
 
+// ---------------------------------------------------------------------------
+// The disruption constraint (score/disruption_cost.hpp), built from its pick
+// ---------------------------------------------------------------------------
+// `disruption_cost` is the one constraint every use case can score that no
+// default assembly holds: it needs a reference plan, which the pick carries
+// (the Python DisruptionCost spec's `reference`). apply_constraints builds it
+// from every pick of that name, after the assembly's own picks, and a domain
+// factory that builds its components itself (employee scheduling) calls
+// disruption_of(). The reference is either
+//   - the compiled problem of the use case (its Solution type), holding the
+//     reference plan on the same entities and elements as the problem solved
+//     (the packages make one with with_initial_solution(problem, plan)), or
+//   - plain values: one value per entity (-1 = none) on the assignment shape,
+//     the element ids of every list on the sequence shape. Entities or
+//     elements past the end of them have no reference (new ones).
+// `predecessor_weight` (sequence shape; absent or None = 0) prices a changed
+// predecessor. The knobs are read and checked as for every pick.
+
+inline constexpr const char* kDisruptionName = "disruption_cost";
+
+// The catalog row of the disruption constraint: what bind_info_rows appends
+// to every use case's constraint_info() (default_enabled false: it is scored
+// only when picked, with a reference).
+inline ConstraintInfo disruption_info() {
+    return {DisruptionCostDefaults::kName,
+            DisruptionCostDefaults::kDefaultLevel,
+            DisruptionCostDefaults::kDefaultWeight,
+            /*level_flippable=*/true,
+            /*reward=*/false,
+            /*is_global=*/false,
+            /*default_enabled=*/false};
+}
+
+template <typename Solution>
+DisruptionReference disruption_reference(const py::handle& reference) {
+    if (reference.is_none()) {
+        throw py::value_error(
+                "constraint 'disruption_cost' needs a reference plan: "
+                "DisruptionCost(reference=<the earlier plan>)");
+    }
+    if (py::isinstance<Solution>(reference)) {
+        return DisruptionReference::of(reference.cast<const Solution&>());
+    }
+    try {
+        if constexpr (SolutionTraits<Solution>::shape == Shape::Assignment) {
+            return DisruptionReference::of_values(reference.cast<std::vector<int>>());
+        } else {
+            return DisruptionReference::of_lists(reference.cast<std::vector<std::vector<int>>>());
+        }
+    } catch (const py::cast_error&) {
+        const std::string type =
+                py::str(py::type::handle_of<Solution>().attr("__name__")).cast<std::string>();
+        throw py::type_error(
+                "constraint 'disruption_cost': reference must be a " + type +
+                " of the same problem holding the earlier plan (a model's solve() makes one "
+                "from a solved model or its dict), or its plain " +
+                (SolutionTraits<Solution>::shape == Shape::Assignment
+                         ? std::string("values (one per entity, -1 = none)")
+                         : std::string("lists (the element ids of every list)")) +
+                ", not " + detail::repr_of(py::type::handle_of(reference)));
+    } catch (const std::invalid_argument& error) {
+        throw py::value_error(error.what());
+    }
+}
+
+// The disruption constraint of one pick, its knobs applied: the reference
+// and the predecessor weight given apart (a factory that reads its domain
+// parameters from a dict), or read off the pick (the overload below).
+template <typename Solution>
+std::unique_ptr<UnitConstraint<Solution>> disruption_of(const py::handle& pick,
+                                                        const py::handle& reference_given,
+                                                        const py::handle& given) {
+    const std::string shown = kDisruptionName;
+    const Knobs knobs = read_knobs(pick, shown);
+    double predecessor_weight = 0.0;
+    if (!given.is_none()) {
+        if (!detail::is_real_number(given)) {
+            throw py::type_error(
+                    "constraint 'disruption_cost': predecessor_weight must be a number, not " +
+                    detail::repr_of(given));
+        }
+        predecessor_weight = py::reinterpret_borrow<py::object>(given).cast<double>();
+    }
+    DisruptionReference reference = disruption_reference<Solution>(reference_given);
+    try {
+        auto constraint = std::make_unique<DisruptionCost<Solution>>(std::move(reference),
+                                                                     predecessor_weight);
+        restate_knobs(*constraint, knobs, MediumFoldOf<Solution>::value, detail::quoted(shown));
+        return constraint;
+    } catch (const std::invalid_argument& error) {
+        throw py::value_error(error.what());
+    }
+}
+
+template <typename Solution>
+std::unique_ptr<UnitConstraint<Solution>> disruption_of(const py::handle& pick) {
+    return disruption_of<Solution>(pick, py::getattr(pick, "reference", py::none()),
+                                   py::getattr(pick, "predecessor_weight", py::none()));
+}
+
 // Applies the constraint picks coming from Python (<pkg>.constraints) to a
 // domain's default assembly: the name of a component plus the metadata to
 // re-state on it. Duck-typed on purpose — any object carrying
@@ -390,13 +493,19 @@ template <typename Factory, typename = std::enable_if_t<std::is_invocable_v<Fact
 std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& defaults,
                                                                const py::object& constraints) {
     using Assembly = std::decay_t<std::invoke_result_t<Factory&>>;
+    using Solution = typename Assembly::solution_type;
     Assembly assembly = defaults();
     if (constraints.is_none()) return assembly;
     std::vector<std::string> picked;  // each name once, in first-pick order
     std::vector<Assembly> copies;     // one single-component assembly per repeat
+    std::vector<std::unique_ptr<UnitConstraint<Solution>>> disruptions;  // in pick order
     for (py::handle item : constraints) {
-        const std::string name =
-                resolve_name(assembly, item.attr("name").template cast<std::string>());
+        const std::string wanted = item.attr("name").template cast<std::string>();
+        if (wanted == kDisruptionName) {
+            disruptions.push_back(disruption_of<Solution>(item));
+            continue;
+        }
+        const std::string name = resolve_name(assembly, wanted);
         const std::string shown = python_name(name);
         const Knobs knobs = read_knobs(item, shown);
         const bool repeat = std::find(picked.begin(), picked.end(), name) != picked.end();
@@ -414,11 +523,13 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
         }
         if (!repeat) picked.push_back(name);
     }
-    if (picked.empty()) {
+    if (picked.empty() && disruptions.empty()) {
         throw py::value_error("constraints must not be empty (pass None for the defaults)");
     }
     assembly.only(picked);
     for (Assembly& copy : copies) assembly.add_repeats(std::move(copy));
+    // Each disruption pick is its own instance (its own reference), after the picks' units.
+    for (auto& disruption : disruptions) assembly.add_instance(std::move(disruption));
     return assembly;
 }
 
@@ -526,8 +637,16 @@ void bind_info_rows(py::module_& m, Rows rows_of) {
     m.def(
             "constraint_info",
             [row_type, rows_of]() {
+                std::vector<ConstraintInfo> catalog = rows_of();
+                // Every use case can score the disruption constraint (it is built from its pick,
+                // not held by an assembly): its row comes last, unless a catalog holds it.
+                if (std::none_of(catalog.begin(), catalog.end(), [](const ConstraintInfo& row) {
+                        return row.name == DisruptionCostDefaults::kName;
+                    })) {
+                    catalog.push_back(disruption_info());
+                }
                 py::list rows;
-                for (const ConstraintInfo& row : rows_of()) {
+                for (const ConstraintInfo& row : catalog) {
                     rows.append(row_type(python_name(row.name), level_name(row.default_level),
                                          row.default_weight, row.level_flippable, row.reward,
                                          row.default_enabled));

@@ -31,6 +31,7 @@ print(result.score_hard, result.score_soft)
 | `team_unavailability_cost` | `TeamUnavailabilityCost` | hard | 1 | per team: its unavailability facts whose day holds at least one of its assignments (per fact, not per assignment) |
 | `assignment_count_imbalance_cost` | `AssignmentCountImbalanceCost` | medium | 1 | LoadBalance unfairness of the per-team assignment counts over the teams with at least one assignment |
 | `confrontation_count_imbalance_cost` | `ConfrontationCountImbalanceCost` | soft | 1 | LoadBalance unfairness of the per-team-pair confrontation counts (same-day assignment pairs) over the pairs that meet |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per team: assignments the reference plan gave it that now hold another team or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 The unfairness is `round6(sqrt(sum(load^2) - sum(load)^2 / n))` (6 significant figures,
 HALF_EVEN) over the `n` items with a load of at least 1, so 0 means every loaded team (pair)

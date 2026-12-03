@@ -40,6 +40,7 @@ The score has four levels, [1]hard/[3]soft, on the engine's hard / medium / soft
 | `major_priority_task_end_time_cost` | `MajorPriorityTaskEndTimeCost` | soft[2] | soft | 2 | per employee: summed end times of its MAJOR tasks (min) |
 | `minor_priority_task_end_time_cost` | `MinorPriorityTaskEndTimeCost` | soft[2] | soft | 1 | per employee: summed end times of its MINOR tasks (min) |
 | `unassigned_tasks_cost` | `UnassignedTasksCost` | soft[0] | **medium** | 1 | global: tasks on no employee's list |
+| `disruption_cost` | `DisruptionCost` | soft[2] | soft | 1 (needs a reference plan; in no default set) | per employee: tasks its reference queue held that are on another employee or unassigned, plus `predecessor_weight` per task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 This is the `list_constraints()` order (the unit constraints first, the global
 `unassigned_tasks_cost` last). Every constraint is flippable onto any of the three levels
