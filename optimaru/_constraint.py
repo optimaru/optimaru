@@ -337,6 +337,8 @@ def refuse_enterprise_picks(constraints: Iterable[Any] | None) -> None:
             and callable(refuse)
         ):
             refuse()
+
+
 @dataclass(frozen=True)
 class Disruption(Constraint, abstract=True):
     """The base of every use case's ``DisruptionCost``: how far a plan moves from a reference plan.

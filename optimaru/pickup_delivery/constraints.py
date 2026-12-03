@@ -85,11 +85,21 @@ that break it.
 
 from dataclasses import dataclass
 
-from .._constraint import Constraint, EnterpriseConstraint, Level, ListDisruption, Score, score_costs, select, with_always_on
+from .._constraint import (
+    Constraint,
+    EnterpriseConstraint,
+    Level,
+    ListDisruption,
+    Score,
+    score_costs,
+    select,
+    with_always_on,
+)
 from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
+    "DisruptionCost",
     "EmissionCost",
     "EnclosingCircleRadiusCost",
     "IncompatibleRequestsCost",
