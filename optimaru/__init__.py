@@ -11,6 +11,11 @@ engine as a hosted service, and returns the same thing: set ``OPTIMARU_API_KEY``
 call `use_api`; `use_local` turns it off again, and `ApiError` is what the API refusing
 or failing at a solve raises.
 
+Some constraints belong to the optimaru Enterprise edition: every use case's
+``constraints.enterprise_constraints()`` lists them. They are declared here, so code can
+name them and the API can solve them, but this engine does not score them: a local solve
+with one raises `EnterpriseOnlyError`.
+
 See https://optimaru.com and https://github.com/optimaru/optimaru.
 """
 
@@ -20,6 +25,7 @@ from importlib.metadata import PackageNotFoundError, version
 from ._api import ApiError as ApiError
 from ._api import use_api as use_api
 from ._api import use_local as use_local
+from ._constraint import EnterpriseOnlyError as EnterpriseOnlyError
 
 try:
     __version__ = version("optimaru")

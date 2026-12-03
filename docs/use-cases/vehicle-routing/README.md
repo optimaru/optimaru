@@ -416,6 +416,25 @@ dimension. `min_capacity_utilization_cost` and the solution's `VehicleMetrics.lo
 summed demand of the route's visits, the load it delivers. The CP-SAT reference reads no `picked_up_at`; the [pickup-delivery](../pickup-delivery/README.md)
 use case solves requests that are all pickup-and-delivery pairs.
 
+## Enterprise constraints
+
+These 12 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.vehicle_routing.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `workload_balance_cost` | soft | `measure`, `vehicles`, `used_only` | The gap between the busiest and the least busy counted vehicle, in the chosen measure: route duration or driving time (seconds), driving distance (meters), stops, or load. One unit of cost is one unit of that measure; 0 means every counted vehicle does the same amount of work. |
+| `incompatible_visits_cost` | hard | `pairs` | Pairs of visits that must not be served by the same vehicle, such as food and chemicals, or two customers who must not share a truck. One unit of cost is one listed pair on one route; 0 means no route holds both visits of a pair. |
+| `max_route_distance_cost` | hard | `max_meters`, `per_vehicle` | Meters a vehicle drives beyond its distance limit: max_meters for every vehicle, or a limit of its own in per_vehicle. One unit of cost is one meter over the limit; 0 means every route is within it. |
+| `max_continuous_driving_cost` | hard | `max_driving_seconds`, `min_rest_seconds` | Seconds a driver drives beyond max_driving_seconds since the last rest of at least min_rest_seconds (a break, or waiting at a stop). The defaults are four and a half hours and 45 minutes. One unit of cost is one second over; 0 means no driver drives longer than the limit without resting. |
+| `territory_cost` | soft | `visit_zones`, `vehicle_zones` | Visits served by a vehicle whose territories do not include the visit's zone. A visit without a zone, or a vehicle without territories, is never counted. One unit of cost is one such visit; 0 means every vehicle stays in its own territories. |
+| `driver_consistency_cost` | soft | `previous_vehicle` | Visits served by another vehicle than the one listed for them in previous_vehicle, so that customers keep the driver they know. One unit of cost is one such visit; 0 means every listed visit keeps its vehicle. |
+| `soft_deadline_cost` | soft | `deadlines`, `priorities` | Seconds a visit starts after its soft deadline (seconds on the plan's clock, like the time windows), times the visit's priority in priorities (1 when not listed). Unlike a time window, being late is allowed but costs. One unit of cost is one weighted second late; 0 means every deadline is met. |
+| `max_waiting_time_cost` | soft | `max_seconds` | Seconds a vehicle waits at a stop for its time window to open, beyond max_seconds per stop. One unit of cost is one second over; 0 means no stop makes the driver wait longer than the limit. |
+| `vehicle_overtime_cost` | soft | `regular_end_seconds`, `per_vehicle` | Seconds a route ends after the regular end of its driver's shift (regular_end_seconds for every vehicle, or per_vehicle), the overtime that is paid extra. One unit of cost is one second of overtime; 0 means every route ends within regular hours. |
+| `emission_cost` | soft | `grams_per_meter`, `per_vehicle`, `load_factor` | Grams of CO2 the routes emit: meters driven times the vehicle's grams per meter (per_vehicle, or grams_per_meter), raised by load_factor at full load in proportion to the load on board. One unit of cost is one gram; 0 means nothing is driven. |
+| `route_compactness_cost` | soft | none | Meters, in a straight line, between each visit and the centre of the visits on its route, so that routes cover tight areas that do not overlap. One unit of cost is one meter; 0 means every route serves a single place. |
+| `last_in_first_out_cost` | hard | none | Visits whose load, picked up at an earlier visit of their group (picked_up_at), is not the last load still on board when it is delivered, so that a rear-loaded vehicle never has to move other loads to reach it. One unit of cost is one such delivery; 0 means every load comes off in reverse loading order. |
+
 ## Starting from an existing solution
 
 ```python

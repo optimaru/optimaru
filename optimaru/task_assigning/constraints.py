@@ -74,25 +74,41 @@ mechanically, so there is no hand-maintained alias table — check them with
 so they match the strings `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
     "CriticalPriorityTaskEndTimeCost",
+    "EmployeeWorkloadBalanceCost",
+    "ForbiddenEmployeeCost",
     "Level",
     "MajorPriorityTaskEndTimeCost",
+    "MaxTasksPerEmployeeCost",
     "MinorPriorityTaskEndTimeCost",
+    "PreferredEmployeeCost",
     "RequiredSkillCost",
     "Score",
     "SquaredMakespanCost",
+    "TaskDeadlineCost",
+    "TaskGroupSplitCost",
     "UnassignedTasksCost",
     "critical_priority_task_end_time_cost",
+    "employee_workload_balance_cost",
+    "enterprise_constraints",
+    "forbidden_employee_cost",
     "get_constraints",
     "major_priority_task_end_time_cost",
+    "max_tasks_per_employee_cost",
     "minor_priority_task_end_time_cost",
+    "preferred_employee_cost",
     "required_skill_cost",
     "score",
     "squared_makespan_cost",
+    "task_deadline_cost",
+    "task_group_split_cost",
     "unassigned_tasks_cost",
 ]
 
@@ -232,6 +248,146 @@ _DEFAULTS = (
     minor_priority_task_end_time_cost,
     unassigned_tasks_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class EmployeeWorkloadBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of working time across employees. Default: soft, weight 1."""
+
+    name = "employee_workload_balance_cost"
+    label_en = "Workload balance"
+    label_ko = "업무량 균형"
+    description_en = (
+        "The gap between the employee with the most task minutes and the one with the fewest. One unit of cost "
+        "is one minute; 0 means everyone works as long."
+    )
+    description_ko = (
+        "작업 시간이 가장 많은 직원과 가장 적은 직원의 차이(분)입니다. 1분이 비용 1이며, 0이면 모두 같은 시간 일합니다."
+    )
+
+
+@dataclass(frozen=True)
+class PreferredEmployeeCost(EnterpriseConstraint):
+    """Enterprise: tasks not done by their preferred employee. Default: soft, weight 1."""
+
+    name = "preferred_employee_cost"
+    label_en = "Preferred employee"
+    label_ko = "선호 담당자"
+    description_en = (
+        "Tasks done by someone other than an employee listed for them in preferred, such as the technician "
+        "who knows the site. One unit of cost is one such task; 0 means every listed task goes to a preferred "
+        "employee."
+    )
+    description_ko = (
+        "preferred에 적힌 직원이 아닌 사람이 맡은 작업을 셉니다(예: 현장을 잘 아는 기사). 그런 작업 하나가 비용 1이며, "
+        "0이면 적은 작업이 모두 선호 담당자에게 갑니다."
+    )
+    kinds = {"preferred": "index_pairs"}
+    preferred: tuple[tuple[int, int], ...] = ()  # (task, employee); a task may list several
+
+
+@dataclass(frozen=True)
+class ForbiddenEmployeeCost(EnterpriseConstraint):
+    """Enterprise: tasks done by an employee who must not do them. Default: hard, weight 1."""
+
+    name = "forbidden_employee_cost"
+    label_en = "Excluded employee"
+    label_ko = "배정 금지 담당자"
+    description_en = (
+        "Tasks done by an employee listed against them in forbidden, such as a customer who asked not to see "
+        "someone again. One unit of cost is one such task; 0 means no task goes to an excluded employee."
+    )
+    description_ko = (
+        "forbidden에 적힌 직원이 맡은 작업을 셉니다(예: 고객이 다시 보지 않기를 요청한 직원). 그런 작업 하나가 비용 1이며, "
+        "0이면 어떤 작업도 금지된 직원에게 가지 않습니다."
+    )
+    kinds = {"forbidden": "index_pairs"}
+    default_level = "hard"
+    forbidden: tuple[tuple[int, int], ...] = ()  # (task, employee)
+
+
+@dataclass(frozen=True)
+class TaskDeadlineCost(EnterpriseConstraint):
+    """Enterprise: minutes a task ends after its deadline. Default: soft, weight 1."""
+
+    name = "task_deadline_cost"
+    label_en = "Task deadline"
+    label_ko = "작업 마감"
+    description_en = (
+        "Minutes a task ends after its deadline in deadlines (minutes on the schedule's clock), such as a "
+        "service-level agreement. One unit of cost is one minute late; 0 means every listed task ends in time."
+    )
+    description_ko = (
+        "작업이 deadlines의 마감(일정과 같은 기준의 분) 뒤에 끝난 분입니다. 서비스 수준 약속 같은 마감에 씁니다. "
+        "1분 지연이 비용 1이며, 0이면 적은 작업이 모두 제때 끝납니다."
+    )
+    kinds = {"deadlines": "index_numbers"}
+    deadlines: tuple[tuple[int, float], ...] = ()  # (task, minute)
+
+
+@dataclass(frozen=True)
+class MaxTasksPerEmployeeCost(EnterpriseConstraint):
+    """Enterprise: tasks beyond `value` for one employee. Default: hard, weight 1."""
+
+    name = "max_tasks_per_employee_cost"
+    label_en = "Tasks per employee"
+    label_ko = "직원당 작업 수"
+    description_en = (
+        "Tasks an employee holds beyond value. One unit of cost is one task too many; 0 means nobody holds "
+        "more than value tasks."
+    )
+    description_ko = (
+        "직원이 value를 넘겨 맡은 작업 수입니다. 초과한 작업 하나가 비용 1이며, 0이면 아무도 value개보다 많은 작업을 "
+        "맡지 않습니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 8
+
+
+@dataclass(frozen=True)
+class TaskGroupSplitCost(EnterpriseConstraint):
+    """Enterprise: task groups split across employees. Default: soft, weight 1."""
+
+    name = "task_group_split_cost"
+    label_en = "Keep task groups together"
+    label_ko = "작업 묶음 유지"
+    description_en = (
+        "For every group in groups (tasks sharing a label, such as the jobs of one site visit), the number of "
+        "employees beyond one who work on it. One unit of cost is one extra employee; 0 means every group is "
+        "done by one person."
+    )
+    description_ko = (
+        "groups에서 같은 이름을 가진 작업 묶음(예: 한 현장 방문의 작업들)마다 맡은 직원이 한 명을 넘는 수입니다. "
+        "추가 직원 한 명이 비용 1이며, 0이면 모든 묶음을 한 사람이 맡습니다."
+    )
+    kinds = {"groups": "index_labels"}
+    groups: tuple[tuple[int, str], ...] = ()  # (task, group)
+
+
+employee_workload_balance_cost = EmployeeWorkloadBalanceCost()
+preferred_employee_cost = PreferredEmployeeCost()
+forbidden_employee_cost = ForbiddenEmployeeCost()
+task_deadline_cost = TaskDeadlineCost()
+max_tasks_per_employee_cost = MaxTasksPerEmployeeCost()
+task_group_split_cost = TaskGroupSplitCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

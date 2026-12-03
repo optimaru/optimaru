@@ -1,0 +1,248 @@
+"""The Enterprise constraints: declared here, checked here, sent to the API, never scored here.
+
+`EnterpriseConstraint` (optimaru/_constraint.py) is the spec of a constraint that only the
+optimaru Enterprise edition scores. A use case's `constraints` module lists its ready-made
+instances in `enterprise_constraints()`. Every local path that scores a pick (a solve,
+`constraint_costs()`, `score()`) raises `optimaru.EnterpriseOnlyError` for one, and the API
+path sends it like any other pick.
+"""
+
+import dataclasses
+import importlib
+
+import pytest
+
+import optimaru
+from optimaru import _api
+from optimaru._constraint import EnterpriseConstraint, EnterpriseOnlyError
+
+from ._api_server import ApiStandIn
+from ._build import use_case_module
+from ._problems import small_problem
+from .test_api import KEY, request_of
+from .test_constraints_contract import COSTS_OFF_THE_CORE_ONLY, _solved
+
+#: The use cases that declare Enterprise constraints.
+WITH_ENTERPRISE = [
+    name
+    for name in optimaru.__all__
+    if hasattr(importlib.import_module(f"optimaru.{name}.constraints"), "enterprise_constraints")
+]
+
+#: Every (use case, ready-made Enterprise instance).
+EVERY_SPEC = [
+    pytest.param(use_case, spec, id=f"{use_case}.{spec.name}")
+    for use_case in WITH_ENTERPRISE
+    for spec in importlib.import_module(f"optimaru.{use_case}.constraints").enterprise_constraints()
+]
+
+
+def _constraints(use_case):
+    return importlib.import_module(f"optimaru.{use_case}.constraints")
+
+
+def test_the_product_use_cases_have_enterprise_constraints():
+    assert set(WITH_ENTERPRISE) >= {
+        "employee_scheduling",
+        "order_picking",
+        "pickup_delivery",
+        "school_timetabling",
+        "task_assigning",
+        "vehicle_routing",
+    }
+
+
+def test_the_error_is_a_value_error_and_reachable_from_the_package():
+    assert optimaru.EnterpriseOnlyError is EnterpriseOnlyError
+    assert issubclass(EnterpriseOnlyError, ValueError)
+
+
+@pytest.mark.parametrize("use_case", WITH_ENTERPRISE)
+def test_enterprise_constraints_are_outside_the_catalog_and_the_defaults(use_case):
+    module = use_case_module(use_case)
+    constraints = _constraints(use_case)
+    specs = constraints.enterprise_constraints()
+    names = [spec.name for spec in specs]
+    assert specs and len(set(names)) == len(names)
+    catalog = {row.name for row in module.constraint_info()}
+    assert not catalog & set(names)
+    assert not {spec.name for spec in constraints.get_constraints()} & set(names)
+    for spec in specs:
+        assert isinstance(spec, EnterpriseConstraint) and spec.edition == "enterprise"
+        assert getattr(constraints, spec.name) is spec  # the server finds it by name in the module
+        assert type(spec).__name__ in constraints.__all__ and spec.name in constraints.__all__
+        assert spec.default_level in ("hard", "medium", "soft")
+
+
+@pytest.mark.parametrize(("use_case", "spec"), EVERY_SPEC)
+def test_every_enterprise_spec_has_labels_and_descriptions_in_both_languages(use_case, spec):
+    for attribute in ("label_en", "label_ko", "description_en", "description_ko"):
+        assert getattr(type(spec), attribute).strip(), f"{type(spec).__name__}.{attribute} is empty"
+    for parameter in type(spec).kinds:
+        assert parameter in spec.params(), f"{type(spec).__name__}.kinds names no field {parameter!r}"
+
+
+@pytest.mark.parametrize(("use_case", "spec"), EVERY_SPEC)
+def test_a_pick_round_trips_through_the_api_body(use_case, spec):
+    """What the client sends is what the server rebuilds: the default instance with the item's fields."""
+    (item,) = _api._constraints_json([spec])
+    assert item["name"] == spec.name
+    fields = {name: value for name, value in item.items() if name != "name"}
+    assert dataclasses.replace(spec, **fields) == spec
+
+
+@pytest.mark.parametrize("use_case", WITH_ENTERPRISE)
+def test_a_local_solve_refuses_an_enterprise_pick(use_case):
+    module = use_case_module(use_case)
+    constraints = _constraints(use_case)
+    spec = constraints.enterprise_constraints()[0]
+    with pytest.raises(EnterpriseOnlyError, match=rf"'{spec.name}' is available only in the optimaru Enterprise"):
+        module.solve(
+            small_problem(use_case), time_limit_seconds=0.2, constraints=[*constraints.get_constraints(), spec]
+        )
+
+
+@pytest.mark.parametrize("use_case", [name for name in WITH_ENTERPRISE if name not in COSTS_OFF_THE_CORE_ONLY])
+def test_constraint_costs_and_score_refuse_an_enterprise_pick(use_case):
+    module = use_case_module(use_case)
+    constraints = _constraints(use_case)
+    spec = constraints.enterprise_constraints()[-1]
+    picks = [*constraints.get_constraints(), spec]
+    with pytest.raises(EnterpriseOnlyError, match="OPTIMARU_API_KEY"):
+        module.constraint_costs(_solved(use_case), picks)
+    raw = module.constraint_costs(_solved(use_case))
+    with pytest.raises(EnterpriseOnlyError, match="Enterprise edition"):
+        constraints.score(raw, picks)
+
+
+def test_school_timetablings_canonical_costs_refuse_an_enterprise_pick():
+    school = use_case_module("school_timetabling")
+    from optimaru.school_timetabling.constraints import get_constraints, teacher_room_change_cost
+
+    with pytest.raises(EnterpriseOnlyError):
+        school.solve_request(
+            request_of("school-timetabling"), constraints=[*get_constraints(), teacher_room_change_cost]
+        )
+
+
+def test_parameters_are_checked_and_normalized():
+    vrp = _constraints("vehicle_routing")
+    spec = vrp.IncompatibleVisitsCost(pairs=[[0, 3], (2, 5)])
+    assert spec.pairs == ((0, 3), (2, 5))
+    assert hash(spec) == hash(vrp.IncompatibleVisitsCost(pairs=((0, 3), (2, 5))))
+    with pytest.raises(ValueError, match=r"pairs must be a list of \[index, index\] pairs"):
+        vrp.IncompatibleVisitsCost(pairs=[(0, "a")])
+    with pytest.raises(ValueError, match="measure must be one of"):
+        vrp.WorkloadBalanceCost(measure="weight")
+    with pytest.raises(ValueError, match="used_only must be True or False"):
+        vrp.WorkloadBalanceCost(used_only=1)
+    with pytest.raises(ValueError, match="must be a finite number > 0"):
+        vrp.MaxContinuousDrivingCost(max_driving_seconds=0)
+    with pytest.raises(ValueError, match="must be a list of \\[index, label\\] pairs"):
+        vrp.TerritoryCost(visit_zones=[(0, "")])
+    with pytest.raises(ValueError, match=r"forbidden must be a list of \[index, index\] pairs"):
+        _constraints("task_assigning").ForbiddenEmployeeCost(forbidden=[(-1, 0)])
+    with pytest.raises(ValueError, match="minute of the day"):
+        _constraints("employee_scheduling").MaxConsecutiveNightsCost(night_start_minute=1440)
+    with pytest.raises(ValueError, match="value must be >= 1"):
+        _constraints("employee_scheduling").MaxTotalMinutesCost(value=0)
+    # The knobs are checked as on every spec.
+    with pytest.raises(ValueError, match="weight must be finite and >= 0"):
+        vrp.EmissionCost(weight=-1)
+
+
+def test_an_employee_scheduling_request_may_name_an_enterprise_constraint():
+    es = use_case_module("employee_scheduling")
+    models = importlib.import_module("optimaru.employee_scheduling.models")
+    request = request_of("employee-scheduling")
+    body = request.model_dump(mode="json")
+    body["model_input"]["constraints"].append({"name": "split_weekend_cost", "first_weekday": 5, "weight": 3})
+    request = models.ScheduleRequest.model_validate(body)
+    spec = request.model_input.constraints[-1].to_spec()
+    assert spec == es.constraints.SplitWeekendCost(first_weekday=5, weight=3)
+    with pytest.raises(EnterpriseOnlyError, match="'split_weekend_cost'"):
+        es.solve_request(request)
+    with pytest.raises(ValueError, match="first_weekday"):
+        models.ScheduleRequest.model_validate(
+            {
+                **request.model_dump(mode="json"),
+                "model_input": {
+                    **request.model_input.model_dump(mode="json"),
+                    "constraints": [{"name": "split_weekend_cost", "first_weekday": 7}],
+                },
+            }
+        )
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.setattr(_api, "_POLL_FIRST", 0.01)
+    with ApiStandIn(KEY) as stand_in:
+        optimaru.use_api(KEY, url=stand_in.url)
+        yield stand_in
+
+
+def test_an_enterprise_pick_travels_to_the_api_with_its_parameters(api):
+    vrp = use_case_module("vehicle_routing")
+    from optimaru.vehicle_routing.constraints import IncompatibleVisitsCost, get_constraints
+
+    pick = IncompatibleVisitsCost(pairs=[(0, 1)], weight=2)
+    with pytest.raises(optimaru.ApiError, match="available only in the optimaru Enterprise edition"):
+        vrp.solve_request(request_of("vehicle-routing"), constraints=[*get_constraints(), pick])
+
+    (created,) = api.created()
+    assert created.body["constraints"][-1] == {
+        "name": "incompatible_visits_cost",
+        "weight": 2,
+        "exponent": 1.0,
+        "offset": 0.0,
+        "clip": True,
+        "pairs": [[0, 1]],
+    }
+    ((_, keywords),) = api.calls
+    assert keywords["constraints"][-1] == pick
+
+
+# --- the docs ---------------------------------------------------------------------------------
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+_NUMBERS = {11: "Eleven", 12: "Twelve", 13: "Thirteen"}
+
+
+def _section(text: str) -> str:
+    start = text.index("## Enterprise constraints\n")
+    end = text.find("\n## ", start + 1)
+    return text[start:] if end < 0 else text[start:end]
+
+
+@pytest.mark.parametrize("use_case", WITH_ENTERPRISE)
+def test_the_guide_lists_the_enterprise_constraints(use_case):
+    specs = _constraints(use_case).enterprise_constraints()
+    guide = (ROOT / "docs" / "use-cases" / use_case.replace("_", "-") / "README.md").read_text()
+    section = _section(guide)
+    rows = [line.split(" | ") for line in section.splitlines() if line.startswith("| `")]
+    assert [(row[0].strip("|` "), row[1]) for row in rows] == [(spec.name, spec.default_level) for spec in specs]
+    for row, spec in zip(rows, specs):
+        assert row[2] == (", ".join(f"`{name}`" for name in spec.params()) or "none")
+        assert row[3].rstrip(" |") == type(spec).description_en
+    assert f"These {len(specs)} constraints" in section
+
+
+def test_the_use_case_index_and_the_counts_follow_the_code():
+    index = _section((ROOT / "docs" / "use-cases" / "README.md").read_text())
+    listed = {
+        line.split("](")[1].split("/")[0].replace("-", "_"): [
+            name.strip("`| ") for name in line.split(" | ")[1].split(",")
+        ]
+        for line in index.splitlines()
+        if line.startswith("| [")
+    }
+    assert listed == {
+        use_case: [spec.name.strip() for spec in _constraints(use_case).enterprise_constraints()]
+        for use_case in WITH_ENTERPRISE
+    }
+    total = sum(len(names) for names in listed.values())
+    for path in ("README.md", "docs/pypi.md"):
+        text = (ROOT / path).read_text().replace("\n", " ")
+        assert f"{_NUMBERS[len(listed)]} use cases also declare constraints of the Enterprise edition" in text, path
+        assert f"{total} in all" in text, path

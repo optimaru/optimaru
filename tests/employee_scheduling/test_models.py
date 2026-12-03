@@ -407,8 +407,10 @@ def test_selection_finds_the_coverage_rule_by_its_engine_name():
 
 
 def test_there_is_one_rule_model_per_spec_in_factory_order():
-    assert list(CONSTRAINT_MODELS) == [spec.name for spec in SPEC_CLASSES] == list(es.CONSTRAINT_NAMES)
-    for spec in SPEC_CLASSES:
+    enterprise = es.constraints.ENTERPRISE_SPEC_CLASSES
+    assert [spec.name for spec in SPEC_CLASSES] == list(es.CONSTRAINT_NAMES)
+    assert list(CONSTRAINT_MODELS) == [spec.name for spec in (*SPEC_CLASSES, *enterprise)]
+    for spec in (*SPEC_CLASSES, *enterprise):
         model = constraint_model(spec)
         assert model.spec_class is spec
         assert model.__name__ == f"{spec.__name__}Model"  # no "Rule" suffix

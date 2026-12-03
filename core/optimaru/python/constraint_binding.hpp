@@ -95,6 +95,25 @@ std::string resolve_name(const ConstraintAssembly<Solution>& assembly, const std
     throw py::value_error("unknown constraint '" + wanted + "'; available: " + known);
 }
 
+// A pick whose name this build does not score may say why itself: a spec that has a
+// `refuse_unscored()` method (optimaru/_constraint.py, EnterpriseConstraint: a constraint
+// of another edition of the engine) raises its own error from it, in place of the "unknown
+// constraint" text. Call it with the pick before looking its name up; a name the build
+// scores never reaches the method, and a pick without one is left to that lookup.
+inline void refuse_unscored(const py::handle& pick, bool scored) {
+    if (scored || !py::hasattr(pick, "refuse_unscored")) return;
+    pick.attr("refuse_unscored")();
+}
+
+// Whether the assembly holds the Python name `wanted`.
+template <typename Solution>
+bool scores_name(const ConstraintAssembly<Solution>& assembly, const std::string& wanted) {
+    for (const std::string& name : assembly.names()) {
+        if (python_name(name) == wanted) return true;
+    }
+    return false;
+}
+
 // The constraint names a domain scores, in default-assembly order, spelled the
 // way Python asks for them — what `list_constraints()` returns.
 template <typename Solution>
@@ -395,8 +414,9 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
     std::vector<std::string> picked;  // each name once, in first-pick order
     std::vector<Assembly> copies;     // one single-component assembly per repeat
     for (py::handle item : constraints) {
-        const std::string name =
-                resolve_name(assembly, item.attr("name").template cast<std::string>());
+        const std::string wanted = item.attr("name").template cast<std::string>();
+        refuse_unscored(item, scores_name(assembly, wanted));
+        const std::string name = resolve_name(assembly, wanted);
         const std::string shown = python_name(name);
         const Knobs knobs = read_knobs(item, shown);
         const bool repeat = std::find(picked.begin(), picked.end(), name) != picked.end();

@@ -66,24 +66,34 @@ Module-level instance names use the same snake_case, so they match the strings
 apart from the job fields ``min_start_date`` / ``max_end_date`` they read.)
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "AfterIdealEndDateCost",
     "BeforeIdealEndDateCost",
     "Constraint",
     "CrewConflictCost",
+    "CrewWorkloadBalanceCost",
     "Level",
     "MaxEndDateCost",
+    "MaxParallelJobsCost",
     "MinStartDateCost",
+    "PreferredCrewCost",
     "Score",
     "TagConflictCost",
     "after_ideal_end_date_cost",
     "before_ideal_end_date_cost",
     "crew_conflict_cost",
+    "crew_workload_balance_cost",
+    "enterprise_constraints",
     "get_constraints",
     "max_end_date_cost",
+    "max_parallel_jobs_cost",
     "min_start_date_cost",
+    "preferred_crew_cost",
     "score",
     "tag_conflict_cost",
 ]
@@ -221,6 +231,81 @@ _DEFAULTS = (
     crew_conflict_cost,
     tag_conflict_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class CrewWorkloadBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of job days across crews. Default: soft, weight 1."""
+
+    name = "crew_workload_balance_cost"
+    label_en = "Crew workload balance"
+    label_ko = "작업조 업무량 균형"
+    description_en = (
+        "The gap between the crew with the most job days and the one with the fewest. One unit of cost is one "
+        "day; 0 means every crew works as many days."
+    )
+    description_ko = "작업 일수가 가장 많은 작업조와 가장 적은 작업조의 차이입니다. 하루가 비용 1이며, 0이면 모든 작업조가 같은 일수를 일합니다."
+
+
+@dataclass(frozen=True)
+class MaxParallelJobsCost(EnterpriseConstraint):
+    """Enterprise: jobs running at once beyond `value`. Default: hard, weight 1."""
+
+    name = "max_parallel_jobs_cost"
+    label_en = "Jobs at once"
+    label_ko = "동시 작업 수"
+    description_en = (
+        "Per day, the jobs in progress beyond value, such as a site's limit on lanes closed or machines down "
+        "at once. One unit of cost is one job too many on one day; 0 means no day has more than value jobs."
+    )
+    description_ko = (
+        "날마다 진행 중인 작업이 value를 넘는 수입니다. 동시에 막을 수 있는 차로나 세울 수 있는 설비의 한도에 씁니다. "
+        "하루에 초과한 작업 하나가 비용 1이며, 0이면 어느 날도 value개보다 많은 작업이 없습니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 3
+
+
+@dataclass(frozen=True)
+class PreferredCrewCost(EnterpriseConstraint):
+    """Enterprise: jobs not done by their preferred crew. Default: soft, weight 1."""
+
+    name = "preferred_crew_cost"
+    label_en = "Preferred crew"
+    label_ko = "선호 작업조"
+    description_en = (
+        "Jobs done by a crew other than one listed for them in preferred, such as the crew certified for the "
+        "equipment. One unit of cost is one such job; 0 means every listed job goes to a preferred crew."
+    )
+    description_ko = (
+        "preferred에 적힌 작업조가 아닌 조가 맡은 작업을 셉니다(예: 그 설비 자격이 있는 작업조). 그런 작업 하나가 비용 1이며, "
+        "0이면 적은 작업이 모두 선호 작업조에 갑니다."
+    )
+    kinds = {"preferred": "index_pairs"}
+    preferred: tuple[tuple[int, int], ...] = ()  # (job, crew)
+
+
+crew_workload_balance_cost = CrewWorkloadBalanceCost()
+max_parallel_jobs_cost = MaxParallelJobsCost()
+preferred_crew_cost = PreferredCrewCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

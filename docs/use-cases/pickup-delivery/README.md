@@ -446,6 +446,21 @@ A profile may consist of these lists alone and drive as another profile does
   `profile_requests_index`. Both constraints are engine-only: the CP-SAT reference
   has no plugin for them.
 
+## Enterprise constraints
+
+These 8 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.pickup_delivery.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `max_ride_time_cost` | hard | `max_seconds`, `max_detour_ratio` | Seconds a request spends on board, from its pickup to its dropoff, beyond the limit: max_seconds, or max_detour_ratio times the direct driving time between the two stops, whichever is smaller when both are set. For passengers, fresh food and other loads that must not ride around. One unit of cost is one second over; 0 means every request arrives within its limit. |
+| `last_in_first_out_cost` | hard | none | Dropoffs whose load is not the last one loaded among those still on board, so that a rear-loaded vehicle never has to move other loads to reach it. One unit of cost is one such dropoff; 0 means every load comes off in reverse loading order. |
+| `incompatible_requests_cost` | hard | `pairs` | Pairs of requests that must not be on board together, such as food and chemicals. They may ride the same vehicle one after the other. One unit of cost is one listed pair on board at once; 0 means no vehicle ever carries both loads of a pair. |
+| `workload_balance_cost` | soft | `measure`, `vehicles`, `used_only` | The gap between the busiest and the least busy counted vehicle, in the chosen measure: route duration or driving time (seconds), driving distance (meters), stops, or requests. One unit of cost is one unit of that measure; 0 means every counted vehicle does the same amount of work. |
+| `max_waiting_time_cost` | soft | `max_seconds`, `with_load_factor` | Seconds a vehicle waits at a stop for its time window to open, beyond max_seconds per stop. Waiting with a load on board is counted with_load_factor times. One unit of cost is one second over; 0 means no stop makes the driver wait longer than the limit. |
+| `vehicle_overtime_cost` | soft | `regular_end_seconds`, `per_vehicle` | Seconds a route ends after the regular end of its driver's shift (regular_end_seconds for every vehicle, or per_vehicle), the overtime that is paid extra. One unit of cost is one second of overtime; 0 means every route ends within regular hours. |
+| `emission_cost` | soft | `grams_per_meter`, `per_vehicle`, `load_factor` | Grams of CO2 the routes emit: meters driven times the vehicle's grams per meter (per_vehicle, or grams_per_meter), raised by load_factor at full load in proportion to the load on board. One unit of cost is one gram; 0 means nothing is driven. |
+| `territory_cost` | soft | `request_zones`, `vehicle_zones` | Requests served by a vehicle whose territories do not include the request's zone. A request without a zone, or a vehicle without territories, is never counted. One unit of cost is one such request; 0 means every vehicle stays in its own territories. |
+
 ## Starting from an existing solution
 
 A solve keeps any route already on a vehicle as its starting point and places only

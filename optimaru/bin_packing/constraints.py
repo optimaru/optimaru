@@ -55,20 +55,30 @@ Names (`name`) are the C++ component names in snake_case
 so there is no hand-maintained alias table — check them with `bp.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "BinCapacityCost",
+    "BinLoadBalanceCost",
     "ColorConflictCost",
     "Constraint",
     "ItemConflictCost",
+    "ItemGroupSplitCost",
     "Level",
+    "MaxItemsPerBinCost",
     "Score",
     "UsedBinsCost",
     "bin_capacity_cost",
+    "bin_load_balance_cost",
     "color_conflict_cost",
+    "enterprise_constraints",
     "get_constraints",
     "item_conflict_cost",
+    "item_group_split_cost",
+    "max_items_per_bin_cost",
     "score",
     "used_bins_cost",
 ]
@@ -150,6 +160,84 @@ used_bins_cost = UsedBinsCost()
 
 # The default set, in list_constraints() order.
 _DEFAULTS = (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost)
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class BinLoadBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of weight across the used bins. Default: soft, weight 1."""
+
+    name = "bin_load_balance_cost"
+    label_en = "Even bin loads"
+    label_ko = "상자 적재 균형"
+    description_en = (
+        "The gap between the heaviest and the lightest used bin, so that the load is shared evenly (pallets, "
+        "trucks, machines). One unit of cost is one unit of weight; 0 means every used bin carries as much."
+    )
+    description_ko = (
+        "사용한 상자 가운데 가장 무거운 것과 가장 가벼운 것의 무게 차이입니다. 팔레트, 트럭, 설비에 짐을 고르게 나눕니다. "
+        "무게 1이 비용 1이며, 0이면 사용한 상자가 모두 같은 무게를 싣습니다."
+    )
+
+
+@dataclass(frozen=True)
+class ItemGroupSplitCost(EnterpriseConstraint):
+    """Enterprise: item groups spread over several bins. Default: soft, weight 1."""
+
+    name = "item_group_split_cost"
+    label_en = "Keep groups together"
+    label_ko = "묶음 유지"
+    description_en = (
+        "For every group in groups (items sharing a label, such as one customer's order), the number of bins "
+        "beyond one that hold its items. One unit of cost is one extra bin; 0 means every group is in one bin."
+    )
+    description_ko = (
+        "groups에서 같은 이름을 가진 물품 묶음(예: 한 고객의 주문)마다 그 물품이 담긴 상자가 하나를 넘는 수입니다. "
+        "추가 상자 하나가 비용 1이며, 0이면 모든 묶음이 한 상자에 담깁니다."
+    )
+    kinds = {"groups": "index_labels"}
+    groups: tuple[tuple[int, str], ...] = ()  # (item, group): positions in problem.items
+
+
+@dataclass(frozen=True)
+class MaxItemsPerBinCost(EnterpriseConstraint):
+    """Enterprise: items in one bin beyond `value`. Default: hard, weight 1."""
+
+    name = "max_items_per_bin_cost"
+    label_en = "Items per bin"
+    label_ko = "상자당 물품 수"
+    description_en = (
+        "Items a bin holds beyond value, such as slots or handling limits. One unit of cost is one item too "
+        "many; 0 means no bin holds more than value items."
+    )
+    description_ko = (
+        "상자에 value를 넘겨 담긴 물품 수입니다. 칸 수나 취급 한도에 씁니다. 초과한 물품 하나가 비용 1이며, 0이면 어느 "
+        "상자도 value개보다 많이 담지 않습니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 10
+
+
+bin_load_balance_cost = BinLoadBalanceCost()
+item_group_split_cost = ItemGroupSplitCost()
+max_items_per_bin_cost = MaxItemsPerBinCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

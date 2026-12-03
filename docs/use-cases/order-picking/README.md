@@ -164,6 +164,18 @@ op.solve(solution, constraints=[
 `op.constraint_costs(solution, picks)` keys the second pick
 `distance_from_previous_pick_task_cost#2`. The CP-SAT reference takes integral offsets.
 
+## Enterprise constraints
+
+These 5 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.order_picking.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `priority_order_cost` | soft | `priorities` | For every order in priorities, the distance its trolley travels from the start of its path to the order's last pick, times the order's priority, so that urgent orders are completed early in a wave. One unit of cost is one weighted unit of distance; 0 means no priority order is listed. |
+| `trolley_workload_balance_cost` | soft | none | The gap between the longest and the shortest path of the trolleys that pick anything, so that every picker walks about as far. One unit of cost is one unit of distance; 0 means every used trolley travels as far. |
+| `max_trolley_distance_cost` | hard | `max_distance` | Distance a trolley's path runs beyond max_distance, the most one picker should walk in one tour. One unit of cost is one unit of distance over; 0 means every path is within the limit. |
+| `pick_zone_cost` | hard | `task_zones`, `trolley_zones` | Pick tasks done by a trolley whose zones do not include the task's zone, for pickers who may enter only some areas (cold store, high-value cage). A task without a zone, or a trolley without zones, is never counted. One unit of cost is one such pick; 0 means every trolley stays in its zones. |
+| `max_orders_per_trolley_cost` | hard | `value` | Orders a trolley picks for beyond value, such as the slots of a sorting wall. One unit of cost is one order too many; 0 means no trolley holds more than value orders. |
+
 ## Starting from an existing solution
 
 ```python

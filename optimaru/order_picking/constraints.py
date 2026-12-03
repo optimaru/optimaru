@@ -67,22 +67,36 @@ Two knobs do not apply on the plugin path: `parallel_solver_count`
 the comments of `cpp/op/solver.hpp`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
     "DistanceFromLastPickTaskToPathOriginCost",
     "DistanceFromPreviousPickTaskCost",
     "Level",
+    "MaxOrdersPerTrolleyCost",
+    "MaxTrolleyDistanceCost",
     "OrderSplitByTrolleyCost",
+    "PickZoneCost",
+    "PriorityOrderCost",
     "Score",
     "TrolleyCapacityCost",
+    "TrolleyWorkloadBalanceCost",
     "distance_from_last_pick_task_to_path_origin_cost",
     "distance_from_previous_pick_task_cost",
+    "enterprise_constraints",
     "get_constraints",
+    "max_orders_per_trolley_cost",
+    "max_trolley_distance_cost",
     "order_split_by_trolley_cost",
+    "pick_zone_cost",
+    "priority_order_cost",
     "score",
     "trolley_capacity_cost",
+    "trolley_workload_balance_cost",
 ]
 
 
@@ -185,6 +199,131 @@ _DEFAULTS = (
     distance_from_last_pick_task_to_path_origin_cost,
     order_split_by_trolley_cost,
 )
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class PriorityOrderCost(EnterpriseConstraint):
+    """Enterprise: how far a trolley travels before it finishes a priority order. Default: soft, weight 1."""
+
+    name = "priority_order_cost"
+    label_en = "Priority orders first"
+    label_ko = "우선 주문 먼저"
+    description_en = (
+        "For every order in priorities, the distance its trolley travels from the start of its path to the "
+        "order's last pick, times the order's priority, so that urgent orders are completed early in a wave. "
+        "One unit of cost is one weighted unit of distance; 0 means no priority order is listed."
+    )
+    description_ko = (
+        "priorities에 적은 주문마다, 트롤리가 경로 시작부터 그 주문의 마지막 피킹까지 이동한 거리에 우선순위를 곱합니다. "
+        "급한 주문을 웨이브 앞쪽에서 끝내게 합니다. 가중한 거리 1이 비용 1이며, 적은 주문이 없으면 0입니다."
+    )
+    kinds = {"priorities": "index_numbers"}
+    priorities: tuple[tuple[int, float], ...] = ()  # (order, priority): positions in the orders
+
+
+@dataclass(frozen=True)
+class TrolleyWorkloadBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread of path length across the used trolleys. Default: soft, weight 1."""
+
+    name = "trolley_workload_balance_cost"
+    label_en = "Picker workload balance"
+    label_ko = "작업자 업무량 균형"
+    description_en = (
+        "The gap between the longest and the shortest path of the trolleys that pick anything, so that every "
+        "picker walks about as far. One unit of cost is one unit of distance; 0 means every used trolley "
+        "travels as far."
+    )
+    description_ko = (
+        "피킹을 맡은 트롤리 가운데 경로가 가장 긴 것과 가장 짧은 것의 차이입니다. 작업자마다 걷는 거리를 비슷하게 합니다. "
+        "거리 1이 비용 1이며, 0이면 사용한 트롤리가 모두 같은 거리를 이동합니다."
+    )
+
+
+@dataclass(frozen=True)
+class MaxTrolleyDistanceCost(EnterpriseConstraint):
+    """Enterprise: path length beyond a limit per trolley. Default: hard, weight 1."""
+
+    name = "max_trolley_distance_cost"
+    label_en = "Maximum pick path"
+    label_ko = "최대 피킹 경로"
+    description_en = (
+        "Distance a trolley's path runs beyond max_distance, the most one picker should walk in one tour. "
+        "One unit of cost is one unit of distance over; 0 means every path is within the limit."
+    )
+    description_ko = (
+        "트롤리 경로가 max_distance(작업자 한 명이 한 번에 걸을 최대 거리)를 넘긴 거리입니다. 초과 거리 1이 비용 1이며, "
+        "0이면 모든 경로가 한도 안에 있습니다."
+    )
+    kinds = {"max_distance": "amount"}
+    default_level = "hard"
+    max_distance: float | None = None  # None = no limit
+
+
+@dataclass(frozen=True)
+class PickZoneCost(EnterpriseConstraint):
+    """Enterprise: picks a trolley makes outside its zones. Default: hard, weight 1."""
+
+    name = "pick_zone_cost"
+    label_en = "Picking zones"
+    label_ko = "피킹 구역"
+    description_en = (
+        "Pick tasks done by a trolley whose zones do not include the task's zone, for pickers who may enter "
+        "only some areas (cold store, high-value cage). A task without a zone, or a trolley without zones, is "
+        "never counted. One unit of cost is one such pick; 0 means every trolley stays in its zones."
+    )
+    description_ko = (
+        "작업의 구역이 트롤리의 구역에 없는데 그 트롤리가 맡은 피킹 작업을 셉니다. 냉장 창고, 고가품 구역처럼 일부 "
+        "작업자만 들어가는 곳에 씁니다. 구역이 없는 작업이나 구역이 없는 트롤리는 세지 않습니다. 그런 피킹 하나가 "
+        "비용 1이며, 0이면 모든 트롤리가 자기 구역 안에서만 피킹합니다."
+    )
+    kinds = {"task_zones": "index_labels", "trolley_zones": "index_labels"}
+    default_level = "hard"
+    task_zones: tuple[tuple[int, str], ...] = ()  # (pick task, zone)
+    trolley_zones: tuple[tuple[int, str], ...] = ()  # (trolley, zone); a trolley may have several
+
+
+@dataclass(frozen=True)
+class MaxOrdersPerTrolleyCost(EnterpriseConstraint):
+    """Enterprise: orders on one trolley beyond `value`. Default: hard, weight 1."""
+
+    name = "max_orders_per_trolley_cost"
+    label_en = "Orders per trolley"
+    label_ko = "트롤리당 주문 수"
+    description_en = (
+        "Orders a trolley picks for beyond value, such as the slots of a sorting wall. One unit of cost is one "
+        "order too many; 0 means no trolley holds more than value orders."
+    )
+    description_ko = (
+        "트롤리가 value를 넘겨 맡은 주문 수입니다. 분류 선반의 칸 수 같은 한도에 씁니다. 초과한 주문 하나가 비용 1이며, "
+        "0이면 어느 트롤리도 value개보다 많은 주문을 맡지 않습니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 8
+
+
+priority_order_cost = PriorityOrderCost()
+trolley_workload_balance_cost = TrolleyWorkloadBalanceCost()
+max_trolley_distance_cost = MaxTrolleyDistanceCost()
+pick_zone_cost = PickZoneCost()
+max_orders_per_trolley_cost = MaxOrdersPerTrolleyCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

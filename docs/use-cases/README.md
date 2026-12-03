@@ -505,6 +505,57 @@ give them an effect: food packaging's job `min_start_time` and `priority`, meeti
 scheduling's `entire_group_meeting`, school timetabling's `subject_ids`,
 `homeroom_class_id` and `grade`, and facility location's map corners.
 
+## Enterprise constraints
+
+Some constraints belong to the Enterprise edition, the engine the optimaru API runs. This
+package declares them next to the others, so a program names them, checks their parameters
+and sends them in the same way, and moves onto the API with one setting:
+
+```python
+import optimaru
+from optimaru.vehicle_routing.constraints import (
+    IncompatibleVisitsCost, MaxContinuousDrivingCost, get_constraints,
+)
+
+picks = [
+    *get_constraints(),
+    IncompatibleVisitsCost(pairs=[(0, 3), (2, 5)]),  # visits 0 and 3, 2 and 5 never share a vehicle
+    MaxContinuousDrivingCost(max_driving_seconds=4.5 * 3600, min_rest_seconds=45 * 60),
+]
+optimaru.use_api()  # OPTIMARU_API_KEY, an account with the Enterprise edition
+solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
+```
+
+- A use case's `constraints.enterprise_constraints()` lists them, one ready-made instance
+  each (`incompatible_visits_cost` is `IncompatibleVisitsCost()`). They are
+  `EnterpriseConstraint` specs (`optimaru/_constraint.py`): the five knobs of every
+  constraint and parameters of their own, checked when the spec is made (an index is an
+  int >= 0, a pair a two-item list, a table a list of pairs; lists become tuples). Indices
+  are positions in the problem's lists, which are a request's lists in their order; school
+  timetabling's name teachers, subjects and classes by id.
+- They are not part of `get_constraints()` or `constraint_info()`: the default selection and
+  the catalog hold what this engine scores. Each spec states the level it gets with
+  `level=None` (`default_level`) and what one unit of its raw cost is (`description_en`).
+- This engine does not score them. A solve on this machine, `constraint_costs()` and
+  `score()` with one in the selection raise `optimaru.EnterpriseOnlyError` (a `ValueError`)
+  instead of solving without it. The API answers an account without the Enterprise edition
+  with the same message, as an `ApiError`. Employee scheduling's request takes them in
+  `model_input.constraints` like its other constraints.
+
+| Use case | Enterprise constraints |
+| --- | --- |
+| [Bin packing](bin-packing/README.md#enterprise-constraints) | `bin_load_balance_cost`, `item_group_split_cost`, `max_items_per_bin_cost` |
+| [Container loading](container-loading/README.md#enterprise-constraints) | `center_of_gravity_height_cost`, `heavy_on_top_cost`, `preferred_orientation_cost` |
+| [Employee scheduling](employee-scheduling/README.md#enterprise-constraints) | `weekend_share_imbalance_cost`, `split_weekend_cost`, `backward_rotation_cost`, `max_consecutive_nights_cost`, `night_share_imbalance_cost`, `min_senior_per_day_cost`, `shift_start_variation_cost`, `max_total_minutes_cost` |
+| [Facility location](facility-location/README.md#enterprise-constraints) | `max_open_facilities_cost`, `max_service_distance_cost`, `facility_utilization_balance_cost` |
+| [Maintenance scheduling](maintenance-scheduling/README.md#enterprise-constraints) | `crew_workload_balance_cost`, `max_parallel_jobs_cost`, `preferred_crew_cost` |
+| [Order picking](order-picking/README.md#enterprise-constraints) | `priority_order_cost`, `trolley_workload_balance_cost`, `max_trolley_distance_cost`, `pick_zone_cost`, `max_orders_per_trolley_cost` |
+| [Pickup and delivery with time windows (PDPTW)](pickup-delivery/README.md#enterprise-constraints) | `max_ride_time_cost`, `last_in_first_out_cost`, `incompatible_requests_cost`, `workload_balance_cost`, `max_waiting_time_cost`, `vehicle_overtime_cost`, `emission_cost`, `territory_cost` |
+| [Project job scheduling](project-job-scheduling/README.md#enterprise-constraints) | `resource_leveling_cost`, `project_deadline_cost`, `weighted_project_delay_cost` |
+| [School timetabling](school-timetabling/README.md#enterprise-constraints) | `course_day_spread_cost`, `late_subject_cost`, `teacher_room_change_cost`, `teacher_max_days_cost`, `class_last_period_cost`, `teacher_daily_load_balance_cost` |
+| [Task assigning](task-assigning/README.md#enterprise-constraints) | `employee_workload_balance_cost`, `preferred_employee_cost`, `forbidden_employee_cost`, `task_deadline_cost`, `max_tasks_per_employee_cost`, `task_group_split_cost` |
+| [Vehicle routing](vehicle-routing/README.md#enterprise-constraints) | `workload_balance_cost`, `incompatible_visits_cost`, `max_route_distance_cost`, `max_continuous_driving_cost`, `territory_cost`, `driver_consistency_cost`, `soft_deadline_cost`, `max_waiting_time_cost`, `vehicle_overtime_cost`, `emission_cost`, `route_compactness_cost`, `last_in_first_out_cost` |
+
 ## Layout of a use case
 
 ```

@@ -174,6 +174,16 @@ solved 80% of the consumers). What the search still cannot do is open a facility
 closing another: a solve from a plan that needs one more facility for its new consumers
 keeps the plan's facilities.
 
+## Enterprise constraints
+
+These 3 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.facility_location.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `max_open_facilities_cost` | hard | `value` | Facilities in use beyond value, a budget on how many sites may open. One unit of cost is one facility too many; 0 means at most value facilities serve consumers. |
+| `max_service_distance_cost` | hard | `max_distance` | Distance between a consumer and its facility beyond max_distance, a promise such as next-day delivery range. One unit of cost is one unit of distance over; 0 means every consumer is within reach. |
+| `facility_utilization_balance_cost` | soft | none | The gap, in percentage points, between the most and the least utilized open facility (demand served over capacity). One unit of cost is one percentage point; 0 means every open facility is as full. |
+
 ## Starting from an existing solution
 
 `with_initial_solution(problem, solution)` returns a copy of `problem` whose search starts from `solution`, which is `FacilityLocationProblemModel.from_core(problem)` or that model as a JSON dict. `solve` takes the engine object, so convert the result with `to_core()`:

@@ -254,6 +254,7 @@ void addConstraintByName(DecomposedCalculator& calc, const py::handle& pick,
     const FactoryEntry* entry = nullptr;
     for (const FactoryEntry& candidate : factory())
         if (name == candidate.name) entry = &candidate;
+    opy::refuse_unscored(pick, entry != nullptr);
     if (entry == nullptr) {
         std::string known;
         for (const FactoryEntry& candidate : factory())

@@ -67,7 +67,10 @@ keys. The module also carries ready-made default instances
 (``teacher_gap_cost`` is ``TeacherGapCost()``, and so on).
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 from ._core import canon, constraint_info
 
 __all__ = [
@@ -76,31 +79,41 @@ __all__ = [
     "BlockAdjacencyCost",
     "ClassConflictCost",
     "ClassGapCost",
+    "ClassLastPeriodCost",
     "Constraint",
+    "CourseDaySpreadCost",
     "CourseMaxPeriodsPerDayCost",
     "DisallowedSlotCost",
     "FixedSlotsCost",
+    "LateSubjectCost",
     "Level",
     "NonPreferredPeriodCost",
     "ParallelGroupsCost",
     "RoomCapacityCost",
     "Score",
     "TeacherConflictCost",
+    "TeacherDailyLoadBalanceCost",
     "TeacherFreeDayCost",
     "TeacherGapCost",
     "TeacherMaxConsecutivePeriodsCost",
+    "TeacherMaxDaysCost",
     "TeacherMaxPeriodsCost",
+    "TeacherRoomChangeCost",
     "TeacherWorkdayCost",
     "UnassignedLessonsCost",
     "avoided_period_cost",
     "block_adjacency_cost",
     "class_conflict_cost",
     "class_gap_cost",
+    "class_last_period_cost",
+    "course_day_spread_cost",
     "course_max_periods_per_day_cost",
     "default_weights",
     "disallowed_slot_cost",
+    "enterprise_constraints",
     "fixed_slots_cost",
     "get_constraints",
+    "late_subject_cost",
     "list_constraints",
     "non_preferred_period_cost",
     "parallel_groups_cost",
@@ -109,10 +122,13 @@ __all__ = [
     "soft_specs",
     "spec_named",
     "teacher_conflict_cost",
+    "teacher_daily_load_balance_cost",
     "teacher_free_day_cost",
     "teacher_gap_cost",
     "teacher_max_consecutive_periods_cost",
+    "teacher_max_days_cost",
     "teacher_max_periods_cost",
+    "teacher_room_change_cost",
     "teacher_workday_cost",
     "unassigned_lessons_cost",
 ]
@@ -491,6 +507,149 @@ def spec_named(name: str, *, weight=None, level=None, exponent=1.0, offset=0.0, 
     if spec_class is None:
         raise ValueError(f"unknown constraint name: {name!r} (see list_constraints())")
     return spec_class(weight=weight, level=level, exponent=exponent, offset=offset, clip=clip)
+
+
+# ---------------------------------------------------------------------------
+# Enterprise edition constraints
+# ---------------------------------------------------------------------------
+# Declared here so that code can name them, check their parameters and send them to the
+# optimaru API. This engine does not score them: a local solve, constraint_costs() or
+# score() with one of them raises optimaru.EnterpriseOnlyError (EnterpriseConstraint in
+# optimaru/_constraint.py). They are not part of get_constraints().
+
+
+@dataclass(frozen=True)
+class CourseDaySpreadCost(EnterpriseConstraint):
+    """Enterprise: courses whose lessons crowd into too few days. Default: soft, weight 1."""
+
+    name = "course_day_spread_cost"
+    label_en = "Spread over the week"
+    label_ko = "요일 분산"
+    description_en = (
+        "For every course, how many days short its lessons fall of the most they could spread over (one day "
+        "per lesson, up to the days of the week), so that a subject is met regularly rather than in a block. "
+        "One unit of cost is one missing day; 0 means every course is spread as widely as it can be."
+    )
+    description_ko = (
+        "수업마다 펼칠 수 있는 최대 요일 수(수업 하나에 하루, 주의 요일 수까지)에 몇 날이 모자라는지 셉니다. 과목을 몰아서가 "
+        "아니라 고르게 만나게 합니다. 모자란 하루가 비용 1이며, 0이면 모든 수업이 가능한 한 넓게 퍼집니다."
+    )
+
+
+@dataclass(frozen=True)
+class LateSubjectCost(EnterpriseConstraint):
+    """Enterprise: lessons of demanding subjects after a given period. Default: soft, weight 1."""
+
+    name = "late_subject_cost"
+    label_en = "Demanding subjects early"
+    label_ko = "집중 과목 오전 배치"
+    description_en = (
+        "Lessons of the listed subjects (subject ids) placed after latest_period of the day, so that demanding "
+        "subjects such as mathematics come while students are fresh. One unit of cost is one such lesson; 0 "
+        "means every listed subject is taught by latest_period."
+    )
+    description_ko = (
+        "subjects에 적은 과목(과목 id)의 수업이 latest_period 교시보다 뒤에 놓인 경우를 셉니다. 수학처럼 집중이 필요한 "
+        "과목을 학생이 덜 지쳤을 때 배치합니다. 그런 수업 하나가 비용 1이며, 0이면 적은 과목이 모두 latest_period 안에 있습니다."
+    )
+    kinds = {"subjects": "labels", "latest_period": "count"}
+    subjects: tuple[str, ...] = ()
+    latest_period: int = 4
+
+
+@dataclass(frozen=True)
+class TeacherRoomChangeCost(EnterpriseConstraint):
+    """Enterprise: a teacher changing rooms between back-to-back lessons. Default: soft, weight 1."""
+
+    name = "teacher_room_change_cost"
+    label_en = "Teacher room changes"
+    label_ko = "교사 교실 이동"
+    description_en = (
+        "Times a teacher moves to another room between two lessons in consecutive periods of a day. One unit "
+        "of cost is one move; 0 means no teacher changes rooms between back-to-back lessons."
+    )
+    description_ko = (
+        "교사가 하루 중 연달은 두 교시의 수업 사이에 다른 교실로 옮기는 횟수입니다. 이동 한 번이 비용 1이며, 0이면 "
+        "어느 교사도 연속 수업 사이에 교실을 바꾸지 않습니다."
+    )
+
+
+@dataclass(frozen=True)
+class TeacherMaxDaysCost(EnterpriseConstraint):
+    """Enterprise: days a teacher teaches beyond `value`. Default: hard, weight 1."""
+
+    name = "teacher_max_days_cost"
+    label_en = "Teacher working days"
+    label_ko = "교사 출근 일수"
+    description_en = (
+        "Days with at least one lesson beyond value for each listed teacher (teacher ids; empty = every "
+        "teacher), for part-time staff. One unit of cost is one day too many; 0 means every listed teacher "
+        "comes in on at most value days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다 수업이 있는 날이 value를 넘는 일수입니다. 시간제 교사에 "
+        "씁니다. 초과한 하루가 비용 1이며, 0이면 적은 교사가 모두 value일 이하로 출근합니다."
+    )
+    kinds = {"teachers": "labels", "value": "count"}
+    default_level = "hard"
+    teachers: tuple[str, ...] = ()
+    value: int = 3
+
+
+@dataclass(frozen=True)
+class ClassLastPeriodCost(EnterpriseConstraint):
+    """Enterprise: lessons of a class after its last period. Default: hard, weight 1."""
+
+    name = "class_last_period_cost"
+    label_en = "Class day length"
+    label_ko = "학급 하교 시간"
+    description_en = (
+        "Lessons of the listed class groups (class ids; empty = every class) placed after last_period, such as "
+        "younger grades that finish early. One unit of cost is one such lesson; 0 means every listed class is "
+        "done by last_period."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)의 수업이 last_period 교시보다 뒤에 놓인 경우를 셉니다. "
+        "일찍 끝나는 저학년 같은 경우에 씁니다. 그런 수업 하나가 비용 1이며, 0이면 적은 학급이 모두 last_period 안에 끝납니다."
+    )
+    kinds = {"classes": "labels", "last_period": "count"}
+    default_level = "hard"
+    classes: tuple[str, ...] = ()
+    last_period: int = 5
+
+
+@dataclass(frozen=True)
+class TeacherDailyLoadBalanceCost(EnterpriseConstraint):
+    """Enterprise: uneven teaching days for a teacher. Default: soft, weight 1."""
+
+    name = "teacher_daily_load_balance_cost"
+    label_en = "Even teaching days"
+    label_ko = "교사 일별 수업 균형"
+    description_en = (
+        "Per teacher, the gap between their fullest and their lightest teaching day (days without lessons "
+        "left out), so that no day is overloaded. One unit of cost is one period; 0 means every teacher "
+        "teaches as many periods on each of their days."
+    )
+    description_ko = (
+        "교사마다 수업이 가장 많은 날과 가장 적은 날(수업 없는 날 제외)의 교시 수 차이입니다. 하루에 수업이 몰리지 않게 합니다. "
+        "한 교시가 비용 1이며, 0이면 모든 교사가 출근하는 날마다 같은 수의 수업을 합니다."
+    )
+
+
+course_day_spread_cost = CourseDaySpreadCost()
+late_subject_cost = LateSubjectCost()
+teacher_room_change_cost = TeacherRoomChangeCost()
+teacher_max_days_cost = TeacherMaxDaysCost()
+class_last_period_cost = ClassLastPeriodCost()
+teacher_daily_load_balance_cost = TeacherDailyLoadBalanceCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Enterprise constraints, declared in the open-source package.** Eleven use cases gain 60
+  constraints of the Enterprise edition (vehicle routing 12, pickup and delivery 8, employee
+  scheduling 8, school timetabling 6, task assigning 6, order picking 5, and three each for bin
+  packing, container loading, facility location, maintenance scheduling and project job
+  scheduling), listed by `<use case>.constraints.enterprise_constraints()`. They are
+  `EnterpriseConstraint` specs (`optimaru/_constraint.py`) with the five knobs and parameters of
+  their own, checked when made; they are not in `get_constraints()` or `constraint_info()`, and
+  travel to the optimaru API like any other pick. This engine does not score them: a local
+  solve, `constraint_costs()` or `score()` with one raises the new `optimaru.EnterpriseOnlyError`
+  (a `ValueError`). The engine's pick reader (`refuse_unscored` in
+  `core/optimaru/python/constraint_binding.hpp`, and employee scheduling's factory) lets a pick
+  whose name the build does not score raise its own error in place of "unknown constraint".
+
 - Hosted solves preserve the HTTP status in `ApiError` when an error response has an invalid
   reason or its body cannot be read. Transient HTTP failures remain eligible for polling retries.
 

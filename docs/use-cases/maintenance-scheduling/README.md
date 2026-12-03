@@ -136,6 +136,16 @@ The demo data is drawn from a seeded
 `std::mt19937_64` (seed 17), so it is the same on every platform (SMALL: 3 crews/8 weeks/14 jobs, LARGE: 5 crews/16 weeks/
 48 jobs; starting next Monday). Both SMALL and LARGE reach hard 0 within seconds.
 
+## Enterprise constraints
+
+These 3 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.maintenance_scheduling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+
+| Constraint | Default level | Parameters | What one unit of cost is |
+| --- | --- | --- | --- |
+| `crew_workload_balance_cost` | soft | none | The gap between the crew with the most job days and the one with the fewest. One unit of cost is one day; 0 means every crew works as many days. |
+| `max_parallel_jobs_cost` | hard | `value` | Per day, the jobs in progress beyond value, such as a site's limit on lanes closed or machines down at once. One unit of cost is one job too many on one day; 0 means no day has more than value jobs. |
+| `preferred_crew_cost` | soft | `preferred` | Jobs done by a crew other than one listed for them in preferred, such as the crew certified for the equipment. One unit of cost is one such job; 0 means every listed job goes to a preferred crew. |
+
 ## Starting from an existing solution
 
 `with_initial_solution(problem, solution)` returns a copy of `problem` whose search starts from `solution`, which is `MaintenanceScheduleModel.from_core(schedule)` or that model as a JSON dict. `solve` takes the engine object, so convert the result with `to_core()`:

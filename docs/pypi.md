@@ -133,6 +133,11 @@ built from the compiled classes is solved in place and cannot be sent: pass its 
 for vehicle routing, pickup and delivery, order picking, employee scheduling and school
 timetabling, call `solve_request` with a request. The compiled `Solver` class used directly keeps solving locally, as in the
 example above.
+
+Eleven use cases also declare constraints of the Enterprise edition, 60 in all
+(`<use case>.constraints.enterprise_constraints()`): code names them like any other
+constraint and they travel to the API with the other picks, but this package does not score
+them, and a local solve with one raises `optimaru.EnterpriseOnlyError`.
 `optimaru.use_local()` turns the API off again, `OPTIMARU_API_URL` names another API,
 and what the API refuses raises `optimaru.ApiError`. A `solve` keyword or a `SolverConfig`
 field left at its default takes the default of the engine the API runs, which can be an

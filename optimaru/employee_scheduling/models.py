@@ -251,7 +251,9 @@ class ConstraintModelBase(BaseModel):
         # The spec's own checks (bounds) surface as a ValidationError, and so do
         # the level settings the C++ component declares (constraint_info()).
         spec = self.to_spec()
-        row = _catalog()[spec.name]
+        row = _catalog().get(spec.name)
+        if row is None:  # an Enterprise constraint: checked by its spec, scored on the API only
+            return self
         if spec.level == "hard" and row.reward:
             raise ValueError(f"constraint {spec.name!r} is a reward (raw cost <= 0) and cannot be hard")
         if spec.level is not None and spec.level != row.default_level and not row.level_flippable:
@@ -290,9 +292,11 @@ def _constraint_model(spec_class: type) -> type[ConstraintModelBase]:
     return model
 
 
-#: {constraint name: its JSON constraint model}, in factory order (= CONSTRAINT_NAMES).
+#: {constraint name: its JSON constraint model}: factory order (= CONSTRAINT_NAMES), then the Enterprise ones.
+#: The Enterprise constraints (`constraints.ENTERPRISE_SPEC_CLASSES`) come last: a request may name
+#: them and is sent to the optimaru API as it is; a local solve raises optimaru.EnterpriseOnlyError.
 CONSTRAINT_MODELS: dict[str, type[ConstraintModelBase]] = {
-    spec.name: _constraint_model(spec) for spec in _specs.SPEC_CLASSES
+    spec.name: _constraint_model(spec) for spec in (*_specs.SPEC_CLASSES, *_specs.ENTERPRISE_SPEC_CLASSES)
 }
 # Each model is also a module attribute under its own name (<SpecClass>Model,
 # e.g. MaxConsecutiveDaysCostModel), so constraints pickle (multi-start processes).

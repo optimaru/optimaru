@@ -80,9 +80,20 @@ import numbers
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple, NoReturn
 
-__all__ = ["Constraint", "Level", "Score", "instance_keys", "score_costs", "select", "shape"]
+__all__ = [
+    "Constraint",
+    "EnterpriseConstraint",
+    "EnterpriseOnlyError",
+    "Level",
+    "Score",
+    "enterprise_constraints",
+    "instance_keys",
+    "score_costs",
+    "select",
+    "shape",
+]
 
 _KNOBS = ("weight", "level", "exponent", "offset", "clip")
 
@@ -141,6 +152,178 @@ class Constraint:
     def params(self) -> dict[str, Any]:
         """The domain parameters: every dataclass field but the five knobs."""
         return {field.name: getattr(self, field.name) for field in fields(self) if field.name not in _KNOBS}
+
+
+class EnterpriseOnlyError(ValueError):
+    """A pick names a constraint that only the optimaru Enterprise edition scores.
+
+    The open-source engine declares those constraints (`EnterpriseConstraint`) so that code can
+    name them and check their parameters, but it does not score them: a local solve,
+    ``constraint_costs()`` or ``score()`` that holds one raises this. On the optimaru API
+    (`optimaru.use_api`, ``OPTIMARU_API_KEY``) the same call is sent as it is, and an account
+    with the Enterprise edition solves it. It is a ``ValueError``, like an unknown constraint name.
+    """
+
+
+def enterprise_message(name: str) -> str:
+    """The words of `EnterpriseOnlyError` for the constraint ``name``."""
+    return (
+        f"constraint {name!r} is available only in the optimaru Enterprise edition: the open-source engine "
+        "declares it but does not score it. Solve on the optimaru API (optimaru.use_api(...) or "
+        "OPTIMARU_API_KEY) with an account that has the Enterprise edition, or leave it out of constraints="
+    )
+
+
+# What an Enterprise constraint's parameter may be, by the name `EnterpriseConstraint.kinds` gives it.
+# Every kind is JSON as it is: a pair is a two-item list, a table a list of pairs (never an object, whose
+# keys JSON would turn into strings). Lists become tuples, so a spec stays hashable.
+_PARAMETER_KINDS = {
+    "index": "an index (an int >= 0) into one of the problem's lists",
+    "indices": "a list of indices (ints >= 0)",
+    "index_pairs": "a list of [index, index] pairs",
+    "index_labels": "a list of [index, label] pairs (label: a non-empty string)",
+    "index_numbers": "a list of [index, number] pairs (number: finite and >= 0)",
+    "labels": "a list of non-empty strings",
+    "count": "an int >= 1",
+    "amount": "a finite number >= 0",
+    "positive": "a finite number > 0",
+    "fraction": "a number in (0, 1]",
+    "minute": "a minute of the day, an int in [0, 1440)",
+    "flag": "True or False",
+}
+
+
+def _an_index(value: Any) -> bool:
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool) and value >= 0
+
+
+def _a_number(value: Any) -> bool:
+    return isinstance(value, numbers.Real) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _a_label(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _pairs(value: Any, second: Callable[[Any], bool]) -> tuple | None:
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        return None
+    out = []
+    for item in value:
+        if isinstance(item, (str, bytes)) or not isinstance(item, Iterable):
+            return None
+        pair = tuple(item)
+        if len(pair) != 2 or not _an_index(pair[0]) or not second(pair[1]):
+            return None
+        out.append((int(pair[0]), pair[1]))
+    return tuple(out)
+
+
+def _items(value: Any, check: Callable[[Any], bool]) -> tuple | None:
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        return None
+    out = tuple(value)
+    return out if all(check(item) for item in out) else None
+
+
+def _parameter(name: str, field_name: str, kind: Any, value: Any) -> Any:
+    """``value`` checked against ``kind`` (a `_PARAMETER_KINDS` name, or a tuple of the allowed
+    strings) and normalized: lists to tuples, integral indices to ``int``. ``None`` is allowed
+    and means "not set" (each constraint says what that means)."""
+    if value is None:
+        return None
+    if isinstance(kind, tuple):
+        if value in kind and isinstance(value, str):
+            return value
+        expected = "one of " + ", ".join(map(repr, kind))
+    else:
+        checked: Any = None
+        if kind == "index":
+            checked = int(value) if _an_index(value) else None
+        elif kind == "indices":
+            checked = _items(value, _an_index)
+            checked = None if checked is None else tuple(int(index) for index in checked)
+        elif kind == "index_pairs":
+            checked = _pairs(value, _an_index)
+            checked = None if checked is None else tuple((first, int(second)) for first, second in checked)
+        elif kind == "index_labels":
+            checked = _pairs(value, _a_label)
+        elif kind == "index_numbers":
+            checked = _pairs(value, lambda number: _a_number(number) and number >= 0)
+        elif kind == "labels":
+            checked = _items(value, _a_label)
+        elif kind == "count":
+            checked = int(value) if _an_index(value) and value >= 1 else None
+        elif kind == "amount":
+            checked = value if _a_number(value) and value >= 0 else None
+        elif kind == "positive":
+            checked = value if _a_number(value) and value > 0 else None
+        elif kind == "minute":
+            checked = int(value) if _an_index(value) and value < 1440 else None
+        elif kind == "flag":
+            checked = value if isinstance(value, bool) else None
+        elif kind == "fraction":
+            checked = value if _a_number(value) and 0 < value <= 1 else None
+        else:
+            raise TypeError(f"constraint {name!r}: {field_name} has an unknown parameter kind {kind!r}")
+        if checked is not None:
+            return checked
+        expected = _PARAMETER_KINDS[kind]
+    raise ValueError(f"constraint {name!r}: {field_name} must be {expected}, not {value!r}")
+
+
+@dataclass(frozen=True)
+class EnterpriseConstraint(Constraint, abstract=True):
+    """A constraint of the optimaru Enterprise edition, declared here so that code can name it.
+
+    It takes the five knobs and its own domain parameters like every spec, checks them when it
+    is made, and travels to the optimaru API like every other pick. The open-source engine does
+    not score it: a local solve, ``constraint_costs()`` and ``score()`` raise
+    `EnterpriseOnlyError` instead of solving without it (``refuse_unscored``). An account with
+    the Enterprise edition solves it on the API.
+
+    A subclass declares its parameters as dataclass fields with defaults (so the ready-made
+    instance is a valid pick) and their kinds in ``kinds`` (`_PARAMETER_KINDS`, or a tuple of
+    the allowed strings), which ``__post_init__`` checks and normalizes. ``default_level``
+    and ``default_weight`` say how the Enterprise edition scores it when the knobs are left at
+    None; ``units`` says what one unit of raw cost is.
+    """
+
+    edition: ClassVar[str] = "enterprise"
+    kinds: ClassVar[dict[str, Any]] = {}
+    default_level: ClassVar[str] = "soft"
+    default_weight: ClassVar[float] = 1.0
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.default_level not in ("hard", "medium", "soft"):
+            raise TypeError(f"{type(self).__name__}.default_level must be 'hard', 'medium' or 'soft'")
+        for field_name, kind in type(self).kinds.items():
+            object.__setattr__(self, field_name, _parameter(self.name, field_name, kind, getattr(self, field_name)))
+
+    def refuse_unscored(self) -> NoReturn:
+        """Raise `EnterpriseOnlyError`: what a build that does not score this constraint does with a pick
+        of it. The engine's pick reader calls it for a name its catalog does not hold."""
+        raise EnterpriseOnlyError(enterprise_message(self.name))
+
+
+def enterprise_constraints(namespace: Mapping[str, Any]) -> list[EnterpriseConstraint]:
+    """The ready-made Enterprise constraint instances of a ``constraints`` module, in definition order.
+
+    A package's ``constraints.py`` exposes them as ``enterprise_constraints()``. They are not
+    part of ``get_constraints()``: the default selection holds only what this engine scores."""
+    return [value for value in namespace.values() if isinstance(value, EnterpriseConstraint)]
+
+
+def refuse_enterprise_picks(constraints: Iterable[Any] | None) -> None:
+    """Raise `EnterpriseOnlyError` for the first Enterprise pick of ``constraints``, if any.
+
+    For the Python paths that never reach the engine's pick reader; the engine refuses the
+    others itself."""
+    for pick in constraints or ():
+        refuse = getattr(pick, "refuse_unscored", None)
+        if getattr(pick, "edition", None) == "enterprise" and callable(refuse):
+            refuse()
 
 
 def _check_knobs(
@@ -631,6 +814,7 @@ def score_costs(costs: Mapping[str, Mapping[str, Any]], constraints: Iterable[An
                     f"constraint {spec.name!r} is picked more often than the costs hold it ({key!r} is "
                     "missing); compute constraint_costs() with the same constraint list"
                 )
+            refuse_enterprise_picks([spec])
             available = sorted({str(value.get("name", name)) for name, value in costs.items()})
             raise ValueError(f"unknown constraint {spec.name!r}; available: " + ", ".join(map(repr, available)))
         exponent = 1.0 if spec.exponent is None else spec.exponent
