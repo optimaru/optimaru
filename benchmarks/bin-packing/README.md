@@ -89,6 +89,31 @@ uv run bin-packing-public-bench $U --exact-max-size 0 --seconds 10 --json > u.10
 ```
 
 <!-- budgets:start -->
+## Results: time budgets
+
+### Falkenauer bin packing: gap to the best known by time budget
+
+160 instances. Gap = (bins − best known) / best known, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
+| 60 s | 160/160 | -0.03% | 0.00% | 160/160 | 160/160 | 160/160 |
+
+| Class | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| u120 | 20 | -0.20% | -0.20% |
+| u250 | 20 | -0.05% | -0.05% |
+| u500 | 20 | 0.00% | 0.00% |
+| u1000 | 20 | 0.00% | 0.00% |
+| t60 | 20 | 0.00% | 0.00% |
+| t120 | 20 | 0.00% | 0.00% |
+| t249 | 20 | 0.00% | 0.00% |
+| t501 | 20 | 0.00% | 0.00% |
+
+Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 1), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->
 
 ## Search quality against a recorded baseline

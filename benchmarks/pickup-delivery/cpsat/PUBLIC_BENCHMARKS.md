@@ -170,4 +170,27 @@ done
 ```
 
 <!-- budgets:start -->
+## Results: time budgets
+
+### Li & Lim PDPTW (100 customers): gap to the best known by time budget
+
+56 instances. Gap = (distance − best-known distance) / best-known distance, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 56/56 | -0.69% | -0.02% | 47/56 | 53/56 | 54/56 |
+| 60 s | 56/56 | -0.69% | -0.02% | 47/56 | 53/56 | 54/56 |
+
+| Class | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| lc1 | 9 | -4.71% | -4.71% |
+| lc2 | 8 | -0.01% | -0.01% |
+| lr1 | 12 | 0.19% | 0.19% |
+| lr2 | 11 | 0.10% | 0.10% |
+| lrc1 | 8 | -0.06% | -0.06% |
+| lrc2 | 8 | 0.14% | 0.14% |
+
+Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->

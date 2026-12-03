@@ -725,4 +725,87 @@ Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, si
 <!-- vrptw:end -->
 
 <!-- budgets:start -->
+## Results: time budgets
+
+### CVRPLIB Set X: gap to the best known by time budget
+
+100 instances. Gap = (distance − best known) / best known, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 100/100 | 1.63% | 1.41% | 1/100 | 30/100 | 68/100 |
+| 60 s | 100/100 | 1.32% | 1.13% | 1/100 | 40/100 | 80/100 |
+| 300 s | 100/100 | 1.09% | 0.95% | 2/100 | 56/100 | 87/100 |
+
+| Customers | Instances | 10 s | 60 s | 300 s |
+| --- | ---: | ---: | ---: | ---: |
+| 100-200 | 22 | 1.11% | 0.90% | 0.65% |
+| 200-400 | 36 | 1.46% | 1.27% | 1.05% |
+| 400-600 | 19 | 1.67% | 1.29% | 1.05% |
+| 600-800 | 12 | 2.40% | 1.96% | 1.78% |
+| 800-1000 | 11 | 2.31% | 1.68% | 1.41% |
+
+Between budgets, same seed: from 10 s to 60 s 89 instances ended better and 0 worse; from 60 s to 300 s 81 instances ended better and 0 worse.
+
+**Spread over seeds** (0, 1 and 2) on 10 of the instances: mean gap over the seeds (best – worst).
+
+| Instance | Size | 10 s | 60 s | 300 s |
+| --- | --- | ---: | ---: | ---: |
+| X-n101-k25 | 100 customers | 0.51% (0.25 – 1.04) | 0.51% (0.25 – 1.04) | 0.16% (0.00 – 0.25) |
+| X-n200-k36 | 199 customers | 1.61% (0.93 – 1.96) | 1.52% (0.66 – 1.96) | 1.50% (0.66 – 1.93) |
+| X-n204-k19 | 203 customers | 0.94% (0.69 – 1.11) | 0.89% (0.56 – 1.11) | 0.89% (0.56 – 1.11) |
+| X-n393-k38 | 392 customers | 1.94% (1.53 – 2.66) | 1.65% (1.22 – 2.31) | 1.50% (1.20 – 2.00) |
+| X-n401-k29 | 400 customers | 1.63% (1.07 – 2.45) | 1.12% (0.92 – 1.26) | 0.99% (0.86 – 1.13) |
+| X-n599-k92 | 598 customers | 1.66% (1.59 – 1.76) | 1.36% (1.30 – 1.42) | 1.19% (1.10 – 1.24) |
+| X-n613-k62 | 612 customers | 2.41% (2.24 – 2.68) | 2.06% (1.90 – 2.34) | 1.69% (1.30 – 2.05) |
+| X-n783-k48 | 782 customers | 3.30% (2.80 – 3.62) | 2.72% (2.25 – 2.97) | 2.28% (1.97 – 2.43) |
+| X-n801-k40 | 800 customers | 1.75% (1.46 – 2.11) | 1.20% (1.11 – 1.30) | 1.04% (0.90 – 1.11) |
+| X-n1001-k43 | 1000 customers | 3.94% (3.53 – 4.42) | 3.29% (2.98 – 3.84) | 2.84% (2.42 – 3.30) |
+
+The gap of the worst seed exceeds that of the best by 0.77 points at 10 s, 0.64 points at 60 s and 0.56 points at 300 s on average.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+
+### Solomon VRPTW (100 customers): gap to the best known by time budget
+
+56 instances. Gap = (distance − best known) / best known, DIMACS convention, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 56/56 | 1.01% | 0.72% | 21/56 | 33/56 | 47/56 |
+| 60 s | 56/56 | 0.87% | 0.35% | 23/56 | 36/56 | 48/56 |
+
+| Class | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| C1 | 9 | 0.00% | 0.00% |
+| C2 | 8 | 0.00% | 0.00% |
+| R1 | 12 | 1.15% | 0.91% |
+| R2 | 11 | 1.02% | 0.77% |
+| RC1 | 8 | 2.57% | 2.33% |
+| RC2 | 8 | 1.35% | 1.35% |
+
+Between budgets, same seed: from 10 s to 60 s 14 instances ended better and 0 worse.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+
+### Gehring & Homberger VRPTW (200 to 1000 customers): gap to the best known by time budget
+
+300 instances. Gap = (distance − best known) / best known, DIMACS convention, over the runs with a complete plan; the counts are of all runs. Lower is better.
+
+| Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 s | 300/300 | 7.79% | 6.55% | 16/300 | 33/300 | 52/300 |
+| 60 s | 300/300 | 5.73% | 4.69% | 18/300 | 42/300 | 61/300 |
+
+| Customers | Instances | 10 s | 60 s |
+| --- | ---: | ---: | ---: |
+| 200 | 60 | 2.25% | 1.79% |
+| 400 | 60 | 5.86% | 4.62% |
+| 600 | 60 | 7.91% | 6.02% |
+| 800 | 60 | 10.31% | 7.37% |
+| 1000 | 60 | 12.63% | 8.82% |
+
+Between budgets, same seed: from 10 s to 60 s 262 instances ended better and 0 worse.
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->

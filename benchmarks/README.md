@@ -195,9 +195,29 @@ gap by size or class.
 
 The runs are made on one machine with at most four single-threaded runs side by side, the other
 work on the machine kept to the efficiency cores (`taskpolicy -b`); every table states the
-machine, the engine and how many runs shared it.
+machine, the engine and how many runs shared it. The tables below were measured on 2026-12-03 on
+`main` at 1122cd3 (after 0.13.0, before 0.14.0): the public sets of pickup and delivery, bin
+packing, QAPLIB and SALBP from 10:52 to 12:26 KST, four lanes side by side, and the vehicle
+routing sets from 15:03 to 19:54 KST (`--jobs 4`; the seed spread two runs per seed, side by
+side). The machine was not idle: other sessions' builds and a virtual machine kept the one-minute
+load average at a median of about 20 in the first window and 12 in the second, with peaks above
+60, but every run kept a core of its own (about 95% CPU), every run used its whole budget, and
+the machine did not sleep (`pmset -g log`). For comparison, Set X's 30 s table in the vehicle
+routing README (measured on 0.12.1 on 2026-11-30) has a mean gap of 1.45%, between this table's
+10 s and 60 s rows.
 
 <!-- budgets:start -->
+| Set | Instances | 10 s: mean gap · within 1% | 60 s: mean gap · within 1% | 300 s: mean gap · within 1% |
+| --- | ---: | ---: | ---: | ---: |
+| [CVRPLIB Set X](vehicle-routing/README.md) | 100 | 1.63% · 30% | 1.32% · 40% | 1.09% · 56% |
+| [Solomon VRPTW (100 customers)](vehicle-routing/README.md) | 56 | 1.01% · 59% | 0.87% · 64% | not run |
+| [Gehring & Homberger VRPTW (200 to 1000 customers)](vehicle-routing/README.md) | 300 | 7.79% · 11% | 5.73% · 14% | not run |
+| [Li & Lim PDPTW (100 customers)](pickup-delivery/cpsat/PUBLIC_BENCHMARKS.md) | 56 | -0.69% · 95% | -0.69% · 95% | not run |
+| [Falkenauer bin packing](bin-packing/README.md) | 160 | -0.03% · 100% | -0.03% · 100% | not run |
+| [QAPLIB (30 to 50 facilities)](quadratic-assignment/cpsat/PUBLIC_BENCHMARKS.md) | 28 | 0.28% · 86% | 0.21% · 89% | not run |
+| [SALBP-1](assembly-line-balancing/README.md) | 20 | 0.91% · 70% | 0.91% · 70% | not run |
+
+Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget, at most 4 runs side by side. Each set's README has the tables by size or class and the median, the share at the best known and within 2%.
 <!-- budgets:end -->
 
 ## Publishing results
