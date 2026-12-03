@@ -292,7 +292,7 @@ def test_cpsat_defaults_are_the_engine_defaults():
         assert constraint.effective_level == row.default_level
         assert constraint.effective_weight == row.default_weight
     assert CpsatConfig().weights.model_dump() == {
-        row.name: row.default_weight for row in st.constraint_info() if row.default_level == "soft"
+        row.name: row.default_weight for row in rows if row.default_level == "soft"
     }
 
 
