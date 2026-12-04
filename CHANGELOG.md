@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed: scheduling use cases (scores and input checks).** Scores change only where noted.
+  - Flight crew scheduling: a seat with `required_skill=""` (the default) needs no skill; it used
+    to cost -100 hard whoever filled it, so such a schedule was never feasible. A flight that
+    arrives before it departs is refused (`ValueError`); its conflicts and unavailable days went
+    unscored.
+  - School timetabling: `teacher_conflict_cost` counts a teacher listed twice on one merged
+    lesson (parallel sections sharing a teacher) the same on every path, C(n, 2) per teacher and
+    slot as the fast path does; a `constraints=` solve used to disagree with its own full recompute.
+    `convert_problem` refuses repeated subject, teacher, class, room and course ids and a course
+    id that is also a `parallel_group` name (they used to drop or merge entries silently).
+  - Employee scheduling: `target_days_off_cost` counts a target day no shift starts on (such as
+    one after the last shift) as a day off, and a repeated day once; it used to ignore days past
+    the last shift, so `min_count` could be out of reach.
+  - Bed allocation: a stay with `specialty=""` (the default) is charged by neither specialty
+    constraint; it used to cost 10 soft per night in every department.
+  - Conference scheduling: a timeslot that ends before it starts is refused (its penalties became
+    rewards), as are a talk type, speaker or `slot_room` out of range on an engine object (they
+    read out of bounds); `set_assignment` checks its values.
+  - Meeting scheduling: a negative `grain_index` is refused (`overtime_cost` charges the last
+    grain index, so it became free or a reward).
+  - Maintenance scheduling: a solve of jobs with no crew or no working day raises `ValueError`;
+    it used to return every job unassigned at (0, 0).
+  - Engine objects changed from Python after a first score or solve (flight crew, school
+    timetabling, conference, meeting, maintenance, bed allocation) are prepared again by every
+    scoring or solving call; they used to be scored on the tables of the first call.
+
 ## 0.16.0
 
 **From 0.15.0.** Breaking only for code that set the opt-in cooperative parallel starts of 0.15.0:

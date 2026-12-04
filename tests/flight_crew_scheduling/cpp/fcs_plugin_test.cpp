@@ -497,6 +497,15 @@ void verifyRawCostsByHand() {
               "requiredSkillCost: [0, 0] all qualified");
     }
     {
+        // A seat with an empty required skill asks for none, whoever fills it.
+        FlightCrewSchedule s = makeBase(2, 2);
+        s.employees[1].skills = {};
+        addAssignment(s, addFlight(s, 0, 0, 0, 60), 0, "");
+        addAssignment(s, addFlight(s, 0, 100, 0, 160), 1, "");
+        check(rawCosts(s, "requiredSkillCost") == Costs{0.0, 0.0},
+              "requiredSkillCost: [0, 0] no skill required");
+    }
+    {
         // E0: [0,100) x [10,100) x [20,100) -> C(3,2) = 3 pairs; E1 alone.
         FlightCrewSchedule s = makeBase(2, 2);
         addAssignment(s, addFlight(s, 0, 0, 0, 100), 0);

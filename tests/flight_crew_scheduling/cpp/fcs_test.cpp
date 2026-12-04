@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -98,6 +99,33 @@ void verifyConstraints() {
         addAssignment(s, f, 0, "Pilot");
         checkScore("requiredSkillCost held (zero, home round trip)", ScoreCalculator::score(s), 0,
                    0);
+    }
+    // An empty required skill asks for none: a crew member without any skill
+    // fills the seat for free, on the full and on the incremental path.
+    {
+        FlightCrewSchedule s = makeBase(2, 1);
+        s.employees[0].skills = {};
+        const int f = addFlight(s, 0, 0, 0, 60);
+        addAssignment(s, f, 0, "");
+        checkScore("requiredSkillCost: no skill required (zero)", ScoreCalculator::score(s), 0, 0);
+        FlightCrewIncrementalScoreCalculator calc;
+        optimaru::Editor<FlightCrewSchedule> editor(s, calc);
+        checkScore("requiredSkillCost: no skill required, incremental", editor.score(), 0, 0);
+        editor.assign(0, -1);
+        editor.assign(0, 0);
+        checkScore("requiredSkillCost: no skill required, after a move", editor.score(), 0, 0);
+    }
+    // A flight that arrives before it departs is refused.
+    {
+        FlightCrewSchedule s = makeBase(2, 1);
+        addAssignment(s, addFlight(s, 0, 60, 0, 0), 0);
+        bool refused = false;
+        try {
+            ScoreCalculator::score(s);
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        check(refused, "a flight arriving before it departs is refused");
     }
 
     // hard 2: flightConflictCost — [0,10) and

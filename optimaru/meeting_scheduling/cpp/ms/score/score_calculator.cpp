@@ -49,6 +49,12 @@ void ScoreCalculator::prepare(MeetingSchedule& schedule) {
                                             ": preferred attendee index out of range");
         }
     }
+    // overtimeCost charges a meeting's last grain index, which is a penalty
+    // only when the indices are not negative.
+    for (const TimeGrain& grain : schedule.timeGrains) {
+        if (grain.grainIndex < 0)
+            throw std::invalid_argument("time grain " + grain.id + ": grainIndex must be >= 0");
+    }
     schedule.assignmentOfMeeting.assign(meetingCount, -1);
     for (int i = 0; i < static_cast<int>(schedule.meetingAssignments.size()); ++i) {
         const MeetingAssignment& assignment = schedule.meetingAssignments[i];

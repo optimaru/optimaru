@@ -113,8 +113,14 @@ void ScoreCalculator::prepare(BedPlan& plan) {
     }
 
     // Resolve each stay's specialty priority per department (-1 == the
-    // department does not offer the specialty).
+    // department does not offer the specialty). A stay with no specialty (the
+    // empty default) asks for none: priority 1 everywhere, so neither
+    // specialty cost charges it.
     for (Stay& stay : plan.stays) {
+        if (stay.specialty.empty()) {
+            stay.specialtyPriorityByDept.assign(plan.departments.size(), 1);
+            continue;
+        }
         stay.specialtyPriorityByDept.assign(plan.departments.size(), -1);
         for (std::size_t d = 0; d < plan.departments.size(); ++d) {
             const auto& priorities = plan.departments[d].specialtyToPriority;

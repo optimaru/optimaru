@@ -795,6 +795,52 @@ void verifyRawCostsByHand() {
                 addLesson(t, 0, 0, {0}, slotOf(0, 1));
                 addLesson(t, 1, 1, {1}, slotOf(0, 1));
             });
+    // A merged parallel group whose sections share teacher 0 lists it twice:
+    // the lesson clashes with itself (1) and twice with the other lesson of
+    // teacher 0 on its slot, C(3, 2) = 3 as the per-(teacher, slot) counts say.
+    checkRaw(
+            "teacherConflictCost",
+            [](Timetable& t) {
+                addLesson(t, 0, 0, {0, 0}, slotOf(0, 1));
+                addLesson(t, 1, 1, {0}, slotOf(0, 1));
+            },
+            3.0,
+            [](Timetable& t) {
+                addLesson(t, 0, 0, {0, 1}, slotOf(0, 1));
+                addLesson(t, 1, 1, {2}, slotOf(0, 1));
+            });
+    {
+        // The same instance on every path: monolithic full, plugin full and
+        // the plugin's incremental deltas (a solve under ScoreChecks::Full).
+        Timetable t = makeGrid(kGridRaw);
+        addLesson(t, 0, 0, {0, 0}, slotOf(0, 1));
+        addLesson(t, 1, 1, {0}, slotOf(0, 1));
+        addLesson(t, 1, 2, {0, 1, 1});
+        checkCount("teacherConflictCost: repeated teacher, monolithic",
+                   ScoreCalculator::computeBreakdown(t).teacherConflictCost, 3);
+        Solver::Config config;
+        config.step_limit = 3000;
+        config.seed = 5;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
+        bool corrupted = false;
+        try {
+            Solver(config).solve(t, calc);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreCorruptionError: %s\n", e.what());
+        }
+        check(!corrupted, "teacherConflictCost: repeated teacher, deltas == full recompute");
+        if (!corrupted) {
+            const Breakdown breakdown = ScoreCalculator::computeBreakdown(t);
+            check(t.score.hard == breakdown.toScore(ObjectiveWeights{}).hard,
+                  "teacherConflictCost: repeated teacher, plugin == monolithic after the solve");
+            // Each lesson alone on a slot keeps only its own pairs: 1 + 0 + 1.
+            checkCount("teacherConflictCost: repeated teacher, what a solve cannot remove",
+                       breakdown.teacherConflictCost, 2);
+        }
+    }
     // A lesson on a slot its allowedSlot table forbids -> 1; elsewhere -> 0.
     checkRaw(
             "disallowedSlotCost",

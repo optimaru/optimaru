@@ -83,7 +83,7 @@ solved = solve_request(request)
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
 |---|---|---|---|---|
-| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments without the seat's skill |
+| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments without the seat's skill (a seat with `required_skill=""`, the default, needs none) |
 | `flight_conflict_cost` | `FlightConflictCost` | hard | 10 | time-overlapping assignment pairs |
 | `transfer_between_two_flights_cost` | `TransferBetweenTwoFlightsCost` | hard | 1 | consecutive assignment pairs whose airports do not connect |
 | `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments on an unavailable day |

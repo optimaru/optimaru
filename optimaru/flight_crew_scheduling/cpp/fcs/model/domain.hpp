@@ -93,7 +93,7 @@ struct FlightAssignment {
 
     // Precomputed by ScoreCalculator::prepare (kept at the end so the
     // 4-field brace-initialisers elsewhere still compile):
-    int requiredSkillId = -1;  // interned requiredSkill
+    int requiredSkillId = -1;  // interned requiredSkill; -1 == none required (empty)
 };
 
 // ---------------------------------------------------------------------------

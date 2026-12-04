@@ -267,6 +267,15 @@ def test_target_days_off_cost():
     assert raw(roster(workers(1), days(0, [4]) + horizon), spec) == [0.0]
 
 
+def test_target_days_off_cost_counts_a_target_day_after_the_last_shift():
+    # No shift starts on day 6 (or on day 5, in the second roster): nobody works it, so it is a day
+    # off. A day listed twice counts once.
+    spec = TargetDaysOffCost(target_days=(5, 6, 6), min_count=2)
+    assert raw(roster(workers(1), days(0, [5])), spec) == [1.0]
+    assert raw(roster(workers(1), days(0, [4])), spec) == [0.0]
+    assert raw(roster(workers(1), days(0, [4])), TargetDaysOffCost(target_days=(5, 6), min_count=3)) == [1.0]
+
+
 def test_worker_day_count_in_range_cost():
     # Worked days in [0, 6] bounded to [2, 4]: E0 works 1 (1 short), E1 works 5 (1 over).
     spec = WorkerDayCountInRangeCost(lo=0, hi=6, min_count=2, max_count=4)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -61,6 +62,26 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     const int typeCount = static_cast<int>(schedule.talkTypes.size());
     const int speakerCount = static_cast<int>(schedule.speakers.size());
     const int talkCount = schedule.talkCount();
+
+    // What the scoring loops index without a range check. (The positions
+    // listed on timeslots, rooms and speakers and in prerequisiteTalks are
+    // skipped when out of range instead.) A timeslot that ends before it
+    // starts would have a negative duration, which turns every
+    // duration-weighted penalty on it into a reward.
+    for (const Timeslot& slot : schedule.timeslots) {
+        if (slot.endMinute < slot.startMinute)
+            throw std::invalid_argument("timeslot " + slot.id + ": end is before start");
+    }
+    for (const Talk& talk : schedule.talks) {
+        if (talk.talkType < 0 || talk.talkType >= typeCount)
+            throw std::invalid_argument("talk " + talk.code + ": talk type index out of range");
+        for (int speaker : talk.speakers) {
+            if (speaker < 0 || speaker >= speakerCount)
+                throw std::invalid_argument("talk " + talk.code + ": speaker index out of range");
+        }
+        if (talk.slotRoom < -1 || talk.slotRoom >= schedule.slotRoomCount())
+            throw std::invalid_argument("talk " + talk.code + ": slotRoom out of range");
+    }
 
     // Flat per-timeslot columns + dense day indices.
     schedule.slotStart.assign(slotCount, 0);

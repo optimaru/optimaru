@@ -106,7 +106,8 @@ pair (global) ones; `constraint_info()` reports each default level and weight fr
 components (`kDefaultLevel` / `kDefaultWeight`), and `constraint_costs(schedule)` the raw
 per-unit costs (`optimaru.meeting_scheduling.constraints.score()` turns them into a score). Every
 constraint is flippable, none is a reward, all twelve are on by default. Note that
-`overtime_cost`'s raw cost is the last grain index, not the overrun.
+`overtime_cost`'s raw cost is the last grain index, not the overrun; a `grain_index` is therefore
+0 or more (a negative one is refused with `ValueError`).
 
 The medium pair defaults to weight 1 in medium units: `level="hard"` gives one hard unit per
 person-grain, `level="soft"` one soft unit (outside the fold).

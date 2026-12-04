@@ -6,8 +6,9 @@
 namespace es {
 
 // Soft, weight 1: targetDaysOffCost. Per employee, at least `minCount` of the
-// given `targetDays` (day indices, e.g. weekends + holidays; days outside the
-// horizon are ignored) must be OFF (no work). Raw cost per employee = the
+// given `targetDays` (day indices, e.g. weekends + holidays; a repeated day
+// counts once) must be OFF (no work). A target day no shift starts on, such as
+// one past the last shift, is off for everyone. Raw cost per employee = the
 // shortfall below minCount, so 0 = enough target days off (the default
 // minCount 0 never binds). Each instance carries the label
 // "Target days off[>=<minCount>]".
@@ -29,13 +30,15 @@ struct TargetDaysOffCost final : EsUnitConstraint {
             day_[i] = static_cast<std::int32_t>(s.shifts[i].startDay);
             horizon_ = std::max(horizon_, day_[i] + 1);
         }
+        // horizon_ is only where the shifts end: a target day outside it has
+        // no shift, so it counts as a day off without a cell of its own.
         isTarget_.assign(horizon_, 0);
-        nTarget_ = 0;
-        for (int d : target_)
-            if (d >= 0 && d < horizon_ && !isTarget_[d]) {
-                isTarget_[d] = 1;
-                ++nTarget_;
-            }
+        std::vector<int> distinct = target_;
+        std::sort(distinct.begin(), distinct.end());
+        distinct.erase(std::unique(distinct.begin(), distinct.end()), distinct.end());
+        nTarget_ = static_cast<int>(distinct.size());
+        for (int d : distinct)
+            if (d >= 0 && d < horizon_) isTarget_[d] = 1;
         work_.assign(horizon_, 0);
     }
     double cost(const EmployeeSchedule&, int, const std::vector<int>& members) const override {

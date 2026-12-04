@@ -258,6 +258,21 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, bed2, "spec2");
         checkScore("departmentSpecialtyCost", ScoreCalculator::score(plan), 0, 0, -60);
     }
+    // A stay with no specialty (the empty default) asks for none: neither
+    // specialty cost charges it, on the full and on the incremental path.
+    {
+        BedPlan plan = makeBase();
+        plan.departments[0].specialtyToPriority = {{"spec1", 2}};
+        const int bed = addBed(plan, addRoom(plan, GenderLimitation::ANY_GENDER, 2));
+        addStay(plan, 0, 5, Gender::MALE, bed, "");
+        checkScore("departmentSpecialtyCost: no specialty (zero)", ScoreCalculator::score(plan), 0,
+                   0, 0);
+        BedAllocationIncrementalScoreCalculator calc;
+        optimaru::Editor<BedPlan> editor(plan, calc);
+        const optimaru::Score incremental = editor.score();
+        check(incremental.hard == 0 && incremental.soft == 0.0,
+              "departmentSpecialtyCost: no specialty, incremental (zero)");
+    }
     // soft 11: departmentSpecialtyPriorityCost — 10 * (2 - 1) * 6 for
     // the priority-2 specialty; the priority-1 one costs nothing.
     {

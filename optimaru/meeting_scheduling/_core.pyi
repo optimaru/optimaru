@@ -57,7 +57,7 @@ class Person:
     full_name: str
 
 class TimeGrain:
-    """A 15-minute time grain (fixed input). grain_index is the unit of duration/overlap,
+    """A 15-minute time grain (fixed input). grain_index (0 or more) is the unit of duration/overlap,
     and (day_of_year, starting_minute_of_day) is the calendar position."""
     def __init__(
         self,

@@ -60,7 +60,7 @@ class TimeGrainModel(StrictModel):
     (consecutive and 1-based in the demo)."""
 
     id: str
-    grain_index: int
+    grain_index: int = Field(ge=0)
     day_of_year: int
     starting_minute_of_day: int = Field(ge=0)
 

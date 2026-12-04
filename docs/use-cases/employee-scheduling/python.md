@@ -234,7 +234,7 @@ reproduce `calculate_score` exactly):
 | `location_run_gap_cost` | `LocationRunGapCost` | soft | 1 | shortfall below `min_gap` days between two runs at `location` |
 | `worker_location_count_cost` | `WorkerLocationCountCost` | **soft** | 1 | per worker holding `worker_skill`, `location` shifts outside [`min_count`, `max_count`] |
 | `day_pattern_cost` | `DayPatternCost` | soft | 1 | occurrences of an ordered pattern of days (see below) |
-| `target_days_off_cost` | `TargetDaysOffCost` | soft | 1 | shortfall below `min_count` days off among `target_days` |
+| `target_days_off_cost` | `TargetDaysOffCost` | soft | 1 | shortfall below `min_count` days off among `target_days` (a target day no shift starts on is off for everyone) |
 | `worker_day_count_in_range_cost` | `WorkerDayCountInRangeCost` | **soft** | 1 | distinct worked days in [`lo`, `hi`] outside [`min_count`, `max_count`] |
 | `location_imbalance_cost` | `LocationImbalanceCost` | soft | 1 | fairness of a per-worker count, by `"ssd"` or `"gap"` (global) |
 | `worker_pairing_cost` | `WorkerPairingCost` | soft | 1 | (day, location) buckets where a pair of workers fails to share (or, with `penalty`, shares) a shift; raw ≥ 0 (global) |

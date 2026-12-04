@@ -24,6 +24,19 @@ namespace py = pybind11;
 using namespace cs;
 namespace opy = optimaru::python;
 
+namespace {
+
+// prepare() runs once per object (its `prepared` flag), and Python may have changed
+// the problem since the last score or solve: a list hands out its elements in place,
+// and a field can be assigned. Every call from Python that scores or solves therefore
+// prepares again, on the problem as it is now. O(problem size), once per call.
+void fresh(ConferenceSchedule& schedule) {
+    schedule.prepared = false;
+    ScoreCalculator::prepare(schedule);
+}
+
+}  // namespace
+
 PYBIND11_MODULE(_core, m) {
     m.doc() =
             "Conference scheduling — optimaru engine-backed C++ wrapper "
@@ -267,6 +280,11 @@ PYBIND11_MODULE(_core, m) {
                     [](ConferenceSchedule& c, const std::vector<int>& a) {
                         if (a.size() != c.talks.size())
                             throw py::value_error("assignment length must equal the talk count");
+                        // prepare() checks the talks once; these values come after it.
+                        for (int slotRoom : a) {
+                            if (slotRoom < -1 || slotRoom >= c.slotRoomCount())
+                                throw py::value_error("slot_room out of range");
+                        }
                         for (std::size_t i = 0; i < a.size(); ++i) c.talks[i].slotRoom = a[i];
                     },
                     py::arg("assignment"));
@@ -275,9 +293,14 @@ PYBIND11_MODULE(_core, m) {
     // per-constraint surface. The C++
     // cs::Breakdown keeps its members, named after the registry names.
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("schedule"),
-          "Full recompute of the score (also stores schedule.score).");
-    m.def("prepare", &ScoreCalculator::prepare, py::arg("schedule"),
+    m.def(
+            "calculate_score",
+            [](ConferenceSchedule& schedule) {
+                fresh(schedule);
+                return ScoreCalculator::score(schedule);
+            },
+            py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
+    m.def("prepare", &fresh, py::arg("schedule"),
           "Normalize the instance in place (idempotent; also run by "
           "calculate_score / constraint_costs / Solver.solve).");
 
@@ -310,8 +333,14 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             // Solves in place: sets talk.slot_room and schedule.score. The GIL is
             // released so parallel multi-start workers can fire on_new_best.
-            .def("solve", py::overload_cast<ConferenceSchedule&>(&Solver::solve),
-                 py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
+            .def(
+                    "solve",
+                    [](Solver& solver, ConferenceSchedule& schedule) {
+                        fresh(schedule);
+                        py::gil_scoped_release release;
+                        solver.solve(schedule);
+                    },
+                    py::arg("schedule"))
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.conference_scheduling.constraints). The picks replace the
             // defaults; None keeps them. A name may be picked several times:
@@ -321,7 +350,7 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, ConferenceSchedule& schedule,
                        const py::object& constraints) {
-                        ScoreCalculator::prepare(schedule);
+                        fresh(schedule);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -334,7 +363,7 @@ PYBIND11_MODULE(_core, m) {
     // default assembly. Every constraint is global, so constraint_costs() reports
     // one total each; the three *_diversity_cost rewards are <= 0.
     opy::bind_constraints<ConferenceSchedule>(
-            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+            m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A value is a (timeslot id, room id) pair.
@@ -356,6 +385,6 @@ PYBIND11_MODULE(_core, m) {
                             return defaultConstraints();
                         }
                     },
-                    &ScoreCalculator::prepare),
+                    &fresh),
             names);
 }
