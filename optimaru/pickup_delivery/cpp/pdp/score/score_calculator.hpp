@@ -22,7 +22,7 @@ namespace pdp {
 //   HARD   vehicleCapacityCost      the running load never exceeds the capacity
 //   HARD   maxEndTimeCost           time-window lateness, in minutes
 //   MEDIUM unassignedRequestsCost   service minutes of the requests left
-//                                   unrouted (folded into soft x 10^9 by
+//                                   unrouted, 1 per request at least (folded into soft x 10^9 by
 //                                   toEngineScore)
 //   SOFT   travelTimeCost           total driving seconds
 //

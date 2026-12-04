@@ -33,7 +33,7 @@ be picked up at another visit of its group (`picked_up_at`) instead of at the de
 a pickup-and-delivery order is two visits on one route.
 """
 
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import Field, model_validator
 
@@ -124,7 +124,7 @@ class BreakModel(StrictModel):
 
 class VehicleModel(StrictModel):
     id: str
-    capacity: int
+    capacity: int = Field(ge=0)
     start_depot: str = Field(description="Id of the depot the route starts at.")
     end_depot: str | None = Field(
         default=None,
@@ -166,7 +166,7 @@ class VehicleModel(StrictModel):
             "route holds."
         ),
     )
-    capacities: list[int] = Field(
+    capacities: list[Annotated[int, Field(ge=0)]] = Field(
         default_factory=list,
         description=(
             "Extra capacity dimensions (weight, volume, ...) beside `capacity`, held against the "
@@ -196,10 +196,10 @@ class VehicleModel(StrictModel):
 class VisitModel(StrictModel):
     id: str
     location: tuple[float, float]
-    demand: int = 1
+    demand: int = Field(default=1, ge=0)
     min_start_time: int = 0
     max_end_time: int = 24 * 3600
-    service_duration: int = 0
+    service_duration: int = Field(default=0, ge=0)
     name: str | None = None
     unassigned_penalty_minutes: int = Field(default=-1, ge=-1)
     group: str | None = Field(
@@ -228,7 +228,7 @@ class VisitModel(StrictModel):
             "`[min_start_time, max_end_time]`."
         ),
     )
-    demands: list[int] = Field(
+    demands: list[Annotated[int, Field(ge=0)]] = Field(
         default_factory=list,
         description=(
             "Demand in each of the vehicles' extra capacity dimensions (`capacities`), in "

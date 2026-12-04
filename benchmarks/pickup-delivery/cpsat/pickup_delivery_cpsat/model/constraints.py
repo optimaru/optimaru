@@ -209,7 +209,7 @@ class UnassignedRequestsCost(domain.UnassignedRequestsCost, ConstraintPlugin[Pdp
 
     def build(self, context: PdpContext, objective: ObjectiveBuilder) -> None:
         penalties = [
-            (delivery.pickup.service_duration + delivery.dropoff.service_duration) // 60
+            max(1, (delivery.pickup.service_duration + delivery.dropoff.service_duration) // 60)
             for delivery in context.data.deliveries
         ]
         objective.add(

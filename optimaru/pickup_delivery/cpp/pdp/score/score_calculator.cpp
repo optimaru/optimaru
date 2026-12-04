@@ -139,8 +139,7 @@ Score ScoreCalculator::score(PdpRoutePlan& plan) {
         const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
         if (pickup.vehicleIndex < 0 && dropoff.vehicleIndex < 0) {
-            score.medium -=
-                    kUnassignedWeight * ((pickup.serviceDuration + dropoff.serviceDuration) / 60);
+            score.medium -= kUnassignedWeight * plan.unassignedPenalty(delivery);
         }
     }
 

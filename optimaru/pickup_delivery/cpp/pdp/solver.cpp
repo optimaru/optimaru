@@ -661,7 +661,80 @@ void checkRequiredVehicles(const PdpRoutePlan& plan) {
 
 }  // namespace
 
+void checkIndices(const PdpRoutePlan& plan) {
+    const std::size_t locations = plan.locations.size();
+    const std::size_t profiles = plan.durationMatrices.size();
+    if (profiles == 0 || plan.distanceMatrices.size() != profiles) {
+        throw std::invalid_argument(
+                "the plan needs one duration matrix and one distance matrix per profile (" +
+                std::to_string(profiles) + " and " + std::to_string(plan.distanceMatrices.size()) +
+                " given)");
+    }
+    const auto checkSquare = [locations](const Matrix& matrix, const char* what) {
+        bool square = matrix.size() == locations;
+        for (const auto& row : matrix) square = square && row.size() == locations;
+        if (!square) {
+            throw std::invalid_argument(std::string(what) +
+                                        " must be square matrices over the locations");
+        }
+    };
+    for (const Matrix& matrix : plan.durationMatrices) checkSquare(matrix, "durations");
+    for (const Matrix& matrix : plan.distanceMatrices) checkSquare(matrix, "distances");
+
+    const auto isLocation = [locations](int index) {
+        return index >= 0 && static_cast<std::size_t>(index) < locations;
+    };
+    const int nodes = static_cast<int>(plan.nodes.size());
+    const int requests = static_cast<int>(plan.deliveries.size());
+    const auto checkNodeIndices = [nodes](const std::vector<int>& list, const std::string& of) {
+        for (int index : list) {
+            if (index < 0 || index >= nodes) {
+                throw std::invalid_argument(of + " holds stop index " + std::to_string(index) +
+                                            ", out of range 0.." + std::to_string(nodes - 1));
+            }
+        }
+    };
+    for (const Vehicle& vehicle : plan.vehicles) {
+        if (vehicle.profileIndex < 0 ||
+            static_cast<std::size_t>(vehicle.profileIndex) >= profiles) {
+            throw std::invalid_argument("vehicle " + vehicle.id + ": profile_index " +
+                                        std::to_string(vehicle.profileIndex) +
+                                        " is not one of the " + std::to_string(profiles) +
+                                        " profiles");
+        }
+        if (!isLocation(vehicle.startLocationIndex) ||
+            (vehicle.endLocationIndex != -1 && !isLocation(vehicle.endLocationIndex))) {
+            throw std::invalid_argument("vehicle " + vehicle.id +
+                                        ": a depot location index is out of range");
+        }
+        checkNodeIndices(vehicle.nodeIndices, "the route of vehicle " + vehicle.id);
+        checkNodeIndices(vehicle.pinnedNodeIndices, "the pinned stops of vehicle " + vehicle.id);
+    }
+    checkNodeIndices(plan.unassignedNodeIndices, "the unassigned pool");
+    for (const Node& node : plan.nodes) {
+        if (!isLocation(node.locationIndex)) {
+            throw std::invalid_argument(
+                    "stop " + node.id + ": location_index " + std::to_string(node.locationIndex) +
+                    " is out of range 0.." + std::to_string(static_cast<int>(locations) - 1));
+        }
+        if (node.deliveryIndex < 0 || node.deliveryIndex >= requests) {
+            throw std::invalid_argument("stop " + node.id + ": deliveryIndex " +
+                                        std::to_string(node.deliveryIndex) +
+                                        " is out of range 0.." + std::to_string(requests - 1));
+        }
+    }
+    for (const Delivery& delivery : plan.deliveries) {
+        if (delivery.pickupNodeIndex < 0 || delivery.pickupNodeIndex >= nodes ||
+            delivery.dropoffNodeIndex < 0 || delivery.dropoffNodeIndex >= nodes) {
+            throw std::invalid_argument("request " + delivery.id +
+                                        ": a stop index is out of range 0.." +
+                                        std::to_string(nodes - 1));
+        }
+    }
+}
+
 void checkProfileRequestIndices(const PdpRoutePlan& plan) {
+    checkIndices(plan);
     const int entries = static_cast<int>(plan.profileRequests.size());
     const int requests = static_cast<int>(plan.deliveries.size());
     // The profile request table reads each stop's request by its index.
@@ -740,7 +813,8 @@ void checkProfileRequests(const PdpRoutePlan& plan) {
 
 namespace {
 
-// The requests of a group ride one vehicle, so two of them cannot be bound to
+// A request bound to one vehicle (requiredVehicleIndex) is not pinned on
+// another. The requests of a group ride one vehicle, so two of them cannot be bound to
 // different ones. A request is bound by its required vehicle, else by the
 // vehicle that pins one of its stops. Such a group could never be whole, and
 // the result would be hard-infeasible without a word of why.
@@ -751,6 +825,18 @@ void checkRequestGroups(const PdpRoutePlan& plan, const RequestGroups& groups) {
         if (delivery.groupIndex < -1) {
             throw std::invalid_argument("request " + delivery.id + ": groupIndex " +
                                         std::to_string(delivery.groupIndex) + " is below -1");
+        }
+        // A pinned stop never moves, so a request that must ride another
+        // vehicle than the one that pins it could never be served as asked:
+        // requiredVehicleCost would be paid for the whole solve.
+        const int pinnedOn = groups.pinnedOn(static_cast<int>(d));
+        if (delivery.requiredVehicleIndex >= 0 && pinnedOn >= 0 &&
+            delivery.requiredVehicleIndex != pinnedOn) {
+            throw std::invalid_argument(
+                    "request " + delivery.id + " must ride vehicle " +
+                    plan.vehicles[static_cast<std::size_t>(delivery.requiredVehicleIndex)].id +
+                    ", but vehicle " + plan.vehicles[static_cast<std::size_t>(pinnedOn)].id +
+                    " pins one of its stops");
         }
         if (delivery.groupIndex < 0) continue;
         const int vehicle = delivery.requiredVehicleIndex >= 0

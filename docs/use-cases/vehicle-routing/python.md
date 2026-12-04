@@ -54,6 +54,11 @@ acceptance by default); its parameters are listed under
 [Choosing the acceptance rule](../README.md#choosing-the-acceptance-rule).
 
 - Times are integer **seconds from a common day start** (`8 * 3600` = 08:00).
+- Capacities, demands (in every dimension), service durations and the values of given
+  matrices are 0 or more, and every index names something the plan has (a location, a
+  profile, a visit): a plan that says otherwise is refused with `ValueError`, when it is
+  made and again by every solve and score, since `plan.vehicles` can be assigned later.
+  `VehicleModel` and `VisitModel` refuse the same negative values.
 - Vehicles of one depot should share its location index (`start_location_index`):
   the operators that skip equivalent idle vehicles compare indices.
 - `VehicleRoutePlan` takes one driving-seconds and one driving-meters matrix per

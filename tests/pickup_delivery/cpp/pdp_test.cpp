@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "pdp/constraints.hpp"
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/model/haversine.hpp"
@@ -141,6 +142,95 @@ void testCouplingConstraints() {
     split.rebuildUnassignedPool();
     check(ScoreCalculator::score(split).hard == -penalty,
           "a pair split across two vehicles is penalized once");
+    std::printf("\n");
+}
+
+// A request left out costs its service minutes and 1 at least, on the
+// monolithic, the incremental and the plugin score alike; a plan whose indices
+// are out of range, or that pins a request on another vehicle than the one it
+// must ride, is refused.
+bool refuses(PdpRoutePlan plan, bool bySolve = false) {
+    try {
+        if (bySolve) {
+            Solver::Config config;
+            config.step_limit = 1;
+            Solver(config).solve(plan);
+        } else {
+            calculateScore(plan);
+        }
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+void testUnassignedFloorAndPlanChecks() {
+    std::printf("== Unassigned floor and refused plans ==\n");
+    // Services of 0 + 0, 59 + 60 and 300 + 300 seconds: 1 (the floor), 1 and 10.
+    PdpRoutePlan plan = buildTinyInstance();
+    plan.nodes[0].serviceDuration = 0;
+    plan.nodes[1].serviceDuration = 0;
+    plan.rebuildUnassignedPool();
+    const Score full = ScoreCalculator::score(plan);
+    check(full == Score{0, -11, 0}, "two requests out: 1 (no service time) + 10 medium");
+    plan.nodes[0].serviceDuration = 59;
+    plan.nodes[1].serviceDuration = 60;
+    check(ScoreCalculator::score(plan) == Score{0, -11, 0}, "119 seconds of service cost 1");
+    plan.nodes[1].serviceDuration = 61;
+    check(ScoreCalculator::score(plan) == Score{0, -12, 0}, "120 seconds of service cost 2");
+    plan.nodes[0].serviceDuration = 0;
+    plan.nodes[1].serviceDuration = 0;
+    PdpIncrementalScoreCalculator incremental;
+    incremental.rebuild(plan);
+    check(incremental.current_score() == full, "incremental == full with a request at the floor");
+    DecomposedCalculator decomposed;
+    addDefaultConstraints(decomposed);
+    decomposed.rebuild(plan);
+    check(decomposed.score() == toEngineScore(full), "default assembly == full at the floor");
+    // Routing the request with no service time now pays: nothing is left out for free.
+    Solver::Config config;
+    config.step_limit = 2000;
+    config.seed = 1;
+    PdpRoutePlan solved = buildTinyInstance();
+    for (Node& node : solved.nodes) node.serviceDuration = 0;
+    Solver(config).solve(solved);
+    check(solved.score.medium == 0 && solved.score.soft < 0 && solved.unassignedNodeIndices.empty(),
+          "requests without service time are routed, not left out");
+
+    const PdpRoutePlan good = buildTinyInstance();
+    check(!refuses(good) && !refuses(good, true), "the plan itself is accepted");
+    plan = good;
+    plan.nodes[0].locationIndex = 5;
+    check(refuses(plan) && refuses(plan, true), "a stop location index out of range is refused");
+    plan = good;
+    plan.vehicles[0].startLocationIndex = 5;
+    check(refuses(plan), "a start location index out of range is refused");
+    plan = good;
+    plan.vehicles[0].profileIndex = 1;
+    check(refuses(plan), "a profile index out of range is refused");
+    plan = good;
+    plan.vehicles[0].nodeIndices = {0, 4};
+    check(refuses(plan), "a route with a stop index out of range is refused");
+    plan = good;
+    plan.nodes[0].deliveryIndex = 2;
+    check(refuses(plan), "a stop of a request out of range is refused");
+    plan = good;
+    plan.deliveries[0].dropoffNodeIndex = 4;
+    check(refuses(plan), "a request with a stop index out of range is refused");
+    plan = good;
+    plan.durationMatrices.front().pop_back();
+    check(refuses(plan), "a matrix that is not square over the locations is refused");
+
+    // Required on vehicle 0, pinned on vehicle 1: refused by a solve.
+    plan = good;
+    plan.vehicles.push_back(vehicleAt("2", 10, 0, hourMinute(7, 0)));
+    plan.vehicles[1].nodeIndices = {0, 1};
+    plan.vehicles[1].pinnedNodeIndices = {0};
+    check(!refuses(plan, true), "a pinned request with no required vehicle is accepted");
+    plan.deliveries[0].requiredVehicleIndex = 1;
+    check(!refuses(plan, true), "pinned on the vehicle it must ride is accepted");
+    plan.deliveries[0].requiredVehicleIndex = 0;
+    check(refuses(plan, true), "required on one vehicle and pinned on another is refused");
     std::printf("\n");
 }
 
@@ -430,6 +520,7 @@ void verifyStopAtFirstFeasibleLimit() {
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testCouplingConstraints();
+    testUnassignedFloorAndPlanChecks();
     testIncrementalMatchesFullRecompute();
     testSolveIntegrity();
     testFullAssert();

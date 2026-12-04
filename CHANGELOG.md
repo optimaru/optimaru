@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Routing fixes (vehicle routing, pickup and delivery).** Scores and accepted input change:
+  - Pickup and delivery: a request left out of every route costs `unassigned_requests_cost` 1 at
+    least (`max(1, service minutes)`), on the monolithic, incremental and plugin scores alike. A
+    request whose pickup and dropoff service take under 60 seconds together (the default is 0)
+    used to cost 0, so leaving every such request out scored `0hard/0medium/0soft` and beat any
+    route. Scores change only for plans that leave such a request unassigned (medium -1 each),
+    and solves of such requests now route them; requests with a minute of service or more score
+    as before.
+  - Vehicle routing: the full score summed a route's demand in 32 bits, so `calculate_score`
+    and the `plan.score` of a solve on the four core constraints missed an overload past 2^31
+    that the search had seen. It is summed in 64 bits now.
+  - Vehicle routing refuses negative `capacity`, `capacities`, `demand`, `demands` and
+    `service_duration` (`VehicleModel`, `VisitModel`, and the compiled plan with `ValueError`),
+    an `unassigned_penalty_minutes` below -1 and negative values in given matrices: a negative
+    service duration made the lateness previews disagree with the score and paid for leaving a
+    visit out.
+  - Pickup and delivery refuses a request with a `required_vehicle` whose stop another vehicle
+    pins (`PdpInput`, and every solve of a compiled plan): it could never be served as asked.
+  - Both refuse a compiled plan whose indices name nothing it has (a visit's or stop's
+    `location_index`, depot and profile indices, route, pinned and pool indices, a request's stop
+    indices, matrix shapes), when the plan is made and at every solve and score, since
+    `plan.vehicles` can be assigned after construction; such values were read out of bounds.
 - **Fixed: scheduling use cases (scores and input checks).** Scores change only where noted.
   - Flight crew scheduling: a seat with `required_skill=""` (the default) needs no skill; it used
     to cost -100 hard whoever filled it, so such a schedule was never feasible. A flight that
