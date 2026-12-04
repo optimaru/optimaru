@@ -55,7 +55,7 @@ medium level. The constraints and their defaults:
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
 |---|---|---|---|---|
-| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments whose seat skill the employee lacks |
+| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments whose seat skill the employee lacks (a seat with `required_skill=""`, the default, needs none) |
 | `flight_conflict_cost` | `FlightConflictCost` | hard | 10 | pairs of the employee's assignments whose flights overlap in time |
 | `transfer_between_two_flights_cost` | `TransferBetweenTwoFlightsCost` | hard | 1 | departure-consecutive pairs whose arrival airport differs from the next departure airport |
 | `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments touching an unavailable day (departure through arrival date) |

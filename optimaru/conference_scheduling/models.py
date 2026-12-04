@@ -53,6 +53,12 @@ class TimeslotModel(StrictModel):
     talk_types: list[int]
     tags: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _ends_after_starting(self):
+        if self.end_minute < self.start_minute:
+            raise ValueError(f"timeslot {self.id!r}: end_minute {self.end_minute} is before start_minute")
+        return self
+
 
 class RoomModel(StrictModel):
     """A room. unavailable_timeslots are timeslot indices."""

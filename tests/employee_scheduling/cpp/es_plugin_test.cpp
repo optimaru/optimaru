@@ -848,6 +848,23 @@ void verifyRepeatsAndOffsets() {
     }
 }
 
+// targetDaysOffCost counts a target day past the last shift as a day off: no
+// shift starts on it. repeatInstance has shifts on days 1 and 2 only; the
+// targets are days 2 and 3 (3 listed twice counts once), two of them wanted
+// off. Worker 1 (day 1) has both off; Worker 2 (day 2) has day 3 only.
+void verifyTargetDaysPastTheLastShift() {
+    std::printf("== target days off past the last shift ==\n");
+    EmployeeSchedule s = repeatInstance();
+    DecomposedCalculator calc;
+    calc.emplace<TargetDaysOffCost>(1.0, std::vector<int>{2, 3, 3}, 2);
+    calc.rebuild(s);
+    calc.score();
+    const auto entries = calc.constraint_costs();
+    check(entries.size() == 1 && entries[0].unit_costs == std::vector<double>{0.0, 1.0},
+          "targetDaysOffCost: [0, 1] with a target day after the last shift");
+    std::printf("\n");
+}
+
 }  // namespace
 
 int main() {
@@ -860,6 +877,7 @@ int main() {
     verifyParallelFailureStopsWorkers();
     verifyThreadStartFailureStopsWorkers();
     verifyRepeatsAndOffsets();
+    verifyTargetDaysPastTheLastShift();
     if (failures == 0) {
         std::printf("All plugin checks PASSED.\n");
         return 0;

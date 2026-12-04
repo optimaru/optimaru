@@ -128,6 +128,8 @@ Caveats:
 - `department_specialty_priority_cost` applies only when the department offers that
   specialty. When it does not, the constraint is skipped, and the missing specialty only
   gets the `department_specialty_cost` penalty.
+- A stay without a specialty (`specialty=""`, the default) asks for none: neither specialty
+  constraint charges it, in any department.
 - Dates are integer day indices (`models` uses `datetime.date.toordinal()`).
   `night_count = departure - arrival + 1` (arrival and departure day both count).
 

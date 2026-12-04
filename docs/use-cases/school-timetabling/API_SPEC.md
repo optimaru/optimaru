@@ -51,6 +51,9 @@ harness exchange the same shape.
 }
 ```
 
+- Ids are unique within subjects, teachers, class groups, rooms and courses, and a course without a
+  `parallel_group` may not have the name of a parallel group as its id: `convert_problem` raises
+  `ValueError` otherwise.
 - Two or more `teacher_ids` mean team teaching.
 - Courses sharing a `parallel_group` are parallel sections: always at the same time, taking one class cell.
 - `block_periods >= 2` joins that many periods into one consecutive block per week.

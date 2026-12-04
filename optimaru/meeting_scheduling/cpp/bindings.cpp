@@ -24,6 +24,19 @@ namespace py = pybind11;
 using namespace ms;
 namespace opy = optimaru::python;
 
+namespace {
+
+// prepare() runs once per object (its `prepared` flag), and Python may have changed
+// the problem since the last score or solve: a list hands out its elements in place,
+// and a field can be assigned. Every call from Python that scores or solves therefore
+// prepares again, on the problem as it is now. O(problem size), once per call.
+void fresh(MeetingSchedule& schedule) {
+    schedule.prepared = false;
+    ScoreCalculator::prepare(schedule);
+}
+
+}  // namespace
+
 PYBIND11_MODULE(_core, m) {
     m.doc() =
             "Meeting scheduling — optimaru engine-backed C++ wrapper "
@@ -173,8 +186,13 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("schedule"),
-          "Full recompute of the score (also stores schedule.score).");
+    m.def(
+            "calculate_score",
+            [](MeetingSchedule& schedule) {
+                fresh(schedule);
+                return ScoreCalculator::score(schedule);
+            },
+            py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
     m.def("generate_demo_data", &buildDemoData,
           "The demo instance (deterministic; see ms/model/demo_data.hpp).");
     m.attr("demo_data") = m.attr("generate_demo_data");  // the name before 0.5.1
@@ -202,8 +220,14 @@ PYBIND11_MODULE(_core, m) {
             // Solves in place: sets meeting_assignments[*].grain_room and
             // schedule.score. The GIL is released so parallel multi-start
             // workers can fire on_new_best.
-            .def("solve", py::overload_cast<MeetingSchedule&>(&Solver::solve), py::arg("schedule"),
-                 py::call_guard<py::gil_scoped_release>())
+            .def(
+                    "solve",
+                    [](Solver& solver, MeetingSchedule& schedule) {
+                        fresh(schedule);
+                        py::gil_scoped_release release;
+                        solver.solve(schedule);
+                    },
+                    py::arg("schedule"))
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.meeting_scheduling.constraints). The picks replace the defaults; None
             // keeps them. A name may be picked several times: every pick is its
@@ -212,7 +236,7 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, MeetingSchedule& schedule, const py::object& constraints) {
-                        ScoreCalculator::prepare(schedule);
+                        fresh(schedule);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -224,7 +248,7 @@ PYBIND11_MODULE(_core, m) {
     // constraint_costs(), list_constraints() and constraint_info(), off the
     // default assembly.
     opy::bind_constraints<MeetingSchedule>(
-            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+            m, "schedule", [] { return defaultConstraints(); }, &fresh);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A value is a (start time grain id, room id) pair.
@@ -246,6 +270,6 @@ PYBIND11_MODULE(_core, m) {
                             return defaultConstraints();
                         }
                     },
-                    &ScoreCalculator::prepare),
+                    &fresh),
             names);
 }

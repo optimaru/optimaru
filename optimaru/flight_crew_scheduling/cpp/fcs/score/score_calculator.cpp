@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 
@@ -11,6 +12,15 @@ namespace fcs {
 
 void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // A flight that arrives before it departs has no interval to overlap and no
+    // day to be unavailable on: every check on it would pass silently.
+    for (const Flight& flight : schedule.flights) {
+        if (flight.arrivalUTC < flight.departureUTC) {
+            throw std::invalid_argument("flight " + flight.flightNumber +
+                                        ": arrival is before departure");
+        }
+    }
 
     // Intern skills: employee skill sets first, then required skills (any
     // required skill nobody holds still gets an ID and never matches).
@@ -22,8 +32,11 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     for (const Employee& employee : schedule.employees) {
         for (const std::string& skill : employee.skills) internSkill(skill);
     }
-    for (FlightAssignment& assignment : schedule.flightAssignments)
-        assignment.requiredSkillId = internSkill(assignment.requiredSkill);
+    // An empty required skill (the default) asks for none: id -1, never missing.
+    for (FlightAssignment& assignment : schedule.flightAssignments) {
+        assignment.requiredSkillId =
+                assignment.requiredSkill.empty() ? -1 : internSkill(assignment.requiredSkill);
+    }
     schedule.skillCount = static_cast<int>(skillIds.size());
 
     const std::size_t employeeCount = schedule.employees.size();
@@ -72,8 +85,8 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
 
 bool ScoreCalculator::missingRequiredSkill(const FlightCrewSchedule& schedule, int assignmentIndex,
                                            int employeeIndex) {
-    return !schedule.employeeHasSkill(employeeIndex,
-                                      schedule.flightAssignments[assignmentIndex].requiredSkillId);
+    const int skillId = schedule.flightAssignments[assignmentIndex].requiredSkillId;
+    return skillId >= 0 && !schedule.employeeHasSkill(employeeIndex, skillId);
 }
 
 bool ScoreCalculator::unavailableEmployee(const FlightCrewSchedule& schedule, int assignmentIndex,
