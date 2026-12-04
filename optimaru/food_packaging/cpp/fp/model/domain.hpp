@@ -27,6 +27,14 @@ using Minutes = std::int64_t;
 
 constexpr Minutes kNoTime = std::numeric_limits<std::int64_t>::min();
 
+// Input bounds checked by ScoreCalculator::prepare. Every time (line start,
+// ideal and max end) is within +-kMaxTime, and all job durations plus one
+// longest cleanup per job add up to at most kMaxChainMinutes, the longest
+// chain a line can hold: an end time then stays below 2^41, a lateness sum
+// below 2^63 and a squared makespan (summed over the lines) at most 2^62.
+constexpr Minutes kMaxTime = std::int64_t{1} << 40;
+constexpr Minutes kMaxChainMinutes = std::int64_t{1} << 31;
+
 // ---------------------------------------------------------------------------
 // Score  (three levels: hard / medium / soft)
 // ---------------------------------------------------------------------------
@@ -48,6 +56,11 @@ constexpr Minutes kNoTime = std::numeric_limits<std::int64_t>::min();
 //                      in minutes == ~625 days),
 // which holds with big margin for demo-sized instances (demo: |soft|
 // ~1.3*10^8, |medium| < 10^5). Feasibility is decided by hard alone.
+// These two limits are not enforced: past them a solve still reports exact
+// levels (they are summed in int64, not decoded from the fold), only the
+// search weighs one medium minute as 10^10 soft units instead of above every
+// soft total. What IS enforced (ScoreCalculator::prepare) is that no sum can
+// leave int64: kMaxTime and kMaxChainMinutes below.
 //
 // The fold is declared ONCE, here: toEngineScore below packs the monolithic
 // Score with it, and the MediumFoldOf<PackagingSchedule> specialization at the
@@ -81,9 +94,11 @@ struct Product {
     std::string name;
 };
 
-// Marks a (previous, next) product pair with no cleanup entry. Querying such
-// a pair while deriving the job times throws std::invalid_argument, on first
-// use.
+// Marks a (previous, next) product pair with no cleanup entry: the two
+// products must never follow each other on a line. Every score path throws
+// std::invalid_argument when a schedule has such neighbours
+// (ScoreCalculator::cleanupOrThrow), and Solver::solve refuses up front a
+// problem whose search could produce them (requireCleanupForSearch).
 constexpr Minutes kMissingCleanup = -1;
 
 // ---------------------------------------------------------------------------
@@ -181,8 +196,10 @@ struct PackagingSchedule {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against rebuilding the
-    // engine view on every call.
+    // Set by ScoreCalculator::prepare; guards against rebuilding the engine
+    // view on every call. Changing jobs, pins, lines, products or the cleanup
+    // matrix afterwards needs ScoreCalculator::refresh (Solver::solve and the
+    // Python entry points call it), or the old view stays in use.
     bool prepared = false;
 
     // --- engine view, filled by ScoreCalculator::prepare ---

@@ -40,14 +40,26 @@ struct Location {
     double latitude = 0.0;
     double longitude = 0.0;
 
+    // Largest distance kept: 2^53 m, where doubles stop holding every integer
+    // (FacilityLocationProblem::kMaxExactCost).
+    static constexpr double kMaxMeters = 9007199254740992.0;
+
     // Distance in meters: ceil of the Euclidean degree-distance scaled to
-    // meters.
+    // meters. Throws std::invalid_argument for a coordinate that is not a
+    // number or so large that the distance is above 2^53 m (converting such a
+    // value to an integer is undefined).
     std::int64_t distanceTo(const Location& other) const {
         const double latitudeDiff = other.latitude - latitude;
         const double longitudeDiff = other.longitude - longitude;
-        return static_cast<std::int64_t>(
+        const double meters =
                 std::ceil(std::sqrt(latitudeDiff * latitudeDiff + longitudeDiff * longitudeDiff) *
-                          kMetersPerDegree));
+                          kMetersPerDegree);
+        if (!(meters <= kMaxMeters)) {  // also true for NaN
+            throw std::invalid_argument(
+                    "a location's latitude and longitude must be finite numbers no more than "
+                    "2^53 m apart");
+        }
+        return static_cast<std::int64_t>(meters);
     }
 };
 
@@ -166,6 +178,20 @@ struct FacilityLocationProblem {
         }
     }
 
+    // Throws std::invalid_argument naming the consumer unless every Consumer::facility is -1
+    // or a position in `facilities`. ScoreCalculator::prepare and the summary getters call it,
+    // so a wrong index is refused, never used as one.
+    void checkAssignment() const {
+        const int count = facilityCount();
+        for (const Consumer& consumer : consumers) {
+            if (consumer.facility < -1 || consumer.facility >= count) {
+                throw std::invalid_argument("consumer " + consumer.id + ": facility " +
+                                            std::to_string(consumer.facility) +
+                                            " is out of range -1.." + std::to_string(count - 1));
+            }
+        }
+    }
+
     // Meters from consumer c to facility f: the given matrix, else the Euclidean distance.
     // Reads the inputs, so it holds before prepare too (the summary getters use it); the
     // caller has run checkDistances().
@@ -181,6 +207,7 @@ struct FacilityLocationProblem {
 
     // Sum of the setup costs of facilities serving at least one consumer.
     std::int64_t totalCost() const {
+        checkAssignment();
         std::vector<char> used(facilities.size(), 0);
         for (const Consumer& consumer : consumers) {
             if (consumer.isAssigned()) used[consumer.facility] = 1;
@@ -203,6 +230,7 @@ struct FacilityLocationProblem {
     // unweighted.
     std::int64_t totalDistanceMeters() const {
         checkDistances();
+        checkAssignment();
         std::int64_t distance = 0;
         for (int c = 0; c < consumerCount(); ++c) {
             if (consumers[c].isAssigned()) distance += metersBetween(c, consumers[c].facility);
@@ -211,6 +239,7 @@ struct FacilityLocationProblem {
     }
 
     int usedFacilityCount() const {
+        checkAssignment();
         std::vector<char> used(facilities.size(), 0);
         for (const Consumer& consumer : consumers) {
             if (consumer.isAssigned()) used[consumer.facility] = 1;

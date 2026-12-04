@@ -286,3 +286,33 @@ def test_inputs_of_the_wrong_type_are_refused():
     for refuses in (fab_costs, fab_items, package.calculate_score):
         with pytest.raises(TypeError):
             refuses([])
+
+
+def test_a_machine_listed_twice_is_decoded_with_the_option_the_scorer_reads():
+    # The scorer reads the LAST option naming a machine; the decoder used to place the chosen
+    # one, so the first option's duration cost machine_eligibility_cost on every assignment.
+    problem = SemiconductorScheduleModel(
+        machines=[MachineModel(id="M1", group="G")],
+        lots=[
+            LotModel(
+                id=f"L{i}",
+                product="P",
+                release_time=0,
+                due_time=100,
+                operations=[
+                    OperationModel(
+                        id="STEP",
+                        family="X",
+                        eligible_machines=[
+                            MachineOptionModel(machine_id="M1", duration=4),
+                            MachineOptionModel(machine_id="M1", duration=6),
+                        ],
+                    )
+                ],
+            )
+            for i in range(3)
+        ],
+    )
+    solved = solve_fab(problem, time_limit_seconds=0.05, random_seed=3)
+    assert sorted(a.end - a.start for a in solved.assignments) == [6, 6, 6]
+    assert _raw(fab_costs(solved), "machine_eligibility_cost") == 0

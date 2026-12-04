@@ -45,6 +45,17 @@ static_assert(KnapsackCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
+// The weights, the values and every resource's usages each add up to at most
+// 2^53, so no load, usage or value total can leave int64 (or the integers a
+// double holds) whatever the selection.
+constexpr std::int64_t kMaxTotal = std::int64_t{1} << 53;
+
+void addBounded(std::int64_t& total, std::int64_t amount, const std::string& what) {
+    if (amount > kMaxTotal - total)
+        invalid("the " + what + " add up to more than 2^53; use coarser units");
+    total += amount;
+}
+
 void requireItem(const KnapsackProblem& problem, int index, const std::string& where) {
     if (index < 0 || index >= problem.itemCount()) {
         invalid(where + ": item index " + std::to_string(index) + " is out of range (0.." +
@@ -67,6 +78,9 @@ void ScoreCalculator::prepare(KnapsackProblem& problem) {
             invalid("resource '" + resource.id + "' is declared more than once");
     }
 
+    std::int64_t totalWeight = 0;
+    std::int64_t totalValue = 0;
+    std::unordered_map<std::string, std::int64_t> totalUsage;
     std::unordered_set<std::string> itemIds;
     problem.itemResources.assign(n, {});
     for (int i = 0; i < n; ++i) {
@@ -81,8 +95,11 @@ void ScoreCalculator::prepare(KnapsackProblem& problem) {
         if (item.selected < kUndecided || item.selected > kSelected) {
             invalid(where + ": selected must be -1, 0 or 1, not " + std::to_string(item.selected));
         }
+        addBounded(totalWeight, item.weight, "item weights");
+        addBounded(totalValue, item.value, "item values");
         for (const auto& [resource, amount] : item.resourceUsage) {
             if (amount < 0) invalid(where + ": usage of resource '" + resource + "' must be >= 0");
+            addBounded(totalUsage[resource], amount, "usages of resource '" + resource + "'");
             const auto found = resourceIndex.find(resource);
             if (found != resourceIndex.end() && amount != 0)
                 problem.itemResources[i].emplace_back(found->second, amount);

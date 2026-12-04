@@ -38,14 +38,41 @@ namespace {
 
 // Referential integrity checks shared by the solution constructor and
 // set_task_lists: broken indices would otherwise crash the C++ engine.
+//
+// Times are bounded too. A start time counted from an epoch (tens of millions
+// of minutes) squares to a makespan cost far past 2^53, where the engine's
+// double soft level can no longer tell two plans apart by their priority
+// level: min_start_time is at most kMaxStartTime (count minutes from the start
+// of the plan). And the latest end any plan can reach (the latest
+// min_start_time plus every task at the slowest affinity, x 4) is at most
+// kMaxHorizon, so no end time, squared makespan or their sums leave int64.
+constexpr Minutes kMaxStartTime = Minutes{1} << 20;
+constexpr Minutes kMaxHorizon = Minutes{1} << 26;
+
 void validateFacts(const TaskAssigningSolution& solution) {
     const int typeCount = static_cast<int>(solution.taskTypes.size());
     const int customerCount = static_cast<int>(solution.customers.size());
+    for (const TaskType& type : solution.taskTypes) {
+        if (type.baseDuration < 0 || type.baseDuration > kMaxHorizon)
+            throw py::value_error("task type " + type.code +
+                                  ": base_duration must be between 0 and 2^26 minutes");
+    }
+    Minutes horizon = 0;
     for (const Task& task : solution.tasks) {
         if (task.taskType < 0 || task.taskType >= typeCount)
             throw py::value_error("task " + task.id + ": task_type index out of range");
         if (task.customer < -1 || task.customer >= customerCount)
             throw py::value_error("task " + task.id + ": customer index out of range");
+        if (task.minStartTime < 0 || task.minStartTime > kMaxStartTime)
+            throw py::value_error("task " + task.id +
+                                  ": min_start_time must be between 0 and 2^20 minutes; count "
+                                  "them from the start of the plan, not from an epoch");
+        // Each term is at most 2^28 and the running total at most 2^26 + 2^20.
+        horizon += 4 * solution.taskTypes[static_cast<std::size_t>(task.taskType)].baseDuration;
+        if (horizon > kMaxHorizon - kMaxStartTime)
+            throw py::value_error(
+                    "the task durations add up to more than 2^26 minutes at the slowest "
+                    "affinity; use coarser time units");
     }
 }
 

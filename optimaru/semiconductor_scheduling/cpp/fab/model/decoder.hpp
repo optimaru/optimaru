@@ -22,7 +22,9 @@ namespace fab {
 //   - each step picks, among every lot's next operation, the minimum of
 //     (rank, -lot priority, lot id); a pinned pick is appended at its pin;
 //   - on a batch tool the pick pulls up to capacity-1 other ready rows whose
-//     chosen option has the same machine, family and duration, in the same
+//     chosen option has the same machine, family and duration (of a machine
+//     listed twice among an operation's options, the last one is the option
+//     run, as the scorer reads it), in the same
 //     order (pinned rows included: a pulled pin is placed with the batch);
 //   - ready = max over the batch of release time (first step) or
 //     previous completion + max(transport(previous group, this group),

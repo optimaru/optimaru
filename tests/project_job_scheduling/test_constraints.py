@@ -1,6 +1,8 @@
 """Constraint spot checks: hand-computed cases run through the pydantic model -> engine
 conversion, and reads the same cases' raw per-constraint costs through constraint_costs()."""
 
+import pytest
+
 import optimaru.project_job_scheduling as pj
 from optimaru.project_job_scheduling.models import (
     AllocationModel,
@@ -173,3 +175,17 @@ def test_unassigned_contributes_nothing():
     solved = type(model).from_core(core)
     by_id = {a.id: a for a in solved.allocations}
     assert (by_id["b"].start_date, by_id["b"].end_date) == (3, 3)
+
+
+def test_requirements_that_could_overflow_the_daily_sum_are_refused():
+    # Two jobs of 2^30 + 1 on the same days wrapped the 32-bit sum negative: no violation.
+    big = 2**30 + 1
+    model = _schedule([_job("1", 10, big), _job("2", 10, big)], {"1": 0, "2": 0}, renewable=True, capacity=10)
+    with pytest.raises(ValueError, match="resource R: .*add up to more than 2\\^31 - 1"):
+        model.to_core()  # the compiled schedule is prepared when it is built
+    # The same requirements one below the bound are scored, and exactly.
+    half = 2**30 - 6
+    core = _schedule(
+        [_job("1", 10, half), _job("2", 10, half)], {"1": 0, "2": 0}, renewable=True, capacity=10
+    ).to_core()
+    assert pj.calculate_score(core).hard == -(2 * half - 10) * 10

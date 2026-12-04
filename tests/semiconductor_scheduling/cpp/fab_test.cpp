@@ -204,24 +204,24 @@ void testDecoder() {
         check(decoded.size() == 2 && pinKept, "a left-out pinned operation stays on its pin");
     }
     {
-        // A repeated machine option: the decoder runs the chosen (first)
-        // option 0-3, the scorer reads the last one (5) -> eligibility 1.
+        // A repeated machine option: the decoder runs the option the scorer
+        // reads for the chosen machine, the last one (0-5) -> eligibility 0.
         Builder b;
         b.machine("M1", "A");
         b.lot("L1", 0, 50).op("O", "F", {{"M1", 3}, {"M1", 5, 1}});
         SemiconductorSchedule s = b.build();
         beginSearch(s);
         const auto decoded = decodeValues(s);
-        check(decoded.size() == 1 && decoded[0].start == 0 && decoded[0].end == 3,
-              "repeated option decodes 0-3");
+        check(decoded.size() == 1 && decoded[0].start == 0 && decoded[0].end == 5,
+              "repeated option decodes 0-5, the last option's duration");
         const RawTotals r = rawCostsOf(s, decoded);
-        check(raw(r, Term::MachineEligibilityCost) == 1 && raw(r, Term::MachinePreferenceCost) == 1,
-              "repeated option: eligibility 1 and the last option's preference");
+        check(raw(r, Term::MachineEligibilityCost) == 0 && raw(r, Term::MachinePreferenceCost) == 1,
+              "repeated option: eligibility 0 and the last option's preference");
         s.searching = false;
         s.assignments = decoded;
         std::vector<int> selected, ranks;
-        seedState(s, {1}, selected, ranks);
-        check(selected == std::vector<int>{0}, "the seed maps (M1, 3) back to option 0");
+        seedState(s, {0}, selected, ranks);
+        check(selected == std::vector<int>{1}, "the seed maps (M1, 5) back to option 1");
     }
     {
         SemiconductorSchedule s = horizonProblem().build();

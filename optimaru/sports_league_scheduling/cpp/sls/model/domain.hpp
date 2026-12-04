@@ -37,6 +37,12 @@ struct Team {
 // not positions in the rounds vector. Indices must be >= 0 and are normally
 // contiguous 0..N-1, but sparse indices work too (a missing index has
 // no round).
+// The calculators do not index their tables by `index` itself but by the dense
+// number ScoreCalculator::prepare gives it (LeagueSchedule::roundIndexOf):
+// consecutive indices get consecutive numbers and a gap of any width one
+// unused number, so "same", "next" and "no previous / next index" mean what
+// they mean on the indices while the tables stay within 2 x the round count,
+// whatever the indices are (day ordinals, dates written as numbers).
 struct Round {
     int index = 0;
     // Rounds on weekends/holidays; classic matches prefer these (soft).
@@ -82,22 +88,31 @@ struct LeagueSchedule {
 
     Score score;
 
-    // Set once by ScoreCalculator::prepare; guards against re-interning the
-    // ordered-pair ids on every score call.
+    // Set by ScoreCalculator::prepare; guards against re-interning the
+    // ordered-pair ids on every score call. Changing teams, rounds, matches or
+    // the distance matrix afterwards needs ScoreCalculator::refresh
+    // (Solver::solve and the Python entry points call it): a match that was
+    // never prepared has pairId -1, which the calculators index with.
     bool prepared = false;
 
-    // Filled by ScoreCalculator::prepare:
-    int maxRoundIndex = -1;
+    // Filled by ScoreCalculator::prepare, in the dense numbering of the round
+    // indices (see Round):
+    int maxRoundIndex = -1;  // the largest dense number; -1 without rounds
     int pairCount = 0;
-    // roundIndexExists[i] != 0 iff some Round has index i.
+    // roundIndexExists[i] != 0 iff some Round has dense number i.
     std::vector<char> roundIndexExists;
+    // The dense number of each round position.
+    std::vector<int> denseRoundIndex;
 
     int teamCount() const { return static_cast<int>(teams.size()); }
     int roundCount() const { return static_cast<int>(rounds.size()); }
     int matchCount() const { return static_cast<int>(matches.size()); }
     int distance(int fromTeam, int toTeam) const { return distanceToTeam[fromTeam][toTeam]; }
-    // The constraint-facing round number of a round position (see Round).
-    int roundIndexOf(int roundPosition) const { return rounds[roundPosition].index; }
+    // The constraint-facing round number of a round position: the dense number
+    // of its Round::index (see Round). Requires ScoreCalculator::prepare.
+    int roundIndexOf(int roundPosition) const {
+        return denseRoundIndex[static_cast<std::size_t>(roundPosition)];
+    }
 };
 
 }  // namespace sls

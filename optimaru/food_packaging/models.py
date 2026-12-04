@@ -59,8 +59,11 @@ def _opt_to_datetime(minute: int | None) -> datetime | None:
 
 class ProductModel(StrictModel):
     """A product. cleaning_durations maps a previous product to the cleaning time:
-    keys are the id of the product made on the line 'just before'. When a (previous,
-    current) pair without an entry actually ends up adjacent, it is an error."""
+    keys are the id of the product made on the line 'just before'. A (previous, current)
+    pair without an entry may never be neighbours on a line: scoring such a schedule raises
+    ValueError, and so does solving a problem whose search could put the two next to each
+    other (two unpinned jobs of those products, or the last pinned job of a line and an
+    unpinned one). A negative duration is refused."""
 
     id: str
     name: str
@@ -135,6 +138,8 @@ class PackagingScheduleModel(StrictModel):
             for prev_id, duration in product.cleaning_durations.items():
                 if prev_id not in product_index:
                     raise ValueError(f"product {product.id}: unknown previous product {prev_id!r}")
+                if duration < timedelta(0):
+                    raise ValueError(f"product {product.id}: cleaning duration after {prev_id!r} must not be negative")
                 cleanup[product_index[prev_id] * count + cur] = int(duration.total_seconds()) // 60
 
         lines = []
@@ -272,7 +277,7 @@ def with_initial_solution(
     pinned jobs it has in `problem`, and no other pinned job may appear. Raises
     ValueError otherwise, on an unknown line, job or operator, on a line or job
     given twice, and on a job following another with no cleaning time between
-    their products, which would otherwise throw in the middle of a solve.
+    their products.
     """
     solved: dict[str, LineModel] = {}
     for line in PackagingScheduleModel.model_validate(solution).lines:

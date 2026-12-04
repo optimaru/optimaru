@@ -193,7 +193,8 @@ normal construction, and a complete seed skips it (with a zero budget,
 `stop.time_limit_seconds = 0`, it comes back unchanged). Any result of `solve` is
 accepted, feasible or not: `max_stations`, station domains and `fixed_station`
 stay hard penalties. Unknown ids, duplicates, stations below -1 and non-integer
-stations raise `ValueError`.
+stations raise `ValueError`, and so does a station (or `fixed_station`) at or above
+max(task count, 2^20): the per-station tables are sized by the highest station.
 
 ```python
 from optimaru.assembly_line_balancing import with_initial_solution

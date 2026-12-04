@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
+#include <string>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -13,6 +15,11 @@ namespace sls {
 
 void ScoreCalculator::prepare(LeagueSchedule& schedule) {
     if (schedule.prepared) return;
+    if (static_cast<long long>(schedule.teams.size()) *
+                static_cast<long long>(schedule.teams.size()) >
+        static_cast<long long>(std::numeric_limits<int>::max())) {
+        throw std::invalid_argument("too many teams: the ordered team pairs must fit an int");
+    }
 
     const int teamCount = schedule.teamCount();
 
@@ -30,14 +37,34 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
         }
     }
 
-    // Round-index existence table (constraints probe index - 1 / index + 1).
-    schedule.maxRoundIndex = -1;
+    // Dense numbering of the round indices (see Round in domain.hpp): the
+    // distinct indices in order, consecutive ones one apart and every gap one
+    // unused number, plus the existence table over it (constraints probe
+    // number - 1 / number + 1).
+    std::vector<int> indices;
+    indices.reserve(schedule.rounds.size());
     for (const Round& round : schedule.rounds) {
         if (round.index < 0) throw std::invalid_argument("round indices must be >= 0");
-        schedule.maxRoundIndex = std::max(schedule.maxRoundIndex, round.index);
+        indices.push_back(round.index);
     }
+    std::sort(indices.begin(), indices.end());
+    indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+    std::vector<int> denseOf(indices.size(), 0);
+    for (std::size_t i = 1; i < indices.size(); ++i) {
+        // Not `indices[i] - indices[i - 1] == 1`: the difference of two ints is
+        // only safe to form this way round.
+        denseOf[i] = denseOf[i - 1] + (indices[i - 1] == indices[i] - 1 ? 1 : 2);
+    }
+    schedule.maxRoundIndex = indices.empty() ? -1 : denseOf.back();
     schedule.roundIndexExists.assign(static_cast<std::size_t>(schedule.maxRoundIndex + 1), 0);
-    for (const Round& round : schedule.rounds) schedule.roundIndexExists[round.index] = 1;
+    schedule.denseRoundIndex.assign(schedule.rounds.size(), 0);
+    for (std::size_t r = 0; r < schedule.rounds.size(); ++r) {
+        const std::size_t at = static_cast<std::size_t>(
+                std::lower_bound(indices.begin(), indices.end(), schedule.rounds[r].index) -
+                indices.begin());
+        schedule.denseRoundIndex[r] = denseOf[at];
+        schedule.roundIndexExists[static_cast<std::size_t>(denseOf[at])] = 1;
+    }
 
     // Intern the ordered (home, away) pairs of the matches into dense ids and
     // resolve each match's reversed pair (repeatMatchOnNextDayCost needs
@@ -62,7 +89,24 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
     }
     schedule.pairCount = static_cast<int>(pairIds.size());
 
+    requireRoundsInRange(schedule);
     schedule.prepared = true;
+}
+
+void ScoreCalculator::refresh(LeagueSchedule& schedule) {
+    schedule.prepared = false;
+    prepare(schedule);
+}
+
+void ScoreCalculator::requireRoundsInRange(const LeagueSchedule& schedule) {
+    const int roundCount = schedule.roundCount();
+    for (const Match& match : schedule.matches) {
+        if (match.round < -1 || match.round >= roundCount) {
+            throw std::invalid_argument("match " + match.id + ": round " +
+                                        std::to_string(match.round) + " is out of range -1.." +
+                                        std::to_string(roundCount - 1));
+        }
+    }
 }
 
 std::int64_t ScoreCalculator::runPenalty(const std::vector<int>& cnt) {
@@ -102,6 +146,7 @@ std::int64_t Breakdown::softTotal() const {
 
 Breakdown ScoreCalculator::computeBreakdown(LeagueSchedule& schedule) {
     prepare(schedule);
+    requireRoundsInRange(schedule);  // the assignment may be newer than prepare
     Breakdown b;
     const int teamCount = schedule.teamCount();
     const int indexCount = schedule.maxRoundIndex + 1;

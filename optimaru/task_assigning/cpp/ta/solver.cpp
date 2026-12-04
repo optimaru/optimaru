@@ -45,15 +45,28 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 // The domain Score of a plugin calculator, read from its three accumulators
 // (level_scores(), before the BelowHard fold) rather than decoded from the
 // folded engine hard: the decode would misfile a medium total of 10^9 or more
-// as hard units and turns a saturated fold into nonsense. Only the soft level
-// is still split into soft1 / soft2 by kMakespanUnit (exact at the default
-// weights; see Score).
+// as hard units and turns a saturated fold into nonsense. The soft level is
+// split into soft1 / soft2 by what makes it up, not by dividing the total:
+// soft1 is the whole kMakespanUnit units of the squaredMakespanCost picks on
+// the soft level, soft2 everything else on it. At the default weights that is
+// exactly (sum of end^2, weighted end times), also when the weighted end
+// times reach 10^7, where `soft / 10^7` and `soft % 10^7` carried one unit of
+// soft2 into soft1. soft1 * 10^7 + soft2 is always the soft level.
 Score levelScoreOf(const optimaru::DecomposedObjective<TaskAssigningSolution>& calculator) {
     const auto levels = calculator.level_scores();
     const std::int64_t soft = optimaru::round_score_level(levels.soft, "soft");
+    double makespan = 0.0;
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals()) {
+        if (total.level == optimaru::Level::Soft && total.name == "squaredMakespanCost")
+            makespan += total.cost;
+    }
+    // Costs are positive, levels negative. A reward-shaped pick (a negative
+    // total) is left in soft2.
+    const std::int64_t units =
+            makespan > 0.0 ? optimaru::round_score_level(makespan, "soft") / kMakespanUnit : 0;
     return {static_cast<std::int64_t>(levels.hard),
-            optimaru::round_score_level(levels.medium, "medium"), soft / kMakespanUnit,
-            soft % kMakespanUnit};
+            optimaru::round_score_level(levels.medium, "medium"), -units,
+            soft + units * kMakespanUnit};
 }
 
 }  // namespace

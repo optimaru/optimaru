@@ -52,9 +52,18 @@ void ScoreCalculator::prepare(BinPackingProblem& problem) {
     const int n = problem.itemCount();
     std::unordered_map<std::string, int> byId;
     byId.reserve(static_cast<std::size_t>(n));
+    constexpr std::int64_t kMaxTotalWeight = std::int64_t{1} << 53;
+    std::int64_t totalWeight = 0;
     for (int i = 0; i < n; ++i) {
         const Item& item = problem.items[i];
         if (item.weight <= 0) throw std::invalid_argument("item weights must be positive");
+        // The weights add up to at most 2^53, so no bin load can leave int64
+        // (or the integers a double holds) whatever the assignment.
+        if (item.weight > kMaxTotalWeight - totalWeight) {
+            throw std::invalid_argument(
+                    "the item weights add up to more than 2^53; use coarser units");
+        }
+        totalWeight += item.weight;
         if (!byId.emplace(item.id, i).second)
             throw std::invalid_argument("item ids must be unique");
     }

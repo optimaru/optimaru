@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "fp/constraints/after_ideal_end_time_cost.hpp"
+#include "fp/score/score_calculator.hpp"
 #include "fp/constraints/max_end_time_cost.hpp"
 #include "fp/constraints/operator_cleaning_conflict_cost.hpp"
 #include "fp/constraints/squared_makespan_cost.hpp"
@@ -23,16 +24,6 @@ constexpr auto kAfterIdealEndWeight =
         static_cast<std::int64_t>(AfterIdealEndTimeCost::kDefaultWeight);
 constexpr auto kUnassignedWeight = static_cast<std::int64_t>(UnassignedJobsCost::kDefaultWeight);
 constexpr auto kMakespanWeight = static_cast<std::int64_t>(SquaredMakespanCost::kDefaultWeight);
-
-Minutes cleanupOrThrow(const PackagingSchedule& s, int previousProduct, int product) {
-    const Minutes cleanup = s.cleanup(previousProduct, product);
-    if (cleanup == kMissingCleanup) {
-        throw std::invalid_argument("Cleanup duration previousProduct (" +
-                                    s.products[previousProduct].name + ") to toProduct (" +
-                                    s.products[product].name + ") is missing.");
-    }
-    return cleanup;
-}
 
 }  // namespace
 
@@ -55,9 +46,9 @@ void FoodPackagingIncrementalScoreCalculator::deriveLine(int l, LineState& state
         // end for cleanup(previous product -> product) minutes.
         const Minutes startCleaning = previousEnd;
         const Minutes startProduction =
-                previousProduct < 0
-                        ? line.startDateTime
-                        : startCleaning + cleanupOrThrow(s, previousProduct, job.productIndex);
+                previousProduct < 0 ? line.startDateTime
+                                    : startCleaning + ScoreCalculator::cleanupOrThrow(
+                                                              s, previousProduct, job.productIndex);
         const Minutes end = startProduction + job.durationMinutes;
 
         if (job.maxEndTime < end) state.hardLate += end - job.maxEndTime;

@@ -56,7 +56,7 @@ class Team:
 
 class Round:
     """A round, the value a match is assigned. `index` is the round number the constraints use
-    (>= 0; usually consecutive 0..N-1, but sparse is fine)."""
+    (>= 0; usually consecutive 0..N-1, but sparse is fine, however far apart)."""
     def __init__(self, index: int, weekend_or_holiday: bool = False) -> None: ...
     index: int
     weekend_or_holiday: bool

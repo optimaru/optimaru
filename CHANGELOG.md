@@ -49,6 +49,47 @@
   - Engine objects changed from Python after a first score or solve (flight crew, school
     timetabling, conference, meeting, maintenance, bed allocation) are prepared again by every
     scoring or solving call; they used to be scored on the tables of the first call.
+- **Input checks and stale-state fixes in eleven use cases.** Inputs that used to be read out of
+  bounds, wrap an integer or size a table by a stray number are now refused with `ValueError`,
+  and two score paths that disagreed agree. What a caller can notice:
+  - *Food packaging.* A schedule changed after a score or a solve (jobs added, pins set, lists
+    or the cleanup matrix replaced) is validated and prepared again at every Python entry point
+    and in `Solver::solve` (before: pins set after a first solve were ignored, a job added was
+    read out of bounds). A product pair with no cleaning time now raises on every score path;
+    the `constraints=` path used to score it as -1 minute. `solve` refuses up front a problem
+    whose search could put two such jobs next to each other (before: the default solve threw
+    partway through). A negative `cleaning_durations` value is refused (it became "no entry").
+    Times beyond +-2^40 minutes and durations adding up past 2^31 minutes are refused.
+    `update_shadow_variables` and `improve_operator_assignment` validate the lists they walk.
+  - *Sports league scheduling.* A `round` outside the rounds list is refused (`set_assignment`,
+    every scoring and solving call). Fields replaced after a score are prepared again. Round
+    indices may be any distance apart: the tables are sized by the round count, no longer by
+    the largest `Round.index` (scores unchanged; C++ `LeagueSchedule::roundIndexOf` and
+    `maxRoundIndex` are now in that dense numbering).
+  - *Tournament scheduling.* Team and day indices of assignments and unavailability penalties
+    are checked (`ScoreCalculator::validate`) by `set_assignment`, scoring and solving.
+  - *Facility location.* A `facility` outside the facility list is refused by `set_assignment`,
+    scoring, solving and the summary getters (`total_cost`, `used_facility_count`,
+    `total_distance_meters`); a coordinate that is not finite (or more than 2^53 m away) is
+    refused by `Location.distance_to` and by scoring.
+  - *Task assigning.* A solve with `constraints=` reported `score_soft1` one too low and
+    `score_soft2` 10^7 short once the weighted end times reached 10^7; `soft1` is now the whole
+    10^7 units of the soft-level `squared_makespan_cost` picks and `soft2` the rest. New input
+    bounds: `min_start_time` at most 2^20 minutes (a time counted from an epoch lost the
+    priority level to rounding), `base_duration` at most 2^26, durations at the slowest
+    affinity adding up to at most 2^26 minutes.
+  - *Semiconductor scheduling.* With a machine listed twice among an operation's options at
+    different durations, the decoder now runs the option the scorer reads (the last one);
+    before, choosing the first cost 1 hard `machine_eligibility_cost` per assignment. Results
+    change only for such operations.
+  - *Knapsack, bin packing, max cut, assembly line balancing.* Weights, values, resource
+    usages, edge weights and task durations must each add up to at most 2^53 (two knapsack
+    items of weight 2^62 wrapped the load and scored as feasible). *Project job scheduling:* a
+    resource's capacity plus the largest requirements of all jobs must fit 2^31 - 1, where the
+    daily sums are kept.
+  - *Bin packing, assembly line balancing.* `bin_loads()` refuses a bin outside -1..items - 1;
+    a station (or `fixed_station`) at or above max(task count, 2^20) is refused by
+    `set_assignment`, `station_loads()`, scoring and solving, in place of a table of that size.
 
 ## 0.16.0
 

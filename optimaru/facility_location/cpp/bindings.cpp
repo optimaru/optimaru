@@ -158,6 +158,14 @@ PYBIND11_MODULE(_core, m) {
                         if (a.size() != problem.consumers.size())
                             throw py::value_error(
                                     "assignment length must equal the consumer count");
+                        const int count = problem.facilityCount();
+                        for (std::size_t i = 0; i < a.size(); ++i) {
+                            if (a[i] < -1 || a[i] >= count)
+                                throw py::value_error("consumer " + problem.consumers[i].id +
+                                                      ": facility " + std::to_string(a[i]) +
+                                                      " is out of range -1.." +
+                                                      std::to_string(count - 1));
+                        }
                         for (std::size_t i = 0; i < a.size(); ++i)
                             problem.consumers[i].facility = a[i];
                     },

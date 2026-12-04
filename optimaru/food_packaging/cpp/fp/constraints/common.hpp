@@ -129,7 +129,9 @@ inline Minutes walkChain(const PackagingSchedule& schedule, int lineIndex,
             startProduction = line.startDateTime;
         } else {
             startCleaning = previousEnd;
-            startProduction = startCleaning + schedule.cleanup(previousProduct, job.productIndex);
+            // A pair with no cleanup entry throws, as in the monolithic calculators.
+            startProduction = startCleaning + ScoreCalculator::cleanupOrThrow(
+                                                      schedule, previousProduct, job.productIndex);
         }
         previousEnd = startProduction + job.durationMinutes;
         previousProduct = job.productIndex;

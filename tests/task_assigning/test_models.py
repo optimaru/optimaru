@@ -89,3 +89,9 @@ def test_core_validates_task_lists():
     core.set_task_lists(lists)
     assert core.task_lists()[0] == [0, 1]
     assert isinstance(core, ta.TaskAssigningSolution)
+
+
+def test_a_start_time_counted_from_an_epoch_is_refused():
+    with pytest.raises(ValidationError):
+        TaskModel(id="t", task_type_code="T", customer_id="c", min_start_time=29_000_000)
+    assert TaskModel(id="t", task_type_code="T", customer_id="c", min_start_time=2**20)

@@ -50,7 +50,7 @@ class TaskTypeModel(StrictModel):
 
     code: str
     title: str = ""
-    base_duration: int = Field(ge=0)
+    base_duration: int = Field(ge=0, le=2**26)
     required_skills: list[str] = Field(default_factory=list)
 
 
@@ -70,7 +70,9 @@ class TaskModel(StrictModel):
     task_type_code: str
     index_in_task_type: int = 1
     customer_id: str
-    min_start_time: int = Field(default=0, ge=0)
+    #: Minutes from the start of the plan (at most 2^20, about two years): a time counted from
+    #: an epoch squares to a makespan cost the score cannot hold exactly.
+    min_start_time: int = Field(default=0, ge=0, le=2**20)
     priority: str = "MINOR"
     start_time: int | None = None
 

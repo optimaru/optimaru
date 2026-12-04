@@ -111,10 +111,33 @@ struct AssemblyLineBalancingProblem {
 
     int taskCount() const { return static_cast<int>(tasks.size()); }
 
+    // The highest station index a task may hold: one below the task count, or
+    // below kMaxStations when there are fewer tasks. Stations beyond the task
+    // count are never needed (one task per station fits every task), but a
+    // given assignment may use them; the bound keeps the per-station tables
+    // (sized 1 + the highest station) from being sized by a stray number.
+    static constexpr int kMaxStations = 1 << 20;
+    int stationLimit() const { return taskCount() > kMaxStations ? taskCount() : kMaxStations; }
+
+    // Throws std::invalid_argument naming the task unless every Task::station
+    // is in -1..stationLimit() - 1. ScoreCalculator::prepare and
+    // stationLoads() call it.
+    void requireStationsInRange() const {
+        const int limit = stationLimit();
+        for (const Task& task : tasks) {
+            if (task.station < -1 || task.station >= limit) {
+                throw std::invalid_argument("task '" + task.id + "': station " +
+                                            std::to_string(task.station) + " is outside -1.." +
+                                            std::to_string(limit - 1));
+            }
+        }
+    }
+
     // Processing time per station 0..max(station) (empty middle stations
     // listed as 0); unassigned tasks carry no load. The model's
     // station_loads output.
     std::vector<std::int64_t> stationLoads() const {
+        requireStationsInRange();
         int top = -1;
         for (const Task& task : tasks) top = task.station > top ? task.station : top;
         std::vector<std::int64_t> loads(static_cast<std::size_t>(top + 1), 0);

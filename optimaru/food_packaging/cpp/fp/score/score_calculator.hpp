@@ -61,6 +61,34 @@ public:
     // unassigned). Idempotent per solution.
     static void prepare(PackagingSchedule& schedule);
 
+    // prepare() again from the inputs as they are now: for a caller that may
+    // have changed jobs, pins, lines, products or the cleanup matrix since the
+    // last prepare (the Python entry points and Solver::solve call it).
+    static void refresh(PackagingSchedule& schedule);
+
+    // Throws std::invalid_argument when a search could put two jobs next to
+    // each other whose products have no cleanup entry: two movable jobs, the
+    // last pinned job of a line and a movable job, or two neighbours of a
+    // pinned prefix. Solver::solve calls it, so a solve never meets a missing
+    // pair halfway. Requires prepare().
+    static void requireCleanupForSearch(const PackagingSchedule& schedule);
+
+    // The cleanup minutes of the pair; throws std::invalid_argument naming the
+    // two products when the pair has no entry (kMissingCleanup). Every score
+    // path reads the matrix through it.
+    // Inline: the chain walks call it per job.
+    static Minutes cleanupOrThrow(const PackagingSchedule& schedule, int previousProduct,
+                                  int product) {
+        const Minutes cleanup = schedule.cleanup(previousProduct, product);
+        if (cleanup == kMissingCleanup) throwMissingCleanup(schedule, previousProduct, product);
+        return cleanup;
+    }
+
+private:
+    [[noreturn]] static void throwMissingCleanup(const PackagingSchedule& schedule,
+                                                 int previousProduct, int product);
+
+public:
     // Recomputes every job's derived fields (lineIndex,
     // startCleaningDateTime, startProductionDateTime, endDateTime) from the
     // current lists. Throws std::invalid_argument when a needed cleanup

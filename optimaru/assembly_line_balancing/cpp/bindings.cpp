@@ -134,6 +134,12 @@ PYBIND11_MODULE(_core, m) {
                                                       "': station " + std::to_string(stations[i]) +
                                                       " is below -1");
                             }
+                            if (stations[i] >= problem.stationLimit()) {
+                                throw py::value_error("task '" + problem.tasks[i].id +
+                                                      "': station " + std::to_string(stations[i]) +
+                                                      " is outside -1.." +
+                                                      std::to_string(problem.stationLimit() - 1));
+                            }
                         }
                         for (std::size_t i = 0; i < stations.size(); ++i)
                             problem.tasks[i].station = stations[i];

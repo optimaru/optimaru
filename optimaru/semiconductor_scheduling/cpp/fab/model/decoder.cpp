@@ -127,8 +127,12 @@ void Decoder::run(const int* option, const std::int64_t* rank) {
             continue;
         }
         const Operation& operation = schedule.operationOfRow(selected);
-        const MachineOption& chosen =
-                operation.eligibleMachines[static_cast<std::size_t>(option[selected])];
+        // The option the scorer reads for the chosen machine: the LAST one that
+        // names it (Operation::lastOptionOn). With a machine listed twice at
+        // different durations, placing the first one's duration would cost
+        // machineEligibilityCost on every such assignment.
+        const MachineOption& chosen = *operation.lastOptionOn(
+                operation.eligibleMachines[static_cast<std::size_t>(option[selected])].machine);
         const int m = chosen.machine;
         const Machine& machine = schedule.machines[static_cast<std::size_t>(m)];
 
@@ -140,8 +144,9 @@ void Decoder::run(const int* option, const std::int64_t* rank) {
             for (int candidate : ready_) {
                 if (candidate == selected) continue;
                 const Operation& other = schedule.operationOfRow(candidate);
-                const MachineOption& otherOption =
-                        other.eligibleMachines[static_cast<std::size_t>(option[candidate])];
+                const MachineOption& otherOption = *other.lastOptionOn(
+                        other.eligibleMachines[static_cast<std::size_t>(option[candidate])]
+                                .machine);
                 if (otherOption.machine == m && other.familyIndex == operation.familyIndex &&
                     otherOption.duration == chosen.duration) {
                     batch_.push_back(candidate);

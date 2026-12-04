@@ -108,6 +108,16 @@ weights are in medium units (default 1): `level="hard"` on a medium constraint c
 per minute, `level="soft"` 1 soft per minute, and `level="medium"` puts a hard or soft
 constraint on medium with its weight in medium units. For the order-preservation conditions and domain
 details see [`cpp.md`](cpp.md) and the `fp/model/domain.hpp` comments.
+
+A product pair with no cleaning time (`ProductModel.cleaning_durations` without the entry, -1
+in `cleanup_minutes`) may never be neighbours on a line. Scoring a schedule that has such
+neighbours raises `ValueError` on every path (`calculate_score`, `constraint_costs`, the
+placement functions), and `solve` refuses, before it searches, a problem where two unpinned
+jobs (or the last pinned job of a line and an unpinned one) have such products: give every
+pair that can meet a cleaning time. A negative cleaning duration is refused. Times are within
++-2^40 minutes and the job durations plus one longest cleaning time per job add up to at most
+2^31 minutes. A schedule whose fields (`jobs`, `lines`, `products`, `cleanup_minutes`, pins)
+were changed after a score or a solve is validated and prepared again at the next call.
 `Line.operator_index` (each line's operator, the second decision next to the job order)
 is reassigned by the solver with hill climbing between engine legs — exact when there
 are at least as many operators as lines, an alternating heuristic otherwise (caveat).

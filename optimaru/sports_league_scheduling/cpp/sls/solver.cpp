@@ -61,7 +61,7 @@ void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
 }  // namespace
 
 void Solver::solve(LeagueSchedule& schedule) {
-    ScoreCalculator::prepare(schedule);  // intern pair ids / index tables
+    ScoreCalculator::refresh(schedule);  // intern pair ids / index tables, check the rounds
     if (schedule.matches.empty() || schedule.rounds.empty()) {
         ScoreCalculator::score(schedule);
         return;
@@ -113,7 +113,7 @@ void Solver::solve(LeagueSchedule& schedule) {
 
 void Solver::solve(LeagueSchedule& schedule,
                    optimaru::DecomposedObjective<LeagueSchedule>& calculator) {
-    ScoreCalculator::prepare(schedule);  // intern pair ids / index tables
+    ScoreCalculator::refresh(schedule);  // intern pair ids / index tables, check the rounds
     optimaru::check_config(config_);
     if (!schedule.matches.empty() && schedule.roundCount() != 0) {
         // No travel-guided entity recommender here: it reads the monolithic

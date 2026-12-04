@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "fp/constraints.hpp"
 #include "fp/model/demo_data.hpp"
 #include "fp/model/domain.hpp"
 #include "fp/score/incremental_calculator.hpp"
@@ -589,6 +590,101 @@ void verifyMappingAndValidation() {
             threw = true;
         }
         check(threw, "job in two lists is rejected");
+    }
+    {
+        // A schedule changed after it was prepared: refresh() sees the new job
+        // and the new pin, where prepare() alone keeps the old engine view.
+        PackagingSchedule s = baseSchedule(1);
+        addLine(s, 0, {{PA_S, 100}, {PA_S, 100}});
+        ScoreCalculator::score(s);
+        Job extra = s.jobs[0];
+        extra.id = "extra";
+        s.jobs.push_back(extra);
+        s.lines[0].jobs.push_back(2);
+        s.jobs[0].pinned = true;
+        ScoreCalculator::refresh(s);
+        check(s.jobToEngine.size() == 3 && s.engineToJob.size() == 2 && s.jobToEngine[0] == -1 &&
+                      s.pinnedPrefixLen[0] == 1,
+              "refresh rebuilds the engine view after jobs and pins changed");
+        s.lines[0].jobs.push_back(99);
+        bool threw = false;
+        try {
+            ScoreCalculator::refresh(s);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "refresh validates a list changed after the first prepare");
+    }
+    {
+        // A missing cleanup pair: the plugin path throws like the monolithic
+        // ones, and a solve whose search could meet the pair is refused.
+        PackagingSchedule s = baseSchedule(1);
+        s.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
+        addLine(s, 0, {{PB, 100}, {PA_S, 100}});
+        ScoreCalculator::prepare(s);
+        bool pluginThrew = false;
+        try {
+            DecomposedCalculator calculator;
+            defaultConstraints().into(calculator);
+            calculator.rebuild(s);
+            calculator.score();
+        } catch (const std::invalid_argument&) {
+            pluginThrew = true;
+        }
+        check(pluginThrew, "missing cleanup entry throws on the plugin path too");
+        bool incrementalThrew = false;
+        try {
+            FoodPackagingIncrementalScoreCalculator calculator;
+            calculator.rebuild(s);
+        } catch (const std::invalid_argument&) {
+            incrementalThrew = true;
+        }
+        check(incrementalThrew, "missing cleanup entry throws on the incremental path");
+        bool solveThrew = false;
+        try {
+            PackagingSchedule fresh = baseSchedule(1);
+            fresh.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
+            addLine(fresh, 0, {{PA_S, 100}, {PB, 100}});  // a fine order to start from
+            Solver::Config config;
+            config.time_limit = std::chrono::milliseconds(50);
+            Solver(config).solve(fresh);
+        } catch (const std::invalid_argument&) {
+            solveThrew = true;
+        }
+        check(solveThrew, "a solve that could meet a missing cleanup pair is refused up front");
+        // One job per product and both pinned in a fine order: nothing can meet the pair.
+        PackagingSchedule pinned = baseSchedule(1);
+        pinned.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
+        addLine(pinned, 0, {{PA_S, 100, BIG, BIG, true}, {PB, 100, BIG, BIG, true}});
+        ScoreCalculator::prepare(pinned);
+        bool accepted = true;
+        try {
+            ScoreCalculator::requireCleanupForSearch(pinned);
+        } catch (const std::invalid_argument&) {
+            accepted = false;
+        }
+        check(accepted, "a missing pair no search can reach is accepted");
+    }
+    {
+        // Magnitudes that could leave int64 are refused.
+        PackagingSchedule s = baseSchedule(1);
+        addLine(s, 0, {{PA_S, kMaxChainMinutes}, {PA_S, 1}});
+        bool threw = false;
+        try {
+            ScoreCalculator::prepare(s);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "durations adding up past 2^31 minutes are refused");
+        PackagingSchedule late = baseSchedule(1);
+        addLine(late, 0, {{PA_S, 100, kMaxTime + 1, BIG}});
+        threw = false;
+        try {
+            ScoreCalculator::prepare(late);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "a time outside +-2^40 minutes is refused");
     }
     std::printf("\n");
 }
