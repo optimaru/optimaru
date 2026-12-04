@@ -8,8 +8,9 @@ namespace pdp {
 // Medium, weight 1 (medium units): unassignedRequestsCost — the service
 // minutes of every request with BOTH nodes unrouted, so dropping a long job
 // hurts more than dropping a short one. Raw cost (global) = the sum over
-// fully unrouted requests of floor((pickup + dropoff service seconds) / 60);
-// 0 = no request is left out. A half-routed request is not counted here:
+// fully unrouted requests of max(1, floor((pickup + dropoff service seconds) /
+// 60)) (PdpRoutePlan::unassignedPenalty: a request never costs nothing to
+// leave out); 0 = no request is left out. A half-routed request is not counted here:
 // pairedRequestCost prices that on the hard level instead.
 //
 // The domain folds the medium level into the engine's soft level as
@@ -26,9 +27,7 @@ struct UnassignedRequestsCost final : RequestCouplingConstraint {
                              int /*pickupPosition*/, int dropoffUnit,
                              int /*dropoffPosition*/) const override {
         if (pickupUnit >= 0 || dropoffUnit >= 0) return 0;
-        const Node& pickup = plan.nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
-        const Node& dropoff = plan.nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
-        return (pickup.serviceDuration + dropoff.serviceDuration) / 60;
+        return plan.unassignedPenalty(delivery);
     }
 };
 

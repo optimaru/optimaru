@@ -70,7 +70,7 @@ ctest --test-dir build
 | `same_vehicle_cost` | `SameVehicleCost` | hard | 1000 | requests whose pickup and dropoff ride different vehicles |
 | `pickup_before_dropoff_cost` | `PickupBeforeDropoffCost` | hard | 1000 | requests whose dropoff comes before the pickup in one route |
 | `request_group_cost` | `RequestGroupCost` | hard | 1000 | grouped requests that are not where most of their `group` is: on another vehicle, or unassigned while the others ride (see [Request groups](#request-groups)) |
-| `unassigned_requests_cost` | `UnassignedRequestsCost` | medium | 1 | service minutes (rounded down) of the requests left entirely unrouted |
+| `unassigned_requests_cost` | `UnassignedRequestsCost` | medium | 1 | service minutes (pickup plus dropoff, rounded down, 1 per request at least) of the requests left entirely unrouted |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: stops (pickups and dropoffs) its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per stop whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 That is the `list_constraints()` order: the nineteen per-vehicle unit constraints

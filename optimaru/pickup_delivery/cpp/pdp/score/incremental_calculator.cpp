@@ -208,9 +208,7 @@ std::int64_t PdpIncrementalScoreCalculator::couplingPenalty(int deliveryIndex) c
 std::int64_t PdpIncrementalScoreCalculator::unassignedMinutes(int deliveryIndex) const {
     const Delivery& delivery = plan_->deliveries[static_cast<std::size_t>(deliveryIndex)];
     if (routeOf(delivery.pickupNodeIndex) >= 0 || routeOf(delivery.dropoffNodeIndex) >= 0) return 0;
-    const Node& pickup = plan_->nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
-    const Node& dropoff = plan_->nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
-    return (pickup.serviceDuration + dropoff.serviceDuration) / 60;
+    return plan_->unassignedPenalty(delivery);
 }
 
 Score PdpIncrementalScoreCalculator::current_score() const {

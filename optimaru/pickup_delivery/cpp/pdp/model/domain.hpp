@@ -269,6 +269,19 @@ struct PdpRoutePlan {
         return node.pickup ? delivery.dropoffNodeIndex : delivery.pickupNodeIndex;
     }
 
+    // The medium penalty of leaving `delivery` out of every route
+    // (unassignedRequestsCost): its service minutes, pickup plus dropoff,
+    // rounded down, and 1 at least. Without the floor a request whose two
+    // services take under a minute together (the default is 0 seconds) would
+    // cost nothing to leave out, and leaving every request out would beat any
+    // route on the soft level. The monolithic, the incremental and the plugin
+    // score all read it here, so they cannot drift.
+    std::int64_t unassignedPenalty(const Delivery& delivery) const {
+        const Node& pickup = nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
+        const Node& dropoff = nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];
+        return std::max<std::int64_t>(1, (pickup.serviceDuration + dropoff.serviceDuration) / 60);
+    }
+
     // Whether some group (Delivery::groupIndex) holds two requests or more. A
     // request alone in its group changes nothing.
     bool hasRequestGroups() const {

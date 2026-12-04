@@ -15,7 +15,7 @@ Score (hard / medium / soft, lexicographic), at the default weights:
   lateness (`max_end_time_cost`), and the coupling constraints (`paired_request_cost`,
   `same_vehicle_cost`, `pickup_before_dropoff_cost`: a request is routed whole or
   not at all, on one vehicle, pickup before dropoff). 0 = feasible.
-* **medium** — service minutes of the requests left unrouted
+* **medium** — service minutes of the requests left unrouted (1 per request at least)
   (`unassigned_requests_cost`); the engine folds it into soft as ``medium * 10^9``.
 * **soft** — total driving seconds (`travel_time_cost`).
 

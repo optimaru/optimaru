@@ -261,6 +261,17 @@ PYBIND11_MODULE(_core, m) {
                                      throw std::invalid_argument(
                                              std::string(what) +
                                              " must be square matrices over the locations");
+                                 // The lateness previews take a route's
+                                 // finish time as its latest, which a
+                                 // negative leg breaks.
+                                 for (const auto& row : *matrix) {
+                                     for (const std::int64_t value : row) {
+                                         if (value < 0)
+                                             throw std::invalid_argument(
+                                                     std::string(what) +
+                                                     " values must be non-negative");
+                                     }
+                                 }
                                  into.push_back(std::move(*matrix));
                              } else {
                                  into.emplace_back();
@@ -285,6 +296,9 @@ PYBIND11_MODULE(_core, m) {
                                      ": a depot location index is out of range");
                      }
                      checkProfileVisits(plan);
+                     // Also every index and quantity (checkIndicesAndQuantities),
+                     // here and again at each solve and score: `vehicles` can be
+                     // assigned afterwards.
                      checkSchedulesAndLoads(plan);
                      return plan;
                  }),
@@ -333,7 +347,8 @@ PYBIND11_MODULE(_core, m) {
                      py::dict out;
                      for (const Vehicle& v : plan.vehicles) {
                          py::list route;
-                         for (int i : v.visitIndices) route.append(plan.visits[i].id);
+                         for (int i : v.visitIndices)
+                             route.append(plan.visits.at(static_cast<std::size_t>(i)).id);
                          out[py::str(v.id)] = route;
                      }
                      return out;
@@ -342,7 +357,7 @@ PYBIND11_MODULE(_core, m) {
             .def("unassigned_visit_ids", [](const VehicleRoutePlan& plan) {
                 py::list out;
                 for (int i : plan.unassignedVisitIndices)
-                    out.append(plan.visits[static_cast<std::size_t>(i)].id);
+                    out.append(plan.visits.at(static_cast<std::size_t>(i)).id);
                 return out;
             });
 

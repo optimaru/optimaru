@@ -132,7 +132,85 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
     }
 }
 
+void checkIndicesAndQuantities(const VehicleRoutePlan& plan) {
+    const std::size_t locations = plan.locations.size();
+    const std::size_t profiles = plan.durationMatrices.size();
+    if (profiles == 0 || plan.distanceMatrices.size() != profiles) {
+        throw std::invalid_argument(
+                "the plan needs one duration matrix and one distance matrix per profile (" +
+                std::to_string(profiles) + " and " + std::to_string(plan.distanceMatrices.size()) +
+                " given)");
+    }
+    const auto checkSquare = [locations](const Matrix& matrix, const char* what) {
+        bool square = matrix.size() == locations;
+        for (const auto& row : matrix) square = square && row.size() == locations;
+        if (!square) {
+            throw std::invalid_argument(std::string(what) +
+                                        " must be square matrices over the locations");
+        }
+    };
+    for (const Matrix& matrix : plan.durationMatrices) checkSquare(matrix, "durations");
+    for (const Matrix& matrix : plan.distanceMatrices) checkSquare(matrix, "distances");
+
+    const auto isLocation = [locations](int index) {
+        return index >= 0 && static_cast<std::size_t>(index) < locations;
+    };
+    const int visits = static_cast<int>(plan.visits.size());
+    const auto checkVisitIndices = [visits](const std::vector<int>& list, const std::string& of) {
+        for (int index : list) {
+            if (index < 0 || index >= visits) {
+                throw std::invalid_argument(of + " holds visit index " + std::to_string(index) +
+                                            ", out of range 0.." + std::to_string(visits - 1));
+            }
+        }
+    };
+    for (const Vehicle& vehicle : plan.vehicles) {
+        if (vehicle.profileIndex < 0 ||
+            static_cast<std::size_t>(vehicle.profileIndex) >= profiles) {
+            throw std::invalid_argument("vehicle " + vehicle.id + ": profile_index " +
+                                        std::to_string(vehicle.profileIndex) +
+                                        " is not one of the " + std::to_string(profiles) +
+                                        " profiles");
+        }
+        if (!isLocation(vehicle.startLocationIndex) ||
+            (vehicle.endLocationIndex != -1 && !isLocation(vehicle.endLocationIndex))) {
+            throw std::invalid_argument("vehicle " + vehicle.id +
+                                        ": a depot location index is out of range");
+        }
+        if (vehicle.capacity < 0 || std::any_of(
+                                            vehicle.capacities.begin(), vehicle.capacities.end(),
+                                            [](int capacity) { return capacity < 0; })) {
+            throw std::invalid_argument("vehicle " + vehicle.id + ": a capacity is below 0");
+        }
+        checkVisitIndices(vehicle.visitIndices, "the route of vehicle " + vehicle.id);
+    }
+    checkVisitIndices(plan.unassignedVisitIndices, "the unassigned pool");
+    for (const Visit& visit : plan.visits) {
+        if (!isLocation(visit.locationIndex)) {
+            throw std::invalid_argument("visit " + visit.id + ": location_index " +
+                                        std::to_string(visit.locationIndex) +
+                                        " is out of range 0.." +
+                                        std::to_string(static_cast<int>(locations) - 1));
+        }
+        if (visit.demand < 0 || std::any_of(
+                                        visit.demands.begin(), visit.demands.end(),
+                                        [](int demand) { return demand < 0; })) {
+            throw std::invalid_argument("visit " + visit.id + ": a demand is below 0");
+        }
+        if (visit.serviceDuration < 0) {
+            throw std::invalid_argument("visit " + visit.id + ": service_duration " +
+                                        std::to_string(visit.serviceDuration) + " is below 0");
+        }
+        if (visit.unassignedPenaltyMinutes < Visit::kUnassignedPenaltyAuto) {
+            throw std::invalid_argument("visit " + visit.id + ": unassigned_penalty_minutes " +
+                                        std::to_string(visit.unassignedPenaltyMinutes) +
+                                        " is below -1");
+        }
+    }
+}
+
 void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
+    checkIndicesAndQuantities(plan);
     plan.oneWindowEach = !plan.hasTimeWindows();
     plan.loadProfiles = plan.hasLoadProfiles();
     for (Visit& visit : plan.visits) {

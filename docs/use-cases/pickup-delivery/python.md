@@ -54,7 +54,7 @@ print(plan.unassigned_delivery_ids())  # []
   capacity peak along the route (`vehicle_capacity_cost`) + time-window lateness
   (`max_end_time_cost`) + the coupling constraints (`paired_request_cost`,
   `same_vehicle_cost`, `pickup_before_dropoff_cost`) (0 = feasible), **medium** =
-  −(service minutes of the requests left unrouted, `unassigned_requests_cost`;
+  −(service minutes of the requests left unrouted, 1 per request at least, `unassigned_requests_cost`;
   folded into the engine's soft as `medium * 10^9`), **soft** = −(total driving
   seconds, `travel_time_cost`).
 - `pdp.build_random_instance(request_count, vehicle_count, seed=0)` returns a
@@ -183,6 +183,11 @@ print(solution.score, solution.feasible, solution.total_driving_seconds)   # 0ha
   `total_driving_seconds`, `total_driving_meters` and `vehicle_metrics`.
 - `VehicleModel.max_stops` defaults to 20 here (a request counts as two; `0` lifts
   it), while the compiled `Vehicle` keeps 0, no cap.
+- A request with a `required_vehicle` whose stop another vehicle pins (`pinned_stops`)
+  is refused with `ValueError`: the pinned stop never moves, so the request could not
+  ride the vehicle it must. A compiled plan that says so is refused by every solve, and
+  so is one whose indices (locations, profiles, stops, requests) name nothing the plan
+  has, by every solve and score.
 - `with_initial_solution(request, solution)` returns a new request whose solve
   starts from `solution`; see
   [Starting from an existing solution](README.md#starting-from-an-existing-solution).

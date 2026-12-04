@@ -195,8 +195,21 @@ class PdpInput(StrictModel):
             if delivery.required_vehicle and delivery.required_vehicle not in vehicle_ids:
                 raise ValueError(f"request {delivery.id}: unknown vehicle {delivery.required_vehicle!r}")
         self._check_profile_requests()
+        self._check_pinned_requests()
         self._check_groups()
         return self
+
+    def _check_pinned_requests(self) -> None:
+        """A pinned stop never moves, so its request cannot be required on another vehicle."""
+        request_of = {stop.id: d for d in self.deliveries for stop in (d.pickup, d.dropoff)}
+        for vehicle in self.vehicles:
+            for stop_id in vehicle.initial_route[: vehicle.pinned_stops]:
+                request = request_of[stop_id]
+                if request.required_vehicle and request.required_vehicle != vehicle.id:
+                    raise ValueError(
+                        f"request {request.id} must ride vehicle {request.required_vehicle}, but vehicle "
+                        f"{vehicle.id} pins its stop {stop_id}"
+                    )
 
     def _check_profile_requests(self) -> None:
         """Known request ids, and no request bound to a vehicle whose profile forbids it."""

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -100,6 +101,82 @@ void testFixtures() {
     // Left out of every route == unassigned.
     Score s2 = ScoreCalculator::score(plan2);
     checkEqual("unassignedVisitsCost medium penalty", -s2.medium, 30);
+    std::printf("\n");
+}
+
+// -------------------------------------------------------------------------
+// A route's demand is summed in 64 bits on every path, and a plan whose indices
+// or quantities are out of range is refused before anything reads them.
+// -------------------------------------------------------------------------
+bool refuses(VehicleRoutePlan plan) {
+    try {
+        calculateScore(plan);
+    } catch (const std::invalid_argument&) {
+        return true;
+    }
+    return false;
+}
+
+void testLargeDemandsAndPlanChecks() {
+    std::printf("== Large demands and refused plans ==\n");
+    VehicleRoutePlan plan = buildFixturePlan();
+    const Seconds open = hourMinute(0, 0), close = hourMinute(23, 0);
+    // Three visits of 10^9 on a vehicle of 2 * 10^9: 10^9 over, past an int's range.
+    plan.vehicles = {vehicleAt("1", 2000000000, 0, hourMinute(7, 0))};
+    plan.visits = {Visit{"a", "a", 1, 1000000000, open, close, 60},
+                   Visit{"b", "b", 2, 1000000000, open, close, 60},
+                   Visit{"c", "c", 1, 1000000000, open, close, 60}};
+    plan.vehicles[0].visitIndices = {0, 1, 2};
+    const Score full = calculateScore(plan);
+    checkEqual("overload of 3 x 10^9 on capacity 2 x 10^9", -full.hard, 1000000000);
+    VehicleRoutingIncrementalScoreCalculator calculator;
+    calculator.rebuild(plan);
+    check(calculator.current_score() == full, "incremental == full on the large demands");
+
+    const VehicleRoutePlan good = plan;
+    check(!refuses(good), "the plan itself is accepted");
+    plan = good;
+    plan.visits[0].locationIndex = 3;
+    check(refuses(plan), "a visit location index out of range is refused");
+    plan = good;
+    plan.vehicles[0].startLocationIndex = -1;
+    check(refuses(plan), "a start location index out of range is refused");
+    plan = good;
+    plan.vehicles[0].endLocationIndex = 3;
+    check(refuses(plan), "an end location index out of range is refused");
+    plan = good;
+    plan.vehicles[0].profileIndex = 1;
+    check(refuses(plan), "a profile index out of range is refused");
+    plan = good;
+    plan.vehicles[0].visitIndices = {0, 3};
+    check(refuses(plan), "a route with a visit index out of range is refused");
+    plan = good;
+    plan.unassignedVisitIndices = {-1};
+    check(refuses(plan), "a pool with a visit index out of range is refused");
+    plan = good;
+    plan.durationMatrices.front().pop_back();
+    check(refuses(plan), "a matrix that is not square over the locations is refused");
+    plan = good;
+    plan.visits[1].serviceDuration = -60;
+    check(refuses(plan), "a negative service duration is refused");
+    plan = good;
+    plan.visits[1].demand = -1;
+    check(refuses(plan), "a negative demand is refused");
+    plan = good;
+    plan.vehicles[0].capacity = -1;
+    check(refuses(plan), "a negative capacity is refused");
+    plan = good;
+    plan.visits[1].unassignedPenaltyMinutes = -2;
+    check(refuses(plan), "an unassigned penalty below -1 is refused");
+    plan = good;
+    plan.visits[0].serviceDuration = -60;
+    bool threw = false;
+    try {
+        Solver().solve(plan);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    check(threw, "solve refuses what calculateScore refuses");
     std::printf("\n");
 }
 
@@ -627,6 +704,7 @@ void verifyStopAtFirstFeasibleLimit() {
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testFixtures();
+    testLargeDemandsAndPlanChecks();
     testScorePacking();
     testIncrementalMatchesFullRecompute();
     testPreviewsMatchAppliedScore(/*nonMetric=*/false);

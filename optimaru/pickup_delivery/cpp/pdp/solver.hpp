@@ -203,7 +203,18 @@ private:
     Config config_;
 };
 
-// The index part of checkProfileRequests below: every
+// What a plan's indices may be: one driving-seconds and one driving-meters
+// matrix per profile, each square over the locations; every vehicle's
+// profileIndex names one of them, its startLocationIndex a location and its
+// endLocationIndex a location or -1; every stop's locationIndex names a
+// location and its deliveryIndex a request; every request's two stop indices,
+// every route, every pinned list and the unassigned pool hold stop indices of
+// the plan. Throws std::invalid_argument otherwise. O(stops + vehicles +
+// locations per profile), once per solve or score: checkProfileRequestIndices
+// runs it first, so it runs wherever that does.
+void checkIndices(const PdpRoutePlan& plan);
+
+// The index part of checkProfileRequests below (after checkIndices): every
 // Vehicle::profileRequestsIndex is -1 or an entry of plan.profileRequests,
 // each entry's two lists hold request indices in strictly increasing order,
 // none in both, and every stop's deliveryIndex names a request when there

@@ -76,7 +76,9 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
     // --- Hard: vehicleCapacityCost ---
     // penalize (totalDemand - capacity) when a vehicle is overloaded.
     for (const Vehicle& vehicle : plan.vehicles) {
-        int totalDemand = 0;
+        // int64, like every other path that sums a route's demand: three
+        // visits of 10^9 each are past what an int holds.
+        std::int64_t totalDemand = 0;
         for (int visitIdx : vehicle.visitIndices) {
             totalDemand += plan.visits[visitIdx].demand;
         }

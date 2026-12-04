@@ -284,14 +284,27 @@ void checkVisitGroups(const VehicleRoutePlan& plan);
 // std::invalid_argument otherwise. Run where checkVisitGroups runs.
 void checkProfileVisits(const VehicleRoutePlan& plan);
 
+// What a plan's indices and quantities may be: one driving-seconds and one
+// driving-meters matrix per profile, each square over the locations; every
+// vehicle's profileIndex names one of them, its startLocationIndex a location
+// and its endLocationIndex a location or -1; every visit's locationIndex names
+// a location; every route and the unassigned pool hold visit indices of the
+// plan. No capacity, demand (in any dimension) or service duration is below 0,
+// and no unassignedPenaltyMinutes below -1 (kUnassignedPenaltyAuto): the
+// lateness previews take a route's finish time as its latest, which a negative
+// service duration breaks, and a negative penalty would reward leaving a visit
+// out. Throws std::invalid_argument otherwise. O(visits + vehicles + locations
+// per profile), once per solve or score: checkSchedulesAndLoads runs it first,
+// so it runs wherever that does.
+void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
+
 // What a plan may say about time windows, breaks, capacity dimensions and
-// reload stops: a visit's windows each start no later than they end and come
-// in time order without overlapping; a break starts no later than its
-// latestStart, lasts zero seconds or more, and comes no earlier than the
-// break before it; every vehicle lists the same number of capacities, and no
-// visit more demands than that; a reload stop has no demand, no demands, no
-// group, no visits it comes after and no pickup. Throws std::invalid_argument
-// otherwise. A visit with windows gets minStartTime and maxEndTime set to the
+// reload stops (after checkIndicesAndQuantities, which it runs first): a visit's windows each start
+// no later than they end and come in time order without overlapping; a break starts no later than
+// its latestStart, lasts zero seconds or more, and comes no earlier than the break before it; every
+// vehicle lists the same number of capacities, and no visit more demands than that; a reload stop
+// has no demand, no demands, no group, no visits it comes after and no pickup. Throws
+// std::invalid_argument otherwise. A visit with windows gets minStartTime and maxEndTime set to the
 // first window's start and the last one's end, which is what the code that
 // reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
