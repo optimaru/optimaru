@@ -47,6 +47,20 @@ namespace cn = st::canon;
 
 namespace {
 
+// prepare() runs once per object (its `prepared` flag), and Python may have changed
+// the problem since the last score or solve: a list hands out its elements in place,
+// and a field can be assigned. Every call from Python that scores or solves therefore
+// prepares again, on the problem as it is now. O(problem size), once per call.
+void fresh(cn::Timetable& table) {
+    table.prepared = false;
+    cn::ScoreCalculator::prepare(table);
+}
+
+void fresh(Timetable& table) {
+    table.prepared = false;
+    ScoreCalculator::prepare(table);
+}
+
 // What the quickstart and the canonical Solver::Config share on top of the
 // fields optimaru::python::bind_solver_config binds for every use case: the
 // descent knobs and the move mix. The mode-specific fields (the canonical
@@ -110,7 +124,7 @@ std::vector<optimaru::ConstraintInfo> catalogRows() {
 // each catalog name's instances together, in the calculator's order (the
 // keys are unchanged: "<name>", "<name>#2", ..., the instance_keys rule).
 py::dict orderedConstraintCosts(cn::DecomposedCalculator& calc, cn::Timetable& table) {
-    cn::ScoreCalculator::prepare(table);
+    fresh(table);
     const py::dict costs = opy::constraint_costs(calc, table);
     py::dict ordered;
     for (const std::string& name : catalogNames()) {
@@ -315,17 +329,25 @@ void bindCanon(py::module_& canon) {
                     },
                     py::arg("assignment"));
 
-    canon.def("calculate_score", py::overload_cast<cn::Timetable&>(&cn::ScoreCalculator::score),
-              py::arg("table"),
-              "Full recompute of the score at the default weights "
-              "(also stores table.score).");
-    canon.def("calculate_score",
-              py::overload_cast<cn::Timetable&, const cn::ObjectiveWeights&>(
-                      &cn::ScoreCalculator::score),
-              py::arg("table"), py::arg("weights"),
-              "Full recompute with the soft terms at `weights` (the fast "
-              "path's ObjectiveWeights; also stores table.score).");
-    canon.def("prepare", &cn::ScoreCalculator::prepare, py::arg("table"),
+    canon.def(
+            "calculate_score",
+            [](cn::Timetable& table) {
+                fresh(table);
+                return cn::ScoreCalculator::score(table);
+            },
+            py::arg("table"),
+            "Full recompute of the score at the default weights "
+            "(also stores table.score).");
+    canon.def(
+            "calculate_score",
+            [](cn::Timetable& table, const cn::ObjectiveWeights& weights) {
+                fresh(table);
+                return cn::ScoreCalculator::score(table, weights);
+            },
+            py::arg("table"), py::arg("weights"),
+            "Full recompute with the soft terms at `weights` (the fast "
+            "path's ObjectiveWeights; also stores table.score).");
+    canon.def("prepare", static_cast<void (*)(cn::Timetable&)>(&fresh), py::arg("table"),
               "Normalize the instance in place (idempotent; also run by "
               "calculate_score / constraint_costs / Solver.solve).");
 
@@ -396,7 +418,7 @@ void bindCanon(py::module_& canon) {
             .def(
                     "score",
                     [](cn::DecomposedCalculator& calc, cn::Timetable& table) {
-                        cn::ScoreCalculator::prepare(table);
+                        fresh(table);
                         calc.rebuild(table);
                         const Score s = calc.score();
                         table.score = s;
@@ -500,7 +522,7 @@ void bindCanon(py::module_& canon) {
     opy::bind_placement_analysis<cn::Timetable, Score>(
             canon, "table",
             [](cn::Timetable& table, const py::object& constraints) {
-                cn::ScoreCalculator::prepare(table);
+                fresh(table);
                 auto objective = std::make_unique<cn::DecomposedCalculator>();
                 addPicks(*objective, constraints);
                 return objective;
@@ -534,15 +556,26 @@ void bindCanon(py::module_& canon) {
             .def(py::init<cn::Solver::Config>(), py::arg("config"))
             // Solves in place: sets lesson.slot and table.score. The GIL is
             // released so parallel multi-start workers can fire on_new_best.
-            .def("solve", static_cast<void (cn::Solver::*)(cn::Timetable&)>(&cn::Solver::solve),
-                 py::arg("table"), py::call_guard<py::gil_scoped_release>())
+            .def(
+                    "solve",
+                    [](cn::Solver& solver, cn::Timetable& table) {
+                        fresh(table);
+                        py::gil_scoped_release release;
+                        solver.solve(table);
+                    },
+                    py::arg("table"))
             // Same, but with a caller-assembled plugin calculator: the search
             // and the final table.score both use that assembly (custom weights
             // included; single-start — see canonical_solver.hpp).
-            .def("solve",
-                 static_cast<void (cn::Solver::*)(cn::Timetable&, cn::DecomposedCalculator&)>(
-                         &cn::Solver::solve),
-                 py::arg("table"), py::arg("calculator"), py::call_guard<py::gil_scoped_release>());
+            .def(
+                    "solve",
+                    [](cn::Solver& solver, cn::Timetable& table,
+                       cn::DecomposedCalculator& calculator) {
+                        fresh(table);
+                        py::gil_scoped_release release;
+                        solver.solve(table, calculator);
+                    },
+                    py::arg("table"), py::arg("calculator"));
 }
 
 }  // namespace
@@ -639,8 +672,13 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("table"),
-          "Full recompute of the score (also stores table.score).");
+    m.def(
+            "calculate_score",
+            [](Timetable& table) {
+                fresh(table);
+                return ScoreCalculator::score(table);
+            },
+            py::arg("table"), "Full recompute of the score (also stores table.score).");
 
     py::class_<Solver::Config> config(m, "SolverConfig", py::module_local());
 
@@ -656,8 +694,14 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             // Solves in place: sets lesson.slot_room and table.score. The GIL is
             // released so parallel multi-start workers can fire on_new_best.
-            .def("solve", py::overload_cast<Timetable&>(&Solver::solve), py::arg("table"),
-                 py::call_guard<py::gil_scoped_release>());
+            .def(
+                    "solve",
+                    [](Solver& solver, Timetable& table) {
+                        fresh(table);
+                        py::gil_scoped_release release;
+                        solver.solve(table);
+                    },
+                    py::arg("table"));
 
     // Canonical full-parity domain (st::canon): the CP-SAT reference
     // package's hard and soft constraints with validate.py semantics.

@@ -81,7 +81,8 @@ level), none is a reward and all six are scored by default (`default_enabled`);
 `maintenance_scheduling.constraint_info()` reports exactly this table from the C++
 components (`kDefaultLevel` / `kDefaultWeight`), and the CP-SAT benchmark reads the same
 rows. `exponent` shapes the date constraints per cell and the two global conflict constraints on their
-single total. Unassigned jobs contribute nothing.
+single total. Unassigned jobs contribute nothing, so a solve of jobs with no crew or no working
+day in `[from_date, to_date)` raises `ValueError` instead of returning them unassigned at (0, 0).
 
 The `_cost` suffix separates the constraint names from the job fields `min_start_date` /
 `max_end_date`. The defaults are declared once, in the C++ components.

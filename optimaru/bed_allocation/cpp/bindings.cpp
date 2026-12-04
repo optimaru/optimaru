@@ -28,6 +28,19 @@ namespace py = pybind11;
 using namespace ba;
 namespace opy = optimaru::python;
 
+namespace {
+
+// prepare() runs once per object (its `prepared` flag), and Python may have changed
+// the problem since the last score or solve: a list hands out its elements in place,
+// and a field can be assigned. Every call from Python that scores or solves therefore
+// prepares again, on the problem as it is now. O(problem size), once per call.
+void fresh(BedPlan& plan) {
+    plan.prepared = false;
+    ScoreCalculator::prepare(plan);
+}
+
+}  // namespace
+
 PYBIND11_MODULE(_core, m) {
     m.doc() =
             "Bed allocation (hospital bed scheduling) — optimaru "
@@ -192,9 +205,15 @@ PYBIND11_MODULE(_core, m) {
                     },
                     py::arg("assignment"));
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("plan"),
-          "Full recompute of the hard / medium / soft score (also stores "
-          "plan.score).");
+    m.def(
+            "calculate_score",
+            [](BedPlan& plan) {
+                fresh(plan);
+                return ScoreCalculator::score(plan);
+            },
+            py::arg("plan"),
+            "Full recompute of the hard / medium / soft score (also stores "
+            "plan.score).");
 
     optimaru::python::bind_solver_config(
             py::class_<Solver::Config>(m, "SolverConfig", py::module_local()))
@@ -225,8 +244,14 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             // Solves in place: sets stay.bed and plan.score. The GIL is released
             // so parallel multi-start workers can fire on_new_best.
-            .def("solve", py::overload_cast<BedPlan&>(&Solver::solve), py::arg("plan"),
-                 py::call_guard<py::gil_scoped_release>())
+            .def(
+                    "solve",
+                    [](Solver& solver, BedPlan& plan) {
+                        fresh(plan);
+                        py::gil_scoped_release release;
+                        solver.solve(plan);
+                    },
+                    py::arg("plan"))
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.bed_allocation.constraints). The picks replace the defaults;
             // None keeps them. A name may be picked several times: every pick is
@@ -235,7 +260,7 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BedPlan& plan, const py::object& constraints) {
-                        ScoreCalculator::prepare(plan);
+                        fresh(plan);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -249,8 +274,7 @@ PYBIND11_MODULE(_core, m) {
     // (the beds in order, then the "no bed" sentinel); "units" lists what a unit
     // constraint evaluates: the real beds for the per-bed rules, the sentinel for
     // unassigned_stays_cost.
-    opy::bind_constraints<BedPlan>(
-            m, "plan", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+    opy::bind_constraints<BedPlan>(m, "plan", [] { return defaultConstraints(); }, &fresh);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A stay's values are the beds and "no bed" (None).
@@ -275,6 +299,6 @@ PYBIND11_MODULE(_core, m) {
                                                                  return defaultConstraints();
                                                              }
                                                          },
-                                                         &ScoreCalculator::prepare),
+                                                         &fresh),
                                                  names);
 }

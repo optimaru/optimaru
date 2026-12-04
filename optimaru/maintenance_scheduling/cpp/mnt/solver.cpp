@@ -5,6 +5,7 @@
 #include <limits>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -96,11 +97,23 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
+// Jobs with nowhere to go: no crew, or no working day in [fromDate, toDate).
+// Unassigned jobs cost nothing, so solving would return them all unassigned
+// under a perfect score.
+void requirePlaceable(const MaintenanceSchedule& schedule) {
+    if (!schedule.jobs.empty() && schedule.crewDateCount() == 0) {
+        throw std::invalid_argument(
+                "the schedule has jobs but no crew or no working day between from_date and "
+                "to_date: nothing can be scheduled");
+    }
+}
+
 }  // namespace
 
 void Solver::solve(MaintenanceSchedule& schedule) {
     ScoreCalculator::prepare(schedule);  // intern tags / build date tables
-    if (schedule.jobs.empty() || schedule.crewDateCount() == 0) {
+    requirePlaceable(schedule);
+    if (schedule.jobs.empty()) {
         ScoreCalculator::score(schedule);
         return;
     }
@@ -226,8 +239,9 @@ void Solver::solve(MaintenanceSchedule& schedule) {
 void Solver::solve(MaintenanceSchedule& schedule,
                    optimaru::DecomposedObjective<MaintenanceSchedule>& calculator) {
     ScoreCalculator::prepare(schedule);  // intern tags / build date tables
+    requirePlaceable(schedule);
     optimaru::check_config(config_);
-    if (!schedule.jobs.empty() && schedule.crewDateCount() != 0) {
+    if (!schedule.jobs.empty()) {
         // No guided value/entity hooks here: both read the monolithic
         // calculator's live occupancy and hot-cell state, which a
         // caller-assembled plugin does not expose. The built-in move mix plus

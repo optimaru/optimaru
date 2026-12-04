@@ -91,6 +91,13 @@ class FlightModel(StrictModel):
     arrival_airport: str
     arrival_utc_date_time: datetime
 
+    @model_validator(mode="after")
+    def _arrives_after_departing(self):
+        # In the engine's minutes: a naive and an aware datetime compare there.
+        if datetime_to_minutes(self.arrival_utc_date_time) < datetime_to_minutes(self.departure_utc_date_time):
+            raise ValueError(f"flight {self.flight_number!r}: arrival_utc_date_time is before departure_utc_date_time")
+        return self
+
 
 class FlightAssignmentModel(StrictModel):
     """One crew seat of a flight. employee is the decision
@@ -99,7 +106,7 @@ class FlightAssignmentModel(StrictModel):
     id: str
     flight: str
     index_in_flight: int = 0
-    required_skill: str = ""
+    required_skill: str = ""  # "" = the seat needs no skill
     employee: str | None = None
     pinned: bool = False
 

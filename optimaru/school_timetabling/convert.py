@@ -34,8 +34,9 @@ Conversion rules
   preferred_free_days and the per-course daily cap (max_periods_per_day) are
   all passed through.
 
-Input errors (unknown subject/class/teacher/special room, contradictory fixed
-times, ...) raise ValueError — the same layer of failure as the canonical
+Input errors (unknown subject/class/teacher/special room, a repeated id, a
+course id that is also a parallel_group name, contradictory fixed times, ...)
+raise ValueError — the same layer of failure as the canonical
 pydantic validation (HTTP 422). A parallel group spanning different classes
 cannot be expressed as a merge and also raises ValueError (by definition a
 parallel group splits one class, so valid input never has one).
@@ -177,6 +178,20 @@ def convert_problem(problem) -> ConvertedProblem:
     timeslots = [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
+    # Every table below is keyed by id: a repeated id would drop the first entry (its
+    # unavailable times and caps with it), and a repeated course id would merge the two.
+    for label, items in (
+        ("subject", problem["subjects"]),
+        ("teacher", problem.get("teachers", [])),
+        ("class", problem["class_groups"]),
+        ("room", problem.get("rooms", [])),
+        ("course", problem["courses"]),
+    ):
+        ids = [item["id"] for item in items]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate {label} ids: {duplicates}")
+
     subjects_by_id = {s["id"]: s for s in problem["subjects"]}
     class_groups = list(problem["class_groups"])
     class_index = {cg["id"]: i for i, cg in enumerate(class_groups)}
@@ -225,7 +240,11 @@ def convert_problem(problem) -> ConvertedProblem:
 
     # --- occupancy groups: merge parallel_group, every other course is a group of one ---
     members_by_key: dict[str, list[dict]] = {}
+    # A group is keyed by its parallel_group name, a lone course by its id: one key space.
+    group_names = {c["parallel_group"] for c in courses if c.get("parallel_group")}
     for course in courses:
+        if not course.get("parallel_group") and course["id"] in group_names:
+            raise ValueError(f"[{course['id']}] the course id is also a parallel_group name: rename one")
         if course["class_group_id"] not in class_index:
             raise ValueError(f"[{course['id']}] unknown class: {course['class_group_id']}")
         for teacher_id in course["teacher_ids"]:

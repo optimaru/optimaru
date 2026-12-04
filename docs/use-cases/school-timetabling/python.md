@@ -103,7 +103,7 @@ See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 |---|---|---|---|---|
 | `unassigned_lessons_cost` | `UnassignedLessonsCost` | hard | 1 | weekly periods without a slot (soft weight to use in partial timetabling: `UNASSIGNED_LESSONS_SOFT_WEIGHT` = 10000) |
 | `class_conflict_cost` | `ClassConflictCost` | hard | 1 | pairs of one class's lessons in one period, C(n,2) per (class, period) |
-| `teacher_conflict_cost` | `TeacherConflictCost` | hard | 1 | pairs of lessons in one period sharing a teacher, once per shared teacher |
+| `teacher_conflict_cost` | `TeacherConflictCost` | hard | 1 | pairs of lessons in one period sharing a teacher, once per shared teacher; a parallel group whose sections share a teacher also clashes with itself |
 | `disallowed_slot_cost` | `DisallowedSlotCost` | hard | 1 | lessons on a forbidden / unavailable time (engine-only; CP-SAT never creates such a variable) |
 | `room_capacity_cost` | `RoomCapacityCost` | hard | 1 | per (special-room type, period): `max(0, demand - rooms)` |
 | `course_max_periods_per_day_cost` | `CourseMaxPeriodsPerDayCost` | hard | 1 | per (course, day): lessons over `max_periods_per_day` |
