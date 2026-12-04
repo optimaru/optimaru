@@ -629,7 +629,7 @@ def _pdp_split(cases: list[dict]) -> tuple[list[dict], list[dict]]:
     return full, head
 
 
-def pdp_li_lim_block(cases: list[dict], args: argparse.Namespace) -> str:
+def pdp_li_lim_block(cases: list[dict]) -> str:
     full, head = _pdp_split(cases)
     lines = [
         "Each plan is re-verified independently: every request served, pickup before dropoff on the",
@@ -1996,7 +1996,7 @@ def main() -> None:
         datasets["li-lim-pdptw"] = pdp_li_lim_dataset(li_lim, args.seconds)
         _replace_block(
             pdp / "cpsat" / "PUBLIC_BENCHMARKS.md",
-            pdp_li_lim_block(li_lim, args) + "\n\n" + _footer(args, _seed(li_lim, 0)),
+            pdp_li_lim_block(li_lim) + "\n\n" + _footer(args, _seed(li_lim, 0)),
         )
 
     rcpsp, rcpsp_synthetic = _load(args.results, "rcpsp.json"), _load(args.results, "rcpsp-synthetic.json")

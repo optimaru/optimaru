@@ -51,7 +51,7 @@ from pydantic import Field, model_serializer, model_validator
 from .. import _api
 from .._constraint import ParameterUse
 from .._models import SolveRequest, StrictModel, apply_solver_parameters
-from .._solve import DisruptionReport, check_parameters, disruption_report
+from .._solve import FIRST_FEASIBLE_LIMIT, DisruptionReport, compile_references, disruption_report, solve_in_place
 from . import _core
 from .constraints import DisruptionCost, get_constraints
 
@@ -467,25 +467,16 @@ def parameter_uses(request: OrderPickingRequest) -> list[ParameterUse]:
     None here: every field that a cost reads is required (bucket count and capacity,
     volumes, locations), so none has a default to leave it off, and `initial_route` is a
     starting point. The layout (`warehouse`, or `locations` and `distances`) is not one
-    either: the response reports the meters walked from it whatever the constraints. Kept so
-    `solve_request` checks this use case as it checks the others; the table is "Parameters
-    and their costs" in docs/use-cases/README.md."""
+    either: the response reports the meters walked from it whatever the constraints."""
     return []
 
 
 @_api.request_solve("order-picking", "OrderPickingResponse")
 def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPickingResponse:
-    """Solve the request and shape the response (routes per trolley plus the
-    per-trolley travel distance).
-
-    A parameter set away from its default whose costs the constraints leave out would be
-    refused with ValueError (`parameter_uses`, empty for this use case)."""
-    constraints = check_parameters(
-        parameter_uses(request),
-        constraints,
-        get_constraints,
-        reference=lambda plan: disruption_reference(request, plan),
-    )
+    """Solve the request and return the routes and travel distance per trolley."""
+    if constraints is not None:
+        constraints = compile_references(constraints, lambda plan: disruption_reference(request, plan))
+        constraints = get_constraints(constraints)
     solution = to_solution(request)
     config = _core.SolverConfig()
     config.stop.time_limit_seconds = request.time_limit_seconds
@@ -494,12 +485,8 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
     config.run.full_assert = request.full_assert
     apply_solver_parameters(config, request.solver_parameters)
     if request.stop_at_first_feasible:
-        config.stop.target_score = (0, float("-inf"))
-    solver = _core.Solver(config)
-    if constraints is None:
-        solver.solve(solution)
-    else:
-        solver.solve_with_constraints(solution, constraints)
+        config.stop.target_score = FIRST_FEASIBLE_LIMIT
+    solve_in_place(_core.Solver(config), solution, constraints)
 
     routes: dict[str, list[PickStop]] = {}
     distance_by_trolley: dict[str, int] = {}

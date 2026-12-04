@@ -77,7 +77,7 @@ from .._models import (
     apply_solver_parameters,
     write_groups,
 )
-from .._solve import DisruptionReport, compile_references, disruption_report
+from .._solve import FIRST_FEASIBLE_LIMIT, DisruptionReport, compile_references, disruption_report
 from . import _core
 from . import constraints as _specs
 
@@ -818,7 +818,7 @@ def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None
     write_groups(request.settings, cfg)
     apply_solver_parameters(cfg, request.solver_parameters)
     if request._effective("stop_at_first_feasible"):
-        cfg.stop.target_score = (0, float("-inf"))
+        cfg.stop.target_score = FIRST_FEASIBLE_LIMIT
     if request.settings.stop.target_score is not None:
         cfg.stop.target_score = request.settings.stop.target_score
     set_nested(cfg, overrides or {})  # per-start portfolio diversification

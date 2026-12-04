@@ -22,7 +22,7 @@ from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
 
-from ._config import set_nested
+from ._config import GROUPS, set_nested
 from ._solve import FIRST_FEASIBLE_LIMIT
 
 __all__ = [
@@ -103,23 +103,7 @@ class MovesGroup(StrictModel):
     swap_weight: float = Field(default=0.25, ge=0)
 
 
-#: The groups a JSON config may hold, in `optimaru._config.GROUPS` order.
-_GROUP_FIELDS = (
-    "construction",
-    "stop",
-    "cost",
-    "perturbation",
-    "strategies",
-    "custom_moves",
-    "moves",
-    "selection",
-    "acceptance",
-    "ruin_recreate",
-    "run",
-)
-
-
-def write_groups(model: BaseModel, cfg, *, skip: frozenset[str] = frozenset({"cost"})) -> None:
+def write_groups(model: BaseModel, cfg) -> None:
     """Copy every group of ``model`` (a JSON config) onto ``cfg``, a compiled ``SolverConfig``, by name.
 
     A group field of the model holds the settings of the config's group of the same name,
@@ -127,9 +111,11 @@ def write_groups(model: BaseModel, cfg, *, skip: frozenset[str] = frozenset({"co
     as the config has it. ``cost`` is left to the use case: its settings are objects of the
     use case's own (school timetabling's weights), which it converts itself.
     """
-    for group in _GROUP_FIELDS:
+    for group in GROUPS:
+        if group == "cost":
+            continue
         settings = getattr(model, group, None)
-        if settings is None or group in skip:
+        if settings is None:
             continue
         view = getattr(cfg, group)
         for name, value in settings.model_dump().items():
@@ -161,9 +147,6 @@ class SolveConfigBase(StrictModel):
     ruin_recreate: RuinRecreateGroup = Field(default_factory=RuinRecreateGroup)
     moves: MovesGroup = Field(default_factory=MovesGroup)
 
-    #: The target "stop at the first feasible solution" sets on this use case's score.
-    _first_feasible: tuple = FIRST_FEASIBLE_LIMIT
-
     def _apply_to(self, cfg):
         """Write these settings into ``cfg``, a compiled ``SolverConfig``, and return it."""
         cfg.stop.time_limit_seconds = self.time_limit_seconds
@@ -172,7 +155,7 @@ class SolveConfigBase(StrictModel):
         cfg.run.full_assert = self.full_assert
         write_groups(self, cfg)
         if self.stop_at_first_feasible and self.stop.target_score is None:
-            cfg.stop.target_score = self._first_feasible
+            cfg.stop.target_score = FIRST_FEASIBLE_LIMIT
         return cfg
 
 

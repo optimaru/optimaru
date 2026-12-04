@@ -266,8 +266,6 @@ class SolveConfig(SolveConfigBase):
     strategies: _ConferenceStrategies = Field(default_factory=_ConferenceStrategies)
     selection: _ConferenceSelection = Field(default_factory=_ConferenceSelection)
 
-    _first_feasible: tuple = (0, float("-inf"))
-
     def to_core(self) -> "_core.SolverConfig":
         return self._apply_to(_core.SolverConfig())
 
