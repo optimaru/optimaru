@@ -110,12 +110,28 @@ PYBIND11_MODULE(_core, m) {
                     [](LeagueSchedule& s, const std::vector<int>& a) {
                         if (a.size() != s.matches.size())
                             throw py::value_error("assignment length must equal the match count");
+                        const int roundCount = s.roundCount();
+                        for (std::size_t i = 0; i < a.size(); ++i) {
+                            if (a[i] < -1 || a[i] >= roundCount)
+                                throw py::value_error("match " + s.matches[i].id + ": round " +
+                                                      std::to_string(a[i]) +
+                                                      " is out of range -1.." +
+                                                      std::to_string(roundCount - 1));
+                        }
                         for (std::size_t i = 0; i < a.size(); ++i) s.matches[i].round = a[i];
                     },
                     py::arg("assignment"));
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("schedule"),
-          "Full recompute of the score (also stores schedule.score).");
+    // Every Python entry point that scores or solves prepares the schedule again
+    // (ScoreCalculator::refresh): teams, rounds, matches and distances are writable
+    // fields, and the C++ `prepared` flag cannot see them change.
+    m.def(
+            "calculate_score",
+            [](LeagueSchedule& schedule) {
+                ScoreCalculator::refresh(schedule);
+                return ScoreCalculator::score(schedule);
+            },
+            py::arg("schedule"), "Full recompute of the score (also stores schedule.score).");
     // constraint_costs() is the only per-constraint surface.
 
     optimaru::python::bind_solver_config(
@@ -145,7 +161,7 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, LeagueSchedule& schedule, const py::object& constraints) {
-                        ScoreCalculator::prepare(schedule);
+                        ScoreCalculator::refresh(schedule);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -157,7 +173,7 @@ PYBIND11_MODULE(_core, m) {
     // constraint_costs(), list_constraints() and constraint_info(), off the
     // default assembly.
     opy::bind_constraints<LeagueSchedule>(
-            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::refresh);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A value is a round index.
@@ -177,6 +193,6 @@ PYBIND11_MODULE(_core, m) {
                                                                         return defaultConstraints();
                                                                     }
                                                                 },
-                                                                &ScoreCalculator::prepare),
+                                                                &ScoreCalculator::refresh),
                                                         names);
 }

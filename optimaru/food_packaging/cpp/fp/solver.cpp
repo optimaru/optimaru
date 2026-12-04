@@ -155,7 +155,8 @@ bool improveOperatorAssignment(PackagingSchedule& schedule) {
 }
 
 void Solver::solve(PackagingSchedule& schedule) {
-    ScoreCalculator::prepare(schedule);
+    ScoreCalculator::refresh(schedule);  // the inputs may have changed since the last solve
+    ScoreCalculator::requireCleanupForSearch(schedule);
     optimaru::check_config(config_);
     assignMissingOperators(schedule);
 
@@ -257,7 +258,8 @@ void Solver::solve(PackagingSchedule& schedule) {
 
 void Solver::solve(PackagingSchedule& schedule,
                    optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
-    ScoreCalculator::prepare(schedule);
+    ScoreCalculator::refresh(schedule);  // the inputs may have changed since the last solve
+    ScoreCalculator::requireCleanupForSearch(schedule);
     optimaru::check_config(config_);
     assignMissingOperators(schedule);
 

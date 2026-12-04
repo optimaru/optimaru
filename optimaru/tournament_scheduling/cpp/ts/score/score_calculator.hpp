@@ -39,7 +39,14 @@ namespace ts {
 // heuristic scores partially initialized solutions.
 class ScoreCalculator {
 public:
+    // score() and Solver::solve() call validate() first.
     static Score score(TournamentSchedule& schedule);
+
+    // Throws std::invalid_argument naming the fact when an index is out of
+    // range: a team assignment's day or team (-1 == unassigned), or an
+    // unavailability penalty's team or day. The calculators index their
+    // (team, day) tables with them.
+    static void validate(const TournamentSchedule& schedule);
 
     // --- shared building blocks (also used by the incremental calculator) ---
 

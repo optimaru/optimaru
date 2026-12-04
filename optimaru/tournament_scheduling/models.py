@@ -91,7 +91,7 @@ class TournamentScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """Team and day positions the engine reads without a range check. A penalty has no id, so
+        """Team and day positions (the engine refuses one out of range too). A penalty has no id, so
         its errors give its place in the list."""
         team_count = len(self.teams)
         day_count = len(self.days)

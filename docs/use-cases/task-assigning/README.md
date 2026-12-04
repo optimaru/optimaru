@@ -60,8 +60,9 @@ engine.soft = soft                     # = soft1 * 10^7 + soft2 at the default w
 The medium level (`unassigned_tasks_cost`, soft[0]) folds **below** hard, so one
 missing skill outweighs any number of unassigned tasks below 10^9. The soft[1]
 and soft[2] share the engine's soft level; `squared_makespan_cost`'s default weight 10^7
-is what keeps soft[1] above soft[2] (the `Score` adapter decodes `soft1 = soft / 10^7`,
-`soft2 = soft % 10^7`). Every weight is in units of its level: `RequiredSkillCost(weight=3)`
+is what keeps soft[1] above soft[2] (a solve with `constraints=` reports as `soft1` the whole 10^7 units
+of its soft-level `squared_makespan_cost` picks and as `soft2` the rest of the soft level, so
+`soft1 * 10^7 + soft2` is the soft level and both are exact at the default weights). Every weight is in units of its level: `RequiredSkillCost(weight=3)`
 is 3 hard units (3 * 10^9 engine units) per missing skill, `UnassignedTasksCost(weight=3)` 3
 medium units per task. `UnassignedTasksCost(level="hard")` is
 one hard unit per unassigned task, `UnassignedTasksCost(level="soft")` one soft unit per

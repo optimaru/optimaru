@@ -1,6 +1,9 @@
 """Constraint spot checks with `calculate_score` (full recompute)."""
 
+import pytest
+
 import optimaru.task_assigning as ta
+from optimaru.task_assigning.constraints import get_constraints
 
 
 def _solution(task_types, employees, tasks, customers=1):
@@ -94,3 +97,39 @@ def test_score_is_lexicographic():
     assert score.hard == -1  # lacks skill "x"
     assert not score.is_feasible()
     assert str(score) == "[-1]hard/[0/-1600/-40]soft"  # NONE x4: end 40
+
+
+def test_constraints_path_reports_the_levels_past_10_to_the_7():
+    # 3000 critical tasks on one employee: soft2 = 4 * (1 + ... + 3000) = 18,006,000, past the
+    # 10^7 the soft level used to be split by (soft1 came out one too low, soft2 10^7 short).
+    count = 3000
+    solution = _solution(
+        task_types=[ta.TaskType("T", base_duration=1)],
+        employees=[ta.Employee("e0", affinity_by_customer=[ta.Affinity.HIGH], tasks=list(range(count)))],
+        tasks=[ta.Task(str(i), task_type=0, customer=0, priority=ta.Priority.CRITICAL) for i in range(count)],
+    )
+    expected = ta.calculate_score(solution)
+    assert (expected.hard, expected.soft0, expected.soft1, expected.soft2) == (0, 0, -(count**2), -18_006_000)
+    ta.solve(solution, time_limit_seconds=0, constraints=get_constraints())
+    assert solution.task_lists() == [list(range(count))]
+    levels = (solution.score.hard, solution.score.soft0, solution.score.soft1, solution.score.soft2)
+    assert levels == (expected.hard, expected.soft0, expected.soft1, expected.soft2)
+
+
+def test_times_the_score_cannot_hold_are_refused():
+    def build(min_start_time=0, base_duration=1, tasks=1):
+        return _solution(
+            task_types=[ta.TaskType("T", base_duration=base_duration)],
+            employees=[ta.Employee("e0")],
+            tasks=[ta.Task(str(i), task_type=0, customer=0, min_start_time=min_start_time) for i in range(tasks)],
+        )
+
+    assert build(min_start_time=2**20, base_duration=2**20)
+    with pytest.raises(ValueError, match="min_start_time must be between 0 and 2\\^20 minutes"):
+        build(min_start_time=29_000_000)  # minutes since 1970
+    with pytest.raises(ValueError, match="min_start_time must be between 0"):
+        build(min_start_time=-1)
+    with pytest.raises(ValueError, match="base_duration must be between 0 and 2\\^26"):
+        build(base_duration=2**26 + 1)
+    with pytest.raises(ValueError, match="add up to more than 2\\^26 minutes"):
+        build(base_duration=2**22, tasks=4)

@@ -101,9 +101,18 @@ struct BinPackingProblem {
 
     // [] when no item is assigned, else the load of every bin 0..max bin
     // (an empty bin in between shows as 0).
+    // Throws std::invalid_argument for a bin outside -1..item count - 1 (the
+    // vector is sized by the highest bin).
     std::vector<std::int64_t> binLoads() const {
         int top = -1;
-        for (const Item& item : items) top = std::max(top, item.bin);
+        for (const Item& item : items) {
+            if (item.bin < -1 || item.bin >= binCount()) {
+                throw std::invalid_argument("item '" + item.id + "' has bin " +
+                                            std::to_string(item.bin) + ", outside -1.." +
+                                            std::to_string(binCount() - 1));
+            }
+            top = std::max(top, item.bin);
+        }
         std::vector<std::int64_t> loads(static_cast<std::size_t>(top + 1), 0);
         for (const Item& item : items) {
             if (item.bin >= 0) loads[item.bin] += item.weight;

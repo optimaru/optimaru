@@ -590,6 +590,7 @@ void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::C
 }  // namespace
 
 void Solver::solve(TournamentSchedule& schedule) {
+    ScoreCalculator::validate(schedule);
     if (schedule.teamAssignments.empty() || schedule.teamCount() == 0) {
         ScoreCalculator::score(schedule);
         return;
@@ -654,6 +655,7 @@ void Solver::solve(TournamentSchedule& schedule) {
 
 void Solver::solve(TournamentSchedule& schedule,
                    optimaru::DecomposedObjective<TournamentSchedule>& calculator) {
+    ScoreCalculator::validate(schedule);
     optimaru::check_config(config_);
     if (!schedule.teamAssignments.empty() && schedule.teamCount() != 0) {
         // The same search as the default path. The assembly exposes no

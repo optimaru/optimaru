@@ -24,6 +24,13 @@ namespace py = pybind11;
 using namespace ts;
 namespace opy = optimaru::python;
 
+namespace {
+
+// The prepare step of constraint_costs() and the placement analysis.
+void validateSchedule(TournamentSchedule& schedule) { ScoreCalculator::validate(schedule); }
+
+}  // namespace
+
 PYBIND11_MODULE(_core, m) {
     m.doc() =
             "Tournament scheduling — optimaru engine-backed C++ wrapper "
@@ -121,6 +128,15 @@ PYBIND11_MODULE(_core, m) {
                             throw py::value_error(
                                     "assignment length must equal the team assignment "
                                     "count");
+                        const int teamCount = s.teamCount();
+                        for (std::size_t i = 0; i < a.size(); ++i) {
+                            if (a[i] < -1 || a[i] >= teamCount)
+                                throw py::value_error("team assignment " +
+                                                      std::to_string(s.teamAssignments[i].id) +
+                                                      ": team " + std::to_string(a[i]) +
+                                                      " is out of range -1.." +
+                                                      std::to_string(teamCount - 1));
+                        }
                         for (std::size_t i = 0; i < a.size(); ++i) s.teamAssignments[i].team = a[i];
                     },
                     py::arg("assignment"));
@@ -160,6 +176,7 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, TournamentSchedule& schedule,
                        const py::object& constraints) {
+                        ScoreCalculator::validate(schedule);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -171,7 +188,10 @@ PYBIND11_MODULE(_core, m) {
     // constraint_costs(), list_constraints() and constraint_info(), off the
     // default assembly. In constraint_costs() the scoped team_unavailability_cost
     // lists the teams it evaluates (those with an unavailability fact) as "units".
-    opy::bind_constraints<TournamentSchedule>(m, "schedule", [] { return defaultConstraints(); });
+    // Both check the schedule's indices first (ScoreCalculator::validate), like every entry
+    // point that scores: the fields are writable from Python.
+    opy::bind_constraints<TournamentSchedule>(
+            m, "schedule", [] { return defaultConstraints(); }, &validateSchedule);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A value is a team name.
@@ -186,6 +206,7 @@ PYBIND11_MODULE(_core, m) {
     };
     opy::bind_placement_analysis<TournamentSchedule, Score>(
             m, "schedule",
-            opy::placement_objective<TournamentSchedule>([] { return defaultConstraints(); }),
+            opy::placement_objective<TournamentSchedule>([] { return defaultConstraints(); },
+                                                         &validateSchedule),
             names);
 }

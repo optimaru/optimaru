@@ -41,19 +41,49 @@ static_assert(MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
               "the monolithic calculator scores each term on its default "
               "level");
 
-// The queried cleanup duration; throws std::invalid_argument when there is
-// no entry for the pair.
-Minutes cleanupOrThrow(const PackagingSchedule& s, int previousProduct, int product) {
-    const Minutes cleanup = s.cleanup(previousProduct, product);
-    if (cleanup == kMissingCleanup) {
-        throw std::invalid_argument("Cleanup duration previousProduct (" +
-                                    s.products[previousProduct].name + ") to toProduct (" +
-                                    s.products[product].name + ") is missing.");
-    }
-    return cleanup;
+}  // namespace
+
+void ScoreCalculator::throwMissingCleanup(const PackagingSchedule& s, int previousProduct,
+                                          int product) {
+    throw std::invalid_argument("Cleanup duration previousProduct (" +
+                                s.products[previousProduct].name + ") to toProduct (" +
+                                s.products[product].name + ") is missing.");
 }
 
-}  // namespace
+void ScoreCalculator::refresh(PackagingSchedule& schedule) {
+    schedule.prepared = false;
+    prepare(schedule);
+}
+
+void ScoreCalculator::requireCleanupForSearch(const PackagingSchedule& schedule) {
+    if (schedule.lines.empty()) return;
+    const std::size_t productCount = schedule.products.size();
+    // Movable jobs per product: any two of them can become neighbours.
+    std::vector<int> movable(productCount, 0);
+    for (const Job& job : schedule.jobs) {
+        if (!job.pinned) ++movable[static_cast<std::size_t>(job.productIndex)];
+    }
+    for (std::size_t p = 0; p < productCount; ++p) {
+        if (movable[p] == 0) continue;
+        for (std::size_t q = 0; q < productCount; ++q) {
+            if (movable[q] == 0 || (p == q && movable[p] < 2)) continue;
+            cleanupOrThrow(schedule, static_cast<int>(p), static_cast<int>(q));
+        }
+    }
+    for (int l = 0; l < schedule.lineCount(); ++l) {
+        const std::vector<int>& list = schedule.lines[l].jobs;
+        const int prefix = schedule.pinnedPrefixLen[l];
+        for (int i = 1; i < prefix; ++i) {
+            cleanupOrThrow(schedule, schedule.jobs[list[i - 1]].productIndex,
+                           schedule.jobs[list[i]].productIndex);
+        }
+        if (prefix == 0) continue;
+        const int last = schedule.jobs[list[prefix - 1]].productIndex;
+        for (std::size_t q = 0; q < productCount; ++q) {
+            if (movable[q] != 0) cleanupOrThrow(schedule, last, static_cast<int>(q));
+        }
+    }
+}
 
 void ScoreCalculator::prepare(PackagingSchedule& schedule) {
     if (schedule.prepared) return;
@@ -68,15 +98,40 @@ void ScoreCalculator::prepare(PackagingSchedule& schedule) {
         if (cleanup < 0 && cleanup != kMissingCleanup)
             throw std::invalid_argument("cleanup durations must be >= 0");
     }
+    // Magnitudes: every time within +-kMaxTime and the longest chain any line
+    // can hold (all durations plus a longest cleanup per job) within
+    // kMaxChainMinutes, so no end time, lateness sum or squared makespan can
+    // leave int64.
+    Minutes longestCleanup = 0;
+    for (const Minutes cleanup : schedule.cleanupMinutes) {
+        if (cleanup > kMaxChainMinutes)
+            throw std::invalid_argument("cleanup durations must be at most 2^31 minutes");
+        longestCleanup = std::max(longestCleanup, cleanup);
+    }
+    auto requireTime = [](Minutes time, const std::string& what) {
+        if (time < -kMaxTime || time > kMaxTime)
+            throw std::invalid_argument(what + " must be within +-2^40 minutes");
+    };
+    Minutes chain = 0;
     for (const Job& job : schedule.jobs) {
         if (job.durationMinutes < 0)
             throw std::invalid_argument("job " + job.id + ": duration must be >= 0");
         if (job.productIndex < 0 || job.productIndex >= static_cast<int>(productCount))
             throw std::invalid_argument("job " + job.id + ": bad product index");
+        requireTime(job.idealEndTime, "job " + job.id + ": ideal end time");
+        requireTime(job.maxEndTime, "job " + job.id + ": max end time");
+        if (job.durationMinutes > kMaxChainMinutes - chain ||
+            longestCleanup > kMaxChainMinutes - chain - job.durationMinutes) {
+            throw std::invalid_argument(
+                    "the job durations and cleanup times add up to more than 2^31 minutes; "
+                    "use coarser time units");
+        }
+        chain += job.durationMinutes + longestCleanup;
     }
     for (const Line& line : schedule.lines) {
         if (line.operator_index >= static_cast<int>(schedule.operators.size()))
             throw std::invalid_argument("line " + line.id + ": bad operator index");
+        requireTime(line.startDateTime, "line " + line.id + ": start time");
     }
 
     // Every job may appear in at most one list (a line or the pool).

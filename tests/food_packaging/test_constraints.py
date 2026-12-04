@@ -6,6 +6,7 @@ here), the only per-constraint surface."""
 import pytest
 
 import optimaru.food_packaging as fp
+from optimaru.food_packaging.constraints import get_constraints
 
 BIG = 1_000_000_000
 PA_S, PA_L, PB = 0, 1, 2  # the three products of the test matrix (A large keeps the matrix shape)
@@ -122,3 +123,79 @@ def test_operator_helpers():
     assert raw_total(schedule, "operator_cleaning_conflict_cost") == 58
     assert fp.improve_operator_assignment(schedule) is True
     assert raw_total(schedule, "operator_cleaning_conflict_cost") == 0
+
+
+def _with_missing_pair(schedule):
+    cleanup = schedule.cleanup_minutes
+    cleanup[PB * 3 + PA_S] = -1  # B may never be followed by A small
+    schedule.cleanup_minutes = cleanup
+    return schedule
+
+
+def test_missing_cleanup_raises_on_every_score_path():
+    # The constraint path used to read the missing entry as -1 minute of cleaning.
+    schedule = _with_missing_pair(make_schedule(1, [(0, [(PB, 100, BIG, BIG), (PA_S, 100, BIG, BIG)])]))
+    with pytest.raises(ValueError, match="Cleanup duration"):
+        fp.calculate_score(schedule)
+    with pytest.raises(ValueError, match="Cleanup duration"):
+        fp.constraint_costs(schedule)
+
+
+@pytest.mark.parametrize("constraints", [None, "default"])
+def test_solve_refuses_a_missing_pair_it_could_meet(constraints):
+    picks = get_constraints() if constraints else None
+    # A fine order to start from: the search could still put A small after B.
+    schedule = _with_missing_pair(make_schedule(1, [(0, [(PA_S, 100, BIG, BIG), (PB, 100, BIG, BIG)])]))
+    with pytest.raises(ValueError, match="Cleanup duration"):
+        fp.solve(schedule, time_limit_seconds=0.2, random_seed=1, constraints=picks)
+    # Scoring the fine order stays allowed.
+    assert fp.calculate_score(schedule).hard == 0
+
+
+def test_inputs_changed_after_a_score_are_prepared_again():
+    schedule = make_schedule(1, [(0, [(PA_S, 100, BIG, BIG)])], loose_jobs=[(PA_S, 50, BIG, BIG)])
+    assert fp.calculate_score(schedule) == fp.Score(0, -50, -(100 * 100))
+    # A list naming a job that does not exist was read out of bounds before.
+    lines = schedule.lines
+    lines[0].jobs = [0, 7]
+    schedule.lines = lines
+    for call in (fp.calculate_score, fp.constraint_costs, fp.improve_operator_assignment):
+        with pytest.raises(ValueError, match="out of range"):
+            call(schedule)
+    with pytest.raises(ValueError, match="out of range"):
+        schedule.update_shadow_variables()
+    # A job added after the first score is scored, not read past the old tables.
+    lines[0].jobs = [0, 2]
+    schedule.lines = lines
+    schedule.jobs = [*schedule.jobs, fp.Job("2", "job2", PA_S, 30, 0, BIG, BIG)]
+    assert fp.calculate_score(schedule) == fp.Score(0, -50, -(130 * 130))
+    assert raw_total(schedule, "squared_makespan_cost") == 130 * 130
+    assert fp.recommend_placements(schedule, "1")
+
+
+def test_pins_set_after_a_solve_hold_in_the_next_one():
+    specs = [(PA_S, 60, BIG, BIG)] * 6
+    schedule = make_schedule(2, [(0, []), (1, [])], loose_jobs=specs)
+    fp.solve(schedule, time_limit_seconds=0.2, random_seed=1)
+    # Everything on line 0 and pinned there: far from the best, so a search that
+    # ignored the pins would move it.
+    jobs = schedule.jobs
+    for job in jobs:
+        job.pinned = True
+    schedule.jobs = jobs
+    lines = schedule.lines
+    lines[0].jobs, lines[1].jobs = [0, 1, 2, 3, 4, 5], []
+    schedule.lines = lines
+    schedule.unassigned_jobs = []
+    for picks in (None, get_constraints()):
+        fp.solve(schedule, time_limit_seconds=0.2, random_seed=2, constraints=picks)
+        assert [list(line.jobs) for line in schedule.lines] == [[0, 1, 2, 3, 4, 5], []]
+
+
+def test_magnitudes_that_could_overflow_are_refused():
+    schedule = make_schedule(1, [(0, [(PA_S, 2**31, BIG, BIG), (PA_S, 1, BIG, BIG)])])
+    with pytest.raises(ValueError, match="2\\^31 minutes"):
+        fp.calculate_score(schedule)
+    schedule = make_schedule(1, [(0, [(PA_S, 100, 2**40 + 1, BIG)])])
+    with pytest.raises(ValueError, match="2\\^40 minutes"):
+        fp.calculate_score(schedule)

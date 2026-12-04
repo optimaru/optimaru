@@ -420,7 +420,9 @@ def construct(problem, choices: list[int], ranks: list[int]) -> list[Assignment]
 
     def option_of(lot, operation):
         index = row_index[(lot.id, operation.id)]
-        return operation.eligible_machines[choices[index] % len(operation.eligible_machines)]
+        chosen = operation.eligible_machines[choices[index] % len(operation.eligible_machines)]
+        # The option the scorer reads for that machine: the last one naming it.
+        return next(o for o in reversed(operation.eligible_machines) if o.machine_id == chosen.machine_id)
 
     def ready_time(lot, position, machine):
         if not position:

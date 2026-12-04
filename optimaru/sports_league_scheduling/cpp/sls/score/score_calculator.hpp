@@ -87,10 +87,19 @@ public:
 
     // Interns the ordered (home, away) team pairs into dense ids, resolves
     // each match's reversed-pair id, fills the round-index existence table
-    // and zero-fills a missing distance matrix. Idempotent (guarded by
-    // LeagueSchedule::prepared). Must run before scoring; score /
-    // solve call it.
+    // and zero-fills a missing distance matrix, and checks every
+    // Match::round. Idempotent (guarded by LeagueSchedule::prepared). Must run before scoring;
+    // score / solve call it.
     static void prepare(LeagueSchedule& schedule);
+
+    // prepare() again from the inputs as they are now: for a caller that may
+    // have changed teams, rounds, matches or distances since the last prepare
+    // (Solver::solve and the Python entry points call it).
+    static void refresh(LeagueSchedule& schedule);
+
+    // Throws std::invalid_argument naming the match when a Match::round is
+    // not -1 or a position in `rounds`. prepare and computeBreakdown call it.
+    static void requireRoundsInRange(const LeagueSchedule& schedule);
 };
 
 }  // namespace sls

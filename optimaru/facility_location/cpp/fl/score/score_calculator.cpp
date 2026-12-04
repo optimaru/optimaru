@@ -31,6 +31,9 @@ static_assert(kCapacityWeight == FacilityCapacityCost::kDefaultWeight &&
 }  // namespace
 
 void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
+    // The assignment is writable after a prepare (Python: set_assignment, consumers), and
+    // `prepared` does not cover it, so it is checked on every call. O(consumers).
+    problem.checkAssignment();
     if (problem.prepared) return;
 
     const int facilityCount = problem.facilityCount();

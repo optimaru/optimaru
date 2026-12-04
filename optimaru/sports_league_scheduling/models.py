@@ -79,7 +79,7 @@ class LeagueScheduleModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`round` is a raw position the engine reads without a range check. It refuses bad teams itself."""
+        """`round` is a raw position; the engine refuses one out of range too, and bad teams."""
         value_count = len(self.rounds)
         for match in self.matches:
             if not -1 <= match.round < value_count:
@@ -152,7 +152,7 @@ def with_initial_solution(problem, solution):
     same rounds in the same order: ValueError if `solution` lists different ones.
 
     Raises ValueError naming the match for an unknown or repeated id and for a `round`
-    outside -1..round_count - 1 (the engine does not range-check).
+    outside -1..round_count - 1.
     """
     if not isinstance(problem, LeagueScheduleModel):
         raise TypeError(f"problem must be a LeagueScheduleModel: {type(problem)!r}")

@@ -266,7 +266,7 @@ def test_hard_infeasible_result_feeds_back_unchanged():
 
 
 def test_result_on_a_repeated_machine_option_feeds_back_with_its_own_choice():
-    # The scorer reads the last option of a machine and the decoder the chosen one, so this result is hard-infeasible.
+    # The scorer and the decoder both read the last option of a machine, whichever one was chosen.
     problem = SemiconductorScheduleModel(
         machines=[MachineModel(id="M1", group="A")],
         lots=[
@@ -282,10 +282,10 @@ def test_result_on_a_repeated_machine_option_feeds_back_with_its_own_choice():
     )
     solved = problem.model_copy(deep=True)
     solved = solve(solved, config=_no_search())
-    assert solved.score_hard < 0
-    assert (solved.assignments[0].start, solved.assignments[0].end) == (0, 3)
+    assert solved.score_hard == 0
+    assert (solved.assignments[0].start, solved.assignments[0].end) == (0, 5)
     seeded = with_initial_solution(problem, solved)
-    assert _seed_state(seeded, _operation_rows(seeded), [1])[0] == [0]
+    assert _seed_state(seeded, _operation_rows(seeded), [0])[0] == [1]
     seeded = solve(seeded, config=_no_search())
     assert seeded.assignments == solved.assignments
 

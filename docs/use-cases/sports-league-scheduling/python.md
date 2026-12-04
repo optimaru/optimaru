@@ -114,7 +114,11 @@ clip=False with a non-zero offset cannot be hard, because hard 0 must mean no vi
 use clip=True (a threshold) or another level`. On soft it is allowed.
 
 Round adjacency is all based on `Round.index`, so with sparse indices (e.g. 0,1,4) the
-gap is treated as "no round".
+gap is treated as "no round". The indices may be any non-negative integers, however far
+apart (day ordinals, dates written as numbers): the tables are sized by the number of rounds,
+not by the largest index. A `round` outside -1..round count - 1 is refused with `ValueError`
+(by `set_assignment` and by every call that scores or solves), and a schedule whose fields
+were replaced after a score is prepared again from them.
 
 ## Demo data
 

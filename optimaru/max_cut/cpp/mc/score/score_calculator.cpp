@@ -99,6 +99,8 @@ void ScoreCalculator::prepare(MaxCutProblem& problem) {
 
     std::vector<std::vector<int>> adjacency(n);
     std::vector<std::vector<std::int64_t>> adjacencyWeight(n);
+    constexpr std::int64_t kMaxTotalWeight = std::int64_t{1} << 53;
+    std::int64_t totalWeight = 0;
     for (std::size_t e = 0; e < problem.edges.size(); ++e) {
         const Edge& edge = problem.edges[e];
         const std::string where = "edge " + std::to_string(e);
@@ -106,6 +108,11 @@ void ScoreCalculator::prepare(MaxCutProblem& problem) {
         requireVertex(problem, edge.target, where);
         if (edge.weight < 0)
             invalid(where + ": weight must be >= 0, not " + std::to_string(edge.weight));
+        // The weights add up to at most 2^53, so no cut weight can leave int64
+        // (or the integers a double holds) whatever the partition.
+        if (edge.weight > kMaxTotalWeight - totalWeight)
+            invalid("the edge weights add up to more than 2^53; use coarser units");
+        totalWeight += edge.weight;
         if (edge.source == edge.target) continue;  // a self-loop is never cut
         adjacency[edge.source].push_back(edge.target);
         adjacencyWeight[edge.source].push_back(edge.weight);

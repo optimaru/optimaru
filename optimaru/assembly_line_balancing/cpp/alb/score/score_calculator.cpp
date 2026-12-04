@@ -71,6 +71,8 @@ void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
     if (problem.maxStations && *problem.maxStations < 1)
         throw std::invalid_argument("max_stations must be >= 1");
     int top = -1;
+    constexpr std::int64_t kMaxTotalDuration = std::int64_t{1} << 53;
+    std::int64_t totalDuration = 0;
     for (const Task& task : problem.tasks) {
         if (task.duration <= 0)
             throw std::invalid_argument("task '" + task.id + "': duration must be positive");
@@ -89,8 +91,20 @@ void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
             throw std::invalid_argument("task '" + task.id + "': station " +
                                         std::to_string(task.station) + " is below -1");
         }
+        if (task.fixedStation && *task.fixedStation >= problem.stationLimit()) {
+            throw std::invalid_argument("task '" + task.id + "': fixed_station must be below " +
+                                        std::to_string(problem.stationLimit()));
+        }
+        // The durations add up to at most 2^53, so no station load or score
+        // level leaves the integers a double holds.
+        if (task.duration > kMaxTotalDuration - totalDuration) {
+            throw std::invalid_argument(
+                    "the task durations add up to more than 2^53; use coarser time units");
+        }
+        totalDuration += task.duration;
         top = std::max(top, task.station);
     }
+    problem.requireStationsInRange();
 
     problem.arcsOut.assign(n, {});
     problem.arcsIn.assign(n, {});

@@ -151,7 +151,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("to_minute", &PackagingSchedule::toMinute)
             .def_readwrite("products", &PackagingSchedule::products)
             // Flat products x products matrix indexed [previous * count +
-            // current]; -1 == missing entry (throws on first use).
+            // current]; -1 == missing entry (the pair may never be neighbours: scoring
+            // such neighbours raises, and a solve that could produce them is refused).
             .def_readwrite("cleanup_minutes", &PackagingSchedule::cleanupMinutes)
             .def_readwrite("operators", &PackagingSchedule::operators)
             .def_readwrite("lines", &PackagingSchedule::lines)
@@ -169,21 +170,41 @@ PYBIND11_MODULE(_core, m) {
                     py::arg("previous_product"), py::arg("product"),
                     "Cleanup minutes when `product` follows `previous_product`; -1 "
                     "== missing entry.")
-            .def("update_shadow_variables", &ScoreCalculator::updateShadowVariables,
-                 "Recompute every job's derived fields (line_index, "
-                 "start_cleaning/start_production/end) from the current lists.");
+            .def(
+                    "update_shadow_variables",
+                    [](PackagingSchedule& s) {
+                        ScoreCalculator::refresh(s);  // validates the lists it walks
+                        ScoreCalculator::updateShadowVariables(s);
+                    },
+                    "Recompute every job's derived fields (line_index, "
+                    "start_cleaning/start_production/end) from the current lists.");
 
-    m.def("calculate_score", &ScoreCalculator::score, py::arg("schedule"),
-          "Full recompute of the hard/medium/soft score (also refreshes the "
-          "derived job fields and stores schedule.score).");
+    // Every Python entry point that scores or solves prepares the schedule again
+    // (ScoreCalculator::refresh): jobs, pins, lines, products and the cleanup matrix
+    // are writable fields, and the C++ `prepared` flag cannot see them change.
+    m.def(
+            "calculate_score",
+            [](PackagingSchedule& schedule) {
+                ScoreCalculator::refresh(schedule);
+                return ScoreCalculator::score(schedule);
+            },
+            py::arg("schedule"),
+            "Full recompute of the hard/medium/soft score (also refreshes the "
+            "derived job fields and stores schedule.score).");
 
     m.def("assign_missing_operators", &assignMissingOperators, py::arg("schedule"),
           "Give every operator-less line the least-used operator (the "
           "construction step for Line.operator_index).");
 
-    m.def("improve_operator_assignment", &improveOperatorAssignment, py::arg("schedule"),
-          "Hill-climb the line->operator assignment with the job lists "
-          "fixed; returns whether anything changed.");
+    m.def(
+            "improve_operator_assignment",
+            [](PackagingSchedule& schedule) {
+                ScoreCalculator::refresh(schedule);  // validates the lists it walks
+                return improveOperatorAssignment(schedule);
+            },
+            py::arg("schedule"),
+            "Hill-climb the line->operator assignment with the job lists "
+            "fixed; returns whether anything changed.");
 
     m.def("generate_demo_data", &generateDemoData, py::arg("line_count") = 5,
           py::arg("job_count") = 100,
@@ -243,7 +264,7 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, PackagingSchedule& schedule, const py::object& constraints) {
-                        ScoreCalculator::prepare(schedule);
+                        ScoreCalculator::refresh(schedule);
                         DecomposedCalculator calculator;
                         opy::apply_constraints([] { return defaultConstraints(); }, constraints)
                                 .into(calculator);
@@ -257,7 +278,7 @@ PYBIND11_MODULE(_core, m) {
     // packaging lines in order, then the unassigned pool); a per-line constraint
     // lists the lines it evaluates as "units" (never the pool).
     opy::bind_constraints<PackagingSchedule>(
-            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::prepare);
+            m, "schedule", [] { return defaultConstraints(); }, &ScoreCalculator::refresh);
 
     // recommend_placements() and explain_placements() on the objective of
     // constraint_costs(). A job is placed alone at a position after a line's pinned jobs; the
@@ -280,6 +301,6 @@ PYBIND11_MODULE(_core, m) {
                             return defaultConstraints();
                         }
                     },
-                    &ScoreCalculator::prepare),
+                    &ScoreCalculator::refresh),
             names);
 }

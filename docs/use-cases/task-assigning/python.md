@@ -85,8 +85,12 @@ Level priority holds while `|soft0| < 10^9` (task count), `|soft2| < 10^7`
 (weighted endTime sum), `|soft1| < 9x10^8` (sum of endTime^2). At the default
 weights and exponent 1 it stays exact up to horizons of tens of thousands of
 minutes. The Python `Score` exposes all four levels (`hard`/`soft0`/`soft1`/`soft2`)
-as-is; `soft1` / `soft2` are the soft level split by 10^7, so they are the two terms
-only at the default weights.
+as-is. On a solve with `constraints=`, `soft1` is the whole 10^7 units of the soft-level
+`squared_makespan_cost` picks and `soft2` the rest of the soft level, so they are the two
+terms at the default weights (also when `soft2` passes 10^7) and `soft1 * 10^7 + soft2` is
+always the soft level. `min_start_time` is at most 2^20 minutes (count from the start of the
+plan, not from an epoch), `base_duration` at most 2^26, and the durations at the slowest
+affinity add up to at most 2^26 minutes: `ValueError` otherwise.
 
 Outside that range:
 

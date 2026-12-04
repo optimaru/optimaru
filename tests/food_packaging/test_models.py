@@ -139,3 +139,11 @@ def test_solve_takes_the_model_and_returns_a_solved_model():
 def test_solve_refuses_anything_but_the_problem_or_its_model():
     with pytest.raises(TypeError, match="must be a"):
         fp.solve(3)
+
+
+def test_negative_cleaning_duration_is_refused():
+    # timedelta(minutes=-1) used to become -1, the marker of a pair with no entry.
+    model = sample_model()
+    model.products[0].cleaning_durations["B"] = timedelta(minutes=-1)
+    with pytest.raises(ValueError, match="must not be negative"):
+        model.to_core()

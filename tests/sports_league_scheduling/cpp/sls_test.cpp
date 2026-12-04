@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -280,6 +281,57 @@ void verifyConstraints() {
         addMatch(s, 2, 3, 1, /*classic*/ true);  // weekend: free
         addMatch(s, 0, 1, 4, /*classic*/ true);
         checkScore("workdayClassicMatchesCost off weekend", ScoreCalculator::score(s), 0, -2000);
+    }
+
+    // Round indices far apart (dates written as numbers) score as the same
+    // layout numbered 0, 1, 3, 5 and keep the tables small: the calculators
+    // index by a dense numbering, not by the index itself.
+    {
+        auto build = [](const std::vector<int>& indices) {
+            LeagueSchedule s = makeBase(4, indices);
+            useSyntheticDistances(s);
+            addMatch(s, 0, 1, 0);
+            addMatch(s, 1, 0, 1);  // the reversed fixture on the next index
+            addMatch(s, 2, 3, 1);
+            addMatch(s, 0, 2, 2);
+            addMatch(s, 1, 3, 3);
+            return s;
+        };
+        LeagueSchedule small = build({0, 1, 3, 5});
+        LeagueSchedule dates = build({20261201, 20261202, 20261204, 2000000000});
+        const Score expected = ScoreCalculator::score(small);
+        const Score actual = ScoreCalculator::score(dates);
+        checkScore("date-like round indices score like 0, 1, 3, 5", actual, expected.hard,
+                   expected.soft);
+        check(expected.hard == -1, "the reversed fixture on the next index still counts");
+        check(dates.maxRoundIndex == 5 && dates.roundIndexExists.size() == 6,
+              "date-like round indices keep the tables dense");
+        SportsLeagueIncrementalScoreCalculator calculator;
+        calculator.rebuild(dates);
+        check(calculator.score() == actual, "incremental agrees on date-like round indices");
+    }
+
+    // A round outside the rounds list is refused, and so is a schedule whose
+    // matches were replaced after the first score (refresh interns them again;
+    // their pairId of -1 was an index before).
+    {
+        LeagueSchedule s = makeBaseContiguous(4, 3);
+        addMatch(s, 0, 1, 0);
+        ScoreCalculator::score(s);
+        s.matches.clear();
+        addMatch(s, 2, 3, 0);
+        addMatch(s, 3, 2, 1);
+        ScoreCalculator::refresh(s);
+        checkScore("matches replaced after a score are interned again", ScoreCalculator::score(s),
+                   -1, 0);
+        s.matches[0].round = 3;
+        bool threw = false;
+        try {
+            ScoreCalculator::score(s);
+        } catch (const std::invalid_argument&) {
+            threw = true;
+        }
+        check(threw, "a round past the rounds list is refused");
     }
     std::printf("\n");
 }

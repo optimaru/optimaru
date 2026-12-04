@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -91,6 +92,40 @@ void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
             ++indegree[a];
         }
     }
+    // Resource use is summed in int (per day for a renewable resource, over
+    // the horizon for a non-renewable one). The most any schedule can ask of a
+    // resource is every allocation in its hungriest mode; that, with the
+    // capacity it is compared to, has to fit.
+    {
+        constexpr std::int64_t kMaxUse = std::numeric_limits<int>::max();
+        auto magnitude = [](int value) {
+            return value < 0 ? -static_cast<std::int64_t>(value) : static_cast<std::int64_t>(value);
+        };
+        std::vector<std::vector<std::int64_t>> jobWorst(
+                jobCount, std::vector<std::int64_t>(resourceCount, 0));
+        std::vector<std::int64_t> modeUse(resourceCount, 0);
+        for (int j = 0; j < jobCount; ++j) {
+            for (const ExecutionMode& mode : schedule.jobs[j].executionModes) {
+                std::fill(modeUse.begin(), modeUse.end(), 0);
+                for (const ResourceRequirement& req : mode.resourceRequirements)
+                    modeUse[req.resource] += magnitude(req.requirement);
+                for (int r = 0; r < resourceCount; ++r)
+                    jobWorst[j][r] = std::max(jobWorst[j][r], modeUse[r]);
+            }
+        }
+        for (int r = 0; r < resourceCount; ++r) {
+            std::int64_t worst = magnitude(schedule.resources[r].capacity);
+            for (int a = 0; a < allocationCount && worst <= kMaxUse; ++a)
+                worst += jobWorst[schedule.allocations[a].job][r];
+            if (worst > kMaxUse) {
+                throw std::invalid_argument(
+                        "resource " + schedule.resources[r].id +
+                        ": its capacity and the requirements of all jobs add up to more than "
+                        "2^31 - 1; use coarser units");
+            }
+        }
+    }
+
     schedule.topologicalOrder.clear();
     schedule.topologicalOrder.reserve(allocationCount);
     for (int a = 0; a < allocationCount; ++a) {

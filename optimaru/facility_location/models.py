@@ -97,7 +97,7 @@ class FacilityLocationProblemModel(StrictModel):
 
     @model_validator(mode="after")
     def _check_indices(self):
-        """`facility` is a raw position the engine reads without a range check; `distances`, when
+        """`facility` is a raw position (the engine refuses one out of range too); `distances`, when
         given, needs one row per consumer and one value per facility (the field bounds each value)."""
         value_count = len(self.facilities)
         for consumer in self.consumers:
@@ -194,7 +194,7 @@ def with_initial_solution(problem, solution):
     facilities in the same order: ValueError if `solution` lists different ones.
 
     Raises ValueError naming the consumer for an unknown or repeated id and for a
-    `facility` outside -1..facility_count - 1 (the engine does not range-check).
+    `facility` outside -1..facility_count - 1.
     """
     if not isinstance(problem, FacilityLocationProblemModel):
         raise TypeError(f"problem must be a FacilityLocationProblemModel: {type(problem)!r}")
