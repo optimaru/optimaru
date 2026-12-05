@@ -95,6 +95,7 @@ __all__ = [
     "SquaredMakespanCost",
     "TaskDeadlineCost",
     "TaskGroupSplitCost",
+    "TaskPrecedenceCost",
     "UnassignedTasksCost",
     "critical_priority_task_end_time_cost",
     "disruption_cost",
@@ -111,6 +112,7 @@ __all__ = [
     "squared_makespan_cost",
     "task_deadline_cost",
     "task_group_split_cost",
+    "task_precedence_cost",
     "unassigned_tasks_cost",
 ]
 
@@ -401,12 +403,36 @@ class TaskGroupSplitCost(EnterpriseConstraint):
     groups: tuple[tuple[int, str], ...] = ()  # (task, group)
 
 
+@dataclass(frozen=True)
+class TaskPrecedenceCost(EnterpriseConstraint):
+    """Enterprise: a task started before a task it depends on has ended. Default: hard, weight 1."""
+
+    name = "task_precedence_cost"
+    label_en = "Task precedence"
+    label_ko = "작업 선후 관계"
+    description_en = (
+        "For every (before, after) pair in pairs, the minutes the `after` task starts before the `before` "
+        "task has ended, whoever does them: a pick that waits for a replenishment, or an inspection after a "
+        "repair. A pair with an unassigned task is not counted. One unit of cost is one minute of overlap; "
+        "0 means every listed task starts after the task it depends on."
+    )
+    description_ko = (
+        "pairs의 (먼저, 나중) 쌍마다, 나중 작업이 먼저 작업이 끝나기 전에 시작한 분입니다. 누가 맡든 같습니다. "
+        "보충이 끝나야 하는 피킹이나 수리 뒤의 검사 같은 경우입니다. 배정되지 않은 작업이 있는 쌍은 세지 않습니다. "
+        "1분 겹침이 비용 1이며, 0이면 적은 작업이 모두 선행 작업이 끝난 뒤에 시작합니다."
+    )
+    kinds = {"pairs": "index_pairs"}
+    default_level = "hard"
+    pairs: tuple[tuple[int, int], ...] = ()  # (before, after): positions in solution.tasks
+
+
 employee_workload_balance_cost = EmployeeWorkloadBalanceCost()
 preferred_employee_cost = PreferredEmployeeCost()
 forbidden_employee_cost = ForbiddenEmployeeCost()
 task_deadline_cost = TaskDeadlineCost()
 max_tasks_per_employee_cost = MaxTasksPerEmployeeCost()
 task_group_split_cost = TaskGroupSplitCost()
+task_precedence_cost = TaskPrecedenceCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
