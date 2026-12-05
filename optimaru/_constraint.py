@@ -185,9 +185,11 @@ _PARAMETER_KINDS = {
     "index_pairs": "a list of [index, index] pairs",
     "index_labels": "a list of [index, label] pairs (label: a non-empty string)",
     "index_numbers": "a list of [index, number] pairs (number: finite and >= 0)",
+    "index_counts": "a list of [index, count] pairs (count: an int >= 0)",
     "index_pair_numbers": "a list of [index, index, number] triples (number: finite and >= 0)",
     "labels": "a list of non-empty strings",
     "label_pairs": "a list of [label, label] pairs (labels: non-empty strings)",
+    "label_counts": "a list of [label, count] pairs (count: an int >= 0)",
     "label_numbers": "a list of [label, number] pairs (number: finite and >= 0)",
     "whole": "an int >= 0",
     "count": "an int >= 1",
@@ -273,6 +275,10 @@ def _parameter(name: str, field_name: str, kind: Any, value: Any) -> Any:
             checked = _pairs(value, _a_label)
         elif kind == "index_numbers":
             checked = _pairs(value, lambda number: _a_number(number) and number >= 0)
+        elif kind == "index_counts":
+            checked = _tuples(value, (_an_index, _an_index), (int, int))
+        elif kind == "label_counts":
+            checked = _tuples(value, (_a_label, _an_index), (None, int))
         elif kind == "index_pair_numbers":
             checked = _tuples(
                 value, (_an_index, _an_index, lambda number: _a_number(number) and number >= 0), (int, int, None)
@@ -330,6 +336,8 @@ class EnterpriseConstraint(Constraint, abstract=True):
     #: then no path refuses it.
     scored_here: ClassVar[bool] = False
     kinds: ClassVar[dict[str, Any]] = {}
+    #: Pairs of parameters (low, high) that must satisfy low <= high when both are set.
+    ordered: ClassVar[tuple[tuple[str, str], ...]] = ()
     default_level: ClassVar[str] = "soft"
     default_weight: ClassVar[float] = 1.0
 
@@ -339,6 +347,10 @@ class EnterpriseConstraint(Constraint, abstract=True):
             raise TypeError(f"{type(self).__name__}.default_level must be 'hard', 'medium' or 'soft'")
         for field_name, kind in type(self).kinds.items():
             object.__setattr__(self, field_name, _parameter(self.name, field_name, kind, getattr(self, field_name)))
+        for low, high in type(self).ordered:
+            first, second = getattr(self, low), getattr(self, high)
+            if first is not None and second is not None and first > second:
+                raise ValueError(f"constraint {self.name!r}: {low} must be <= {high}, not {first!r} > {second!r}")
 
     def refuse_unscored(self) -> NoReturn:
         """Raise `EnterpriseOnlyError`: what a build that does not score this constraint does with a pick

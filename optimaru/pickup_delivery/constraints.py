@@ -1111,9 +1111,9 @@ class MinStopsCost(EnterpriseConstraint):
         "적은 차량별 값입니다. 너무 적은 일로 기사를 내보내지 않게 합니다. 정지가 없는 차량은 세지 않습니다. "
         "모자란 정지 하나가 비용 1이며, 0이면 쓰이는 모든 차량이 최소치를 채웁니다."
     )
-    kinds = {"min_stops": "whole", "per_vehicle": "index_numbers"}
+    kinds = {"min_stops": "whole", "per_vehicle": "index_counts"}
     min_stops: int = 4  # two requests
-    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, stops)
+    per_vehicle: tuple[tuple[int, int], ...] = ()  # (vehicle, stops)
 
 
 @dataclass(frozen=True)

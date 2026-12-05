@@ -312,6 +312,8 @@ def test_the_row_kinds_check_every_entry_and_normalize():
     assert _parameter("c", "p", "label_numbers", [["a", 2], ("b", 0.5)]) == (("a", 2), ("b", 0.5))
     assert _parameter("c", "p", "index_pair_numbers", [[0, 3, 2.5]]) == ((0, 3, 2.5),)
     assert _parameter("c", "p", "whole", 0) == 0
+    assert _parameter("c", "p", "index_counts", [[0, 3]]) == ((0, 3),)
+    assert _parameter("c", "p", "label_counts", [["a", 0]]) == (("a", 0),)
     assert _parameter("c", "p", "label_pairs", None) is None
     for kind, bad in [
         ("label_pairs", [("a", "")]),
@@ -322,9 +324,25 @@ def test_the_row_kinds_check_every_entry_and_normalize():
         ("index_pair_numbers", [(0, 1)]),
         ("index_pair_numbers", [(0, -1, 1)]),
         ("index_pair_numbers", [(0, 1, float("inf"))]),
+        ("index_counts", [(0, 2.5)]),
+        ("label_counts", [("a", 2.5)]),
+        ("label_counts", [("a", -1)]),
         ("whole", -1),
         ("whole", 1.5),
         ("whole", True),
     ]:
         with pytest.raises(ValueError, match="p must be"):
             _parameter("c", "p", kind, bad)
+
+
+def test_parameters_that_bound_each_other_are_checked_together():
+    school = _constraints("school_timetabling")
+    with pytest.raises(ValueError, match="first_period must be <= last_period"):
+        school.TeacherLunchBreakCost(first_period=6, last_period=5)
+    with pytest.raises(ValueError, match="min_per_day must be <= max_per_day"):
+        school.ClassDailyPeriodsCost(min_per_day=7, max_per_day=6)
+    assert school.ClassDailyPeriodsCost(min_per_day=7, max_per_day=None).max_per_day is None
+    with pytest.raises(ValueError, match="min_gap_seconds must be <= max_gap_seconds"):
+        _constraints("vehicle_routing").VisitTimeGapCost(min_gap_seconds=600, max_gap_seconds=300)
+    with pytest.raises(ValueError, match="per_vehicle must be a list of \\[index, count\\] pairs"):
+        _constraints("vehicle_routing").MinStopsCost(per_vehicle=[(0, 2.5)])

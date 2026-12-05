@@ -12,8 +12,9 @@
   vehicle, fleet size and makespan), pickup and delivery 10, employee scheduling 11 (working
   weekends, rolling windows, continuous weekly rest, site changes), order picking 8, bin packing
   6, container loading 5, facility location 2, project job scheduling 1, task assigning 1.
-  Their parameters use four new kinds (`label_pairs`, `label_numbers`, `index_pair_numbers`,
-  `whole`). School timetabling's table (`canon.Timetable`) also carries `course_ids`, per
+  Their parameters use six new kinds (`label_pairs`, `label_numbers`, `label_counts`,
+  `index_counts`, `index_pair_numbers`, `whole`), and a spec may name parameters that bound each
+  other (`ordered`): a first period after the last one is refused when the pick is made. School timetabling's table (`canon.Timetable`) also carries `course_ids`, per
   course key the ids of its member courses, filled by `convert_problem`.
 - **Routing fixes (vehicle routing, pickup and delivery).** Scores and accepted input change:
   - Pickup and delivery: a request left out of every route costs `unassigned_requests_cost` 1 at

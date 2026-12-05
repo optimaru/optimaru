@@ -993,6 +993,7 @@ class VisitTimeGapCost(EnterpriseConstraint):
     )
     kinds = {"pairs": "index_pairs", "min_gap_seconds": "amount", "max_gap_seconds": "amount", "from_end": "flag"}
     default_level = "hard"
+    ordered = (("min_gap_seconds", "max_gap_seconds"),)
     pairs: tuple[tuple[int, int], ...] = ()  # (first, second) positions in plan.visits
     min_gap_seconds: float = 0.0
     max_gap_seconds: float | None = None  # None = no latest start
@@ -1111,9 +1112,9 @@ class MinStopsCost(EnterpriseConstraint):
         "방문이 없는 차량은 세지 않고, 재적재 정지는 방문이 아닙니다. 모자란 방문 하나가 비용 1이며, 0이면 나가는 "
         "차량마다 보낼 만큼의 방문이 있습니다."
     )
-    kinds = {"min_stops": "count", "per_vehicle": "index_numbers"}
+    kinds = {"min_stops": "count", "per_vehicle": "index_counts"}
     min_stops: int = 2
-    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, minimum stops)
+    per_vehicle: tuple[tuple[int, int], ...] = ()  # (vehicle, minimum stops)
 
 
 @dataclass(frozen=True)
@@ -1294,10 +1295,10 @@ class MaxVisitsPerTypeCost(EnterpriseConstraint):
         "방문 수)를 넘은 수입니다. 기사 한 명에게 하루 설치 작업 두 건까지 같은 경우에 씁니다. 한도가 없는 유형은 "
         "제한이 없습니다. 초과한 방문 하나가 비용 1이며, 0이면 한도를 넘는 차량이 없습니다."
     )
-    kinds = {"visit_types": "index_labels", "limits": "label_numbers"}
+    kinds = {"visit_types": "index_labels", "limits": "label_counts"}
     default_level = "hard"
     visit_types: tuple[tuple[int, str], ...] = ()
-    limits: tuple[tuple[str, float], ...] = ()
+    limits: tuple[tuple[str, int], ...] = ()
 
 
 @dataclass(frozen=True)
