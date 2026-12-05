@@ -144,10 +144,11 @@ struct Timetable {
     // The problem's ids, for constraints whose parameters name teachers, classes or subjects
     // (the solver itself never reads them; convert_problem fills them, and a table built by
     // hand may leave them empty): teacher index -> id, class index -> id, and per courseKey the
-    // subject id of each member course.
+    // subject id and the course id of each member course.
     std::vector<std::string> teacherIds;
     std::vector<std::string> classIds;
     std::vector<std::vector<std::string>> courseSubjectIds;
+    std::vector<std::vector<std::string>> courseIds;
 
     Score score;
 

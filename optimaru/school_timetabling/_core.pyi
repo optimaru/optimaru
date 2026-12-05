@@ -416,6 +416,8 @@ class canon:
         """Class index -> the problem's class group id (empty for a table built by hand)."""
         course_subject_ids: list[list[str]]
         """Per courseKey, the subject id of each member course (empty for a table built by hand)."""
+        course_ids: list[list[str]]
+        """Per courseKey, the course id of each member course (empty for a table built by hand)."""
         @property
         def score(self) -> Score: ...
         @property
