@@ -8,8 +8,8 @@ path sends it like any other pick.
 """
 
 import dataclasses
-import json
 import importlib
+import json
 
 import pytest
 

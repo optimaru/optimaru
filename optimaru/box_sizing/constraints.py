@@ -332,14 +332,16 @@ class ParcelClearanceCost(EnterpriseConstraint):
     description_en = (
         "For every listed parcel in a box, the length by which the box's sides fall short of the parcel's "
         "sides plus clearance, compared side by side from the shortest to the longest, so that fragile "
-        "goods have room for cushioning on every side. parcels lists positions in the problem's parcels; "
-        "empty means every parcel. One unit of cost is one unit of length missing; 0 means every listed "
-        "parcel has clearance to spare on each side."
+        "goods have room for cushioning. clearance is the room added to each of the three sides in total "
+        "(both faces together). parcels lists positions in the problem's parcels; empty means every parcel. "
+        "One unit of cost is one unit of length missing, counted once per parcel whatever its quantity; 0 "
+        "means every listed parcel has clearance to spare on each side."
     )
     description_ko = (
         "parcels에 적은 화물마다, 그 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 짧은 변부터 "
-        "긴 변까지 차례로 견주며, 깨지기 쉬운 물품의 사방에 완충재를 넣을 자리를 둡니다. parcels에 문제의 화물 "
-        "목록에서의 위치를 적고, 비워 두면 모든 화물입니다. 모자란 길이 1이 비용 1이며, 0이면 지정한 화물 모두가 "
+        "긴 변까지 차례로 견주며, 깨지기 쉬운 물품에 완충재를 넣을 자리를 둡니다. clearance는 세 변 각각에 더하는 "
+        "여유의 합(양쪽 면을 합친 값)입니다. parcels에 문제의 화물 목록에서의 위치를 적고, 비워 두면 모든 "
+        "화물입니다. 모자란 길이 1이 비용 1이고 수량과 상관없이 화물마다 한 번 세며, 0이면 지정한 화물 모두가 "
         "각 변에 clearance만큼의 여유를 가집니다."
     )
     kinds = {"clearance": "amount", "parcels": "indices"}
