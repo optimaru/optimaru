@@ -8,6 +8,7 @@ path sends it like any other pick.
 """
 
 import dataclasses
+import json
 import importlib
 
 import pytest
@@ -386,6 +387,7 @@ def test_box_sizing_declares_its_enterprise_constraints():
 @pytest.mark.parametrize("use_case, spec", EVERY_SPEC)
 def test_parameter_kinds_describes_every_declared_kind(use_case, spec):
     described = type(spec).parameter_kinds()
+    assert json.loads(json.dumps(described)) == described
     assert list(described) == list(type(spec).kinds)
     for name, row in described.items():
         kind = type(spec).kinds[name]

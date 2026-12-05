@@ -286,9 +286,9 @@ class MinBoxFillCost(EnterpriseConstraint):
     label_en = "Minimum box fill"
     label_ko = "상자 최소 채움률"
     description_en = (
-        "For every parcel in a box, quantity x the volume its size falls short of min_ratio times the box "
-        "volume, so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume "
-        "missing in one shipment; 0 means every shipment fills min_ratio of its box at least."
+        "For every parcel in a box, quantity x (min_ratio x box volume - parcel volume) when that is positive, "
+        "so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in "
+        "one shipment; 0 means every shipment fills min_ratio of its box at least."
     )
     description_ko = (
         "상자에 담긴 화물마다, 화물 부피가 상자 부피의 min_ratio배에 모자란 양에 수량을 곱한 값입니다. 대부분이 "
@@ -337,9 +337,9 @@ class ParcelClearanceCost(EnterpriseConstraint):
         "parcel has clearance to spare on each side."
     )
     description_ko = (
-        "적은 화물이 담긴 상자마다, 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 짧은 변부터 "
+        "parcels에 적은 화물마다, 그 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 짧은 변부터 "
         "긴 변까지 차례로 견주며, 깨지기 쉬운 물품의 사방에 완충재를 넣을 자리를 둡니다. parcels에 문제의 화물 "
-        "목록에서의 위치를 적고, 비워 두면 모든 화물입니다. 모자란 길이 1이 비용 1이며, 0이면 적은 화물 모두가 "
+        "목록에서의 위치를 적고, 비워 두면 모든 화물입니다. 모자란 길이 1이 비용 1이며, 0이면 지정한 화물 모두가 "
         "각 변에 clearance만큼의 여유를 가집니다."
     )
     kinds = {"clearance": "amount", "parcels": "indices"}

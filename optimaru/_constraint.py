@@ -355,8 +355,8 @@ class EnterpriseConstraint(Constraint, abstract=True):
     @classmethod
     def parameter_kinds(cls) -> dict[str, dict[str, Any]]:
         """What each domain parameter takes, for a form or a reference that shows it:
-        ``{"kind": <name>, "expects": <one sentence>}`` for a named kind (``"index_numbers"``,
-        "a list of [index, number] pairs ..."), or ``{"choices": [<the allowed words>]}``."""
+        ``{"kind": "index_numbers", "expects": "a list of [index, number] pairs ..."}`` for a named
+        kind, or ``{"choices": ["minutes", "days", "shifts"]}`` for one of a few words. Plain JSON."""
         return {
             name: {"choices": list(kind)}
             if isinstance(kind, tuple)
