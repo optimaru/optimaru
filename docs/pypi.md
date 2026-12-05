@@ -218,7 +218,7 @@ earlier release than yours; a request carries all its own fields. The
 [guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/README.md#solving-on-the-optimaru-api)
 has the details.
 
-Eleven use cases also declare constraints of the Enterprise edition, 147 in all
+Twelve use cases also declare constraints of the Enterprise edition, 150 in all
 (`<use case>.constraints.enterprise_constraints()`): code names them like any other
 constraint and they travel to the API with the other picks, but this package does not score
 them, and a local solve with one raises `optimaru.EnterpriseOnlyError`.

@@ -346,3 +346,38 @@ def test_parameters_that_bound_each_other_are_checked_together():
         _constraints("vehicle_routing").VisitTimeGapCost(min_gap_seconds=600, max_gap_seconds=300)
     with pytest.raises(ValueError, match="per_vehicle must be a list of \\[index, count\\] pairs"):
         _constraints("vehicle_routing").MinStopsCost(per_vehicle=[(0, 2.5)])
+
+
+def test_a_parameter_of_a_few_words_is_an_enum_in_the_employee_scheduling_schema():
+    models = importlib.import_module("optimaru.employee_scheduling.models")
+    constraints = _constraints("employee_scheduling")
+    worded = [
+        (type(spec), name, words)
+        for spec in constraints.enterprise_constraints()
+        for name, words in type(spec).kinds.items()
+        if isinstance(words, tuple)
+    ]
+    assert {(cls.__name__, name) for cls, name, _ in worded} == {
+        ("RollingWindowCost", "measure"),
+        ("ShiftNearDayOffCost", "days"),
+        ("MaxDistinctLocationsCost", "period"),
+    }
+    for cls, name, words in worded:
+        model = models.CONSTRAINT_MODELS[cls.name]
+        assert model.model_json_schema()["properties"][name]["enum"] == list(words)
+        with pytest.raises(ValueError):
+            model(name=cls.name, **{name: "no such word"})
+
+
+def test_box_sizing_declares_its_enterprise_constraints():
+    constraints = _constraints("box_sizing")
+    assert [spec.name for spec in constraints.enterprise_constraints()] == [
+        "min_box_fill_cost",
+        "allowed_box_cost",
+        "parcel_clearance_cost",
+    ]
+    assert constraints.AllowedBoxCost(allowed=[[0, 1]]).allowed == ((0, 1),)
+    with pytest.raises(ValueError):
+        constraints.MinBoxFillCost(min_ratio=0)
+    with pytest.raises(ValueError):
+        constraints.ParcelClearanceCost(clearance=-1)
