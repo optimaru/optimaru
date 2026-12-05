@@ -223,7 +223,7 @@ def test_the_server_over_an_in_process_client():
 def test_describe_lists_the_enterprise_constraints_and_a_local_solve_refuses_them():
     described = mcp.describe_use_case("vehicle-routing")
     names = [row["name"] for row in described["enterprise_constraints"]]
-    assert "emission_cost" in names and len(names) == 12
+    assert "emission_cost" in names and len(names) == 31
     emission = next(row for row in described["enterprise_constraints"] if row["name"] == "emission_cost")
     assert emission["parameters"]["grams_per_meter"] == 0.2 and emission["label"]
     json.dumps(described)
