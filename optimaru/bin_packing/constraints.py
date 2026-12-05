@@ -61,27 +61,39 @@ from .._constraint import Constraint, Disruption, EnterpriseConstraint, Level, S
 from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
+    "AllowedBinCost",
     "BinCapacityCost",
+    "BinExtraCapacityCost",
     "BinLoadBalanceCost",
+    "BinPriceCost",
     "ColorConflictCost",
     "Constraint",
     "DisruptionCost",
     "ItemConflictCost",
     "ItemGroupSplitCost",
     "Level",
+    "MaxDistinctClassesPerBinCost",
     "MaxItemsPerBinCost",
+    "MinBinFillCost",
     "Score",
+    "ShipAloneCost",
     "UsedBinsCost",
+    "allowed_bin_cost",
     "bin_capacity_cost",
+    "bin_extra_capacity_cost",
     "bin_load_balance_cost",
+    "bin_price_cost",
     "color_conflict_cost",
     "disruption_cost",
     "enterprise_constraints",
     "get_constraints",
     "item_conflict_cost",
     "item_group_split_cost",
+    "max_distinct_classes_per_bin_cost",
     "max_items_per_bin_cost",
+    "min_bin_fill_cost",
     "score",
+    "ship_alone_cost",
     "used_bins_cost",
 ]
 
@@ -248,9 +260,150 @@ class MaxItemsPerBinCost(EnterpriseConstraint):
     value: int = 10
 
 
+@dataclass(frozen=True)
+class BinExtraCapacityCost(EnterpriseConstraint):
+    """Enterprise: a second measure of the items beyond what a bin holds. Default: hard, weight 1."""
+
+    name = "bin_extra_capacity_cost"
+    label_en = "Second capacity"
+    label_ko = "추가 용량 한도"
+    description_en = (
+        "The sum of a second measure of a bin's items (volume, pieces, the weight of one ingredient) beyond "
+        "the bin's limit: limit, or the bin's own entry in per_bin. amounts gives each item's amount; an item "
+        "without an entry adds nothing, and a bin without a limit is never counted. Pick it once per extra "
+        "measure. One unit of cost is one unit of that measure over; 0 means every bin is within its limit."
+    )
+    description_ko = (
+        "상자에 담긴 물품들의 두 번째 척도(부피, 개수, 특정 성분의 무게 등) 합이 상자의 한도(limit, 또는 "
+        "per_bin에 적은 그 상자의 값)를 넘긴 양입니다. amounts에 물품별 양을 적으며, 적지 않은 물품은 0이고 "
+        "한도가 없는 상자는 세지 않습니다. 척도마다 한 번씩 고릅니다. 초과한 그 척도 1이 비용 1이며, 0이면 "
+        "모든 상자가 한도 안에 있습니다."
+    )
+    kinds = {"amounts": "index_numbers", "limit": "amount", "per_bin": "index_numbers"}
+    default_level = "hard"
+    amounts: tuple[tuple[int, float], ...] = ()  # (item, amount)
+    limit: float | None = None  # None = only the bins in per_bin have a limit
+    per_bin: tuple[tuple[int, float], ...] = ()  # (bin, limit)
+
+
+@dataclass(frozen=True)
+class MaxDistinctClassesPerBinCost(EnterpriseConstraint):
+    """Enterprise: too many different classes of item in one bin. Default: hard, weight 1."""
+
+    name = "max_distinct_classes_per_bin_cost"
+    label_en = "Classes per bin"
+    label_ko = "상자당 품목 종류 수"
+    description_en = (
+        "Distinct classes among a bin's items beyond value. classes gives each item one class label, such as "
+        "its product, its order or its department; an item without a class is never counted. One unit of cost "
+        "is one class too many in one bin; 0 means no bin holds more than value classes."
+    )
+    description_ko = (
+        "상자에 담긴 물품들의 서로 다른 분류 수가 value를 넘긴 만큼입니다. classes에 물품마다 분류 라벨 "
+        "하나(품목, 주문, 부서 등)를 적으며, 분류가 없는 물품은 세지 않습니다. 한 상자에서 초과한 분류 하나가 "
+        "비용 1이며, 0이면 어느 상자도 value가지보다 많은 분류를 담지 않습니다."
+    )
+    kinds = {"classes": "index_labels", "value": "count"}
+    default_level = "hard"
+    classes: tuple[tuple[int, str], ...] = ()  # (item, class)
+    value: int = 1
+
+
+@dataclass(frozen=True)
+class ShipAloneCost(EnterpriseConstraint):
+    """Enterprise: items that share a bin with an item that must be alone. Default: hard, weight 1."""
+
+    name = "ship_alone_cost"
+    label_en = "Ship alone"
+    label_ko = "단독 포장"
+    description_en = (
+        "For every item in items that is in a bin, the other items in that bin, for goods that must have a "
+        "bin to themselves. Two listed items in one bin count each other. One unit of cost is one item "
+        "sharing a bin with a listed item; 0 means every listed item is alone in its bin."
+    )
+    description_ko = (
+        "items에 적은 물품이 상자에 담겨 있을 때, 그 상자에 함께 담긴 다른 물품 수입니다. 상자 하나를 혼자 "
+        "써야 하는 물품에 씁니다. 적은 물품 둘이 한 상자에 있으면 서로를 셉니다. 적은 물품과 상자를 함께 쓰는 "
+        "물품 하나가 비용 1이며, 0이면 적은 물품이 모두 혼자 담깁니다."
+    )
+    kinds = {"items": "indices"}
+    default_level = "hard"
+    items: tuple[int, ...] = ()  # positions in the items
+
+
+@dataclass(frozen=True)
+class AllowedBinCost(EnterpriseConstraint):
+    """Enterprise: items in a bin outside their allowed bins. Default: hard, weight 1."""
+
+    name = "allowed_bin_cost"
+    label_en = "Allowed bins"
+    label_ko = "허용 상자"
+    description_en = (
+        "Items placed in a bin that is not among their allowed bins. allowed lists (item, bin) pairs, the bin "
+        "being its position among the bins (0 is the first); an item with no pair may go in any bin. One unit "
+        "of cost is one such item; 0 means every item is in a bin it may use."
+    )
+    description_ko = (
+        "허용된 상자가 아닌 상자에 담긴 물품을 셉니다. allowed에 (물품, 상자) 쌍을 적으며, 상자는 상자들 "
+        "가운데 위치(첫 상자가 0)입니다. 쌍이 없는 물품은 어느 상자에나 담을 수 있습니다. 그런 물품 하나가 "
+        "비용 1이며, 0이면 모든 물품이 허용된 상자에 있습니다."
+    )
+    kinds = {"allowed": "index_pairs"}
+    default_level = "hard"
+    allowed: tuple[tuple[int, int], ...] = ()  # (item, bin)
+
+
+@dataclass(frozen=True)
+class BinPriceCost(EnterpriseConstraint):
+    """Enterprise: what the bins in use cost, each at its own price. Default: soft, weight 1."""
+
+    name = "bin_price_cost"
+    label_en = "Bin prices"
+    label_ko = "상자 가격"
+    description_en = (
+        "The price of every bin that holds an item: the bin's entry in prices, or price for a bin without "
+        "one, the bin being its position among the bins (0 is the first). One unit of cost is one unit of "
+        "price; 0 means only free bins are in use."
+    )
+    description_ko = (
+        "물품이 담긴 상자마다 그 가격을 더합니다. prices에 적은 그 상자의 값, 없으면 price이며, 상자는 상자들 "
+        "가운데 위치(첫 상자가 0)입니다. 가격 1이 비용 1이며, 0이면 값이 없는 상자만 쓰입니다."
+    )
+    kinds = {"prices": "index_numbers", "price": "amount"}
+    prices: tuple[tuple[int, float], ...] = ()  # (bin, price)
+    price: float = 0.0  # for a bin without an entry
+
+
+@dataclass(frozen=True)
+class MinBinFillCost(EnterpriseConstraint):
+    """Enterprise: how far a used bin's load falls short of a minimum fill. Default: soft, weight 1."""
+
+    name = "min_bin_fill_cost"
+    label_en = "Minimum fill"
+    label_ko = "최소 적재율"
+    description_en = (
+        "For every bin that holds an item, the weight its load falls short of min_ratio times the bin "
+        "capacity, so that no bin ships mostly empty. An empty bin is never counted. One unit of cost is one "
+        "unit of weight missing; 0 means every used bin is filled to min_ratio at least."
+    )
+    description_ko = (
+        "물품이 담긴 상자마다 적재량이 min_ratio × 상자 용량에 모자란 무게입니다. 거의 빈 상자를 내보내지 "
+        "않게 합니다. 빈 상자는 세지 않습니다. 모자란 무게 1이 비용 1이며, 0이면 사용한 상자가 모두 min_ratio "
+        "이상 찹니다."
+    )
+    kinds = {"min_ratio": "ratio"}
+    min_ratio: float = 0.5
+
+
 bin_load_balance_cost = BinLoadBalanceCost()
 item_group_split_cost = ItemGroupSplitCost()
 max_items_per_bin_cost = MaxItemsPerBinCost()
+bin_extra_capacity_cost = BinExtraCapacityCost()
+max_distinct_classes_per_bin_cost = MaxDistinctClassesPerBinCost()
+ship_alone_cost = ShipAloneCost()
+allowed_bin_cost = AllowedBinCost()
+bin_price_cost = BinPriceCost()
+min_bin_fill_cost = MinBinFillCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
