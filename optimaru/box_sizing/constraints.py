@@ -48,9 +48,13 @@ Names (`name`) are the C++ component names in snake_case
 there is no hand-maintained alias table — check them with `bs.list_constraints()`.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from dataclasses import dataclass
+
+from .._constraint import Constraint, Disruption, EnterpriseConstraint, Level, Score, score_costs, select
+from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
+    "AllowedBoxCost",
     "BoardAreaCost",
     "BoxCost",
     "BoxTypeCost",
@@ -59,17 +63,23 @@ __all__ = [
     "Constraint",
     "DisruptionCost",
     "Level",
+    "MinBoxFillCost",
+    "ParcelClearanceCost",
     "ParcelFitCost",
     "Score",
     "ShippingCost",
     "VoidVolumeCost",
+    "allowed_box_cost",
     "board_area_cost",
     "box_cost",
     "box_type_cost",
     "box_type_limit_cost",
     "box_weight_cost",
     "disruption_cost",
+    "enterprise_constraints",
     "get_constraints",
+    "min_box_fill_cost",
+    "parcel_clearance_cost",
     "parcel_fit_cost",
     "score",
     "shipping_cost",
@@ -266,6 +276,91 @@ _DEFAULTS = (
     box_type_limit_cost,
     box_type_cost,
 )
+
+
+@dataclass(frozen=True)
+class MinBoxFillCost(EnterpriseConstraint):
+    """Enterprise: shipments that fill too little of their box. Default: soft, weight 1."""
+
+    name = "min_box_fill_cost"
+    label_en = "Minimum box fill"
+    label_ko = "상자 최소 채움률"
+    description_en = (
+        "For every parcel in a box, quantity x (min_ratio x box volume - parcel volume) when that is positive, "
+        "so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in "
+        "one shipment; 0 means every shipment fills min_ratio of its box at least."
+    )
+    description_ko = (
+        "상자에 담긴 화물마다, 화물 부피가 상자 부피의 min_ratio배에 모자란 양에 수량을 곱한 값입니다. 대부분이 "
+        "빈 공간인 상자로 나가는 일을 막습니다. 한 건의 배송에서 모자란 부피 1이 비용 1이며, 0이면 모든 배송이 "
+        "상자의 min_ratio 이상을 채웁니다."
+    )
+    kinds = {"min_ratio": "fraction"}
+    min_ratio: float = 0.5
+
+
+@dataclass(frozen=True)
+class AllowedBoxCost(EnterpriseConstraint):
+    """Enterprise: parcels shipped in a box they may not use. Default: hard, weight 1."""
+
+    name = "allowed_box_cost"
+    label_en = "Allowed boxes"
+    label_ko = "허용 상자"
+    description_en = (
+        "Parcels that ship in a box that is not among their allowed boxes, such as goods that need a "
+        "reinforced or an insulated box. allowed lists (parcel, box) pairs, both positions in the problem's "
+        "lists; a parcel with no pair may use any box. One unit of cost is one shipment (the parcel's "
+        "quantity) in such a box; 0 means every parcel ships in a box it may use."
+    )
+    description_ko = (
+        "허용된 상자가 아닌 상자로 나가는 화물입니다. 보강 상자나 보냉 상자가 필요한 물품에 씁니다. allowed에 "
+        "(화물, 상자) 쌍을 문제 목록에서의 위치로 적으며, 쌍이 없는 화물은 어느 상자든 쓸 수 있습니다. 그런 "
+        "상자로 나가는 배송 한 건(화물의 수량)이 비용 1이며, 0이면 모든 화물이 허용된 상자로 나갑니다."
+    )
+    kinds = {"allowed": "index_pairs"}
+    default_level = "hard"
+    allowed: tuple[tuple[int, int], ...] = ()  # (parcel, box): positions in problem.parcels / problem.boxes
+
+
+@dataclass(frozen=True)
+class ParcelClearanceCost(EnterpriseConstraint):
+    """Enterprise: too little room around a parcel for cushioning. Default: hard, weight 1."""
+
+    name = "parcel_clearance_cost"
+    label_en = "Cushioning clearance"
+    label_ko = "완충 여유 공간"
+    description_en = (
+        "For every listed parcel in a box, the length by which the box's sides fall short of the parcel's "
+        "sides plus clearance, compared side by side from the shortest to the longest, so that fragile "
+        "goods have room for cushioning. clearance is the room added to each of the three sides in total "
+        "(both faces together). parcels lists positions in the problem's parcels; empty means every parcel. "
+        "One unit of cost is one unit of length missing, counted once per parcel whatever its quantity; 0 "
+        "means every listed parcel has clearance to spare on each side."
+    )
+    description_ko = (
+        "parcels에 적은 화물마다, 그 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 짧은 변부터 "
+        "긴 변까지 차례로 견주며, 깨지기 쉬운 물품에 완충재를 넣을 자리를 둡니다. clearance는 세 변 각각에 더하는 "
+        "여유의 합(양쪽 면을 합친 값)입니다. parcels에 문제의 화물 목록에서의 위치를 적고, 비워 두면 모든 "
+        "화물입니다. 모자란 길이 1이 비용 1이고 수량과 상관없이 화물마다 한 번 세며, 0이면 지정한 화물 모두가 "
+        "각 변에 clearance만큼의 여유를 가집니다."
+    )
+    kinds = {"clearance": "amount", "parcels": "indices"}
+    default_level = "hard"
+    clearance: float = 0.0
+    parcels: tuple[int, ...] = ()  # positions in problem.parcels; empty: every parcel
+
+
+min_box_fill_cost = MinBoxFillCost()
+allowed_box_cost = AllowedBoxCost()
+parcel_clearance_cost = ParcelClearanceCost()
+
+
+def enterprise_constraints() -> list[Constraint]:
+    """The Enterprise edition's constraints of this use case: one ready-made instance each.
+
+    They are named and checked here and solved on the optimaru API by an account with the
+    Enterprise edition; this engine raises `optimaru.EnterpriseOnlyError` for them."""
+    return _enterprise_constraints(globals())
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:

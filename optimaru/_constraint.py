@@ -352,6 +352,18 @@ class EnterpriseConstraint(Constraint, abstract=True):
             if first is not None and second is not None and first > second:
                 raise ValueError(f"constraint {self.name!r}: {low} must be <= {high}, not {first!r} > {second!r}")
 
+    @classmethod
+    def parameter_kinds(cls) -> dict[str, dict[str, Any]]:
+        """What each domain parameter takes, for a form or a reference that shows it:
+        ``{"kind": "index_numbers", "expects": "a list of [index, number] pairs ..."}`` for a named
+        kind, or ``{"choices": ["minutes", "days", "shifts"]}`` for one of a few words. Plain JSON."""
+        return {
+            name: {"choices": list(kind)}
+            if isinstance(kind, tuple)
+            else {"kind": kind, "expects": _PARAMETER_KINDS[kind]}
+            for name, kind in cls.kinds.items()
+        }
+
     def refuse_unscored(self) -> NoReturn:
         """Raise `EnterpriseOnlyError`: what a build that does not score this constraint does with a pick
         of it. The engine's pick reader calls it for a name its catalog does not hold."""

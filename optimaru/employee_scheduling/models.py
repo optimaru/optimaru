@@ -281,6 +281,11 @@ def _constraint_model(spec_class: type) -> type[ConstraintModelBase]:
         if spec_field.name in _KNOBS:
             continue
         annotation = hints[spec_field.name]
+        # A parameter that takes one of a few words (an Enterprise spec's kind is the tuple of
+        # them) says so in the schema, so the API reference lists the words.
+        allowed = getattr(spec_class, "kinds", {}).get(spec_field.name)
+        if isinstance(allowed, tuple):
+            annotation = Literal[allowed]
         if spec_field.name in spec_class.bounds:
             annotation = Annotated[annotation, Field(**spec_class.bounds[spec_field.name])]
         if spec_field.default_factory is not dataclasses.MISSING:

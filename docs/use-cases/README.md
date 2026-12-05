@@ -548,6 +548,8 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
 - They are not part of `get_constraints()` or `constraint_info()`: the default selection and
   the catalog hold what this engine scores. Each spec states the level it gets with
   `level=None` (`default_level`) and what one unit of its raw cost is (`description_en`).
+  `<Spec>.parameter_kinds()` says what each parameter takes: the kind's name and a sentence
+  about it, or the allowed words.
 - This engine does not score them. A solve on this machine, `constraint_costs()` and
   `score()` with one in the selection raise `optimaru.EnterpriseOnlyError` (a `ValueError`)
   instead of solving without it. The API answers an account without the Enterprise edition
@@ -560,6 +562,7 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
 | Use case | Enterprise constraints |
 | --- | --- |
 | [Bin packing](bin-packing/README.md#enterprise-constraints) | `bin_load_balance_cost`, `item_group_split_cost`, `max_items_per_bin_cost`, `bin_extra_capacity_cost`, `max_distinct_classes_per_bin_cost`, `ship_alone_cost`, `allowed_bin_cost`, `bin_price_cost`, `min_bin_fill_cost` |
+| [Box sizing](box-sizing/README.md#enterprise-constraints) | `min_box_fill_cost`, `allowed_box_cost`, `parcel_clearance_cost` |
 | [Container loading](container-loading/README.md#enterprise-constraints) | `center_of_gravity_height_cost`, `heavy_on_top_cost`, `preferred_orientation_cost`, `group_contiguity_cost`, `group_mixing_cost`, `max_containers_cost`, `used_height_cost`, `mixed_support_cost` |
 | [Employee scheduling](employee-scheduling/README.md#enterprise-constraints) | `weekend_share_imbalance_cost`, `split_weekend_cost`, `backward_rotation_cost`, `max_consecutive_nights_cost`, `night_share_imbalance_cost`, `min_senior_per_day_cost`, `shift_start_variation_cost`, `max_total_minutes_cost`, `max_working_weekends_cost`, `max_consecutive_weekends_cost`, `identical_weekend_shift_cost`, `rolling_window_cost`, `min_consecutive_days_off_cost`, `weekly_continuous_rest_cost`, `min_total_minutes_cost`, `undesired_shift_cost`, `shift_near_day_off_cost`, `max_distinct_locations_cost`, `site_change_rest_cost` |
 | [Facility location](facility-location/README.md#enterprise-constraints) | `max_open_facilities_cost`, `max_service_distance_cost`, `facility_utilization_balance_cost`, `required_facility_cost`, `min_open_facilities_cost` |
