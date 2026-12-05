@@ -185,7 +185,13 @@ _PARAMETER_KINDS = {
     "index_pairs": "a list of [index, index] pairs",
     "index_labels": "a list of [index, label] pairs (label: a non-empty string)",
     "index_numbers": "a list of [index, number] pairs (number: finite and >= 0)",
+    "index_counts": "a list of [index, count] pairs (count: an int >= 0)",
+    "index_pair_numbers": "a list of [index, index, number] triples (number: finite and >= 0)",
     "labels": "a list of non-empty strings",
+    "label_pairs": "a list of [label, label] pairs (labels: non-empty strings)",
+    "label_counts": "a list of [label, count] pairs (count: an int >= 0)",
+    "label_numbers": "a list of [label, number] pairs (number: finite and >= 0)",
+    "whole": "an int >= 0",
     "count": "an int >= 1",
     "amount": "a finite number >= 0",
     "positive": "a finite number > 0",
@@ -222,6 +228,22 @@ def _pairs(value: Any, second: Callable[[Any], bool]) -> tuple | None:
     return tuple(out)
 
 
+def _tuples(value: Any, checks: tuple, casts: tuple) -> tuple | None:
+    """A list of fixed-length rows, each entry passing its check; ``casts`` normalizes an entry
+    (None keeps it)."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        return None
+    out = []
+    for item in value:
+        if isinstance(item, (str, bytes)) or not isinstance(item, Iterable):
+            return None
+        row = tuple(item)
+        if len(row) != len(checks) or not all(check(entry) for check, entry in zip(checks, row, strict=True)):
+            return None
+        out.append(tuple(entry if cast is None else cast(entry) for cast, entry in zip(casts, row, strict=True)))
+    return tuple(out)
+
+
 def _items(value: Any, check: Callable[[Any], bool]) -> tuple | None:
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
         return None
@@ -253,8 +275,22 @@ def _parameter(name: str, field_name: str, kind: Any, value: Any) -> Any:
             checked = _pairs(value, _a_label)
         elif kind == "index_numbers":
             checked = _pairs(value, lambda number: _a_number(number) and number >= 0)
+        elif kind == "index_counts":
+            checked = _tuples(value, (_an_index, _an_index), (int, int))
+        elif kind == "label_counts":
+            checked = _tuples(value, (_a_label, _an_index), (None, int))
+        elif kind == "index_pair_numbers":
+            checked = _tuples(
+                value, (_an_index, _an_index, lambda number: _a_number(number) and number >= 0), (int, int, None)
+            )
         elif kind == "labels":
             checked = _items(value, _a_label)
+        elif kind == "label_pairs":
+            checked = _tuples(value, (_a_label, _a_label), (None, None))
+        elif kind == "label_numbers":
+            checked = _tuples(value, (_a_label, lambda number: _a_number(number) and number >= 0), (None, None))
+        elif kind == "whole":
+            checked = int(value) if _an_index(value) else None
         elif kind == "count":
             checked = int(value) if _an_index(value) and value >= 1 else None
         elif kind == "amount":
@@ -300,6 +336,8 @@ class EnterpriseConstraint(Constraint, abstract=True):
     #: then no path refuses it.
     scored_here: ClassVar[bool] = False
     kinds: ClassVar[dict[str, Any]] = {}
+    #: Pairs of parameters (low, high) that must satisfy low <= high when both are set.
+    ordered: ClassVar[tuple[tuple[str, str], ...]] = ()
     default_level: ClassVar[str] = "soft"
     default_weight: ClassVar[float] = 1.0
 
@@ -309,6 +347,10 @@ class EnterpriseConstraint(Constraint, abstract=True):
             raise TypeError(f"{type(self).__name__}.default_level must be 'hard', 'medium' or 'soft'")
         for field_name, kind in type(self).kinds.items():
             object.__setattr__(self, field_name, _parameter(self.name, field_name, kind, getattr(self, field_name)))
+        for low, high in type(self).ordered:
+            first, second = getattr(self, low), getattr(self, high)
+            if first is not None and second is not None and first > second:
+                raise ValueError(f"constraint {self.name!r}: {low} must be <= {high}, not {first!r} > {second!r}")
 
     def refuse_unscored(self) -> NoReturn:
         """Raise `EnterpriseOnlyError`: what a build that does not score this constraint does with a pick

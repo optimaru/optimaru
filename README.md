@@ -195,7 +195,7 @@ an API key, both functions run locally.
 
 ### Enterprise constraints
 
-Eleven use cases also declare constraints of the Enterprise edition (60 in all, such as
+Eleven use cases also declare constraints of the Enterprise edition (147 in all, such as
 vehicle routing's `incompatible_visits_cost` and `max_continuous_driving_cost`, pickup and
 delivery's `max_ride_time_cost`, employee scheduling's `max_consecutive_nights_cost`):
 `<use case>.constraints.enterprise_constraints()` lists them. Code names them, and their

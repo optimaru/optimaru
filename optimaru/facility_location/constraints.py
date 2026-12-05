@@ -76,6 +76,8 @@ __all__ = [
     "Level",
     "MaxOpenFacilitiesCost",
     "MaxServiceDistanceCost",
+    "MinOpenFacilitiesCost",
+    "RequiredFacilityCost",
     "Score",
     "disruption_cost",
     "distance_from_facility_cost",
@@ -86,6 +88,8 @@ __all__ = [
     "get_constraints",
     "max_open_facilities_cost",
     "max_service_distance_cost",
+    "min_open_facilities_cost",
+    "required_facility_cost",
     "score",
 ]
 
@@ -237,9 +241,54 @@ class FacilityUtilizationBalanceCost(EnterpriseConstraint):
     )
 
 
+@dataclass(frozen=True)
+class RequiredFacilityCost(EnterpriseConstraint):
+    """Enterprise: listed facilities that serve no consumer. Default: hard, weight 1."""
+
+    name = "required_facility_cost"
+    label_en = "Required facilities"
+    label_ko = "필수 시설"
+    description_en = (
+        "Facilities listed in facilities that serve no consumer: sites that are already running, or are "
+        "committed, and must stay part of the network. One unit of cost is one listed facility left unused; "
+        "0 means every listed facility serves at least one consumer."
+    )
+    description_ko = (
+        "facilities에 적은 시설 가운데 어느 수요처도 맡지 않은 시설을 셉니다. 이미 운영 중이거나 약정이 있어 "
+        "네트워크에 남아야 하는 거점에 씁니다. 쓰이지 않은 시설 하나가 비용 1이며, 0이면 적은 시설이 모두 "
+        "수요처를 하나 이상 맡습니다."
+    )
+    kinds = {"facilities": "indices"}
+    default_level = "hard"
+    facilities: tuple[int, ...] = ()  # positions in problem.facilities
+
+
+@dataclass(frozen=True)
+class MinOpenFacilitiesCost(EnterpriseConstraint):
+    """Enterprise: facilities in use short of `value`. Default: hard, weight 1."""
+
+    name = "min_open_facilities_cost"
+    label_en = "Minimum facilities to open"
+    label_ko = "최소 개설 시설 수"
+    description_en = (
+        "Facilities in use short of value, a floor on how many sites open (for resilience, or coverage a "
+        "contract asks for). One unit of cost is one facility too few; 0 means at least value facilities "
+        "serve consumers."
+    )
+    description_ko = (
+        "사용하는 시설 수가 value에 모자란 만큼입니다. 열어야 하는 거점 수의 하한(복원력, 계약상 거점 수)에 씁니다. "
+        "모자란 시설 하나가 비용 1이며, 0이면 적어도 value개의 시설이 쓰입니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 2
+
+
 max_open_facilities_cost = MaxOpenFacilitiesCost()
 max_service_distance_cost = MaxServiceDistanceCost()
 facility_utilization_balance_cost = FacilityUtilizationBalanceCost()
+required_facility_cost = RequiredFacilityCost()
+min_open_facilities_cost = MinOpenFacilitiesCost()
 
 
 def enterprise_constraints() -> list[Constraint]:

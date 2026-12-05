@@ -73,11 +73,15 @@ __all__ = [
     "Constraint",
     "ContainerWeightCost",
     "DisruptionCost",
+    "GroupContiguityCost",
+    "GroupMixingCost",
     "GroupSplitCost",
     "HeavyOnTopCost",
     "IncompleteGroupCost",
     "Level",
     "LoadBalanceCost",
+    "MaxContainersCost",
+    "MixedSupportCost",
     "OptionalItemCost",
     "PreferredOrientationCost",
     "Score",
@@ -90,6 +94,7 @@ __all__ = [
     "UnloadingOrderCost",
     "UnplacedItemCost",
     "UsedContainerCost",
+    "UsedHeightCost",
     "UsedLengthCost",
     "axle_load_cost",
     "balance_limit_cost",
@@ -98,10 +103,14 @@ __all__ = [
     "disruption_cost",
     "enterprise_constraints",
     "get_constraints",
+    "group_contiguity_cost",
+    "group_mixing_cost",
     "group_split_cost",
     "heavy_on_top_cost",
     "incomplete_group_cost",
     "load_balance_cost",
+    "max_containers_cost",
+    "mixed_support_cost",
     "optional_item_cost",
     "preferred_orientation_cost",
     "score",
@@ -114,6 +123,7 @@ __all__ = [
     "unloading_order_cost",
     "unplaced_item_cost",
     "used_container_cost",
+    "used_height_cost",
     "used_length_cost",
 ]
 
@@ -654,9 +664,114 @@ class PreferredOrientationCost(EnterpriseConstraint):
     items: tuple[int, ...] = ()  # positions in problem.items; empty = every item
 
 
+@dataclass(frozen=True)
+class GroupContiguityCost(EnterpriseConstraint):
+    """Enterprise: a group's items standing apart in a container. Default: soft, weight 1."""
+
+    name = "group_contiguity_cost"
+    label_en = "Groups loaded together"
+    label_ko = "그룹 붙여 싣기"
+    description_en = (
+        "Per container and group (an item's group), the separate clusters of the group's placed items beyond "
+        "one. Two items are in one cluster when they touch, face to face with a positive contact area, "
+        "directly or through other items of the group, so that an order or a store aisle comes off the truck "
+        "in one piece. One unit of cost is one extra cluster; 0 means every group stands together."
+    )
+    description_ko = (
+        "컨테이너와 그룹(물품의 group)마다, 그 그룹의 놓인 물품들이 서로 떨어진 덩어리로 나뉜 수에서 1을 뺀 값입니다. "
+        "두 물품이 면끼리 닿으면(닿는 면적이 0보다 크면, 같은 그룹의 다른 물품을 거쳐도 됩니다) 한 덩어리입니다. 주문이나 "
+        "매장 통로 단위의 짐을 한곳에 모아 내리게 합니다. 덩어리 하나가 더 생길 때마다 비용 1이며, 0이면 모든 그룹이 붙어 있습니다."
+    )
+
+
+@dataclass(frozen=True)
+class GroupMixingCost(EnterpriseConstraint):
+    """Enterprise: more groups in one container than `max_distinct`. Default: hard, weight 1."""
+
+    name = "group_mixing_cost"
+    label_en = "Groups per container"
+    label_ko = "컨테이너당 그룹 수"
+    description_en = (
+        "Per container, the distinct groups (an item's group) among its placed items beyond max_distinct "
+        "(default 1: consignments are not mixed). Items without a group are not counted. One unit of cost is "
+        "one group too many; 0 means no container mixes more than max_distinct groups."
+    )
+    description_ko = (
+        "컨테이너마다 놓인 물품들의 서로 다른 그룹(물품의 group) 수가 max_distinct(기본 1: 화물을 섞지 않음)를 넘는 "
+        "만큼입니다. 그룹이 없는 물품은 세지 않습니다. 초과한 그룹 하나가 비용 1이며, 0이면 어떤 컨테이너도 max_distinct보다 "
+        "많은 그룹을 섞지 않습니다."
+    )
+    kinds = {"max_distinct": "count"}
+    default_level = "hard"
+    max_distinct: int = 1
+
+
+@dataclass(frozen=True)
+class MaxContainersCost(EnterpriseConstraint):
+    """Enterprise: containers in use beyond `value` (global). Default: hard, weight 1."""
+
+    name = "max_containers_cost"
+    label_en = "Max containers in use"
+    label_ko = "최대 사용 컨테이너 수"
+    description_en = (
+        "Containers that hold at least one placed item beyond value, for a fixed number of trucks or dock "
+        "slots. One unit of cost is one container too many; 0 means at most value containers are in use."
+    )
+    description_ko = (
+        "놓인 물품이 하나라도 있는 컨테이너 수가 value를 넘는 만큼입니다. 차량이나 도크 수가 정해져 있을 때 씁니다. "
+        "초과한 컨테이너 하나가 비용 1이며, 0이면 value개 이하의 컨테이너만 씁니다."
+    )
+    kinds = {"value": "count"}
+    default_level = "hard"
+    value: int = 1
+
+
+@dataclass(frozen=True)
+class UsedHeightCost(EnterpriseConstraint):
+    """Enterprise: how high each load reaches. Default: soft, weight 1."""
+
+    name = "used_height_cost"
+    label_en = "Low loads"
+    label_ko = "낮은 적재"
+    description_en = (
+        "Per used container, the highest point of the load: the largest top (z plus placed height) of its "
+        "placed items, so that loads stay low and stable. One unit of cost is one millimetre; 0 only for an "
+        "empty container."
+    )
+    description_ko = (
+        "사용한 컨테이너마다 짐의 가장 높은 지점, 곧 놓인 물품의 윗면(z + 놓인 높이) 가운데 가장 높은 값입니다. "
+        "짐을 낮고 안정되게 싣게 합니다. 1밀리미터가 비용 1이며, 빈 컨테이너만 0입니다."
+    )
+
+
+@dataclass(frozen=True)
+class MixedSupportCost(EnterpriseConstraint):
+    """Enterprise: items resting on more than one item. Default: soft, weight 1."""
+
+    name = "mixed_support_cost"
+    label_en = "Single support"
+    label_ko = "단일 받침"
+    description_en = (
+        "Placed items above the floor that rest on more than one item (their base meets the tops of two or "
+        "more items with a positive area), for column stacking: a stack that stands on one item does not "
+        "shift when its neighbours settle. One unit of cost is one such item; 0 means every stacked item "
+        "stands on a single item."
+    )
+    description_ko = (
+        "바닥 위에 놓인 물품 가운데 둘 이상의 물품에 걸쳐 얹힌 것(밑면이 두 개 이상의 물품 윗면과 0보다 큰 면적으로 "
+        "닿는 것)을 셉니다. 기둥 쌓기에 씁니다: 한 물품 위에 선 짐은 옆 짐이 내려앉아도 흔들리지 않습니다. 그런 물품 하나가 "
+        "비용 1이며, 0이면 쌓인 물품이 모두 한 물품 위에 서 있습니다."
+    )
+
+
 center_of_gravity_height_cost = CenterOfGravityHeightCost()
 heavy_on_top_cost = HeavyOnTopCost()
 preferred_orientation_cost = PreferredOrientationCost()
+group_contiguity_cost = GroupContiguityCost()
+group_mixing_cost = GroupMixingCost()
+max_containers_cost = MaxContainersCost()
+used_height_cost = UsedHeightCost()
+mixed_support_cost = MixedSupportCost()
 
 
 def enterprise_constraints() -> list[Constraint]:

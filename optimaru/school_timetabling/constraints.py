@@ -76,13 +76,25 @@ from ._core import canon, constraint_info
 __all__ = [
     "UNASSIGNED_LESSONS_SOFT_WEIGHT",
     "AvoidedPeriodCost",
+    "BlockAcrossBreakCost",
     "BlockAdjacencyCost",
     "ClassConflictCost",
+    "ClassDailyPeriodsCost",
     "ClassGapCost",
+    "ClassIntervalMaxDaysCost",
     "ClassLastPeriodCost",
+    "ClassLateStartCost",
+    "ClassLunchBreakCost",
+    "ClassMaxGapsCost",
+    "ClassMaxSpanCost",
+    "ClassTeacherDailyCost",
     "Constraint",
     "CourseDaySpreadCost",
     "CourseMaxPeriodsPerDayCost",
+    "CourseMinDaysBetweenCost",
+    "CoursePairRelationCost",
+    "CoursePeriodVarietyCost",
+    "CourseSamePeriodCost",
     "DisallowedSlotCost",
     "DisruptionCost",
     "FixedSlotsCost",
@@ -92,23 +104,47 @@ __all__ = [
     "ParallelGroupsCost",
     "RoomCapacityCost",
     "Score",
+    "StandbyTeacherCost",
+    "SubjectDailyLoadCost",
+    "SubjectSuccessionCost",
     "TeacherConflictCost",
     "TeacherDailyLoadBalanceCost",
     "TeacherFreeDayCost",
     "TeacherGapCost",
+    "TeacherGapLengthCost",
+    "TeacherIntervalMaxDaysCost",
+    "TeacherLunchBreakCost",
     "TeacherMaxConsecutivePeriodsCost",
     "TeacherMaxDaysCost",
+    "TeacherMaxGapsCost",
     "TeacherMaxPeriodsCost",
+    "TeacherMaxSpanCost",
+    "TeacherMinDailyPeriodsCost",
+    "TeacherPeriodBalanceCost",
     "TeacherRoomChangeCost",
+    "TeacherSplitDaysCost",
     "TeacherWorkdayCost",
     "UnassignedLessonsCost",
+    "UnintendedDoubleCost",
     "avoided_period_cost",
+    "block_across_break_cost",
     "block_adjacency_cost",
     "class_conflict_cost",
+    "class_daily_periods_cost",
     "class_gap_cost",
+    "class_interval_max_days_cost",
     "class_last_period_cost",
+    "class_late_start_cost",
+    "class_lunch_break_cost",
+    "class_max_gaps_cost",
+    "class_max_span_cost",
+    "class_teacher_daily_cost",
     "course_day_spread_cost",
     "course_max_periods_per_day_cost",
+    "course_min_days_between_cost",
+    "course_pair_relation_cost",
+    "course_period_variety_cost",
+    "course_same_period_cost",
     "default_weights",
     "disallowed_slot_cost",
     "disruption_cost",
@@ -123,16 +159,28 @@ __all__ = [
     "score",
     "soft_specs",
     "spec_named",
+    "standby_teacher_cost",
+    "subject_daily_load_cost",
+    "subject_succession_cost",
     "teacher_conflict_cost",
     "teacher_daily_load_balance_cost",
     "teacher_free_day_cost",
     "teacher_gap_cost",
+    "teacher_gap_length_cost",
+    "teacher_interval_max_days_cost",
+    "teacher_lunch_break_cost",
     "teacher_max_consecutive_periods_cost",
     "teacher_max_days_cost",
+    "teacher_max_gaps_cost",
     "teacher_max_periods_cost",
+    "teacher_max_span_cost",
+    "teacher_min_daily_periods_cost",
+    "teacher_period_balance_cost",
     "teacher_room_change_cost",
+    "teacher_split_days_cost",
     "teacher_workday_cost",
     "unassigned_lessons_cost",
+    "unintended_double_cost",
 ]
 
 #: The documented weight of ``unassigned_lessons_cost`` demoted to soft
@@ -668,12 +716,596 @@ class TeacherDailyLoadBalanceCost(EnterpriseConstraint):
     )
 
 
+@dataclass(frozen=True)
+class ClassDailyPeriodsCost(EnterpriseConstraint):
+    """Enterprise: a class's periods on a day outside [min_per_day, max_per_day]. Default: soft, weight 1."""
+
+    name = "class_daily_periods_cost"
+    label_en = "Class periods per day"
+    label_ko = "학급 일일 교시 수"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class) and each day it has a lesson, the periods "
+        "with a lesson above max_per_day (None = no cap) plus the periods short of min_per_day. One unit of cost is one "
+        "period; 0 means every listed class has between min_per_day and max_per_day periods on each of its days."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날의 수업 교시 수가 "
+        "max_per_day(None이면 상한 없음)를 넘는 만큼과 min_per_day에 모자라는 만큼을 더합니다. "
+        "한 교시가 비용 1이며, 0이면 적은 학급이 수업 있는 날마다 min_per_day 이상 max_per_day "
+        "이하로 수업합니다."
+    )
+    kinds = {"classes": "labels", "min_per_day": "whole", "max_per_day": "count"}
+    ordered = (("min_per_day", "max_per_day"),)
+    classes: tuple[str, ...] = ()
+    min_per_day: int = 0
+    max_per_day: int | None = 6
+
+
+@dataclass(frozen=True)
+class TeacherMinDailyPeriodsCost(EnterpriseConstraint):
+    """Enterprise: teaching days with fewer than `min_periods` periods. Default: soft, weight 1."""
+
+    name = "teacher_min_daily_periods_cost"
+    label_en = "Teacher minimum periods per day"
+    label_ko = "교사 일일 최소 교시"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher) and each day they teach, the periods short "
+        "of min_periods, so that nobody comes in for a single lesson. One unit of cost is one missing period; 0 means "
+        "every listed teacher teaches at least min_periods periods on each of their days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 수업이 있는 날의 수업 교시 수가 "
+        "min_periods에 모자라는 만큼을 셉니다. 한 시간만 가르치러 출근하는 날을 줄입니다. 모자란 한 교시가 "
+        "비용 1이며, 0이면 적은 교사가 출근하는 날마다 min_periods 교시 이상 가르칩니다."
+    )
+    kinds = {"teachers": "labels", "min_periods": "count"}
+    teachers: tuple[str, ...] = ()
+    min_periods: int = 2
+
+
+@dataclass(frozen=True)
+class ClassLateStartCost(EnterpriseConstraint):
+    """Enterprise: days a class starts after `first_period`, beyond `max_late_starts` a week. Default: soft, weight 1."""
+
+    name = "class_late_start_cost"
+    label_en = "Class late starts"
+    label_ko = "학급 늦은 등교"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class), the days whose first lesson is after "
+        "first_period, beyond max_late_starts a week. One unit of cost is one late start too many; 0 means every listed "
+        "class starts by first_period on all but max_late_starts of its days."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 첫 수업이 first_period 교시보다 늦게 "
+        "시작하는 날이 주당 max_late_starts를 넘는 일수입니다. 넘은 하루가 비용 1이며, 0이면 적은 "
+        "학급이 max_late_starts일을 빼고는 모두 first_period 교시까지 수업을 시작합니다."
+    )
+    kinds = {"classes": "labels", "first_period": "count", "max_late_starts": "whole"}
+    classes: tuple[str, ...] = ()
+    first_period: int = 1
+    max_late_starts: int = 0
+
+
+@dataclass(frozen=True)
+class TeacherIntervalMaxDaysCost(EnterpriseConstraint):
+    """Enterprise: days a teacher teaches inside a period range, beyond `max_days`. Default: hard, weight 1."""
+
+    name = "teacher_interval_max_days_cost"
+    label_en = "Teacher days in a period range"
+    label_ko = "교사 특정 교시대 일수"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher), the days with a lesson in the periods "
+        "first_period to last_period (None = the end of the day) beyond max_days, such as at most two afternoons a week. "
+        "One unit of cost is one day too many; 0 means every listed teacher teaches in that range on at most max_days "
+        "days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, first_period 교시부터 "
+        "last_period 교시(None이면 하루 끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. "
+        "'오후 수업은 주 2일까지' 같은 조건입니다. 넘은 하루가 비용 1이며, 0이면 적은 교사가 그 교시대에 "
+        "max_days일 이하로 가르칩니다."
+    )
+    kinds = {"teachers": "labels", "first_period": "count", "last_period": "count", "max_days": "whole"}
+    default_level = "hard"
+    ordered = (("first_period", "last_period"),)
+    teachers: tuple[str, ...] = ()
+    first_period: int = 5
+    last_period: int | None = None
+    max_days: int = 2
+
+
+@dataclass(frozen=True)
+class ClassIntervalMaxDaysCost(EnterpriseConstraint):
+    """Enterprise: days a class has lessons inside a period range, beyond `max_days`. Default: hard, weight 1."""
+
+    name = "class_interval_max_days_cost"
+    label_en = "Class days in a period range"
+    label_ko = "학급 특정 교시대 일수"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class), the days with a lesson in the periods "
+        "first_period to last_period (None = the end of the day) beyond max_days, such as a seventh period on one day "
+        "only. One unit of cost is one day too many; 0 means every listed class has lessons in that range on at most "
+        "max_days days."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, first_period 교시부터 "
+        "last_period 교시(None이면 하루 끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. "
+        "'7교시는 주 1일만' 같은 조건입니다. 넘은 하루가 비용 1이며, 0이면 적은 학급이 그 교시대에 "
+        "max_days일 이하로 수업합니다."
+    )
+    kinds = {"classes": "labels", "first_period": "count", "last_period": "count", "max_days": "whole"}
+    default_level = "hard"
+    ordered = (("first_period", "last_period"),)
+    classes: tuple[str, ...] = ()
+    first_period: int = 7
+    last_period: int | None = None
+    max_days: int = 1
+
+
+@dataclass(frozen=True)
+class TeacherMaxSpanCost(EnterpriseConstraint):
+    """Enterprise: periods from a teacher's first to last lesson of a day, beyond `max_span`. Default: soft, weight 1."""
+
+    name = "teacher_max_span_cost"
+    label_en = "Teacher day span"
+    label_ko = "교사 하루 체류 시간"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher) and each day, the periods from the first "
+        "lesson to the last one (both counted, idle periods between included) beyond max_span. One unit of cost is one "
+        "period; 0 means no listed teacher's day stretches over more than max_span periods."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 하루의 첫 수업부터 마지막 수업까지의 교시 "
+        "수(양 끝과 사이 공강 포함)가 max_span을 넘는 만큼입니다. 한 교시가 비용 1이며, 0이면 적은 교사의 "
+        "하루가 max_span 교시를 넘지 않습니다."
+    )
+    kinds = {"teachers": "labels", "max_span": "count"}
+    teachers: tuple[str, ...] = ()
+    max_span: int = 6
+
+
+@dataclass(frozen=True)
+class ClassMaxSpanCost(EnterpriseConstraint):
+    """Enterprise: periods from a class's first to last lesson of a day, beyond `max_span`. Default: soft, weight 1."""
+
+    name = "class_max_span_cost"
+    label_en = "Class day span"
+    label_ko = "학급 하루 체류 시간"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class) and each day, the periods from the first "
+        "lesson to the last one (both counted, idle periods between included) beyond max_span. One unit of cost is one "
+        "period; 0 means no listed class's day stretches over more than max_span periods."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 하루의 첫 수업부터 마지막 수업까지의 교시 "
+        "수(양 끝과 사이 공강 포함)가 max_span을 넘는 만큼입니다. 한 교시가 비용 1이며, 0이면 적은 학급의 "
+        "하루가 max_span 교시를 넘지 않습니다."
+    )
+    kinds = {"classes": "labels", "max_span": "count"}
+    classes: tuple[str, ...] = ()
+    max_span: int = 6
+
+
+@dataclass(frozen=True)
+class TeacherMaxGapsCost(EnterpriseConstraint):
+    """Enterprise: a teacher's idle periods beyond a daily and a weekly allowance. Default: soft, weight 1."""
+
+    name = "teacher_max_gaps_cost"
+    label_en = "Teacher idle periods limit"
+    label_ko = "교사 공강 한도"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher), the idle periods between lessons of a day "
+        "beyond max_per_day (None = no daily allowance), plus the idle periods of the week beyond max_per_week (None = no "
+        "weekly allowance). One unit of cost is one idle period too many; 0 means every listed teacher stays within both "
+        "allowances."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 하루의 수업 사이 공강이 "
+        "max_per_day(None이면 일일 한도 없음)를 넘는 만큼과 한 주의 공강 합이 "
+        "max_per_week(None이면 주간 한도 없음)를 넘는 만큼을 더합니다. 넘은 공강 한 교시가 비용 "
+        "1이며, 0이면 적은 교사가 두 한도 안에 있습니다."
+    )
+    kinds = {"teachers": "labels", "max_per_day": "whole", "max_per_week": "whole"}
+    teachers: tuple[str, ...] = ()
+    max_per_day: int | None = 1
+    max_per_week: int | None = None
+
+
+@dataclass(frozen=True)
+class ClassMaxGapsCost(EnterpriseConstraint):
+    """Enterprise: a class's idle periods beyond a daily and a weekly allowance. Default: soft, weight 1."""
+
+    name = "class_max_gaps_cost"
+    label_en = "Class idle periods limit"
+    label_ko = "학급 공강 한도"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class), the idle periods between lessons of a day "
+        "beyond max_per_day (None = no daily allowance), plus the idle periods of the week beyond max_per_week (None = no "
+        "weekly allowance). One unit of cost is one idle period too many; 0 means every listed class stays within both "
+        "allowances."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 하루의 수업 사이 공강이 "
+        "max_per_day(None이면 일일 한도 없음)를 넘는 만큼과 한 주의 공강 합이 "
+        "max_per_week(None이면 주간 한도 없음)를 넘는 만큼을 더합니다. 넘은 공강 한 교시가 비용 "
+        "1이며, 0이면 적은 학급이 두 한도 안에 있습니다."
+    )
+    kinds = {"classes": "labels", "max_per_day": "whole", "max_per_week": "whole"}
+    classes: tuple[str, ...] = ()
+    max_per_day: int | None = 0
+    max_per_week: int | None = None
+
+
+@dataclass(frozen=True)
+class TeacherLunchBreakCost(EnterpriseConstraint):
+    """Enterprise: teaching days without a free period in the lunch window. Default: hard, weight 1."""
+
+    name = "teacher_lunch_break_cost"
+    label_en = "Teacher lunch break"
+    label_ko = "교사 점심 시간 보장"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher) and each day they teach, 1 when fewer than "
+        "min_free of the periods first_period to last_period are free of lessons. One unit of cost is one day without a "
+        "lunch break; 0 means every listed teacher has min_free free periods in the window on each of their days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 수업이 있는 날에 first_period "
+        "교시부터 last_period 교시까지 중 수업 없는 교시가 min_free보다 적으면 1입니다. 점심을 못 "
+        "먹는 하루가 비용 1이며, 0이면 적은 교사가 출근하는 날마다 그 시간대에 min_free 교시 이상 비어 "
+        "있습니다."
+    )
+    kinds = {"teachers": "labels", "first_period": "count", "last_period": "count", "min_free": "count"}
+    default_level = "hard"
+    ordered = (("first_period", "last_period"),)
+    teachers: tuple[str, ...] = ()
+    first_period: int = 4
+    last_period: int = 5
+    min_free: int = 1
+
+
+@dataclass(frozen=True)
+class ClassLunchBreakCost(EnterpriseConstraint):
+    """Enterprise: school days of a class without a free period in the lunch window. Default: hard, weight 1."""
+
+    name = "class_lunch_break_cost"
+    label_en = "Class lunch break"
+    label_ko = "학급 점심 시간 보장"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class) and each day it has a lesson, 1 when fewer "
+        "than min_free of the periods first_period to last_period are free of lessons. One unit of cost is one day "
+        "without a lunch break; 0 means every listed class has min_free free periods in the window on each of its days."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날에 first_period "
+        "교시부터 last_period 교시까지 중 수업 없는 교시가 min_free보다 적으면 1입니다. 점심 시간이 "
+        "없는 하루가 비용 1이며, 0이면 적은 학급이 수업 있는 날마다 그 시간대에 min_free 교시 이상 비어 "
+        "있습니다."
+    )
+    kinds = {"classes": "labels", "first_period": "count", "last_period": "count", "min_free": "count"}
+    default_level = "hard"
+    ordered = (("first_period", "last_period"),)
+    classes: tuple[str, ...] = ()
+    first_period: int = 4
+    last_period: int = 5
+    min_free: int = 1
+
+
+@dataclass(frozen=True)
+class TeacherGapLengthCost(EnterpriseConstraint):
+    """Enterprise: idle stretches between a teacher's lessons longer than `max_length`. Default: soft, weight 1."""
+
+    name = "teacher_gap_length_cost"
+    label_en = "Teacher long idle stretch"
+    label_ko = "교사 연속 공강 길이"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher) and each stretch of idle periods between "
+        "two lessons of a day, the periods beyond max_length. One unit of cost is one period; 0 means no listed teacher "
+        "waits more than max_length periods in a row between lessons."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 하루의 두 수업 사이에 이어진 공강이 "
+        "max_length를 넘는 만큼을 셉니다. 한 교시가 비용 1이며, 0이면 적은 교사가 수업 사이에 "
+        "max_length 교시 넘게 연달아 기다리지 않습니다."
+    )
+    kinds = {"teachers": "labels", "max_length": "whole"}
+    teachers: tuple[str, ...] = ()
+    max_length: int = 1
+
+
+@dataclass(frozen=True)
+class TeacherSplitDaysCost(EnterpriseConstraint):
+    """Enterprise: free days between a teacher's first and last teaching day of the week. Default: soft, weight 1."""
+
+    name = "teacher_split_days_cost"
+    label_en = "Teaching days together"
+    label_ko = "교사 출근일 연속"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher), the days without a lesson between their "
+        "first and their last teaching day of the week, so that a part-time teacher's days come in a row. One unit of "
+        "cost is one such day; 0 means every listed teacher's teaching days are consecutive."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 한 주의 첫 출근일과 마지막 출근일 사이에 "
+        "수업이 없는 날을 셉니다. 시간제 교사의 출근일을 붙여 줍니다. 그런 하루가 비용 1이며, 0이면 적은 교사의 "
+        "출근일이 모두 이어져 있습니다."
+    )
+    kinds = {"teachers": "labels"}
+    teachers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TeacherPeriodBalanceCost(EnterpriseConstraint):
+    """Enterprise: the spread across teachers of lessons in one period (global). Default: soft, weight 1."""
+
+    name = "teacher_period_balance_cost"
+    label_en = "Fair share of one period"
+    label_ko = "특정 교시 공평 배분"
+    description_en = (
+        "The gap, among the listed teachers (teacher ids; empty = every teacher), between the teacher with the most days "
+        "teaching in period and the one with the fewest, such as an even share of first periods. One unit of cost is one "
+        "day; 0 means every listed teacher teaches in that period on as many days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사) 가운데 period 교시에 수업하는 날이 가장 많은 "
+        "교사와 가장 적은 교사의 일수 차이입니다. 1교시 수업을 고르게 나눌 때 씁니다. 하루가 비용 1이며, 0이면 "
+        "적은 교사가 그 교시에 같은 일수만큼 수업합니다."
+    )
+    kinds = {"teachers": "labels", "period": "count"}
+    teachers: tuple[str, ...] = ()
+    period: int = 1
+
+
+@dataclass(frozen=True)
+class CourseMinDaysBetweenCost(EnterpriseConstraint):
+    """Enterprise: two teaching days of a course fewer than `min_days` apart. Default: soft, weight 1."""
+
+    name = "course_min_days_between_cost"
+    label_en = "Days between a course's lessons"
+    label_ko = "수업 간 최소 간격"
+    description_en = (
+        "For every course, the pairs of days with a lesson that are fewer than min_days apart (2 = not on consecutive "
+        "days); with wrap, the last and the first day of the week count as neighbours. One unit of cost is one such pair "
+        "of days; 0 means every course's days are at least min_days apart."
+    )
+    description_ko = (
+        "수업(과목 배정)마다, 수업이 있는 두 날의 간격이 min_days보다 가까운 쌍을 셉니다(2면 이틀 연속 "
+        "금지). wrap이면 주의 마지막 날과 첫날도 이웃으로 봅니다. 그런 날짜 쌍 하나가 비용 1이며, 0이면 모든 "
+        "수업의 요일이 min_days 이상 떨어져 있습니다."
+    )
+    kinds = {"min_days": "count", "wrap": "flag"}
+    min_days: int = 2
+    wrap: bool = False
+
+
+@dataclass(frozen=True)
+class CourseSamePeriodCost(EnterpriseConstraint):
+    """Enterprise: lessons of a course away from the period it uses most. Default: soft, weight 1."""
+
+    name = "course_same_period_cost"
+    label_en = "Same period every day"
+    label_ko = "매일 같은 교시"
+    description_en = (
+        "For every course, the lessons (block lessons left out) that are not in the period the course uses most often "
+        "across the week. One unit of cost is one such lesson; 0 means every course always meets in the same period."
+    )
+    description_ko = (
+        "수업마다, 그 수업이 한 주에 가장 자주 쓰는 교시가 아닌 교시에 놓인 수업(블록 수업 제외)을 셉니다. 그런 "
+        "수업 하나가 비용 1이며, 0이면 모든 수업이 늘 같은 교시에 있습니다."
+    )
+
+
+@dataclass(frozen=True)
+class CoursePeriodVarietyCost(EnterpriseConstraint):
+    """Enterprise: lessons of a course that repeat a period it already uses on another day. Default: soft, weight 1."""
+
+    name = "course_period_variety_cost"
+    label_en = "Different periods across days"
+    label_ko = "요일마다 다른 교시"
+    description_en = (
+        "For every course and every period, the days it meets in that period beyond the first (block lessons left out), "
+        "so that a subject is not always in the same period. One unit of cost is one repeat; 0 means no course meets in "
+        "the same period on two days."
+    )
+    description_ko = (
+        "수업마다 교시마다, 그 교시에 수업하는 날이 하루를 넘는 만큼을 셉니다(블록 수업 제외). 한 과목이 늘 같은 "
+        "교시에 오지 않게 합니다. 반복 한 번이 비용 1이며, 0이면 어느 수업도 두 날에 같은 교시를 쓰지 않습니다."
+    )
+
+
+@dataclass(frozen=True)
+class UnintendedDoubleCost(EnterpriseConstraint):
+    """Enterprise: two lessons of a course back to back that are not a block. Default: soft, weight 1."""
+
+    name = "unintended_double_cost"
+    label_en = "Unplanned double periods"
+    label_ko = "의도하지 않은 연강"
+    description_en = (
+        "For every course, the pairs of its lessons in consecutive periods of a day that are not part of a block. One "
+        "unit of cost is one such pair; 0 means a course meets twice in a row only where a block asks for it."
+    )
+    description_ko = (
+        "수업마다, 블록이 아닌데 하루의 연달은 두 교시에 놓인 수업 쌍을 셉니다. 그런 쌍 하나가 비용 1이며, 0이면 "
+        "블록으로 정한 경우에만 같은 수업이 연달아 옵니다."
+    )
+
+
+@dataclass(frozen=True)
+class CoursePairRelationCost(EnterpriseConstraint):
+    """Enterprise: listed pairs of courses that break a relation between their lessons. Default: hard, weight 1."""
+
+    name = "course_pair_relation_cost"
+    label_en = "Relation between two courses"
+    label_ko = "두 수업 사이 관계"
+    description_en = (
+        "For every listed pair of courses (course ids), the days that break relation: not_overlapping counts the periods "
+        "both meet in; same_day the days only one of them meets; different_day the days both meet; adjacent the days both "
+        "meet without a lesson of one right next to a lesson of the other; consecutive the days both meet without a "
+        "lesson of the second right after one of the first; ordered the days a lesson of the first comes after the first "
+        "lesson of the second. A course id the timetable does not hold names nothing. 0 means every pair keeps the "
+        "relation."
+    )
+    description_ko = (
+        "pairs에 적은 수업 쌍(수업 id)마다 relation을 어긴 만큼을 셉니다. not_overlapping은 "
+        "둘이 함께 놓인 교시 수, same_day는 둘 중 하나만 있는 날, different_day는 둘 다 있는 "
+        "날, adjacent는 둘 다 있는데 서로 붙어 있지 않은 날, consecutive는 둘 다 있는데 첫째 바로 "
+        "다음 교시에 둘째가 오지 않는 날, ordered는 첫째 수업이 둘째의 첫 수업보다 뒤에 오는 날입니다. 시간표에 "
+        "없는 수업 id는 아무것도 가리키지 않습니다. 0이면 모든 쌍이 관계를 지킵니다."
+    )
+    kinds = {
+        "pairs": "label_pairs",
+        "relation": ("not_overlapping", "same_day", "different_day", "adjacent", "consecutive", "ordered"),
+    }
+    default_level = "hard"
+    pairs: tuple[tuple[str, str], ...] = ()
+    relation: str = "not_overlapping"
+
+
+@dataclass(frozen=True)
+class SubjectDailyLoadCost(EnterpriseConstraint):
+    """Enterprise: a class's periods of the listed subjects on a day, beyond a cap or in too long a run. Default: soft, weight 1."""
+
+    name = "subject_daily_load_cost"
+    label_en = "Demanding subjects per day"
+    label_ko = "집중 과목 일일 부담"
+    description_en = (
+        "For each of the listed class groups (class ids; empty = every class) and each day, the periods of the listed "
+        "subjects (subject ids; empty = every subject) above max_per_day (None = no cap), plus the periods beyond "
+        "max_consecutive in each unbroken run of them (None = no cap). One unit of cost is one period; 0 means no class "
+        "has more of those subjects on a day, or in a row, than allowed."
+    )
+    description_ko = (
+        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다 날마다, subjects에 적은 과목(과목 id, "
+        "비우면 모든 과목)의 교시 수가 max_per_day(None이면 상한 없음)를 넘는 만큼과, 그 과목이 연달아 "
+        "이어진 구간마다 max_consecutive(None이면 상한 없음)를 넘는 만큼을 더합니다. 한 교시가 비용 "
+        "1이며, 0이면 어느 학급도 그 과목을 하루에, 또는 연달아 허용보다 많이 듣지 않습니다."
+    )
+    kinds = {"subjects": "labels", "classes": "labels", "max_per_day": "whole", "max_consecutive": "count"}
+    subjects: tuple[str, ...] = ()
+    classes: tuple[str, ...] = ()
+    max_per_day: int | None = 3
+    max_consecutive: int | None = None
+
+
+@dataclass(frozen=True)
+class SubjectSuccessionCost(EnterpriseConstraint):
+    """Enterprise: a subject that follows another one too closely in a class's day. Default: soft, weight 1."""
+
+    name = "subject_succession_cost"
+    label_en = "Subject order within a day"
+    label_ko = "과목 순서 간격"
+    description_en = (
+        "For every class and day, the pairs of a lesson of first_subjects and a later lesson of then_subjects (subject "
+        "ids) with fewer than min_gap periods from the one to the other (1 = not in the very next period), such as "
+        "mathematics right after physical education. One unit of cost is one such pair; 0 means no listed subject follows "
+        "the other that closely. With either list empty the cost is 0."
+    )
+    description_ko = (
+        "학급마다 날마다, first_subjects의 수업 뒤에 then_subjects의 수업(과목 id)이 "
+        "min_gap 교시 안에 오는 쌍을 셉니다(1이면 바로 다음 교시 금지). 체육 바로 뒤의 수학 같은 "
+        "경우입니다. 그런 쌍 하나가 비용 1이며, 0이면 적은 과목이 그만큼 가까이 이어지지 않습니다. 두 목록 중 "
+        "하나가 비면 비용은 0입니다."
+    )
+    kinds = {"first_subjects": "labels", "then_subjects": "labels", "min_gap": "count"}
+    first_subjects: tuple[str, ...] = ()
+    then_subjects: tuple[str, ...] = ()
+    min_gap: int = 1
+
+
+@dataclass(frozen=True)
+class StandbyTeacherCost(EnterpriseConstraint):
+    """Enterprise: periods with too few teachers free to cover a lesson (global). Default: soft, weight 1."""
+
+    name = "standby_teacher_cost"
+    label_en = "Teachers free for cover"
+    label_ko = "보강 대기 교사"
+    description_en = (
+        "For every period of the week, how many of the listed teachers (teacher ids; empty = every teacher) without a "
+        "lesson then fall short of min_free, so that someone can stand in for an absent colleague. One unit of cost is "
+        "one missing free teacher in one period; 0 means min_free listed teachers are free in every period."
+    )
+    description_ko = (
+        "한 주의 교시마다, teachers에 적은 교사(교사 id, 비우면 모든 교사) 가운데 그 교시에 수업이 없는 "
+        "교사가 min_free에 모자라는 만큼을 셉니다. 결근한 교사를 대신할 사람을 남겨 둡니다. 한 교시에 모자란 "
+        "교사 한 명이 비용 1이며, 0이면 모든 교시에 적은 교사 min_free명이 비어 있습니다."
+    )
+    kinds = {"teachers": "labels", "min_free": "count"}
+    teachers: tuple[str, ...] = ()
+    min_free: int = 1
+
+
+@dataclass(frozen=True)
+class ClassTeacherDailyCost(EnterpriseConstraint):
+    """Enterprise: school days on which a class has no lesson with its homeroom teacher. Default: soft, weight 1."""
+
+    name = "class_teacher_daily_cost"
+    label_en = "Homeroom teacher every day"
+    label_ko = "담임 매일 수업"
+    description_en = (
+        "For every listed pair of a class and a teacher (class id, teacher id), the days the class has lessons but none "
+        "with that teacher (several pairs of one class: none with any of them). One unit of cost is one such day; 0 means "
+        "every listed class meets its homeroom teacher on each of its days."
+    )
+    description_ko = (
+        "pairs에 적은 학급과 교사의 쌍(학급 id, 교사 id)마다, 학급에 수업은 있는데 그 교사와의 수업이 없는 "
+        "날을 셉니다(한 학급에 쌍이 여럿이면 그중 누구와도 없는 날). 그런 하루가 비용 1이며, 0이면 적은 학급이 "
+        "수업 있는 날마다 담임을 만납니다."
+    )
+    kinds = {"pairs": "label_pairs"}
+    pairs: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class BlockAcrossBreakCost(EnterpriseConstraint):
+    """Enterprise: block lessons on both sides of a listed break. Default: hard, weight 1."""
+
+    name = "block_across_break_cost"
+    label_en = "Blocks not across a break"
+    label_ko = "쉬는 시간에 걸친 블록"
+    description_en = (
+        "For every course and day, the breaks listed in after_periods (a break falls right after each of those periods, "
+        "such as lunch after period 4) with a block lesson of the course in the period before and in the period after. "
+        "One unit of cost is one block split by a break; 0 means no block runs across a listed break."
+    )
+    description_ko = (
+        "수업마다 날마다, after_periods에 적은 쉬는 시간(적은 교시 바로 뒤, 예: 4교시 뒤 점심)의 앞 "
+        "교시와 뒤 교시에 모두 그 수업의 블록 수업이 놓인 경우를 셉니다. 쉬는 시간에 걸친 블록 하나가 비용 1이며, "
+        "0이면 어떤 블록도 적은 쉬는 시간을 넘어가지 않습니다."
+    )
+    kinds = {"after_periods": "indices"}
+    default_level = "hard"
+    after_periods: tuple[int, ...] = ()
+
+
 course_day_spread_cost = CourseDaySpreadCost()
 late_subject_cost = LateSubjectCost()
 teacher_room_change_cost = TeacherRoomChangeCost()
 teacher_max_days_cost = TeacherMaxDaysCost()
 class_last_period_cost = ClassLastPeriodCost()
 teacher_daily_load_balance_cost = TeacherDailyLoadBalanceCost()
+class_daily_periods_cost = ClassDailyPeriodsCost()
+teacher_min_daily_periods_cost = TeacherMinDailyPeriodsCost()
+class_late_start_cost = ClassLateStartCost()
+teacher_interval_max_days_cost = TeacherIntervalMaxDaysCost()
+class_interval_max_days_cost = ClassIntervalMaxDaysCost()
+teacher_max_span_cost = TeacherMaxSpanCost()
+class_max_span_cost = ClassMaxSpanCost()
+teacher_max_gaps_cost = TeacherMaxGapsCost()
+class_max_gaps_cost = ClassMaxGapsCost()
+teacher_lunch_break_cost = TeacherLunchBreakCost()
+class_lunch_break_cost = ClassLunchBreakCost()
+teacher_gap_length_cost = TeacherGapLengthCost()
+teacher_split_days_cost = TeacherSplitDaysCost()
+teacher_period_balance_cost = TeacherPeriodBalanceCost()
+course_min_days_between_cost = CourseMinDaysBetweenCost()
+course_same_period_cost = CourseSamePeriodCost()
+course_period_variety_cost = CoursePeriodVarietyCost()
+unintended_double_cost = UnintendedDoubleCost()
+course_pair_relation_cost = CoursePairRelationCost()
+subject_daily_load_cost = SubjectDailyLoadCost()
+subject_succession_cost = SubjectSuccessionCost()
+standby_teacher_cost = StandbyTeacherCost()
+class_teacher_daily_cost = ClassTeacherDailyCost()
+block_across_break_cost = BlockAcrossBreakCost()
 
 
 def enterprise_constraints() -> list[Constraint]:

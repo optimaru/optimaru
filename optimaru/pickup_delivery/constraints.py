@@ -99,31 +99,40 @@ from .._constraint import enterprise_constraints as _enterprise_constraints
 
 __all__ = [
     "Constraint",
+    "DirectShipmentCost",
     "DisruptionCost",
+    "DriverConsistencyCost",
     "EmissionCost",
     "EnclosingCircleRadiusCost",
+    "FirstInFirstOutCost",
     "IncompatibleRequestsCost",
     "LastInFirstOutCost",
     "LatencyCost",
     "Level",
+    "MaxContinuousDrivingCost",
     "MaxEndTimeCost",
     "MaxRideTimeCost",
+    "MaxRouteDistanceCost",
     "MaxRouteDurationCost",
     "MaxRouteRadiusCost",
     "MaxStopsCost",
     "MaxTravelTimeCost",
     "MaxWaitingTimeCost",
     "MinCapacityUtilizationCost",
+    "MinStopsCost",
     "PairedRequestCost",
     "PickupBeforeDropoffCost",
     "PinnedStopsCost",
     "ProfileForbiddenRequestCost",
     "ProfilePreferredRequestCost",
     "RequestGroupCost",
+    "RequestVehicleCost",
     "RequiredVehicleCost",
     "RouteDurationCost",
     "SameVehicleCost",
     "Score",
+    "SeparateVehicleRequestsCost",
+    "SoftDeadlineCost",
     "SquaredOrderAgeCost",
     "TerritoryCost",
     "TravelDistanceCost",
@@ -133,33 +142,43 @@ __all__ = [
     "VehicleFixedCost",
     "VehicleMaxEndTimeCost",
     "VehicleOvertimeCost",
+    "WaitingTimeCost",
     "WorkloadBalanceCost",
+    "direct_shipment_cost",
     "disruption_cost",
+    "driver_consistency_cost",
     "emission_cost",
     "enclosing_circle_radius_cost",
     "enterprise_constraints",
+    "first_in_first_out_cost",
     "get_constraints",
     "incompatible_requests_cost",
     "last_in_first_out_cost",
     "latency_cost",
+    "max_continuous_driving_cost",
     "max_end_time_cost",
     "max_ride_time_cost",
+    "max_route_distance_cost",
     "max_route_duration_cost",
     "max_route_radius_cost",
     "max_stops_cost",
     "max_travel_time_cost",
     "max_waiting_time_cost",
     "min_capacity_utilization_cost",
+    "min_stops_cost",
     "paired_request_cost",
     "pickup_before_dropoff_cost",
     "pinned_stops_cost",
     "profile_forbidden_request_cost",
     "profile_preferred_request_cost",
     "request_group_cost",
+    "request_vehicle_cost",
     "required_vehicle_cost",
     "route_duration_cost",
     "same_vehicle_cost",
     "score",
+    "separate_vehicle_requests_cost",
+    "soft_deadline_cost",
     "squared_order_age_cost",
     "territory_cost",
     "travel_distance_cost",
@@ -169,6 +188,7 @@ __all__ = [
     "vehicle_fixed_cost",
     "vehicle_max_end_time_cost",
     "vehicle_overtime_cost",
+    "waiting_time_cost",
     "workload_balance_cost",
 ]
 
@@ -928,6 +948,218 @@ class TerritoryCost(EnterpriseConstraint):
     vehicle_zones: tuple[tuple[int, str], ...] = ()  # (vehicle, zone); a vehicle may have several
 
 
+@dataclass(frozen=True)
+class SeparateVehicleRequestsCost(EnterpriseConstraint):
+    """Enterprise: listed pairs of requests served by one vehicle. Default: hard, weight 1."""
+
+    name = "separate_vehicle_requests_cost"
+    label_en = "Requests on separate vehicles"
+    label_ko = "요청 차량 분리"
+    description_en = (
+        "Pairs of requests that must not be served by the same vehicle at all, even one after the other, such "
+        "as loads of competing customers. A request is served by the vehicle that picks it up. One unit of "
+        "cost is one listed pair on one vehicle; 0 means every pair is split over two vehicles."
+    )
+    description_ko = (
+        "한 차량이 차례로 싣더라도 같이 맡으면 안 되는 요청 쌍을 셉니다. 경쟁 관계인 고객의 화물 같은 경우입니다. "
+        "요청은 수거를 맡은 차량의 것입니다. 한 차량에 오른 쌍 하나가 비용 1이며, 0이면 모든 쌍이 서로 다른 차량에 나뉩니다."
+    )
+    kinds = {"pairs": "index_pairs"}
+    default_level = "hard"
+    pairs: tuple[tuple[int, int], ...] = ()  # (request, request): positions in plan.deliveries
+
+
+@dataclass(frozen=True)
+class DirectShipmentCost(EnterpriseConstraint):
+    """Enterprise: requests with another stop between pickup and dropoff. Default: hard, weight 1."""
+
+    name = "direct_shipment_cost"
+    label_en = "Direct shipment"
+    label_ko = "직송"
+    description_en = (
+        "Requests whose vehicle makes any other stop between their pickup and their dropoff, for loads that "
+        "must go straight to their destination. requests lists them (None = every request). One unit of cost "
+        "is one such request; 0 means every listed request is driven directly."
+    )
+    description_ko = (
+        "수거와 하차 사이에 차량이 다른 정지를 들르는 요청을 셉니다. 목적지로 곧장 가야 하는 화물에 씁니다. "
+        "requests에 대상 요청을 적습니다(None이면 모든 요청). 그런 요청 하나가 비용 1이며, 0이면 적은 요청이 모두 직행합니다."
+    )
+    kinds = {"requests": "indices"}
+    default_level = "hard"
+    requests: tuple[int, ...] | None = None  # positions in plan.deliveries; None = every request
+
+
+@dataclass(frozen=True)
+class FirstInFirstOutCost(EnterpriseConstraint):
+    """Enterprise: dropoffs out of pickup order. Default: hard, weight 1."""
+
+    name = "first_in_first_out_cost"
+    label_en = "First in, first out"
+    label_ko = "선입선출 하차"
+    description_en = (
+        "Dropoffs whose load is not the earliest one loaded among those still on board, so that loads leave "
+        "a vehicle in the order they came on (a conveyor or a front-to-back bay). One unit of cost is one "
+        "such dropoff; 0 means every load comes off in loading order."
+    )
+    description_ko = (
+        "아직 실려 있는 짐 가운데 가장 먼저 실은 것이 아닌 짐을 내리는 하차를 셉니다. 실은 순서대로 내려야 하는 차량"
+        "(컨베이어식, 앞에서 뒤로 채우는 적재함)에 씁니다. 그런 하차 하나가 비용 1이며, 0이면 모든 짐이 실은 순서대로 내립니다."
+    )
+    default_level = "hard"
+
+
+@dataclass(frozen=True)
+class SoftDeadlineCost(EnterpriseConstraint):
+    """Enterprise: lateness of a dropoff past a soft deadline, weighted per request. Default: soft, weight 1."""
+
+    name = "soft_deadline_cost"
+    label_en = "Soft deadline"
+    label_ko = "희망 도착 기한"
+    description_en = (
+        "Seconds a request's dropoff starts after its soft deadline (seconds on the plan's clock, like the "
+        "time windows), times the request's priority in priorities (1 when not listed). Unlike a time window, "
+        "being late is allowed but costs. One unit of cost is one weighted second late; 0 means every "
+        "deadline is met."
+    )
+    description_ko = (
+        "요청의 하차가 희망 기한(시간 창과 같은 기준의 초) 뒤에 시작한 초에 priorities의 우선순위(없으면 1)를 곱합니다. "
+        "시간 창과 달리 늦어도 되지만 비용이 듭니다. 가중한 1초 지연이 비용 1이며, 0이면 모든 기한을 지킵니다."
+    )
+    kinds = {"deadlines": "index_numbers", "priorities": "index_numbers"}
+    deadlines: tuple[tuple[int, float], ...] = ()  # (request, seconds)
+    priorities: tuple[tuple[int, float], ...] = ()  # (request, multiplier)
+
+
+@dataclass(frozen=True)
+class MaxRouteDistanceCost(EnterpriseConstraint):
+    """Enterprise: driving distance beyond a per-vehicle limit. Default: hard, weight 1."""
+
+    name = "max_route_distance_cost"
+    label_en = "Maximum route distance"
+    label_ko = "최대 경로 거리"
+    description_en = (
+        "Meters a vehicle drives beyond its distance limit: max_meters for every vehicle, or a limit of its "
+        "own in per_vehicle. One unit of cost is one meter over the limit; 0 means every route is within it."
+    )
+    description_ko = (
+        "차량이 거리 한도를 넘겨 달린 미터입니다. 한도는 모든 차량에 같은 max_meters이거나 per_vehicle에 적은 차량별 "
+        "값입니다. 1미터 초과가 비용 1이며, 0이면 모든 경로가 한도 안에 있습니다."
+    )
+    kinds = {"max_meters": "amount", "per_vehicle": "index_numbers"}
+    default_level = "hard"
+    max_meters: float | None = None  # None = no limit for the vehicles per_vehicle leaves out
+    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, meters)
+
+
+@dataclass(frozen=True)
+class MaxContinuousDrivingCost(EnterpriseConstraint):
+    """Enterprise: driving without a long enough rest. Default: hard, weight 1."""
+
+    name = "max_continuous_driving_cost"
+    label_en = "Continuous driving limit"
+    label_ko = "연속 운전 제한"
+    description_en = (
+        "Seconds a driver drives beyond max_driving_seconds since the last rest of at least min_rest_seconds "
+        "(waiting at a stop for its window to open). The defaults are four and a half hours and 45 minutes. "
+        "One unit of cost is one second over; 0 means no driver drives longer than the limit without resting."
+    )
+    description_ko = (
+        "마지막으로 min_rest_seconds 이상 쉰 뒤(정지에서 시간 창을 기다린 대기) max_driving_seconds를 넘겨 운전한 "
+        "초입니다. 기본값은 4시간 30분과 45분입니다. 1초 초과가 비용 1이며, 0이면 아무도 쉬지 않고 한도보다 오래 운전하지 않습니다."
+    )
+    kinds = {"max_driving_seconds": "positive", "min_rest_seconds": "positive"}
+    default_level = "hard"
+    max_driving_seconds: float = 16200.0
+    min_rest_seconds: float = 2700.0
+
+
+@dataclass(frozen=True)
+class DriverConsistencyCost(EnterpriseConstraint):
+    """Enterprise: requests served by a different vehicle than last time. Default: soft, weight 1."""
+
+    name = "driver_consistency_cost"
+    label_en = "Driver consistency"
+    label_ko = "담당 기사 유지"
+    description_en = (
+        "Requests picked up by another vehicle than the one listed for them in previous_vehicle, so that "
+        "customers keep the driver they know. One unit of cost is one such request; 0 means every listed "
+        "request keeps its vehicle."
+    )
+    description_ko = (
+        "previous_vehicle에 적힌 차량이 아닌 다른 차량이 수거한 요청을 셉니다. 고객이 익숙한 기사를 계속 만나게 합니다. "
+        "그런 요청 하나가 비용 1이며, 0이면 적힌 요청이 모두 같은 차량에 남습니다."
+    )
+    kinds = {"previous_vehicle": "index_pairs"}
+    previous_vehicle: tuple[tuple[int, int], ...] = ()  # (request, vehicle)
+
+
+@dataclass(frozen=True)
+class MinStopsCost(EnterpriseConstraint):
+    """Enterprise: stops a used vehicle falls short of a minimum. Default: soft, weight 1."""
+
+    name = "min_stops_cost"
+    label_en = "Minimum stops"
+    label_ko = "최소 정지 수"
+    description_en = (
+        "Stops a vehicle that is used falls short of its minimum: min_stops for every vehicle, or a minimum "
+        "of its own in per_vehicle, so that no driver is sent out for too little work. A vehicle without "
+        "stops is not counted. One unit of cost is one missing stop; 0 means every used vehicle has enough."
+    )
+    description_ko = (
+        "쓰이는 차량의 정지 수가 최소치에 모자란 만큼입니다. 최소치는 모든 차량에 같은 min_stops이거나 per_vehicle에 "
+        "적은 차량별 값입니다. 너무 적은 일로 기사를 내보내지 않게 합니다. 정지가 없는 차량은 세지 않습니다. "
+        "모자란 정지 하나가 비용 1이며, 0이면 쓰이는 모든 차량이 최소치를 채웁니다."
+    )
+    kinds = {"min_stops": "whole", "per_vehicle": "index_counts"}
+    min_stops: int = 4  # two requests
+    per_vehicle: tuple[tuple[int, int], ...] = ()  # (vehicle, stops)
+
+
+@dataclass(frozen=True)
+class WaitingTimeCost(EnterpriseConstraint):
+    """Enterprise: every second a vehicle waits at a stop, at a rate per vehicle. Default: soft, weight 1."""
+
+    name = "waiting_time_cost"
+    label_en = "Waiting time"
+    label_ko = "대기 시간"
+    description_en = (
+        "Seconds the vehicles wait at stops for a time window to open, each times its vehicle's rate (rate "
+        "for every vehicle, or a rate of its own in per_vehicle), so that idle time is priced apart from "
+        "driving. One unit of cost is one second waited at rate 1; 0 means no vehicle waits."
+    )
+    description_ko = (
+        "차량이 정지에서 시간 창이 열리기를 기다린 초에 그 차량의 단가(모든 차량에 같은 rate, 또는 per_vehicle의 "
+        "차량별 값)를 곱합니다. 대기 시간을 운전 시간과 따로 값 매깁니다. 단가 1에서 1초 대기가 비용 1이며, 0이면 "
+        "어느 차량도 기다리지 않습니다."
+    )
+    kinds = {"rate": "amount", "per_vehicle": "index_numbers"}
+    rate: float = 1.0
+    per_vehicle: tuple[tuple[int, float], ...] = ()  # (vehicle, rate)
+
+
+@dataclass(frozen=True)
+class RequestVehicleCost(EnterpriseConstraint):
+    """Enterprise: a cost for each listed (request, vehicle) assignment. Default: soft, weight 1."""
+
+    name = "request_vehicle_cost"
+    label_en = "Request-vehicle cost"
+    label_ko = "요청·차량별 비용"
+    description_en = (
+        "The sum of the costs listed in costs as (request, vehicle, cost) for every request picked up by that "
+        "vehicle: a carrier's fee per order, or a ranking of which driver suits which customer. A pair that is "
+        "not listed costs nothing. One unit of cost is one unit of the listed cost; 0 means no listed "
+        "assignment is used."
+    )
+    description_ko = (
+        "costs에 (요청, 차량, 비용)으로 적은 값을, 그 차량이 수거한 요청마다 더합니다. 운송사의 건당 요금이나 어느 "
+        "기사가 어느 고객에 맞는지의 순위에 씁니다. 적지 않은 조합은 비용이 없습니다. 적은 비용의 1이 비용 1이며, "
+        "0이면 적은 조합이 하나도 쓰이지 않습니다."
+    )
+    kinds = {"costs": "index_pair_numbers"}
+    costs: tuple[tuple[int, int, float], ...] = ()  # (request, vehicle, cost)
+
+
 max_ride_time_cost = MaxRideTimeCost()
 last_in_first_out_cost = LastInFirstOutCost()
 incompatible_requests_cost = IncompatibleRequestsCost()
@@ -936,6 +1168,16 @@ max_waiting_time_cost = MaxWaitingTimeCost()
 vehicle_overtime_cost = VehicleOvertimeCost()
 emission_cost = EmissionCost()
 territory_cost = TerritoryCost()
+separate_vehicle_requests_cost = SeparateVehicleRequestsCost()
+direct_shipment_cost = DirectShipmentCost()
+first_in_first_out_cost = FirstInFirstOutCost()
+soft_deadline_cost = SoftDeadlineCost()
+max_route_distance_cost = MaxRouteDistanceCost()
+max_continuous_driving_cost = MaxContinuousDrivingCost()
+driver_consistency_cost = DriverConsistencyCost()
+min_stops_cost = MinStopsCost()
+waiting_time_cost = WaitingTimeCost()
+request_vehicle_cost = RequestVehicleCost()
 
 
 def enterprise_constraints() -> list[Constraint]:

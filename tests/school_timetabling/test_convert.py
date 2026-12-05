@@ -33,12 +33,13 @@ def test_course_expansion(problem):
 
 
 def test_the_table_carries_the_problems_ids(problem):
-    """Teacher, class and subject ids by dense index, for constraints whose parameters name them."""
+    """Teacher, class, subject and course ids by dense index, for constraints whose parameters name them."""
     conv = convert_problem(problem)
     table = conv.table
     assert table.teacher_ids == [teacher["id"] for teacher in problem["teachers"]]
     assert table.class_ids == [group["id"] for group in problem["class_groups"]]
     assert len(table.course_subject_ids) == len(conv.groups)
+    assert table.course_ids == [list(group.course_ids) for group in conv.groups]
     for group, subjects in zip(conv.groups, table.course_subject_ids, strict=True):
         assert subjects == [conv.courses_by_id[course_id]["subject_id"] for course_id in group.course_ids]
     for lesson in table.lessons:
