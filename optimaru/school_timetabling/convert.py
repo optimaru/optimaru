@@ -359,6 +359,7 @@ def convert_problem(problem) -> ConvertedProblem:
     table.teacher_ids = [t["id"] for t in teachers]
     table.class_ids = [cg["id"] for cg in class_groups]
     table.course_subject_ids = [[courses_by_id[c]["subject_id"] for c in group.course_ids] for group in groups]
+    table.course_ids = [list(group.course_ids) for group in groups]
 
     return ConvertedProblem(
         table=table,
