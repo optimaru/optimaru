@@ -185,7 +185,11 @@ _PARAMETER_KINDS = {
     "index_pairs": "a list of [index, index] pairs",
     "index_labels": "a list of [index, label] pairs (label: a non-empty string)",
     "index_numbers": "a list of [index, number] pairs (number: finite and >= 0)",
+    "index_pair_numbers": "a list of [index, index, number] triples (number: finite and >= 0)",
     "labels": "a list of non-empty strings",
+    "label_pairs": "a list of [label, label] pairs (labels: non-empty strings)",
+    "label_numbers": "a list of [label, number] pairs (number: finite and >= 0)",
+    "whole": "an int >= 0",
     "count": "an int >= 1",
     "amount": "a finite number >= 0",
     "positive": "a finite number > 0",
@@ -222,6 +226,22 @@ def _pairs(value: Any, second: Callable[[Any], bool]) -> tuple | None:
     return tuple(out)
 
 
+def _tuples(value: Any, checks: tuple, casts: tuple) -> tuple | None:
+    """A list of fixed-length rows, each entry passing its check; ``casts`` normalizes an entry
+    (None keeps it)."""
+    if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
+        return None
+    out = []
+    for item in value:
+        if isinstance(item, (str, bytes)) or not isinstance(item, Iterable):
+            return None
+        row = tuple(item)
+        if len(row) != len(checks) or not all(check(entry) for check, entry in zip(checks, row, strict=True)):
+            return None
+        out.append(tuple(entry if cast is None else cast(entry) for cast, entry in zip(casts, row, strict=True)))
+    return tuple(out)
+
+
 def _items(value: Any, check: Callable[[Any], bool]) -> tuple | None:
     if isinstance(value, (str, bytes)) or not isinstance(value, Iterable):
         return None
@@ -253,8 +273,18 @@ def _parameter(name: str, field_name: str, kind: Any, value: Any) -> Any:
             checked = _pairs(value, _a_label)
         elif kind == "index_numbers":
             checked = _pairs(value, lambda number: _a_number(number) and number >= 0)
+        elif kind == "index_pair_numbers":
+            checked = _tuples(
+                value, (_an_index, _an_index, lambda number: _a_number(number) and number >= 0), (int, int, None)
+            )
         elif kind == "labels":
             checked = _items(value, _a_label)
+        elif kind == "label_pairs":
+            checked = _tuples(value, (_a_label, _a_label), (None, None))
+        elif kind == "label_numbers":
+            checked = _tuples(value, (_a_label, lambda number: _a_number(number) and number >= 0), (None, None))
+        elif kind == "whole":
+            checked = int(value) if _an_index(value) else None
         elif kind == "count":
             checked = int(value) if _an_index(value) and value >= 1 else None
         elif kind == "amount":
