@@ -381,3 +381,16 @@ def test_box_sizing_declares_its_enterprise_constraints():
         constraints.MinBoxFillCost(min_ratio=0)
     with pytest.raises(ValueError):
         constraints.ParcelClearanceCost(clearance=-1)
+
+
+@pytest.mark.parametrize("use_case, spec", EVERY_SPEC)
+def test_parameter_kinds_describes_every_declared_kind(use_case, spec):
+    described = type(spec).parameter_kinds()
+    assert list(described) == list(type(spec).kinds)
+    for name, row in described.items():
+        kind = type(spec).kinds[name]
+        if isinstance(kind, tuple):
+            assert row == {"choices": list(kind)}
+            assert getattr(spec, name) in kind
+        else:
+            assert row["kind"] == kind and row["expects"]

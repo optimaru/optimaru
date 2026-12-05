@@ -548,6 +548,8 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
 - They are not part of `get_constraints()` or `constraint_info()`: the default selection and
   the catalog hold what this engine scores. Each spec states the level it gets with
   `level=None` (`default_level`) and what one unit of its raw cost is (`description_en`).
+  `<Spec>.parameter_kinds()` says what each parameter takes: the kind's name and a sentence
+  about it, or the allowed words.
 - This engine does not score them. A solve on this machine, `constraint_costs()` and
   `score()` with one in the selection raise `optimaru.EnterpriseOnlyError` (a `ValueError`)
   instead of solving without it. The API answers an account without the Enterprise edition

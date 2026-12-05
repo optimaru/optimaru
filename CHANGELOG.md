@@ -8,6 +8,9 @@
   listed parcels): declared, checked and sent to the API like the others, refused by this engine
   with `optimaru.EnterpriseOnlyError`. Box sizing's bindings include a build's
   `bs/ext/constraints.hpp` when it exists, like the other use cases with such constraints.
+- **`EnterpriseConstraint.parameter_kinds()`** says what each domain parameter of a spec takes:
+  the kind's name and its one-sentence description, or the allowed words. For forms and
+  references that show the parameters (the optimaru console reads it).
 - **Employee scheduling: constraint parameters that take one of a few words list them in the
   JSON schema.** `rolling_window_cost.measure`, `shift_near_day_off_cost.days` and
   `max_distinct_locations_cost.period` are enums in `SchedulingInput`'s schema (they were plain
