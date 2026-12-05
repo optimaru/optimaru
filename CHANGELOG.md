@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
+
+**From 0.16.0.** No API is removed or renamed. New: 87 more Enterprise constraint specs in ten use
+cases (147 in all), six parameter kinds for them and `course_ids` on school timetabling's table.
+Fixed: scores that were wrong in routing and in several scheduling use cases, and inputs that used
+to be read out of bounds are now refused. A score changes only in the cases each entry names, and
+input that an entry lists as refused now raises `ValueError` or fails validation.
 
 - **87 more Enterprise constraints, in ten use cases (147 in all).** Declared, checked and sent
   to the API like the first 60; this engine still refuses to score them
