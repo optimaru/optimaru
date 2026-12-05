@@ -78,6 +78,7 @@ __all__ = [
     "DesiredShiftCost",
     "DisruptionCost",
     "EmployeeUnavailabilityCost",
+    "IdenticalWeekendShiftCost",
     "Level",
     "LocationImbalanceCost",
     "LocationRunGapCost",
@@ -85,29 +86,39 @@ __all__ = [
     "MaxConsecutiveDaysCost",
     "MaxConsecutiveDaysOffCost",
     "MaxConsecutiveNightsCost",
+    "MaxConsecutiveWeekendsCost",
+    "MaxDistinctLocationsCost",
     "MaxOneShiftPerDayCost",
     "MaxTotalMinutesCost",
     "MaxWeeklyMinutesCost",
+    "MaxWorkingWeekendsCost",
     "MinConsecutiveDaysCost",
+    "MinConsecutiveDaysOffCost",
     "MinRestCost",
     "MinSeniorPerDayCost",
+    "MinTotalMinutesCost",
     "MinWeeklyMinutesCost",
     "MinWeeklyRestDaysCost",
     "NightShareImbalanceCost",
     "RequiredSkillCost",
     "RestAfterConsecutiveWorkCost",
     "RestAfterLocationRunCost",
+    "RollingWindowCost",
     "Score",
     "ShiftCountGapCost",
     "ShiftCountImbalanceCost",
     "ShiftCoverageCost",
+    "ShiftNearDayOffCost",
     "ShiftOverlapCost",
     "ShiftStartVariationCost",
+    "SiteChangeRestCost",
     "SplitWeekendCost",
     "TargetDaysOffCost",
     "UnassignedShiftsCost",
     "UndesiredDayCost",
+    "UndesiredShiftCost",
     "WeekendShareImbalanceCost",
+    "WeeklyContinuousRestCost",
     "WeeklyMinutesGapCost",
     "WorkerDayCountInRangeCost",
     "WorkerLocationCountCost",
@@ -121,6 +132,7 @@ __all__ = [
     "employee_unavailability_cost",
     "enterprise_constraints",
     "get_constraints",
+    "identical_weekend_shift_cost",
     "instance_keys",
     "location_imbalance_cost",
     "location_run_gap_cost",
@@ -128,29 +140,39 @@ __all__ = [
     "max_consecutive_days_cost",
     "max_consecutive_days_off_cost",
     "max_consecutive_nights_cost",
+    "max_consecutive_weekends_cost",
+    "max_distinct_locations_cost",
     "max_one_shift_per_day_cost",
     "max_total_minutes_cost",
     "max_weekly_minutes_cost",
+    "max_working_weekends_cost",
     "min_consecutive_days_cost",
+    "min_consecutive_days_off_cost",
     "min_rest_cost",
     "min_senior_per_day_cost",
+    "min_total_minutes_cost",
     "min_weekly_minutes_cost",
     "min_weekly_rest_days_cost",
     "night_share_imbalance_cost",
     "required_skill_cost",
     "rest_after_consecutive_work_cost",
     "rest_after_location_run_cost",
+    "rolling_window_cost",
     "score",
     "shift_count_gap_cost",
     "shift_count_imbalance_cost",
     "shift_coverage_cost",
+    "shift_near_day_off_cost",
     "shift_overlap_cost",
     "shift_start_variation_cost",
+    "site_change_rest_cost",
     "split_weekend_cost",
     "target_days_off_cost",
     "unassigned_shifts_cost",
     "undesired_day_cost",
+    "undesired_shift_cost",
     "weekend_share_imbalance_cost",
+    "weekly_continuous_rest_cost",
     "weekly_minutes_gap_cost",
     "worker_day_count_in_range_cost",
     "worker_location_count_cost",
@@ -1183,6 +1205,263 @@ class MaxTotalMinutesCost(_Scoped, EnterpriseConstraint):
     value: int = 9600
 
 
+@dataclass(frozen=True)
+class MaxWorkingWeekendsCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: worked weekends beyond `value` over the schedule. Default: hard, weight 1."""
+
+    name = "max_working_weekends_cost"
+    label_en = "Max working weekends"
+    label_ko = "최대 주말 근무 횟수"
+    description_en = (
+        "Weekends an employee works beyond value (default 2) over the whole schedule. A weekend counts when "
+        "any shift starts on its Saturday or Sunday (first_weekday: the weekday of day 0, 0 = Monday). One "
+        "unit of cost is one weekend too many; 0 means nobody works more than value weekends."
+    )
+    description_ko = (
+        "직원이 일정 전체에서 value(기본 2)를 넘겨 일한 주말의 수입니다. 토요일이나 일요일에 시작하는 근무가 하나라도 "
+        "있으면 그 주말을 일한 것으로 셉니다(first_weekday는 0일째의 요일, 0 = 월요일). 초과한 주말 하나가 비용 1이며, "
+        "0이면 아무도 value번보다 많은 주말을 일하지 않습니다."
+    )
+    default_level = "hard"
+    bounds = {"value": {"ge": 0}, "first_weekday": {"ge": 0, "le": 6}}
+    value: int = 2
+    first_weekday: int = 0
+
+
+@dataclass(frozen=True)
+class MaxConsecutiveWeekendsCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: worked weekends in a row beyond `value`. Default: soft, weight 1."""
+
+    name = "max_consecutive_weekends_cost"
+    label_en = "Max consecutive weekends"
+    label_ko = "최대 연속 주말 근무"
+    description_en = (
+        "Weekends beyond value (default 2) in each run of worked weekends that follow one another week after "
+        "week (a weekend counts when any shift starts on its Saturday or Sunday; first_weekday: the weekday of "
+        "day 0, 0 = Monday). One unit of cost is one weekend too many; 0 means nobody works more than value "
+        "weekends in a row."
+    )
+    description_ko = (
+        "매주 이어지는 주말 근무 묶음마다 value(기본 2)를 넘는 주말의 수입니다. 토요일이나 일요일에 시작하는 근무가 "
+        "하나라도 있으면 그 주말을 일한 것으로 셉니다(first_weekday는 0일째의 요일, 0 = 월요일). 초과한 주말 하나가 "
+        "비용 1이며, 0이면 아무도 value주보다 길게 연속으로 주말에 일하지 않습니다."
+    )
+    bounds = {"value": {"ge": 1}, "first_weekday": {"ge": 0, "le": 6}}
+    value: int = 2
+    first_weekday: int = 0
+
+
+@dataclass(frozen=True)
+class IdenticalWeekendShiftCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: weekends whose Saturday and Sunday shifts differ. Default: soft, weight 1."""
+
+    name = "identical_weekend_shift_cost"
+    label_en = "Same shift on both weekend days"
+    label_ko = "주말 양일 같은 근무"
+    description_en = (
+        "Weekends an employee works on both days where Saturday's and Sunday's shifts are not the same kind: "
+        "they differ in location or in start time of day (first_weekday: the weekday of day 0, 0 = Monday). "
+        "One unit of cost is one such weekend; 0 means every fully worked weekend keeps one kind of shift."
+    )
+    description_ko = (
+        "직원이 토요일과 일요일 모두 일한 주말 가운데 두 날의 근무가 같은 종류가 아닌 주말을 셉니다. 근무 위치나 하루 중 "
+        "시작 시각이 다르면 다른 종류입니다(first_weekday는 0일째의 요일, 0 = 월요일). 그런 주말 하나가 비용 1이며, "
+        "0이면 양일 모두 일한 주말은 한 종류의 근무로만 채워집니다."
+    )
+    bounds = {"first_weekday": {"ge": 0, "le": 6}}
+    first_weekday: int = 0
+
+
+@dataclass(frozen=True)
+class RollingWindowCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: work beyond `max_amount` in any `window_days` consecutive days. Default: hard, weight 1."""
+
+    name = "rolling_window_cost"
+    label_en = "Rolling window limit"
+    label_ko = "이동 기간 한도"
+    description_en = (
+        "For every run of window_days consecutive days of the schedule (not only calendar weeks), the amount "
+        "an employee works beyond max_amount in the chosen measure: minutes worked, days worked or shifts (a "
+        "shift counts on the day it starts). The windows slide one day at a time from day 0 to the last day a "
+        "shift starts on; a schedule shorter than window_days is one window. One unit of cost is one unit of "
+        "the measure over, in one window; 0 means no window is over the limit."
+    )
+    description_ko = (
+        "일정의 연속한 window_days일 구간마다(달력 주가 아니라 모든 구간), 직원이 고른 기준으로 max_amount를 넘겨 일한 "
+        "양입니다. 기준은 근무 분(minutes), 근무 일수(days), 근무 수(shifts)이며 근무는 시작하는 날에 셉니다. 구간은 "
+        "0일째부터 마지막 근무가 시작하는 날까지 하루씩 옮겨 가며, 일정이 window_days보다 짧으면 구간은 하나입니다. "
+        "한 구간에서 기준 1을 넘는 것이 비용 1이며, 0이면 어느 구간도 한도를 넘지 않습니다."
+    )
+    kinds = {"measure": ("minutes", "days", "shifts")}
+    default_level = "hard"
+    bounds = {"window_days": {"ge": 1}, "max_amount": {"ge": 0}}
+    measure: str = "minutes"
+    window_days: int = 7
+    max_amount: int = 2880
+
+
+@dataclass(frozen=True)
+class MinConsecutiveDaysOffCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: runs of days off shorter than `value`. Default: soft, weight 1."""
+
+    name = "min_consecutive_days_off_cost"
+    label_en = "Min consecutive days off"
+    label_ko = "최소 연속 휴무일"
+    description_en = (
+        "For each run of days off between two worked days, the days it falls short of value (default 2), so "
+        "that time off comes in blocks and not as single days. Days off before the first and after the last "
+        "worked day are not judged. One unit of cost is one missing day; 0 means every break lasts at least "
+        "value days."
+    )
+    description_ko = (
+        "근무일 사이에 낀 휴무일 묶음마다 value(기본 2)에 모자라는 일수입니다. 휴무가 하루씩 흩어지지 않고 이어지게 합니다. "
+        "첫 근무일 앞과 마지막 근무일 뒤의 휴무는 따지지 않습니다. 모자란 하루가 비용 1이며, 0이면 모든 휴무가 value일 "
+        "이상 이어집니다."
+    )
+    bounds = {"value": {"ge": 1}}
+    value: int = 2
+
+
+@dataclass(frozen=True)
+class WeeklyContinuousRestCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: weeks without a long enough uninterrupted rest. Default: hard, weight 1."""
+
+    name = "weekly_continuous_rest_cost"
+    label_en = "Weekly uninterrupted rest"
+    label_ko = "주간 연속 휴식"
+    description_en = (
+        "Per employee and whole week (seven days from day 0, up to the last day a shift starts on; a shorter "
+        "last week is left out), the minutes by which the longest stretch without work inside the week falls "
+        "short of min_minutes (default 2100: 24 hours plus 11 hours of daily rest). One unit of cost is one "
+        "missing minute; 0 means every week holds one rest of at least min_minutes."
+    )
+    description_ko = (
+        "직원별·온전한 주별(0일째부터 7일씩, 마지막 근무가 시작하는 날까지; 7일이 안 되는 마지막 주는 뺍니다)로, 그 주 "
+        "안에서 일하지 않은 가장 긴 구간이 min_minutes(기본 2100분: 24시간 + 일일 휴식 11시간)에 모자라는 분입니다. "
+        "모자란 1분이 비용 1이며, 0이면 모든 주에 min_minutes 이상 이어진 휴식이 한 번은 있습니다."
+    )
+    default_level = "hard"
+    bounds = {"min_minutes": {"ge": 1, "le": 10080}}
+    min_minutes: int = 2100
+
+
+@dataclass(frozen=True)
+class MinTotalMinutesCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: minutes short of `value` over the whole schedule. Default: soft, weight 1."""
+
+    name = "min_total_minutes_cost"
+    label_en = "Min hours in the period"
+    label_ko = "기간 최소 근무 시간"
+    description_en = (
+        "Minutes an employee's assigned work falls short of value (default 4800, 80 hours) over the whole "
+        "schedule, such as contracted hours; an employee without any shift is short by value. One unit of "
+        "cost is one missing minute; 0 means everyone reaches value minutes."
+    )
+    description_ko = (
+        "직원의 배정 근무가 일정 전체에서 value(기본 4800분, 80시간)에 모자라는 분입니다. 계약 시간 같은 하한에 씁니다. "
+        "근무가 하나도 없는 직원은 value만큼 모자랍니다. 모자란 1분이 비용 1이며, 0이면 모두 value분을 채웁니다."
+    )
+    bounds = {"value": {"ge": 1}}
+    value: int = 4800
+
+
+@dataclass(frozen=True)
+class UndesiredShiftCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: shifts given to an employee who asked not to work them. Default: soft, weight 1."""
+
+    name = "undesired_shift_cost"
+    label_en = "Shift-off requests"
+    label_ko = "근무 기피 요청"
+    description_en = (
+        "Assignments listed in pairs: each [employee index, shift index] names a shift that employee asked "
+        "not to work (a single shift, finer than an undesired day). One unit of cost is one such assignment; "
+        "0 means every shift-off request is granted."
+    )
+    description_ko = (
+        "pairs에 적은 배정을 셉니다. [직원 색인, 근무 색인] 하나는 그 직원이 맡지 않기를 바란 근무입니다(기피일보다 "
+        "세밀한, 근무 하나 단위의 요청). 그런 배정 하나가 비용 1이며, 0이면 모든 기피 요청이 받아들여집니다."
+    )
+    kinds = {"pairs": "index_pairs"}
+    pairs: tuple[tuple[int, int], ...] = ()
+
+
+@dataclass(frozen=True)
+class ShiftNearDayOffCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: late shifts before, early shifts after a requested day off. Default: soft, weight 1."""
+
+    name = "shift_near_day_off_cost"
+    label_en = "Protect requested days off"
+    label_ko = "휴무 요청일 앞뒤 보호"
+    description_en = (
+        "Shifts that eat into a day off the employee asked for: a shift on the day before that starts at or "
+        "after late_start_minute, or one on the day after that starts before early_start_minute (minutes of "
+        "the day; defaults 18:00 and 08:00). The days off are the employee's unavailable days, undesired days "
+        "or both (days). One unit of cost is one such shift, counted once; 0 means no requested day off has a "
+        "late shift before it or an early one after it."
+    )
+    description_ko = (
+        "직원이 요청한 휴무일을 갉아먹는 근무를 셉니다. 휴무일 전날 late_start_minute 이후에 시작하는 근무, 또는 "
+        "다음 날 early_start_minute 전에 시작하는 근무입니다(하루 중 분, 기본 18:00과 08:00). 휴무일은 직원의 근무 "
+        "불가일(unavailable), 기피일(undesired), 또는 둘 다(both)이며 days로 고릅니다. 그런 근무 하나가 비용 1이고 "
+        "한 번만 셉니다. 0이면 요청한 휴무일 앞에 늦은 근무도, 뒤에 이른 근무도 없습니다."
+    )
+    kinds = {
+        "late_start_minute": "minute",
+        "early_start_minute": "minute",
+        "days": ("both", "unavailable", "undesired"),
+    }
+    late_start_minute: int = 1080
+    early_start_minute: int = 480
+    days: str = "both"
+
+
+@dataclass(frozen=True)
+class MaxDistinctLocationsCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: more locations per period than `value`. Default: soft, weight 1."""
+
+    name = "max_distinct_locations_cost"
+    label_en = "Locations per period"
+    label_ko = "기간별 근무 위치 수"
+    description_en = (
+        "Per employee and period (a day, a week of seven days from day 0, or the whole schedule), the distinct "
+        "locations of their shifts beyond value (default 1), for continuity at one site or ward. One unit of "
+        "cost is one location too many in one period; 0 means nobody works at more than value locations in a "
+        "period."
+    )
+    description_ko = (
+        "직원별·기간별(하루 day, 0일째부터 7일씩의 주 week, 일정 전체 horizon)로 근무 위치의 가짓수가 value(기본 1)를 "
+        "넘는 만큼입니다. 한 사업장이나 병동에 계속 배치하려 할 때 씁니다. 한 기간에 초과한 위치 하나가 비용 1이며, "
+        "0이면 아무도 한 기간에 value곳보다 많은 위치에서 일하지 않습니다."
+    )
+    kinds = {"period": ("week", "day", "horizon")}
+    bounds = {"value": {"ge": 1}}
+    value: int = 1
+    period: str = "week"
+
+
+@dataclass(frozen=True)
+class SiteChangeRestCost(_Scoped, EnterpriseConstraint):
+    """Enterprise: too little time between two shifts at different locations. Default: hard, weight 1."""
+
+    name = "site_change_rest_cost"
+    label_en = "Time to change sites"
+    label_ko = "근무지 이동 시간"
+    description_en = (
+        "For each pair of an employee's consecutive shifts (by start time) at different locations, the minutes "
+        "the gap between the end of the first and the start of the second falls short of min_minutes (default "
+        "60), the time to travel between sites; overlapping shifts are short by all of min_minutes. One unit "
+        "of cost is one missing minute; 0 means every change of site leaves at least min_minutes."
+    )
+    description_ko = (
+        "직원의 (시작 시각 순으로) 이어진 두 근무의 위치가 다를 때, 앞 근무의 끝과 뒤 근무의 시작 사이가 "
+        "min_minutes(기본 60분, 근무지 사이 이동 시간)에 모자라는 분입니다. 겹치는 두 근무는 min_minutes 전부가 모자란 "
+        "것으로 셉니다. 모자란 1분이 비용 1이며, 0이면 근무지를 옮길 때마다 min_minutes 이상의 여유가 있습니다."
+    )
+    default_level = "hard"
+    bounds = {"min_minutes": {"ge": 1}}
+    min_minutes: int = 60
+
+
 #: Every Enterprise spec (see `enterprise_constraints()`): declared, checked and sent to the API, not scored here.
 ENTERPRISE_SPEC_CLASSES: tuple[type[EnterpriseConstraint], ...] = (
     WeekendShareImbalanceCost,
@@ -1193,6 +1472,17 @@ ENTERPRISE_SPEC_CLASSES: tuple[type[EnterpriseConstraint], ...] = (
     MinSeniorPerDayCost,
     ShiftStartVariationCost,
     MaxTotalMinutesCost,
+    MaxWorkingWeekendsCost,
+    MaxConsecutiveWeekendsCost,
+    IdenticalWeekendShiftCost,
+    RollingWindowCost,
+    MinConsecutiveDaysOffCost,
+    WeeklyContinuousRestCost,
+    MinTotalMinutesCost,
+    UndesiredShiftCost,
+    ShiftNearDayOffCost,
+    MaxDistinctLocationsCost,
+    SiteChangeRestCost,
 )
 
 weekend_share_imbalance_cost = WeekendShareImbalanceCost()
@@ -1203,6 +1493,17 @@ night_share_imbalance_cost = NightShareImbalanceCost()
 min_senior_per_day_cost = MinSeniorPerDayCost()
 shift_start_variation_cost = ShiftStartVariationCost()
 max_total_minutes_cost = MaxTotalMinutesCost()
+max_working_weekends_cost = MaxWorkingWeekendsCost()
+max_consecutive_weekends_cost = MaxConsecutiveWeekendsCost()
+identical_weekend_shift_cost = IdenticalWeekendShiftCost()
+rolling_window_cost = RollingWindowCost()
+min_consecutive_days_off_cost = MinConsecutiveDaysOffCost()
+weekly_continuous_rest_cost = WeeklyContinuousRestCost()
+min_total_minutes_cost = MinTotalMinutesCost()
+undesired_shift_cost = UndesiredShiftCost()
+shift_near_day_off_cost = ShiftNearDayOffCost()
+max_distinct_locations_cost = MaxDistinctLocationsCost()
+site_change_rest_cost = SiteChangeRestCost()
 
 
 def enterprise_constraints() -> list[Constraint]:
