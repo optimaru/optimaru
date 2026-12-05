@@ -392,7 +392,7 @@ These 3 constraints belong to the optimaru Enterprise edition. They are declared
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
-| `min_box_fill_cost` | soft | `min_ratio` | For every parcel in a box, quantity x the volume its size falls short of min_ratio times the box volume, so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in one shipment; 0 means every shipment fills min_ratio of its box at least. |
+| `min_box_fill_cost` | soft | `min_ratio` | For every parcel in a box, quantity x (min_ratio x box volume - parcel volume) when that is positive, so that nothing ships in a box that is mostly air. One unit of cost is one unit of volume missing in one shipment; 0 means every shipment fills min_ratio of its box at least. |
 | `allowed_box_cost` | hard | `allowed` | Parcels that ship in a box that is not among their allowed boxes, such as goods that need a reinforced or an insulated box. allowed lists (parcel, box) pairs, both positions in the problem's lists; a parcel with no pair may use any box. One unit of cost is one shipment (the parcel's quantity) in such a box; 0 means every parcel ships in a box it may use. |
 | `parcel_clearance_cost` | hard | `clearance`, `parcels` | For every listed parcel in a box, the length by which the box's sides fall short of the parcel's sides plus clearance, compared side by side from the shortest to the longest, so that fragile goods have room for cushioning on every side. parcels lists positions in the problem's parcels; empty means every parcel. One unit of cost is one unit of length missing; 0 means every listed parcel has clearance to spare on each side. |
 
