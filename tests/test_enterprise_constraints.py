@@ -303,3 +303,28 @@ def test_a_build_that_scores_an_enterprise_constraint_is_not_refused_in_python(m
     # This build has no component for it: the engine's pick reader still refuses it.
     with pytest.raises(EnterpriseOnlyError, match="'emission_cost'"):
         use_case_module("vehicle_routing").constraint_costs(_solved("vehicle_routing"), [vrp.emission_cost])
+
+
+def test_the_row_kinds_check_every_entry_and_normalize():
+    from optimaru._constraint import _parameter
+
+    assert _parameter("c", "p", "label_pairs", [["a", "b"], ("c", "d")]) == (("a", "b"), ("c", "d"))
+    assert _parameter("c", "p", "label_numbers", [["a", 2], ("b", 0.5)]) == (("a", 2), ("b", 0.5))
+    assert _parameter("c", "p", "index_pair_numbers", [[0, 3, 2.5]]) == ((0, 3, 2.5),)
+    assert _parameter("c", "p", "whole", 0) == 0
+    assert _parameter("c", "p", "label_pairs", None) is None
+    for kind, bad in [
+        ("label_pairs", [("a", "")]),
+        ("label_pairs", [("a", "b", "c")]),
+        ("label_pairs", "ab"),
+        ("label_numbers", [("a", -1)]),
+        ("label_numbers", [(0, 1)]),
+        ("index_pair_numbers", [(0, 1)]),
+        ("index_pair_numbers", [(0, -1, 1)]),
+        ("index_pair_numbers", [(0, 1, float("inf"))]),
+        ("whole", -1),
+        ("whole", 1.5),
+        ("whole", True),
+    ]:
+        with pytest.raises(ValueError, match="p must be"):
+            _parameter("c", "p", kind, bad)
