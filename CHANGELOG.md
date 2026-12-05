@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.17.1
+
+**From 0.17.0.** Additive: three Enterprise constraint specs for box sizing,
+`EnterpriseConstraint.parameter_kinds()`, and enums in employee scheduling's schema. No score
+and no accepted input changes.
 
 - **Box sizing declares three Enterprise constraints (150 in all, in twelve use cases).**
   `min_box_fill_cost` (shipments that fill too little of their box), `allowed_box_cost` (parcels
