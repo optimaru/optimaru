@@ -225,18 +225,23 @@ wheels = [
 
 [[package]]
 name = "optimaru"
-version = "0.16.0"
+version = "0.17.0"
 source = { editable = "../../" }
 dependencies = [
     { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.11" }]
+requires-dist = [
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<3" },
+    { name = "pydantic", specifier = ">=2.11" },
+]
+provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "clang-format" },
+    { name = "mcp", specifier = ">=2.3,<3" },
     { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
