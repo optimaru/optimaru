@@ -126,8 +126,7 @@ were replaced after a score is prepared again from them.
 distance matrix of 14 South American teams, 32 rounds, 182 matches over all ordered pairs, and
 a 5% classic draw from a seeded `random.Random` (+ symmetric closure, 18 matches in total).
 Round 0 is pinned to a Wednesday, so the instance is the same on every run. (The C++ demo
-`sls_demo` draws its classic matches with `std::mt19937_64`, so its instance differs.) Its name before
-0.5.1, `demo_schedule()`, still works (an alias of the same function).
+`sls_demo` draws its classic matches with `std::mt19937_64`, so its instance differs.)
 
 ## Parameters and their costs
 

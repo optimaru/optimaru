@@ -120,6 +120,3 @@ def generate_demo_data() -> ConferenceSchedule:
         speakers=speakers,
         talks=talks,
     )
-
-
-demo_conference = generate_demo_data  # the name before 0.5.1

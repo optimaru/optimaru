@@ -134,8 +134,7 @@ cells by `selection.compatible_value_probability` (default 0.9).
 
 `generate_demo_data()` builds the demo conference, with
 its tags drawn from a seeded `random.Random` (the same instance on every run): 2 Lab + 13 Breakout talks, 6 timeslots in a day,
-5 rooms, 12 speakers. A 10 s solve reaches hard 0. Its name before 0.5.1, `demo_conference()`, still works
-(an alias of the same function).
+5 rooms, 12 speakers. A 10 s solve reaches hard 0.
 
 ## Parameters and their costs
 

@@ -15,15 +15,11 @@ from ._build import use_case_module
 
 # (use case, module under optimaru.<use case>, the name before 0.5.1)
 FORMER_NAMES = [
-    ("conference_scheduling", "", "demo_conference"),
-    ("conference_scheduling", ".demo", "demo_conference"),
     ("meeting_scheduling", "", "demo_data"),
     ("meeting_scheduling", ".models", "demo_data"),
     ("meeting_scheduling", "._core", "demo_data"),
     ("order_picking", "", "build_demo_data"),
     ("order_picking", "._core", "build_demo_data"),
-    ("sports_league_scheduling", "", "demo_schedule"),
-    ("sports_league_scheduling", ".demo", "demo_schedule"),
     ("tournament_scheduling", ".models", "demo_data"),
 ]
 

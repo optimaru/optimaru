@@ -297,10 +297,8 @@ DEMO_FUNCTION = "generate_demo_data"
 # The names the demo functions had before 0.5.1. Each stays an alias of `generate_demo_data` in
 # the modules that had it (tests/test_demo_data_names.py checks they are the same object).
 FORMER_DEMO_NAMES = {
-    "conference_scheduling": "demo_conference",
     "meeting_scheduling": "demo_data",
     "order_picking": "build_demo_data",
-    "sports_league_scheduling": "demo_schedule",
     "tournament_scheduling": "demo_data",
 }
 

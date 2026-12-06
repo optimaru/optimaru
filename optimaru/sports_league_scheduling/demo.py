@@ -92,6 +92,3 @@ def generate_demo_data() -> LeagueSchedule:
             match.classic_match = True
 
     return LeagueSchedule(teams, rounds, matches, _DISTANCE_IN_KM)
-
-
-demo_schedule = generate_demo_data  # the name before 0.5.1

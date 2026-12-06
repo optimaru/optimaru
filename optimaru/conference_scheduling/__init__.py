@@ -47,7 +47,7 @@ from ._core import (
     recommend_placements,
 )
 from .constraints import get_constraints as _get_constraints
-from .demo import demo_conference, generate_demo_data  # demo_conference: the name before 0.5.1
+from .demo import generate_demo_data
 from .models import ConferenceScheduleModel, disruption, solve_request, with_initial_solution
 from .models import disruption_reference as _disruption_reference
 from .models import parameter_uses as _parameter_uses
