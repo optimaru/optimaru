@@ -1,11 +1,11 @@
 """Pure-Python scorer and decoder of semiconductor-scheduling: the TEST ORACLE.
 
 An independent reference implementation of the raw costs, the serial
-schedule-generation decoder and the seed conversion, so
-``tests/test_reference_parity.py`` can check the C++ implementation against it. It is
-self-contained: it imports nothing from ``semiconductor_scheduling`` and reads its input by
-attribute only (any object shaped like ``SemiconductorScheduleModel`` works, the Pydantic
-model included). Never import it from the package; it is a test oracle, not an API.
+schedule-generation decoder and the seed conversion, so ``test_reference_parity.py`` (next to
+this file) can check the C++ implementation against it. It is self-contained: it imports
+nothing from ``semiconductor_scheduling`` and reads its input by attribute only (any object
+shaped like ``SemiconductorScheduleModel`` works, the Pydantic model included).
+Never import it from the package; it is a test oracle, not an API.
 
 Conventions:
 - the reference uses its own constraint names (``REFERENCE_NAMES``); ``ENGINE_NAMES``

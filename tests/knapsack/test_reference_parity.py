@@ -77,7 +77,7 @@ def _samples() -> dict[str, dict]:
             "mandatory_items": ["A"],
             "items": [{"id": "A", "weight": 5, "value": 1}, {"id": "B", "weight": 1, "value": 1}],
         },
-        # benchmarks/knapsack/cpsat tests/test_exact.py
+        # external-solver's tests/knapsack/test_exact.py
         "exact": {
             "capacity": 8,
             "resource_capacities": {"labor": 3},

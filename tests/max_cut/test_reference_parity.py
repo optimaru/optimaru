@@ -71,7 +71,7 @@ def _samples() -> dict[str, dict]:
             "min_partition_size": 2,
             "max_partition_size": 2,
         },
-        # benchmarks/max-cut/cpsat tests/test_exact.py
+        # external-solver's tests/max_cut/test_exact.py
         "exact": {
             "vertices": ["A", "B", "C", "D"],
             "edges": [{"source": "A", "target": "C", "weight": 5}, {"source": "B", "target": "D", "weight": 4}],

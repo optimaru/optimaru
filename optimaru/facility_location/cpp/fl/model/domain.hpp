@@ -18,7 +18,7 @@ namespace fl {
 // The domain scores with the engine's hard/soft Score directly, so there is
 // no mapping and no medium level (no
 // optimaru::MediumFoldOf specialization; a domain WITH a medium level declares
-// its fold next to its Score adapter, see optimaru/api/score/level.hpp):
+// its fold next to its Score adapter, see optimaru/score/levels.hpp):
 //   hard = -(sum over used facilities of max(0, usedDemand - capacity))
 //   soft = -(2 * sum of used facilities' setup cost
 //            + 6 * sum of consumer->facility meters x the consumer's
