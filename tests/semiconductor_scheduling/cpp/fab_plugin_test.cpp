@@ -167,7 +167,8 @@ void verifyComponentsAlone() {
     check(mismatches == 0, "(c) each component alone scores exactly its term");
 }
 
-// tests/test_semiconductor_scheduling.py::_fab_problem with its assignments.
+// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::_fab_problem with its
+// assignments.
 SemiconductorSchedule fabProblem() {
     Builder b;
     b.machine("M1", "PHOTO", 1, 1, {{3, 5}}).machine("M2", "PHOTO").machine("F1", "DIFF", 2, 2);

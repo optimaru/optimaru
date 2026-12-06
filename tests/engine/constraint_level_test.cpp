@@ -457,7 +457,7 @@ void testMediumKnobs() {
           "BelowHard: soft() takes the medium term out of the hard level");
     // The fold applies to the whole score, not only when a medium term is
     // selected (the Python base's score_costs reproduces both numbers from
-    // the same raw costs: cpsat-common tests/test_constraint_base.py).
+    // the same raw costs: tests/test_constraint.py).
     check(same(scoreOf(defaults<HardFoldTasks>().only({"conflictCost", "forbiddenWorkerCost"}), h),
                {-400, 0.0}),
           "BelowHard with no medium constraint selected: hard x 100 all the same");

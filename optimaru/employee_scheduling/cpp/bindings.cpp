@@ -77,7 +77,7 @@ Built globalOf(Args&&... args) {
 // The constraint factory: Python name -> builder, in CONSTRAINT_NAMES order. ONE
 // table: CONSTRAINT_NAMES, the "available:" list of an unknown name and the
 // lookup all read it, and es::catalogConstraints() holds the same components
-// (tests/test_constraint_specs.py checks the two agree). Each builder passes
+// (tests/employee_scheduling/test_constraint_specs.py checks the two agree). Each builder passes
 // the component's kDefaultWeight and reads the domain parameters after it;
 // the knobs are applied afterwards (apply_knobs), on the outermost component.
 struct FactoryEntry {

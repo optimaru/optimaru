@@ -180,9 +180,6 @@ public:
         return ctx_->element_list[static_cast<std::size_t>(visitIndex)];
     }
     bool onVehicle(int list) const { return list >= 0 && list < vehicleCount_; }
-    // The visits pending() holds.
-    int pendingVisits() const { return pendingVisits_; }
-    bool nothingPending() const { return pending_.empty(); }
 
     // --- choosing what to take out ------------------------------------------
 

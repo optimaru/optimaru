@@ -72,7 +72,6 @@ NAMES = [
     "single_container_cost",
 ]
 GLOBALS = ("group_split_cost", "incomplete_group_cost", "single_container_cost")
-PER_CONTAINER = [name for name in NAMES if name not in GLOBALS]  # one raw cost per container
 CLASSES = (
     UnplacedItemCost,
     ContainerWeightCost,

@@ -27,7 +27,7 @@ namespace {
 // Fixtures (the Python tests' instances)
 // --------------------------------------------------------------------------
 
-// tests/test_semiconductor_scheduling.py::_fab_problem
+// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::_fab_problem
 Builder fabProblem(bool withAssignments) {
     Builder b;
     b.machine("M1", "PHOTO", 1, 1, {{3, 5}}).machine("M2", "PHOTO").machine("F1", "DIFF", 2, 2);
@@ -43,7 +43,7 @@ Builder fabProblem(bool withAssignments) {
     return b;
 }
 
-// tests/test_semiconductor_scheduling.py::test_fab_resource_pin_and_cycle_...
+// tests/semiconductor_scheduling/test_semiconductor_scheduling.py::test_fab_resource_pin_and_cycle_...
 Builder resourceProblem() {
     Builder b;
     b.machine("M1", "G1").machine("M2", "G2").resource("RETICLE", 1, {{3, 5}});
@@ -54,8 +54,8 @@ Builder resourceProblem() {
     return b;
 }
 
-// tests/test_initial_solution.py::_queue_problem: L1 must start B within one
-// time unit of finishing A, and L2 holds M2 first.
+// tests/semiconductor_scheduling/test_initial_solution.py::_queue_problem: L1 must start B within
+// one time unit of finishing A, and L2 holds M2 first.
 Builder queueProblem() {
     Builder b;
     b.machine("M1", "A").machine("M2", "B");

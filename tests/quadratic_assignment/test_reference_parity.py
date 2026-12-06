@@ -81,7 +81,7 @@ def _samples() -> dict[str, dict]:
         "three": three,
         "three-fixed": {**three, "fixed_assignments": {"L1": "F1"}},
         "three-fixed-twice": {**three, "fixed_assignments": {"L1": "F1", "L2": "F1"}},
-        # benchmarks/quadratic-assignment/cpsat tests/test_exact.py
+        # external-solver's tests/quadratic_assignment/test_exact.py
         "exact-contracts": {
             "facilities": ["F1", "F2"],
             "locations": ["L1", "L2"],

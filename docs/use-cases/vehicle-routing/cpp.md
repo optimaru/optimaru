@@ -97,8 +97,8 @@ visits and refuses a plan with preferred visits whose assembly lacks
    judge the whole chain as one move.
    An iterated local search (`iterated_local_search_weight`) is the main engine
    on large instances: ruin a few visits (`iterated_local_search_min_ruin` ..
-   `MaxRuin`), repair them, then descend with relocate / swap / 2-opt /
-   2-opt\* / CROSS (and Or-opt up to `iterated_local_search_max_segment`) around
+   `iterated_local_search_max_ruin`), repair them, then descend with relocate /
+   swap / 2-opt / 2-opt\* / CROSS (and Or-opt up to `iterated_local_search_max_segment`) around
    every touched visit's nearby neighbours until the routes are locally
    optimal, and let the acceptor judge the local optimum. All of these
    strategies score candidates through the calculator's move previews
