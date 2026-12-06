@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: `conference_scheduling.demo_conference` and `sports_league_scheduling.demo_schedule`
+  are removed.** They were aliases of `generate_demo_data`, the name of both functions since
+  0.5.1; call `generate_demo_data()` instead (same arguments, same instance). The other three
+  names from before 0.5.1 (`order_picking.build_demo_data`, `meeting_scheduling.demo_data` and
+  `tournament_scheduling.models.demo_data`) remain as aliases.
+
 ## 0.17.1
 
 **From 0.17.0.** Additive: three Enterprise constraint specs for box sizing,
