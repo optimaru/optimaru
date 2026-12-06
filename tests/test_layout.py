@@ -295,7 +295,8 @@ def test_every_use_case_has_a_guide_and_a_benchmark():
 DEMO_FUNCTION = "generate_demo_data"
 
 # The names the demo functions had before 0.5.1. Each stays an alias of `generate_demo_data` in
-# the modules that had it (tests/test_demo_data_names.py checks they are the same object).
+# the modules that had it (tests/test_demo_data_names.py checks they are the same object). An alias
+# that is removed leaves this table too.
 FORMER_DEMO_NAMES = {
     "meeting_scheduling": "demo_data",
     "order_picking": "build_demo_data",
