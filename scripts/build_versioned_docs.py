@@ -26,7 +26,9 @@ have been the same pins since 0.4. Release builds are not strict (their
 warnings cannot be fixed any more); ``--strict`` applies to ``dev``. A release
 is built from ``git archive`` of its tag, where two things are adjusted: its
 links to repository files name the tag instead of ``main``, and the theme gets
-the version banner (overrides/main.html) when the tag predates it. An older
+the version banner (overrides/main.html) and the fixed banner script
+(overrides/partials/javascripts/outdated.html) when the tag predates
+them. An older
 release that fails to build is left out of the menu with a warning; dev or the
 newest release failing fails the run. Pull requests build every release too, on
 purpose: a change to docs/requirements.txt that breaks an old tag shows there.
@@ -86,7 +88,7 @@ def export_tag(tag: str, dest: Path) -> None:
 
 
 def prepare_release_tree(tree: Path, ref: str) -> None:
-    """Point a release's links to repository files at its tag, and give it the version banner."""
+    """Point a release's links to repository files at its tag, and give it the version banner and its script."""
     hooks = tree / "scripts" / "mkdocs_hooks.py"
     if hooks.is_file():
         text = hooks.read_text()
@@ -97,11 +99,12 @@ def prepare_release_tree(tree: Path, ref: str) -> None:
     llms = tree / "scripts" / "llms_txt.py"
     if llms.is_file():
         llms.write_text(llms.read_text().replace("/{kind}/main/", f"/{{kind}}/{ref}/"))
-    banner = ROOT / "overrides" / "main.html"
-    target = tree / "overrides" / "main.html"
-    if banner.is_file() and not target.exists():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(banner, target)
+    for rel in ("main.html", "partials/javascripts/outdated.html"):
+        source = ROOT / "overrides" / rel
+        target = tree / "overrides" / rel
+        if source.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
 
 
 def release_overrides(tree: Path, ref: str) -> dict:
