@@ -49,6 +49,7 @@ def test_a_release_tree_links_its_tag_and_gets_the_banner(tmp_path):
     docs.prepare_release_tree(tmp_path, "v0.4.3")
     assert "/{kind}/v0.4.3/" in hooks.read_text()
     assert (tmp_path / "overrides" / "main.html").is_file()
+    assert (tmp_path / "overrides" / "partials" / "javascripts" / "outdated.html").is_file()
     # A tag without custom_dir gets one; a release has no edit link; dev keeps its own config.
     assert docs.release_overrides(tmp_path, "v0.4.3") == {"edit_uri": "", "theme": {"custom_dir": "overrides"}}
     (tmp_path / "mkdocs.yml").write_text("theme:\n  custom_dir: overrides\n")
@@ -59,8 +60,12 @@ def test_a_release_tree_links_its_tag_and_gets_the_banner(tmp_path):
 def test_a_tag_keeps_its_own_banner_template(tmp_path):
     (tmp_path / "overrides").mkdir()
     (tmp_path / "overrides" / "main.html").write_text("own")
+    script = tmp_path / "overrides" / "partials" / "javascripts" / "outdated.html"
+    script.parent.mkdir(parents=True)
+    script.write_text("own script")
     docs.prepare_release_tree(tmp_path, "v0.9.0")
     assert (tmp_path / "overrides" / "main.html").read_text() == "own"
+    assert script.read_text() == "own script"
 
 
 def test_the_root_gets_the_newest_llms_txt_that_exists(tmp_path):
@@ -76,3 +81,12 @@ def test_the_root_gets_the_newest_llms_txt_that_exists(tmp_path):
     assert docs.copy_llms_txt(tmp_path, ["latest", "dev"]) == "latest"
     assert (tmp_path / "llms-full.txt").read_text() == "latest llms-full.txt"
     assert docs.copy_llms_txt(tmp_path, ["0.4"]) is None
+
+
+def test_the_banner_script_override_matches_the_theme_but_for_the_base():
+    """The override copies the theme's script; re-copy it when the theme pin changes it."""
+    material = pytest.importorskip("material")
+    theme = Path(material.__file__).parent / "templates" / "partials" / "javascripts" / "outdated.html"
+    ours = (docs.ROOT / "overrides" / "partials" / "javascripts" / "outdated.html").read_text()
+    script = lambda text: text[text.index("<script>") :].strip()  # noqa: E731
+    assert script(ours).replace('"{{ base_url }}",location', '"{{ base_url }}"') == script(theme.read_text())

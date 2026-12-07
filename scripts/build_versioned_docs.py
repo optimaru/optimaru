@@ -27,7 +27,8 @@ warnings cannot be fixed any more); ``--strict`` applies to ``dev``. A release
 is built from ``git archive`` of its tag, where two things are adjusted: its
 links to repository files name the tag instead of ``main``, and the theme gets
 the version banner (overrides/main.html) and the fixed banner script
-(overrides/partials/javascripts/outdated.html) when the tag predates them. An older
+(overrides/partials/javascripts/outdated.html) when the tag predates
+them. An older
 release that fails to build is left out of the menu with a warning; dev or the
 newest release failing fails the run. Pull requests build every release too, on
 purpose: a change to docs/requirements.txt that breaks an old tag shows there.
