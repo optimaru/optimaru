@@ -9,11 +9,11 @@
 optimaru plans routes, schedules, timetables and packings. It is one Python package with 24
 ready-made models: you describe the problem in Python or JSON, pick and weigh the constraints,
 and a metaheuristic search written in C++17 returns a good plan within the time you give it.
-Prebuilt wheels, no C++ toolchain, Apache-2.0.
+Released under Apache-2.0.
 
 ## Quick start
 
-Install with Python 3.11 or later. Prebuilt wheels are available for Linux, macOS and Windows.
+Install with Python 3.11 or later. Prebuilt wheels for Linux, macOS and Windows include the solver.
 
 ```bash
 python -m pip install optimaru
@@ -48,7 +48,8 @@ Five trucks serve 50 customers across four delivery windows with a five-second s
 
 Mean distance above the best-known solution (lower is better). Both solvers completed every
 instance with a 30-second budget per run, one thread per solver and seed 0. The optimaru runs
-used version 0.12.1 and were measured on 2026-11-30.
+used version 0.12.1 and were measured on 2026-11-30. The linked methodology describes how
+the runs shared the machine.
 
 | Dataset | Instances | optimaru | OR-Tools Routing |
 | --- | ---: | ---: | ---: |
