@@ -48,8 +48,9 @@ Five trucks serve 50 customers across four delivery windows with a five-second s
 
 Mean distance above the best-known solution (lower is better). Both solvers completed every
 instance with a 30-second budget per run, one thread per solver and seed 0. The optimaru runs
-used version 0.12.1 and were measured on 2026-11-30. The linked methodology describes how
-the runs shared the machine.
+used version 0.12.1 and were measured on 2026-11-30. The
+[benchmark session notes](benchmarks/README.md#publishing-results) record the engine version and
+how the runs shared the machine.
 
 | Dataset | Instances | optimaru | OR-Tools Routing |
 | --- | ---: | ---: | ---: |
