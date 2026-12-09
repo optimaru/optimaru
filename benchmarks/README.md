@@ -231,9 +231,10 @@ together, with `--engine` naming the engine they measured and `--side-by-side` t
 that shared the machine at once; the homepage gets them in
 `src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
-date. Two guides quote their table by hand and are updated with it (the
-"Latest run" line of `docs/use-cases/knapsack/README.md` and of
-`docs/use-cases/max-cut/README.md`).
+date. Update the matching rows and run conditions in the
+[repository README routing table](../README.md#routing-benchmarks) when publishing new
+30-second routing results. The knapsack and max-cut guides also quote results by hand in
+their "Latest run" lines.
 
 The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and
 every results block and homepage data set names it. The whole set was measured again there
