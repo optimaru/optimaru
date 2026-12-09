@@ -9,18 +9,58 @@
 optimaru plans routes, schedules, timetables and packings. It is one Python package with 24
 ready-made models: you describe the problem in Python or JSON, pick and weigh the constraints,
 and a metaheuristic search written in C++17 returns a good plan within the time you give it.
-Prebuilt wheels, no C++ toolchain, Apache-2.0.
+Released under Apache-2.0.
 
-<img alt="Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds" src="docs/assets/vehicle-routing-routes.png" width="560">
+## Quick start
 
-*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of
-[`examples/vehicle-routing.ipynb`](examples/vehicle-routing.ipynb).*
+Install with Python 3.11 or later. Prebuilt wheels for Linux, macOS and Windows include the solver.
 
-**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
-mean gap of **1.45%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
-single-threaded, seed 0; the OR-Tools Routing solver gets 6.24% at the same budget
-([`benchmarks/vehicle-routing`](benchmarks/vehicle-routing/README.md); measured 2026-11-30, every
-other use case in [`benchmarks/`](benchmarks/README.md)).
+```bash
+python -m pip install optimaru
+```
+
+Give one truck three deliveries with time windows. The example uses a two-second solve budget.
+
+```python
+from optimaru import vehicle_routing as vrp
+
+locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),  # depot first,
+             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]  # then customers
+#                    id    name  location demand ready     due        service (s)
+visits = [vrp.Visit(f"C{i}", f"C{i}", i + 1, 2, 8 * 3600, 20 * 3600, 600) for i in range(3)]
+vehicles = [vrp.Vehicle("V1", 6, 0, departure_time=7 * 3600)]
+plan = vrp.VehicleRoutePlan("demo", locations, vehicles, visits)
+
+solved = vrp.solve(plan, time_limit_seconds=2)
+print(solved.score, solved.routes())  # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
+```
+
+Try the [interactive routing demo](https://app.optimaru.com/demos/vehicle-routing/) in your
+browser, or [run the Python notebook](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb).
+
+<img alt="Five optimized truck routes from one depot through 50 customers in central Seoul, drawn one truck at a time" src="docs/assets/vehicle-routing-demo.gif" width="560">
+
+*Replay of the final routes from the [vehicle-routing notebook](examples/vehicle-routing.ipynb).
+Five trucks serve 50 customers across four delivery windows with a five-second solve budget.
+[Static route map](docs/assets/vehicle-routing-routes.png).*
+
+## Routing benchmarks
+
+Mean percentage gap to the best-known solution (lower is better). Both solvers completed every
+instance with a 30-second budget per run, one thread per solver and seed 0. The optimaru runs
+used version 0.12.1 and were measured on 2026-11-30. The
+[benchmark session notes](benchmarks/README.md#publishing-results) record the engine version and
+how the runs shared the machine.
+
+| Dataset | Instances | optimaru | OR-Tools Routing |
+| --- | ---: | ---: | ---: |
+| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | 1.45% | 6.24% |
+| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | 0.11% | 0.49% |
+| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | 0.93% | 1.81% |
+| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | 6.28% | 13.21% |
+
+See the [routing benchmark methodology and reproduction commands](benchmarks/vehicle-routing/README.md)
+and the [benchmark suites for other use cases](benchmarks/README.md).
 
 ## Use cases
 
@@ -58,28 +98,10 @@ A problem none of them covers can be written in Python with `optimaru.modeling`
 ([below](#your-own-problem-in-python); notebook [`modeling.ipynb`](examples/modeling.ipynb),
 [open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/modeling.ipynb)).
 
-## Quick start
+## Configure constraints
 
-```bash
-pip install optimaru
-```
-
-```python
-from optimaru import vehicle_routing as vrp
-
-locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),  # depot first,
-             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]  # then customers
-#                    id    name  location demand ready     due        service (s)
-visits = [vrp.Visit(f"C{i}", f"C{i}", i + 1, 2, 8 * 3600, 20 * 3600, 600) for i in range(3)]
-vehicles = [vrp.Vehicle("V1", 6, 0, departure_time=7 * 3600)]
-plan = vrp.VehicleRoutePlan("demo", locations, vehicles, visits)
-
-solved = vrp.solve(plan, time_limit_seconds=2)
-print(solved.score, solved.routes())  # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
-```
-
-Constraints are plugins: pick them, reweight them, move them between the hard, medium and soft
-levels; the solver does not change.
+Constraints are plugins. Pick the ones you need, set their weights and choose a hard, medium or
+soft level for each. The example below reuses the route plan from the [quick start](#quick-start).
 
 ```python
 from optimaru.vehicle_routing.constraints import TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost
@@ -92,8 +114,7 @@ solved = vrp.solve(plan, time_limit_seconds=2, constraints=[
 print(solved.score)                   # 0hard/0medium/-9660soft
 ```
 
-Prebuilt wheels are available for Linux, macOS and Windows (Python 3.11+, pydantic 2.11+). Each
-use case is a subpackage, such as `optimaru.vehicle_routing` and `optimaru.school_timetabling`,
+Each use case is a subpackage, such as `optimaru.vehicle_routing` and `optimaru.school_timetabling`,
 with two entry points: `solve(problem, ...)` for a problem built in Python, and
 `solve_request(request)` for a pydantic request (JSON in, JSON out). The compiled `Solver` class
 is there too: `vrp.Solver(config).solve(plan)` solves in place, and
