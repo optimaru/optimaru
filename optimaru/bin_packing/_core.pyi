@@ -145,7 +145,7 @@ class SolverConfig:
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the macro moves (EmptyBinMove,
-        RepackMove, TradeMove); 1 = every step the built-in strategies leave."""
+        RepackMove, TradeMove); 1 = all of them, divided equally between each move and the small moves together."""
         empty_bin: bool
         """Enable the bin-emptying macro move: it moves every item of one light bin
         into the other bins in a single step, the only way past the bins-used step

@@ -40,10 +40,10 @@ namespace optimaru {
 //   construction   the first solution
 //   stop           when the search stops
 //   perturbation   when a stalled search is kicked, and the kick
-//   strategies     a step's move (one draw, search/move_table.hpp): a strategy, by its share
-//   custom_moves   a step's move: the caller's operators, by their share
-//   moves          a step's move: the move mix, on the steps left
-//   selection      what the move mix moves: nearby candidates, entity/value hints
+//   strategies     a step's move (one draw, search/move_table.hpp): each strategy, by its share
+//   custom_moves   a step's move: each of the caller's operators, by its part of their share
+//   moves          a step's move: each small move, by its weight on the steps left
+//   selection      what a small move moves: nearby candidates, entity/value hints
 //   acceptance     whether the candidate becomes the current solution
 //   ruin_recreate  the ruin operators, their selection and the repair
 //   run            seeds, parallel starts, callbacks, debugging aids
@@ -298,7 +298,7 @@ struct CustomMoveSettings {
 // entries: every small move, every built-in strategy and every move of the
 // use case.
 struct MoveSelectionSettings {
-    // 1 (the default): every entry is drawn on its configured share. Above
+    // 1 (the default) or less: every entry is drawn on its configured share. Above
     // 1 the table learns: an entry's share is its configured one times a
     // factor in [1/adaptation, adaptation], what the entry gains per unit of
     // work (Editor::work, a count: a seed still gives the same run) over the

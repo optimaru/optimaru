@@ -270,7 +270,8 @@ def test_a_restart_from_a_plan_still_gets_its_kicks():
     # Most seeds find it within the steps, not all, and the ones that miss come in runs of
     # neighbouring seeds that differ a little between platforms (32 of 40 on macOS, 31 of 40 on
     # Linux; 36 of 40 before the move table had an entry per move). So the test asks for half
-    # of six seeds that find it on both.
+    # of six seeds that find it on both: a low bar on purpose, since the start is returned
+    # unchanged on every seed when the kicks are lost.
     improved = 0
     for seed in range(21, 27):
         restarted = with_initial_solution(problem, plan).to_core()

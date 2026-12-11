@@ -167,7 +167,7 @@ class SolverConfig:
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the macro moves (CloseFacilityMove,
-        SwapFacilityMove) instead of a change or a swap; 1 = every step the built-in strategies leave. A solve that starts from
+        SwapFacilityMove) instead of a change or a swap; 1 = all of them, divided equally between each move and the small moves together. A solve that starts from
         nothing draws them on a tenth of this once late acceptance has started over for the first
         time."""
         close_facility: bool

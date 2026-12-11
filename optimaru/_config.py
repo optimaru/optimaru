@@ -142,7 +142,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "switch_container_moves": ("custom_moves", "switch_container"),
     "team_count_moves": ("custom_moves", "team_count"),
     "trade_moves": ("custom_moves", "trade"),
-    # moves: the move mix, by relative weight (0 turns a move off)
+    # moves: the small moves, each by its relative weight (0 turns a move off)
     "change_move_weight": ("moves", "change_weight"),
     "swap_move_weight": ("moves", "swap_weight"),
     "relocate_move_weight": ("moves", "relocate_weight"),
@@ -152,7 +152,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "tail_swap_move_weight": ("moves", "tail_swap_weight"),
     "inter_exchange_move_weight": ("moves", "inter_exchange_weight"),
     "inter_exchange_max_segment": ("moves", "inter_exchange_max_segment"),
-    # selection: what the move mix moves
+    # selection: what a small move moves
     "nearby_size": ("selection", "nearby_size"),
     "nearby_probability": ("selection", "nearby_probability"),
     "nearby_shifts": ("selection", "nearby_shifts"),

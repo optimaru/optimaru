@@ -38,7 +38,7 @@
   repeats. Vehicle routing sets 2. It is a setting of the engine, not of `SolverConfig`.
 - **`MoveTable` has a new interface** (engine header `search/move_table.hpp`): it is built from
   the settings, `StrategyShares`, the use case's moves and `MoveMixSampler::kinds`, and
-  `MoveTable::add_strategy`, `Solver::choose_move` and the `kUseCaseMoves` / `kMoveMix` results
+  `MoveTable::add_strategy`, `MoveTable::Pick` and `Solver::choose_move` (with its `MoveChoice`)
   are gone. `MoveMixSampler::sample` takes the kind the table drew.
 
 - **Breaking: `conference_scheduling.demo_conference` and `sports_league_scheduling.demo_schedule`
