@@ -266,7 +266,7 @@ apart, so a step that makes things worse never loses it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-solves-dark.png">
-  <img alt="The engine's loop: construction, then each step until a stop condition holds: a stall check with perturbation, one move drawn from the move table (each built-in strategy, each of the use case's own moves and each small move is an entry), an incremental score, the acceptor, and a new best" src="docs/assets/how-it-solves-light.png" width="560">
+  <img alt="The engine's loop: construction, then each step until a stop condition holds: a stall check with perturbation, one move drawn from the move table, an incremental score, the acceptor, and a new best" src="docs/assets/how-it-solves-light.png" width="560">
 </picture>
 
 The flowchart is the one on [optimaru.com](https://optimaru.com/en/solutions/engine/).
