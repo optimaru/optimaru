@@ -291,7 +291,7 @@ class SolverConfig:
         priority_swap: bool
         """Swap the priorities of two operations (machines kept)."""
         share: float
-        """Share of the steps the built-in strategies leave that may draw the priority swap."""
+        """Share of the steps the built-in strategies leave that may draw the priority swap (half of it: the other half stays with the small moves)."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""

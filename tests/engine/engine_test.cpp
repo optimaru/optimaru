@@ -3187,9 +3187,10 @@ void testMoveTable() {
     check(weightless.entries().size() == 1 && weightless.entries()[0].kind == 0,
           "small moves without any weight leave the first kind, the sampler's fallback");
 
-    // A small move that does not apply where it was drawn is made as a
-    // relocate: one route has no tail swap, so a solve whose only weight is
-    // the tail swap's still searches, checked in full, and repeats per seed.
+    // A small move the solution can never make has no share: one route has
+    // no tail swap, so a solve whose only weight is the tail swap's is left
+    // with the first kind, relocate; it searches, checked in full, and
+    // repeats per seed.
     auto tailSwapOnly = [] {
         TspSolution s = buildTsp(1);
         optimaru::Settings config;
@@ -3212,7 +3213,7 @@ void testMoveTable() {
     };
     const auto [fallbackStart, fallbackEnd] = tailSwapOnly();
     check(fallbackEnd >= fallbackStart && fallbackEnd == tailSwapOnly().second,
-          "a small move that does not apply is made as a relocate, the same for a seed");
+          "a small move the solution cannot make leaves relocate, the same for a seed");
 
     // A table that learns moves an entry's share by what it earns for its
     // work, within the factor, and holds the configured shares while nothing

@@ -101,16 +101,22 @@ public:
 
     // The small moves of this shape and their MoveMix weights, in the order
     // of the kinds sample() takes: each is an entry of the step's move table.
-    static std::vector<std::pair<const char*, double>> kinds(const MoveMix& ms) {
+    // A move this solution can never make (a swap with one entity, a move
+    // between lists with one list) has no weight here, so it gets no share.
+    static std::vector<std::pair<const char*, double>> kinds(const MoveMix& ms,
+                                                             const Solution& solution) {
         if constexpr (Traits::shape == Shape::Assignment) {
-            return {{"change", ms.change_weight}, {"swap", ms.swap_weight}};
+            const bool pair = Traits::entity_count(solution) >= 2;
+            return {{"change", ms.change_weight}, {"swap", pair ? ms.swap_weight : 0.0}};
         } else {
+            const bool lists = Traits::list_count(solution) >= 2;
+            const bool run = Traits::element_count(solution) >= 3;
             return {{"relocate", ms.relocate_weight},
                     {"elementSwap", ms.list_swap_weight},
                     {"twoOpt", ms.two_opt_weight},
-                    {"orOpt", ms.or_opt_weight},
-                    {"twoOptStar", ms.tail_swap_weight},
-                    {"crossExchange", ms.cross_exchange_weight}};
+                    {"orOpt", run ? ms.or_opt_weight : 0.0},
+                    {"twoOptStar", lists ? ms.tail_swap_weight : 0.0},
+                    {"crossExchange", lists ? ms.cross_exchange_weight : 0.0}};
         }
     }
 

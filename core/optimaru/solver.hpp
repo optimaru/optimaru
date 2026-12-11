@@ -335,7 +335,7 @@ private:
             use_case_moves.push_back({move_operators_[i].get(), move_weights_[i]});
         }
         MoveTable<Solution> table(config_, strategies.shares(), use_case_moves,
-                                  MoveMixSampler<Solution>::kinds(config_.moves));
+                                  MoveMixSampler<Solution>::kinds(config_.moves, solution));
         OperatorContext<Solution> operator_context{editor, nearby_, index.lists(),
                                                    index.positions()};
 

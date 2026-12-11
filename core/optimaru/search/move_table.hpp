@@ -285,7 +285,8 @@ private:
     std::size_t only_ = 0;
 };
 
-// Refuses move-table settings a draw cannot use, by their Python names: a
+// Refuses move-table settings a draw cannot use, by their Python names
+// (move_selection.adaptation is the engine's alone): a
 // strategy weight, a small move's weight, the use-case share or its
 // later-stage factor that is not a finite number, or weights whose sum is
 // not. Every strategy

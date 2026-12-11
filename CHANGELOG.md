@@ -19,8 +19,8 @@
   79, 95 and 72 at 3 s; pickup and delivery and container loading were not run). Assignment
   use cases without moves of their own draw the same moves in the same proportions as before;
   on sequences, a small move that does not apply where it was drawn (2-opt on a list of one
-  element, a tail swap with one list) is now made as a relocate, where the draw was among the
-  applicable moves before. School
+  element) is now made as a relocate, where the draw was among the applicable moves before. A
+  move the solution can never make (a tail swap with one list) has no share, as before. School
   timetabling is ahead at 3 s (10 of 12 runs) and level at 30 s (5 of 12), and facility
   location is behind at 30 s by 0.3% of its cost (9 of 12 runs).
 - **Vehicle routing lets the shares follow each move's gain** (see the engine setting below),

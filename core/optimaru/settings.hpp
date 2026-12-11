@@ -77,10 +77,10 @@ struct ConstructionSettings {
 // The small moves: each is an entry of the step's move table
 // (search/move_table.hpp), with its weight's part of the steps the built-in
 // strategies and the use case's moves leave.
-// Weights need not sum to 1; a weight of 0 disables the move. A move that
-// does not apply where its step drew it (e.g. tail swap with a single list,
-// 2-opt on a list of one element) is made as a relocate (a change on the
-// assignment shape).
+// Weights need not sum to 1; a weight of 0 disables the move. A move the
+// solution can never make (e.g. tail swap with a single list) has no share,
+// and one that does not apply where its step drew it (2-opt on a list of
+// one element) is made as a relocate.
 struct MoveMix {
     // Assignment shape
     double change_weight = 0.75;  // reassign one entity

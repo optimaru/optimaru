@@ -62,6 +62,9 @@ struct OperatorContext {
 //    own needs it (the built-in destroy-repair move forwards it to the ruin
 //    operator it drew, so a ruin is credited when it is applied as an ordinary
 //    move and not only when it is applied as a stagnation kick).
+//  - What a move costs, for a move table that learns
+//    (MoveSelectionSettings::adaptation), is what it does through the editor:
+//    writes, score() and previews. Work done beside the editor is not counted.
 template <typename Solution>
 class MoveOperator {
 public:

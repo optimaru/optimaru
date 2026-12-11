@@ -232,8 +232,10 @@ class SolverConfig:
         as its predecessors and the renewable resources allow. Without it the search changes one
         delay or mode at a time and stalls above what the order of the allocations allows."""
         share: float
-        """Cap on how often a step may draw the serial schedule move, which makes a few passes over
-        the schedule where a built-in move changes one value. 1 means no cap."""
+        """Share of the steps the built-in strategies leave that is divided equally between the
+        serial schedule move and the small moves together (at the default 0.2 the move has a tenth
+        of them). The move makes a few passes over the schedule where a built-in move changes one
+        value."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
