@@ -6,7 +6,7 @@ current solution to explore a different part of the search space. The loop runs 
 stop condition is met. The steps below match the [flowchart on optimaru.com](https://optimaru.com/en/solutions/engine/)
 and link to the code, settings and extension points for each step.
 
-![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
+![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move drawn from the move table, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
 
 The image above comes from the optimaru.com flowchart. When a step changes there, replace the two
 screenshots in `docs/assets/`, `how-it-solves-light.png` and `how-it-solves-dark.png`.
