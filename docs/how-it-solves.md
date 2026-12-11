@@ -144,18 +144,32 @@ share of all steps:
 | Entry | Share of steps | What the step does |
 | --- | --- | --- |
 | each built-in strategy | its weight, `config.strategies.*_weight` | searches a large neighbourhood in one move |
-| the use case's own moves | `config.custom_moves.share` | the adaptive selector picks one of them or the move mix; one that finds nothing hands the step to the move mix |
-| the move mix | every step left | one ordinary small move |
+| each of the use case's own moves | its part of `config.custom_moves.share` | one move written for this problem; one that finds nothing hands the step to a small move |
+| each small move (change, swap, relocate, 2-opt, ...) | its `config.moves` weight's part of every step left | one ordinary small move |
 
-The strategies have fixed shares: an adaptive weight was measured for them and
-lost (the header of `StrategySettings` in `settings.hpp` has the figures). The
-use case's moves were tuned against the move mix, so on their steps the adaptive
-selector chooses between them and the mix, by what each has found so far. Their
-share is at most what the strategies leave: `share = 1` means every step the
-strategies do not take. A table with nothing to choose between draws no random
-number. A share that is not a finite number is refused before the solve starts.
+Every move is an entry of its own: no entry stands for a group that is drawn from
+a second time. The strategies come first: each takes its weight. Of the steps
+they leave, the use case's moves take `config.custom_moves.share`, less one part
+that stays with the small moves: with `n` moves of equal weight each has
+`share × 1 / (n + 1)` of those steps, and a use case can give a move another
+weight where it registers it. The small moves divide what is left by their
+`config.moves` weights. `share = 1` means every step the strategies do not take
+(with the one part kept back). A table with nothing to choose between draws no
+random number. A share or weight that is not a finite number is refused before the solve
+starts.
 
-- Code: `Solver::choose_move` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)
+The shares are fixed for the whole solve by default. A use case can let them
+follow what each move finds: with `MoveSelectionSettings::adaptation` above 1,
+an entry's share is scaled by its gain per unit of work compared with the
+table's mean, by a factor held between `1 / adaptation` and `adaptation`, and the
+scaled shares are then brought back to a sum of 1.
+The work is counted (writes, scores and previews), not timed, so a seeded solve
+still repeats. Vehicle routing sets 2; elsewhere the measurements were level or
+behind (the header of `MoveSelectionSettings` in `settings.hpp` has the figures,
+and that of `StrategySettings` those of an earlier adaptive weight for the
+strategies).
+
+- Code: step 6 of `Solver::run` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)
   and `MoveTable` in
   [`core/optimaru/search/move_table.hpp`](../core/optimaru/search/move_table.hpp).
 - Settings: the shares above, and `config.acceptance.later_stage_custom_move_share`,
@@ -180,32 +194,31 @@ acceptor judges like any other.
 
 #### Use-case moves
 
-Moves a use case adds for its own problem, chosen by the adaptive selector
-together with the move mix. (Box sizing lets them take turns evenly instead: its
-moves on the set of sizes are turned down most of the time and are still the only
-ones that reach another set.)
+Moves a use case adds for its own problem, each an entry of the table with its
+part of the use case's share.
 
-- Code: `Solver::choose_move` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp);
+- Code: `Solver::add_move_operator` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp);
   the interface, `MoveOperator`, in
-  [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp);
-  the selection schemes in [`core/optimaru/select/`](../core/optimaru/select/).
+  [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp).
   A use case's own moves are in `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in
   its `registerMoves()` in `solver.cpp`.
 - Settings: `config.custom_moves` (`share`, and the use case's switches).
 - To add one: [Adding a move](extending.md#adding-a-move). This is the most common
   contribution, and it never touches the engine.
 
-#### Move mix
+#### Small moves
 
-One ordinary small move, drawn by relative weight. Assignment shape: change
+The ordinary small moves, each an entry of the table by its relative weight (the
+move mix, `config.moves`). Assignment shape: change
 (another value for one entity) and swap. Sequence shape: relocate, swap, 2-opt,
 Or-opt, 2-opt* (tail swap) and CROSS-exchange. What it moves is chosen by the
 selection rules: nearby candidates first where a distance is configured, and the
 use case's entity and value hints.
 
-- Code: `MoveMixSampler::sample` in
-  [`core/optimaru/search/move_mix/move_mix.hpp`](../core/optimaru/search/move_mix/move_mix.hpp),
-  which draws among the moves, one file each in the same folder: `change.hpp`,
+- Code: `MoveMixSampler` in
+  [`core/optimaru/search/move_mix/move_mix.hpp`](../core/optimaru/search/move_mix/move_mix.hpp):
+  `kinds` lists the moves for the table and `sample` makes the one the step drew, one file
+  each in the same folder: `change.hpp`,
   `swap.hpp`, `relocate.hpp`, `element_swap.hpp`, `two_opt.hpp`, `or_opt.hpp`,
   `two_opt_star.hpp`, `cross_exchange.hpp` (what they draw with is in
   `move_draw.hpp`); the sequence moves' preview, apply and undo in

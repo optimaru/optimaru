@@ -342,15 +342,14 @@ private:
   the score stays current. Group several writes in `begin_batch()` / `end_batch()`.
 - `undo_last()` restores exactly what the last `apply()` changed.
 - Draw only from `rng`, through `optimaru/utils/random.hpp`, so a seeded solve repeats.
-- Return `false` when there is no move to make, without changing anything. The step then goes to
-  the move mix instead, and the selector hears nothing, so a move that is possible only now and
-  then keeps the weight its successes earn and costs no steps. It still costs the time `apply()`
-  spends looking: keep that search short.
+- Return `false` when there is no move to make, without changing anything. A small move then
+  takes the step instead, so a move that is possible only now and then costs no steps. It still
+  costs the time `apply()` spends looking: keep that search short.
 
-`solver.add_move_operator(...)` registers it (in `solve()` above). A use case's moves are one entry
-of the step's move table, next to the built-in strategies and the move mix; on their share of the
-steps an adaptive selector picks among them and the mix by what each has found, so there is no
-weight per move to tune ([how a step's move is chosen](how-it-solves.md#6-move-choice)). Check the
+`solver.add_move_operator(...)` registers it (in `solve()` above). Each of a use case's moves is
+an entry of the step's move table, next to the built-in strategies and the small moves, with an
+equal part of the use case's share of the steps, so there is no weight to tune for a start (a
+second argument gives one: [how a step's move is chosen](how-it-solves.md#6-move-choice)). Check the
 move under `ScoreChecks::Full` (the program does) and measure it on and off with the same seeds.
 
 ## 9. Into a use case and Python

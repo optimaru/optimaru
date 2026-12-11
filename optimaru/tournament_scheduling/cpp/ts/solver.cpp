@@ -130,9 +130,8 @@ private:
 // medium 0, because every path there is uphill (measured: R1 vs R2 on M).
 //
 // When no target beats the current count the operator falls back to a
-// builtin-equivalent random change move, so the engine's adaptive roulette
-// keeps getting outcome feedback for it (an operator that reports "no move"
-// is rewarded by nothing and would keep its selection weight forever).
+// builtin-equivalent random change move, so the step it was drawn on does
+// something.
 //
 // The operator steers by four counts: the per-team loads, the loaded-team
 // count, and the per-(team, day) occupancy and unavailability-fact counts.
@@ -453,6 +452,14 @@ double idealPenaltyFor(int loadedTeams, std::int64_t assignmentCount, std::int64
            minUnfairness(confrontations, ScoreCalculator::pairs(loadedTeams));
 }
 
+// TeamCountMove's part of the use-case share, against 1 for change and swap
+// together (optimaru::Solver::add_move_operator): a fiftieth of those steps.
+// The move pays on few steps, and at an equal part it took the steps that
+// settle the schedule: at 30 s on the benchmark instances an equal part was
+// worse on 3 of 12 runs and better on none, this one level on 11 and worse
+// on 1.
+constexpr double kTeamCountWeight = 0.02;
+
 // Engine configuration shared by every start.
 void configureEngine(const Solver::Config& config, const TournamentSchedule& schedule,
                      optimaru::Settings& engineConfig) {
@@ -574,8 +581,9 @@ std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSche
     };
 }
 
-// The use case's own moves (in Python: config.custom_moves), one entry of the
-// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), each an entry of the
+// step's move table beside the small moves and the built-in strategies
+// (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 // `makeCounts` gives the team counts the macro move reads (made only when it runs).
 template <typename MakeCounts>
@@ -583,7 +591,7 @@ void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::C
                    const TournamentSchedule& schedule, MakeCounts makeCounts) {
     if (config.team_count_moves) {
         auto teamCount = makeTeamCountMove(schedule, makeCounts());
-        if (teamCount) engine.add_move_operator(std::move(teamCount));
+        if (teamCount) engine.add_move_operator(std::move(teamCount), kTeamCountWeight);
     }
 }
 

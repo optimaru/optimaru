@@ -5,6 +5,8 @@
 #define OPTIMARU_SEARCH_MOVE_MIX_MOVE_MIX_HPP
 
 #include <random>
+#include <utility>
+#include <vector>
 
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/element_index.hpp"
@@ -71,13 +73,20 @@ public:
     // to check the preview against the applied score (ScoreMismatchError on a
     // mismatch): one evaluate_with_preview with a no-op undo, so every preview
     // in the engine is verified by the same lines.
-    bool sample(Editor<Solution>& editor, std::mt19937_64& rng, SampledMove& move, Score& score) {
+    //
+    // `kind` is the small move to draw (kinds(); the step's move table,
+    // search/move_table.hpp, draws it), or -1 to draw one by MoveMix weights
+    // (the kick's polish, and a step a use case's move handed over). A kind
+    // that does not apply to what was drawn (a 2-opt in a list of one) falls
+    // back as a weight of 0 does: to relocate, or to change.
+    bool sample(Editor<Solution>& editor, std::mt19937_64& rng, SampledMove& move, Score& score,
+                int kind = -1) {
         if constexpr (Traits::shape == Shape::Assignment) {
-            move = draw_assignment_move(editor, rng);
+            move = draw_assignment_move(editor, rng, kind);
             score = editor.score();
             return false;
         } else {
-            move = draw_list_move(editor.solution(), rng);
+            move = draw_list_move(editor.solution(), rng, kind);
             bool applied = false;
             score = evaluate_with_preview(
                     editor,
@@ -87,6 +96,27 @@ public:
                     [&] { ListMoves<Solution>::apply(editor, draw_.index, move.list); }, [] {},
                     /*served=*/nullptr, &applied);
             return !applied;  // the no-op undo left an applied move in place
+        }
+    }
+
+    // The small moves of this shape and their MoveMix weights, in the order
+    // of the kinds sample() takes: each is an entry of the step's move table.
+    // A move this solution can never make (a swap with one entity, a move
+    // between lists with one list) has no weight here, so it gets no share.
+    static std::vector<std::pair<const char*, double>> kinds(const MoveMix& ms,
+                                                             const Solution& solution) {
+        if constexpr (Traits::shape == Shape::Assignment) {
+            const bool pair = Traits::entity_count(solution) >= 2;
+            return {{"change", ms.change_weight}, {"swap", pair ? ms.swap_weight : 0.0}};
+        } else {
+            const bool lists = Traits::list_count(solution) >= 2;
+            const bool run = Traits::element_count(solution) >= 3;
+            return {{"relocate", ms.relocate_weight},
+                    {"elementSwap", ms.list_swap_weight},
+                    {"twoOpt", ms.two_opt_weight},
+                    {"orOpt", run ? ms.or_opt_weight : 0.0},
+                    {"twoOptStar", lists ? ms.tail_swap_weight : 0.0},
+                    {"crossExchange", lists ? ms.cross_exchange_weight : 0.0}};
         }
     }
 
@@ -121,7 +151,7 @@ private:
 
     // Pick a movable entity, then change or swap by MoveMix weights, and apply
     // the move.
-    SampledMove draw_assignment_move(Editor<Solution>& editor, std::mt19937_64& rng) {
+    SampledMove draw_assignment_move(Editor<Solution>& editor, std::mt19937_64& rng, int kind) {
         Solution& solution = editor.solution();
         const SelectionSettings& select = draw_.config.selection;
         const MoveMix& ms = draw_.config.moves;
@@ -131,13 +161,19 @@ private:
         if (e < 0) e = random_index(rng, entity_count);
         e = movable_entity(solution, e, rng);  // never move a pinned entity
 
-        const double swap_weight = entity_count < 2 ? 0.0 : ms.swap_weight;
-        const double total = ms.change_weight + swap_weight;
+        const double change_weight = kind < 0 ? ms.change_weight : kind == 0 ? 1.0 : 0.0;
+        const double swap_weight = entity_count < 2 ? 0.0
+                                   : kind < 0       ? ms.swap_weight
+                                   : kind == 1      ? 1.0
+                                                    : 0.0;
+        const double total = change_weight + swap_weight;
 
         SampledMove move;
         move.entities[0] = e;
         move.previous[0] = Traits::value_of(solution, e);
-        if (random_unit(rng) * total < ms.change_weight || total <= 0) {
+        // A given kind needs no draw.
+        if (kind >= 0 ? swap_weight <= 0.0
+                      : (random_unit(rng) * total < change_weight || total <= 0)) {
             apply_change(editor, draw_, rng, move);
         } else {
             apply_swap(editor, draw_, rng, move);
@@ -149,7 +185,7 @@ private:
     // weights, without touching the solution. During the search every element
     // is assigned, so the element index gives a uniformly random (list,
     // position) in O(1).
-    SampledMove draw_list_move(const Solution& solution, std::mt19937_64& rng) {
+    SampledMove draw_list_move(const Solution& solution, std::mt19937_64& rng, int kind) {
         const MoveMix& ms = draw_.config.moves;
         const int list_count = Traits::list_count(solution);
         const int element_count = Traits::element_count(solution);
@@ -158,16 +194,20 @@ private:
         const int size1 = Traits::list_size(solution, draw_.index.list_of(e1));
 
         // Union move selector: weighted pick among the applicable moves.
-        const double w_relocate = ms.relocate_weight;
-        const double w_swap = ms.list_swap_weight;
-        const double w_two_opt = size1 < 2 ? 0.0 : ms.two_opt_weight;
-        const double w_or_opt = element_count < 3 ? 0.0 : ms.or_opt_weight;
-        const double w_tail_swap = list_count < 2 ? 0.0 : ms.tail_swap_weight;
-        const double w_inter_exchange = list_count < 2 ? 0.0 : ms.cross_exchange_weight;
+        const auto weight = [kind](int k, double configured) {
+            return kind < 0 ? configured : kind == k ? 1.0 : 0.0;
+        };
+        const double w_relocate = weight(0, ms.relocate_weight);
+        const double w_swap = weight(1, ms.list_swap_weight);
+        const double w_two_opt = size1 < 2 ? 0.0 : weight(2, ms.two_opt_weight);
+        const double w_or_opt = element_count < 3 ? 0.0 : weight(3, ms.or_opt_weight);
+        const double w_tail_swap = list_count < 2 ? 0.0 : weight(4, ms.tail_swap_weight);
+        const double w_inter_exchange = list_count < 2 ? 0.0 : weight(5, ms.cross_exchange_weight);
         const double total =
                 w_relocate + w_swap + w_two_opt + w_or_opt + w_tail_swap + w_inter_exchange;
 
-        const double dice = random_unit(rng) * total;
+        // A given kind needs no draw: its weight is the only one.
+        const double dice = kind < 0 ? random_unit(rng) * total : 0.0;
         if (dice < w_relocate || element_count < 2 || total <= 0) {
             return sample_relocate(solution, draw_, rng, e1);
         }

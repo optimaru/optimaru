@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -3074,89 +3075,169 @@ void testOperatorPools() {
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");
 }
 
-// The step's move table: one draw, every entry's number a share of all steps.
+// The step's move table: one draw over every single move, each entry on its
+// share of all steps.
 void testMoveTable() {
     std::printf("== the move table ==\n");
     using Table = optimaru::MoveTable<TspSolution>;
-    // Stand-ins: the table only hands the pointers back.
-    auto* a = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x10});
-    auto* b = reinterpret_cast<optimaru::MoveOperator<TspSolution>*>(std::uintptr_t{0x20});
-    const int draws = 200000;
-    auto shares = [&](const Table& table, double use_case_share) {
-        std::mt19937_64 rng(7);
-        double first = 0, second = 0, use_case = 0;
-        for (int i = 0; i < draws; ++i) {
-            const auto pick = table.draw(rng, use_case_share);
-            first += pick.strategy == a;
-            second += pick.strategy == b;
-            use_case += pick.use_case_moves;
-        }
-        return std::vector<double>{first / draws, second / draws, use_case / draws};
-    };
-    auto near = [](double x, double y) { return std::abs(x - y) < 0.005; };
-
-    Table table;
-    table.add_strategy(0.10, a);
-    table.add_strategy(0.0, b);  // share 0: not in the table
-    table.add_strategy(0.05, b);
-    check(table.strategy_count() == 2, "a strategy with share 0 is left out");
-    auto s = shares(table, 0.30);
-    check(near(s[0], 0.10) && near(s[1], 0.05) && near(s[2], 0.30),
-          "every entry gets its share of all steps, not of the steps before it left");
-    s = shares(table, 1.0);
-    check(near(s[2], 0.85), "the use case's moves get at most what the strategies leave");
-
-    Table crowded;
-    crowded.add_strategy(1.5, a);
-    crowded.add_strategy(0.5, b);
-    s = shares(crowded, 1.0);
-    check(near(s[0], 0.75) && near(s[1], 0.25) && s[2] == 0.0,
-          "strategies over 1 share every step by weight");
-
-    // A weight that is not a number is refused, not left to spoil the draw.
     struct Named : optimaru::MoveOperator<TspSolution> {
-        const char* name() const override { return "named"; }
+        explicit Named(const char* name) : name_(name) {}
+        const char* name() const override { return name_; }
         bool apply(optimaru::OperatorContext<TspSolution>&, std::mt19937_64&,
                    std::vector<int>&) override {
             return false;
         }
         void undo_last(optimaru::OperatorContext<TspSolution>&) override {}
-    } named;
+        const char* name_;
+    } a("a"), b("b"), own("own"), rare("rare");
+    const std::vector<std::pair<const char*, double>> small = {{"relocate", 3.0}, {"twoOpt", 1.0}};
+    const int draws = 200000;
+    // The share of draws every entry gets, by name.
+    auto shares = [&](Table& table, bool later) {
+        std::mt19937_64 rng(7);
+        std::map<std::string, double> share;
+        for (int i = 0; i < draws; ++i) share[table.entries()[table.draw(rng, later)].name] += 1;
+        for (auto& [name, count] : share) count /= draws;
+        return share;
+    };
+    auto near = [](double x, double y) { return std::abs(x - y) < 0.005; };
+
+    optimaru::Settings settings;
+    settings.custom_moves.share = 0.6;
+    settings.acceptance.later_stage_custom_move_share = 0.5;
+    optimaru::StrategyShares<TspSolution> strategies;
+    strategies.add(0.10, &a);
+    strategies.add(0.0, &b);  // share 0: not in the table
+    strategies.add(0.05, &b);
+    check(strategies.size() == 2, "a strategy with share 0 is left out");
+    // Of the 0.85 the strategies leave, 0.6 is divided 1 : 1 : 0.5 between the
+    // small moves, `own` and `rare`.
+    const std::vector<optimaru::UseCaseMove<TspSolution>> moves = {{&own, 1.0}, {&rare, 0.5}};
+    Table table(settings, strategies, moves, small);
+    check(table.entries().size() == 6, "every single move is an entry of its own");
+    auto s = shares(table, false);
+    const double own_share = 0.85 * 0.6 * 1.0 / 2.5, rare_share = 0.85 * 0.6 * 0.5 / 2.5;
+    const double small_share = 0.85 - own_share - rare_share;
+    check(near(s["a"], 0.10) && near(s["b"], 0.05), "a strategy gets its weight of all steps");
+    check(near(s["own"], own_share) && near(s["rare"], rare_share),
+          "a use-case move gets its weight's part of the use-case share");
+    check(near(s["relocate"], small_share * 0.75) && near(s["twoOpt"], small_share * 0.25),
+          "the small moves divide the steps left by their weights");
+    s = shares(table, true);
+    check(near(s["own"], own_share / 2) && near(s["a"], 0.10),
+          "a later stage scales the use-case moves' shares and no other");
+
+    optimaru::StrategyShares<TspSolution> crowded;
+    crowded.add(1.5, &a);
+    crowded.add(0.5, &b);
+    Table full(settings, crowded, moves, small);
+    s = shares(full, false);
+    check(full.entries().size() == 2 && near(s["a"], 0.75) && near(s["b"], 0.25),
+          "strategies over 1 share every step by weight and leave none");
+
+    // A weight that is not a number is refused, not left to spoil the draw.
     bool refused = false;
     try {
-        Table bad;
-        bad.add_strategy(std::nan(""), &named);
+        optimaru::StrategyShares<TspSolution> bad;
+        bad.add(std::nan(""), &a);
     } catch (const std::invalid_argument&) {
         refused = true;
     }
     check(refused, "a weight that is not a finite number is refused");
-    auto refuses = [](optimaru::Settings settings) {
+    refused = false;
+    try {
+        optimaru::Solver<TspSolution> solver;
+        solver.add_move_operator(std::make_unique<Named>("bad"), -1.0);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a use-case move with a negative weight is refused");
+    auto refuses = [](optimaru::Settings checked) {
         try {
-            optimaru::check_move_table(settings);
+            optimaru::check_move_table(checked);
         } catch (const std::invalid_argument&) {
             return true;
         }
         return false;
     };
-    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, infLater;
+    optimaru::Settings fine, nanWeight, hugeWeights, nanShare, infLater, nanAdaptation;
     infLater.acceptance.later_stage_custom_move_share = INFINITY;
     nanWeight.strategies.descent_weight = std::nan("");
     hugeWeights.strategies.descent_weight = 1e308;
     hugeWeights.strategies.ruin_recreate_weight = 1e308;
     nanShare.custom_moves.share = std::nan("");
+    nanAdaptation.move_selection.adaptation = std::nan("");
     check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
-                  refuses(infLater),
-          "check_move_table refuses a NaN weight, an infinite total and a NaN share");
-    std::mt19937_64 nanRng(5), nanUntouched(5);
-    check(!Table().draw(nanRng, std::nan("")).use_case_moves && nanRng() == nanUntouched(),
-          "a NaN share counts as 0 and draws nothing");
+                  refuses(infLater) && refuses(nanAdaptation),
+          "check_move_table refuses a NaN weight, an infinite total, a NaN share or adaptation");
+    optimaru::Settings infMove, hugeMoves;
+    infMove.moves.swap_weight = INFINITY;
+    hugeMoves.moves.relocate_weight = 1e308;
+    hugeMoves.moves.two_opt_weight = 1e308;
+    check(refuses(infMove) && refuses(hugeMoves),
+          "check_move_table refuses a small move's infinite weight or an infinite total");
 
     // Nothing to choose between: no random number is used.
-    const Table empty;
+    const optimaru::StrategyShares<TspSolution> none;
+    Table single(optimaru::Settings{}, none, {}, {{"relocate", 1.0}, {"twoOpt", 0.0}});
     std::mt19937_64 rng(3), untouched(3);
-    check(!empty.draw(rng, 0.0).use_case_moves && empty.draw(rng, 1.0).use_case_moves &&
-                  rng() == untouched(),
-          "without strategies, a share of 0 or 1 draws nothing");
+    check(single.entries().size() == 1 && single.draw(rng, false) == 0 && rng() == untouched(),
+          "a table of one entry draws nothing");
+    Table weightless(optimaru::Settings{}, none, {}, {{"relocate", 0.0}, {"twoOpt", 0.0}});
+    check(weightless.entries().size() == 1 && weightless.entries()[0].kind == 0,
+          "small moves without any weight leave the first kind, the sampler's fallback");
+
+    // A small move the solution can never make has no share: one route has
+    // no tail swap, so a solve whose only weight is the tail swap's is left
+    // with the first kind, relocate; it searches, checked in full, and
+    // repeats per seed.
+    auto tailSwapOnly = [] {
+        TspSolution s = buildTsp(1);
+        optimaru::Settings config;
+        config.moves.relocate_weight = 0.0;
+        config.moves.list_swap_weight = 0.0;
+        config.moves.two_opt_weight = 0.0;
+        config.moves.tail_swap_weight = 1.0;
+        config.perturbation.enabled = false;
+        config.stop.time_limit = std::chrono::seconds(10);
+        config.stop.step_limit = 3000;
+        config.run.seed = 5;
+        config.run.score_checks = optimaru::ScoreChecks::Full;
+        TspCalculator calculator;
+        TspSolution constructed = s;
+        optimaru::Settings none = config;
+        none.stop.step_limit = 1;
+        const Score start = optimaru::Solver<TspSolution>(none).solve(constructed, calculator);
+        const Score end = optimaru::Solver<TspSolution>(config).solve(s, calculator);
+        return std::pair<Score, Score>{start, end};
+    };
+    const auto [fallbackStart, fallbackEnd] = tailSwapOnly();
+    check(fallbackEnd >= fallbackStart && fallbackEnd == tailSwapOnly().second,
+          "a small move the solution cannot make leaves relocate, the same for a seed");
+
+    // A table that learns moves an entry's share by what it earns for its
+    // work, within the factor, and holds the configured shares while nothing
+    // gains. Same draws, same shares: no clock is read.
+    auto learned = [&](double adaptation) {
+        optimaru::Settings adaptive;
+        adaptive.move_selection.adaptation = adaptation;
+        Table t(adaptive, none, {}, {{"relocate", 1.0}, {"twoOpt", 1.0}});
+        std::mt19937_64 r(5);
+        const Score low{0, -100.0}, high{0, -99.0};
+        for (int i = 0; i < 20000; ++i) {
+            const std::size_t e = t.draw(r, false);
+            // relocate improves the current solution on every step, 2-opt never.
+            t.learn(e, 2, low, low, low, e == 0 ? high : low);
+        }
+        return t.probability(0);
+    };
+    check(learned(1.0) == 0.5, "adaptation 1: the configured shares, whatever was earned");
+    const double two = learned(2.0);
+    // Not the full 0.8 of twice against half: the more of the work an entry
+    // does, the closer its rate is to the mean it is measured against.
+    check(two > 0.65 && two <= 0.8 && two == learned(2.0),
+          "adaptation 2: the entry that earns is drawn more, within the factor, the same every "
+          "run");
 }
 
 }  // namespace

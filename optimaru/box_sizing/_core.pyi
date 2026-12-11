@@ -230,13 +230,12 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, taking turns evenly with the move mix on their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, each with an equal part of their share of steps."""
 
         share: float
-        """Share of all steps that may draw one of the moves on the set of sizes
-        (CloseBoxMove, OpenBoxMove, SwapBoxMove); 1 = every step the built-in strategies leave. On those steps
-        the three and the move mix take turns evenly, so three steps in four are
-        theirs."""
+        """Share of the steps the built-in strategies leave that may draw one of the moves on the set of sizes
+        (CloseBoxMove, OpenBoxMove, SwapBoxMove); 1 = every step the built-in strategies leave. Of those steps
+        each of the three has one in four, and change and swap share the fourth."""
         close_box: bool
         """Enable CloseBoxMove: take one size out of use and send each of its parcels
         to the cheapest remaining size that takes it."""
@@ -252,13 +251,13 @@ class SolverConfig:
     """A step's move: this use case's own moves, taking turns evenly with the move mix on their share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

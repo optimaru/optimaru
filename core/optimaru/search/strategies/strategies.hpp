@@ -35,10 +35,11 @@ namespace optimaru {
 // the ejection chain, the iterated local search, descent and destroy-repair
 // as a move. Each is a plugin like any other MoveOperator, one file each in
 // this directory, and an entry of the step's move table (search/move_table.hpp)
-// with its weight as its share of steps. Their weights are small by necessity
+// with its weight as its share of steps, beside every small move and every
+// move of the use case. Their weights are small by necessity
 // — each costs orders of magnitude more than one sampled move — and the
-// header of StrategySettings records why that is a configured number here
-// rather than something the solver's adaptive selector is asked to discover.
+// header of StrategySettings records why that is a configured number, and
+// MoveSelectionSettings what the table may learn on top of it.
 template <typename Solution>
 class BuiltinStrategies {
     using Traits = SolutionTraits<Solution>;
@@ -74,33 +75,34 @@ public:
         // Descent has a neighbourhood on both shapes and is registered on both.
         if constexpr (Traits::shape == Shape::Sequence) {
             if (st.route_elimination_weight > 0.0) {
-                table_.add_strategy(st.route_elimination_weight, &route_elimination_);
+                shares_.add(st.route_elimination_weight, &route_elimination_);
             }
             if (st.ejection_chain_weight > 0.0) {
-                table_.add_strategy(st.ejection_chain_weight, &ejection_chain_);
+                shares_.add(st.ejection_chain_weight, &ejection_chain_);
             }
             if (st.iterated_local_search_weight > 0.0) {
-                table_.add_strategy(st.iterated_local_search_weight, &iterated_local_search_);
+                shares_.add(st.iterated_local_search_weight, &iterated_local_search_);
             }
         }
         if (st.descent_weight > 0.0) {
-            table_.add_strategy(st.descent_weight, &descent_);
+            shares_.add(st.descent_weight, &descent_);
         }
         if (st.ruin_recreate_weight > 0.0) {
-            table_.add_strategy(st.ruin_recreate_weight, &ruin_recreate_move_);
+            shares_.add(st.ruin_recreate_weight, &ruin_recreate_move_);
         }
     }
 
-    // The table points at the members.
+    // The shares point at the members.
     BuiltinStrategies(const BuiltinStrategies&) = delete;
     BuiltinStrategies& operator=(const BuiltinStrategies&) = delete;
 
     // How many strategies this solve draws among.
-    std::size_t size() const { return table_.strategy_count(); }
+    std::size_t size() const { return shares_.size(); }
 
-    // The step's move table, holding these strategies; the solver draws
-    // every step's move from it (Solver::choose_move).
-    const MoveTable<Solution>& table() const { return table_; }
+    // The strategies and their shares of steps, for the step's move table
+    // (the solver builds it from these, the small moves and the use case's
+    // moves, and draws every step's move from it).
+    const StrategyShares<Solution>& shares() const { return shares_; }
 
 private:
     RouteElimination<Solution> route_elimination_;
@@ -112,7 +114,7 @@ private:
     // descent and would otherwise retrain the destroy-repair move's.
     std::unique_ptr<OperatorSelectionScheme> ils_ruin_selector_;
     IteratedLocalSearchMove<Solution> iterated_local_search_;
-    MoveTable<Solution> table_;
+    StrategyShares<Solution> shares_;
 };
 
 }  // namespace optimaru

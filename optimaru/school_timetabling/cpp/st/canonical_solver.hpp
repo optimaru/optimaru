@@ -74,8 +74,8 @@ public:
 
         // Smart same-class swap operator (the es SmartChangeMove pattern):
         // evaluate up to smart_class_swap_candidates random classmate swaps and
-        // apply the best. Joins the adaptive move-operator roulette next to
-        // the built-in change/swap mix.
+        // apply the best. An entry of the step's move table next to the
+        // built-in change and swap.
         bool smart_class_swap_moves = true;
         int smart_class_swap_candidates = 8;
 

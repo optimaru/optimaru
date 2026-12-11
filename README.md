@@ -391,10 +391,13 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 - **Moves**: change / swap (assignment); relocate / swap / 2-opt / Or-opt /
   2-opt\* tail swap / CROSS-exchange (sequence), mixed by weight in `MoveMix`.
 - **One move per step** (`search/move_table.hpp`): each step draws one entry of
-  the move table: a built-in strategy (descent, ejection chain, iterated local
-  search, route elimination, ruin and recreate as a move) on its fixed share, the
-  use case's own moves on `CustomMoveSettings::share`, or the move mix on the
-  steps left; between the use case's moves and the mix an adaptive selector picks.
+  the move table, and every move is an entry: each built-in strategy (descent,
+  ejection chain, iterated local search, route elimination, ruin and recreate as
+  a move) on its weight, each of the use case's own moves on its part of
+  `CustomMoveSettings::share`, and each small move on its `MoveMix` weight's part
+  of the steps left. The shares are fixed unless a use case lets them follow each
+  move's gain per unit of work (`MoveSelectionSettings::adaptation`; vehicle
+  routing does).
 - **Nearby selection**: `NeighborSettings::distance` biases moves toward
   k-nearest neighbours.
 - **Ruin & recreate**: adaptive ALNS — random/related/worst/SISR/route ruin +
@@ -520,8 +523,8 @@ core/optimaru/
 │   │                             (Solver::run) draws; it holds no loop of its own
 │   ├── operators.hpp             the plugin points for custom operators
 │   │                             (MoveOperator / RuinOperator)
-│   ├── move_table.hpp            the step's one draw among the strategies,
-│   │                             the use case's moves and the move mix
+│   ├── move_table.hpp            the step's one draw among every move: each
+│   │                             strategy, use-case move and small move
 │   ├── moves/                    the ordinary small moves, one file each:
 │   │                             change, swap, relocate, element swap, 2-opt,
 │   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the

@@ -54,10 +54,11 @@ A cost that should be **on by default** adds one more step, the fast path
    ([details](#3-expose-a-switch-recommended)).
 4. Tests: `full_assert`, undo, and the same seeds with the move on and off.
 
-A use case's moves are one entry of the step's move table, beside the built-in strategies
-and the move mix; on their share of steps (`config.custom_moves.share`) the engine picks
-among them and the move mix adaptively (`Solver::choose_move` in
-[`solver.hpp`](../core/optimaru/solver.hpp)), so there is no weight per move to tune.
+Each of a use case's moves is an entry of the step's move table, beside the built-in
+strategies and the small moves, with an equal part of the use case's share of steps
+(`config.custom_moves.share`; `MoveTable` in
+[`move_table.hpp`](../core/optimaru/search/move_table.hpp)), so a move needs no weight
+unless it should run more or less often than the others.
 Python then switches it: `config.custom_moves.my = False`.
 
 ## Where things are
@@ -225,17 +226,24 @@ if (config.my_moves)
     engine.add_move_operator(std::make_unique<MyMove>());
 ```
 
-On the use case's share of the steps (`config.custom_moves.share`), the engine
-chooses between the move mix and every registered operator adaptively (a roulette
-wheel rewarded by each move's outcome), so you don't tune a weight for it. When
-`apply()` returns `false` (it must then have changed nothing), the step goes to
-the move mix instead and the selector hears nothing: a move that is possible only
-now and then keeps the weight its successes earn and costs no steps, only the time
-`apply()` spends looking. Where the outcomes mislead the wheel, a use case can have them
-take turns evenly: box sizing sets `engineConfig.ruin_recreate.selection_type =
-optimaru::SelectionScheme::Uniform` in its `runEngine`, because its moves on the
-set of sizes are turned down most of the time and are still the only ones that
-reach another set, while a mix move that keeps the score counts as accepted.
+Every registered operator is an entry of the step's move table. Of the use
+case's share of the steps (`config.custom_moves.share`), `n` operators take
+`1 / (n + 1)` each and the last part stays with the small moves, so there is no
+weight to tune for a start. A move that should run more or less often than the
+others takes a weight as the second argument (1 by default: tournament scheduling
+gives its team-count move 0.02, because one draw of it costs many times a swap):
+
+```cpp
+engine.add_move_operator(std::make_unique<MyMove>(), 0.25);
+```
+
+When `apply()` returns `false` (it must then have changed nothing), a small move
+takes the step instead: a move that is possible only now and then costs no steps,
+only the time `apply()` spends looking. The shares stay as set for the whole
+solve unless the use case turns learning on
+(`engineConfig.move_selection.adaptation`, see
+[Move choice](how-it-solves.md#6-move-choice)); measure before you do, because it
+lost on most assignment problems.
 
 **Multi-start caveat.** Registered operators belong to one `optimaru::Solver`.
 `engine.solve_multistart(...)` runs its parallel starts with the built-in moves

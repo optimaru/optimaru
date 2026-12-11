@@ -177,7 +177,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         core_repack: bool
         """Re-decide a window of the value / weight order around the break item
@@ -186,10 +186,10 @@ class SolverConfig:
         looks at the capacity only; the score judges everything else."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         """A change move flips one item."""
@@ -197,10 +197,10 @@ class SolverConfig:
         """A swap move trades a selected item for an unselected one."""
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
         """Bias swap partners toward items of similar weight with this
@@ -208,7 +208,7 @@ class SolverConfig:
         nearby_size: int
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

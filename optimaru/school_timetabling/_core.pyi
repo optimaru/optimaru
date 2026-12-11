@@ -231,7 +231,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         """Relative weight of the assignment-shape change move; 0 disables it."""
@@ -239,10 +239,10 @@ class SolverConfig:
         """Relative weight of the assignment-shape swap move; 0 disables it."""
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         same_group_nearby: bool
         """Registers lessons of the same studentGroup as nearby neighbours (swap
@@ -251,7 +251,7 @@ class SolverConfig:
         """Probability of drawing the swap partner from the nearby (same group) list (default 0.5)."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
@@ -650,7 +650,7 @@ class canon:
         """A step's move: built-in strategies, each with its weight as its share of steps."""
 
         class CustomMoves:
-            """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+            """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
             smart_class_swap: bool
             """Best-of-k same-class swap custom move (k evaluations, soft phase only)."""
@@ -665,19 +665,19 @@ class canon:
             8 -> 325 cells, 16 -> 328, 32 -> 342, 64 -> 341."""
 
         custom_moves: CustomMoves
-        """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         class Moves:
-            """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+            """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
             change_weight: float
             swap_weight: float
 
         moves: Moves
-        """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         class Selection:
-            """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+            """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
             hot_lesson_probability: float
             """Probability of picking a lesson involved in a hard violation as the move target (0 = off)."""
@@ -686,7 +686,7 @@ class canon:
             same_class_nearby_probability: float
 
         selection: Selection
-        """What the move mix moves: nearby candidates and this use case's hints."""
+        """What a small move moves: nearby candidates and this use case's hints."""
 
         class Acceptance:
             """``config.acceptance``: Whether the candidate becomes the current solution."""

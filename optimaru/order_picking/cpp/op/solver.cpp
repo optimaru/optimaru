@@ -336,10 +336,8 @@ private:
 
     // Last resort when even the order-level moves find nothing: relocate one
     // random pick to its cheapest-insertion position on another random
-    // trolley. Returning "no move possible" instead would freeze the adaptive
-    // selection — a skipped apply gets no outcome reward, so the roulette
-    // wheel would keep feeding steps to a dead operator (measured: the step
-    // counter inflated ~30x and starved the built-in moves).
+    // trolley, so the step this operator was drawn on does its own work and
+    // is not handed to a small move.
     bool relocateFallback(optimaru::OperatorContext<OrderPickingSolution>& ctx,
                           std::mt19937_64& rng, std::vector<int>& entities) {
         OrderPickingSolution& s = ctx.editor.solution();
@@ -427,8 +425,9 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 
 }  // namespace
 
-// The use case's own moves (in Python: config.custom_moves), one entry of the
-// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), each an entry of the
+// step's move table beside the small moves and the built-in strategies
+// (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
                           const Solver::Config& config,

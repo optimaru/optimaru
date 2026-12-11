@@ -28,6 +28,7 @@ template <typename Solution, typename Preview, typename Apply, typename Undo>
 Score evaluate_with_preview(Editor<Solution>& editor, Preview&& preview, Apply&& apply, Undo&& undo,
                             bool* served = nullptr, bool* applied = nullptr) {
     Score previewed;
+    editor.count_work();
     const bool was_served = preview(editor.objective(), previewed);
     if (served != nullptr) *served = was_served;
     if (applied != nullptr) *applied = false;

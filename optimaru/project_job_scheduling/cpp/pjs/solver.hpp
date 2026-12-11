@@ -44,9 +44,10 @@ public:
         // schedule and place every allocation again in that order, each as
         // early as its predecessors and the renewable resources allow.
         bool serial_schedule_moves = true;
-        // Cap on how often a step may draw the serial schedule move, which
-        // costs a few passes over the schedule where a built-in move costs
-        // one change. 1 means no cap.
+        // Share of the steps the built-in strategies leave that is divided
+        // equally between the serial schedule move and the small moves
+        // together (at 0.2 the move has a tenth of them). The move costs a
+        // few passes over the schedule where a built-in move costs one change.
         double custom_move_probability = 0.2;
     };
 

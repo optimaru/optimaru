@@ -5,6 +5,7 @@
 #define OPTIMARU_SOLUTION_EDITOR_HPP
 
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@ public:
     // --- assignment shape ---
 
     void assign(int entity_index, int value) {
+        ++work_;
         objective_.before_assign(entity_index);
         Traits::assign(solution_, entity_index, value);
         objective_.after_assign(entity_index);
@@ -78,7 +80,10 @@ public:
     // Composite list mutations (e.g. a tail swap rebuilt in place) may bracket
     // their own Traits writes with this pair, so the objective still sees one
     // coherent change per list.
-    void begin_list_edit(int list_index) { objective_.before_list_edit(list_index); }
+    void begin_list_edit(int list_index) {
+        ++work_;
+        objective_.before_list_edit(list_index);
+    }
     void end_list_edit(int list_index) {
         objective_.after_list_edit(list_index);
         record_touched(list_index);
@@ -98,6 +103,7 @@ public:
     // --- scoring ---
 
     Score score() {
+        ++work_;
         Score incremental = objective_.score();
         if (mode_ == ScoreChecks::Full) {
             rebuild();
@@ -106,6 +112,13 @@ public:
         }
         return incremental;
     }
+
+    // How much has been done through this editor: one for every write to the
+    // solution, every score asked and every preview (count_work). A count,
+    // not a time, so it is the same on every run of a seed; the move selector
+    // reads what a move cost from it.
+    std::uint64_t work() const { return work_; }
+    void count_work() { ++work_; }
 
     Solution& solution() { return solution_; }
     Objective<Solution>& objective() { return objective_; }
@@ -120,6 +133,7 @@ private:
     Objective<Solution>& objective_;
     ScoreChecks mode_;
     bool track_touched_ = false;
+    std::uint64_t work_ = 0;
     std::vector<int> touched_lists_;
 };
 

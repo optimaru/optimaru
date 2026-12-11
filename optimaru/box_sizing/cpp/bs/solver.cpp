@@ -61,8 +61,9 @@ Pricing pricingOf(const optimaru::DecomposedObjective<BoxSizingProblem>& calcula
     return pricing;
 }
 
-// The use case's own moves (in Python: config.custom_moves), one entry of the
-// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), each an entry of the
+// step's move table beside the small moves and the built-in strategies
+// (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Config& config,
                    const BoxSizingProblem& problem,
@@ -93,11 +94,10 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.custom_moves.share = config.custom_move_probability;
-    // The moves on the set of sizes and the move mix take turns evenly. The
-    // engine's adaptive wheel rewards a move by its outcome, and here the
-    // outcomes mislead it: a set move is turned down most of the time and is
-    // still the only kind that reaches another set of sizes, while a mix move
-    // that swaps two parcels of one size keeps the score and is "accepted".
+    // The ruin operators take turns evenly: the defaults were measured with
+    // this value. (The step's moves have fixed shares in every use case, so
+    // a move on the set of sizes, turned down most of the time and still the
+    // only kind that reaches another set, keeps its part.)
     engineConfig.ruin_recreate.selection_type = optimaru::SelectionScheme::Uniform;
 
     const std::size_t historyLength = engineConfig.acceptance.history_length;

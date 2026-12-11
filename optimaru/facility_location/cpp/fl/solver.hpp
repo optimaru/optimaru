@@ -64,10 +64,11 @@ public:
         // value range. 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Share of all steps that may draw one of the domain's macro
-        // moves (CloseFacilityMove, SwapFacilityMove) instead of the ordinary
-        // mix; the adaptive selector still chooses on those steps. 1 = every step the built-in
-        // strategies leave (the engine's default). In a solve that the
+        // The share of the steps the built-in strategies leave that the
+        // domain's macro moves (CloseFacilityMove, SwapFacilityMove) and the
+        // small moves (change, swap) divide in equal parts; the small moves
+        // have the rest too. 1 (the engine's default): with both macro moves
+        // on, each is drawn on a third of those steps. In a solve that the
         // construction starts, the macro moves are drawn on a tenth of this
         // from the first restart of late acceptance on (see runEngine in
         // solver.cpp, and swap_facility_moves for what that is worth).

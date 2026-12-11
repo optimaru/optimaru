@@ -141,11 +141,11 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         share: float
-        """Share of all steps that may draw one of the macro moves (EmptyBinMove,
-        RepackMove, TradeMove); 1 = every step the built-in strategies leave."""
+        """Share of the steps the built-in strategies leave that may draw one of the macro moves (EmptyBinMove,
+        RepackMove, TradeMove); 1 = all of them, divided equally between each move and the small moves together."""
         empty_bin: bool
         """Enable the bin-emptying macro move: it moves every item of one light bin
         into the other bins in a single step, the only way past the bins-used step
@@ -169,26 +169,26 @@ class SolverConfig:
         score does not change until a bin is empty; this move works towards that."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         value_recommender_probability: float
         """Probability that a change move draws the item's new bin as the bin of a
         random other item (a bin in use) instead of uniformly over all n bins."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

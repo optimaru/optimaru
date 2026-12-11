@@ -165,7 +165,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         """A change move flips one vertex (0.8 by default; 0 in exact-size mode)."""
@@ -174,7 +174,7 @@ class SolverConfig:
         exact-size mode)."""
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

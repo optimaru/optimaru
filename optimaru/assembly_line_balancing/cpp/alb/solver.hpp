@@ -48,9 +48,10 @@ public:
         // application. 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Share of all steps that may draw CloseStationMove instead
-        // of the ordinary mix; the adaptive selector still chooses on those
-        // steps. 1 = every step the built-in strategies leave (engine default).
+        // The share of the steps the built-in strategies leave that
+        // CloseStationMove and the small moves (change, swap) divide in equal
+        // parts; the small moves have the rest too. 1 (the engine default):
+        // the move is drawn on half of those steps.
         double custom_move_probability = 1.0;
 
         // CloseStationMove: empty one used station in a single move (see
