@@ -8,17 +8,16 @@ and link to the code, settings and extension points for each step.
 
 ![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
 
-The picture is a capture of that flowchart (`docs/assets/how-it-solves-light.png` and
-`how-it-solves-dark.png`, which the README shows): when a step's name or box changes there,
-capture both again.
+When a step changes on the engine page, capture both flowchart images again.
+The README uses `docs/assets/how-it-solves-light.png` and `docs/assets/how-it-solves-dark.png`.
 
 The loop itself is `Solver::run` in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. Built-in operators live under [`core/optimaru/search/`](../core/optimaru/search/),
 the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the
 operator selection in [`core/optimaru/select/`](../core/optimaru/select/). A use case registers its own operators
 and acceptors through the same interfaces the built-in ones use.
-Each step below is marked in `Solver::solve` (step 1) and `Solver::run` (the rest) with a comment that names it
-(`// How it solves, 3: ...`), so you can find it there by its number.
+Use the numbered `// How it solves` comments to find step 1 in `Solver::solve` and
+steps 2–9 in `Solver::run`.
 
 Paths are relative to the repository root. Settings are named as Python reads
 them (`config.<group>.<name>`, see `optimaru/_config.py`); the C++ `Settings` in
@@ -44,9 +43,9 @@ and costs in its own files, `optimaru/<uc>/cpp/<ns>/`, and never edits these.
 
 ### 1. Construction
 
-Each unassigned entity gets its best placement; a solution passed in is kept and
-only the rest is built. Assignment shape: the best value for each entity.
-Sequence shape: cheapest insertion, the best list and position for each element.
+Construction keeps any supplied assignments and places the unassigned entities.
+For an assignment problem, it picks the best value for each entity. For a sequence
+problem, cheapest insertion finds the best list and position for each element.
 
 - Code: `Construction<Solution>::run` in
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
