@@ -511,6 +511,9 @@ void Solver::solve(OrderPickingSolution& solution,
         // plus the ALNS kicks remain.
         const ActiveDistances distances(solution);
         optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config_, solution));
+#if __has_include("op/ext/moves.hpp")
+        op::ext::register_moves(engine, config_, solution);
+#endif
         engine.solve(solution, calculator);
     }
 
