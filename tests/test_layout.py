@@ -488,3 +488,50 @@ def test_ruff_is_configured_in_one_place():
         elif path.name == "pyproject.toml" and path.parent != ROOT and "[tool.ruff" in path.read_text():
             strays.append(name)
     assert not strays, f"ruff is configured in the root pyproject.toml only: {strays}"
+
+
+MOVE_EXTENSION_CALLS = {
+    "assembly_line_balancing": ("alb", "solver.cpp"),
+    "bin_packing": ("bp", "solver.cpp"),
+    "box_sizing": ("bs", "solver.cpp"),
+    "container_loading": ("cl", "solver.cpp"),
+    "employee_scheduling": ("es", "solver.cpp"),
+    "facility_location": ("fl", "solver.cpp"),
+    "knapsack": ("ks", "solver.cpp"),
+    "order_picking": ("op", "solver.cpp"),
+    "pickup_delivery": ("pdp", "solver.cpp"),
+    "project_job_scheduling": ("pjs", "solver.cpp"),
+    "school_timetabling": ("st", "canonical_solver.cpp"),
+    "semiconductor_scheduling": ("fab", "solver.cpp"),
+    "tournament_scheduling": ("ts", "solver.cpp"),
+    "vehicle_routing": ("vrp", "solver.cpp"),
+}
+
+
+def test_a_solver_that_registers_moves_calls_the_build_s_own():
+    """docs/extending.md ("A build's own moves") lists the use cases whose solver calls
+    <ns>::ext::register_moves. The list, the call sites and the guard around each call stay
+    equal: every `engine.solve(` of such a solver file has the call just before it."""
+    sources = {}
+    for path in sorted((ROOT / "optimaru").glob("*/cpp/*/*.cpp")):
+        text = path.read_text()
+        if "ext/moves.hpp" in text:
+            sources[path.parts[-4]] = (path.parts[-2], path.name, text)
+    assert {name: found[:2] for name, found in sources.items()} == MOVE_EXTENSION_CALLS
+
+    for use_case, (namespace, _file, text) in sources.items():
+        guard = f'#if __has_include("{namespace}/ext/moves.hpp")'
+        assert text.count(f'{guard}\n#include "{namespace}/ext/moves.hpp"\n#endif') == 1, use_case
+        calls = len(re.findall(re.escape(guard) + rf"\n\s*{namespace}::ext::register_moves\(.*\);\n#endif", text))
+        solves = len(re.findall(r"\bengine\.solve\(", text))
+        assert calls == solves >= 1, f"{use_case}: {calls} calls for {solves} engine solves"
+
+    guide = (ROOT / "docs" / "extending.md").read_text()
+    section = guide.split("## A build's own moves")[1].split("\n## ")[0]
+    listed = re.search(r"register moves themselves:(.*?)\. What a build", section, re.S).group(1)
+    listed = " ".join(listed.split())
+    spoken = {
+        name: name.replace("_", " ").replace("pickup delivery", "pickup and delivery") for name in MOVE_EXTENSION_CALLS
+    }
+    assert all(words in listed for words in spoken.values()), listed
+    assert listed.count(",") + 2 == len(MOVE_EXTENSION_CALLS), listed

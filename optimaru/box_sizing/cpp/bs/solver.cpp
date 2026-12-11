@@ -18,6 +18,12 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
+// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
+// This repository has none: the header exists only in builds that add them.
+#if __has_include("bs/ext/moves.hpp")
+#include "bs/ext/moves.hpp"
+#endif
+
 namespace bs {
 
 namespace {
@@ -112,6 +118,9 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
         });
     }
     registerMoves(engine, config, problem, ranking);
+#if __has_include("bs/ext/moves.hpp")
+    bs::ext::register_moves(engine, config, problem);
+#endif
     engine.solve(problem, calculator);
 }
 

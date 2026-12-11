@@ -15,6 +15,12 @@
 #include "ts/score/score_calculator.hpp"
 #include "optimaru/utils/random.hpp"
 
+// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
+// This repository has none: the header exists only in builds that add them.
+#if __has_include("ts/ext/moves.hpp")
+#include "ts/ext/moves.hpp"
+#endif
+
 namespace ts {
 
 namespace {
@@ -655,6 +661,9 @@ void Solver::solve(TournamentSchedule& schedule) {
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_, schedule,
                   [&calculator] { return CalculatorCounts(&calculator); });
+#if __has_include("ts/ext/moves.hpp")
+    ts::ext::register_moves(engine, config_, schedule);
+#endif
     engine.solve(schedule, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
@@ -676,6 +685,9 @@ void Solver::solve(TournamentSchedule& schedule,
         optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, schedule, [&schedule] { return OwnedCounts(schedule); });
+#if __has_include("ts/ext/moves.hpp")
+        ts::ext::register_moves(engine, config_, schedule);
+#endif
         engine.solve(schedule, calculator);
     }
 
