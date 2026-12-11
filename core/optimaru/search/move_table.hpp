@@ -193,7 +193,7 @@ public:
         if (window || stage != stage_) rebuild(stage);
         if (drawable_ <= 1) return only_;
         double u = random_unit(rng);
-        std::size_t last = only_;
+        std::size_t last = only_;  // the last drawable entry
         for (std::size_t i = 0; i < entries_.size(); ++i) {
             if (probability_[i] <= 0.0) continue;
             if (u < probability_[i]) return i;

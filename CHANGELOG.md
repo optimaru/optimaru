@@ -14,9 +14,10 @@
   their values; what `custom_moves.share` means changed as described (it was the share of steps
   on which the wheel chose, the mix among its arms: a use case with one move and a share of 0.2
   now gives that move 0.1 of the steps the strategies leave), so a seeded solve gives another
-  solution of about the same quality. Measured against 0.17.1 on the 24 use cases' benchmark
-  instances and seeds, at 30 s and at 3 s: level overall (72 runs ahead, 104 equal and 70 behind at 30 s;
-  79, 95 and 72 at 3 s; pickup and delivery and container loading were not run). Assignment
+  solution of about the same quality. Measured against 0.17.1 on the benchmark instances of 21 use
+  cases (vehicle routing is below; pickup and delivery and container loading were not run), at
+  30 s and at 3 s: level overall (72 runs ahead, 104 equal and 70 behind at 30 s; 79, 95 and 72
+  at 3 s). If you tuned `custom_moves.share`, tune it again. Assignment
   use cases without moves of their own draw the same moves in the same proportions as before;
   on sequences, a small move that does not apply where it was drawn (2-opt on a list of one
   element) is now made as a relocate, where the draw was among the applicable moves before. A

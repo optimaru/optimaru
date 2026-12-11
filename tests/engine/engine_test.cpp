@@ -3215,6 +3215,21 @@ void testMoveTable() {
     check(fallbackEnd >= fallbackStart && fallbackEnd == tailSwapOnly().second,
           "a small move the solution cannot make leaves relocate, the same for a seed");
 
+    // A solve whose table learns repeats for a seed: the work it learns
+    // from is counted, not timed.
+    auto learningSolve = [] {
+        TspSolution s = buildTsp(2);
+        optimaru::Settings config;
+        config.move_selection.adaptation = 2.0;
+        config.stop.time_limit = std::chrono::seconds(10);
+        config.stop.step_limit = 20000;
+        config.run.seed = 11;
+        TspCalculator calculator;
+        const Score end = optimaru::Solver<TspSolution>(config).solve(s, calculator);
+        return std::pair<Score, std::vector<std::vector<int>>>{end, s.routes};
+    };
+    check(learningSolve() == learningSolve(), "a solve with a learning table repeats for a seed");
+
     // A table that learns moves an entry's share by what it earns for its
     // work, within the factor, and holds the configured shares while nothing
     // gains. Same draws, same shares: no clock is read.
