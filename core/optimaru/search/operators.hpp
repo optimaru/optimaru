@@ -44,19 +44,17 @@ struct OperatorContext {
     const std::function<bool()>* stop_requested = nullptr;
 };
 
-// A custom local-search move, registered with Solver::add_move_operator().
-// Selection among the built-in move mix and all registered operators is
-// adaptive (roulette wheel, rewarded by move outcome — the same scheme as the
-// LNS ruin operators).
+// A custom local-search move, registered with Solver::add_move_operator():
+// an entry of the step's move table (search/move_table.hpp), drawn on its
+// share of steps like every small move and every built-in strategy.
 //
 // Contract:
 //  - apply() performs ONE random move through ctx.editor (never mutate the
 //    solution directly), remembers whatever it needs to undo it, and reports
 //    touched entity/element ids for the tabu acceptor. Return false
 //    when no move is possible in the current state, without having changed
-//    anything: a use case's move then hands the step to the move mix, and
-//    the adaptive selector hears nothing (a built-in strategy's step is
-//    skipped).
+//    anything: a use case's move then hands the step to a small move (a
+//    built-in strategy's step is skipped).
 //  - undo_last() exactly reverts the last successful apply(). It is called at
 //    most once per apply, before any other call.
 //  - outcome() is told how the move fared, after the acceptor has ruled and

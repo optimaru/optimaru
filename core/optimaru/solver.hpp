@@ -12,6 +12,9 @@
 #include <memory>
 #include <mutex>
 #include <random>
+#include <cmath>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,6 +30,7 @@
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/search/move_mix/move_mix.hpp"
+#include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
@@ -59,7 +63,10 @@ namespace optimaru {
 // docs/how-it-solves.md follows solve() and run() step by step, with where each part is
 // and how to add one; the steps are marked below as "How it solves, <n>".
 //
-// The loop is the solver's own and holds no move: every part it draws on is
+// The loop is the solver's own and holds no move: every step draws its move
+// from one table (search/move_table.hpp) in which every small move, every
+// built-in strategy and every move of the caller is an entry of its own, and
+// every part it draws on is
 // a plugin under search/ (moves/, strategies/, ruin/, perturbation/),
 // insert/, accept/ or select/, the
 // built-in ones through the same MoveOperator / RuinOperator / Acceptor
@@ -82,12 +89,19 @@ public:
 
     // --- extension points for operator registration ---
 
-    // Register a custom local-search move. Selection between the built-in
-    // move mix and every registered operator is adaptive (roulette wheel,
-    // rewarded by move outcome with the ruin_recreate rewards/decay scheme).
+    // Register a custom local-search move: an entry of the step's move table
+    // (search/move_table.hpp) beside every small move and every built-in
+    // strategy. `weight` is its part of CustomMoveSettings::share, against a
+    // part of 1 for the small moves together: with one move of weight 1 and
+    // a share of 1 it is drawn on half the steps the strategies leave.
     // A custom move must keep every entity/element assigned.
-    void add_move_operator(std::unique_ptr<MoveOperator<Solution>> op) {
+    void add_move_operator(std::unique_ptr<MoveOperator<Solution>> op, double weight = 1.0) {
+        if (!std::isfinite(weight) || weight < 0.0) {
+            throw std::invalid_argument(std::string("the weight of the move ") + op->name() +
+                                        " must be a finite number, 0 or more");
+        }
         move_operators_.push_back(std::move(op));
+        move_weights_.push_back(weight);
     }
 
     // Register a custom LNS ruin operator; it joins the built-in
@@ -267,6 +281,7 @@ private:
     Settings config_;
     Neighborhoods nearby_;
     std::vector<std::unique_ptr<MoveOperator<Solution>>> move_operators_;
+    std::vector<double> move_weights_;  // one per move operator
     std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
     std::function<std::unique_ptr<Acceptor>(const Score&)> acceptor_factory_;
     ConstructionFn<Solution> construction_;
@@ -313,10 +328,14 @@ private:
         MoveMixSampler<Solution> moves(config_, nearby_, index);
         BuiltinStrategies<Solution> strategies(config_, nearby_, index, repair, ruins);
         StagnationKick<Solution> kick(config_.perturbation, repair, ruins, moves);
-        // Adaptive selection over {move mix, custom operators...}, on the
-        // steps the move table gives the use case's moves.
-        auto move_selector =
-                make_operator_selection_scheme(config_.ruin_recreate, 1 + move_operators_.size());
+        // The step's move table: every small move, every strategy and every
+        // move of the caller an entry of its own.
+        std::vector<UseCaseMove<Solution>> use_case_moves;
+        for (std::size_t i = 0; i < move_operators_.size(); ++i) {
+            use_case_moves.push_back({move_operators_[i].get(), move_weights_[i]});
+        }
+        MoveTable<Solution> table(config_, strategies.shares(), use_case_moves,
+                                  MoveMixSampler<Solution>::kinds(config_.moves));
         OperatorContext<Solution> operator_context{editor, nearby_, index.lists(),
                                                    index.positions()};
 
@@ -431,14 +450,17 @@ private:
                 // search goes on with the history it has.)
                 steps_since_best_or_lns = 0;
             } else {
-                // How it solves, 6: one draw from the move table picks a
-                // built-in strategy, a use-case move or the move mix
-                // (choose_move).
-                const MoveChoice choice =
-                        choose_move(strategies, *move_selector, rng, stages.in_later_stage());
-                MoveOperator<Solution>* op = choice.op;
-                int selector_index = choice.selector_index;
-                const bool custom = selector_index > 0;
+                // How it solves, 6: one draw from the move table picks the
+                // step's move: a small move, a built-in strategy or a move
+                // of the use case, each an entry of its own.
+                const std::size_t entry_index = table.draw(rng, stages.in_later_stage());
+                const auto& entry = table.entries()[entry_index];
+                MoveOperator<Solution>* op = entry.op;
+                const bool custom = entry.use_case;
+                // A table that learns hears what the step spent and earned.
+                bool learns = table.adaptive();
+                const std::uint64_t work_before = editor.work();
+                const Score score_before = current_score;
 
                 // The candidate: its score, the entities it touched (for the
                 // acceptor's tabu memory), and whether it is in place.
@@ -456,7 +478,7 @@ private:
                 // preview of a move not applied yet (MoveMixSampler::sample).
                 editor.begin_trial();
                 if (op == nullptr) {
-                    previewed = moves.sample(editor, rng, move, candidate_score);
+                    previewed = moves.sample(editor, rng, move, candidate_score, entry.kind);
                     entity_count = move.entity_count;
                 } else {
                     if (custom) editor.track_touched_lists();
@@ -468,17 +490,17 @@ private:
                         entity_count = static_cast<int>(custom_entities.size());
                     } else if (custom) {
                         // The use case's move found nothing to do: the step
-                        // goes to the move mix instead of being lost, and the
-                        // selector hears nothing, so a move that is rarely
-                        // possible keeps the weight its successes earned
-                        // without costing the steps it cannot use.
+                        // goes to a small move (one by MoveMix weights)
+                        // instead of being lost, and the table hears
+                        // nothing, so a move that is rarely possible does not
+                        // cost the steps it cannot use.
                         // The failed attempt's trial is closed as before (it
                         // restores whatever the operator's bookkeeping
-                        // touched) and the move mix starts from a fresh one.
+                        // touched) and the small move starts from a fresh one.
                         editor.end_trial(false);
                         editor.begin_trial();
                         op = nullptr;
-                        selector_index = -1;
+                        learns = false;
                         applied = true;
                         previewed = moves.sample(editor, rng, move, candidate_score);
                         entity_count = move.entity_count;
@@ -512,7 +534,6 @@ private:
                         }
                     }
                     editor.end_trial(accepted);
-                    if (selector_index >= 0) move_selector->update(selector_index, outcome);
                     if (op != nullptr) op->outcome(outcome);
                 } else {
                     editor.end_trial(false);
@@ -529,6 +550,10 @@ private:
                 // a neighbourhood or run a repair. Do not defer the clock
                 // sample after those potentially expensive steps.
                 if (op != nullptr || custom) force_time_check = true;
+                if (learns) {
+                    table.learn(entry_index, editor.work() - work_before, best_score,
+                                std::max(best_score, current_score), score_before, current_score);
+                }
             }
             acceptor->on_step_end(current_score);
 
@@ -563,48 +588,6 @@ private:
         ext_hook.finish(best, best_score);
 #endif
         return best_score;
-    }
-
-    // What one step tries: an operator, or the ordinary move mix (op == nullptr).
-    // `selector_index` >= 0: the adaptive move selector was asked and hears the
-    // outcome (0 is the move mix, i > 0 the caller's operator i - 1).
-    struct MoveChoice {
-        MoveOperator<Solution>* op = nullptr;
-        int selector_index = -1;
-    };
-
-    // How a step chooses its move: one draw from the move table
-    // (MoveTable::draw), whose entries are the built-in strategies, each with
-    // its weight as its share of steps; the use case's own moves, with
-    // CustomMoveSettings::share (use_case_move_share); and the move mix, with
-    // the steps left. On a step that goes to the use case's moves the
-    // adaptive selector picks one of them or the move mix. The table's draw
-    // comes first and the selector's second; a change to the order of the
-    // table's entries, or to when it skips its draw, changes seeded results.
-    MoveChoice choose_move(BuiltinStrategies<Solution>& strategies,
-                           OperatorSelectionScheme& move_selector, std::mt19937_64& rng,
-                           bool in_later_stage) {
-        MoveChoice choice;
-        const auto pick = strategies.table().draw(rng, use_case_move_share(in_later_stage));
-        choice.op = pick.strategy;
-        if (pick.use_case_moves) {
-            choice.selector_index = move_selector.select(rng);
-            if (choice.selector_index > 0) {
-                choice.op =
-                        move_operators_[static_cast<std::size_t>(choice.selector_index) - 1].get();
-            }
-        }
-        return choice;
-    }
-
-    // The share of steps that goes to the caller's operators
-    // (CustomMoveSettings::share, scaled in a later stage of late acceptance);
-    // 0 without any.
-    double use_case_move_share(bool in_later_stage) const {
-        if (move_operators_.empty()) return 0.0;
-        double share = config_.custom_moves.share;
-        if (in_later_stage) share *= config_.acceptance.later_stage_custom_move_share;
-        return share;
     }
 
     // The acceptor a search starting at `initial_score` judges its moves by:

@@ -286,7 +286,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
         priority_swap: bool
         """Swap the priorities of two operations (machines kept)."""
@@ -294,17 +294,17 @@ class SolverConfig:
         """Share of all steps that may draw the priority swap."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         swap_weight: float
         """The engine's whole-value swap; off (0) by default."""
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

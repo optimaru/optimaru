@@ -240,7 +240,8 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("change_move_weight", &Solver::Config::change_weight)
             .def_readwrite("swap_move_weight", &Solver::Config::swap_weight)
             // Share of all steps that may draw one of the moves on the set
-            // of sizes; inside it they and the move mix take turns evenly.
+            // of sizes: each has one part in four of it, and change and swap
+            // share the fourth.
             // 1 = every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // The moves on the set of sizes (see cpp/bs/search/moves/).

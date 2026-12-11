@@ -34,8 +34,8 @@ namespace bp {
 // everything else.
 //
 // Cost is O(n + used bins * moved items) per move (a census plus a best-fit
-// scan per moved item); the adaptive roulette wheel decides how often it is
-// worth that.
+// scan per moved item); Config::custom_move_probability sets how often it is
+// drawn.
 class EmptyBinMove final : public optimaru::MoveOperator<BinPackingProblem> {
 public:
     explicit EmptyBinMove(int candidates) : candidates_(std::max(1, candidates)) {}

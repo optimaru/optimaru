@@ -74,7 +74,9 @@ struct ConstructionSettings {
     std::function<double(int entity_index)> difficulty;
 };
 
-// The built-in move mix: each step draws one move kind by relative weight.
+// The small moves: each is an entry of the step's move table
+// (search/move_table.hpp), with its weight's part of the steps the built-in
+// strategies and the use case's moves leave.
 // Weights need not sum to 1; a weight of 0 disables the move. Moves that
 // don't apply to the current solution shape (e.g. tail swap with a single
 // list) are skipped automatically.
@@ -180,9 +182,8 @@ struct AcceptanceSettings {
     // multiplied by once late acceptance has started over for the first
     // time. The first stage is the descent from the start, where a use
     // case's macro moves do their work at the share it set. A later stage
-    // takes worse solutions for a long while, the adaptive selector counts
-    // outcomes and not what a move costs, and macro moves that each make a
-    // pass over the solution then take the steps of the moves that polish. 1
+    // takes worse solutions for a long while, and macro moves that each make
+    // a pass over the solution then take the steps of the moves that polish. 1
     // = the same share throughout; 0 = custom operators in the first stage
     // only.
     double later_stage_custom_move_share = 1.0;
@@ -279,23 +280,48 @@ struct SelectionSettings {
     NeighborSettings nearby;
 };
 
-// The caller's MoveOperators (Solver::add_move_operator): their entry in the
-// step's move table (search/move_table.hpp), beside the built-in strategies.
+// The caller's MoveOperators (Solver::add_move_operator): their entries in
+// the step's move table (search/move_table.hpp), beside the small moves and
+// the built-in strategies.
 struct CustomMoveSettings {
-    // The share of all steps that goes to the caller's MoveOperators; on
-    // those steps the adaptive selector chooses one of them or the move mix,
-    // by what each has found. The other steps go to the built-in strategies
-    // (their weights) and the move mix. This keeps an expensive macro move
-    // with one recent reward from monopolizing the clock. It gets at most the
-    // steps the strategies leave: 1 means every one of them.
+    // How much of the steps the strategies leave the caller's MoveOperators
+    // compete for: this share is divided between the small moves together (a
+    // part of 1) and the caller's moves (each its weight, 1 unless
+    // add_move_operator is given another). At 1, one move of weight 1 gets
+    // half the steps and the small moves the other half; at 0.2, a tenth.
+    // 0 leaves the caller's moves out.
     double share = 1.0;
 };
 
+// How the step's move table (search/move_table.hpp) chooses among its
+// entries: every small move, every built-in strategy and every move of the
+// use case.
+struct MoveSelectionSettings {
+    // 1 (the default): every entry is drawn on its configured share. Above
+    // 1 the table learns: an entry's share is its configured one times a
+    // factor in [1/adaptation, adaptation], what the entry gains per unit of
+    // work (Editor::work, a count: a seed still gives the same run) over the
+    // mean of all entries.
+    //
+    // WHY IT IS OFF BY DEFAULT. Measured on 0.17.5 at 30 s, three seeds, four
+    // instances per use case: learning helps routing (vehicle routing at 2:
+    // 25 better / 2 equal / 9 worse than the configured shares held fixed,
+    // fleet 11 better / 1 worse; at 8: 23 / 0 / 13) and hurts where the
+    // table is change and swap alone (maintenance scheduling at 2: 0 / 0 /
+    // 12; sports league at 8: 1 / 0 / 11). A swap seldom improves the score
+    // but moves the search sideways to where a change can; what an entry
+    // "gains" does not see that, so the table learns to starve it. Crediting
+    // accepted moves too (the ruin pool's outcome rewards) drew the same
+    // shares. A use case turns it on in its solver where it measured that it
+    // pays (vehicle routing).
+    double adaptation = 1.0;
+};
+
 // The built-in strategies: each an entry of the step's move table
-// (search/move_table.hpp, drawn once per step by Solver::choose_move), with
-// its weight as its share of all steps. Weights that add up to 1 or more
-// leave no step for the move mix or the use case's own moves (they then
-// share every step in proportion), so keep their sum well below 1.
+// (search/move_table.hpp, one draw per step), with its weight as its share
+// of all steps. Weights that add up to 1 or more leave no step for the small
+// moves or the use case's own moves (they then share every step in
+// proportion), so keep their sum well below 1.
 struct StrategySettings {
     // Destroy-and-repair as an ORDINARY move, in addition to the stagnation
     // kick (PerturbationSettings): a small ruin is applied, repaired, scored, and UNDONE if the
@@ -333,8 +359,11 @@ struct StrategySettings {
     // essentially always, and ANY operator with a non-zero recent reward
     // outbids it — however much of the clock it burns. Weighting the move pool
     // adaptively needs a scheme that can represent a rare-success operator's
-    // long-run rate, which is a change to the selection schemes rather than to
-    // the strategies here.
+    // long-run rate. The step's move table has one now
+    // (MoveSelectionSettings::adaptation: gain per unit of work on a long
+    // discounted window, as a factor on these weights), and what it was
+    // measured to do is recorded there: it is off by default, and these
+    // weights stay what a solve starts from.
     //
     // descent: best-improvement over one nearby pair, repeated until that pair
     // is locally optimal. The neighbourhood is per shape — sequence: two
@@ -447,6 +476,7 @@ struct Settings {
     PerturbationSettings perturbation;
     StrategySettings strategies;
     CustomMoveSettings custom_moves;
+    MoveSelectionSettings move_selection;
     MoveMix moves;
     SelectionSettings selection;
     AcceptanceSettings acceptance;

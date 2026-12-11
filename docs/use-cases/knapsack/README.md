@@ -247,7 +247,7 @@ A new move is an `optimaru::MoveOperator<…>` next to it, registered with
 `engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`registerMoves`,
 which `runEngine` calls). Registered operators do not reach the engine's multi-start threads,
 which is why the solver runs its parallel starts itself (`optimaru::solve_parallel_starts`).
-The use case's moves share one entry of the step's move table, and a move that costs much more
+The use case's move is an entry of the step's move table, and a move that costs much more
 than a flip wants a small share there: `engineConfigOf` sets `engineConfig.custom_moves.share`
 to 0.001.
 

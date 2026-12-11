@@ -92,7 +92,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         change_weight: float
         """Assignment: give one entity another value (0.75)."""
@@ -110,7 +110,7 @@ class SolverConfig:
         """Lists: exchange two lists' tails (0)."""
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: near items, when the model has a distance."""

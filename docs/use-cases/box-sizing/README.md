@@ -301,9 +301,9 @@ each group orders its boxes by that price plus its shipping price, ties to the s
   counts in steps, so a seeded solve with a step limit is reproducible.
 
 On their share of the steps (`custom_moves.share`, every step the built-in strategies leave
-by default) these three and the engine's move mix (change and swap) take turns evenly: the
-adaptive selection of the other use cases rewards a move by its outcome, and here a move on
-the set is turned down most of the time and is still the only kind that reaches another set. The
+by default) each of these three has one part in four and the engine's small moves (change and
+swap) share the fourth: a move on the set is turned down most of the time and is still the only
+kind that reaches another set, so its share does not follow its outcomes. The
 ruin-and-recreate kicks are off by default (`perturbation.enabled`): a kick re-places the
 ruined parcels one at a time, and each goes back to the size it had.
 

@@ -53,10 +53,11 @@ public:
         // local_search.descent_weight). 0 (default) = off.
         double descent_weight = 0.0;
 
-        // Share of all steps that may draw one of the domain's macro
-        // moves (EmptyBinMove, RepackMove, TradeMove) instead of the ordinary mix; the
-        // adaptive selector still chooses on those steps. 1 = every step the built-in
-        // strategies leave (engine default).
+        // The share of the steps the built-in strategies leave that the
+        // domain's macro moves (EmptyBinMove, RepackMove, TradeMove) and the
+        // small moves (change, swap) divide in equal parts; the small moves
+        // have the rest too. 1 (the engine default): with the three on, each
+        // is drawn on a quarter of those steps.
         double custom_move_probability = 1.0;
 
         // EmptyBinMove: empty one light bin in a single move (see

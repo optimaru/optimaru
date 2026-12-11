@@ -22,9 +22,9 @@ namespace st::canon {
 // swap with up to `candidateCount` random classmates through the score
 // editor, and apply the best one. Same-class swaps keep the class occupancy
 // multiset untouched (class-conflict-neutral on dense instances), so this
-// concentrates search effort on the moves that can actually improve. Selection
-// between this operator and the built-in move mix is adaptive (roulette wheel
-// on move outcomes).
+// concentrates search effort on the moves that can actually improve. It is an
+// entry of the step's move table (core/optimaru/search/move_table.hpp), drawn
+// on its share of steps beside change and swap.
 //
 // HotSource abstracts where the violation guidance lives — the monolithic
 // calculator's hot sets or the decomposed calculator's penalized units. It

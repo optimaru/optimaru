@@ -293,7 +293,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
         pair: bool
         pair_exchange: bool
@@ -310,10 +310,10 @@ class SolverConfig:
         """The most requests in one bundle, a group counting as one."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         relocate_weight: float
         list_swap_weight: float
@@ -324,7 +324,7 @@ class SolverConfig:
         inter_exchange_max_segment: int
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

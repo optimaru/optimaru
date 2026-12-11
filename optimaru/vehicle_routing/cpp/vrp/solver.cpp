@@ -293,8 +293,9 @@ std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
     return groups;
 }
 
-// The use case's own moves (in Python: config.custom_moves), one entry of the
-// step's move table beside the built-in strategies (optimaru::Solver::choose_move). To add a move:
+// The use case's own moves (in Python: config.custom_moves), each an entry of the
+// step's move table beside the small moves and the built-in strategies
+// (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 // Here: the group operators of a solve on a constraint assembly (none for a plan
 // without groups). They read the plan, never the calculator, so a caller's
@@ -385,6 +386,10 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     // Settings::unassigned_list).
     engineConfig.unassigned_list =
             optimaru::SolutionTraits<VehicleRoutePlan>::unassigned_list(plan);
+    // The step's move table learns here (MoveSelectionSettings::adaptation
+    // has the measurements): a move's share follows what it earns per unit
+    // of work, within half to twice its configured share.
+    engineConfig.move_selection.adaptation = 2.0;
     engineConfig.strategies.ejection_chain_max_steps = config.ejection_chain_max_steps;
     engineConfig.strategies.ejection_chain_candidate_lists = config.ejection_chain_candidate_lists;
     engineConfig.strategies.iterated_local_search_weight = config.iterated_local_search_weight;

@@ -4,109 +4,284 @@
 #ifndef OPTIMARU_SEARCH_MOVE_TABLE_HPP
 #define OPTIMARU_SEARCH_MOVE_TABLE_HPP
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <random>
 #include <stdexcept>
-#include <utility>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "optimaru/score/score.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// MoveTable
-// ---------------------------------------------------------------------------
-// What one step moves with, chosen by ONE draw over one table:
-//
-//   each built-in strategy   its weight (StrategySettings::*_weight), a share
-//                            of all steps;
-//   the use case's moves     CustomMoveSettings::share of all steps: on these
-//                            the adaptive selector picks one of the use case's
-//                            moves or the move mix, by what each has found;
-//   the move mix             every step left.
-//
-// The strategies carry fixed shares and the use case's moves an adaptive
-// one because of how the two were measured (StrategySettings records why an
-// adaptive weight loses for the strategies; the use case's moves were tuned
-// against the move mix, which is why the mix stays a choice of the selector
-// on their steps). An entry with share 0 is not in the table.
-//
-// Shares are of all steps. Strategies whose weights add up to 1 or more take
-// every step, in proportion to their weights: the move mix and the use case's
-// moves then get none (before this table, each strategy drew on its own and
-// the mix kept the product of the misses). The use case's moves get at most
-// what the strategies leave.
+// A built-in strategy and its share of all steps (StrategySettings::*_weight).
 template <typename Solution>
-class MoveTable {
+struct StrategyShare {
+    double weight;
+    MoveOperator<Solution>* op;
+};
+
+// The built-in strategies of a solve with a weight above 0, in the order
+// they were added (search/strategies/strategies.hpp fills it).
+template <typename Solution>
+class StrategyShares {
 public:
-    // A strategy of the table and its share of steps.
-    struct Strategy {
-        double weight;
-        MoveOperator<Solution>* op;
-    };
-
-    // What the draw picked: a strategy, the use case's moves, or (neither)
-    // the move mix.
-    struct Pick {
-        MoveOperator<Solution>* strategy = nullptr;
-        bool use_case_moves = false;
-    };
-
     // A backstop for check_move_table, which refuses the same settings by
     // their Python names before a solve touches the problem: an infinite
     // weight, or weights whose sum is not finite, would take every entry
-    // after them with them in one draw. (A NaN weight is skipped by the
-    // callers' weight > 0 tests before it gets here.)
-    void add_strategy(double weight, MoveOperator<Solution>* op) {
+    // after them with them in one draw.
+    void add(double weight, MoveOperator<Solution>* op) {
         if (!std::isfinite(weight)) {
             throw std::invalid_argument(std::string("the weight of the built-in strategy ") +
                                         op->name() + " must be a finite number");
         }
-        if (!std::isfinite(strategy_total_ + weight)) {
+        if (!std::isfinite(total_ + weight)) {
             throw std::invalid_argument("the strategy weights must add up to a finite number");
         }
         if (weight <= 0.0) return;
-        strategies_.push_back({weight, op});
-        strategy_total_ += weight;
+        shares_.push_back({weight, op});
+        total_ += weight;
     }
 
-    // How many strategies are in the table.
-    std::size_t strategy_count() const { return strategies_.size(); }
-
-    // One draw. `use_case_share` is this step's share of the use case's moves
-    // (0 when it has none; it can change during a solve, see
-    // AcceptanceSettings::later_stage_custom_move_share). A table with
-    // nothing to choose between draws nothing, so a solve with no strategy
-    // and either no use-case moves or all steps for them uses no random
-    // number here.
-    Pick draw(std::mt19937_64& rng, double use_case_share) const {
-        Pick pick;
-        if (!(use_case_share > 0.0)) use_case_share = 0.0;  // NaN too: no share
-        if (strategies_.empty()) {
-            if (use_case_share >= 1.0) pick.use_case_moves = true;
-            if (use_case_share >= 1.0 || use_case_share <= 0.0) return pick;
-        }
-        double u = random_unit(rng);
-        if (strategy_total_ > 1.0) u *= strategy_total_;
-        for (const Strategy& s : strategies_) {
-            if (u < s.weight) {
-                pick.strategy = s.op;
-                return pick;
-            }
-            u -= s.weight;
-        }
-        if (strategy_total_ >= 1.0) return pick;  // rounding left u past the last strategy
-        pick.use_case_moves = u < use_case_share;
-        return pick;
-    }
+    std::size_t size() const { return shares_.size(); }
+    double total() const { return total_; }
+    const std::vector<StrategyShare<Solution>>& all() const { return shares_; }
 
 private:
-    std::vector<Strategy> strategies_;
-    double strategy_total_ = 0.0;
+    std::vector<StrategyShare<Solution>> shares_;
+    double total_ = 0.0;
+};
+
+// A move of the use case (Solver::add_move_operator) and its weight within
+// the use-case share.
+template <typename Solution>
+struct UseCaseMove {
+    MoveOperator<Solution>* op;
+    double weight;
+};
+
+// ---------------------------------------------------------------------------
+// MoveTable
+// ---------------------------------------------------------------------------
+// What one step moves with: ONE draw over one table in which every single
+// move is an entry of its own, none of them inside a bundle:
+//
+//   each small move          change, swap (assignment); relocate, swap,
+//                            2-opt, Or-opt, 2-opt*, CROSS-exchange (sequence);
+//   each built-in strategy   descent, the ejection chain, ...;
+//   each move of the use case.
+//
+// An entry's share of all steps comes from the settings:
+//
+//   a strategy               its weight (StrategySettings::*_weight). Weights
+//                            that add up to 1 or more take every step, in
+//                            proportion, and leave none for the others;
+//   a move of the use case   of the steps the strategies leave,
+//                            CustomMoveSettings::share is divided between the
+//                            small moves together (a part of 1) and the use
+//                            case's moves (each its weight, 1 unless
+//                            Solver::add_move_operator is given another): a
+//                            move with weight w gets share * w / (1 + the sum
+//                            of the weights);
+//   a small move             its MoveMix weight's part of the steps left.
+//
+// In a later stage of late acceptance the use-case share is scaled by
+// AcceptanceSettings::later_stage_custom_move_share, so the table holds two
+// rows of shares. An entry with share 0 in both is not in the table.
+//
+// With MoveSelectionSettings::adaptation above 1 the table also learns: an
+// entry's share is its configured one times a factor in [1/adaptation,
+// adaptation], what the entry gains per unit of work (Editor::work) over the
+// mean of all entries, on a discounted window. The work is a count, not a
+// time, so a seed still gives the same run. While nothing gains every factor
+// is 1 and the configured shares hold. (MoveSelectionSettings has what was
+// measured.)
+template <typename Solution>
+class MoveTable {
+public:
+    struct Entry {
+        const char* name = "";
+        MoveOperator<Solution>* op = nullptr;  // nullptr: a small move, by its kind
+        bool use_case = false;                 // a move of the use case
+        int kind = -1;                         // small move: MoveMixSampler's kind
+        double share[2] = {0.0, 0.0};          // first stage, later stages
+        double gain = 0.0;                     // discounted (adaptation only)
+        double work = 0.0;                     // discounted (adaptation only)
+    };
+
+    // `small_moves`: the small moves of the solution's shape and their MoveMix
+    // weights, in the order of their kinds (MoveMixSampler::kinds).
+    MoveTable(const Settings& settings, const StrategyShares<Solution>& strategies,
+              const std::vector<UseCaseMove<Solution>>& use_case_moves,
+              const std::vector<std::pair<const char*, double>>& small_moves)
+        : adaptation_(settings.move_selection.adaptation) {
+        const double strategy_total = strategies.total();
+        const double scale = strategy_total > 1.0 ? 1.0 / strategy_total : 1.0;
+        const double rest = std::max(0.0, 1.0 - strategy_total);
+
+        double parts = 1.0;  // the small moves' part of the use-case share
+        for (const auto& move : use_case_moves) parts += std::max(0.0, move.weight);
+        double small_part[2] = {rest, rest};
+        std::vector<double> use_case_share[2];
+        for (int stage = 0; stage < 2; ++stage) {
+            double share = use_case_moves.empty() ? 0.0 : settings.custom_moves.share;
+            if (stage == 1) share *= settings.acceptance.later_stage_custom_move_share;
+            share = share > 0.0 ? std::min(share, 1.0) : 0.0;  // NaN too: no share
+            for (const auto& move : use_case_moves) {
+                use_case_share[stage].push_back(rest * share * std::max(0.0, move.weight) / parts);
+                small_part[stage] -= use_case_share[stage].back();
+            }
+        }
+
+        double small_total = 0.0;
+        for (const auto& [name, weight] : small_moves) small_total += std::max(0.0, weight);
+        int kind = 0;
+        for (const auto& [name, weight] : small_moves) {
+            Entry e;
+            e.name = name;
+            e.kind = kind++;
+            // No weight at all: the first kind, which is the sampler's own fallback.
+            const double part = small_total > 0.0 ? std::max(0.0, weight) / small_total
+                                                  : (e.kind == 0 ? 1.0 : 0.0);
+            e.share[0] = small_part[0] * part;
+            e.share[1] = small_part[1] * part;
+            add(e);
+        }
+        for (const auto& s : strategies.all()) {
+            Entry e;
+            e.name = s.op->name();
+            e.op = s.op;
+            e.share[0] = e.share[1] = s.weight * scale;
+            add(e);
+        }
+        for (std::size_t i = 0; i < use_case_moves.size(); ++i) {
+            Entry e;
+            e.name = use_case_moves[i].op->name();
+            e.op = use_case_moves[i].op;
+            e.use_case = true;
+            e.share[0] = use_case_share[0][i];
+            e.share[1] = use_case_share[1][i];
+            add(e);
+        }
+        probability_.assign(entries_.size(), 0.0);
+        rebuild(0);
+    }
+
+    const std::vector<Entry>& entries() const { return entries_; }
+    // Whether the table learns (MoveSelectionSettings::adaptation above 1):
+    // the solver then tells it what every step earned (learn).
+    bool adaptive() const { return adaptation_ > 1.0; }
+
+    // One draw: the index of the step's entry (entries()). A table with one
+    // entry draws no random number.
+    std::size_t draw(std::mt19937_64& rng, bool later_stage) {
+        const int stage = later_stage ? 1 : 0;
+        const bool window = adaptive() && (++tick_ & kPeriodMask) == 0;
+        if (window) {
+            for (Entry& e : entries_) {
+                e.gain *= kDiscount;
+                e.work *= kDiscount;
+            }
+        }
+        if (window || stage != stage_) rebuild(stage);
+        if (drawable_ <= 1) return only_;
+        double u = random_unit(rng);
+        std::size_t last = only_;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            if (probability_[i] <= 0.0) continue;
+            if (u < probability_[i]) return i;
+            u -= probability_[i];
+            last = i;
+        }
+        return last;  // rounding left u past the last entry
+    }
+
+    // What the step of entry `index` earned, for a table that learns: `work`
+    // is what it spent (the difference of Editor::work), the scores are the
+    // best and the current solution's before and after it. A new best counts
+    // in full (a hard improvement as 1, a soft one by its relative size), an
+    // improvement of the current solution alone a quarter of that.
+    void learn(std::size_t index, std::uint64_t work, const Score& best_before,
+               const Score& best_after, const Score& current_before, const Score& current_after) {
+        Entry& e = entries_[index];
+        // At least one: a move that found nothing to do still took the step.
+        e.work += static_cast<double>(std::max<std::uint64_t>(1, work));
+        if (best_after > best_before) {
+            e.gain += best_after.hard > best_before.hard
+                              ? 1.0
+                              : relative(best_before.soft, best_after.soft);
+        } else if (current_after > current_before) {
+            e.gain += 0.25 * (current_after.hard > current_before.hard
+                                      ? 1.0
+                                      : relative(current_before.soft, current_after.soft));
+        }
+    }
+
+    // The share of entry `index` in the draw as it stands (for tests and traces).
+    double probability(std::size_t index) const { return probability_[index]; }
+
+private:
+    // The window of a table that learns: every 256 draws gain and work are
+    // discounted and the shares worked out again, so what an entry earned
+    // about a quarter of a million draws ago has faded to a third.
+    static constexpr std::uint64_t kPeriodMask = 255;
+    static constexpr double kDiscount = 0.999;
+    // An entry is measured against the mean as if it had also done this part
+    // of all the work at the mean rate, so one lucky step does not move it.
+    static constexpr double kPrior = 0.02;
+
+    static double relative(double from, double to) {
+        return std::min(1.0, (to - from) / std::max(std::fabs(from), 1e-9));
+    }
+
+    void add(const Entry& entry) {
+        if (entry.share[0] > 0.0 || entry.share[1] > 0.0) entries_.push_back(entry);
+    }
+
+    void rebuild(int stage) {
+        stage_ = stage;
+        double total_gain = 0.0, total_work = 0.0;
+        for (const Entry& e : entries_) {
+            total_gain += e.gain;
+            total_work += e.work;
+        }
+        const double mean = total_work > 0.0 ? total_gain / total_work : 0.0;
+        const double prior = kPrior * total_work;
+        double sum = 0.0;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            const Entry& e = entries_[i];
+            double factor = 1.0;
+            if (adaptive() && mean > 0.0) {
+                factor = (e.gain + mean * prior) / ((e.work + prior) * mean);
+                factor = std::clamp(factor, 1.0 / adaptation_, adaptation_);
+            }
+            probability_[i] = e.share[stage] * factor;
+            sum += probability_[i];
+        }
+        drawable_ = 0;
+        only_ = 0;
+        for (std::size_t i = 0; i < entries_.size(); ++i) {
+            probability_[i] = sum > 0.0 ? probability_[i] / sum : 0.0;
+            if (probability_[i] > 0.0) {
+                ++drawable_;
+                only_ = i;
+            }
+        }
+    }
+
+    double adaptation_;
+    std::vector<Entry> entries_;
+    std::vector<double> probability_;
+    int stage_ = 0;
+    std::uint64_t tick_ = 0;
+    std::size_t drawable_ = 0;
+    std::size_t only_ = 0;
 };
 
 // Refuses move-table settings a draw cannot use, by their Python names: a
@@ -141,6 +316,9 @@ inline void check_move_table(const Settings& settings) {
     if (!std::isfinite(settings.acceptance.later_stage_custom_move_share)) {
         throw std::invalid_argument(
                 "acceptance.later_stage_custom_move_share must be a finite number");
+    }
+    if (!std::isfinite(settings.move_selection.adaptation)) {
+        throw std::invalid_argument("move_selection.adaptation must be a finite number");
     }
 }
 

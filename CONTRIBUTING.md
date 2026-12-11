@@ -89,7 +89,8 @@ bin".
 2. **Register it**: `engine.add_move_operator(std::make_unique<MyMove>())` in
    the use case's `registerMoves()` in `optimaru/<uc>/cpp/<ns>/solver.cpp`. The
    use case's moves get their share of the steps (`config.custom_moves.share`),
-   and on those steps an adaptive selector picks between them and the move mix.
+   each an equal part of it as an entry of the step's move table (a second
+   argument gives a move another weight).
 3. **Expose a switch**: a `Solver::Config` field, bound in `bindings.cpp`, given
    its row in the `custom_moves` group of `FIELDS` in `optimaru/_config.py` and
    declared in `_core.pyi`, so the move can be turned off for comparison

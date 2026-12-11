@@ -265,15 +265,15 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
         order_consolidate: bool
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves on their share of steps, chosen adaptively with the move mix."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
 
     class Moves:
-        """``config.moves``: A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
         relocate_weight: float
         list_swap_weight: float
@@ -282,7 +282,7 @@ class SolverConfig:
         tail_swap_weight: float
 
     moves: Moves
-    """A step's move: the move mix on the steps left, by relative weight (0 turns a move off)."""
+    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
         """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""

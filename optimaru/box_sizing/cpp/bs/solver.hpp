@@ -39,8 +39,8 @@ public:
 
         // Share of all steps that may draw one of the domain's moves
         // (CloseBoxMove, OpenBoxMove, SwapBoxMove) instead of the ordinary
-        // mix. On those steps the mix and the registered moves take turns
-        // evenly (runEngine sets the engine's selection to Uniform). 1 = every step the built-in
+        // mix. That share is divided in equal parts between the mix and the
+        // registered moves. 1 = every step the built-in
         // strategies leave (the engine's default): with the three moves on, three
         // steps in four are theirs.
         double custom_move_probability = 1.0;

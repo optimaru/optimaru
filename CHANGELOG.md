@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **Every move is an entry of the step's move table. Results for a given seed change in every
+  use case.** A step drew among the built-in strategies, the use case's moves as one group and
+  the move mix as another, and inside the use case's share an adaptive wheel then chose between
+  each of its moves and the whole mix. Now the table has an entry per move: each built-in
+  strategy on its weight (as before), each of the use case's own moves on an equal part of
+  `custom_moves.share` (with `n` moves, `1 / (n + 1)` each, the last part staying with the small
+  moves), and each small move (change, swap, relocate, 2-opt, ...) on its `moves` weight's part
+  of the steps left. One draw picks the step's move; the wheel is gone, and the shares are
+  fixed for the whole solve by default. No setting is renamed or removed and the defaults keep
+  their values; what a share means changed as described, so a seeded solve gives another
+  solution of about the same quality. Measured against 0.17.1 on the 24 use cases' benchmark
+  instances and seeds, at 30 s and at 3 s: level overall (72 runs ahead, 104 equal and 70 behind at 30 s;
+  79, 95 and 72 at 3 s; pickup and delivery and container loading were not run). The use cases
+  without moves of their own draw the same moves in the same proportions as before. School
+  timetabling is ahead at 3 s (10 of 12 runs) and level at 30 s (5 of 12), and facility
+  location is behind at 30 s by 0.3% of its cost (9 of 12 runs).
+- **Vehicle routing lets the shares follow each move's gain** (see the engine setting below),
+  within half and twice the configured share: ahead of 0.17.1 on 26 of 36 runs at 30 s and 23
+  of 36 at 3 s on the benchmark instances (0.2% of the cost on average).
+- **A use case's move can take a weight**: `Solver::add_move_operator(op, weight)` (1 by
+  default; a weight that is negative or not finite is refused). Tournament scheduling gives its
+  team-count move 0.02: one draw of it costs many times a swap, and with an equal part it took
+  the time the swaps need.
+- **Engine: the table can follow what each move finds** (`MoveSelectionSettings::adaptation`,
+  1 = off, the default). Above 1, an entry's share is scaled by its gain per unit of work over
+  the table's mean, held within `1 / adaptation` and `adaptation` times its share. The work is
+  counted (`Editor::work()`: writes, scores and previews), not timed, so a seeded solve
+  repeats. Vehicle routing sets 2. It is a setting of the engine, not of `SolverConfig`.
+- **`MoveTable` has a new interface** (engine header `search/move_table.hpp`): it is built from
+  the settings, `StrategyShares`, the use case's moves and `MoveMixSampler::kinds`, and
+  `MoveTable::add_strategy`, `Solver::choose_move` and the `kUseCaseMoves` / `kMoveMix` results
+  are gone. `MoveMixSampler::sample` takes the kind the table drew.
+
 - **Breaking: `conference_scheduling.demo_conference` and `sports_league_scheduling.demo_schedule`
   are removed.** They were aliases of `generate_demo_data`, the name of both functions since
   0.5.1; call `generate_demo_data()` instead (same arguments, same instance). The other three
