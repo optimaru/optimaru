@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A build can add moves to a use case** (`<ns>/ext/moves.hpp`, docs/extending.md "A build's
+  own moves"): when a build puts that header on the include path, the fourteen use cases that
+  register moves of their own call its `register_moves(engine, config, problem)` after theirs.
+  This repository has no such header: nothing changes in what it compiles or how it solves.
 - **Every move is an entry of the step's move table. Results for a given seed change in every
   use case.** A step drew among the built-in strategies, the use case's moves as one group and
   the move mix as another, and inside the use case's share an adaptive wheel then chose between

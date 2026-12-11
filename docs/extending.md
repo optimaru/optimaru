@@ -571,6 +571,31 @@ header, so the code compiles to what it was without the extension point. The spe
 says the build scores it by setting `scored_here = True`, which turns off the Python
 refusals (`refuse_enterprise_picks`).
 
+## A build's own moves
+
+A build of the engine may add moves of its own to a use case's search without changing an
+engine file. It puts `<ns>/ext/moves.hpp` on the include path, defining
+
+```cpp
+namespace <ns>::ext {
+void register_moves(optimaru::Solver<Problem>& engine, const Solver::Config& config,
+                    const Problem& problem);
+}
+```
+
+and the use case's solver calls it once per search, right after it registered its own moves
+(`registerMoves` in `optimaru/<uc>/cpp/<ns>/solver.cpp`) and before the engine solves. What it
+registers with `engine.add_move_operator(...)` or `engine.add_ruin_operator(...)` are entries
+of the step's move table like the use case's own ([Adding a move](#adding-a-move)); the
+build's settings reach it in `config.extension`
+([below](#a-builds-own-run-settings-and-search-hooks)). Every start of a multi-start run
+passes the call, each with its own engine. The use cases with the call are the ones that
+register moves themselves: assembly line balancing, bin packing, box sizing, container
+loading, employee scheduling, facility location, knapsack, order picking, pickup and
+delivery, project job scheduling, school timetabling, semiconductor scheduling, tournament
+scheduling and vehicle routing (also on its path without a constraint list). This repository
+has no such header, so the code compiles to what it was without the extension point.
+
 ## A build's own run settings and search hooks
 
 A build of the engine may carry settings of its own through every solve and look in on

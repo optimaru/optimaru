@@ -22,6 +22,12 @@
 #include "optimaru/search/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
+// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
+// This repository has none: the header exists only in builds that add them.
+#if __has_include("pdp/ext/moves.hpp")
+#include "pdp/ext/moves.hpp"
+#endif
+
 namespace pdp {
 
 namespace {
@@ -1052,6 +1058,9 @@ void Solver::solve(PdpRoutePlan& plan) {
     optimaru::Solver<PdpRoutePlan> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_, plan, groups);
+#if __has_include("pdp/ext/moves.hpp")
+    pdp::ext::register_moves(engine, config_, plan);
+#endif
     engine.solve(plan, calculator);
 
     plan.score = ScoreCalculator::score(plan);
@@ -1085,6 +1094,9 @@ void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePla
         optimaru::Solver<PdpRoutePlan> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, plan, groups);
+#if __has_include("pdp/ext/moves.hpp")
+        pdp::ext::register_moves(engine, config_, plan);
+#endif
         engine.solve(plan, calculator);
     }
 

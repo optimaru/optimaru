@@ -18,6 +18,12 @@
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/utils/random.hpp"
 
+// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
+// This repository has none: the header exists only in builds that add them.
+#if __has_include("fab/ext/moves.hpp")
+#include "fab/ext/moves.hpp"
+#endif
+
 namespace fab {
 
 void beginSearch(SemiconductorSchedule& schedule) {
@@ -140,6 +146,9 @@ void Solver::runSingle(SemiconductorSchedule& schedule,
     optimaru::Solver<SemiconductorSchedule> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_);
+#if __has_include("fab/ext/moves.hpp")
+    fab::ext::register_moves(engine, config_, schedule);
+#endif
     engine.solve(schedule, calculator);
 }
 
