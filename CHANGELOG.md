@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
 
 - **A build can add moves to a use case** (`<ns>/ext/moves.hpp`, docs/extending.md "A build's
   own moves"): when a build puts that header on the include path, the fourteen use cases that
