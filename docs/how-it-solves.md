@@ -8,8 +8,8 @@ and link to the code, settings and extension points for each step.
 
 ![The engine's loop, step by step: construction; then, until a stop condition holds, a stall check with perturbation, the step's move, its incremental score, the acceptor and a new best](assets/how-it-solves-light.png)
 
-When a step changes in the optimaru.com flowchart, replace both screenshots used in the README,
-`docs/assets/how-it-solves-light.png` and `docs/assets/how-it-solves-dark.png`.
+The image above comes from the optimaru.com flowchart. When a step changes there, replace the two
+screenshots in `docs/assets/`, `how-it-solves-light.png` and `how-it-solves-dark.png`.
 
 The loop itself is `Solver::run` in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. Built-in operators live under [`core/optimaru/search/`](../core/optimaru/search/),
@@ -44,8 +44,8 @@ and costs in its own files, `optimaru/<uc>/cpp/<ns>/`, and never edits these.
 ### 1. Construction
 
 Construction preserves placements from a supplied solution and fills in the rest.
-For an assignment problem, it picks the best value for each entity. For a sequence
-problem, cheapest insertion finds the best list and position for each element.
+For the assignment shape, it picks the best value for each entity. For the sequence shape,
+cheapest insertion finds the best list and position for each element.
 
 - Code: `Construction<Solution>::run` in
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
