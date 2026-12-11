@@ -237,14 +237,14 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         day_fit_value_probability: float
         """Probability that a change move draws only start grains that keep the meeting
         within one day (0 disables)."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

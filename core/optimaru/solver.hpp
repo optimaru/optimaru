@@ -6,13 +6,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <random>
-#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <utility>

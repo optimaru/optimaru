@@ -389,7 +389,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         empty_container: bool
         """Enable EmptyContainerMove: it moves the items of one of the least filled
@@ -421,7 +421,7 @@ class SolverConfig:
         at random."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -435,7 +435,7 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
         """Used only when at least half the items set an unload_order (a vehicle
@@ -448,7 +448,7 @@ class SolverConfig:
         when at least half the items set an unload_order."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

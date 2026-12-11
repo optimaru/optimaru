@@ -465,7 +465,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         guided: bool
         """Violation/skill-guided move selection (default True). False = uniform
@@ -490,7 +490,7 @@ class SolverConfig:
         employee_window_max_days: int
         """Maximum day-window length for employee window moves (default 3)."""
         share: float
-        """The share of all steps that goes to the use case's own moves (default 0.30):
+        """The share of the steps the built-in strategies leave that goes to the use case's own moves (default 0.30):
         each of them has an equal part of those steps, and one part stays with change
         and swap."""
         employee_unassign: bool
@@ -499,7 +499,7 @@ class SolverConfig:
         rather than always filled."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -523,7 +523,7 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_shifts: bool
         """Temporal nearby selection (default True): bias swap partners, descent
@@ -537,7 +537,7 @@ class SolverConfig:
         prefer 0.8 for large-only workloads of ~1000+ shifts). Range [0, 1]."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

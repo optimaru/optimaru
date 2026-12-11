@@ -267,14 +267,18 @@ def test_a_restart_from_a_plan_still_gets_its_kicks():
     start = with_initial_solution(problem, plan).to_core()
     fp.solve(start, config=no_search())
     assert (start.score.hard, start.score.medium, start.score.soft) == (0, -1065, -185126625)
-    # Most seeds find it within the steps, not all (108 of 120 tried): these two do.
-    for seed in (1, 2):
+    # Most seeds find it within the steps, not all (108 of 120 tried on one platform, and
+    # which ones differs between platforms), so the test asks for most of six.
+    improved = 0
+    for seed in range(1, 7):
         restarted = with_initial_solution(problem, plan).to_core()
         config = fp.SolverConfig()
         config.stop.step_limit = 200_000
         fp.solve(restarted, config=config, time_limit_seconds=600.0, random_seed=seed)
         assert (restarted.score.hard, restarted.score.medium) == (0, -1065)
-        assert restarted.score.soft > start.score.soft
+        assert restarted.score.soft >= start.score.soft
+        improved += restarted.score.soft > start.score.soft
+    assert improved >= 3
 
 
 def test_the_package_exports_it():

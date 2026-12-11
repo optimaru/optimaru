@@ -77,9 +77,10 @@ struct ConstructionSettings {
 // The small moves: each is an entry of the step's move table
 // (search/move_table.hpp), with its weight's part of the steps the built-in
 // strategies and the use case's moves leave.
-// Weights need not sum to 1; a weight of 0 disables the move. Moves that
-// don't apply to the current solution shape (e.g. tail swap with a single
-// list) are skipped automatically.
+// Weights need not sum to 1; a weight of 0 disables the move. A move that
+// does not apply where its step drew it (e.g. tail swap with a single list,
+// 2-opt on a list of one element) is made as a relocate (a change on the
+// assignment shape).
 struct MoveMix {
     // Assignment shape
     double change_weight = 0.75;  // reassign one entity
@@ -301,9 +302,11 @@ struct MoveSelectionSettings {
     // 1 the table learns: an entry's share is its configured one times a
     // factor in [1/adaptation, adaptation], what the entry gains per unit of
     // work (Editor::work, a count: a seed still gives the same run) over the
-    // mean of all entries.
+    // mean of all entries. The scaled shares are then brought back to a sum
+    // of 1, so a small entry among entries scaled down can end beyond that
+    // factor of its share.
     //
-    // WHY IT IS OFF BY DEFAULT. Measured on 0.17.5 at 30 s, three seeds, four
+    // WHY IT IS OFF BY DEFAULT. Measured on 0.17.1 at 30 s, three seeds, four
     // instances per use case: learning helps routing (vehicle routing at 2:
     // 25 better / 2 equal / 9 worse than the configured shares held fixed,
     // fleet 11 better / 1 worse; at 8: 23 / 0 / 13) and hurts where the

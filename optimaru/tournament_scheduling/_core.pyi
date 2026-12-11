@@ -169,16 +169,17 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves)."""
 
         share: float
-        """Upper bound on the probability of drawing the custom operator (TeamCountMove) in a step. 1 = unlimited."""
+        """Share of the steps the built-in strategies leave that may draw TeamCountMove. The move
+        has a weight of 0.02 beside the small moves' 1, so at 1 it takes about one step in fifty."""
         team_count: bool
         """Macro moves on the number of loaded teams (empty / revive a team), with or without
         `constraints=`. The only path across the medium-level team-count barrier, so default True."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
+    """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -190,14 +191,14 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         value_recommender: bool
         """Steers the value choice of change moves to hard-feasible teams (no match that day +
         not unavailable), with or without `constraints=`. Default False."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

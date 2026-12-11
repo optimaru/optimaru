@@ -113,7 +113,7 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: near items, when the model has a distance."""
+        """``config.selection``: What a small move moves: near items, when the model has a distance."""
 
         nearby_size: int
         """How many nearest items each item keeps (20)."""
@@ -121,7 +121,7 @@ class SolverConfig:
         """How often a move picks among them (0.8). Ignored without a model distance."""
 
     selection: Selection
-    """What the move mix moves: near items, when the model has a distance."""
+    """What a small move moves: near items, when the model has a distance."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

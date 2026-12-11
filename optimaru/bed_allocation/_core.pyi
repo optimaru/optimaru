@@ -230,7 +230,7 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         nearby_probability: float
         """Biases swap partners / related ruin toward stays with nearby date ranges.
@@ -239,7 +239,7 @@ class SolverConfig:
         """Size of the nearby neighbor list."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

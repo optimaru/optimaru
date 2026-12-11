@@ -388,7 +388,8 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
             optimaru::SolutionTraits<VehicleRoutePlan>::unassigned_list(plan);
     // The step's move table learns here (MoveSelectionSettings::adaptation
     // has the measurements): a move's share follows what it earns per unit
-    // of work, within half to twice its configured share.
+    // of work, by a factor of a half to two before the shares are brought
+    // back to a sum of 1.
     engineConfig.move_selection.adaptation = 2.0;
     engineConfig.strategies.ejection_chain_max_steps = config.ejection_chain_max_steps;
     engineConfig.strategies.ejection_chain_candidate_lists = config.ejection_chain_candidate_lists;

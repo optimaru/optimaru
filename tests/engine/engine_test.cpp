@@ -3170,6 +3170,12 @@ void testMoveTable() {
     check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
                   refuses(infLater) && refuses(nanAdaptation),
           "check_move_table refuses a NaN weight, an infinite total, a NaN share or adaptation");
+    optimaru::Settings infMove, hugeMoves;
+    infMove.moves.swap_weight = INFINITY;
+    hugeMoves.moves.relocate_weight = 1e308;
+    hugeMoves.moves.two_opt_weight = 1e308;
+    check(refuses(infMove) && refuses(hugeMoves),
+          "check_move_table refuses a small move's infinite weight or an infinite total");
 
     // Nothing to choose between: no random number is used.
     const optimaru::StrategyShares<TspSolution> none;
@@ -3180,6 +3186,33 @@ void testMoveTable() {
     Table weightless(optimaru::Settings{}, none, {}, {{"relocate", 0.0}, {"twoOpt", 0.0}});
     check(weightless.entries().size() == 1 && weightless.entries()[0].kind == 0,
           "small moves without any weight leave the first kind, the sampler's fallback");
+
+    // A small move that does not apply where it was drawn is made as a
+    // relocate: one route has no tail swap, so a solve whose only weight is
+    // the tail swap's still searches, checked in full, and repeats per seed.
+    auto tailSwapOnly = [] {
+        TspSolution s = buildTsp(1);
+        optimaru::Settings config;
+        config.moves.relocate_weight = 0.0;
+        config.moves.list_swap_weight = 0.0;
+        config.moves.two_opt_weight = 0.0;
+        config.moves.tail_swap_weight = 1.0;
+        config.perturbation.enabled = false;
+        config.stop.time_limit = std::chrono::seconds(10);
+        config.stop.step_limit = 3000;
+        config.run.seed = 5;
+        config.run.score_checks = optimaru::ScoreChecks::Full;
+        TspCalculator calculator;
+        TspSolution constructed = s;
+        optimaru::Settings none = config;
+        none.stop.step_limit = 1;
+        const Score start = optimaru::Solver<TspSolution>(none).solve(constructed, calculator);
+        const Score end = optimaru::Solver<TspSolution>(config).solve(s, calculator);
+        return std::pair<Score, Score>{start, end};
+    };
+    const auto [fallbackStart, fallbackEnd] = tailSwapOnly();
+    check(fallbackEnd >= fallbackStart && fallbackEnd == tailSwapOnly().second,
+          "a small move that does not apply is made as a relocate, the same for a seed");
 
     // A table that learns moves an entry's share by what it earns for its
     // work, within the factor, and holds the configured shares while nothing

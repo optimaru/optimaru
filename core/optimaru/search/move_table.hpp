@@ -99,7 +99,8 @@ struct UseCaseMove {
 // entry's share is its configured one times a factor in [1/adaptation,
 // adaptation], what the entry gains per unit of work (Editor::work) over the
 // mean of all entries, on a discounted window. The work is a count, not a
-// time, so a seed still gives the same run. While nothing gains every factor
+// time, so a seed still gives the same run. The scaled shares are brought
+// back to a sum of 1. While nothing gains every factor
 // is 1 and the configured shares hold. (MoveSelectionSettings has what was
 // measured.)
 template <typename Solution>
@@ -285,8 +286,9 @@ private:
 };
 
 // Refuses move-table settings a draw cannot use, by their Python names: a
-// strategy weight, the use-case share or its later-stage factor that is not
-// a finite number, or strategy weights whose sum is not. Every strategy
+// strategy weight, a small move's weight, the use-case share or its
+// later-stage factor that is not a finite number, or weights whose sum is
+// not. Every strategy
 // weight is checked whatever the solution's shape, also the sequence-only
 // ones an assignment solve does not register. Solver::solve and
 // solve_multistart call it before anything is touched.
@@ -316,6 +318,29 @@ inline void check_move_table(const Settings& settings) {
     if (!std::isfinite(settings.acceptance.later_stage_custom_move_share)) {
         throw std::invalid_argument(
                 "acceptance.later_stage_custom_move_share must be a finite number");
+    }
+    // A small move's weight that is not finite would leave no small move a
+    // share (inf / inf), and with them possibly the whole table.
+    const MoveMix& mix = settings.moves;
+    const std::pair<const char*, double> small[] = {
+            {"moves.change_weight", mix.change_weight},
+            {"moves.swap_weight", mix.swap_weight},
+            {"moves.relocate_weight", mix.relocate_weight},
+            {"moves.list_swap_weight", mix.list_swap_weight},
+            {"moves.two_opt_weight", mix.two_opt_weight},
+            {"moves.or_opt_weight", mix.or_opt_weight},
+            {"moves.tail_swap_weight", mix.tail_swap_weight},
+            {"moves.inter_exchange_weight", mix.cross_exchange_weight},
+    };
+    double small_total = 0.0;
+    for (const auto& [name, weight] : small) {
+        if (!std::isfinite(weight)) {
+            throw std::invalid_argument(std::string(name) + " must be a finite number");
+        }
+        if (weight > 0.0) small_total += weight;
+    }
+    if (!std::isfinite(small_total)) {
+        throw std::invalid_argument("the moves.*_weight settings must add up to a finite number");
     }
     if (!std::isfinite(settings.move_selection.adaptation)) {
         throw std::invalid_argument("move_selection.adaptation must be a finite number");

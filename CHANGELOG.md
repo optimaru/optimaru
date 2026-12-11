@@ -11,15 +11,20 @@
   moves), and each small move (change, swap, relocate, 2-opt, ...) on its `moves` weight's part
   of the steps left. One draw picks the step's move; the wheel is gone, and the shares are
   fixed for the whole solve by default. No setting is renamed or removed and the defaults keep
-  their values; what a share means changed as described, so a seeded solve gives another
+  their values; what `custom_moves.share` means changed as described (it was the share of steps
+  on which the wheel chose, the mix among its arms: a use case with one move and a share of 0.2
+  now gives that move 0.1 of the steps the strategies leave), so a seeded solve gives another
   solution of about the same quality. Measured against 0.17.1 on the 24 use cases' benchmark
   instances and seeds, at 30 s and at 3 s: level overall (72 runs ahead, 104 equal and 70 behind at 30 s;
-  79, 95 and 72 at 3 s; pickup and delivery and container loading were not run). The use cases
-  without moves of their own draw the same moves in the same proportions as before. School
+  79, 95 and 72 at 3 s; pickup and delivery and container loading were not run). Assignment
+  use cases without moves of their own draw the same moves in the same proportions as before;
+  on sequences, a small move that does not apply where it was drawn (2-opt on a list of one
+  element, a tail swap with one list) is now made as a relocate, where the draw was among the
+  applicable moves before. School
   timetabling is ahead at 3 s (10 of 12 runs) and level at 30 s (5 of 12), and facility
   location is behind at 30 s by 0.3% of its cost (9 of 12 runs).
 - **Vehicle routing lets the shares follow each move's gain** (see the engine setting below),
-  within half and twice the configured share: ahead of 0.17.1 on 26 of 36 runs at 30 s and 23
+  by a factor between a half and two: ahead of 0.17.1 on 26 of 36 runs at 30 s and 23
   of 36 at 3 s on the benchmark instances (0.2% of the cost on average).
 - **A use case's move can take a weight**: `Solver::add_move_operator(op, weight)` (1 by
   default; a weight that is negative or not finite is refused). Tournament scheduling gives its
@@ -27,7 +32,8 @@
   the time the swaps need.
 - **Engine: the table can follow what each move finds** (`MoveSelectionSettings::adaptation`,
   1 = off, the default). Above 1, an entry's share is scaled by its gain per unit of work over
-  the table's mean, held within `1 / adaptation` and `adaptation` times its share. The work is
+  the table's mean, by a factor held within `1 / adaptation` and `adaptation` (the scaled shares
+  are then brought back to a sum of 1). The work is
   counted (`Editor::work()`: writes, scores and previews), not timed, so a seeded solve
   repeats. Vehicle routing sets 2. It is a setting of the engine, not of `SolverConfig`.
 - **`MoveTable` has a new interface** (engine header `search/move_table.hpp`): it is built from

@@ -5,9 +5,9 @@
 #define OPTIMARU_SOLUTION_EDITOR_HPP
 
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
-#include <cstdint>
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"

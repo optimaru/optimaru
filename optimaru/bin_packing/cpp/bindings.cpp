@@ -167,8 +167,9 @@ PYBIND11_MODULE(_core, m) {
                            &Solver::Config::value_recommender_probability)
             // Assignment best-improvement descent strategy weight. 0 = off.
             .def_readwrite("descent_weight", &Solver::Config::descent_weight)
-            // Share of all steps that may draw a macro move (EmptyBinMove,
-            // RepackMove, TradeMove). 1 = engine default, every step the built-in strategies leave.
+            // Share of the steps the built-in strategies leave that may draw a macro move
+            // (EmptyBinMove, RepackMove, TradeMove). 1 = engine default, every step the built-in
+            // strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
             // EmptyBinMove: the domain macro move that empties one light bin in a
             // single step (see cpp/bp/search/moves/moves.hpp).

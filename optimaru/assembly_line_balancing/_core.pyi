@@ -179,16 +179,16 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
         share: float
-        """Share of all steps that may draw CloseStationMove; 1 = every step the built-in strategies leave."""
+        """Share of the steps the built-in strategies leave that may draw CloseStationMove; 1 = every step the built-in strategies leave."""
         close_station: bool
         """Enable the station-closing macro move: it empties one used station in a
         single step, the only way past the stations-used step function."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -200,14 +200,14 @@ class SolverConfig:
     """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
     class Selection:
-        """``config.selection``: What the move mix moves: nearby candidates and this use case's hints."""
+        """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
 
         value_recommender_probability: float
         """Probability that a change move draws the task's new station from its current
         precedence / domain window instead of uniformly over all stations (0.5)."""
 
     selection: Selection
-    """What the move mix moves: nearby candidates and this use case's hints."""
+    """What a small move moves: nearby candidates and this use case's hints."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

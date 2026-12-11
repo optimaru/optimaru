@@ -233,7 +233,7 @@ class SolverConfig:
         """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, each with an equal part of their share of steps."""
 
         share: float
-        """Share of all steps that may draw one of the moves on the set of sizes
+        """Share of the steps the built-in strategies leave that may draw one of the moves on the set of sizes
         (CloseBoxMove, OpenBoxMove, SwapBoxMove); 1 = every step the built-in strategies leave. Of those steps
         each of the three has one in four, and change and swap share the fourth."""
         close_box: bool

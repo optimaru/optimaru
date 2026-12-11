@@ -155,13 +155,14 @@ that stays with the small moves: with `n` moves of equal weight each has
 weight where it registers it. The small moves divide what is left by their
 `config.moves` weights. `share = 1` means every step the strategies do not take
 (with the one part kept back). A table with nothing to choose between draws no
-random number. A share that is not a finite number is refused before the solve
+random number. A share or weight that is not a finite number is refused before the solve
 starts.
 
 The shares are fixed for the whole solve by default. A use case can let them
 follow what each move finds: with `MoveSelectionSettings::adaptation` above 1,
 an entry's share is scaled by its gain per unit of work compared with the
-table's mean, held between `1 / adaptation` and `adaptation` times its share.
+table's mean, by a factor held between `1 / adaptation` and `adaptation`, and the
+scaled shares are then brought back to a sum of 1.
 The work is counted (writes, scores and previews), not timed, so a seeded solve
 still repeats. Vehicle routing sets 2; elsewhere the measurements were level or
 behind (the header of `MoveSelectionSettings` in `settings.hpp` has the figures,
