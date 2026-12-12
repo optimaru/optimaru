@@ -21,7 +21,7 @@ MARKETPLACE = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_tex
 START = ["uvx", "--from", "optimaru[mcp]", "optimaru-mcp"]
 USE_CASES = len(list((ROOT / "optimaru").glob("*/_core.pyi")))
 PLUGINS = {entry["name"]: entry for entry in MARKETPLACE["plugins"]}
-#: The hosted MCP server of the optimaru API (optimaru/server API_SPEC.md 「원격 MCP 서버」).
+#: The hosted MCP server of the optimaru API (described in optimaru/server's API_SPEC.md).
 HOSTED = "https://app.optimaru.com/api/mcp"
 
 
@@ -54,8 +54,12 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
 
 
-def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
+def test_the_marketplace_lists_the_local_and_the_hosted_plugin_once_each():
+    assert len(PLUGINS) == len(MARKETPLACE["plugins"])
     assert set(PLUGINS) == {"optimaru", "optimaru-cloud"}
+
+
+def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
     entry = PLUGINS["optimaru-cloud"]
     plugin_root = ROOT / entry["source"]
     plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
@@ -72,6 +76,7 @@ def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
     assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"])
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
     assert entry["description"] == plugin["description"]
+    assert HOSTED in (ROOT / "docs" / "ai-assistants.md").read_text()
 
 
 def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
