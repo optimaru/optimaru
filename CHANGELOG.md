@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
+
+**From 0.17.1.** Breaking in two places. A seeded solve gives another solution of about the same
+quality in every use case, because a step now draws one move from a single table, and
+`custom_moves.share` means something else, so tune it again if you set it.
+`conference_scheduling.demo_conference` and `sports_league_scheduling.demo_schedule` are removed
+(call `generate_demo_data()`). Engine: `MoveTable` has a new interface, and
+`MoveSelectionSettings::adaptation`, `Solver::add_move_operator(op, weight)` and the extension
+point `<ns>/ext/moves.hpp` are new. No setting is renamed and no score changes.
 
 - **A build can add moves to a use case** (`<ns>/ext/moves.hpp`, docs/extending.md "A build's
   own moves"): when a build puts that header on the include path, the fourteen use cases that
@@ -46,7 +54,6 @@
   the settings, `StrategyShares`, the use case's moves and `MoveMixSampler::kinds`, and
   `MoveTable::add_strategy`, `MoveTable::Pick` and `Solver::choose_move` (with its `MoveChoice`)
   are gone. `MoveMixSampler::sample` takes the kind the table drew.
-
 - **Breaking: `conference_scheduling.demo_conference` and `sports_league_scheduling.demo_schedule`
   are removed.** They were aliases of `generate_demo_data`, the name of both functions since
   0.5.1; call `generate_demo_data()` instead (same arguments, same instance). The other three
