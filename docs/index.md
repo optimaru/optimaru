@@ -3,7 +3,7 @@
 optimaru plans routes, schedules, timetables and packings. It is a metaheuristic optimization
 engine with 24 ready-made Python models: you describe the problem in Python or JSON, pick and weigh
 the constraints, and the search returns a good plan within the time you give it. The Python wheel
-includes the precompiled solver, which is written in header-only C++17.
+includes the precompiled solver, which is written in header-only C++.
 
 <img alt="Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds" src="assets/vehicle-routing-routes.png" width="560">
 

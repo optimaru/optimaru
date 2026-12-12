@@ -3,7 +3,7 @@
 The C++ lives in [`optimaru/vehicle_routing/cpp/`](../../../optimaru/vehicle_routing/cpp); the paths below are relative to it,
 and its C++ tests are in [`tests/vehicle_routing/cpp/`](../../../tests/vehicle_routing/cpp).
 
-The C++17 optimization **core** of the vehicle-routing use case, derived from the
+The C++ optimization **core** of the vehicle-routing use case, derived from the
 Timefold Quickstarts `vehicle-routing` example (Apache-2.0; see the repository NOTICE): the
 domain model, the scoring (hard / medium / soft levels) and the
 solve, running on the generic engine in [`core/optimaru/`](../../../core/optimaru).

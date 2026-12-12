@@ -25,7 +25,7 @@ GITHUB = "https://github.com/optimaru/optimaru"
 SUMMARY = (
     "optimaru is a metaheuristic optimization engine with 24 ready-made Python models for routing, "
     "scheduling, timetabling and packing. You describe a problem in Python or JSON, pick and weigh its "
-    "constraints (each with a weight and a hard, medium or soft level), and a C++17 local search returns "
+    "constraints (each with a weight and a hard, medium or soft level), and a C++ local search returns "
     "a good plan within a time limit. `pip install optimaru`; Apache-2.0."
 )
 DETAILS = """\
