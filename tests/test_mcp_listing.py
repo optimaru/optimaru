@@ -11,6 +11,9 @@ import re
 import tomllib
 from pathlib import Path
 
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
+
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
 SERVER = json.loads((ROOT / "server.json").read_text())
@@ -37,7 +40,7 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     root = "${CLAUDE_PLUGIN_ROOT}"
     assert server["command"] == "uv"
     assert server["args"][:5] == ["run", "--directory", root, "--project", root]
-    assert {"--frozen", "--isolated", "--no-build"} <= set(server["args"])
+    assert {"--frozen", "--isolated", "--no-build", "--no-config", "--no-python-downloads"} <= set(server["args"])
     assert server["args"][-1] == f"{root}/server.py"
     assert "optimaru.mcp" in (plugin_root / "server.py").read_text()
     (option,) = plugin["userConfig"]
@@ -51,15 +54,20 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
 def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
     (entry,) = MARKETPLACE["plugins"]
     plugin_root = ROOT / entry["source"]
-    (pin,) = tomllib.loads((plugin_root / "pyproject.toml").read_text())["project"]["dependencies"]
+    plugin_project = tomllib.loads((plugin_root / "pyproject.toml").read_text())["project"]
+    (pin,) = plugin_project["dependencies"]
     name, version = pin.split("==")
     assert name == START[2]
-    locked = {package["name"]: package for package in tomllib.loads((plugin_root / "uv.lock").read_text())["package"]}
+    lock_text = (plugin_root / "uv.lock").read_text()
+    locked = {package["name"]: package for package in tomllib.loads(lock_text)["package"]}
     assert locked[PROJECT["name"]]["version"] == version
     assert "mcp" in locked  # the extra's SDK is in the lock
     # The pin is a release that exists: this checkout's version, or an earlier one while a release is being cut.
-    as_numbers = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
-    assert as_numbers(version) <= as_numbers(PROJECT["version"])
+    assert Version(version) <= Version(PROJECT["version"])
+    # uv runs with --no-build, so the plugin accepts only the Pythons the pinned release has wheels for.
+    wheels = {f"3.{tag}" for tag in re.findall(r"optimaru-[^\"]*?-cp3(\d+)-cp3\d+-", lock_text)}
+    accepted = SpecifierSet(plugin_project["requires-python"])
+    assert wheels and {f"3.{minor}" for minor in range(8, 30) if accepted.contains(f"3.{minor}.0")} == wheels
     # The directory holds each file of a plugin to a size; the lock is the large one.
     assert (plugin_root / "uv.lock").stat().st_size < 256 * 1024
 
