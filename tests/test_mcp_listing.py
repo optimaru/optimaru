@@ -7,8 +7,12 @@ these tests check what those tools cannot: that the files agree with each other 
 from __future__ import annotations
 
 import json
+import os
 import re
+import runpy
+import sys
 import tomllib
+import types
 from pathlib import Path
 
 from packaging.specifiers import SpecifierSet
@@ -54,12 +58,33 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     # The directory accepts an option handed over only as CLAUDE_PLUGIN_OPTION_<NAME>; server.py
     # moves it to the name the package reads, overwriting one from the user's shell.
     assert server["env"] == {f"CLAUDE_PLUGIN_OPTION_{option.upper()}": f"${{user_config.{option}}}"}
-    start = (plugin_root / "server.py").read_text()
-    assert f'os.environ["OPTIMARU_API_KEY"] = os.environ.pop("CLAUDE_PLUGIN_OPTION_{option.upper()}", "")' in start
     assert plugin["userConfig"][option]["sensitive"] is True
     assert not plugin["userConfig"][option].get("required", False)
     assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"])
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
+
+
+def test_plugin_server_takes_only_the_option_as_its_key(monkeypatch):
+    # server.py imports the package's server after setting the environment; a stand-in records it.
+    seen = {}
+    stand_in = types.ModuleType("optimaru.mcp")
+    stand_in.main = lambda: None
+    monkeypatch.setitem(sys.modules, "optimaru.mcp", stand_in)
+    start = ROOT / PLUGINS["optimaru"]["source"] / "server.py"
+    for option, expected in (("om_live_option", "om_live_option"), (None, "")):
+        monkeypatch.setenv("OPTIMARU_API_KEY", "om_live_shell")
+        monkeypatch.setenv("OPTIMARU_API_URL", "https://elsewhere.example")
+        if option is None:
+            monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_API_KEY", raising=False)
+        else:
+            monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_API_KEY", option)
+        runpy.run_path(str(start), run_name="not_main")
+        seen[option] = (
+            os.environ["OPTIMARU_API_KEY"],
+            "CLAUDE_PLUGIN_OPTION_API_KEY" in os.environ,
+            "OPTIMARU_API_URL" in os.environ,
+        )
+        assert seen[option] == (expected, False, False)
 
 
 def test_the_marketplace_lists_the_local_and_the_hosted_plugin_once_each():
