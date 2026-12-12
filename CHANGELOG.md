@@ -6,6 +6,9 @@
   lockfile in the plugin (`uv run --frozen` on its own `server.py`) instead of the newest release
   at every start, and carries an icon: the form the plugin directory's review accepts. It runs
   optimaru 0.18.1 until the plugin is updated. Nothing changes in the package.
+- **A second plugin, `optimaru-cloud`.** The marketplace also lists a plugin that installs nothing:
+  it connects Claude Code to the hosted MCP server of the optimaru API with your API key, which
+  reads your account's product data (read-only) and solves use cases on the API.
 
 ## 0.18.1
 

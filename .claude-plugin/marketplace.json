@@ -1,6 +1,6 @@
 {
   "name": "optimaru",
-  "description": "optimaru, the open-source optimization engine, as tools for Claude Code",
+  "description": "optimaru, the open-source optimization engine and its products, as tools for Claude Code",
   "owner": { "name": "optimaru", "url": "https://optimaru.com" },
   "plugins": [
     {
@@ -9,6 +9,13 @@
       "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
       "category": "development",
       "tags": ["mcp", "optimization", "routing", "scheduling"]
+    },
+    {
+      "name": "optimaru-cloud",
+      "source": "./plugins/optimaru-cloud",
+      "description": "Read your optimaru products' data (delivery routing, warehouse, rostering, field service, supply planning) and solve optimization use cases on the optimaru API, through optimaru's hosted MCP server. Needs an optimaru API key",
+      "category": "productivity",
+      "tags": ["mcp", "optimization", "logistics", "routing", "scheduling"]
     }
   ]
 }
