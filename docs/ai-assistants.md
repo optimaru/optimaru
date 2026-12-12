@@ -125,7 +125,7 @@ Enterprise constraints are solved; the plugin gives the server that key and no o
 ### MCP Registry
 
 The server is listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as
-`io.github.optimaru/optimaru`, from the release after 0.18.0 on. A client that installs servers
+`io.github.optimaru/optimaru`, from 0.18.1 on. A client that installs servers
 from the registry finds it under that name and starts it with uv, as above; the entry names the
 two environment variables, `OPTIMARU_API_KEY` and `OPTIMARU_MCP_MAX_SECONDS`.
 
