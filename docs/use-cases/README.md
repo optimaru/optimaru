@@ -49,9 +49,8 @@ that they are a loading at all).
 
 Every use case has the same two entry points: `optimaru.<use case>.solve` for
 a problem in Python, and `optimaru.<use case>.solve_request` for a pydantic
-request (JSON in, JSON out). The request carries the settings of the solve
-under the names of `solve`'s keywords, so the two say the same thing in the
-same words.
+request (JSON in, JSON out). The request uses the same field names for solver
+settings as the keyword arguments to `solve`.
 
 `solve` takes the problem and the settings as keywords:
 
@@ -118,7 +117,7 @@ is not changed. What comes back:
   `solve_request` returns what `solve` returns for that model: a new, solved
   model.
 - Employee scheduling, order picking, pickup & delivery, school timetabling and
-  vehicle routing answer with a response model of their own (`ScheduleSolution`,
+  vehicle routing each return a distinct response model (`ScheduleSolution`,
   `OrderPickingResponse`, `PdpSolution`, `TimetableResultModel`, `RouteSolution`).
   Their `solve()` takes the compiled problem only. Order picking's request holds
   `trolleys` and `orders` itself instead of a `model_input`. An employee
@@ -826,7 +825,8 @@ recommend_request(seeded, "C7", top=3)    # employee_scheduling: recommend_reque
 explain_request(seeded)
 ```
 
-The other request use cases answer on their compiled problem: `models.to_plan()`
+In the other request-based use cases, pass the compiled problem to
+`recommend_placements` and `explain_placements`: `models.to_plan()`
 (pickup and delivery), `models.to_solution()` (order picking) and `convert_problem(...).table`
 (school timetabling).
 

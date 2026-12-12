@@ -229,11 +229,11 @@ use case's entity and value hints.
 
 ### 7. Incremental score
 
-Only what the move touched is scored again, which is what makes a step cheap. A
-sequence move is often scored from the objective's cached data without being
-applied at all (a preview), and applied only if the acceptor takes it. With
-`config.run.full_assert` every incremental score is compared with a full
-recompute.
+The engine recomputes only the parts of the score that the move affects. For
+many sequence moves, it uses cached objective data to compute the score
+without applying the move (a preview). It applies the move only if the
+acceptor approves it. When `config.run.full_assert` is set, the engine compares
+every incremental score with a full recomputation.
 
 - Code: `Editor` in [`core/optimaru/solution/editor.hpp`](../core/optimaru/solution/editor.hpp)
   (the only way a move changes the solution), the `Objective` contract in

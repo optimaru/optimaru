@@ -152,7 +152,7 @@ class Constraint:
         _check_knobs(self.name, self.weight, self.level, self.exponent, self.offset, self.clip)
 
     def params(self) -> dict[str, Any]:
-        """The domain parameters: every dataclass field but the five knobs."""
+        """Return domain parameters, excluding the knobs weight, level, exponent, offset and clip."""
         return {field.name: getattr(self, field.name) for field in fields(self) if field.name not in _KNOBS}
 
 
@@ -449,14 +449,13 @@ class ListDisruption(Disruption, abstract=True):
 def _check_knobs(
     name: str, weight: Any, level: Any, exponent: Any, offset: Any = 0.0, clip: Any = True
 ) -> tuple[float | None, float, float]:
-    """Check one pick's knobs; return its weight, exponent and offset as doubles.
+    """Validate the constraint knobs and return the weight, exponent and offset as doubles.
 
-    The engine's rules in its words (constraint_binding.hpp readKnobs). A
-    number is checked as the double ``float()`` makes of it, which is what
-    the engine reads (pybind11's ``py::float_``) and scores, and it is
-    returned as that double. So a Real that is not 0 but is 0.0 as a double,
-    such as ``Fraction(1, 10**400)``, is an offset of 0.0 on every path, and a
-    ``numpy.longdouble`` or ``numpy.float32`` knob is shaped as a double.
+    Weight, exponent and offset are converted with ``float()``, including NumPy
+    values such as ``longdouble`` and ``float32``. This gives both Python and
+    the engine (`read_knobs` in `constraint_binding.hpp`) the same doubles to
+    validate and score. Both treat a nonzero offset as zero if the conversion
+    rounds it to 0.0, as with ``Fraction(1, 10**400)``.
     """
     checked_weight = None
     if weight is not None:
