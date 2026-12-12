@@ -11,7 +11,7 @@
   reads your account's product data (read-only) and solves use cases on the API.
 - **Each plugin folder has its own README.** It says what the plugin runs, sends and fetches; the
   plugin directory reads it from the plugin folder. The local plugin's `pyproject.toml` lost its
-  `[tool.uv]` table, which the directory refuses (uv already treats a project with no build system
+  `[tool.uv]` table, which the plugin directory's review refuses (uv already treats a project with no build system
   as one it does not install).
 
 ## 0.18.1

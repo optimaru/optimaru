@@ -83,6 +83,7 @@ def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
     assert entry["description"] == plugin["description"]
     assert HOSTED in (ROOT / "docs" / "ai-assistants.md").read_text()
+    assert HOSTED in (plugin_root / "README.md").read_text()
 
 
 def test_each_plugin_folder_carries_its_readme_and_license():
@@ -95,7 +96,7 @@ def test_each_plugin_folder_carries_its_readme_and_license():
         assert plugin["license"] == PROJECT["license"]
         readme = re.sub(r"```.*?```", "", (plugin_root / "README.md").read_text(), flags=re.S)
         assert len(readme.split()) >= 40
-        assert "send" in readme
+        assert "## What it" in readme
 
 
 def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
@@ -115,6 +116,11 @@ def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
     wheels = {f"3.{tag}" for tag in re.findall(r"optimaru-[^\"]*?-cp3(\d+)-cp3\d+-", lock_text)}
     accepted = SpecifierSet(plugin_project["requires-python"])
     assert wheels and {f"3.{minor}" for minor in range(8, 30) if accepted.contains(f"3.{minor}.0")} == wheels
+    # The README states the Pythons and the count of use cases.
+    readme = (plugin_root / "README.md").read_text()
+    minors = sorted(int(wheel[2:]) for wheel in wheels)
+    assert f"Python 3.{minors[0]} to 3.{minors[-1]}" in readme
+    assert re.findall(r"(\d+) use cases", readme) == [str(USE_CASES)]
     # The directory holds each file of a plugin to a size; the lock is the large one.
     assert (plugin_root / "uv.lock").stat().st_size < 256 * 1024
 
