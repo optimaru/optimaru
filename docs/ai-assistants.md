@@ -108,7 +108,7 @@ inspector, or start it by hand: it waits silently for a client on stdin.
 
 ### Claude Code plugin
 
-This repository is also a Claude Code plugin marketplace with one plugin, which starts the server
+This repository is also a Claude Code plugin marketplace. Its `optimaru` plugin starts the server
 with [uv](https://docs.astral.sh/uv/) from a lockfile in the plugin, so uv and Python 3.11 to 3.14 must
 be installed and nothing else. It runs the optimaru release that plugin version pins; update the plugin
 (`/plugin update optimaru@optimaru`) to move to a newer one:
@@ -122,6 +122,22 @@ The plugin has one option, the optimaru API key (`/plugin configure optimaru@opt
 empty to solve on your machine. With a key, `solve` runs on the optimaru API, which is also where
 Enterprise constraints are solved; the plugin gives the server that key and no other, so an
 `OPTIMARU_API_KEY` in your shell does not reach it.
+
+The same marketplace has a second plugin, `optimaru-cloud`, for an optimaru account. It runs nothing
+on your machine: it connects Claude Code to the hosted MCP server of the optimaru API
+(`https://app.optimaru.com/api/mcp`, Streamable HTTP) and sends your API key with every request.
+That server reads your account's product data (delivery routing, warehouse, rostering, field service,
+supply planning; read-only, only what the account may read) and solves use cases on the API, where
+each solve counts as API usage of the account:
+
+```text
+/plugin install optimaru-cloud@optimaru
+```
+
+Its one option, the API key, is required. A key the server does not accept shows up in Claude Code as
+a failed connection (the client then tries to sign in another way, which the server does not offer).
+Other clients that speak Streamable HTTP can connect to the same address with an `X-API-Key` or
+`Authorization: Bearer` header.
 
 ### MCP Registry
 

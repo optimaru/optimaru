@@ -125,7 +125,8 @@ An AI assistant can use optimaru too: `pip install "optimaru[mcp]"` adds an MCP 
 what each placement costs, and the docs site carries
 `llms.txt` and `llms-full.txt` ([Using optimaru from an AI assistant](docs/ai-assistants.md)).
 In Claude Code the server installs as a plugin (`/plugin marketplace add optimaru/optimaru`, then
-`/plugin install optimaru@optimaru`).
+`/plugin install optimaru@optimaru`; `optimaru-cloud@optimaru` connects to the hosted server of the
+optimaru API instead, with an API key).
 
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint

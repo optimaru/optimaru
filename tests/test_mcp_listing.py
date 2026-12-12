@@ -20,6 +20,9 @@ SERVER = json.loads((ROOT / "server.json").read_text())
 MARKETPLACE = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
 START = ["uvx", "--from", "optimaru[mcp]", "optimaru-mcp"]
 USE_CASES = len(list((ROOT / "optimaru").glob("*/_core.pyi")))
+PLUGINS = {entry["name"]: entry for entry in MARKETPLACE["plugins"]}
+#: The hosted MCP server of the optimaru API (described in optimaru/server's API_SPEC.md).
+HOSTED = "https://app.optimaru.com/api/mcp"
 
 
 def test_the_start_command_is_the_package_script_with_its_extra():
@@ -29,7 +32,7 @@ def test_the_start_command_is_the_package_script_with_its_extra():
 
 
 def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_option():
-    (entry,) = MARKETPLACE["plugins"]
+    entry = PLUGINS["optimaru"]
     plugin_root = ROOT / entry["source"]
     plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
     assert plugin["name"] == entry["name"]
@@ -51,8 +54,33 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
 
 
+def test_the_marketplace_lists_the_local_and_the_hosted_plugin_once_each():
+    assert len(PLUGINS) == len(MARKETPLACE["plugins"])
+    assert set(PLUGINS) == {"optimaru", "optimaru-cloud"}
+
+
+def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
+    entry = PLUGINS["optimaru-cloud"]
+    plugin_root = ROOT / entry["source"]
+    plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
+    assert plugin["name"] == entry["name"]
+    assert not {"mcpServers", "userConfig", "version"} & set(entry)
+    # Nothing runs on the user's machine: no command, no files but the manifest and the icon.
+    (server,) = plugin["mcpServers"].values()
+    assert server == {"type": "http", "url": HOSTED, "headers": {"X-API-Key": "${user_config.api_key}"}}
+    assert sorted(path.name for path in plugin_root.rglob("*") if path.is_file()) == ["icon.png", "plugin.json"]
+    (option,) = plugin["userConfig"]
+    assert option == "api_key"
+    assert plugin["userConfig"][option]["sensitive"] is True
+    assert plugin["userConfig"][option]["required"] is True
+    assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"])
+    assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
+    assert entry["description"] == plugin["description"]
+    assert HOSTED in (ROOT / "docs" / "ai-assistants.md").read_text()
+
+
 def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
-    (entry,) = MARKETPLACE["plugins"]
+    entry = PLUGINS["optimaru"]
     plugin_root = ROOT / entry["source"]
     plugin_project = tomllib.loads((plugin_root / "pyproject.toml").read_text())["project"]
     (pin,) = plugin_project["dependencies"]
@@ -95,7 +123,7 @@ def test_server_json_names_the_package_and_the_pypi_page_carries_its_name():
 
 def test_descriptions_count_the_use_cases():
     # A new count in plugin.json reaches users only when its version is raised too.
-    (entry,) = MARKETPLACE["plugins"]
+    entry = PLUGINS["optimaru"]
     plugin = json.loads((ROOT / entry["source"] / ".claude-plugin" / "plugin.json").read_text())
     for description in (entry["description"], plugin["description"], SERVER["description"]):
         assert re.findall(r"(\d+) use cases", description) == [str(USE_CASES)]
