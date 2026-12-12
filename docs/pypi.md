@@ -231,7 +231,12 @@ schema of its input, solve (on your machine, or on the optimaru API when `OPTIMA
 the time limit is capped by `OPTIMARU_MCP_MAX_SECONDS`, 60 by default), score a solution, recommend
 the places of one of its elements and explain what each placement costs. The
 documentation site also carries `llms.txt` and `llms-full.txt`. The
-[guide](https://optimaru.github.io/optimaru/latest/ai-assistants/) has client configuration.
+[guide](https://optimaru.github.io/optimaru/latest/ai-assistants/) has client configuration. The
+server is listed in the MCP Registry as `io.github.optimaru/optimaru`, and this repository is a
+Claude Code plugin marketplace: `/plugin marketplace add optimaru/optimaru`, then
+`/plugin install optimaru@optimaru`.
+
+<!-- mcp-name: io.github.optimaru/optimaru -->
 
 ## Use cases
 

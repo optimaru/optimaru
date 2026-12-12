@@ -106,6 +106,29 @@ Where the configuration file lives and what the top-level key is called differ b
 their documentation says. To check the server outside a client, run it under the MCP project's
 inspector, or start it by hand: it waits silently for a client on stdin.
 
+### Claude Code plugin
+
+This repository is also a Claude Code plugin marketplace with one plugin, which starts the server
+with [uv](https://docs.astral.sh/uv/) (`uvx --from "optimaru[mcp]@latest" optimaru-mcp`), so uv must
+be installed and nothing else. It runs the newest release of optimaru, looked up at every start:
+
+```text
+/plugin marketplace add optimaru/optimaru
+/plugin install optimaru@optimaru
+```
+
+The plugin has one option, the optimaru API key (`/plugin configure optimaru@optimaru`). Leave it
+empty to solve on your machine. With a key, `solve` runs on the optimaru API, which is also where
+Enterprise constraints are solved; the plugin gives the server that key and no other, so an
+`OPTIMARU_API_KEY` in your shell does not reach it.
+
+### MCP Registry
+
+The server is listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as
+`io.github.optimaru/optimaru`, from the release after 0.18.0 on. A client that installs servers
+from the registry finds it under that name and starts it with uv, as above; the entry names the
+two environment variables, `OPTIMARU_API_KEY` and `OPTIMARU_MCP_MAX_SECONDS`.
+
 ### From Python
 
 The tool functions are plain functions of `optimaru.mcp` as well, with the same arguments:

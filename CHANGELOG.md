@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **The MCP server installs from Claude Code and is listed in the MCP Registry.** This repository
+  is a Claude Code plugin marketplace (`/plugin marketplace add optimaru/optimaru`, then
+  `/plugin install optimaru@optimaru`): the plugin starts `optimaru-mcp` with uv and has one
+  option, the optimaru API key. From the next release, `wheels.yml` publishes `server.json` to
+  the MCP Registry as `io.github.optimaru/optimaru`. Nothing changes in the package.
+
 ## 0.18.0
 
 **From 0.17.1.** Breaking in two places. A seeded solve gives another solution of about the same
