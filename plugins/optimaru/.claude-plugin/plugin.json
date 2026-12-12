@@ -11,6 +11,8 @@
   "license": "Apache-2.0",
   "privacyPolicyUrl": "https://optimaru.com/en/privacy/",
   "supportUrl": "https://optimaru.com/en/contact/",
+  "termsOfServiceUrl": "https://optimaru.com/en/terms/",
+  "documentationUrl": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
   "keywords": [
     "mcp",
     "optimization",

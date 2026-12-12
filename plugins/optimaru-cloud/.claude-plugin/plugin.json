@@ -6,11 +6,13 @@
     "name": "optimaru",
     "url": "https://optimaru.com"
   },
-  "homepage": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
+  "homepage": "https://optimaru.com/en/products/mcp/",
   "repository": "https://github.com/optimaru/optimaru",
   "license": "Apache-2.0",
   "privacyPolicyUrl": "https://optimaru.com/en/privacy/",
   "supportUrl": "https://optimaru.com/en/contact/",
+  "termsOfServiceUrl": "https://optimaru.com/en/terms/",
+  "documentationUrl": "https://optimaru.com/en/products/mcp/",
   "keywords": [
     "mcp",
     "optimization",

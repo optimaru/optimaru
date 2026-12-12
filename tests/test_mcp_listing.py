@@ -31,6 +31,7 @@ HOSTED = "https://app.optimaru.com/api/mcp"
 PRIVACY = "https://optimaru.com/en/privacy/"
 #: The contact page the directory lists as both plugins' support (optimaru/homepage).
 SUPPORT = "https://optimaru.com/en/contact/"
+TERMS = "https://optimaru.com/en/terms/"
 
 
 def test_the_start_command_is_the_package_script_with_its_extra():
@@ -129,6 +130,9 @@ def test_each_plugin_folder_carries_its_readme_and_license():
         assert plugin["license"] == PROJECT["license"]
         assert plugin["privacyPolicyUrl"] == PRIVACY
         assert plugin["supportUrl"] == SUPPORT
+        assert plugin["termsOfServiceUrl"] == TERMS
+        assert plugin["documentationUrl"] == plugin["homepage"]
+        assert plugin["homepage"] in (plugin_root / "README.md").read_text()
         readme = re.sub(r"```.*?```", "", (plugin_root / "README.md").read_text(), flags=re.S)
         assert len(readme.split()) >= 40
         assert "## What it" in readme
