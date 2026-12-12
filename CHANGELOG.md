@@ -1,12 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.18.1
+
+**From 0.18.0.** No code changes: the package solves as 0.18.0 does. The release carries reworded
+documentation and docstrings, and puts the MCP server where assistants look for it.
 
 - **The MCP server installs from Claude Code and is listed in the MCP Registry.** This repository
   is a Claude Code plugin marketplace (`/plugin marketplace add optimaru/optimaru`, then
   `/plugin install optimaru@optimaru`): the plugin starts `optimaru-mcp` with uv and has one
-  option, the optimaru API key. From the next release, `wheels.yml` publishes `server.json` to
-  the MCP Registry as `io.github.optimaru/optimaru`. Nothing changes in the package.
+  option, the optimaru API key. With this release, `wheels.yml` publishes `server.json` to
+  the MCP Registry as `io.github.optimaru/optimaru`.
+- Wording of the solver documentation and of the constraint-spec docstrings.
 
 ## 0.18.0
 
