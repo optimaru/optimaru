@@ -453,7 +453,7 @@ def _check_knobs(
 
     Weight, exponent and offset are converted with ``float()``, including NumPy
     values such as ``longdouble`` and ``float32``. This gives both Python and
-    the engine (`readKnobs` in `constraint_binding.hpp`) the same doubles to
+    the engine (`read_knobs` in `constraint_binding.hpp`) the same doubles to
     validate and score. Both treat a nonzero offset as zero if the conversion
     rounds it to 0.0, as with ``Fraction(1, 10**400)``.
     """
