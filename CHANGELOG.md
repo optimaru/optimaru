@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs a pinned release.** The plugin now starts the MCP server from a
+  lockfile in the plugin (`uv run --frozen` on its own `server.py`) instead of the newest release
+  at every start, and carries an icon: the form the plugin directory's review accepts. It runs
+  optimaru 0.18.1 until the plugin is updated. Nothing changes in the package.
+
 ## 0.18.1
 
 **From 0.18.0.** No code changes: the package solves as 0.18.0 does. The release carries reworded

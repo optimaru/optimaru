@@ -1,6 +1,6 @@
 {
   "name": "optimaru",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
   "author": {
     "name": "optimaru",
@@ -17,11 +17,20 @@
   ],
   "mcpServers": {
     "optimaru": {
-      "command": "uvx",
+      "command": "uv",
       "args": [
-        "--from",
-        "optimaru[mcp]@latest",
-        "optimaru-mcp"
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--project",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "--frozen",
+        "--isolated",
+        "--no-dev",
+        "--no-build",
+        "--no-config",
+        "--no-python-downloads",
+        "${CLAUDE_PLUGIN_ROOT}/server.py"
       ],
       "env": {
         "OPTIMARU_API_KEY": "${user_config.api_key}"
@@ -35,5 +44,6 @@
       "description": "Optional. Leave empty to solve on this machine. With a key, solve runs on the optimaru API (the problem leaves the machine), which is also where Enterprise constraints are solved.",
       "sensitive": true
     }
-  }
+  },
+  "icon": ".claude-plugin/icon.png"
 }
