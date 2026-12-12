@@ -1,0 +1,14 @@
+{
+  "name": "optimaru",
+  "description": "optimaru, the open-source optimization engine, as tools for Claude Code",
+  "owner": { "name": "optimaru", "url": "https://optimaru.com" },
+  "plugins": [
+    {
+      "name": "optimaru",
+      "source": "./plugins/optimaru",
+      "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
+      "category": "development",
+      "tags": ["mcp", "optimization", "routing", "scheduling"]
+    }
+  ]
+}

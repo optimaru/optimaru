@@ -124,6 +124,8 @@ An AI assistant can use optimaru too: `pip install "optimaru[mcp]"` adds an MCP 
 (`python -m optimaru.mcp`) that lists the use cases, solves, scores, recommends places and explains
 what each placement costs, and the docs site carries
 `llms.txt` and `llms-full.txt` ([Using optimaru from an AI assistant](docs/ai-assistants.md)).
+In Claude Code the server installs as a plugin (`/plugin marketplace add optimaru/optimaru`, then
+`/plugin install optimaru@optimaru`).
 
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
@@ -610,7 +612,8 @@ tests one use case per job that way); a release builds all of them.
 **Releasing:** bump `version` in [`pyproject.toml`](pyproject.toml) in a PR and
 merge it. On the push to `main`, if there is no `v<version>` tag yet,
 [`wheels.yml`](.github/workflows/wheels.yml) builds the wheels and sdist, uploads
-them to PyPI, then creates the `v<version>` tag and GitHub release. An unchanged
+them to PyPI, then creates the `v<version>` tag and GitHub release, and last publishes
+[`server.json`](server.json) to the MCP Registry with that version written in. An unchanged
 version neither builds nor publishes on `main`; PRs always build.
 
 ## License

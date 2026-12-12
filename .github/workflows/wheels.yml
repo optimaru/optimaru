@@ -12,7 +12,13 @@
 # Publishing:
 #   1. uploads the sdist + wheels to PyPI, then
 #   2. creates the `v<version>` tag on that commit and a GitHub release with the
-#      same files attached.
+#      same files attached, then
+#   3. publishes server.json to the MCP Registry (registry.modelcontextprotocol.io)
+#      with the released version written in. The registry holds only this
+#      metadata and checks that the PyPI page of that version carries
+#      `mcp-name: io.github.optimaru/optimaru` (docs/pypi.md). It signs in with
+#      this run's OIDC token as the `optimaru` organization: no secret. A failure
+#      here leaves the release as it is; re-run the job.
 # So to release: bump `version` in pyproject.toml in a PR and merge it.
 #
 # PyPI upload uses Trusted Publishing (OIDC) — there is no API token. The PyPI
@@ -210,3 +216,52 @@ jobs:
             --target "${GITHUB_SHA}" \
             --title "optimaru ${VERSION}" \
             --notes-file release-notes.md
+
+  mcp-registry:
+    name: MCP Registry v${{ needs.version.outputs.version }}
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # signs in to the registry as this repository's organization
+      contents: read
+    env:
+      # Pinned and verified below; move it to a newer release on purpose only.
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: server.json
+          sparse-checkout-cone-mode: false
+
+      # server.json in the repository keeps the version of the release it was
+      # last edited for; the published entry always names this release.
+      - name: Write the version into server.json
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          jq --arg v "${VERSION}" '
+            .version = $v
+            | .packages[0].version = $v
+            | .packages[0].runtimeArguments[0].value = "optimaru[mcp]==" + $v
+          ' server.json > server.tmp
+          mv server.tmp server.json
+          cat server.json
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

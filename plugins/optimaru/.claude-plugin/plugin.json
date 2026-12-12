@@ -1,0 +1,39 @@
+{
+  "name": "optimaru",
+  "version": "1.0.0",
+  "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
+  "author": {
+    "name": "optimaru",
+    "url": "https://optimaru.com"
+  },
+  "homepage": "https://optimaru.github.io/optimaru/ai-assistants/",
+  "repository": "https://github.com/optimaru/optimaru",
+  "license": "Apache-2.0",
+  "keywords": [
+    "mcp",
+    "optimization",
+    "routing",
+    "scheduling"
+  ],
+  "mcpServers": {
+    "optimaru": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "optimaru[mcp]",
+        "optimaru-mcp"
+      ],
+      "env": {
+        "OPTIMARU_API_KEY": "${user_config.api_key}"
+      }
+    }
+  },
+  "userConfig": {
+    "api_key": {
+      "type": "string",
+      "title": "optimaru API key",
+      "description": "Optional. Leave empty to solve on this machine. With a key, solve runs on the optimaru API (the problem leaves the machine), which is also where Enterprise constraints are solved.",
+      "sensitive": true
+    }
+  }
+}

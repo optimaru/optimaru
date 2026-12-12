@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.optimaru/optimaru",
+  "title": "optimaru",
+  "description": "Solve, score and explain routing, scheduling, rostering and packing problems: 24 use cases.",
+  "version": "0.18.0",
+  "websiteUrl": "https://optimaru.github.io/optimaru/ai-assistants/",
+  "repository": {
+    "url": "https://github.com/optimaru/optimaru",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "optimaru",
+      "version": "0.18.0",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--from",
+          "value": "optimaru[mcp]==0.18.0",
+          "description": "The package with its mcp extra, which holds the MCP SDK the server needs."
+        },
+        {
+          "type": "positional",
+          "value": "optimaru-mcp",
+          "description": "The server's command."
+        }
+      ],
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "OPTIMARU_API_KEY",
+          "description": "Optional. With a key, solve runs on the optimaru API (the problem leaves the machine; Enterprise constraints are solved there). Without one, everything runs on this machine.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "OPTIMARU_MCP_MAX_SECONDS",
+          "description": "The longest time limit one solve may take, in seconds.",
+          "isRequired": false,
+          "format": "number",
+          "default": "60"
+        }
+      ]
+    }
+  ]
+}
