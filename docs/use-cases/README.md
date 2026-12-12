@@ -825,7 +825,8 @@ recommend_request(seeded, "C7", top=3)    # employee_scheduling: recommend_reque
 explain_request(seeded)
 ```
 
-The other request-based use cases use the compiled problem: `models.to_plan()`
+In the other request-based use cases, pass the compiled problem to
+`recommend_placements` and `explain_placements`: `models.to_plan()`
 (pickup and delivery), `models.to_solution()` (order picking) and `convert_problem(...).table`
 (school timetabling).
 

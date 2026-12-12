@@ -152,7 +152,7 @@ class Constraint:
         _check_knobs(self.name, self.weight, self.level, self.exponent, self.offset, self.clip)
 
     def params(self) -> dict[str, Any]:
-        """Return domain-specific parameters, excluding the five shared scoring settings."""
+        """Return domain parameters, excluding the knobs weight, level, exponent, offset and clip."""
         return {field.name: getattr(self, field.name) for field in fields(self) if field.name not in _KNOBS}
 
 
@@ -449,12 +449,12 @@ class ListDisruption(Disruption, abstract=True):
 def _check_knobs(
     name: str, weight: Any, level: Any, exponent: Any, offset: Any = 0.0, clip: Any = True
 ) -> tuple[float | None, float, float]:
-    """Validate scoring settings and return the weight, exponent and offset as doubles.
+    """Validate the constraint knobs and return the weight, exponent and offset as doubles.
 
-    To match `readKnobs` in `constraint_binding.hpp`, validate and return the
-    value after conversion with ``float()``. An offset such as
-    ``Fraction(1, 10**400)`` underflows to 0.0 on every path. NumPy numeric
-    types such as ``longdouble`` and ``float32`` also use double precision.
+    Convert numeric inputs with ``float()`` before validation to match the
+    doubles read by `readKnobs` in `constraint_binding.hpp`. This also converts
+    NumPy values such as ``longdouble`` and ``float32`` to doubles. A nonzero
+    offset that rounds to 0.0, such as ``Fraction(1, 10**400)``, is treated as zero.
     """
     checked_weight = None
     if weight is not None:

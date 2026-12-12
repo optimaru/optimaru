@@ -230,8 +230,8 @@ use case's entity and value hints.
 ### 7. Incremental score
 
 To score a move, the engine recomputes only the parts of the score it affects. For many
-sequence moves, it previews the score using cached objective data and applies
-the move only if the acceptor approves it. When `config.run.full_assert` is set,
+sequence moves, it previews the score from cached objective data without
+applying the move. It applies the move only if the acceptor approves it. When `config.run.full_assert` is set,
 the engine compares every incremental score with a full recomputation.
 
 - Code: `Editor` in [`core/optimaru/solution/editor.hpp`](../core/optimaru/solution/editor.hpp)
