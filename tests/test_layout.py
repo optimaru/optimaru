@@ -490,48 +490,22 @@ def test_ruff_is_configured_in_one_place():
     assert not strays, f"ruff is configured in the root pyproject.toml only: {strays}"
 
 
-MOVE_EXTENSION_CALLS = {
-    "assembly_line_balancing": ("alb", "solver.cpp"),
-    "bin_packing": ("bp", "solver.cpp"),
-    "box_sizing": ("bs", "solver.cpp"),
-    "container_loading": ("cl", "solver.cpp"),
-    "employee_scheduling": ("es", "solver.cpp"),
-    "facility_location": ("fl", "solver.cpp"),
-    "knapsack": ("ks", "solver.cpp"),
-    "order_picking": ("op", "solver.cpp"),
-    "pickup_delivery": ("pdp", "solver.cpp"),
-    "project_job_scheduling": ("pjs", "solver.cpp"),
-    "school_timetabling": ("st", "canonical_solver.cpp"),
-    "semiconductor_scheduling": ("fab", "solver.cpp"),
-    "tournament_scheduling": ("ts", "solver.cpp"),
-    "vehicle_routing": ("vrp", "solver.cpp"),
-}
-
-
-def test_a_solver_that_registers_moves_calls_the_build_s_own():
-    """docs/extending.md ("A build's own moves") lists the use cases whose solver calls
-    <ns>::ext::register_moves. The list, the call sites and the guard around each call stay
-    equal: every `engine.solve(` of such a solver file has the call just before it."""
-    sources = {}
-    for path in sorted((ROOT / "optimaru").glob("*/cpp/*/*.cpp")):
-        text = path.read_text()
-        if "ext/moves.hpp" in text:
-            sources[path.parts[-4]] = (path.parts[-2], path.name, text)
-    assert {name: found[:2] for name, found in sources.items()} == MOVE_EXTENSION_CALLS
-
-    for use_case, (namespace, _file, text) in sources.items():
+def test_every_use_case_includes_the_build_s_own_moves():
+    """docs/extending.md ("A build's own moves"): every use case's solver file includes
+    <ns>/ext/moves.hpp when a build has one, and only the core Solver calls the extensions."""
+    for use_case in USE_CASES:
+        solver_files = sorted((ROOT / "optimaru" / use_case / "cpp").glob("*/*solver.cpp"))
+        if use_case == "school_timetabling":
+            solver_files = [path for path in solver_files if path.name == "canonical_solver.cpp"]
+        assert len(solver_files) == 1, (use_case, solver_files)
+        (path,) = solver_files
+        namespace = path.parts[-2]
         guard = f'#if __has_include("{namespace}/ext/moves.hpp")'
-        assert text.count(f'{guard}\n#include "{namespace}/ext/moves.hpp"\n#endif') == 1, use_case
-        calls = len(re.findall(re.escape(guard) + rf"\n\s*{namespace}::ext::register_moves\(.*\);\n#endif", text))
-        solves = len(re.findall(r"\bengine\.solve\(", text))
-        assert calls == solves >= 1, f"{use_case}: {calls} calls for {solves} engine solves"
-
-    guide = (ROOT / "docs" / "extending.md").read_text()
-    section = guide.split("## A build's own moves")[1].split("\n## ")[0]
-    listed = re.search(r"register moves themselves:(.*?)\. What a build", section, re.S).group(1)
-    listed = " ".join(listed.split())
-    spoken = {
-        name: name.replace("_", " ").replace("pickup delivery", "pickup and delivery") for name in MOVE_EXTENSION_CALLS
-    }
-    assert all(words in listed for words in spoken.values()), listed
-    assert listed.count(",") + 2 == len(MOVE_EXTENSION_CALLS), listed
+        assert path.read_text().count(f'{guard}\n#include "{namespace}/ext/moves.hpp"\n#endif') == 1, use_case
+    tracked = subprocess.run(["git", "ls-files", "core", "optimaru"], cwd=ROOT, capture_output=True, text=True)
+    callers = [
+        name
+        for name in tracked.stdout.split()
+        if name.endswith((".hpp", ".cpp")) and "MoveExtensions<" in (ROOT / name).read_text()
+    ]
+    assert callers == ["core/optimaru/search/move_extension.hpp", "core/optimaru/solver.hpp"], callers

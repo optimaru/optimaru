@@ -13,6 +13,13 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
+#if __has_include("ms/ext/moves.hpp")
+#include "ms/ext/moves.hpp"
+#endif
+
 namespace ms {
 
 namespace {

@@ -32,6 +32,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
 #include "optimaru/score/score.hpp"
+#include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/settings.hpp"
@@ -1046,6 +1047,70 @@ void testCustomMoveProbability() {
 
     check(run(0.0) == 0, "share 0 never draws a custom move");
     check(run(1.0) > 0, "share 1 lets the selector draw them on every step");
+}
+
+// A build's move extension (search/move_extension.hpp): every engine of the
+// solution type adds its moves once, before its first solve, also each start
+// of a multi-start run; with none registered the search is what it was.
+std::atomic<int> extensionCalls{0};
+thread_local int extensionMoveCallsHere = 0;
+
+class CountingExtension final : public optimaru::MoveExtension<TaskAssignment> {
+public:
+    const char* name() const override { return "counting"; }
+    void add_moves(optimaru::Solver<TaskAssignment>& engine, const TaskAssignment&) override {
+        ++extensionCalls;
+        engine.add_move_operator(
+                std::make_unique<CountingMove<TaskAssignment>>(extensionMoveCallsHere));
+    }
+};
+
+void testMoveExtension() {
+    std::printf("== A build's move extension ==\n");
+    optimaru::Settings config;
+    config.stop.time_limit = std::chrono::minutes(1);
+    config.stop.step_limit = 1000;
+    config.perturbation.enabled = false;
+    config.custom_moves.share = 1.0;
+    config.run.seed = 7;
+    auto solveOnce = [&config]() {
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(config);
+        TaskAssignmentCalculator calculator;
+        solver.solve(s, calculator);
+        return s;
+    };
+
+    const TaskAssignment before = solveOnce();
+    check(optimaru::MoveExtensions<TaskAssignment>::empty(), "nothing registered by default");
+
+    check(optimaru::register_move_extension<CountingExtension>(), "register returns true");
+    extensionCalls = 0;
+    extensionMoveCallsHere = 0;
+    {
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(config);
+        TaskAssignmentCalculator calculator;
+        solver.solve(s, calculator);
+        check(extensionCalls == 1, "the extension adds its moves once per engine");
+        check(extensionMoveCallsHere > 0, "the extension's move is drawn");
+        solver.solve(s, calculator);
+        check(extensionCalls == 1, "a second solve of the same engine adds nothing");
+    }
+
+    extensionCalls = 0;
+    {
+        optimaru::Settings multi = config;
+        multi.run.parallel_starts = 3;
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(multi);
+        solver.solve_multistart(s, [] { return std::make_unique<TaskAssignmentCalculator>(); });
+        check(extensionCalls == 3, "every start of a multi-start run gets the moves");
+    }
+
+    optimaru::MoveExtensions<TaskAssignment>::clear();
+    const TaskAssignment after = solveOnce();
+    check(before.assignment == after.assignment, "with none registered the search is unchanged");
 }
 
 void testLnsEscapesLocalOptimum(const Score& optimum) {
@@ -3268,6 +3333,7 @@ int main() {
     testPinnedEntities();
     testRouletteWheelSelector();
     testCustomMoveProbability();
+    testMoveExtension();
     testScoresAgree();
     testFailingCustomMoveCostsNoSteps();
     testLnsEscapesLocalOptimum(optimum);

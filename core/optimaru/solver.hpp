@@ -31,6 +31,7 @@
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/move_table.hpp"
+#include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
@@ -145,10 +146,19 @@ public:
     // starting solve would be lost otherwise), so a stopped solver stays
     // stopped: make a new Solver to solve again.
     void request_stop() { stop_requested_->store(true); }
+
+    // The settings this solver was made with (a build's move extension reads
+    // its run settings here: settings().run.extension).
+    const Settings& settings() const { return config_; }
     bool stop_requested() const { return stop_requested_->load(); }
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
+        // A build's own moves (search/move_extension.hpp), once per engine.
+        if (!extension_moves_added_) {
+            extension_moves_added_ = true;
+            MoveExtensions<Solution>::add_moves(*this, solution);
+        }
         check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
@@ -193,7 +203,8 @@ public:
     // starts already running before the error is rethrown
     // (run_worker_threads). request_stop() on this solver reaches every start.
     // Note: registered custom operators are per-Solver (possibly stateful), so
-    // multi-start threads run with the built-ins only. The acceptor factory
+    // multi-start threads run without the caller's (a build's move extensions,
+    // search/move_extension.hpp, add theirs to every thread's solver). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
     // of its own, so it must be safe to call concurrently. So is the
     // construction (set_construction): every start runs its own copy at the
@@ -279,6 +290,7 @@ public:
 
 private:
     Settings config_;
+    bool extension_moves_added_ = false;
     Neighborhoods nearby_;
     std::vector<std::unique_ptr<MoveOperator<Solution>>> move_operators_;
     std::vector<double> move_weights_;  // one per move operator

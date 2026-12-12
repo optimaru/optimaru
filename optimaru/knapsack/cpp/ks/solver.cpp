@@ -16,8 +16,9 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/solver_config.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("ks/ext/moves.hpp")
 #include "ks/ext/moves.hpp"
 #endif
@@ -96,9 +97,6 @@ Score runEngine(const Solver::Config& config, KnapsackProblem& problem,
     optimaru::Solver<KnapsackProblem> engine(engineConfigOf(config, problem, seeded));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     registerMoves(engine, config, problem);
-#if __has_include("ks/ext/moves.hpp")
-    ks::ext::register_moves(engine, config, problem);
-#endif
     return engine.solve(problem, calculator);
 }
 

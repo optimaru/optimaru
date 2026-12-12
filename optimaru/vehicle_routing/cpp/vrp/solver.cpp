@@ -19,8 +19,9 @@
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/search/moves/visit_insertion.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("vrp/ext/moves.hpp")
 #include "vrp/ext/moves.hpp"
 #endif
@@ -516,9 +517,6 @@ void Solver::solve(VehicleRoutePlan& plan) {
     VehicleRoutingIncrementalScoreCalculator calculator;
     optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-#if __has_include("vrp/ext/moves.hpp")
-    vrp::ext::register_moves(engine, config_, plan);
-#endif
     engine.solve(plan, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
@@ -547,9 +545,6 @@ void Solver::solve(VehicleRoutePlan& plan,
         optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, groups);
-#if __has_include("vrp/ext/moves.hpp")
-        vrp::ext::register_moves(engine, config_, plan);
-#endif
         engine.solve(plan, calculator);
     }
 

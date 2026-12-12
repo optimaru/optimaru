@@ -8,6 +8,13 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
+#if __has_include("fcs/ext/moves.hpp")
+#include "fcs/ext/moves.hpp"
+#endif
+
 namespace fcs {
 
 namespace {
