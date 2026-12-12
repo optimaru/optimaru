@@ -9,6 +9,10 @@
 - **A second plugin, `optimaru-cloud`.** The marketplace also lists a plugin that runs nothing on your machine:
   it connects Claude Code to the hosted MCP server of the optimaru API with your API key, which
   reads your account's product data (read-only) and solves use cases on the API.
+- **Each plugin folder has its own README.** It says what the plugin runs, sends and fetches; the
+  plugin directory reads it from the plugin folder. The local plugin's `pyproject.toml` lost its
+  `[tool.uv]` table, which the directory refuses (uv already treats a project with no build system
+  as one it does not install).
 
 ## 0.18.1
 

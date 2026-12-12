@@ -46,6 +46,8 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     assert {"--frozen", "--isolated", "--no-build", "--no-config", "--no-python-downloads"} <= set(server["args"])
     assert server["args"][-1] == f"{root}/server.py"
     assert "optimaru.mcp" in (plugin_root / "server.py").read_text()
+    # The directory refuses a [build-system] or [tool] table, a dynamic field or a path dependency here.
+    assert set(tomllib.loads((plugin_root / "pyproject.toml").read_text())) == {"project"}
     (option,) = plugin["userConfig"]
     assert server["env"] == {"OPTIMARU_API_KEY": f"${{user_config.{option}}}"}
     assert plugin["userConfig"][option]["sensitive"] is True
@@ -65,10 +67,14 @@ def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
     plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
     assert plugin["name"] == entry["name"]
     assert not {"mcpServers", "userConfig", "version"} & set(entry)
-    # Nothing runs on the user's machine: no command, no files but the manifest and the icon.
+    # Nothing runs on the user's machine: no command, no files but the manifest, the icon and the README.
     (server,) = plugin["mcpServers"].values()
     assert server == {"type": "http", "url": HOSTED, "headers": {"X-API-Key": "${user_config.api_key}"}}
-    assert sorted(path.name for path in plugin_root.rglob("*") if path.is_file()) == ["icon.png", "plugin.json"]
+    assert sorted(path.name for path in plugin_root.rglob("*") if path.is_file()) == [
+        "README.md",
+        "icon.png",
+        "plugin.json",
+    ]
     (option,) = plugin["userConfig"]
     assert option == "api_key"
     assert plugin["userConfig"][option]["sensitive"] is True
@@ -77,6 +83,19 @@ def test_the_cloud_plugin_reaches_the_hosted_server_with_the_key_it_requires():
     assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
     assert entry["description"] == plugin["description"]
     assert HOSTED in (ROOT / "docs" / "ai-assistants.md").read_text()
+
+
+def test_each_plugin_folder_carries_its_readme_and_license():
+    # The directory reads both from the plugin folder, not the repository root, and counts the
+    # README's words outside code blocks (at least 40). The README must say what the plugin runs,
+    # sends and fetches.
+    for entry in PLUGINS.values():
+        plugin_root = ROOT / entry["source"]
+        plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
+        assert plugin["license"] == PROJECT["license"]
+        readme = re.sub(r"```.*?```", "", (plugin_root / "README.md").read_text(), flags=re.S)
+        assert len(readme.split()) >= 40
+        assert "send" in readme
 
 
 def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
