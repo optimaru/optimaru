@@ -17,8 +17,9 @@
 #include "optimaru/search/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("alb/ext/moves.hpp")
 #include "alb/ext/moves.hpp"
 #endif
@@ -242,9 +243,6 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
     optimaru::Solver<AssemblyLineBalancingProblem> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     registerMoves(engine, config, problem, rank);
-#if __has_include("alb/ext/moves.hpp")
-    alb::ext::register_moves(engine, config, problem);
-#endif
     engine.solve(problem, calculator);
 }
 

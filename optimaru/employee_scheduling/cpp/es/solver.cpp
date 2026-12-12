@@ -20,8 +20,9 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("es/ext/moves.hpp")
 #include "es/ext/moves.hpp"
 #endif
@@ -950,9 +951,6 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     optimaru::Solver<EmployeeSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     registerMoves(engine, config, schedule, eligible, penalized, shiftsOf);
-#if __has_include("es/ext/moves.hpp")
-    es::ext::register_moves(engine, config, schedule);
-#endif
     engine.solve(schedule, calculator);
 }
 

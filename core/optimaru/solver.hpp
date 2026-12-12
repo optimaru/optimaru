@@ -31,6 +31,7 @@
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/move_table.hpp"
+#include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
@@ -139,6 +140,10 @@ public:
         stop_criterion_factories_.push_back(std::move(factory));
     }
 
+    // The settings this solver was made with (a build's move extension reads
+    // its run settings here: settings().run.extension).
+    const Settings& settings() const { return config_; }
+
     // Cooperatively stops a running solve() (checked once per step); the
     // solve returns its best-found solution as usual. Thread-safe. The flag
     // is sticky and solve() never clears it (a request_stop() racing a
@@ -149,6 +154,11 @@ public:
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
+        // A build's own moves (search/move_extension.hpp), once per engine.
+        if (!extension_moves_added_) {
+            extension_moves_added_ = true;
+            MoveExtensions<Solution>::add_moves(*this, solution);
+        }
         check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
@@ -192,8 +202,10 @@ public:
     // thread that cannot be created (std::system_error) stops and joins the
     // starts already running before the error is rethrown
     // (run_worker_threads). request_stop() on this solver reaches every start.
-    // Note: registered custom operators are per-Solver (possibly stateful), so
-    // multi-start threads run with the built-ins only. The acceptor factory
+    // Note: registered custom operators are per-Solver (possibly stateful) and
+    // are not copied to the starts. A build's move extensions are
+    // (search/move_extension.hpp): every start's solver adds them in its own
+    // solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
     // of its own, so it must be safe to call concurrently. So is the
     // construction (set_construction): every start runs its own copy at the
@@ -279,6 +291,7 @@ public:
 
 private:
     Settings config_;
+    bool extension_moves_added_ = false;
     Neighborhoods nearby_;
     std::vector<std::unique_ptr<MoveOperator<Solution>>> move_operators_;
     std::vector<double> move_weights_;  // one per move operator

@@ -15,8 +15,9 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/search/operators.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("op/ext/moves.hpp")
 #include "op/ext/moves.hpp"
 #endif
@@ -488,9 +489,6 @@ void Solver::solve(OrderPickingSolution& solution) {
         optimaru::Solver<OrderPickingSolution> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, calculator);
-#if __has_include("op/ext/moves.hpp")
-        op::ext::register_moves(engine, config_, solution);
-#endif
         engine.solve(solution, calculator);
     }
 
@@ -511,9 +509,6 @@ void Solver::solve(OrderPickingSolution& solution,
         // plus the ALNS kicks remain.
         const ActiveDistances distances(solution);
         optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config_, solution));
-#if __has_include("op/ext/moves.hpp")
-        op::ext::register_moves(engine, config_, solution);
-#endif
         engine.solve(solution, calculator);
     }
 

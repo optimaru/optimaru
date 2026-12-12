@@ -17,8 +17,9 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 
-// Moves a build adds to this use case's own (docs/extending.md, "A build's own moves").
-// This repository has none: the header exists only in builds that add them.
+// A build's own moves (docs/extending.md, "A build's own moves"): its header
+// registers a MoveExtension for this use case's solution type, which every engine
+// below adds before it solves. This repository has none.
 #if __has_include("st/ext/moves.hpp")
 #include "st/ext/moves.hpp"
 #endif
@@ -200,9 +201,6 @@ void Solver::solve(Timetable& table) {
     optimaru::Solver<Timetable> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     registerMoves(engine, config_, setup, &calculator, /*allowUnassigned=*/false);
-#if __has_include("st/ext/moves.hpp")
-    st::ext::register_moves(engine, config_, table);
-#endif
     engine.solve(table, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
@@ -239,9 +237,6 @@ void Solver::solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& c
     // Unassigning is only worth a slot in the move mix when the assembly prices it as a soft
     // penalty; with unassignedLessonsCost hard, it is always a hard loss.
     registerMoves(engine, config_, setup, &hotSource, allowsUnassigned(calculator));
-#if __has_include("st/ext/moves.hpp")
-    st::ext::register_moves(engine, config_, table);
-#endif
     engine.solve(table, calculator);
 
     // Score the final solution with the caller's constraint assembly (custom

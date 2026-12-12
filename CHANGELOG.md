@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **A build can add moves to every use case, through the core.** The extension point of
+  "A build's own moves" (docs/extending.md) moved from fourteen solver files into the core: a
+  build implements `optimaru::MoveExtension<Solution>` (`core/optimaru/search/move_extension.hpp`)
+  in `<ns>/ext/moves.hpp` and registers it with one line, and `Solver::solve` hands every engine
+  of that solution type to it once, before its first solve, on every path and every start.
+  All 24 use cases include the header when a build has one (bed allocation, conference
+  scheduling, flight crew scheduling, food packaging, maintenance scheduling, max cut, meeting
+  scheduling, quadratic assignment, sports league scheduling and task assigning are new), and
+  `Solver::settings()` gives the build its run settings. The per-use-case
+  `<ns>::ext::register_moves(engine, config, problem)` call is gone. Nothing changes without
+  such a header: no search, setting or score. **For builds:** a header that still defines
+  `register_moves` compiles, but its moves are no longer added; move the body into
+  `MoveExtension::add_moves` (the build's run settings are `engine.settings().run.extension`,
+  the use case's own `Config` fields do not reach it) and register the class.
 - **The Claude Code plugin runs a pinned release.** The plugin now starts the MCP server from a
   lockfile in the plugin (`uv run --frozen` on its own `server.py`) instead of the newest release
   at every start, and carries an icon: the form the plugin directory's review accepts. It runs
