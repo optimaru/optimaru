@@ -1,6 +1,6 @@
 {
   "name": "optimaru-cloud",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Read your optimaru products' data (delivery routing, warehouse, rostering, field service, supply planning) and solve optimization use cases on the optimaru API, through optimaru's hosted MCP server. Needs an optimaru API key",
   "author": {
     "name": "optimaru",
@@ -10,6 +10,7 @@
   "repository": "https://github.com/optimaru/optimaru",
   "license": "Apache-2.0",
   "privacyPolicyUrl": "https://optimaru.com/en/privacy/",
+  "supportUrl": "https://optimaru.com/en/contact/",
   "keywords": [
     "mcp",
     "optimization",
