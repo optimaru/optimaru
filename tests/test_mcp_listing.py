@@ -16,6 +16,7 @@ PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
 SERVER = json.loads((ROOT / "server.json").read_text())
 MARKETPLACE = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
 START = ["uvx", "--from", "optimaru[mcp]", "optimaru-mcp"]
+USE_CASES = len(list((ROOT / "optimaru").glob("*/_core.pyi")))
 
 
 def test_the_start_command_is_the_package_script_with_its_extra():
@@ -32,7 +33,8 @@ def test_plugin_starts_the_server_and_passes_only_its_own_key_option():
     # plugin.json is the manifest, so the entry must not carry what Claude Code would ignore there.
     assert not {"mcpServers", "userConfig", "version"} & set(entry)
     (server,) = plugin["mcpServers"].values()
-    assert [server["command"], *server["args"]] == START
+    # The newest release at every start: without @latest uv keeps the first one it installed.
+    assert [server["command"], *server["args"]] == [START[0], START[1], f"{START[2]}@latest", START[3]]
     (option,) = plugin["userConfig"]
     assert server["env"] == {"OPTIMARU_API_KEY": f"${{user_config.{option}}}"}
     assert plugin["userConfig"][option]["sensitive"] is True
@@ -61,8 +63,18 @@ def test_server_json_names_the_package_and_the_pypi_page_carries_its_name():
     assert marker == [SERVER["name"]]
 
 
-def test_server_json_lists_the_environment_the_server_reads():
+def test_descriptions_count_the_use_cases():
+    # A new count in plugin.json reaches users only when its version is raised too.
+    (entry,) = MARKETPLACE["plugins"]
+    plugin = json.loads((ROOT / entry["source"] / ".claude-plugin" / "plugin.json").read_text())
+    for description in (entry["description"], plugin["description"], SERVER["description"]):
+        assert re.findall(r"(\d+) use cases", description) == [str(USE_CASES)]
+
+
+def test_server_json_lists_the_environment_a_user_sets():
     from_code = set(re.findall(r'"(OPTIMARU_[A-Z_]+)"', (ROOT / "optimaru" / "mcp" / "__init__.py").read_text()))
-    from_code |= {"OPTIMARU_API_KEY"}  # read by optimaru/_api.py, which the server's solve goes through
+    # optimaru/_api.py, which the server's solve goes through, reads the key. It also reads
+    # OPTIMARU_API_URL, left out on purpose: an override for our own testing, not a user's setting.
+    from_code |= {"OPTIMARU_API_KEY"}
     (package,) = SERVER["packages"]
     assert {variable["name"] for variable in package["environmentVariables"]} == from_code

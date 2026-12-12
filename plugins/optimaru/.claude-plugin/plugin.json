@@ -6,7 +6,7 @@
     "name": "optimaru",
     "url": "https://optimaru.com"
   },
-  "homepage": "https://optimaru.github.io/optimaru/ai-assistants/",
+  "homepage": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
   "repository": "https://github.com/optimaru/optimaru",
   "license": "Apache-2.0",
   "keywords": [
@@ -20,7 +20,7 @@
       "command": "uvx",
       "args": [
         "--from",
-        "optimaru[mcp]",
+        "optimaru[mcp]@latest",
         "optimaru-mcp"
       ],
       "env": {

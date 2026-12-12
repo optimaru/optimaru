@@ -4,7 +4,7 @@
   "title": "optimaru",
   "description": "Solve, score and explain routing, scheduling, rostering and packing problems: 24 use cases.",
   "version": "0.18.0",
-  "websiteUrl": "https://optimaru.github.io/optimaru/ai-assistants/",
+  "websiteUrl": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
   "repository": {
     "url": "https://github.com/optimaru/optimaru",
     "source": "github"
