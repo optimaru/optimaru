@@ -140,16 +140,16 @@ public:
         stop_criterion_factories_.push_back(std::move(factory));
     }
 
+    // The settings this solver was made with (a build's move extension reads
+    // its run settings here: settings().run.extension).
+    const Settings& settings() const { return config_; }
+
     // Cooperatively stops a running solve() (checked once per step); the
     // solve returns its best-found solution as usual. Thread-safe. The flag
     // is sticky and solve() never clears it (a request_stop() racing a
     // starting solve would be lost otherwise), so a stopped solver stays
     // stopped: make a new Solver to solve again.
     void request_stop() { stop_requested_->store(true); }
-
-    // The settings this solver was made with (a build's move extension reads
-    // its run settings here: settings().run.extension).
-    const Settings& settings() const { return config_; }
     bool stop_requested() const { return stop_requested_->load(); }
 
     // Solves in place; returns the best score found.
@@ -202,9 +202,10 @@ public:
     // thread that cannot be created (std::system_error) stops and joins the
     // starts already running before the error is rethrown
     // (run_worker_threads). request_stop() on this solver reaches every start.
-    // Note: registered custom operators are per-Solver (possibly stateful), so
-    // multi-start threads run without the caller's (a build's move extensions,
-    // search/move_extension.hpp, add theirs to every thread's solver). The acceptor factory
+    // Note: registered custom operators are per-Solver (possibly stateful) and
+    // are not copied to the starts. A build's move extensions are
+    // (search/move_extension.hpp): every start's solver adds them in its own
+    // solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
     // of its own, so it must be safe to call concurrently. So is the
     // construction (set_construction): every start runs its own copy at the

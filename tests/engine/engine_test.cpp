@@ -1055,6 +1055,15 @@ void testCustomMoveProbability() {
 std::atomic<int> extensionCalls{0};
 thread_local int extensionMoveCallsHere = 0;
 
+// The registration form docs/extending.md gives a build's header: an inline
+// variable at namespace scope, initialized while the program loads (main checks).
+struct RegistrationProbe {};
+class ProbeExtension final : public optimaru::MoveExtension<RegistrationProbe> {
+public:
+    void add_moves(optimaru::Solver<RegistrationProbe>&, const RegistrationProbe&) override {}
+};
+inline const bool probeRegistered = optimaru::register_move_extension<ProbeExtension>();
+
 class CountingExtension final : public optimaru::MoveExtension<TaskAssignment> {
 public:
     void add_moves(optimaru::Solver<TaskAssignment>& engine, const TaskAssignment&) override {
@@ -1078,6 +1087,8 @@ struct ClearExtensions {
 
 void testMoveExtension() {
     std::printf("== A build's move extension ==\n");
+    check(!optimaru::MoveExtensions<RegistrationProbe>::empty(),
+          "a build header's one-line registration runs at load");
     optimaru::Settings config;
     config.stop.time_limit = std::chrono::minutes(1);
     config.stop.step_limit = 1000;

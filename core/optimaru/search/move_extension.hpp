@@ -5,6 +5,7 @@
 #define OPTIMARU_SEARCH_MOVE_EXTENSION_HPP
 
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -40,7 +41,10 @@ public:
     // `solution` (its start: possibly unassigned, read-only here). Called once
     // per engine, on the thread that runs that engine's solve; the starts of a
     // multi-start run call it on their own engines at the same time, so it
-    // must not write to state the starts share.
+    // must not write to state the starts share. An engine solves the solution
+    // it was set up for, so a move may keep a reference to `solution` (its
+    // problem data) for the engine's life. If add_moves throws, the solve
+    // throws, and that engine is not to be used again.
     virtual void add_moves(Solver<Solution>& engine, const Solution& solution) = 0;
 };
 
@@ -57,7 +61,7 @@ public:
     static void add_moves(Solver<Solution>& engine, const Solution& solution) {
         for (const auto& extension : list()) extension->add_moves(engine, solution);
     }
-    // For tests: forget every registration.
+    // For tests: forget every registration. Not thread-safe: never during a solve.
     static void clear() { list().clear(); }
 
 private:
@@ -75,6 +79,8 @@ private:
 template <typename Extension>
 bool register_move_extension() {
     using Solution = typename Extension::SolutionType;
+    static_assert(std::is_base_of_v<MoveExtension<Solution>, Extension>,
+                  "a move extension derives from optimaru::MoveExtension<Solution>");
     MoveExtensions<Solution>::add(std::make_unique<Extension>());
     return true;
 }
