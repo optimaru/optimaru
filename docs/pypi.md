@@ -1,7 +1,7 @@
 # optimaru
 
 optimaru is a metaheuristic optimization engine with 24 Python models for routing,
-scheduling, timetabling and allocation. The Python wheel includes the compiled C++17 solver.
+scheduling, timetabling and allocation. The Python wheel includes the compiled C++ solver.
 
 ![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)
 

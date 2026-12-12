@@ -8,7 +8,7 @@
 
 optimaru plans routes, schedules, timetables and packings. It is one Python package with 24
 ready-made models: you describe the problem in Python or JSON, pick and weigh the constraints,
-and a metaheuristic search written in C++17 returns a good plan within the time you give it.
+and a metaheuristic search written in C++ returns a good plan within the time you give it.
 Released under Apache-2.0.
 
 ## Quick start
@@ -416,11 +416,11 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 
 The layout follows the usual pattern for a compiled Python package: one package,
 `optimaru/`, with the C++ next to the Python it backs, and one `tests/` tree that
-mirrors it. The engine is dependency-free, header-only C++17 and contains **no
+mirrors it. The engine is dependency-free, header-only C++ and contains **no
 domain code**; every use case is a subpackage that consumes it as a library.
 
 ```
-core/optimaru/                     the engine (header-only C++17), below
+core/optimaru/                     the engine (header-only C++), below
 optimaru/                          the Python package (pip install optimaru)
 ├── __init__.py                    loads each use case on first access
 ├── _constraint.py                 the constraint-spec base every use case shares, and the
