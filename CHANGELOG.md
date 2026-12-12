@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.18.2** (plugin version 1.1.4). Nothing changes in the package.
+
 ## 0.18.2
 
 **From 0.18.1.** A build's own moves reach every use case through the core; nothing changes in
