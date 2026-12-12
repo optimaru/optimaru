@@ -136,8 +136,9 @@ each solve counts as API usage of the account:
 
 Its one option, the API key, is required. A key the server does not accept shows up in Claude Code as
 a failed connection (the client then tries to sign in another way, which the server does not offer).
-Other clients that speak Streamable HTTP can connect to the same address with an `X-API-Key` or
-`Authorization: Bearer` header.
+Other clients that speak Streamable HTTP can connect to the same address with the key in an
+`X-API-Key` header. What each product lets the assistant read, and the setup step by step, are on
+[the product page](https://optimaru.com/en/products/mcp/).
 
 ### MCP Registry
 
