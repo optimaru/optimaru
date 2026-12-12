@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.18.2
+
+**From 0.18.1.** A build's own moves reach every use case through the core; nothing changes in
+a search without such a build. The release also carries the plugin changes below.
 
 - **A build can add moves to every use case, through the core.** The extension point of
   "A build's own moves" (docs/extending.md) moved from fourteen solver files into the core: a
