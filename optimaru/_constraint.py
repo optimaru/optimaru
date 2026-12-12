@@ -451,10 +451,11 @@ def _check_knobs(
 ) -> tuple[float | None, float, float]:
     """Validate the constraint knobs and return the weight, exponent and offset as doubles.
 
-    Convert numeric inputs with ``float()`` before validation to match the
-    doubles read by `readKnobs` in `constraint_binding.hpp`. This also converts
-    NumPy values such as ``longdouble`` and ``float32`` to doubles. A nonzero
-    offset that rounds to 0.0, such as ``Fraction(1, 10**400)``, is treated as zero.
+    Weight, exponent and offset are converted with ``float()``, including NumPy
+    values such as ``longdouble`` and ``float32``. This gives both Python and
+    the engine (`readKnobs` in `constraint_binding.hpp`) the same doubles to
+    validate and score. Both treat a nonzero offset as zero if the conversion
+    rounds it to 0.0, as with ``Fraction(1, 10**400)``.
     """
     checked_weight = None
     if weight is not None:

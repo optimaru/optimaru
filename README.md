@@ -580,9 +580,9 @@ record-to-record travel), all five limits, FFD ordering, multi-start
 corrupted objective, list moves under `ScoreChecks::Full`, adaptive operator-weight
 convergence, LNS escaping a local optimum that traps hill climbing, and the
 nearby+LNS quality win on 100-city random TSP. `tests/engine/constraint_level_test.cpp`
-covers the constraint contract: levels and both medium folds, validation of the five constraint knobs
-(rewards, structural levels, the literal offset kept off the hard score,
-weight, exponent, offset and clip checks), the
+covers the constraint contract: levels, both medium folds, constraint
+validation (rewards, structural levels, the restriction on literal offsets
+in the hard score, and checks for weight, exponent, offset and clip), the
 catalog, exponent and offset / clip shaping, repeated instances,
 incremental-vs-recompute and preview parity with a medium level and with
 repeated and shifted components, and the score range (a saturating hard total,
