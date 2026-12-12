@@ -1057,12 +1057,23 @@ thread_local int extensionMoveCallsHere = 0;
 
 class CountingExtension final : public optimaru::MoveExtension<TaskAssignment> {
 public:
-    const char* name() const override { return "counting"; }
     void add_moves(optimaru::Solver<TaskAssignment>& engine, const TaskAssignment&) override {
         ++extensionCalls;
         engine.add_move_operator(
                 std::make_unique<CountingMove<TaskAssignment>>(extensionMoveCallsHere));
     }
+};
+
+class IdleExtension final : public optimaru::MoveExtension<TaskAssignment> {
+public:
+    void add_moves(optimaru::Solver<TaskAssignment>&, const TaskAssignment&) override {
+        ++extensionCalls;
+    }
+};
+
+// Leaves no extension registered for the tests after it, also when a check throws.
+struct ClearExtensions {
+    ~ClearExtensions() { optimaru::MoveExtensions<TaskAssignment>::clear(); }
 };
 
 void testMoveExtension() {
@@ -1083,6 +1094,16 @@ void testMoveExtension() {
 
     const TaskAssignment before = solveOnce();
     check(optimaru::MoveExtensions<TaskAssignment>::empty(), "nothing registered by default");
+    ClearExtensions clearAtEnd;
+
+    // An extension that adds nothing leaves the search as it was: the call
+    // itself draws nothing and changes no move table.
+    extensionCalls = 0;
+    optimaru::register_move_extension<IdleExtension>();
+    check(solveOnce().assignment == before.assignment,
+          "an extension that adds nothing changes nothing");
+    check(extensionCalls == 1, "... and is called once");
+    optimaru::MoveExtensions<TaskAssignment>::clear();
 
     check(optimaru::register_move_extension<CountingExtension>(), "register returns true");
     extensionCalls = 0;
@@ -1107,10 +1128,6 @@ void testMoveExtension() {
         solver.solve_multistart(s, [] { return std::make_unique<TaskAssignmentCalculator>(); });
         check(extensionCalls == 3, "every start of a multi-start run gets the moves");
     }
-
-    optimaru::MoveExtensions<TaskAssignment>::clear();
-    const TaskAssignment after = solveOnce();
-    check(before.assignment == after.assignment, "with none registered the search is unchanged");
 }
 
 void testLnsEscapesLocalOptimum(const Score& optimum) {

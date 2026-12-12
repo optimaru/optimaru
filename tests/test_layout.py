@@ -501,11 +501,13 @@ def test_every_use_case_includes_the_build_s_own_moves():
         (path,) = solver_files
         namespace = path.parts[-2]
         guard = f'#if __has_include("{namespace}/ext/moves.hpp")'
-        assert path.read_text().count(f'{guard}\n#include "{namespace}/ext/moves.hpp"\n#endif') == 1, use_case
-    tracked = subprocess.run(["git", "ls-files", "core", "optimaru"], cwd=ROOT, capture_output=True, text=True)
-    callers = [
-        name
-        for name in tracked.stdout.split()
-        if name.endswith((".hpp", ".cpp")) and "MoveExtensions<" in (ROOT / name).read_text()
-    ]
+        text = path.read_text()
+        assert text.count(f'{guard}\n#include "{namespace}/ext/moves.hpp"\n#endif') == 1, use_case
+        assert "ext::register_moves" not in text, f"{use_case}: the core calls a build's moves"
+    callers = sorted(
+        str(path.relative_to(ROOT))
+        for top in ("core", "optimaru")
+        for path in (ROOT / top).rglob("*.[ch]pp")
+        if "MoveExtensions<" in path.read_text()
+    )
     assert callers == ["core/optimaru/search/move_extension.hpp", "core/optimaru/solver.hpp"], callers

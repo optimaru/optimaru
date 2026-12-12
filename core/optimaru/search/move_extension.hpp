@@ -28,14 +28,14 @@ class Solver;
 // What an extension registers through the engine (add_move_operator,
 // add_ruin_operator) are entries of the step's move table like the use
 // case's own; the build's run settings reach it in
-// engine.settings().run.extension (settings.hpp, "Extension point").
+// engine.settings().run.extension (settings.hpp, "Extension point"); the
+// use case's own Config fields do not reach an extension.
 
 template <typename Solution>
 class MoveExtension {
 public:
     using SolutionType = Solution;
     virtual ~MoveExtension() = default;
-    virtual const char* name() const = 0;
     // Adds this extension's moves to `engine`, which is about to solve
     // `solution` (its start: possibly unassigned, read-only here). Called once
     // per engine, on the thread that runs that engine's solve; the starts of a
@@ -68,7 +68,7 @@ private:
 };
 
 // Registers Extension (default-constructible, derived from
-// MoveExtension<Solution>, which names Solution) and returns true, so that a build's header can
+// MoveExtension<Solution>) and returns true, so that a build's header can
 // register at load time with one line:
 //
 //   inline const bool registered = optimaru::register_move_extension<MyMoves>();

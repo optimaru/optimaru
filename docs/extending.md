@@ -586,7 +586,6 @@ when it exists. In it the build implements the interface and registers it with o
 namespace <ns>::ext {
 class Moves final : public optimaru::MoveExtension<Problem> {
 public:
-    const char* name() const override { return "<ns> build moves"; }
     void add_moves(optimaru::Solver<Problem>& engine, const Problem& problem) override {
         engine.add_move_operator(std::make_unique<MyMove>(problem), weight);
     }
@@ -598,7 +597,8 @@ inline const bool registered = optimaru::register_move_extension<Moves>();
 What it registers with `engine.add_move_operator(...)` or `engine.add_ruin_operator(...)` are
 entries of the step's move table like the use case's own ([Adding a move](#adding-a-move)),
 after the use case's own moves; the build's settings reach it in
-`engine.settings().run.extension` ([below](#a-builds-own-run-settings-and-search-hooks)). The
+`engine.settings().run.extension` ([below](#a-builds-own-run-settings-and-search-hooks)), and
+only those: the fields of the use case's own `Solver::Config` do not reach an extension. The
 moves can be written once over `SolutionTraits` (the assignment or sequence shape) and
 registered for several use cases. What a build can count on:
 
@@ -610,12 +610,18 @@ registered for several use cases. What a build can count on:
 - **Every start of a multi-start run calls `add_moves`**, each with its own engine and its own
   copy of the problem, and the starts run on parallel threads: the extension must not write to
   state the starts share.
-- **School timetabling** solves with its canonical model: its extension is a
-  `MoveExtension<st::canon::Timetable>`. Inside `st::ext` the plain name `Timetable` is the
-  quickstart solver's.
+- **An extension belongs to a solution type, not to a file.** School timetabling includes the
+  header in its canonical solver, which solves `st::canon::Timetable`; a
+  `MoveExtension<st::canon::Timetable>` reaches those engines, and a
+  `MoveExtension<st::Timetable>` (inside `st::ext` the plain name `Timetable`) the quickstart
+  solver's.
 
 This repository registers no extension, so every search is what it is without the extension
 point; `tests/test_layout.py` keeps the include in every use case's solver file.
+
+Builds of 0.18.1 and earlier defined `<ns>::ext::register_moves(engine, config, problem)`, which
+the use case's solver called. Nothing calls it any more and a header that still defines it
+compiles without its moves: move its body into `add_moves` and register the class.
 
 ## A build's own run settings and search hooks
 
