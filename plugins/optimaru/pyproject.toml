@@ -1,0 +1,11 @@
+# The environment the plugin's MCP server runs in: one released optimaru with its mcp extra, locked
+# in uv.lock. Not a package: nothing here is built or published. After an optimaru release, raise
+# the pin, run `uv lock` in this directory and raise the plugin's version (AGENTS.md).
+[project]
+name = "optimaru-plugin"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["optimaru[mcp]==0.18.1"]
+
+[tool.uv]
+package = false

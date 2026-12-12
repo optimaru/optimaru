@@ -25,7 +25,7 @@ def test_the_start_command_is_the_package_script_with_its_extra():
     assert START[2] == f"{PROJECT['name']}[mcp]"
 
 
-def test_plugin_starts_the_server_and_passes_only_its_own_key_option():
+def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_option():
     (entry,) = MARKETPLACE["plugins"]
     plugin_root = ROOT / entry["source"]
     plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
@@ -33,13 +33,35 @@ def test_plugin_starts_the_server_and_passes_only_its_own_key_option():
     # plugin.json is the manifest, so the entry must not carry what Claude Code would ignore there.
     assert not {"mcpServers", "userConfig", "version"} & set(entry)
     (server,) = plugin["mcpServers"].values()
-    # The newest release at every start: without @latest uv keeps the first one it installed.
-    assert [server["command"], *server["args"]] == [START[0], START[1], f"{START[2]}@latest", START[3]]
+    # The directory's reviewers accept Python only this way: uv, a file of the plugin, a committed lock.
+    root = "${CLAUDE_PLUGIN_ROOT}"
+    assert server["command"] == "uv"
+    assert server["args"][:5] == ["run", "--directory", root, "--project", root]
+    assert {"--frozen", "--isolated", "--no-build"} <= set(server["args"])
+    assert server["args"][-1] == f"{root}/server.py"
+    assert "optimaru.mcp" in (plugin_root / "server.py").read_text()
     (option,) = plugin["userConfig"]
     assert server["env"] == {"OPTIMARU_API_KEY": f"${{user_config.{option}}}"}
     assert plugin["userConfig"][option]["sensitive"] is True
     assert not plugin["userConfig"][option].get("required", False)
     assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"])
+    assert (plugin_root / plugin["icon"]).read_bytes().startswith(b"\x89PNG")
+
+
+def test_plugin_lock_pins_one_released_optimaru_with_the_mcp_extra():
+    (entry,) = MARKETPLACE["plugins"]
+    plugin_root = ROOT / entry["source"]
+    (pin,) = tomllib.loads((plugin_root / "pyproject.toml").read_text())["project"]["dependencies"]
+    name, version = pin.split("==")
+    assert name == START[2]
+    locked = {package["name"]: package for package in tomllib.loads((plugin_root / "uv.lock").read_text())["package"]}
+    assert locked[PROJECT["name"]]["version"] == version
+    assert "mcp" in locked  # the extra's SDK is in the lock
+    # The pin is a release that exists: this checkout's version, or an earlier one while a release is being cut.
+    as_numbers = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
+    assert as_numbers(version) <= as_numbers(PROJECT["version"])
+    # The directory holds each file of a plugin to a size; the lock is the large one.
+    assert (plugin_root / "uv.lock").stat().st_size < 256 * 1024
 
 
 def test_server_json_names_the_package_and_the_pypi_page_carries_its_name():

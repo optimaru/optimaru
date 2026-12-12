@@ -109,8 +109,9 @@ inspector, or start it by hand: it waits silently for a client on stdin.
 ### Claude Code plugin
 
 This repository is also a Claude Code plugin marketplace with one plugin, which starts the server
-with [uv](https://docs.astral.sh/uv/) (`uvx --from "optimaru[mcp]@latest" optimaru-mcp`), so uv must
-be installed and nothing else. It runs the newest release of optimaru, looked up at every start:
+with [uv](https://docs.astral.sh/uv/) from a lockfile in the plugin, so uv and Python 3.11 or newer must
+be installed and nothing else. It runs the optimaru release that plugin version pins; update the plugin
+(`/plugin update optimaru@optimaru`) to move to a newer one:
 
 ```text
 /plugin marketplace add optimaru/optimaru
