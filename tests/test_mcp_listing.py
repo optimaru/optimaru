@@ -29,6 +29,10 @@ PLUGINS = {entry["name"]: entry for entry in MARKETPLACE["plugins"]}
 HOSTED = "https://app.optimaru.com/api/mcp"
 #: The privacy policy the directory lists for both plugins (optimaru/homepage).
 PRIVACY = "https://optimaru.com/en/privacy/"
+#: The contact page the directory lists as both plugins' support (optimaru/homepage).
+SUPPORT = "https://optimaru.com/en/contact/"
+#: The terms of service the directory lists for both plugins (optimaru/homepage).
+TERMS = "https://optimaru.com/en/terms/"
 
 
 def test_the_start_command_is_the_package_script_with_its_extra():
@@ -126,7 +130,12 @@ def test_each_plugin_folder_carries_its_readme_and_license():
         plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
         assert plugin["license"] == PROJECT["license"]
         assert plugin["privacyPolicyUrl"] == PRIVACY
-        readme = re.sub(r"```.*?```", "", (plugin_root / "README.md").read_text(), flags=re.S)
+        assert plugin["supportUrl"] == SUPPORT
+        assert plugin["termsOfServiceUrl"] == TERMS
+        assert plugin["documentationUrl"] == plugin["homepage"]
+        readme = (plugin_root / "README.md").read_text()
+        assert plugin["homepage"] in readme
+        readme = re.sub(r"```.*?```", "", readme, flags=re.S)
         assert len(readme.split()) >= 40
         assert "## What it" in readme
 

@@ -1,6 +1,6 @@
 {
   "name": "optimaru",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
   "author": {
     "name": "optimaru",
@@ -10,6 +10,9 @@
   "repository": "https://github.com/optimaru/optimaru",
   "license": "Apache-2.0",
   "privacyPolicyUrl": "https://optimaru.com/en/privacy/",
+  "supportUrl": "https://optimaru.com/en/contact/",
+  "termsOfServiceUrl": "https://optimaru.com/en/terms/",
+  "documentationUrl": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
   "keywords": [
     "mcp",
     "optimization",
