@@ -1,6 +1,6 @@
 {
   "name": "optimaru",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
   "author": {
     "name": "optimaru",
@@ -9,6 +9,7 @@
   "homepage": "https://optimaru.github.io/optimaru/latest/ai-assistants/",
   "repository": "https://github.com/optimaru/optimaru",
   "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://optimaru.com/en/privacy/",
   "keywords": [
     "mcp",
     "optimization",
@@ -33,7 +34,7 @@
         "${CLAUDE_PLUGIN_ROOT}/server.py"
       ],
       "env": {
-        "OPTIMARU_API_KEY": "${user_config.api_key}"
+        "CLAUDE_PLUGIN_OPTION_API_KEY": "${user_config.api_key}"
       }
     }
   },

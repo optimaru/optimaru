@@ -23,6 +23,8 @@ USE_CASES = len(list((ROOT / "optimaru").glob("*/_core.pyi")))
 PLUGINS = {entry["name"]: entry for entry in MARKETPLACE["plugins"]}
 #: The hosted MCP server of the optimaru API (described in optimaru/server's API_SPEC.md).
 HOSTED = "https://app.optimaru.com/api/mcp"
+#: The privacy policy the directory lists for both plugins (optimaru/homepage).
+PRIVACY = "https://optimaru.com/en/privacy/"
 
 
 def test_the_start_command_is_the_package_script_with_its_extra():
@@ -49,7 +51,11 @@ def test_plugin_runs_its_own_file_from_its_lockfile_and_passes_only_its_key_opti
     # The directory refuses a [build-system] or [tool] table, a dynamic field or a path dependency here.
     assert set(tomllib.loads((plugin_root / "pyproject.toml").read_text())) == {"project"}
     (option,) = plugin["userConfig"]
-    assert server["env"] == {"OPTIMARU_API_KEY": f"${{user_config.{option}}}"}
+    # The directory accepts an option handed over only as CLAUDE_PLUGIN_OPTION_<NAME>; server.py
+    # moves it to the name the package reads, overwriting one from the user's shell.
+    assert server["env"] == {f"CLAUDE_PLUGIN_OPTION_{option.upper()}": f"${{user_config.{option}}}"}
+    start = (plugin_root / "server.py").read_text()
+    assert f'os.environ["OPTIMARU_API_KEY"] = os.environ.pop("CLAUDE_PLUGIN_OPTION_{option.upper()}", "")' in start
     assert plugin["userConfig"][option]["sensitive"] is True
     assert not plugin["userConfig"][option].get("required", False)
     assert re.fullmatch(r"\d+\.\d+\.\d+", plugin["version"])
@@ -94,6 +100,7 @@ def test_each_plugin_folder_carries_its_readme_and_license():
         plugin_root = ROOT / entry["source"]
         plugin = json.loads((plugin_root / ".claude-plugin" / "plugin.json").read_text())
         assert plugin["license"] == PROJECT["license"]
+        assert plugin["privacyPolicyUrl"] == PRIVACY
         readme = re.sub(r"```.*?```", "", (plugin_root / "README.md").read_text(), flags=re.S)
         assert len(readme.split()) >= 40
         assert "## What it" in readme

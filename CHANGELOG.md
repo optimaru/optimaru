@@ -13,6 +13,9 @@
   plugin directory reads it from the plugin folder. The local plugin's `pyproject.toml` lost its
   `[tool.uv]` table, which the plugin directory's review refuses (uv already treats a project with no build system
   as one it does not install).
+- The local plugin hands its key to the server as `CLAUDE_PLUGIN_OPTION_API_KEY`, the name the
+  plugin directory accepts; its `server.py` passes it on as `OPTIMARU_API_KEY`.
+- Both plugins name the privacy policy (`privacyPolicyUrl`), which the plugin directory lists.
 
 ## 0.18.1
 
