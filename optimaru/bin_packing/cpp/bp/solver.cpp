@@ -75,8 +75,11 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
 // incremental one, or a plugin assembly). The engine's construction heuristic
 // finds nothing left to place: constructBins assigned every item.
 void runEngine(const Solver::Config& config, BinPackingProblem& problem,
-               optimaru::Objective<BinPackingProblem>& calculator) {
+               optimaru::Objective<BinPackingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
+    // Built by constructBins, not seeded by the caller: the construction
+    // portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = built;
     // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
@@ -135,10 +138,11 @@ void compactIfMoved(BinPackingProblem& problem, const std::vector<int>& start) {
 // One start on a prepared problem, scored by the monolithic calculators.
 void searchOneStart(const Solver::Config& config, BinPackingProblem& problem,
                     const std::vector<int>& order) {
+    const bool built = optimaru::nothing_placed(problem);
     constructBins(problem, order);
     const std::vector<int> start = problem.assignment();
     BinPackingIncrementalScoreCalculator calculator;
-    runEngine(config, problem, calculator);
+    runEngine(config, problem, calculator, built);
     compactIfMoved(problem, start);
     // The authoritative final score: a full recompute on the best solution.
     problem.score = ScoreCalculator::score(problem);
@@ -180,9 +184,10 @@ void Solver::solve(BinPackingProblem& problem,
     prepareSolve(problem);
     problem.warmStart = false;  // a seed is used once
     if (!problem.items.empty()) {
+        const bool built = optimaru::nothing_placed(problem);
         constructBins(problem, descendingOrder(problem));
         const std::vector<int> start = problem.assignment();
-        runEngine(config_, problem, calculator);
+        runEngine(config_, problem, calculator, built);
         compactIfMoved(problem, start);
     }
 

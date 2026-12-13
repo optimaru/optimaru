@@ -5,6 +5,7 @@
 #define OPTIMARU_SEARCH_STRATEGIES_ITERATED_LOCAL_SEARCH_HPP
 
 #include <algorithm>
+#include <memory>
 #include <cstdint>
 #include <functional>
 #include <random>
@@ -15,6 +16,7 @@
 #include "optimaru/select/scheme.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/insert/repair.hpp"
+#include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/ruin/removal_gain.hpp"
 #include "optimaru/search/ruin/count.hpp"
 #include "optimaru/search/strategies/granular_local_search.hpp"
@@ -41,7 +43,8 @@ namespace optimaru {
 //
 // The ruin selector is the operator's own: an outcome here is judged after
 // the descent, so it must not retrain the weights the raw destroy-repair move
-// and the stagnation kick are judged on.
+// and the stagnation kick are judged on. So is its repair selection, when the
+// caller added repairs (RepairPool); otherwise the repair is the greedy one.
 //
 // The operator declines on an objective whose has_previews() is false
 // (the default implementation): the same descent through apply/score/undo
@@ -55,13 +58,15 @@ class IteratedLocalSearchMove final : public MoveOperator<Solution> {
     using Snapshot = SolutionSnapshot<Solution>;
 
 public:
-    IteratedLocalSearchMove(ElementIndex<Solution>& index, GreedyRepair<Solution>& repair,
+    IteratedLocalSearchMove(ElementIndex<Solution>& index, RepairPool<Solution>& repairs,
                             GranularLocalSearch<Solution>& local_search,
                             const std::vector<RuinOperator<Solution>*>& ruins,
                             OperatorSelectionScheme& ruin_selector, int min_ruin, int max_ruin,
                             int exclude_list, std::int64_t max_evaluations)
         : index_(index),
-          repair_(repair),
+          repairs_(repairs),
+          repair_(repairs.greedy()),
+          repair_selector_(repairs.make_selector()),
           local_search_(local_search),
           ruins_(ruins),
           ruin_selector_(ruin_selector),
@@ -98,6 +103,7 @@ public:
 
             Snapshot::capture(before_, solution);
             drawn_ruin_ = -1;
+            drawn_repair_ = -1;
             if (!polished_) {
                 polished_ = true;
                 local_search_.mark_all(solution);
@@ -123,7 +129,8 @@ public:
                 }
                 for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
                 repair_.ruin(editor, ruined);
-                repair_.recreate(editor, ruined, rng);
+                drawn_repair_ = repairs_.select(repair_selector_.get(), rng);
+                repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
                 for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
             }
             local_search_.run(editor, rng, exclude_list_, max_evaluations_, ctx.stop_requested);
@@ -146,6 +153,7 @@ public:
             Snapshot::append_changed_elements(solution, before_, entities);
             if (entities.empty()) {
                 drawn_ruin_ = -1;
+                drawn_repair_ = -1;
                 return false;
             }
             return true;
@@ -174,11 +182,14 @@ public:
 
     void outcome(MoveOutcome outcome) override {
         if (drawn_ruin_ >= 0) ruin_selector_.update(drawn_ruin_, outcome);
+        RepairPool<Solution>::update(repair_selector_.get(), drawn_repair_, outcome);
     }
 
 private:
     ElementIndex<Solution>& index_;
+    RepairPool<Solution>& repairs_;
     GreedyRepair<Solution>& repair_;
+    std::unique_ptr<OperatorSelectionScheme> repair_selector_;  // nullptr: greedy only
     GranularLocalSearch<Solution>& local_search_;
     const std::vector<RuinOperator<Solution>*>& ruins_;
     OperatorSelectionScheme& ruin_selector_;
@@ -201,6 +212,7 @@ private:
     static constexpr int kFirstBackoffDraws = 64;
     static constexpr int kMaxBackoffDraws = 1 << 16;
     int drawn_ruin_ = -1;
+    int drawn_repair_ = -1;
     bool polished_ = false;
     SolutionSnapshot<Solution> before_;
     SolutionSnapshot<Solution> after_;  // the lists as the last iteration left them

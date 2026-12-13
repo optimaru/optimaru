@@ -13,6 +13,7 @@
 //       capacity, incremental == full recompute after it and after its undo,
 //       and the dynamic-programming optimum of plain knapsacks that the
 //       built-in moves leave short of
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -31,6 +32,7 @@
 #include "ks/score/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "ks_fixtures.hpp"
+#include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/search/operators.hpp"
@@ -675,12 +677,56 @@ void verifyCoreRepackMove() {
 
 }  // namespace
 
+// The construction portfolio on a start the use case lays out itself
+// (ConstructionSettings::prebuilt): off and one rotating start are the same
+// solve; with two rotating starts, start 1 runs a registered construction.
+std::atomic<int> probeRuns{0};
+class ProbeConstructions final : public optimaru::ConstructionExtension<KnapsackProblem> {
+public:
+    void add_constructions(optimaru::ConstructionPortfolio<KnapsackProblem>& portfolio,
+                           const KnapsackProblem&) override {
+        portfolio.add("probe", [](optimaru::Editor<KnapsackProblem>& editor,
+                                  const optimaru::ConstructionSettings& settings, std::uint64_t) {
+            ++probeRuns;
+            optimaru::Construction<KnapsackProblem>::run(editor, settings);
+        });
+    }
+};
+
+void verifyConstructionPortfolio() {
+    std::printf("== the construction portfolio ==\n");
+    optimaru::register_construction_extension<ProbeConstructions>();
+    const auto solveWith = [](optimaru::ConstructionPortfolioMode mode, int starts) {
+        KnapsackProblem p = randomInstance(60, 5);
+        Solver::Config config;
+        config.time_limit = std::chrono::milliseconds(60000);
+        config.step_limit = 2000;
+        config.seed = 4;
+        config.parallel_solver_count = starts;
+        config.construction_portfolio = mode;
+        Solver(config).solve(p);
+        return p;
+    };
+    probeRuns = 0;
+    const KnapsackProblem off = solveWith(optimaru::ConstructionPortfolioMode::Off, 1);
+    const KnapsackProblem rotate = solveWith(optimaru::ConstructionPortfolioMode::Rotate, 1);
+    check(probeRuns == 0 && off.assignment() == rotate.assignment() &&
+                  sameScore(off.score, rotate.score),
+          "off and one rotating start: the same solve, the probe never runs");
+    KnapsackProblem two = solveWith(optimaru::ConstructionPortfolioMode::Rotate, 2);
+    KnapsackProblem rescored = two;
+    check(probeRuns == 1, "two rotating starts: start 1 runs the registered construction");
+    check(sameScore(two.score, ScoreCalculator::score(rescored)), "... and the score holds");
+    optimaru::ConstructionExtensions<KnapsackProblem>::clear();
+}
+
 int main() {
     verifyHandCalculated();
     verifyIncrementalWalk();
     verifyGreedy();
     verifySolver();
     verifyCoreRepackMove();
+    verifyConstructionPortfolio();
     if (failures) {
         std::printf("%d check(s) FAILED\n", failures);
         return 1;

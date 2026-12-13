@@ -131,6 +131,10 @@ static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
 void Solver::runSingle(SemiconductorSchedule& schedule,
                        optimaru::Objective<SemiconductorSchedule>& calculator) const {
     optimaru::Settings engineConfig = optimaru::settings_from(config_);
+    // beginSearch() laid out the start (rows ranked in order on their default
+    // machines) unless the caller seeded it: the construction portfolio
+    // (construct/construction_extension.hpp) may replace a laid-out start.
+    engineConfig.construction.prebuilt = !schedule.warmStart;
 
     engineConfig.acceptance.history_length =
             config_.history_length != 0

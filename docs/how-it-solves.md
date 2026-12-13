@@ -51,12 +51,17 @@ cheapest insertion finds the best list and position for each element.
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
   called by `Solver::solve` before `Solver::run`; each heuristic has its own file in the
   same folder: `first_fit.hpp` (assignment) and `cheapest_insertion.hpp` (sequence).
-- Settings: `config.construction` (where the use case has it, such as
-  `first_fit_decreasing`). In C++, `ConstructionSettings::difficulty` orders the
+- Settings: `config.construction`: `portfolio` and `portfolio_seconds` in every use
+  case (below), and the use case's own where it has them, such as
+  `first_fit_decreasing`. In C++, `ConstructionSettings::difficulty` orders the
   entities (first fit decreasing).
 - To change it for one use case: a difficulty order, or a construction of the use
   case's own registered with `Solver::set_construction`
   ([Construction instead of search](extending.md#construction-instead-of-search)).
+- To try several: constructions registered for the solution type
+  (`ConstructionExtension`), which `config.construction.portfolio` spreads over the
+  starts (`"rotate"`) or runs all of, keeping the best (`"best"`)
+  ([Constructions of your own](extending.md#constructions-of-your-own)).
 
 ### 2. Current and best
 
@@ -135,6 +140,10 @@ selector choose removal operators in future perturbations.
 - To add a ruin for one use case: a `RuinOperator` registered with
   `add_ruin_operator()`; it joins the built-in ones in the same pool
   ([A ruin instead of a move](extending.md#a-ruin-instead-of-a-move)).
+- To add a repair: a `RepairOperator` registered with `add_repair_operator()`; it joins the
+  greedy repair in a pool of its own ([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)),
+  drawn beside the ruin in every ruin and recreate
+  ([A repair of your own](extending.md#a-repair-of-your-own)).
 
 ### 6. Move choice
 

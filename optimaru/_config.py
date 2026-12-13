@@ -69,6 +69,8 @@ FIELDS: dict[str, tuple[str, str]] = {
     "pair_construction_heuristic": ("construction", "pair_heuristic"),
     "employee_greedy_construction": ("construction", "employee_greedy"),
     "greedy_repair_budget_fraction": ("construction", "greedy_repair_budget_fraction"),
+    "construction_portfolio": ("construction", "portfolio"),
+    "construction_portfolio_seconds": ("construction", "portfolio_seconds"),
     # stop: the first limit reached ends the search
     "spent_limit_seconds": ("stop", "time_limit_seconds"),
     "unimproved_spent_limit_seconds": ("stop", "unimproved_time_limit_seconds"),

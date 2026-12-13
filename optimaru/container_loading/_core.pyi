@@ -354,6 +354,15 @@ class SolverConfig:
         those with a max_load_on_top after them), each into the first container that takes
         it. False: the engine's
         cheapest insertion places them."""
+        portfolio: str
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
+        run uses construction i mod n) or "best" (every start runs every registered
+        construction and keeps the best). Without a registered construction it changes
+        nothing. See docs/extending.md, "Constructions of your own"."""
+        portfolio_seconds: float
+        """"best": the wall time all constructions of a start may take together. 0 = a
+        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
+        seed; "rotate" is."""
 
     construction: Construction
     """How the first solution is built."""

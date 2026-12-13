@@ -91,8 +91,11 @@ void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Con
 // nothing left to place and the search starts at once.
 void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
                optimaru::Objective<BoxSizingProblem>& calculator,
-               const std::shared_ptr<const BoxRanking>& ranking) {
+               const std::shared_ptr<const BoxRanking>& ranking, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
+    // Built by constructGreedy, not seeded by the caller: the construction
+    // portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = built;
     // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
             config.history_length != 0
@@ -125,9 +128,10 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
 // One start on a prepared problem, scored by the monolithic calculators.
 void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     const auto ranking = std::make_shared<const BoxRanking>(BoxRanking::of(problem, Pricing{}));
+    const bool built = optimaru::nothing_placed(problem);
     constructGreedy(problem, *ranking);
     BoxSizingIncrementalScoreCalculator calculator;
-    runEngine(config, problem, calculator, ranking);
+    runEngine(config, problem, calculator, ranking, built);
     // The authoritative final score: a full recompute on the best solution.
     problem.score = ScoreCalculator::score(problem);
 }
@@ -160,8 +164,9 @@ void Solver::solve(BoxSizingProblem& problem,
     if (!problem.parcels.empty()) {
         const auto ranking = std::make_shared<const BoxRanking>(
                 BoxRanking::of(problem, pricingOf(calculator, problem)));
+        const bool built = optimaru::nothing_placed(problem);
         constructGreedy(problem, *ranking);
-        runEngine(config_, problem, calculator, ranking);
+        runEngine(config_, problem, calculator, ranking, built);
     }
 
     // Score the final solution with the caller's constraint assembly (custom

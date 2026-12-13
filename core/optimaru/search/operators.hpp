@@ -78,7 +78,8 @@ public:
 
 // A custom LNS ruin operator, registered with Solver::add_ruin_operator().
 // It only CHOOSES which entities/elements to ruin — the engine performs the
-// actual removal and the greedy recreate, and adapts the operator's selection
+// actual removal and the recreate (greedy, or a repair drawn from the repair
+// pool: insert/repair_pool.hpp), and adapts the operator's selection
 // weight from the kick's outcome, exactly like the built-in random / related /
 // worst ruins.
 //

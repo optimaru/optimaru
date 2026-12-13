@@ -128,6 +128,22 @@ class SolverConfig:
         """Every setting by group and name: the shape of a request's ``solver_parameters``."""
         ...
 
+    class Construction:
+        """``config.construction``: The first solution s0."""
+
+        portfolio: str
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
+        run uses construction i mod n) or "best" (every start runs every registered
+        construction and keeps the best). Without a registered construction it changes
+        nothing. See docs/extending.md, "Constructions of your own"."""
+        portfolio_seconds: float
+        """"best": the wall time all constructions of a start may take together. 0 = a
+        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
+        seed; "rotate" is."""
+
+    construction: Construction
+    """The first solution s0."""
+
     class Stop:
         """``config.stop``: When the search stops: the first limit reached."""
 

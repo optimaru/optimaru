@@ -210,8 +210,11 @@ void registerMoves(optimaru::Solver<AssemblyLineBalancingProblem>& engine,
 // finds nothing left to place: the domain construction assigned every task.
 void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                const std::shared_ptr<const std::vector<int>>& rank,
-               optimaru::Objective<AssemblyLineBalancingProblem>& calculator) {
+               optimaru::Objective<AssemblyLineBalancingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
+    // Built by the domain construction, not seeded by the caller: the
+    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = built;
     engineConfig.acceptance.history_length =
             config.history_length != 0
                     ? config.history_length
@@ -249,9 +252,9 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
 // One start on an already constructed problem, scored by the monolithic
 // calculators.
 void searchConstructed(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
-                       const std::shared_ptr<const std::vector<int>>& rank) {
+                       const std::shared_ptr<const std::vector<int>>& rank, bool built) {
     AssemblyLineBalancingIncrementalScoreCalculator calculator;
-    runEngine(config, problem, rank, calculator);
+    runEngine(config, problem, rank, calculator, built);
     // The authoritative final score: a full recompute on the best solution.
     problem.score = ScoreCalculator::score(problem);
 }
@@ -260,6 +263,7 @@ void searchConstructed(const Solver::Config& config, AssemblyLineBalancingProble
 
 void Solver::solve(AssemblyLineBalancingProblem& problem) {
     optimaru::check_config(config_);
+    const bool built = !problem.warmStart;
     const std::shared_ptr<const std::vector<int>> rank = construct(problem);
     problem.warmStart = false;  // a seed is used once
     if (problem.tasks.empty()) {
@@ -273,17 +277,18 @@ void Solver::solve(AssemblyLineBalancingProblem& problem) {
     // in the worker threads.
     optimaru::solve_parallel_starts(
             config_, problem,
-            [&rank](const Config& config, AssemblyLineBalancingProblem& candidate, int) {
-                searchConstructed(config, candidate, rank);
+            [&rank, built](const Config& config, AssemblyLineBalancingProblem& candidate, int) {
+                searchConstructed(config, candidate, rank, built);
             });
 }
 
 void Solver::solve(AssemblyLineBalancingProblem& problem,
                    optimaru::DecomposedObjective<AssemblyLineBalancingProblem>& calculator) {
     optimaru::check_config(config_);
+    const bool built = !problem.warmStart;
     const std::shared_ptr<const std::vector<int>> rank = construct(problem);
     problem.warmStart = false;  // a seed is used once
-    if (!problem.tasks.empty()) runEngine(config_, problem, rank, calculator);
+    if (!problem.tasks.empty()) runEngine(config_, problem, rank, calculator, built);
 
     // Score the final solution with the caller's constraint assembly (custom
     // weights included) and leave the calculator primed on it, so

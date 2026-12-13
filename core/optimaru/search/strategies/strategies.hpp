@@ -20,6 +20,7 @@
 #include "optimaru/search/move_table.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
+#include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/ruin/pool.hpp"
 #include "optimaru/search/strategies/ruin_recreate_move.hpp"
 #include "optimaru/select/schemes.hpp"
@@ -46,14 +47,14 @@ class BuiltinStrategies {
 
 public:
     BuiltinStrategies(const Settings& config, const Neighborhoods& nearby,
-                      ElementIndex<Solution>& index, GreedyRepair<Solution>& repair,
+                      ElementIndex<Solution>& index, RepairPool<Solution>& repairs,
                       RuinPool<Solution>& ruins)
-        : route_elimination_(index, repair, config.strategies.route_elimination_max_size),
+        : route_elimination_(index, repairs.greedy(), config.strategies.route_elimination_max_size),
           descent_(index, nearby, config.strategies.descent_max_sweeps,
                    config.selection.entity_hint, config.strategies.granular_descent,
                    config.strategies.granular_descent_max_segment,
                    config.strategies.granular_descent_candidate_routes, config.unassigned_list),
-          ruin_recreate_move_(index, repair, ruins.operators(), ruins.selector(),
+          ruin_recreate_move_(index, repairs, ruins.operators(), ruins.selector(),
                               config.strategies.ruin_recreate_max_ruin),
           ejection_chain_(index, nearby, config.unassigned_list,
                           config.strategies.ejection_chain_max_steps,
@@ -64,7 +65,7 @@ public:
           ils_ruin_selector_(
                   make_operator_selection_scheme(config.ruin_recreate, ruins.operators().size())),
           iterated_local_search_(
-                  index, repair, granular_local_search_, ruins.operators(), *ils_ruin_selector_,
+                  index, repairs, granular_local_search_, ruins.operators(), *ils_ruin_selector_,
                   config.strategies.iterated_local_search_min_ruin,
                   config.strategies.iterated_local_search_max_ruin, config.unassigned_list,
                   config.strategies.iterated_local_search_max_evaluations) {

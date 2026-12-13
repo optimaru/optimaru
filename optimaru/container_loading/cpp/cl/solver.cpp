@@ -112,8 +112,11 @@ void setBreakWeights(ContainerLoadingProblem& problem,
 // search over the sequence move mix (+ ALNS kicks) and the domain's moves,
 // driven by whichever assembly the caller brought.
 void runEngine(const Solver::Config& config, ContainerLoadingProblem& problem,
-               optimaru::Objective<ContainerLoadingProblem>& calculator) {
+               optimaru::Objective<ContainerLoadingProblem>& calculator, bool built) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
+    // Built by constructLoading, not seeded by the caller: the construction
+    // portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = built;
     engineConfig.run.parallel_starts = 1;
     // history_length 0 = auto-scale with the instance (see Config).
     engineConfig.acceptance.history_length =
@@ -164,8 +167,9 @@ void searchOneStart(const Solver::Config& config, ContainerLoadingProblem& probl
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     setBreakWeights(problem, calculator);
+    const bool built = config.first_fit_decreasing && optimaru::nothing_placed(problem);
     if (config.first_fit_decreasing) constructLoading(problem);
-    runEngine(config, problem, calculator);
+    runEngine(config, problem, calculator, built);
     // The authoritative final score: a full recompute on the best solution,
     // which also writes where every item stands.
     ScoreCalculator::score(problem);
@@ -203,8 +207,9 @@ void Solver::solve(ContainerLoadingProblem& problem,
     ScoreCalculator::prepare(problem);
     setBreakWeights(problem, calculator);
     if (!problem.items.empty() && !problem.containers.empty()) {
+        const bool built = config_.first_fit_decreasing && optimaru::nothing_placed(problem);
         if (config_.first_fit_decreasing) constructLoading(problem);
-        runEngine(config_, problem, calculator);
+        runEngine(config_, problem, calculator, built);
     }
     // Where every item stands on the best solution, then its score by the
     // caller's constraint assembly (custom weights included), leaving the

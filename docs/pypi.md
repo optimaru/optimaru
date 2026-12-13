@@ -251,6 +251,11 @@ Each subpackage is loaded on first use, so `import optimaru` stays cheap.
 `list_constraints()` on a use case shows the constraint plugins it ships with,
 and `constraint_info()` their defaults.
 
+Construction heuristics that a plugin registers for a use case are tried across the parallel
+starts with `config.construction.portfolio = "rotate"` (start *i* uses construction *i mod n*)
+or `"best"` (every start keeps the best); the default, `"off"`, leaves the solve as it is
+([extending guide](https://github.com/optimaru/optimaru/blob/main/docs/extending.md#constructions-of-your-own)).
+
 ## Links
 
 - Website: <https://optimaru.com>

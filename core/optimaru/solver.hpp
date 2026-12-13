@@ -26,6 +26,7 @@
 #include "optimaru/solution/snapshot.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/construct/construction.hpp"
+#include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/history_stages.hpp"
@@ -34,6 +35,7 @@
 #include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
+#include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
 #include "optimaru/search/ruin/pool.hpp"
 #include "optimaru/select/schemes.hpp"
@@ -111,6 +113,15 @@ public:
         ruin_operators_.push_back(std::move(op));
     }
 
+    // Register a custom repair (insert/repair_pool.hpp); it joins the built-in
+    // greedy / regret-k recreate under an adaptive selection of its own, so
+    // every ruin and recreate of the search (destroy-repair move, iterated
+    // local search, stagnation kick) can pair any ruin with it. Without one,
+    // the search draws nothing for the repair and is unchanged.
+    void add_repair_operator(std::unique_ptr<RepairOperator<Solution>> op) {
+        repair_operators_.push_back(std::move(op));
+    }
+
     // Replace the configured AcceptanceRule with a custom acceptor; called
     // once per solve (and per ruin-and-recreate kick) with the current score.
     void set_acceptor_factory(std::function<std::unique_ptr<Acceptor>(const Score&)> factory) {
@@ -168,7 +179,14 @@ public:
                            std::move(custom_stops));
         build_nearby(solution);
         // How it solves, 1: construction (docs/how-it-solves.md).
-        if (construction_) {
+        const bool portfolio = config_.construction.portfolio != ConstructionPortfolioMode::Off &&
+                               (config_.construction.prebuilt || nothing_placed(solution));
+        if (portfolio) {
+            // The construction portfolio (construct/construction_extension.hpp).
+            const std::function<bool()> interrupted = [&stop] { return stop.interrupted(); };
+            run_construction_portfolio(editor, config_, nearby_, construction_,
+                                       config_.construction.prebuilt, interrupted);
+        } else if (construction_) {
             construction_(editor, config_.construction, config_.run.seed);
         } else {
             Construction<Solution>::run(editor, config_.construction);
@@ -250,6 +268,7 @@ public:
                         Settings thread_config = config_;
                         thread_config.run.seed = config_.run.seed + static_cast<std::uint64_t>(i);
                         thread_config.run.parallel_starts = 1;
+                        thread_config.construction.start = i;  // the portfolio's rotation
                         if (i != 0)
                             thread_config.run.on_new_best = nullptr;  // only thread 0 reports
 #ifdef OPTIMARU_EXT_RUN
@@ -296,6 +315,7 @@ private:
     std::vector<std::unique_ptr<MoveOperator<Solution>>> move_operators_;
     std::vector<double> move_weights_;  // one per move operator
     std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
+    std::vector<std::unique_ptr<RepairOperator<Solution>>> repair_operators_;
     std::function<std::unique_ptr<Acceptor>(const Score&)> acceptor_factory_;
     ConstructionFn<Solution> construction_;
     std::vector<std::function<std::unique_ptr<StopCriterion>()>> stop_criterion_factories_;
@@ -338,9 +358,11 @@ private:
         GreedyRepair<Solution> repair(index, nearby_, config_.ruin_recreate,
                                       config_.unassigned_list);
         RuinPool<Solution> ruins(config_.ruin_recreate, ruin_operators_);
+        RepairPool<Solution> repairs(repair, index, nearby_, config_.ruin_recreate,
+                                     repair_operators_);
         MoveMixSampler<Solution> moves(config_, nearby_, index);
-        BuiltinStrategies<Solution> strategies(config_, nearby_, index, repair, ruins);
-        StagnationKick<Solution> kick(config_.perturbation, repair, ruins, moves);
+        BuiltinStrategies<Solution> strategies(config_, nearby_, index, repairs, ruins);
+        StagnationKick<Solution> kick(config_.perturbation, repairs, ruins, moves);
         // The step's move table: every small move, every strategy and every
         // move of the caller an entry of its own.
         std::vector<UseCaseMove<Solution>> use_case_moves;

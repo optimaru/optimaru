@@ -73,6 +73,12 @@ public:
         std::size_t history_length = 0;
         std::uint64_t seed = 0;
 
+        // The construction portfolio (core/optimaru/construct/construction_extension.hpp):
+        // settings_from() reads these two as it does on SolverConfigBase.
+        optimaru::ConstructionPortfolioMode construction_portfolio =
+                optimaru::ConstructionPortfolioMode::Off;
+        double construction_portfolio_seconds = 0.0;
+
         // Independent parallel starts (the engine's multi-start) per leg:
         // each worker receives seed + i and the leg's full budget; the
         // best solution wins.
