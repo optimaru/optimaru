@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "vrp/constraints/common.hpp"
+#include "vrp/model/time_segments.hpp"
 
 namespace vrp {
 namespace detail {
@@ -52,6 +53,9 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         std::vector<Seconds> maxEnd;               // per visit, for the table
         std::vector<std::vector<Seconds>> minEnd;  // levels; storage kept across rebuilds
         bool minEndValid = false;
+        // The time-window data of the list (time_segments.hpp), built on
+        // the first timed query that needs it after a change.
+        ListTimes times;
     };
 
     // What a candidate route made of pieces adds up to, closing leg excluded.
@@ -73,6 +77,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         if (plan_ == &plan && preparedGeneration_ == generation) return;
         plan_ = &plan;
         preparedGeneration_ = generation;
+        ++stamp_;
         oneProfile_ = plan.durationMatrices.size() == 1;
         lists_.resize(plan.vehicles.size() + 1);  // keeps the vectors' capacity across resets
         dirty_.assign(plan.vehicles.size() + 1, 1);
@@ -85,6 +90,9 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         // Several windows on a visit or a break on a route move finish times
         // the sums cannot see, so such a plan counts as one with waiting.
         noWaiting_ = !plan.hasBreaks();
+        // The time-window segments follow the schedule walk of a plan without
+        // breaks whose visits have one window each (schedule.hpp).
+        timed_ = !plan.hasBreaks() && plan.oneWindowEach;
         for (const Visit& visit : plan.visits) {
             noWaiting_ = noWaiting_ && visit.minStartTime <= earliestDeparture &&
                          visit.timeWindows.size() <= 1;
@@ -92,12 +100,57 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     }
 
     void on_list_changed(int list) override {
+        ++stamp_;
         if (list >= 0 && static_cast<std::size_t>(list) < dirty_.size()) {
             dirty_[static_cast<std::size_t>(list)] = 1;
         }
     }
 
     bool noWaiting() const { return noWaiting_; }
+    bool timed() const { return timed_; }
+
+    // The schedule of the route `vehicleIndex` would drive holding `pieces`
+    // in order, on a timed() plan: when it ends (RouteSchedule::end, what
+    // Vehicle::maxEndTime reads) and, when `withLateness`, the late minutes
+    // of its visits. O(1) per piece that is on time, from the time-window
+    // segments of the lists (vrp::timeRoute in time_segments.hpp).
+    // maxEndTimeCost and vehicleMaxEndTimeCost ask about the same candidate
+    // route one after the other: the last answer is kept until a list changes.
+    TimedRoute timedWalk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
+                         bool withLateness) const {
+        TimedMemo& memo = memo_;
+        if (memo.stamp == stamp_ && memo.unit == vehicleIndex && memo.count == count &&
+            (memo.withLateness || !withLateness)) {
+            bool same = true;
+            for (int i = 0; i < count && same; ++i) {
+                const optimaru::ListPiece& a = memo.pieces[i];
+                const optimaru::ListPiece& b = pieces[i];
+                same = a.list == b.list && a.begin == b.begin && a.end == b.end &&
+                       a.reversed == b.reversed;
+            }
+            if (same) return memo.route;
+        }
+        struct Lists {
+            const RouteSumsContext* self;
+            const std::vector<int>& elements(int list) const { return self->elementsOf(list); }
+            ListTimes& times(int list) const { return self->sums(list).times; }
+            const Matrix& legs(int list) const {
+                return self->plan_
+                        ->durationMatrices[static_cast<std::size_t>(self->profileOf(list))];
+            }
+        } lists{this};
+        const TimedRoute route =
+                timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
+        if (count <= TimedMemo::kPieces) {
+            memo.stamp = stamp_;
+            memo.unit = vehicleIndex;
+            memo.count = count;
+            memo.withLateness = withLateness;
+            std::copy(pieces, pieces + count, memo.pieces);
+            memo.route = route;
+        }
+        return route;
+    }
 
     // Demand / unassigned penalty of one piece.
     std::int64_t loadOf(const optimaru::ListPiece& piece) const {
@@ -206,6 +259,7 @@ private:
         s.cumRevDist.assign(n + 1, 0);
         s.maxEnd.resize(n);
         s.minEndValid = false;
+        s.times.invalidate();
         const Matrix& drive = plan_->durationMatrices[static_cast<std::size_t>(profileOf(list))];
         int previousLocation = -1;
         for (std::size_t k = 0; k < n; ++k) {
@@ -251,11 +305,26 @@ private:
         return std::min(table[begin], table[end - (std::size_t{1} << level)]);
     }
 
+    struct TimedMemo {
+        static constexpr int kPieces = 8;
+        std::uint64_t stamp = ~std::uint64_t{0};
+        int unit = -1;
+        int count = 0;
+        bool withLateness = false;
+        optimaru::ListPiece pieces[kPieces];
+        TimedRoute route;
+    };
+
     const VehicleRoutePlan* plan_ = nullptr;
     std::uint64_t preparedGeneration_ = 0;
+    std::uint64_t stamp_ = 0;  // raised by every list change and reset
+    // Written by const previews, like lists_: a context serves one search
+    // thread, so previews never run on it concurrently.
+    mutable TimedMemo memo_;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;
+    bool timed_ = false;      // no breaks, one window per visit: timedWalk() applies
     bool oneProfile_ = true;  // every vehicle drives on one matrix
 };
 

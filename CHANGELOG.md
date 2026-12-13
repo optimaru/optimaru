@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
+  time window opens after a vehicle leaves, a candidate route's arrival times depend on its
+  order, so until now every move preview on such a plan (the Solomon and Gehring & Homberger
+  instances, and most plans with time windows) wrote the candidate route out and walked it:
+  `maxEndTimeCost`, and `vehicleMaxEndTimeCost` on every plan, re-costed it visit by visit. Each
+  piece of a candidate route is now one time-window segment (Vidal et al. 2013, fitted to the
+  engine's rule that a late visit does not move the clock back; `vrp/model/time_segments.hpp`),
+  so its end time and an on-time piece cost O(1), and a late piece is walked only until its
+  arrival times rejoin the ones it has now. Both scoring paths use it, the monolithic calculator
+  (`vrp.solve(plan)`) and the constraint assembly (`constraints=[...]`, and every plan with a
+  vehicle limit), on a plan without breaks whose visits have one window each. The route policies
+  that a vehicle leaves unset (`maxTravelTimeCost`, `maxRouteDurationCost`, `maxStopsCost`,
+  `minCapacityUtilizationCost`, `maxRouteRadiusCost`) answer 0 without the route written out, and
+  `vehicleFixedCost` answers from the pieces. Scores are unchanged, bit for bit: a solve with a
+  step limit ends on the same plan and score as before. 100,000 steps run 1.30× faster on
+  average over 18 Solomon and Gehring & Homberger 200/400 instances with vehicle limits (1.13× on
+  R101 to 1.57× on C201; wide windows gain most) and 1.38× on six of them through `vrp.solve`;
+  CVRP is not slower (1.02× on four X instances). Paired 30-second solves on 38 instances: 10
+  shorter, 28 equal, none longer.
+
 - **The Claude Code plugin runs optimaru 0.18.2** (plugin version 1.1.4). Nothing changes in the package.
 
 ## 0.18.2

@@ -340,8 +340,11 @@ or `false` to decline one call. `full_assert` (step 3) checks that it does.
 
 **The example.** Waiting is not a sum along the route: it depends on when the
 vehicle reaches each visit. The sums settle one case only, the plan where no window
-opens after a vehicle leaves, so that no route can wait; `maxEndTimeCost` excludes
-lateness the same way. Derive from `detail::SummedUnitConstraint` instead
+opens after a vehicle leaves, so that no route can wait. (`maxEndTimeCost` and
+`vehicleMaxEndTimeCost` go further: they time the candidate route from the time-window
+segments of its pieces, [`time_segments.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/model/time_segments.hpp),
+and a route's waiting is its end minus its departure, driving and service; the example keeps
+to the simple case.) Derive from `detail::SummedUnitConstraint` instead
 (include `vrp/constraints/route_sums.hpp`, pass the name to that base) and add:
 
 ```cpp
@@ -364,12 +367,11 @@ lateness the same way. Derive from `detail::SummedUnitConstraint` instead
 At weight 0 the constraint is asked on no move, so the first column is the speed of the
 sixteen constraints without it. Before and after ended on the same score, as they must. On
 the plan with windows nothing is gained, and the declined call costs a little: every preview
-declines and the route is walked, as before, and the monolithic calculator walks such a plan
-too. Its distance to 13.0 is not all the constraint's walk: with waiting priced the search
-finds more to try in a step. The second row is like for like, because a constraint that is 0
+declines and the route is walked, as before. Its distance to 13.0 is not all the constraint's
+walk: with waiting priced the search finds more to try in a step. The second row is like for like, because a constraint that is 0
 everywhere changes no decision: the constraint took 12% of the steps before and 5% after. One
 count in the tests follows: `verifyPiecewiseByHand()` in `vrp_plugin_test.cpp` counts the unit
-components that answer from pieces, `compared == 6`, now 7.
+components that answer from pieces, `compared == 13`, now 14.
 
 **Keep `on_reset()` light.** `on_reset()` runs whenever the objective is rebuilt,
 and on routes that is not once per solve: a rejected ruin and repair, route
@@ -422,9 +424,12 @@ weight and level to the two `static_assert`s, and add the term to
 **3. The incremental calculator**, `cpp/vrp/score/incremental_calculator.hpp` and
 `cpp/vrp/score/incremental_calculator.cpp`. It keeps one total per constraint and the terms of
 each route (`RouteTerms`), and prices a candidate route in one of two ways: by
-walking it (`evaluateElements()`), on a plan where some window opens after a vehicle
-leaves and whenever a candidate route may run late; or from per-route prefix sums
-(`ListCache`), in O(1), on a plan where no visit waits. A new term goes into both.
+walking it (`evaluateElements()`); or from per-route prefix sums (`ListCache`), O(1) per
+piece. The sums settle lateness on a plan where no visit waits, as long as the candidate
+route cannot be late; on a plan with waiting, and for a candidate route that may be late,
+`cpp/vrp/score/incremental_calculator_timed.cpp` takes it from the time-window segments of
+the pieces (`timedRunTotals()`, `timedInsertTotals()`, on a plan with one window per visit:
+`timed_`). A new term goes into both.
 For the example that is a `waiting` field in `RouteTerms`, a `waitingTotal_` kept
 like `drivingTotal_` in `rebuild()`, `before_list_edit()` and `after_list_edit()`,
 a fifth argument of `weightedScore()`, and one line in the walk:
@@ -436,7 +441,12 @@ a fifth argument of `weightedScore()`, and one line in the walk:
 The walking previews (`previewRunsByWalk()`, `previewInsertByWalk()`) add the
 difference of the route's `waiting` as they do for `driving`. The prefix-sum
 side (`termsFromCache()`, `previewRuns()`, `preview_insert()`) passes
-`waitingTotal_` on as it is, since it runs only on a plan without waiting. A term
+`waitingTotal_` on as it is, since it runs only on a plan without waiting. The time-window
+side serves a plan with waiting: send that one to the walk, with `timed_ = false` in
+`rebuild()`, or price its waiting in `timedRunTotals()` and `timedInsertTotals()` from
+`timeRoute()` in
+[`time_segments.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/model/time_segments.hpp),
+whose `end` is the route's departure plus its driving, service and waiting. A term
 that is a sum along the route is more work there: its prefix sum in `ListCache`
 (`rebuildCache()`), its difference per piece in `previewRuns()` and its delta in
 `preview_insert()`.

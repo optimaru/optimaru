@@ -46,6 +46,8 @@ void VehicleRoutingIncrementalScoreCalculator::rebuild(VehicleRoutePlan& solutio
     noWaiting_ = true;
     for (const Visit& visit : plan_->visits)
         noWaiting_ = noWaiting_ && visit.minStartTime <= earliestDeparture;
+    timed_ = plan_->oneWindowEach && !plan_->hasBreaks();
+    times_.clear();  // made on the first timed preview
     overloadTotal_ = 0;
     latenessTotal_ = 0;
     drivingTotal_ = 0;
@@ -59,7 +61,7 @@ void VehicleRoutingIncrementalScoreCalculator::rebuild(VehicleRoutePlan& solutio
     }
     unassignedTotal_ = unassignedMinutes();
     for (int l = 0; l <= vehicleCount_; ++l) {
-        if (noWaiting_)
+        if (noWaiting_ || timed_)
             rebuildCache(l);
         else
             caches_[static_cast<std::size_t>(l)] = ListCache{};
@@ -80,10 +82,10 @@ void VehicleRoutingIncrementalScoreCalculator::before_list_edit(int listIndex) {
 
 void VehicleRoutingIncrementalScoreCalculator::after_list_edit(int listIndex) {
     // The cache only serves previews; without them it would be pure overhead.
-    if (noWaiting_) rebuildCache(listIndex);
+    if (noWaiting_ || timed_) rebuildCache(listIndex);
     if (listIndex >= vehicleCount_) {
         // The pool's penalty is the last prefix sum when the cache is live.
-        unassignedTotal_ = noWaiting_
+        unassignedTotal_ = noWaiting_ || timed_
                                    ? caches_[static_cast<std::size_t>(listIndex)].cumPenalty.back()
                                    : unassignedMinutes();
         return;
@@ -193,6 +195,7 @@ void VehicleRoutingIncrementalScoreCalculator::rebuildCache(int listIndex) {
     cache.prefixMinEnd.assign(n + 1, std::numeric_limits<Seconds>::max());
     cache.suffixMinEnd.assign(n + 1, std::numeric_limits<Seconds>::max());
     cache.lateness = 0;
+    if (!times_.empty()) times_[static_cast<std::size_t>(listIndex)].invalidate();
     const Seconds departure =
             pool ? 0 : plan_->vehicles[static_cast<std::size_t>(listIndex)].departureTime;
     int previousLocation =
@@ -328,7 +331,7 @@ bool VehicleRoutingIncrementalScoreCalculator::mixesProfiles(const Run* runs, in
 bool VehicleRoutingIncrementalScoreCalculator::previewRuns(const Run* runs, int runCount,
                                                            optimaru::Score& out) const {
     if (!noWaiting_ || (!oneProfile_ && mixesProfiles(runs, runCount)))
-        return previewRunsByWalk(runs, runCount, out);
+        return previewRunsByTime(runs, runCount, out);
     std::int64_t overload = overloadTotal_;
     std::int64_t lateness = latenessTotal_;
     std::int64_t driving = drivingTotal_;
@@ -383,10 +386,11 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRuns(const Run* runs, int 
         if (any) {
             // Lateness is exact from the sums only as "none": every arrival +
             // service ends before the earliest deadline the route's visits
-            // carry. Otherwise the candidate route is walked (O(route), still
-            // exact) rather than the preview declined.
+            // carry. Otherwise the candidate route is timed from time-window
+            // segments, or walked (O(route), still exact), rather than the
+            // preview declined.
             const Seconds finish = vehicle.departureTime + drive + service;
-            if (finish > minMaxEnd) return previewRunsByWalk(runs, runCount, out);
+            if (finish > minMaxEnd) return previewRunsByTime(runs, runCount, out);
             drive += vehicle.endLeg(matrix, previousLocation);
             if (load > vehicle.capacity) overload += load - vehicle.capacity;
             driving += drive;
@@ -516,8 +520,8 @@ bool VehicleRoutingIncrementalScoreCalculator::preview_insert(int list, int pos,
     }
     const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(list)];
     const std::vector<int>& elements = vehicle.visitIndices;
-    if (!noWaiting_)  // no cache on a plan with waiting
-        return previewInsertByWalk(list, pos, element, out);
+    if (!noWaiting_)  // waiting: lateness from time-window segments
+        return previewInsertByTime(list, pos, element, out);
     const ListCache& c = caches_[static_cast<std::size_t>(list)];
     const std::size_t size = elements.size();
     const std::size_t at = static_cast<std::size_t>(pos);
@@ -542,8 +546,8 @@ bool VehicleRoutingIncrementalScoreCalculator::preview_insert(int list, int pos,
     const std::int64_t load = c.cumLoad[size] + visit.demand;
     const std::int64_t service = c.cumService[size] + visit.serviceDuration;
     const Seconds minMaxEnd = std::min(c.prefixMinEnd[size], visit.maxEndTime);
-    if (vehicle.departureTime + drive + service > minMaxEnd)  // may be late: walk it
-        return previewInsertByWalk(list, pos, element, out);
+    if (vehicle.departureTime + drive + service > minMaxEnd)  // may be late: time it
+        return previewInsertByTime(list, pos, element, out);
     drive += vehicle.endLeg(matrix, lastLocation);
 
     // The check above established the new route has no lateness, so the old
@@ -553,6 +557,25 @@ bool VehicleRoutingIncrementalScoreCalculator::preview_insert(int list, int pos,
             overloadTotal_ - old.overload + std::max<std::int64_t>(0, load - vehicle.capacity);
     out = toEngineScore(weightedScore(overload, latenessTotal_ - old.lateness, unassignedTotal_,
                                       drivingTotal_ - old.driving + drive));
+    return true;
+}
+
+bool VehicleRoutingIncrementalScoreCalculator::previewRunsByTime(const Run* runs, int runCount,
+                                                                 optimaru::Score& out) const {
+    Totals totals;
+    if (!timedRunTotals(runs, runCount, totals)) return previewRunsByWalk(runs, runCount, out);
+    out = toEngineScore(
+            weightedScore(totals.overload, totals.lateness, totals.unassigned, totals.driving));
+    return true;
+}
+
+bool VehicleRoutingIncrementalScoreCalculator::previewInsertByTime(int list, int pos, int element,
+                                                                   optimaru::Score& out) const {
+    Totals totals;
+    if (!timedInsertTotals(list, pos, element, totals))
+        return previewInsertByWalk(list, pos, element, out);
+    out = toEngineScore(
+            weightedScore(totals.overload, totals.lateness, totals.unassigned, totals.driving));
     return true;
 }
 

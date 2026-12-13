@@ -34,8 +34,10 @@ namespace vrp {
 // own member order, which is what makes each cost a pure function of
 // (solution, unit, members) as the engine's contract requires. The sequence path
 // re-costs a touched route whole, so no delta contract is needed. The four
-// core components also answer the engine's move previews in O(pieces) from
-// shared per-route prefix sums (route_sums.hpp); the optional policies are
+// core components and vehicleMaxEndTimeCost also answer the engine's move
+// previews in O(pieces) from shared per-route prefix sums and time-window
+// segments (route_sums.hpp, vrp/model/time_segments.hpp); the other optional
+// policies answer 0 for a vehicle without their limit and are otherwise
 // previewed by writing the candidate route out and calling cost().
 //
 // Naming: one header per component, named after its struct

@@ -5,6 +5,7 @@ add_library(vrp_core
     vrp/model/haversine.cpp
     vrp/score/score_calculator.cpp
     vrp/score/incremental_calculator.cpp
+    vrp/score/incremental_calculator_timed.cpp
     vrp/solver.cpp
     vrp/model/demo_data.cpp
     vrp/search/moves/visit_insertion.cpp

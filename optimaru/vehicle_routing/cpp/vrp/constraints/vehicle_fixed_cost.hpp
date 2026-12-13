@@ -14,6 +14,16 @@ struct VehicleFixedCost final : detail::PerVehicleConstraint {
 
     explicit VehicleFixedCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("vehicleFixedCost", weight, kDefaultLevel) {}
+    // A route's cost is its vehicle's fixed cost when it holds a visit,
+    // which the pieces of a preview tell without writing it out.
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* pieces,
+                        int count, double& out) const override {
+        bool any = false;
+        for (int i = 0; i < count; ++i) any = any || pieces[i].size() > 0;
+        out = detail::isPool(p, u) || !any ? 0.0 : p.vehicles[u].fixedCost;
+        return true;
+    }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         return detail::isPool(p, u) || m.empty() ? 0.0 : p.vehicles[u].fixedCost;
     }

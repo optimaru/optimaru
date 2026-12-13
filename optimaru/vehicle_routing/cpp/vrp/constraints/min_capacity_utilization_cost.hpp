@@ -16,6 +16,16 @@ struct MinCapacityUtilizationCost final : detail::PerVehicleConstraint {
 
     explicit MinCapacityUtilizationCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("minCapacityUtilizationCost", weight, kDefaultLevel) {}
+    // A vehicle without the limit costs 0 whatever its route: a preview
+    // there needs no route written out. With the limit, cost() reads the
+    // written-out route.
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
+                        int /*count*/, double& out) const override {
+        if (!detail::isPool(p, u) && !(p.vehicles[u].minLoadRatio <= 0)) return false;
+        out = 0.0;
+        return true;
+    }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u) || m.empty() || p.vehicles[u].minLoadRatio <= 0) return 0;
         std::int64_t load = 0;

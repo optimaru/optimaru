@@ -103,14 +103,18 @@ visits and refuses a plan with preferred visits whose assembly lacks
    neighbours until the routes are locally
    optimal, and let the acceptor judge the local optimum. All of these
    strategies score candidates through the calculator's move previews
-   (`incremental_calculator.hpp`): O(1) from per-route prefix sums on a plan
-   where no visit waits for its window, and one walk of the candidate route
-   on a plan with waiting (time windows that open after departure). On the
-   plugin path the engine's decomposed calculator previews a move per
-   component: the four default components answer in O(pieces) from shared
-   per-route prefix sums (`constraints/route_sums.hpp`), the optional policies
-   by re-costing the written-out candidate route, so the same strategies run
-   on any constraint assembly.
+   (`incremental_calculator.hpp`): O(1) per piece of the candidate route from
+   per-route prefix sums, with the lateness of a plan with waiting (time
+   windows that open after departure) taken from the time-window segments of
+   the pieces (`model/time_segments.hpp`; a late piece is walked until its
+   times rejoin its own route's), and one walk of the candidate route on a
+   plan with several windows on a visit. On the plugin path the engine's
+   decomposed calculator previews a move per component: the four default
+   components and `vehicleMaxEndTimeCost` answer in O(pieces) from shared
+   per-route prefix sums and the same segments (`constraints/route_sums.hpp`),
+   the other optional policies by re-costing the written-out candidate route
+   when their limit is set, so the same strategies run on any constraint
+   assembly.
 3. **Adaptive ruin & recreate (ALNS)** — destroy-and-repair runs as an
    acceptor-judged move (`ruin_recreate_as_move_weight`). The unconditional
    stagnation kick is available (`ruin_recreate = true`) but off by default:

@@ -7,6 +7,7 @@
 
 #include "optimaru/score/objective.hpp"
 #include "vrp/model/domain.hpp"
+#include "vrp/model/time_segments.hpp"
 
 namespace vrp {
 
@@ -57,17 +58,20 @@ public:
     optimaru::Score score() override;
 
     // Move previews (see Objective). A candidate route is a
-    // handful of pieces of existing lists. On a plan where no visit ever
-    // waits for its window to open, every piece's load, service and driving
-    // total is a difference of per-list prefix sums kept up to date in
-    // after_list_edit(), so a preview is O(1); lateness is the one term that
-    // is not a prefix sum, so the sums answer only when no visit can be late
-    // on the candidate route (its finish time stays under the earliest
-    // deadline of the lists it draws from). Otherwise, and on a plan with
-    // waiting (time windows that open after departure, where arrival times
-    // depend on the order), the candidate route is written out and walked —
-    // O(route length), still one walk against the several the
-    // apply/score/undo cycle costs. Every preview is served.
+    // handful of pieces of existing lists. Every piece's load, service and
+    // driving total is a difference of per-list prefix sums kept up to date
+    // in after_list_edit(), so those terms cost O(1) per piece. Lateness is
+    // not a prefix sum. On a plan where no visit ever waits for its window
+    // to open, the sums settle it as "none" when the candidate route's
+    // finish time stays under the earliest deadline of the lists it draws
+    // from. Otherwise, and on a plan with waiting (time windows that open
+    // after departure, where arrival times depend on the order), each piece
+    // is one time-window segment (time_segments.hpp): O(1) per piece that is
+    // on time, and a late piece is walked only until its arrival times rejoin
+    // the ones it has now (incremental_calculator_timed.cpp). A piece whose
+    // legs are in another profile than the vehicle's has the candidate route
+    // written out and walked — O(route length), still one walk against the
+    // several the apply/score/undo cycle costs. Every preview is served.
     //
     // Scope: this calculator and its previews cover the four core
     // terms (capacity, visit deadlines, unassigned visits, driving time).
@@ -152,6 +156,25 @@ private:
     // waiting and whenever the cached sums cannot rule lateness out.
     bool previewRunsByWalk(const Run* runs, int runCount, optimaru::Score& out) const;
     bool previewInsertByWalk(int list, int pos, int element, optimaru::Score& out) const;
+    // The time-window segment path (incremental_calculator_timed.cpp): a
+    // plan with waiting, and a candidate route of a plan without waiting
+    // that may be late. Falls back to the walk where the segments do not
+    // apply (a plan with several windows on a visit or with breaks, a piece
+    // of another profile).
+    bool previewRunsByTime(const Run* runs, int runCount, optimaru::Score& out) const;
+    bool previewInsertByTime(int list, int pos, int element, optimaru::Score& out) const;
+    // The four totals with the runs (or the inserted element) in, from the
+    // prefix sums and the segments; false: the segments do not apply.
+    struct Totals {
+        std::int64_t overload = 0;
+        std::int64_t lateness = 0;
+        std::int64_t unassigned = 0;
+        std::int64_t driving = 0;
+    };
+    bool timedRunTotals(const Run* runs, int runCount, Totals& out) const;
+    bool timedInsertTotals(int list, int pos, int element, Totals& out) const;
+    // The late minutes of `vehicleIndex` driving `pieces` in order.
+    std::int64_t timedLateness(int vehicleIndex, const Piece* pieces, int count) const;
     bool previewsEnabled() const { return plan_ != nullptr; }
     // Earliest deadline among the elements [begin, end) of a cached list.
     Seconds minEndOf(const ListCache& cache, const std::vector<int>& elements, std::size_t begin,
@@ -193,8 +216,9 @@ private:
     std::vector<RouteTerms> terms_;  // per vehicle
     std::vector<ListCache> caches_;  // per list (vehicles, then the pool)
     // No visit's window opens after any vehicle leaves, so arrival is always
-    // the service start and finish times follow from distances alone. Only
-    // then are the prefix-sum caches built and the O(1) previews served.
+    // the service start and finish times follow from distances alone: the
+    // prefix sums alone then settle a candidate route that finishes before
+    // its earliest deadline as on time.
     bool noWaiting_ = false;
     // Every vehicle drives on one matrix, so the cached legs fit every route.
     bool oneProfile_ = true;
@@ -205,6 +229,16 @@ private:
     std::int64_t latenessTotal_ = 0;
     std::int64_t drivingTotal_ = 0;
     std::int64_t unassignedTotal_ = 0;
+
+    // One window per visit and no breaks (the plans this calculator scores
+    // have none): the prefix-sum caches are kept with waiting too, and a
+    // candidate route's lateness comes from time-window segments. With
+    // neither this nor noWaiting_, the previews walk the candidate route.
+    bool timed_ = false;
+    // Per list on a timed_ plan: its time-window segments and schedule, built
+    // on first use after a change. Empty until the first preview that needs
+    // them. Built by const previews: a calculator serves one search thread.
+    mutable std::vector<ListTimes> times_;
 };
 
 }  // namespace vrp
