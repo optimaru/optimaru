@@ -833,7 +833,8 @@ In the other request-based use cases, pass the compiled problem to
 ## Extending a use case
 
 [`docs/extending.md`](../extending.md) is the step-by-step guide: adding a move
-(a `MoveOperator` registered in the use case's `solver.cpp`), a ruin operator,
+(a `MoveOperator` registered in the use case's `solver.cpp`, or the engine's ready-made
+Kempe chain move for values that conflict pairwise), a ruin operator,
 changing the construction, and adding a hard or soft cost (a component under
 `constraints/`, the assembly, the fast default path, the Python spec, tests and
 docs). Each use case has `extending.md` next to its guide: one new constraint taken

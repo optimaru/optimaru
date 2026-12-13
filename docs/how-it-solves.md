@@ -201,7 +201,10 @@ part of the use case's share.
   the interface, `MoveOperator`, in
   [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp).
   A use case's own moves are in `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in
-  its `registerMoves()` in `solver.cpp`.
+  its `registerMoves()` in `solver.cpp`. The engine's one ready-made move of this kind,
+  the Kempe chain of the assignment shape
+  ([`kempe_chain.hpp`](../core/optimaru/search/moves/kempe_chain.hpp)), is drawn only where
+  a use case registers it ([A Kempe chain move](extending.md#a-kempe-chain-move)).
 - Settings: `config.custom_moves` (`share`, and the use case's switches).
 - To add one: [Adding a move](extending.md#adding-a-move). This is the most common
   contribution, and it never touches the engine.

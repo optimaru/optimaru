@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **A Kempe chain move for assignment solutions, in the core.**
+  `optimaru::KempeChainMove<Solution, Relation>` (`core/optimaru/search/moves/kempe_chain.hpp`)
+  draws an entity holding value `a` and a second value `b`, collects its connected component
+  among the entities holding `a` or `b` under a conflict relation the use case supplies
+  (`neighbours`, and optionally `exchangeable` or `draw_partner` for the second value, on a type
+  deriving from `optimaru::KempeRelation<Solution>`), and swaps `a` and `b` on the whole
+  component in one editor batch with an exact undo. With a complete relation, a solution
+  without conflicts keeps none. A component over
+  `KempeChainSettings::max_component` or holding a pinned entity is refused. No use case
+  registers it, so every default search is unchanged; a use case or a build's
+  `MoveExtension` opts in with `engine.add_move_operator(...)` (docs/extending.md, "A Kempe
+  chain move"). New engine test: `kempe_chain_test`.
+
 - **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
   time window opens after a vehicle leaves, a candidate route's arrival times depend on its
   order, so until now every move preview on such a plan (the Solomon and Gehring & Homberger

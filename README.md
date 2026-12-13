@@ -531,7 +531,9 @@ core/optimaru/
 │   ├── moves/                    the ordinary small moves, one file each:
 │   │                             change, swap, relocate, element swap, 2-opt,
 │   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the
-│   │                             sequence moves' preview / apply / undo
+│   │                             sequence moves' preview / apply / undo;
+│   │                             kempe_chain, the Kempe chain move a use
+│   │                             case registers (never drawn by default)
 │   ├── move_mix/                 move_mix, the weighted draw among the small
 │   │                             moves, and move_draw, where they draw from
 │   ├── strategies/               the built-in strategies, large moves with a
