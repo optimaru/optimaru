@@ -99,6 +99,9 @@ The construction places the allocations one after another; late acceptance then 
 the engine's change / swap moves on single values (a mode and a delay), its
 ruin-and-recreate kicks, and one move of the domain, `SerialScheduleMove`
 (`custom_moves.serial_schedule`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/moves.hpp`).
+Its placement is a free decoder, `serialSchedule` with `justifyRight`, `earliestDelay`,
+`latestStart` and `occupy`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/serial_schedule.hpp`,
+so a move of a build's own can turn an order into a schedule the same way.
 
 A delay counts from the end of an allocation's predecessors, so one changed delay shifts
 every successor. In a schedule whose allocations already start as early as they can, almost

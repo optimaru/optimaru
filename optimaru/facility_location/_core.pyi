@@ -185,6 +185,12 @@ class SolverConfig:
         surroundings in a single step; the closed one's consumers go to their nearest facility with
         room, and the facilities with room take the consumers nearer to them. Without it the search
         keeps the facilities it first settles on."""
+        open_facility: bool
+        """Enable OpenFacilityMove (default False): open a closed facility and let it take the
+        consumers nearer to it than to their facility while it has room, then let the facilities
+        that gave consumers away take theirs. No facility closes in the move, so it reaches a
+        solution with one facility more, which no other move does. Off by default: from nothing it
+        made the cost of a 50-facility, 200-consumer instance worse."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""

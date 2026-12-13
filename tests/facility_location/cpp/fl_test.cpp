@@ -456,6 +456,38 @@ void verifyWeightsAndMatrix() {
     std::printf("\n");
 }
 
+// OpenFacilityMove (Config::open_facility_moves, off by default): a
+// ScoreChecks::Full solve from nothing and then from its own solution (no
+// stages, the full share), the score re-checked after every move and undo.
+void verifyOpenFacilityMove() {
+    std::printf("== OpenFacilityMove under FULL_ASSERT ==\n");
+    check(!Solver::Config{}.open_facility_moves, "open_facility_moves is off by default");
+    FacilityLocationProblem p = buildRandomInstance(12, 40, 17, 15, 3);
+    Solver::Config config;
+    config.time_limit = std::chrono::seconds(60);
+    config.step_limit = 4000;
+    config.seed = 9;
+    config.open_facility_moves = true;
+    config.custom_move_probability = 0.5;
+    config.score_checks = optimaru::ScoreChecks::Full;
+    bool corrupted = false;
+    try {
+        Solver(config).solve(p);
+        Solver(config).solve(p);
+    } catch (const optimaru::ScoreMismatchError& e) {
+        corrupted = true;
+        std::printf("  ScoreCorruptionError: %s\n", e.what());
+    }
+    check(!corrupted, "two FULL_ASSERT solves with OpenFacilityMove without score corruption");
+    if (!corrupted) {
+        const Score recomputed = ScoreCalculator::score(p);
+        check(p.score.hard == 0 && p.score.hard == recomputed.hard &&
+                      std::fabs(p.score.soft - recomputed.soft) < 1e-9,
+              "feasible, and the solver-reported score == full recompute");
+    }
+    std::printf("\n");
+}
+
 }  // namespace
 
 int main() {
@@ -465,6 +497,7 @@ int main() {
     verifyDemoScaleSolve();
     verifyParallelSolve();
     verifyWeightsAndMatrix();
+    verifyOpenFacilityMove();
 
     if (failures == 0) {
         std::printf("All facility-location checks PASSED.\n");

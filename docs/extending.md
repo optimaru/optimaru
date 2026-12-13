@@ -694,6 +694,14 @@ registered for several use cases. What a build can count on:
   `MoveExtension<st::Timetable>` (inside `st::ext` the plain name `Timetable`) the quickstart
   solver's.
 
+A build includes headers only, so what the use cases' own moves stand on is in headers under
+`<ns>/search/moves/` where a build's moves may want it: facility location's shortlists and the
+add and pull steps of its swap move, with the pull step as a move of its own
+(`fl/search/moves/facility_plan.hpp`), tournament scheduling's team-count targets
+(`ts/search/moves/team_count_targets.hpp`), employee scheduling's eligible employees per shift
+(`es/search/moves/eligible_employees.hpp`) and project job scheduling's serial schedule
+decoder (`pjs/search/moves/serial_schedule.hpp`).
+
 This repository registers no extension, so every search is what it is without the extension
 point; `tests/test_layout.py` keeps the include in every use case's solver file.
 

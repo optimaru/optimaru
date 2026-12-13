@@ -651,6 +651,16 @@ PYBIND11_MODULE(_core, m) {
                         c.employee_window_max_days = days;
                     })
             .def_property(
+                    "employee_window_partners",
+                    [](const Solver::Config& c) { return c.employee_window_partners; },
+                    [](Solver::Config& c, int partners) {
+                        if (partners <= 0)
+                            throw py::value_error("employee_window_partners must be positive");
+                        c.employee_window_partners = partners;
+                    })
+            .def_readwrite("employee_window_eligible_partners",
+                           &Solver::Config::employee_window_eligible_partners)
+            .def_property(
                     "custom_move_probability",
                     [](const Solver::Config& c) { return c.custom_move_probability; },
                     [](Solver::Config& c, double probability) {

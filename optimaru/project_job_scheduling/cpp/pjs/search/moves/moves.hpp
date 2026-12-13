@@ -9,6 +9,7 @@
 
 #include "optimaru/search/operators.hpp"
 #include "pjs/model/domain.hpp"
+#include "pjs/search/moves/serial_schedule.hpp"
 
 namespace pjs {
 
@@ -35,6 +36,8 @@ namespace pjs {
 //     time together with a second one of its project;
 //   - none: the order is the one of the schedule pushed to the right
 //     (kJustifyOdds, justifyRight), the forward-backward pass.
+// The placement and justifyRight are the free decoder of
+// serial_schedule.hpp, which a move of a build's own can call too.
 // The result is written back as delays. A schedule within capacity, placed
 // again in its own order, ends nowhere later; so what the acceptor judges is
 // the change of order alone, and a rebuilt schedule never exceeds a renewable
@@ -144,7 +147,7 @@ public:
         const int moved = movable_[at];
         const int modeCount = schedule.executionModeCountOf(moved);
         if (rng() % kJustifyOdds == 0) {
-            justifyRight(schedule);
+            justifyRight(schedule, value_, start_, end_, position_, key_, decoder_);
         } else if (modeCount > 1 && rng() % 3 == 0) {
             switchMode(schedule, moved, rng);
             // Half the time a second allocation of the project switches as
@@ -221,45 +224,8 @@ public:
         }
 
         // The placement: among the allocations whose predecessors are all
-        // placed, the one first in the order goes next.
-        pending_.resize(count);
-        ready_.clear();
-        for (int a = 0; a < count; ++a) {
-            pending_[a] = static_cast<int>(schedule.allocations[a].predecessorAllocations.size());
-            if (pending_[a] == 0) ready_.push_back(a);
-        }
-        const auto later = [this](int a, int b) {
-            return key_[a] != key_[b] ? key_[a] > key_[b] : position_[a] > position_[b];
-        };
-        std::make_heap(ready_.begin(), ready_.end(), later);
-        const int resourceCount = static_cast<int>(schedule.resources.size());
-        if (static_cast<int>(usage_.size()) != resourceCount) usage_.assign(resourceCount, {});
-        for (std::vector<int>& days : usage_) std::fill(days.begin(), days.end(), 0);
-        const int lastDelay = schedule.delayRangeSize - 1;
-        planned_.resize(count);
-        while (!ready_.empty()) {
-            std::pop_heap(ready_.begin(), ready_.end(), later);
-            const int a = ready_.back();
-            ready_.pop_back();
-            const Allocation& allocation = schedule.allocations[a];
-            int done = 0;
-            for (int p : allocation.predecessorAllocations) done = std::max(done, end_[p]);
-            const ExecutionMode& mode = schedule.executionModeOf(a, value_[a]);
-            int delay = schedule.delayOfValue(value_[a]);
-            if (!Traits::is_pinned(schedule, a)) {
-                delay = earliestDelay(schedule, mode, done, lastDelay);
-            }
-            start_[a] = done + delay;
-            end_[a] = start_[a] + mode.duration;
-            occupy(schedule, mode, start_[a], end_[a]);
-            planned_[a] = schedule.valueOf(delay, schedule.modeSlotOfValue(value_[a]));
-            for (int successor : schedule.successorAllocations[a]) {
-                if (--pending_[successor] == 0) {
-                    ready_.push_back(successor);
-                    std::push_heap(ready_.begin(), ready_.end(), later);
-                }
-            }
-        }
+        // placed, the one first in the order goes next (serial_schedule.hpp).
+        serialSchedule(schedule, value_, key_, position_, start_, end_, planned_, decoder_);
 
         changed_.clear();
         ctx.editor.begin_batch();
@@ -293,143 +259,19 @@ private:
         value_[allocation] = schedule.valueOf(schedule.delayOfValue(value_[allocation]), next);
     }
 
-    // The order of the schedule pushed to the right: from the last end back,
-    // each allocation that is not pinned goes as late as its successors and
-    // the renewable resources allow, never earlier than it is. Placing the
-    // allocations again in the order of those starts is the second half of a
-    // forward-backward pass: the schedule ends no later, and often earlier,
-    // since what was started early for no reason now waits behind what the
-    // end depends on.
-    void justifyRight(const ProjectJobSchedule& schedule) {
-        using Traits = optimaru::SolutionTraits<ProjectJobSchedule>;
-        const int count = schedule.allocationCount();
-        byEnd_.resize(count);
-        for (int a = 0; a < count; ++a) byEnd_[a] = a;
-        std::sort(byEnd_.begin(), byEnd_.end(), [this](int a, int b) {
-            return end_[a] != end_[b] ? end_[a] > end_[b] : position_[a] > position_[b];
-        });
-        const int resourceCount = static_cast<int>(schedule.resources.size());
-        if (static_cast<int>(usage_.size()) != resourceCount) usage_.assign(resourceCount, {});
-        for (std::vector<int>& days : usage_) std::fill(days.begin(), days.end(), 0);
-        late_.resize(count);
-        // Every successor comes before its predecessors here: a successor starts no earlier
-        // than its predecessor ends (a delay is never negative), so it ends no earlier either,
-        // and on equal ends the later topological position goes first. Its late_ start is
-        // therefore written when a predecessor reads it, and `limit - duration` is never
-        // before the predecessor's current start.
-        for (int a : byEnd_) {
-            const ExecutionMode& mode = schedule.executionModeOf(a, value_[a]);
-            int start = start_[a];
-            if (!Traits::is_pinned(schedule, a) && !schedule.successorAllocations[a].empty()) {
-                int limit = late_[schedule.successorAllocations[a].front()];
-                for (int successor : schedule.successorAllocations[a]) {
-                    limit = std::min(limit, late_[successor]);
-                }
-                start = latestStart(schedule, mode, start_[a], limit - mode.duration);
-            }
-            late_[a] = start;
-            occupy(schedule, mode, start, start + mode.duration);
-            // In the order of the pushed starts, a late project still first.
-            key_[a] += 2 * static_cast<std::int64_t>(start - start_[a]);
-        }
-    }
-
-    // The latest start in [earliest, latest] at which the mode fits the
-    // renewable profile for its whole duration; `earliest` when none does.
-    int latestStart(const ProjectJobSchedule& schedule, const ExecutionMode& mode, int earliest,
-                    int latest) const {
-        if (mode.duration == 0) return std::max(earliest, latest);
-        int start = latest;
-        while (start > earliest) {
-            int blocked = -1;  // the first day of the span that is full
-            for (const ResourceRequirement& requirement : mode.resourceRequirements) {
-                const Resource& resource = schedule.resources[requirement.resource];
-                const int need = needOf(mode, requirement.resource);
-                if (!resource.renewable || need > resource.capacity) continue;
-                const std::vector<int>& days = usage_[requirement.resource];
-                const int room = resource.capacity - need;
-                const int end = std::min(start + mode.duration, static_cast<int>(days.size()));
-                for (int day = start; day < end && (blocked < 0 || day < blocked); ++day) {
-                    if (days[day] > room) {
-                        blocked = day;
-                        break;
-                    }
-                }
-            }
-            if (blocked < 0) return start;
-            start = blocked - mode.duration;
-        }
-        return earliest;
-    }
-
-    // The smallest delay, up to lastDelay, at which the mode fits the
-    // renewable profile for its whole duration from `done` on; lastDelay
-    // when none does. A requirement above its capacity fits nowhere and is
-    // not looked at: the score counts it wherever the allocation goes.
-    int earliestDelay(const ProjectJobSchedule& schedule, const ExecutionMode& mode, int done,
-                      int lastDelay) const {
-        if (mode.duration == 0) return 0;
-        int delay = 0;
-        while (delay < lastDelay) {
-            const int start = done + delay;
-            int blocked = -1;  // the last day of the span that is full
-            for (const ResourceRequirement& requirement : mode.resourceRequirements) {
-                const Resource& resource = schedule.resources[requirement.resource];
-                const int need = needOf(mode, requirement.resource);
-                if (!resource.renewable || need > resource.capacity) continue;
-                const std::vector<int>& days = usage_[requirement.resource];
-                const int room = resource.capacity - need;
-                const int last = std::min(start + mode.duration, static_cast<int>(days.size())) - 1;
-                for (int day = last; day >= start && day > blocked; --day) {
-                    if (days[day] > room) {
-                        blocked = day;
-                        break;
-                    }
-                }
-            }
-            if (blocked < 0) return delay;
-            delay = blocked + 1 - done;
-        }
-        return lastDelay;
-    }
-
-    // What the mode takes of the resource: it may name it in several
-    // requirements, and the score adds them.
-    static int needOf(const ExecutionMode& mode, int resource) {
-        int need = 0;
-        for (const ResourceRequirement& requirement : mode.resourceRequirements) {
-            if (requirement.resource == resource) need += requirement.requirement;
-        }
-        return need;
-    }
-
-    void occupy(const ProjectJobSchedule& schedule, const ExecutionMode& mode, int start, int end) {
-        if (end <= start) return;
-        for (const ResourceRequirement& requirement : mode.resourceRequirements) {
-            if (!schedule.resources[requirement.resource].renewable) continue;
-            std::vector<int>& days = usage_[requirement.resource];
-            if (static_cast<int>(days.size()) < end) days.resize(end, 0);
-            for (int day = start; day < end; ++day) days[day] += requirement.requirement;
-        }
-    }
-
     // Scratch, reused across moves (no per-move allocation).
-    std::vector<int> value_;               // per allocation: its value, with the changed mode
-    std::vector<int> start_;               // per allocation: start, first as read, then as placed
-    std::vector<int> end_;                 // per allocation: end, likewise
-    std::vector<std::int64_t> key_;        // per allocation: its place in the order
-    std::vector<int> position_;            // per allocation: its topological position
-    std::vector<int> movable_;             // the allocations that are not pinned, by start
-    std::vector<int> pending_;             // per allocation: predecessors not placed yet
-    std::vector<int> ready_;               // heap of the allocations that can be placed
-    std::vector<std::vector<int>> usage_;  // [resource][day], renewable resources
-    std::vector<int> planned_;             // per allocation: its value after the move
-    std::vector<int> byEnd_;               // the allocations, the last end first
-    std::vector<char> seen_;               // per allocation: in the group that moves
-    std::vector<char> lateProject_;        // per project: ends after its critical path
-    std::vector<int> stack_;               // the walk over the precedence graph
-    std::vector<int> late_;                // per allocation: its start pushed to the right
+    std::vector<int> value_;         // per allocation: its value, with the changed mode
+    std::vector<int> start_;         // per allocation: start, first as read, then as placed
+    std::vector<int> end_;           // per allocation: end, likewise
+    std::vector<std::int64_t> key_;  // per allocation: its place in the order
+    std::vector<int> position_;      // per allocation: its topological position
+    std::vector<int> movable_;       // the allocations that are not pinned, by start
+    std::vector<int> planned_;       // per allocation: its value after the move
+    std::vector<char> seen_;         // per allocation: in the group that moves
+    std::vector<char> lateProject_;  // per project: ends after its critical path
+    std::vector<int> stack_;         // the walk over the precedence graph
     std::vector<std::pair<int, int>> changed_;  // (allocation, value before), for the undo
+    SerialScheduleScratch decoder_;             // the placement's profile and heap
 };
 
 }  // namespace pjs

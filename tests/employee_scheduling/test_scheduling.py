@@ -1059,3 +1059,64 @@ def test_package_solve_reports_new_bests():
         on_new_best=lambda step, score: calls.append(step),
     )
     assert calls
+
+
+def _window_config(seed, **custom_moves):
+    cfg = es.SolverConfig()
+    cfg.run.random_seed = seed
+    cfg.stop.step_limit = 4_000
+    cfg.stop.time_limit_seconds = 600.0
+    for name, value in custom_moves.items():
+        setattr(cfg.custom_moves, name, value)
+    return cfg
+
+
+def test_window_partner_options_default_to_the_search_without_them():
+    """The two options of the window move are off at their defaults, and setting the defaults
+    by hand gives the same search: same schedule, same score."""
+    cfg = es.SolverConfig()
+    assert cfg.custom_moves.employee_window_partners == 1
+    assert cfg.custom_moves.employee_window_eligible_partners is False
+    for constraints in (None, get_constraints()):
+        plain = es.make_random_roster(days=14, shifts_per_day=6, employees=12, seed=1)
+        explicit = es.make_random_roster(days=14, shifts_per_day=6, employees=12, seed=1)
+        es.solve(plain, config=_window_config(7), constraints=constraints)
+        es.solve(
+            explicit,
+            config=_window_config(7, employee_window_partners=1, employee_window_eligible_partners=False),
+            constraints=constraints,
+        )
+        assert plain.assignment() == explicit.assignment()
+        assert str(plain.score) == str(explicit.score)
+
+
+def test_window_partner_options_are_checked():
+    cfg = es.SolverConfig()
+    cfg.custom_moves.employee_window_partners = 4
+    cfg.custom_moves.employee_window_eligible_partners = True
+    assert cfg.custom_moves.employee_window_partners == 4
+    assert cfg.custom_moves.employee_window_eligible_partners is True
+    with pytest.raises(ValueError, match="positive"):
+        cfg.custom_moves.employee_window_partners = 0
+    with pytest.raises(ValueError, match="positive"):
+        cfg.custom_moves.employee_window_partners = -2
+
+
+@pytest.mark.parametrize("partners,eligible", [(1, True), (3, False), (3, True)])
+@pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
+def test_window_partner_options_keep_the_score_exact(partners, eligible, use_constraints):
+    """With the options on, the window move scores swaps through the editor and undoes them
+    (several partners) or draws from the eligible pool: full_assert re-checks the incremental
+    score after every move, and the result rescored from scratch equals the reported score."""
+    schedule = es.make_random_roster(days=10, shifts_per_day=5, employees=9, seed=23)
+    cfg = _window_config(
+        5,
+        employee_window_partners=partners,
+        employee_window_eligible_partners=eligible,
+        share=0.6,
+    )
+    constraints = get_constraints() if use_constraints else None
+    es.solve(schedule, config=cfg, constraints=constraints, full_assert=True)
+    assert all(0 <= e < 9 for e in schedule.assignment())
+    if not use_constraints:
+        assert str(schedule.score) == str(es.default_calculator().score(schedule))

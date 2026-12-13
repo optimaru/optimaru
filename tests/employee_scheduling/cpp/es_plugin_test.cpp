@@ -848,6 +848,73 @@ void verifyRepeatsAndOffsets() {
     }
 }
 
+// EmployeeWindowSwapMove's two options (employee_window_partners,
+// employee_window_eligible_partners): at their defaults a solve is the one
+// without them, bit for bit; on, the move scores swaps through the editor and
+// undoes them, or draws from the eligible pool, and a ScoreChecks::Full solve
+// on each path, with every fourth shift pinned, keeps the score exact.
+void verifyWindowPartnerOptions() {
+    std::printf("== window move partner options ==\n");
+    auto solve = [](const Solver::Config& config, bool plugin) {
+        EmployeeSchedule s = buildRoster(29);
+        std::mt19937_64 rng(13);
+        randomAssignment(s, rng, /*allowUnassigned=*/false);
+        for (std::size_t i = 0; i < s.shifts.size(); i += 4) s.shifts[i].pinned = true;
+        Solver solver(config);
+        if (plugin) {
+            DecomposedCalculator calc;
+            addDefaultConstraints(calc);
+            solver.solve(s, calc);
+        } else {
+            solver.solve(s);
+        }
+        return s;
+    };
+    Solver::Config base;
+    base.time_limit = std::chrono::seconds(60);
+    base.step_limit = 6000;
+    base.seed = 11;
+    base.custom_move_probability = 0.6;
+    check(base.employee_window_partners == 1 && !base.employee_window_eligible_partners,
+          "the options default to one partner drawn among all employees");
+    for (const bool plugin : {false, true}) {
+        const std::string path = plugin ? "default assembly" : "monolithic";
+        Solver::Config explicitDefaults = base;
+        explicitDefaults.employee_window_partners = 1;
+        explicitDefaults.employee_window_eligible_partners = false;
+        const EmployeeSchedule a = solve(base, plugin);
+        const EmployeeSchedule b = solve(explicitDefaults, plugin);
+        bool same = sameScore(a.score, b.score);
+        for (std::size_t i = 0; i < a.shifts.size(); ++i)
+            same = same && a.shifts[i].employeeIndex == b.shifts[i].employeeIndex;
+        check(same, path + ": the defaults set by hand give the same solve");
+
+        for (const int partners : {1, 4}) {
+            for (const bool eligible : {false, true}) {
+                if (partners == 1 && !eligible) continue;
+                Solver::Config config = base;
+                config.employee_window_partners = partners;
+                config.employee_window_eligible_partners = eligible;
+                config.score_checks = optimaru::ScoreChecks::Full;
+                bool corrupted = false;
+                EmployeeSchedule s;
+                try {
+                    s = solve(config, plugin);
+                } catch (const optimaru::ScoreMismatchError& e) {
+                    corrupted = true;
+                    std::printf("  ScoreCorruptionError: %s\n", e.what());
+                }
+                EmployeeSchedule copy = s;
+                check(!corrupted && sameScore(s.score, ScoreCalculator::score(copy)),
+                      path + ", " + std::to_string(partners) + " partner(s)" +
+                              (eligible ? ", eligible only" : "") +
+                              ": FULL_ASSERT solve, the reported score == a recompute");
+            }
+        }
+    }
+    std::printf("\n");
+}
+
 // targetDaysOffCost counts a target day past the last shift as a day off: no
 // shift starts on it. repeatInstance has shifts on days 1 and 2 only; the
 // targets are days 2 and 3 (3 listed twice counts once), two of them wanted
@@ -878,6 +945,7 @@ int main() {
     verifyThreadStartFailureStopsWorkers();
     verifyRepeatsAndOffsets();
     verifyTargetDaysPastTheLastShift();
+    verifyWindowPartnerOptions();
     if (failures == 0) {
         std::printf("All plugin checks PASSED.\n");
         return 0;

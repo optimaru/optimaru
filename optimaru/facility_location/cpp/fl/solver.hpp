@@ -131,6 +131,18 @@ public:
         // A tenth of the share there gives 0.50%, 1.22%, 1.00% and 0.95% on
         // the last four.
         bool swap_facility_moves = true;
+
+        // OpenFacilityMove (search/moves/facility_plan.hpp): open a closed
+        // facility and let it take the consumers nearer to it than to their
+        // facility, while it has room, then the facilities that gave consumers
+        // away take theirs (two rounds), the pull step of SwapFacilityMove on
+        // its own. It reaches a solution with one facility more, which no
+        // other move does (see swap_facility_moves: from the solved 80% of 30
+        // consumers). Off by default: from nothing on 50 facilities and 200
+        // consumers (tests/facility_location demo_problem(50, 200, seed=1),
+        // 50,000 steps, six seeds) it raised the mean cost from 3.12 to 3.18
+        // million; a search that has to add a facility is where to try it.
+        bool open_facility_moves = false;
     };
 
     Solver() = default;

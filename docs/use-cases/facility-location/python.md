@@ -60,7 +60,8 @@ print(problem.total_cost(), problem.total_distance_meters())
 ```
 
 For finer control build `fl.SolverConfig()` (time budget, multistart, ALNS knobs,
-the macro moves `custom_moves.close_facility` and `custom_moves.swap_facility` with their share of steps
+the macro moves `custom_moves.close_facility`, `custom_moves.swap_facility` and (off by default)
+`custom_moves.open_facility` with their share of steps
 `custom_moves.share`, the `run.on_new_best` callback, `stop.target_score` early stop, ...;
 see the guide's [Search](README.md#search)) and call
 `fl.Solver(cfg).solve(problem)` or `fl.solve(problem, config=cfg)`.

@@ -489,6 +489,14 @@ class SolverConfig:
         move swaps two employees' assignments over a short day window."""
         employee_window_max_days: int
         """Maximum day-window length for employee window moves (default 3)."""
+        employee_window_partners: int
+        """Partners an employee window move tries (default 1, at least 1). More than 1 swaps the
+        window with each partner, scores each swap and proposes the best one: a score evaluation
+        per partner. 1 proposes the one partner's swap unscored."""
+        employee_window_eligible_partners: bool
+        """Draw the window move's partners among the employees eligible for the seed shift (they
+        have its skill and are not on leave on it) instead of among all employees (default
+        False)."""
         share: float
         """The share of the steps the built-in strategies leave that goes to the use case's own moves (default 0.30):
         each of them has an equal part of those steps, and one part stays with change
