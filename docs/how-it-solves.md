@@ -51,8 +51,9 @@ cheapest insertion finds the best list and position for each element.
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
   called by `Solver::solve` before `Solver::run`; each heuristic has its own file in the
   same folder: `first_fit.hpp` (assignment) and `cheapest_insertion.hpp` (sequence).
-- Settings: `config.construction` (where the use case has it, such as
-  `first_fit_decreasing`). In C++, `ConstructionSettings::difficulty` orders the
+- Settings: `config.construction`: `portfolio` and `portfolio_seconds` in every use
+  case (below), and the use case's own where it has them, such as
+  `first_fit_decreasing`. In C++, `ConstructionSettings::difficulty` orders the
   entities (first fit decreasing).
 - To change it for one use case: a difficulty order, or a construction of the use
   case's own registered with `Solver::set_construction`

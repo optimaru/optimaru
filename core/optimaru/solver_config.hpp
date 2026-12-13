@@ -191,6 +191,16 @@ bool reached_target(const Config& config, const Problem& candidate) {
     }
 }
 
+// Whether a Config carries the construction portfolio's two settings: every
+// Config on SolverConfigBase, and one that declares them itself.
+template <typename Config, typename = void>
+struct HasConstructionPortfolio : std::false_type {};
+template <typename Config>
+struct HasConstructionPortfolio<
+        Config, std::void_t<decltype(std::declval<const Config&>().construction_portfolio),
+                            decltype(std::declval<const Config&>().construction_portfolio_seconds)>>
+    : std::true_type {};
+
 template <typename Config, typename = void>
 struct HasAsMoveKnobs : std::false_type {};
 template <typename Config>
@@ -265,9 +275,11 @@ Settings settings_from(const Config& config) {
         settings.run.extension = config.extension;
     }
 #endif
-    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+    if constexpr (detail::HasConstructionPortfolio<Config>::value) {
         settings.construction.portfolio = config.construction_portfolio;
         settings.construction.portfolio_seconds = config.construction_portfolio_seconds;
+    }
+    if constexpr (detail::HasSolverConfigBase<Config>::value) {
         settings.construction.start = config.start_index;
         settings.construction.prebuilt = config.construction_prebuilt;
     }
