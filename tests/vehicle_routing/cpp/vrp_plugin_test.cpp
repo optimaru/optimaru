@@ -651,6 +651,32 @@ void verifyPiecewiseByHand() {
             ++timed;
         }
         check(timed == 2, "both time components compared");
+
+        // A late piece that rejoins its list's own schedule: the detached
+        // visit 11 first delays vehicle 0's own [0,5), whose first visit is
+        // then late, until the wait at visit 2 absorbs the delay; from visit 3
+        // on the arrivals are the list's own, and the late minutes of visit 4
+        // come from the list's prefix (timeRoute's shortcut) instead of a walk.
+        plan.vehicles[0].maxEndTime = 0;
+        plan.visits[7].maxEndTime = 48 * 3600;
+        plan.visits[6].minStartTime = 0;
+        plan.visits[0].maxEndTime = plan.vehicles[0].departureTime + 60;
+        plan.visits[2].minStartTime = plan.vehicles[0].departureTime + 6 * 3600;
+        plan.visits[4].maxEndTime = plan.vehicles[0].departureTime + 6 * 3600 + 60;
+        calculator.rebuild(plan);
+        const optimaru::ListPiece rejoin[] = {{-1, 11, 12, false}, {0, 0, 5, false}};
+        const std::vector<int> rejoinWritten = {11, 0, 1, 2, 3, 4};
+        for (const auto& c : constraints) {
+            if (c->name != "maxEndTimeCost") continue;
+            double piecewise = -1.0;
+            const bool answered = c->piecewise_cost(plan, 0, rejoin, 2, piecewise);
+            const double walked = c->cost(plan, 0, rejoinWritten);
+            const double own = c->cost(plan, 0, plan.vehicles[0].visitIndices);
+            check(answered && piecewise == walked && walked > own && own > 0.0,
+                  "a late piece that rejoins its own schedule is answered exactly");
+        }
+        plan.visits[0].maxEndTime = 48 * 3600;
+        plan.visits[2].minStartTime = 0;
         plan.oneWindowEach = false;
         plan.vehicles[0].maxEndTime = 0;
         plan.visits[4].maxEndTime = 48 * 3600;
