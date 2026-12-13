@@ -3613,14 +3613,15 @@ void testSisrStringCap() {
 
     // With a larger bound the average itself caps the string: routes of 10 and 4
     // visits among eight idle vehicles average 7 (over all ten lists, 1).
-    s.routes.assign(10, {});
-    for (int i = 0; i < 10; ++i) s.routes[0].push_back(i);
-    for (int i = 10; i < 14; ++i) s.routes[1].push_back(i);
-    s.city.resize(14);
+    TspSolution two;
+    for (int i = 0; i < 14; ++i) two.city.emplace_back(static_cast<double>(i), 0.0);
+    two.routes.assign(10, {});
+    for (int i = 0; i < 10; ++i) two.routes[0].push_back(i);
+    for (int i = 10; i < 14; ++i) two.routes[1].push_back(i);
     TspCalculator twoRoutes;
-    optimaru::Editor<TspSolution> twoEditor(s, twoRoutes);
+    optimaru::Editor<TspSolution> twoEditor(two, twoRoutes);
     optimaru::Neighborhoods twoNearby;
-    twoNearby.build(14, 5, [&s](int a, int b) { return dist(s, a, b); });
+    twoNearby.build(14, 5, [&two](int a, int b) { return dist(two, a, b); });
     std::vector<int> twoList(14), twoPosition(14);
     for (int i = 0; i < 14; ++i) {
         twoList[i] = i < 10 ? 0 : 1;

@@ -129,7 +129,8 @@ private:
 
         for (int k = 0; k < size; ++k) {
             if (static_cast<int>(ruined.size()) >= ruin_count) break;
-            // Wrap like a cyclic route, matching SisrDestroy's `idx % len`.
+            // Wrap like a cyclic route: a run that passes the list's end goes on
+            // from its start.
             int position = (start + k) % list_size;
             if (position < 0) position += list_size;
             ruined.push_back(Traits::element_at(solution, list, position));
