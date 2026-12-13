@@ -74,6 +74,8 @@ public:
             }
             const int average_list_size = used_lists > 0 ? assigned_total / used_lists : 0;
             const int max_string_size = std::max(1, std::min(max_string_size_, average_list_size));
+            // No more lists can be cut than hold visits (an empty one is never
+            // cut): stopping there only ends the walk over the neighbours early.
             const int max_string_removals = std::min(std::max(1, used_lists), max_string_removals_);
 
             std::vector<char> list_cut(static_cast<std::size_t>(list_count), 0);
