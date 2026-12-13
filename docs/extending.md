@@ -770,7 +770,9 @@ A construction places what the solution has unplaced, through the editor, like
 - **It runs only on a start nobody seeded.** A warm start (the caller placed something) runs no
   portfolio. A use case that lays out its start itself before the engine (knapsack, max cut,
   quadratic assignment, bin packing, box sizing, container loading, assembly line balancing,
-  semiconductor scheduling) sets `settings.construction.prebuilt` when that start is its own:
+  semiconductor scheduling, employee scheduling's day-aware seed, pickup and delivery's pair
+  construction) sets `settings.construction.prebuilt` when that start is its own (on nested
+  starts through `SolverConfigBase::construction_prebuilt`):
   the entries other than the first then begin from it with every non-pinned value (assignment
   shape) or every element (sequence shape) unplaced.
 - **What it leaves is finished for it.** The built-in construction places whatever an entry
@@ -791,11 +793,10 @@ A construction places what the solution has unplaced, through the editor, like
 
 `run_construction_portfolio(editor, settings, nearby, own, built)` runs a portfolio by hand;
 `Solver::solve` calls it, and so may a use case that solves without the engine's `Solver`.
-This repository registers no construction extension. Use cases whose start is not the engine
-construction's nor laid out in one place before it run their portfolio entries only where they
-go through it: pickup and delivery's pair construction, vehicle routing's group construction on
-a constraint list, and employee scheduling's day-aware seed are laid out before the engine on
-every start, and a portfolio there sees a warm start.
+This repository registers no construction extension. Where a use case lays out its start
+before the engine without marking it, a portfolio sees a warm start and runs entry 0 only:
+vehicle routing's group construction on a constraint list, and pickup and delivery's pair
+construction on its constraint-assembly and plugin paths.
 
 ## A build's own run settings and search hooks
 
