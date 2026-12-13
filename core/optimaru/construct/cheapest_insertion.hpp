@@ -4,6 +4,8 @@
 #ifndef OPTIMARU_CONSTRUCT_CHEAPEST_INSERTION_HPP
 #define OPTIMARU_CONSTRUCT_CHEAPEST_INSERTION_HPP
 
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "optimaru/construct/initialization_order.hpp"
@@ -21,10 +23,23 @@ namespace optimaru {
 // Insert every element in no list, in initialization order, at the (list,
 // position) with the best score at that point. When config.stop_requested is
 // set and answers true (asked before each element), the rest go without a
-// scan: into the unassigned list (Settings::unassigned_list, through
-// config.solve) when the solve has one, else to the ends of the lists in turn.
-// The solver sets it only for the construction portfolio (construction_extension.hpp); a
-// solve without one runs this to the end.
+// scan: into the unassigned list when there is one (the traits'
+// SolutionTraits<S>::unassigned_list, else Settings::unassigned_list through
+// config.solve), else to the ends of the lists in turn. The solver sets it
+// only for the construction portfolio (construction_extension.hpp); a solve
+// without one runs this to the end.
+
+namespace detail {
+// Whether a sequence solution's traits name an unassigned pool
+// (SolutionTraits<S>::unassigned_list(s)).
+template <typename Traits, typename Solution, typename = void>
+struct TraitsNamePool : std::false_type {};
+template <typename Traits, typename Solution>
+struct TraitsNamePool<
+        Traits, Solution,
+        std::void_t<decltype(Traits::unassigned_list(std::declval<const Solution&>()))>>
+    : std::true_type {};
+}  // namespace detail
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -50,7 +65,10 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
         if (config.stop_requested && config.stop_requested()) break;
         optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
     }
-    const int pool = config.solve != nullptr ? config.solve->unassigned_list : -1;
+    int pool = config.solve != nullptr ? config.solve->unassigned_list : -1;
+    if constexpr (detail::TraitsNamePool<Traits, Solution>::value) {
+        pool = Traits::unassigned_list(solution);
+    }
     for (std::size_t k = next; k < order.size(); ++k) {
         const int list =
                 pool >= 0 && pool < list_count

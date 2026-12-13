@@ -3614,6 +3614,42 @@ void testConstructionPortfolio() {
         optimaru::ConstructionExtensions<TspSolution>::clear();
     }
 
+    // The built-ins told to stop: after two scanned elements the rest go
+    // without a scan, into the unassigned list when the solve names one
+    // (sequence), or to the first value (assignment).
+    {
+        int asked = 0;
+        optimaru::Settings withPool;
+        withPool.unassigned_list = 1;
+        optimaru::ConstructionSettings cs;
+        cs.solve = &withPool;
+        cs.stop_requested = [&asked] { return ++asked > 2; };
+        TspSolution t = buildTsp(2);
+        TspCalculator calculator;
+        optimaru::Editor<TspSolution> editor(t, calculator);
+        optimaru::cheapest_insertion(editor, cs);
+        // (The two scanned elements may land in either list; the rest all in list 1.)
+        check(t.routes[0].size() + t.routes[1].size() == t.city.size() &&
+                      t.routes[1].size() >= t.city.size() - 2 &&
+                      std::fabs(editor.score().soft + routeLength(t, t.routes[0]) +
+                                routeLength(t, t.routes[1])) < 1e-9,
+              "cheapest insertion told to stop parks the rest in the unassigned list");
+
+        asked = 0;
+        TaskAssignment a = buildTaskInstance();
+        TaskAssignmentCalculator taskCalculator;
+        optimaru::Editor<TaskAssignment> taskEditor(a, taskCalculator);
+        optimaru::first_fit(taskEditor, cs);
+        int scanned = 0, first = 0;
+        for (int v : a.assignment) {
+            scanned += v >= 0;
+            first += v == 0;
+        }
+        check(scanned == static_cast<int>(a.assignment.size()) && first >= 4 &&
+                      taskEditor.score() == fullScore(a),
+              "first fit told to stop gives the rest the first value");
+    }
+
     // A repair offered as a construction: it gets every element unplaced.
     {
         struct AppendAll final : optimaru::RepairOperator<TspSolution> {

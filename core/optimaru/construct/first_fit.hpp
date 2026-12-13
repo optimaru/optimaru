@@ -43,6 +43,7 @@ void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
         if (config.stop_requested && config.stop_requested()) break;
         optimaru::place_best_value(editor, order[next], value_count);
     }
+    // Value 0 is always in the domain (0..value_count - 1, value_count > 0 above).
     for (std::size_t k = next; k < order.size(); ++k) editor.assign(order[k], 0);
 }
 

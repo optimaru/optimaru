@@ -805,7 +805,7 @@ A construction places what the solution has unplaced, through the editor, like
   scan: into the unassigned list where the use case has one, else at the ends of the lists in
   turn (sequence shape), or the first value (assignment shape); such a result can break hard
   constraints, so give the solve the time its construction needs. An entry that leaves most of a
-  large plan unplaced so costs at most the time the solve has. The built-in entry 0 stops the
+  large plan unplaced therefore costs at most the time the solve has. The built-in entry 0 stops the
   same way; with the portfolio `"off"` the built-in construction is not told to stop and runs to
   the end, as before.
 - **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
