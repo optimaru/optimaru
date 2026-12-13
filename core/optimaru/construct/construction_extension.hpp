@@ -61,7 +61,8 @@ public:
     // by reference or pointer must be safe to use concurrently. It asks
     // settings.stop_requested (when set) every so often and returns when it
     // answers true; what it left unplaced is then placed by the built-in
-    // construction.
+    // construction (also after entry 0, which is told to stop only by a stop
+    // request or the time limit, never by the portfolio's budget).
     void add(std::string name, ConstructionFn<Solution> fn) {
         entries_.push_back({std::move(name), std::move(fn)});
     }
@@ -107,6 +108,8 @@ public:
         std::vector<int> unplaced;
         if constexpr (Traits::shape == Shape::Sequence) {
             index.build(solution);
+            // An element in the unassigned list (Settings::unassigned_list)
+            // counts as placed: only a caller's warm start has one there.
             const int n = Traits::element_count(solution);
             for (int e = 0; e < n; ++e) {
                 if (index.list_of(e) < 0) unplaced.push_back(e);
@@ -204,7 +207,9 @@ inline std::chrono::steady_clock::duration construction_portfolio_budget(const S
 
 namespace detail {
 
-// Unplaces every non-pinned entity (assignment) or every element (sequence).
+// Unplaces every non-pinned entity (assignment) or every element (sequence:
+// the unassigned list's too; the sequence shape has no pinning, and should it
+// get one, this is where it has to be kept).
 template <typename Solution>
 void unplace_all(Editor<Solution>& editor) {
     using Traits = SolutionTraits<Solution>;
@@ -246,8 +251,10 @@ void unplace_all(Editor<Solution>& editor) {
 // start 0, is exactly what the solve does with the portfolio Off. Best runs
 // every entry from the same start, while the budget
 // (construction_portfolio_budget) lasts, and keeps the best score (the
-// earlier entry on ties). An entry other than the first places what it left
-// with the built-in construction, so that every candidate is complete.
+// earlier entry on ties); how many entries that is depends on the clock, so
+// Best is not reproducible for a seed the way Rotate is. Whatever an entry
+// leaves unplaced, the built-in construction places, so that every candidate
+// is complete.
 // Never call it on a caller's warm start: it would replace what the caller placed.
 template <typename Solution>
 void run_construction_portfolio(Editor<Solution>& editor, const Settings& settings,
@@ -269,15 +276,21 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
 
     const bool best_mode = base.portfolio == ConstructionPortfolioMode::Best;
     const auto deadline = StopClock::now() + construction_portfolio_budget(settings);
-    ConstructionSettings run_settings = base;
-    run_settings.solve = &settings;
-    run_settings.nearby = &nearby;
+    // Entry 0 is what the solve would run: only a stop request or the time
+    // limit tell it to stop, never the portfolio's budget. Every entry may
+    // stop early; the built-in construction then places what it left, so that
+    // every candidate is complete (a no-op on a complete solution).
+    ConstructionSettings first_settings = base;
+    first_settings.solve = &settings;
+    first_settings.nearby = &nearby;
+    first_settings.stop_requested = [&interrupted] { return interrupted && interrupted(); };
+    ConstructionSettings run_settings = first_settings;
     run_settings.stop_requested = [&interrupted, best_mode, deadline] {
         return (interrupted && interrupted()) || (best_mode && StopClock::now() >= deadline);
     };
     const auto run_entry = [&](std::size_t i) {
-        portfolio[i].fn(editor, run_settings, seed);
-        if (i != 0) Construction<Solution>::run(editor, base);
+        portfolio[i].fn(editor, i == 0 ? first_settings : run_settings, seed);
+        Construction<Solution>::run(editor, base);
     };
 
     // The start every entry after the first begins from: the solution as

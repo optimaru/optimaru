@@ -129,7 +129,8 @@ class SolverConfig:
         nothing. See docs/extending.md, "Constructions of your own"."""
         portfolio_seconds: float
         """"best": the wall time all constructions of a start may take together. 0 = a
-        tenth of the time limit."""
+        tenth of the time limit. "best" depends on the clock, so it is not reproducible for a
+        seed; "rotate" is."""
 
     construction: Construction
     """The first solution s0."""

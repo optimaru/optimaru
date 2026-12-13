@@ -8,6 +8,7 @@
 //   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
 //   (d) the demo instance solves to hard 0 with every task assigned
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -23,6 +24,7 @@
 #include "ta/score/incremental_calculator.hpp"
 #include "ta/score/score_calculator.hpp"
 #include "ta/solver.hpp"
+#include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -443,6 +445,64 @@ void verifyStopAtFirstFeasibleLimit() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// The construction portfolio on a start the engine's construction builds:
+// off and one rotating start are the same solve; with two rotating starts,
+// start 1 runs a registered construction, and the result is complete.
+// -------------------------------------------------------------------------
+std::atomic<int> probeRuns{0};
+class ProbeConstructions final : public optimaru::ConstructionExtension<TaskAssigningSolution> {
+public:
+    void add_constructions(optimaru::ConstructionPortfolio<TaskAssigningSolution>& portfolio,
+                           const TaskAssigningSolution&) override {
+        portfolio.add("probe", [](optimaru::Editor<TaskAssigningSolution>& editor,
+                                  const optimaru::ConstructionSettings& settings, std::uint64_t) {
+            ++probeRuns;
+            optimaru::Construction<TaskAssigningSolution>::run(editor, settings);
+        });
+    }
+};
+
+void verifyConstructionPortfolio() {
+    std::printf("== the construction portfolio ==\n");
+    optimaru::register_construction_extension<ProbeConstructions>();
+    const auto solveWith = [](optimaru::ConstructionPortfolioMode mode, int starts) {
+        TaskAssigningSolution solution = demo::generateDemoData();
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(60);
+        config.step_limit = 2000;
+        config.seed = 3;
+        config.parallel_solver_count = starts;
+        config.construction_portfolio = mode;
+        Solver(config).solve(solution);
+        return solution;
+    };
+    const auto lists = [](const TaskAssigningSolution& solution) {
+        std::vector<std::vector<int>> out;
+        for (const Employee& employee : solution.employees) out.push_back(employee.tasks);
+        return out;
+    };
+    probeRuns = 0;
+    const TaskAssigningSolution off = solveWith(optimaru::ConstructionPortfolioMode::Off, 1);
+    const TaskAssigningSolution rotate = solveWith(optimaru::ConstructionPortfolioMode::Rotate, 1);
+    check(probeRuns == 0 && lists(off) == lists(rotate),
+          "off and one rotating start: the same solve, the probe never runs");
+    TaskAssigningSolution two = solveWith(optimaru::ConstructionPortfolioMode::Rotate, 2);
+    std::vector<int> seen(two.tasks.size(), 0);
+    for (const Employee& employee : two.employees) {
+        for (int taskIndex : employee.tasks) ++seen[static_cast<std::size_t>(taskIndex)];
+    }
+    bool eachOnce = true;
+    for (int count : seen) eachOnce = eachOnce && count == 1;
+    TaskAssigningSolution rescored = two;
+    const Score recomputed = ScoreCalculator::score(rescored);
+    check(probeRuns == 1, "two rotating starts: start 1 runs the registered construction");
+    check(eachOnce && recomputed.hard == two.score.hard && recomputed.soft0 == two.score.soft0,
+          "... and every task is placed once, with the score it reports");
+    optimaru::ConstructionExtensions<TaskAssigningSolution>::clear();
+    std::printf("\n");
+}
+
 }  // namespace
 
 int main() {
@@ -451,6 +511,7 @@ int main() {
     verifyIncremental();
     verifyFullAssertSolve();
     verifyFeasibleSolve();
+    verifyConstructionPortfolio();
 
     if (failures == 0) {
         std::printf("All task-assigning checks PASSED.\n");

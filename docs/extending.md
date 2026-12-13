@@ -393,8 +393,13 @@ an adaptive selection of its own (the `ruin_recreate` selection settings), so ev
 recreate of the search (the destroy-repair move, the iterated local search, the stagnation
 kick) draws a ruin and a repair and credits both with the outcome: any ruin, the built-in SISR
 or route ruin included, can be paired with it. The caller undoes a rejected ruin and recreate,
-so a repair keeps no undo log. Without a custom repair nothing is drawn for the repair and the
-search is unchanged.
+so a repair keeps no undo log; when `ctx.stop_requested` answers true it finishes with
+`ctx.greedy.recreate(...)` on what it has not placed, never leaving a ruined element out.
+Without a custom repair nothing is drawn for the repair and the search is unchanged. Like
+custom moves and ruins, a repair registered on a solver is that solver's: `solve_multistart`
+does not copy it to its starts. Register it on each start's solver (a use case on
+`solve_parallel_starts` makes one per start), or from a
+[move extension](#a-builds-own-moves)'s `add_moves`, which every start's solver calls.
 
 ### Construction instead of search
 
@@ -762,7 +767,7 @@ follow in registration order. What the solve does with them is the caller's choi
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `portfolio` | `"off"` | `"off"`: entry 0 only, and the extensions are not even asked: a solve is the same, draw for draw, whether or not any is registered. `"rotate"`: start `i` of a multi-start run (`run.parallel_solver_count`) uses entry `i mod n`, so one start is entry 0 and the same solve as `"off"`. `"best"`: every start runs every entry from the same start, while the budget lasts, and keeps the one with the best score (the earlier entry on ties). |
-| `portfolio_seconds` | `0` | `"best"`: the wall time all entries of one start may take together; `0` is a tenth of `stop.time_limit_seconds`. Entry 0 always runs in full; when the budget is spent, the entry running is told to stop (below) and the rest are skipped. |
+| `portfolio_seconds` | `0` | `"best"`: the wall time all entries of one start may take together; `0` is a tenth of `stop.time_limit_seconds`. Entry 0 always runs in full (only a stop request or the time limit tell it to stop); when the budget is spent, the entry running is told to stop (below) and the rest are skipped. How many entries fit depends on the clock, so `"best"` is not reproducible for a seed, even with a step limit; `"rotate"` is. A `portfolio_seconds` long enough for every entry to finish makes `"best"` repeat too, as long as the entries themselves use only their seed. |
 
 A construction places what the solution has unplaced, through the editor, like
 `set_construction`'s (above). What a portfolio entry can count on:
@@ -776,7 +781,7 @@ A construction places what the solution has unplaced, through the editor, like
   the entries other than the first then begin from it with every non-pinned value (assignment
   shape) or every element (sequence shape) unplaced.
 - **What it leaves is finished for it.** The built-in construction places whatever an entry
-  other than the first left unplaced, so every candidate is complete.
+  left unplaced, so every candidate is complete.
 - **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
   solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
   construction that loops long asks it every so often and returns. `settings.solve` and

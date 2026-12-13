@@ -3507,6 +3507,31 @@ void testConstructionPortfolio() {
         optimaru::ConstructionExtensions<TaskAssignment>::clear();
     }
 
+    // Entry 0 is never cut by the portfolio's budget, and what any entry
+    // leaves unplaced is placed by the built-in construction.
+    {
+        optimaru::Settings best = config;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        best.construction.portfolio_seconds = 1e-9;  // spent before it starts
+        TaskAssignment s = buildTaskInstance();
+        TaskAssignmentCalculator calculator;
+        optimaru::Editor<TaskAssignment> editor(s, calculator);
+        optimaru::Neighborhoods none;
+        bool toldToStop = true;
+        const optimaru::ConstructionFn<TaskAssignment> half =
+                [&](optimaru::Editor<TaskAssignment>& e, const optimaru::ConstructionSettings& cs,
+                    std::uint64_t) {
+                    toldToStop = cs.stop_requested && cs.stop_requested();
+                    for (int t = 0; t < 3; ++t) e.assign(t, kCheapest[static_cast<std::size_t>(t)]);
+                };
+        optimaru::run_construction_portfolio<TaskAssignment>(editor, best, none, half, false);
+        bool complete = true;
+        for (int v : s.assignment) complete = complete && v >= 0;
+        check(!toldToStop, "entry 0 is not told to stop by a spent budget");
+        check(complete && editor.score() == fullScore(s),
+              "what entry 0 left is placed by the built-in construction");
+    }
+
     // A repair offered as a construction: it gets every element unplaced.
     {
         struct AppendAll final : optimaru::RepairOperator<TspSolution> {

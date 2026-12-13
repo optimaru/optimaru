@@ -57,6 +57,9 @@ struct RepairContext {
 // back (an entity to a value, an element into a list it may go to), through
 // `ctx`. Its draws go through `rng`. The caller undoes the whole ruin and
 // recreate when the acceptor rejects it, so a repair keeps no undo log.
+// When ctx.stop_requested answers true, a repair finishes at once with
+// ctx.greedy.recreate(...) on what it has not placed yet: it never leaves a
+// ruined element unplaced.
 template <typename Solution>
 class RepairOperator {
 public:
