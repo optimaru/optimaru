@@ -16,6 +16,7 @@
 
 #include "es/score/incremental_calculator.hpp"
 #include "es/score/score_calculator.hpp"
+#include "es/search/moves/eligible_employees.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
@@ -192,11 +193,33 @@ private:
     int lastOldEmployee_ = -1;
 };
 
+// Swaps two employees' assignments over a window of days around a seed shift
+// (drawn mostly from an employee with a hard violation): every movable shift
+// of A in the window goes to B and every one of B's to A, in one batch.
+//
+// The partner B is drawn uniformly among the other employees. Two opt-in
+// options (Solver::Config) change that, both off at their defaults, which
+// draw the same numbers and propose the same swap as without them:
+//   - partnerCount (employee_window_partners) > 1: draw that many distinct
+//     partners, try the swap with each through the editor and propose the
+//     best scoring one (one score evaluation per partner whose swap changes
+//     at least two shifts; a single such partner is proposed unscored);
+//   - eligible (employee_window_eligible_partners): draw the partners from
+//     those eligible for the seed shift (buildEligibleEmployees: its skill,
+//     not on leave on it) instead of from everybody; a seed shift without
+//     such a partner is drawn again. Only the seed shift is checked: the
+//     window's other shifts of A may still go to a partner who lacks their
+//     skill or is on leave on them, which the score then counts.
 class EmployeeWindowSwapMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
-    EmployeeWindowSwapMove(const EmployeeSchedule& schedule, int maxDays, PenalizedGetter penalized,
-                           ShiftsOfGetter shiftsOf)
+    // `eligible`: buildEligibleEmployees of the schedule when partners are
+    // drawn from those eligible for the seed shift, nullptr otherwise.
+    EmployeeWindowSwapMove(const EmployeeSchedule& schedule, int maxDays, int partnerCount,
+                           std::shared_ptr<const std::vector<std::vector<int>>> eligible,
+                           PenalizedGetter penalized, ShiftsOfGetter shiftsOf)
         : maxDays_(std::max(1, maxDays)),
+          partnerCount_(std::max(1, partnerCount)),
+          eligible_(std::move(eligible)),
           penalized_(std::move(penalized)),
           shiftsOf_(std::move(shiftsOf)) {
         int horizon = 0;
@@ -224,8 +247,8 @@ public:
             if (seedShift < 0) return false;
             const int employeeA = schedule.shifts[seedShift].employeeIndex;
             if (employeeA < 0) continue;
-            int employeeB = static_cast<int>(rng() % static_cast<std::uint64_t>(employeeCount - 1));
-            if (employeeB >= employeeA) ++employeeB;
+            drawPartners(seedShift, employeeA, employeeCount, rng);
+            if (partners_.empty()) continue;
 
             const int windowLength =
                     1 + static_cast<int>(rng() % static_cast<std::uint64_t>(maxDays_));
@@ -233,27 +256,39 @@ public:
             const int startDay =
                     seedDay - static_cast<int>(rng() % static_cast<std::uint64_t>(windowLength));
             const int endDay = startDay + windowLength;
-
             const int firstDay = std::max(0, startDay);
             const int lastDay = std::min(endDay, static_cast<int>(shiftsByDay_.size()));
-            for (int day = firstDay; day < lastDay; ++day) {
-                for (int shift : shiftsByDay_[day]) {
-                    const Shift& s = schedule.shifts[shift];
-                    if (s.pinned) continue;  // never reassign a pinned shift
-                    const int employee = s.employeeIndex;
-                    if (employee == employeeA || employee == employeeB) {
-                        lastChanged_.push_back({shift, employee});
-                    }
+
+            // The swap with each partner; with one partner that changes at
+            // least two shifts it is proposed as it is, unscored.
+            bool found = false;
+            int swaps = 0;
+            Score bestScore{};
+            int bestPartner = -1;
+            for (int employeeB : partners_) {
+                collectWindow(schedule, employeeA, employeeB, firstDay, lastDay, candidate_);
+                if (candidate_.size() < 2) continue;
+                ++swaps;
+                if (!found) {
+                    found = true;
+                    lastChanged_.swap(candidate_);
+                    bestPartner = employeeB;
+                    continue;
+                }
+                if (swaps == 2) {  // score the first one too, now there is a choice
+                    bestScore = scoreSwap(ctx, lastChanged_, employeeA, bestPartner);
+                }
+                const Score score = scoreSwap(ctx, candidate_, employeeA, employeeB);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestPartner = employeeB;
+                    lastChanged_.swap(candidate_);
                 }
             }
-            std::sort(lastChanged_.begin(), lastChanged_.end());
-            if (lastChanged_.size() >= 2) {
-                ctx.editor.begin_batch();
-                for (auto [shift, employee] : lastChanged_) {
-                    ctx.editor.assign(shift, employee == employeeA ? employeeB : employeeA);
-                    entities.push_back(shift);
-                }
-                ctx.editor.end_batch();
+            if (found) {
+                swapWindow(ctx, lastChanged_, employeeA, bestPartner);
+                for (const std::pair<int, int>& change : lastChanged_)
+                    entities.push_back(change.first);
                 return true;
             }
             lastChanged_.clear();
@@ -270,10 +305,94 @@ public:
     }
 
 private:
+    // Up to partnerCount_ distinct partners for employee A into partners_,
+    // none when there is nobody to draw. Drawn uniformly among the other
+    // employees (one draw each, until partnerCount_ distinct ones or
+    // 4 x partnerCount_ draws), or, with eligible_, among the other employees
+    // eligible for the seed shift (all of them, without a draw, when there
+    // are no more than partnerCount_).
+    void drawPartners(int seedShift, int employeeA, int employeeCount, std::mt19937_64& rng) {
+        partners_.clear();
+        const int wanted = std::min(partnerCount_, employeeCount - 1);
+        const int maxDraws = 4 * wanted;
+        if (!eligible_) {
+            for (int draw = 0; draw < maxDraws && static_cast<int>(partners_.size()) < wanted;
+                 ++draw) {
+                int employeeB =
+                        static_cast<int>(rng() % static_cast<std::uint64_t>(employeeCount - 1));
+                if (employeeB >= employeeA) ++employeeB;
+                addPartner(employeeB);
+            }
+            return;
+        }
+        const std::vector<int>& pool = (*eligible_)[seedShift];
+        const int others = static_cast<int>(pool.size()) -
+                           (std::find(pool.begin(), pool.end(), employeeA) != pool.end() ? 1 : 0);
+        if (others <= wanted) {
+            for (int employee : pool)
+                if (employee != employeeA) partners_.push_back(employee);
+            return;
+        }
+        for (int draw = 0; draw < maxDraws && static_cast<int>(partners_.size()) < wanted; ++draw) {
+            const int employeeB = pool[rng() % pool.size()];
+            if (employeeB != employeeA) addPartner(employeeB);
+        }
+    }
+
+    void addPartner(int employee) {
+        if (std::find(partners_.begin(), partners_.end(), employee) == partners_.end())
+            partners_.push_back(employee);
+    }
+
+    // The movable shifts of A and B starting on [firstDay, lastDay), with
+    // their employee now, sorted by shift.
+    void collectWindow(const EmployeeSchedule& schedule, int employeeA, int employeeB, int firstDay,
+                       int lastDay, std::vector<std::pair<int, int>>& out) const {
+        out.clear();
+        for (int day = firstDay; day < lastDay; ++day) {
+            for (int shift : shiftsByDay_[day]) {
+                const Shift& s = schedule.shifts[shift];
+                if (s.pinned) continue;  // never reassign a pinned shift
+                const int employee = s.employeeIndex;
+                if (employee == employeeA || employee == employeeB)
+                    out.push_back({shift, employee});
+            }
+        }
+        std::sort(out.begin(), out.end());
+    }
+
+    static void swapWindow(optimaru::OperatorContext<EmployeeSchedule>& ctx,
+                           const std::vector<std::pair<int, int>>& changes, int employeeA,
+                           int employeeB) {
+        ctx.editor.begin_batch();
+        for (auto [shift, employee] : changes) {
+            ctx.editor.assign(shift, employee == employeeA ? employeeB : employeeA);
+        }
+        ctx.editor.end_batch();
+    }
+
+    // The score of the schedule with the swap made, which is then undone.
+    static Score scoreSwap(optimaru::OperatorContext<EmployeeSchedule>& ctx,
+                           const std::vector<std::pair<int, int>>& changes, int employeeA,
+                           int employeeB) {
+        swapWindow(ctx, changes, employeeA, employeeB);
+        const Score score = ctx.editor.score();
+        ctx.editor.begin_batch();
+        for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
+            ctx.editor.assign(it->first, it->second);
+        }
+        ctx.editor.end_batch();
+        return score;
+    }
+
     int maxDays_;
+    int partnerCount_;
+    std::shared_ptr<const std::vector<std::vector<int>>> eligible_;  // per shift; null: anyone
     PenalizedGetter penalized_;
     ShiftsOfGetter shiftsOf_;
     std::vector<std::vector<int>> shiftsByDay_;
+    std::vector<int> partners_;
+    std::vector<std::pair<int, int>> candidate_;
     std::vector<std::pair<int, int>> lastChanged_;
 };
 
@@ -434,23 +553,6 @@ private:
     PenalizedGetter penalized_;
     ShiftsOfGetter shiftsOf_;
 };
-
-std::vector<std::vector<int>> buildEligibleEmployees(const EmployeeSchedule& schedule) {
-    const int shiftCount = static_cast<int>(schedule.shifts.size());
-    const int employeeCount = static_cast<int>(schedule.employees.size());
-    std::vector<std::vector<int>> eligible(shiftCount);
-    for (int i = 0; i < shiftCount; ++i) {
-        const Shift& sh = schedule.shifts[i];
-        for (int e = 0; e < employeeCount; ++e) {
-            const Employee& emp = schedule.employees[e];
-            if ((sh.requiredSkillBit == 0 || (emp.skillMask & sh.requiredSkillBit) != 0) &&
-                ScoreCalculator::overlapWithDates(sh, emp.unavailableDates) == 0) {
-                eligible[i].push_back(e);
-            }
-        }
-    }
-    return eligible;
-}
 
 void seedDayAwareInitialRoster(const Solver::Config& config, EmployeeSchedule& schedule) {
     if (!config.guided_moves || !config.employee_greedy_construction || schedule.shifts.empty() ||
@@ -842,15 +944,18 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
 // (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
-                   const EmployeeSchedule& schedule, const std::vector<std::vector<int>>& eligible,
+                   const EmployeeSchedule& schedule,
+                   const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,
                    const PenalizedGetter& penalizedRef, const ShiftsOfGetter& shiftsOfRef) {
     if (config.guided_moves && config.smart_change_moves) {
         engine.add_move_operator(std::make_unique<SmartChangeMove>(
-                eligible, config.smart_change_candidate_count, penalizedRef, shiftsOfRef));
+                *eligible, config.smart_change_candidate_count, penalizedRef, shiftsOfRef));
     }
     if (config.guided_moves && config.employee_window_moves) {
         engine.add_move_operator(std::make_unique<EmployeeWindowSwapMove>(
-                schedule, config.employee_window_max_days, penalizedRef, shiftsOfRef));
+                schedule, config.employee_window_max_days, config.employee_window_partners,
+                config.employee_window_eligible_partners ? eligible : nullptr, penalizedRef,
+                shiftsOfRef));
     }
     if (config.guided_moves && config.employee_ruin_moves) {
         engine.add_ruin_operator(std::make_unique<EmployeeHotRuinOperator>(
@@ -892,11 +997,13 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
 
     // Guided move selection: the domain heuristics plugged into the engine's
     // recommender hooks (returning -1 falls back to uniform-random selection).
-    std::vector<std::vector<int>> eligible;
+    // Shared with the window move (when it draws eligible partners), which
+    // keeps it alive as long as the engine; read-only from here on.
+    auto eligible = std::make_shared<std::vector<std::vector<int>>>();
     if (config.guided_moves) {
         // Axis A precompute: for each shift, the employees that can work it
         // without a hard violation (required skill AND available on the days).
-        eligible = buildEligibleEmployees(schedule);
+        *eligible = buildEligibleEmployees(schedule);
 
         // Axis B: 70% of the time pick a shift belonging to an employee that
         // currently has a hard violation (the "hot spots"). Once feasible there
@@ -913,8 +1020,8 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
 
         // Axis A: 85% from the skill-capable/available pool, 15% fully random
         // (to keep diversity and allow escaping local optima).
-        engineConfig.selection.value_hint = [&eligible](std::mt19937_64& rng, int s) -> int {
-            const std::vector<int>& pool = eligible[s];
+        engineConfig.selection.value_hint = [eligible](std::mt19937_64& rng, int s) -> int {
+            const std::vector<int>& pool = (*eligible)[s];
             if (pool.empty()) return -1;
             if (optimaru::random_unit(rng) >= 0.85) return -1;
             return pool[rng() % pool.size()];

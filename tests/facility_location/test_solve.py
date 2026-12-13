@@ -6,6 +6,8 @@ python setup.py build_ext --inplace).
 
 import random
 
+import pytest
+
 import optimaru.facility_location as fl
 
 
@@ -209,3 +211,24 @@ def test_a_solve_from_a_partial_assignment_passes_full_assert():
     assert score.hard == 0
     assert (score.hard, score.soft) == (recomputed.hard, recomputed.soft)
     assert all(facility >= 0 for facility in problem.assignment())
+
+
+def test_open_facility_moves_are_off_by_default_and_keep_the_score_exact():
+    """OpenFacilityMove opens a closed facility and pulls the consumers nearer to it. Off by
+    default; on, under full_assert (the score re-checked after every move and undo), on both
+    scoring paths and from a solved assignment, whose search draws the move at the full share."""
+    from optimaru.facility_location.constraints import get_constraints
+
+    assert fl.SolverConfig().custom_moves.open_facility is False
+    for constraints in (None, get_constraints()):
+        problem = demo_problem(20, 60, seed=2)
+        config = fl.SolverConfig()
+        config.custom_moves.open_facility = True
+        config.custom_moves.share = 0.5
+        config.stop.step_limit = 4_000
+        config.run.random_seed = 3
+        fl.solve(problem, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        fl.solve(problem, time_limit_seconds=600.0, config=config, constraints=constraints, full_assert=True)
+        recomputed = fl.calculate_score(problem)
+        assert problem.score.hard == recomputed.hard == 0
+        assert problem.score.soft == pytest.approx(recomputed.soft)

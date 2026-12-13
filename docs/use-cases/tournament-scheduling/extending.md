@@ -503,7 +503,7 @@ these still failed:
   `ts_plugin_test.cpp`: 72 slots on 18 days are best spread over four teams that play every
   day, which this constraint now charges. Both solves load six teams and end at -46.05 soft
   instead of 0. `TeamCountMove` picks its target team
-  counts from the two imbalance constraints alone (`idealPenaltyFor()` in `solver.cpp`), so
+  counts from the two imbalance constraints alone (`idealPenaltyFor()` in `search/moves/team_count_targets.hpp`), so
   a default constraint that pulls against them is worth teaching it.
 
 Beyond the tests: the tables and the counts ("four", "2 hard + 1 medium + 1 soft") in

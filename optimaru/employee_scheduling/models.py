@@ -378,6 +378,8 @@ class _CustomMoves(StrictModel):
     employee_run_repair_max_days: int = Field(default=3, ge=1)
     employee_window: bool = True
     employee_window_max_days: int = Field(default=3, ge=1)
+    employee_window_partners: int = Field(default=1, ge=1)
+    employee_window_eligible_partners: bool = False
     employee_unassign: bool = False
 
 

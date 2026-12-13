@@ -137,7 +137,7 @@ The pydantic v2 serialization mirror is `optimaru.facility_location.models`
 
 The construction gives every consumer its best facility one by one, which opens many
 facilities; late acceptance then works with the engine's change / swap moves, its
-ruin-and-recreate kicks, and two macro moves of the domain
+ruin-and-recreate kicks, and two macro moves of the domain (a third is off by default)
 (`optimaru/facility_location/cpp/fl/solver.cpp`). They exist because
 `facility_setup_cost` is a step function: a facility stops costing only when its last
 consumer leaves, and starts costing with its first.
@@ -149,6 +149,17 @@ consumer leaves, and starts costing with its first.
   with room, and then each facility with room takes the consumers that are nearer to it
   than to where they are. Without this move the search keeps the facilities it first
   settles on and only improves who goes where.
+- **`OpenFacilityMove`** (`custom_moves.open_facility`, off by default) is the second half of
+  the swap on its own: it opens a closed facility and lets it take the consumers nearer to it
+  than to where they are, closing none. It is the one move that reaches a solution with one
+  facility more.
+
+The shortlists the moves read (`buildFacilityPreference`, `buildNearestConsumers`), the plan
+the swap and the open moves fill (`FacilityPlan`: its census, the step that sends a consumer to
+its nearest facility with room and the one that lets a facility with room take the consumers
+nearer to it) and `OpenFacilityMove` are in
+`optimaru/facility_location/cpp/fl/search/moves/facility_plan.hpp`, so a move of a build's own
+([docs/extending.md](../../extending.md#a-builds-own-moves)) can use them.
 
 A solve that starts from nothing runs
 [late acceptance in stages](../README.md#late-acceptance-in-stages), and from the first
@@ -214,7 +225,7 @@ The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/facility_location/cpp/fl/solver.hpp` + `optimaru/facility_location/cpp/fl/solver.cpp`.
 
 **Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`). `CloseFacilityMove` (empties a facility by moving all its consumers) and `SwapFacilityMove` (opens one facility and closes another) are defined and registered in `optimaru/facility_location/cpp/fl/solver.cpp` (`runEngine`) — use them as the template. A new move is a
+(weights in `Solver::Config`). `CloseFacilityMove` (empties a facility by moving all its consumers) and `SwapFacilityMove` (opens one facility and closes another) are defined and registered in `optimaru/facility_location/cpp/fl/solver.cpp` (`runEngine`) — use them as the template; `OpenFacilityMove` and what the swap stands on are in `optimaru/facility_location/cpp/fl/search/moves/facility_plan.hpp`. A new move is a
 `optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
 to the engine construction in `optimaru/facility_location/cpp/fl/solver.cpp`; a ruin for LNS is a
 `RuinOperator` registered with `engine.add_ruin_operator(...)`.

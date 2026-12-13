@@ -14,6 +14,25 @@
   registers it, so every default search is unchanged; a use case or a build's
   `MoveExtension` opts in with `engine.add_move_operator(...)` (docs/extending.md, "A Kempe
   chain move"). New engine test: `kempe_chain_test`.
+- **Use-case helpers in headers, and three opt-in move options.** What four use cases' own
+  moves stand on moved out of their solver files into headers under `<ns>/search/moves/`, so
+  that a move of a build's own (docs/extending.md, "A build's own moves") can include it
+  instead of copying it: facility location's `buildFacilityPreference`,
+  `buildNearestConsumers` and `FacilityPlan`, the census, add and pull steps of
+  `SwapFacilityMove` (`fl/search/moves/facility_plan.hpp`); tournament scheduling's
+  `idealPenaltyFor`, `teamCountTargets` and `drawTeamCountTarget`, `TeamCountMove`'s best-first
+  target order (`ts/search/moves/team_count_targets.hpp`); employee scheduling's
+  `buildEligibleEmployees` (`es/search/moves/eligible_employees.hpp`); and project job
+  scheduling's serial schedule decoder, `serialSchedule`, `justifyRight`, `earliestDelay`,
+  `latestStart` and `occupy`, which `SerialScheduleMove` now calls
+  (`pjs/search/moves/serial_schedule.hpp`). A solve with a step limit ends on the same solution
+  and score as before, bit for bit. New, all off by default: facility location's
+  `custom_moves.open_facility` (`OpenFacilityMove`: open a closed facility and let it pull the
+  consumers nearer to it, the one move that reaches a solution with one facility more), and
+  employee scheduling's `custom_moves.employee_window_partners` (the window swap tries that
+  many partners and proposes the best scoring swap; default 1) and
+  `custom_moves.employee_window_eligible_partners` (draw the partners among the employees with
+  the seed shift's skill who are not on leave on it; the window's other shifts are not checked).
 
 - **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
   time window opens after a vehicle leaves, a candidate route's arrival times depend on its

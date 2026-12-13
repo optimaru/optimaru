@@ -106,6 +106,17 @@ public:
         int employee_run_repair_max_days = 3;
         bool employee_window_moves = true;
         int employee_window_max_days = 3;
+        // EmployeeWindowSwapMove's partners (solver.cpp). How many partners a
+        // window move tries: more than 1 swaps the window with each through
+        // the editor and proposes the best scoring swap (a score evaluation
+        // per partner). 1, the default, draws one partner and proposes its
+        // swap unscored, as the move always has.
+        int employee_window_partners = 1;
+        // Draw the partners among the employees eligible for the seed shift
+        // (its skill, not on leave on it) instead of among all employees.
+        // Only the seed shift is checked, not the window's other shifts.
+        // Default off.
+        bool employee_window_eligible_partners = false;
         // Cap how often the adaptive custom-operator pool gets a turn. Window
         // swaps are much costlier than sampled change/swap moves and can
         // otherwise monopolize the selector after one reward. 0.30-0.40 is a

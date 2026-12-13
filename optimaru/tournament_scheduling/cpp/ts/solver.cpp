@@ -13,6 +13,7 @@
 #include "optimaru/settings.hpp"
 #include "ts/score/incremental_calculator.hpp"
 #include "ts/score/score_calculator.hpp"
+#include "ts/search/moves/team_count_targets.hpp"
 #include "optimaru/utils/random.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
@@ -176,18 +177,11 @@ public:
         const int loaded = counts_.loadedTeamCount();
 
         // Targets worth trying: loaded-team counts whose theoretical optimum
-        // beats the current count's. Ordered best-first; the pick is
-        // geometric so the best target dominates while the rest stay
-        // reachable (the best may be unreachable under this instance's
-        // unavailability pattern).
-        candidates_.clear();
-        for (int n : targetOrder_) {
-            if (n != loaded && idealPenalty_[n] < idealPenalty_[loaded]) candidates_.push_back(n);
-        }
-        if (candidates_.empty()) return applyRandomChange(ctx, rng, entities);
-        std::size_t pick = 0;
-        while (pick + 1 < candidates_.size() && (rng() & 1U) == 0U) ++pick;
-        const int target = candidates_[pick];
+        // beats the current count's, drawn best-first
+        // (search/moves/team_count_targets.hpp).
+        const int target =
+                drawTeamCountTarget(targetOrder_, idealPenalty_, loaded, rng, candidates_);
+        if (target < 0) return applyRandomChange(ctx, rng, entities);
         if (target > loaded) {
             if (applyGrow(ctx, rng, entities, target)) return true;
             return applyRandomChange(ctx, rng, entities);
@@ -440,25 +434,6 @@ private:
     int drainSetSize_ = 0;
 };
 
-// The theoretical best engine soft penalty of a schedule that loads exactly
-// n teams, assuming a hard-feasible layout: both levels are
-// LoadBalance::unfairness values whose minimum over integer loads is
-// sqrt(r * (k - r) / k) with r = total mod k over k bins. The medium level
-// spreads `assignmentCount` over n teams; the soft level spreads the
-// instance's confrontations — sum of C(assignments on a day, 2), the count
-// reached when no team plays twice a day — over C(n, 2) team pairs. It is
-// only a lower bound (unavailability may put it out of reach), which is
-// exactly what it is used for: ordering which drains are worth proposing.
-double idealPenaltyFor(int loadedTeams, std::int64_t assignmentCount, std::int64_t confrontations) {
-    const auto minUnfairness = [](std::int64_t total, std::int64_t bins) {
-        if (bins <= 0) return 0.0;
-        const std::int64_t rest = total % bins;
-        return std::sqrt(static_cast<double>(rest * (bins - rest)) / static_cast<double>(bins));
-    };
-    return minUnfairness(assignmentCount, loadedTeams) * kMediumScale +
-           minUnfairness(confrontations, ScoreCalculator::pairs(loadedTeams));
-}
-
 // TeamCountMove's part of the use-case share, against 1 for change and swap
 // together (optimaru::Solver::add_move_operator): a fiftieth of those steps.
 // The move pays on few steps, and at an equal part it took the steps that
@@ -518,14 +493,8 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
     for (char ok : drainable) anyDrainable = anyDrainable || ok != 0;
     if (!anyDrainable) return nullptr;
 
-    std::vector<double> idealPenalty(static_cast<std::size_t>(teamCount) + 1, 0.0);
-    std::vector<int> targetOrder;
-    for (int n = minTeams; n <= teamCount; ++n) {
-        idealPenalty[n] = idealPenaltyFor(n, assignmentCount, confrontations);
-        targetOrder.push_back(n);
-    }
-    std::stable_sort(targetOrder.begin(), targetOrder.end(),
-                     [&](int a, int b) { return idealPenalty[a] < idealPenalty[b]; });
+    TeamCountTargets targets =
+            teamCountTargets(minTeams, teamCount, assignmentCount, confrontations);
 
     std::vector<int> penaltyDays(teamCount, 0);
     for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
@@ -533,7 +502,7 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
     }
 
     return std::make_unique<TeamCountMove<Counts>>(
-            std::move(counts), std::move(idealPenalty), std::move(targetOrder),
+            std::move(counts), std::move(targets.idealPenalty), std::move(targets.order),
             std::move(drainable), std::move(penaltyDays), std::move(assignmentsOfDay));
 }
 
