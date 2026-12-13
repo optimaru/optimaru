@@ -11,6 +11,8 @@
 //       draw_partner() are obeyed; a relation that appends other values,
 //       duplicates and the entity itself gives the same components; nothing
 //       movable (all pinned, all unassigned) means no move and no change
+//   (e') draw_partner() with the drawn entity is preferred to the form without
+//       it; admit() refuses an entity before anything is applied
 //   (f) a stop request ends a dense search, counted on the entries examined
 //   (g) a solve with the move registered, under ScoreChecks::Full
 #include <algorithm>
@@ -128,6 +130,34 @@ struct RefusingPartner : EdgeRelation {
 // Colour 0 is out of play: it is never exchanged.
 struct KeepColourZero : EdgeRelation {
     bool exchangeable(const Colouring&, int a, int b) const { return a != 0 && b != 0; }
+};
+
+// The second value from the drawn entity: node x trades colour a for a ^ 1 when
+// x is even, and refuses when it is odd. It records the entity and value it was
+// asked about. The three-argument form is there too and must not be used.
+struct EntityPartner : EdgeRelation {
+    mutable int askedEntity = -1;
+    mutable int askedValue = -1;
+    int draw_partner(const Colouring& s, int x, int a, std::mt19937_64&) const {
+        askedEntity = x;
+        askedValue = a;
+        const int b = a ^ 1;
+        return x % 2 == 0 && b < s.colours ? b : -1;
+    }
+    int draw_partner(const Colouring&, int, std::mt19937_64&) const { return -1; }
+};
+
+// Nodes divisible by 3 never move, and no node goes to colour 0: admit() says so
+// for every entity the search reaches. It records any call whose value or other
+// value was not the entity's own colour and the pair's other one.
+struct AdmitSome : EdgeRelation {
+    mutable bool consistent = true;
+    mutable int calls = 0;
+    bool admit(const Colouring& s, int x, int value, int other) const {
+        ++calls;
+        consistent &= s.colour[x] == value && value != other;
+        return x % 3 != 0 && other != 0;
+    }
 };
 
 struct NothingExchanges {
@@ -460,6 +490,59 @@ void testDrawPartner() {
     }
 }
 
+void testEntityPartnerAndAdmit() {
+    std::printf("== Kempe chain: draw_partner with the entity, admit ==\n");
+    {
+        Colouring s = randomGraph(40, 0.15, 21);
+        const std::vector<int> start = s.colour;
+        Bench<EntityPartner> bench(s, EntityPartner{}, {40, 8}, 22);
+        int applied = 0;
+        bool askedRight = true, inPair = true;
+        for (int i = 0; i < 2000; ++i) {
+            const std::vector<int> before = s.colour;
+            const bool ok = bench.apply();
+            applied += ok ? 1 : 0;
+            if (ok) {
+                const int first = bench.move.last_component().front();
+                const auto& r = bench.move.relation();
+                askedRight &=
+                        r.askedEntity == first && r.askedValue == before[first] && first % 2 == 0;
+            }
+            for (int x = 0; x < 40; ++x) inPair &= (s.colour[x] >> 1) == (start[x] >> 1);
+        }
+        check(applied > 500, "the entity form proposes the value, the other form is not used");
+        check(askedRight, "it is asked about the drawn entity and its value");
+        check(inPair && proper(s), "every node stays in its pair, the colouring stays proper");
+        check(!bench.mismatch, "incremental score equals a full recompute");
+    }
+    {
+        Colouring s = randomGraph(40, 0.15, 23);
+        const std::vector<int> start = s.colour;
+        Bench<AdmitSome> bench(s, AdmitSome{}, {40, 8}, 24);
+        int applied = 0, refused = 0;
+        bool kept = true, unchangedOnRefusal = true;
+        for (int i = 0; i < 3000; ++i) {
+            const std::vector<int> before = s.colour;
+            if (bench.apply()) {
+                ++applied;
+            } else {
+                ++refused;
+                unchangedOnRefusal &= s.colour == before;
+            }
+            for (int x = 0; x < 40; ++x) {
+                kept &= x % 3 != 0 || s.colour[x] == start[x];
+                kept &= s.colour[x] != 0 || start[x] == 0;
+            }
+        }
+        check(applied > 0 && refused > 0, "some chains swap, some are not admitted");
+        check(kept, "a node not admitted never moves, no node moves to colour 0");
+        check(unchangedOnRefusal, "a refused step changes nothing");
+        check(bench.move.relation().calls > 0 && bench.move.relation().consistent,
+              "admit() gets the entity's colour and the other one");
+        check(proper(s) && !bench.mismatch, "the colouring stays proper, scores match");
+    }
+}
+
 // Two groups of 40 joined completely: every chain is all 80 nodes and the search
 // reads 80 * 40 entries, past the throttle's interval.
 void testThrottle() {
@@ -523,6 +606,7 @@ int main() {
     testComponentsAndUndo(Mode::messy);
     testNothingMovable();
     testDrawPartner();
+    testEntityPartnerAndAdmit();
     testThrottle();
     testCap();
     testPinning();

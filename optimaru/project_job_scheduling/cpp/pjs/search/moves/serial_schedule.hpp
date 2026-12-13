@@ -5,13 +5,15 @@
 // a move of a build's own (docs/extending.md, "A build's own moves") can turn
 // an order of the allocations into a schedule exactly as SerialScheduleMove
 // (moves.hpp) does: serialSchedule places the allocations in the order of a
-// key, each as early as its predecessors and the renewable resources allow;
+// key, each as early as its predecessors and the renewable resources allow
+// (serialScheduleInOrder: in the order of a precedence-feasible list);
 // justifyRight gives the order of the schedule pushed to the right (the
 // backward half of a forward-backward pass). Both work on a RenewableUsage
 // profile, read with earliestDelay / latestStart and written with occupy.
 // Non-renewable resources depend on the modes only and are left to the score.
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <vector>
 
@@ -124,6 +126,31 @@ struct SerialScheduleScratch {
     std::vector<int> late;     // justifyRight: per allocation, its start pushed right
 };
 
+namespace detail {
+
+// Places allocation `a` as early as its predecessors (all placed) and the
+// renewable profile allow, or at the delay of its value when it is pinned, and
+// takes its resources: the step serialSchedule and serialScheduleInOrder share.
+inline void placeSerially(const ProjectJobSchedule& schedule, const std::vector<int>& value, int a,
+                          int lastDelay, std::vector<int>& start, std::vector<int>& end,
+                          std::vector<int>& planned, RenewableUsage& usage) {
+    using Traits = optimaru::SolutionTraits<ProjectJobSchedule>;
+    const Allocation& allocation = schedule.allocations[a];
+    int done = 0;
+    for (int p : allocation.predecessorAllocations) done = std::max(done, end[p]);
+    const ExecutionMode& mode = schedule.executionModeOf(a, value[a]);
+    int delay = schedule.delayOfValue(value[a]);
+    if (!Traits::is_pinned(schedule, a)) {
+        delay = earliestDelay(schedule, usage, mode, done, lastDelay);
+    }
+    start[a] = done + delay;
+    end[a] = start[a] + mode.duration;
+    occupy(schedule, usage, mode, start[a], end[a]);
+    planned[a] = schedule.valueOf(delay, schedule.modeSlotOfValue(value[a]));
+}
+
+}  // namespace detail
+
 // The serial schedule generation scheme. Among the allocations whose
 // predecessors are all placed, the one first in the order (the smallest
 // `key`, ties: the smallest `position`, the allocation's place in
@@ -140,7 +167,6 @@ inline void serialSchedule(const ProjectJobSchedule& schedule, const std::vector
                            const std::vector<std::int64_t>& key, const std::vector<int>& position,
                            std::vector<int>& start, std::vector<int>& end,
                            std::vector<int>& planned, SerialScheduleScratch& scratch) {
-    using Traits = optimaru::SolutionTraits<ProjectJobSchedule>;
     const int count = schedule.allocationCount();
     start.resize(count);
     end.resize(count);
@@ -163,24 +189,49 @@ inline void serialSchedule(const ProjectJobSchedule& schedule, const std::vector
         std::pop_heap(ready.begin(), ready.end(), later);
         const int a = ready.back();
         ready.pop_back();
-        const Allocation& allocation = schedule.allocations[a];
-        int done = 0;
-        for (int p : allocation.predecessorAllocations) done = std::max(done, end[p]);
-        const ExecutionMode& mode = schedule.executionModeOf(a, value[a]);
-        int delay = schedule.delayOfValue(value[a]);
-        if (!Traits::is_pinned(schedule, a)) {
-            delay = earliestDelay(schedule, scratch.usage, mode, done, lastDelay);
-        }
-        start[a] = done + delay;
-        end[a] = start[a] + mode.duration;
-        occupy(schedule, scratch.usage, mode, start[a], end[a]);
-        planned[a] = schedule.valueOf(delay, schedule.modeSlotOfValue(value[a]));
+        detail::placeSerially(schedule, value, a, lastDelay, start, end, planned, scratch.usage);
         for (int successor : schedule.successorAllocations[a]) {
             if (--pending[successor] == 0) {
                 ready.push_back(successor);
                 std::push_heap(ready.begin(), ready.end(), later);
             }
         }
+    }
+}
+
+// The serial schedule generation scheme over a list: `order` names every
+// allocation once, each after all its predecessors (a precedence-feasible
+// list, such as an activity list), and the allocations are placed in that
+// order, each as serialSchedule places it. The same schedule as serialSchedule
+// with each allocation's place in `order` as its key, without the heap of
+// ready allocations and the keys (cheaper when a search keeps a list).
+// Writes `start`, `end` and `planned` (resized to the allocation count). The
+// order is checked only in debug builds (asserts that it names every
+// allocation once, each after its predecessors): in a release build an
+// allocation listed before one of its predecessors reads that predecessor's
+// `end` from before the call, and one left out keeps its `start`, `end` and
+// `planned` from before the call.
+inline void serialScheduleInOrder(const ProjectJobSchedule& schedule, const std::vector<int>& value,
+                                  const std::vector<int>& order, std::vector<int>& start,
+                                  std::vector<int>& end, std::vector<int>& planned,
+                                  SerialScheduleScratch& scratch) {
+    const int count = schedule.allocationCount();
+    assert(static_cast<int>(order.size()) == count);
+#ifndef NDEBUG
+    std::vector<char> listed(count, 0);
+    for (int a : order) {
+        assert(a >= 0 && a < count && !listed[a]);
+        for (int p : schedule.allocations[a].predecessorAllocations) assert(listed[p]);
+        listed[a] = 1;
+    }
+#endif
+    start.resize(count);
+    end.resize(count);
+    planned.resize(count);
+    clearUsage(schedule, scratch.usage);
+    const int lastDelay = schedule.delayRangeSize - 1;
+    for (int a : order) {
+        detail::placeSerially(schedule, value, a, lastDelay, start, end, planned, scratch.usage);
     }
 }
 
