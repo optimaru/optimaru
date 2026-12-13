@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.18.3** (plugin version 1.1.5). Nothing changes in the package.
+
 ## 0.18.3
 
 **From 0.18.2.** The SISR ruin's strings now follow the routes in use, so the default search
