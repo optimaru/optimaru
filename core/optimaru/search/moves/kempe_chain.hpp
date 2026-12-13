@@ -54,9 +54,21 @@ namespace optimaru {
 //   // exchanged. Optional: KempeRelation's default answers true.
 //   bool exchangeable(const Solution&, int a, int b) const;
 //
+//   // Optional: propose the second value b for an entity holding a, drawing
+//   // only from `rng`; -1 refuses the step. Without it the move draws b
+//   // uniformly among the other values, up to value_attempts times, until
+//   // `exchangeable` accepts one, which wastes steps when it accepts few of
+//   // them (a day's slots out of a week's): then propose b here instead.
+//   // `exchangeable` is not asked about a proposed b.
+//   int draw_partner(const Solution&, int a, std::mt19937_64& rng) const;
+//
 // Derive it from KempeRelation<Solution> to take the default `exchangeable`.
 // The conflict relation must be symmetric (x conflicts with y exactly when y
 // conflicts with x), or the component depends on where the search started.
+// It must also be complete: `neighbours` returns every entity holding `value`
+// that conflicts with `entity`. An incomplete relation (hard clashes only, a
+// nearby list) still gives a valid move, but a swap may then create conflicts
+// with the entities it left out.
 // The relation is read on the solver's thread only; the starts of a
 // multi-start run each register a move of their own.
 //
@@ -67,8 +79,11 @@ namespace optimaru {
 // change, and undo_last() restores every value exactly.
 //
 // Cost: the breadth-first search reads `neighbours` once per member of the
-// component, so a step costs O(component * neighbours). Buffers are kept
-// between steps; a step allocates nothing once they have grown.
+// component, so a step costs O(component * neighbours). It asks the solver's
+// stop condition through StopThrottle, counting the entries `neighbours`
+// returned, so a dense relation under a large cap still stops on time.
+// Buffers are kept between steps; a step allocates nothing once they have
+// grown.
 
 // Where the move's knobs live.
 struct KempeChainSettings {
@@ -77,7 +92,8 @@ struct KempeChainSettings {
     // change move that never creates a conflict.
     int max_component = 64;
     // Draws of the second value b before the move gives up on a step when
-    // the relation refuses every value drawn.
+    // the relation refuses every value drawn (unused when the relation
+    // proposes b itself through draw_partner).
     int value_attempts = 8;
 };
 
@@ -102,6 +118,14 @@ template <class R, class S>
 struct has_kempe_exchangeable<R, S,
                               std::void_t<decltype(std::declval<const R&>().exchangeable(
                                       std::declval<const S&>(), 0, 0))>> : std::true_type {};
+template <class R, class S, class = void>
+struct has_kempe_draw_partner : std::false_type {};
+template <class R, class S>
+struct has_kempe_draw_partner<
+        R, S,
+        std::void_t<decltype(static_cast<int>(std::declval<const R&>().draw_partner(
+                std::declval<const S&>(), 0, std::declval<std::mt19937_64&>())))>>
+    : std::true_type {};
 }  // namespace detail
 
 template <typename Solution, typename Relation>
@@ -114,6 +138,7 @@ class KempeChainMove final : public MoveOperator<Solution> {
                   "value, std::vector<int>& out) const`");
 
 public:
+    // `name` is not copied: it must outlive the move (pass a string literal).
     explicit KempeChainMove(Relation relation, KempeChainSettings settings = {},
                             const char* name = "kempeChain")
         : relation_(std::move(relation)), settings_(settings), name_(name) {
@@ -138,15 +163,8 @@ public:
         if (entity_is_pinned<Traits>(solution, e)) return false;
         const int a = Traits::value_of(solution, e);
         if (a < 0 || a >= value_count) return false;
-        int b = -1;
-        for (int attempt = 0; attempt < settings_.value_attempts; ++attempt) {
-            const int candidate = random_other(value_count, a, rng);
-            if (exchangeable(solution, a, candidate)) {
-                b = candidate;
-                break;
-            }
-        }
-        if (b < 0) return false;
+        const int b = draw_partner(solution, a, value_count, rng);
+        if (b < 0 || b >= value_count || b == a) return false;
 
         if (!build_component(solution, e, a, b, ctx.stop_requested)) return false;
 
@@ -178,6 +196,21 @@ public:
     const KempeChainSettings& settings() const { return settings_; }
 
 private:
+    // The second value: the relation's proposal when it makes one, else a
+    // uniform draw that `exchangeable` accepts. -1 when there is none.
+    int draw_partner(const Solution& solution, int a, int value_count, std::mt19937_64& rng) {
+        if constexpr (detail::has_kempe_draw_partner<Relation, Solution>::value) {
+            (void)value_count;
+            return relation_.draw_partner(solution, a, rng);
+        } else {
+            for (int attempt = 0; attempt < settings_.value_attempts; ++attempt) {
+                const int candidate = random_other(value_count, a, rng);
+                if (exchangeable(solution, a, candidate)) return candidate;
+            }
+            return -1;
+        }
+    }
+
     bool exchangeable(const Solution& solution, int a, int b) const {
         if constexpr (detail::has_kempe_exchangeable<Relation, Solution>::value) {
             return relation_.exchangeable(solution, a, b);
@@ -199,17 +232,19 @@ private:
         }
         previous_.clear();
         throttle_.reset(stop_requested);
+        std::int64_t examined = 0;  // entries `neighbours` returned, for the throttle
         const auto cap = static_cast<std::size_t>(settings_.max_component);
 
         mark_[static_cast<std::size_t>(start)] = stamp_;
         component_.push_back(start);
         previous_.push_back(a);
         for (std::size_t head = 0; head < component_.size(); ++head) {
-            if (throttle_.reached(static_cast<std::int64_t>(head))) return false;
             const int x = component_[head];
             const int other = previous_[head] == a ? b : a;
             found_.clear();
             relation_.neighbours(solution, x, other, found_);
+            examined += 1 + static_cast<std::int64_t>(found_.size());
+            if (throttle_.reached(examined)) return false;
             for (const int y : found_) {
                 if (y < 0 || static_cast<std::size_t>(y) >= n) continue;
                 if (mark_[static_cast<std::size_t>(y)] == stamp_) continue;

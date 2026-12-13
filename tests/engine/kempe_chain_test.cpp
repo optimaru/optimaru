@@ -7,11 +7,16 @@
 //   (c) undo restores every value and the score exactly
 //   (d) the incremental score equals a full recompute after every apply and undo
 //       (ScoreChecks::Full)
-//   (e) the size cap and pinned entities are honoured; exchangeable() is obeyed
-//   (f) a solve with the move registered, under ScoreChecks::Full
+//   (e) the size cap and pinned entities are honoured; exchangeable() and
+//       draw_partner() are obeyed; a relation that appends other values,
+//       duplicates and the entity itself gives the same components; nothing
+//       movable (all pinned, all unassigned) means no move and no change
+//   (f) a stop request ends a dense search, counted on the entries examined
+//   (g) a solve with the move registered, under ScoreChecks::Full
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <random>
 #include <set>
@@ -89,13 +94,35 @@ private:
 };
 
 // Two nodes conflict when an edge joins them. `loose` appends every neighbour,
-// whatever its colour, which the move must filter.
+// whatever its colour; `messy` also appends each one twice and the node itself.
+// The move must skip what does not hold the value and what it has seen.
 struct EdgeRelation : optimaru::KempeRelation<Colouring> {
     bool loose = false;
+    bool messy = false;
     void neighbours(const Colouring& s, int x, int value, std::vector<int>& out) const {
-        for (int y : s.adjacent[x])
-            if (loose || s.colour[y] == value) out.push_back(y);
+        if (messy) out.push_back(x);
+        for (int y : s.adjacent[x]) {
+            if (!loose && !messy && s.colour[y] != value) continue;
+            out.push_back(y);
+            if (messy) out.push_back(y);
+        }
+        if (messy) out.push_back(x);
     }
+};
+
+// The second value proposed by the relation: colours pair up as {0, 1}, {2, 3},
+// ..., and a node only trades within its pair. exchangeable() refuses everything,
+// so a move that asked it would never happen.
+struct PairedColours : EdgeRelation {
+    bool exchangeable(const Colouring&, int, int) const { return false; }
+    int draw_partner(const Colouring& s, int a, std::mt19937_64&) const {
+        const int b = a ^ 1;
+        return b < s.colours ? b : -1;
+    }
+};
+
+struct RefusingPartner : EdgeRelation {
+    int draw_partner(const Colouring&, int, std::mt19937_64&) const { return -1; }
 };
 
 // Colour 0 is out of play: it is never exchanged.
@@ -213,13 +240,20 @@ struct Bench {
     }
 };
 
-void testComponentsAndUndo(bool loose) {
-    std::printf("== Kempe chain on a random graph%s ==\n", loose ? " (loose relation)" : "");
+enum class Mode { exact, loose, messy };
+
+void testComponentsAndUndo(Mode mode) {
+    std::printf("== Kempe chain on a random graph%s ==\n",
+                mode == Mode::exact   ? ""
+                : mode == Mode::loose ? " (loose relation)"
+                                      : " (relation with other values, duplicates and itself)");
+    const bool loose = mode == Mode::loose;
     for (unsigned seed = 1; seed <= 4; ++seed) {
         Colouring s = randomGraph(40, 0.15, seed);
         check(proper(s), "the greedy colouring is proper");
         EdgeRelation relation;
         relation.loose = loose;
+        relation.messy = mode == Mode::messy;
         Bench<EdgeRelation> bench(s, relation, {40, 8}, seed);
         int applied = 0, componentOk = 0, changesOk = 0, undoOk = 0, properOk = 0, sizes = 0;
         for (int step = 0; step < 3000; ++step) {
@@ -364,6 +398,100 @@ void testExchangeable() {
     }
 }
 
+void testNothingMovable() {
+    std::printf("== Kempe chain: nothing movable ==\n");
+    const std::vector<int> sentinel{-7, -8};
+    {
+        Colouring s = randomGraph(20, 0.2, 8);
+        s.pinned.assign(20, 1);
+        const std::vector<int> start = s.colour;
+        Bench<EdgeRelation> bench(s, EdgeRelation{}, {40, 8}, 9);
+        int applied = 0;
+        bool untouched = true;
+        for (int i = 0; i < 100; ++i) {
+            bench.touched = sentinel;
+            applied += bench.move.apply(bench.ctx, bench.rng, bench.touched) ? 1 : 0;
+            untouched &= bench.touched == sentinel;
+        }
+        check(applied == 0, "all pinned: apply() returns false");
+        check(untouched && s.colour == start, "all pinned: entities and values unchanged");
+    }
+    {
+        Colouring s = randomGraph(20, 0.2, 9);
+        s.colour.assign(20, -1);
+        Bench<EdgeRelation> bench(s, EdgeRelation{}, {40, 8}, 10);
+        int applied = 0;
+        bool untouched = true;
+        for (int i = 0; i < 100; ++i) {
+            bench.touched = sentinel;
+            applied += bench.move.apply(bench.ctx, bench.rng, bench.touched) ? 1 : 0;
+            untouched &= bench.touched == sentinel;
+        }
+        check(applied == 0, "all unassigned: apply() returns false");
+        check(untouched && s.colour == std::vector<int>(20, -1),
+              "all unassigned: entities and values unchanged");
+    }
+}
+
+void testDrawPartner() {
+    std::printf("== Kempe chain: draw_partner ==\n");
+    {
+        Colouring s = randomGraph(40, 0.15, 12);
+        const std::vector<int> start = s.colour;
+        Bench<PairedColours> bench(s, PairedColours{}, {40, 8}, 13);
+        int applied = 0;
+        bool inPair = true;
+        for (int i = 0; i < 2000; ++i) {
+            applied += bench.apply() ? 1 : 0;
+            for (int x = 0; x < 40; ++x) inPair &= (s.colour[x] >> 1) == (start[x] >> 1);
+        }
+        check(applied > 1000, "the proposed value is used, exchangeable() is not asked");
+        check(inPair, "every node stays in its pair of colours");
+        check(proper(s), "the colouring stays proper");
+        check(!bench.mismatch, "incremental score equals a full recompute");
+    }
+    {
+        Colouring s = randomGraph(20, 0.2, 14);
+        const std::vector<int> start = s.colour;
+        Bench<RefusingPartner> bench(s, RefusingPartner{}, {40, 8}, 15);
+        int applied = 0;
+        for (int i = 0; i < 100; ++i) applied += bench.apply() ? 1 : 0;
+        check(applied == 0 && s.colour == start, "draw_partner -1: no move, no change");
+    }
+}
+
+// Two groups of 40 joined completely: every chain is all 80 nodes and the search
+// reads 80 * 40 entries, past the throttle's interval.
+void testThrottle() {
+    std::printf("== Kempe chain: the stop condition ==\n");
+    const int half = 40;
+    Colouring s;
+    s.colours = 2;
+    s.adjacent.assign(2 * half, {});
+    for (int x = 0; x < half; ++x)
+        for (int y = half; y < 2 * half; ++y) {
+            s.adjacent[x].push_back(y);
+            s.adjacent[y].push_back(x);
+        }
+    s.cost.assign(2 * half, std::vector<long>(2, 0));
+    for (int x = 0; x < 2 * half; ++x) s.colour.push_back(x < half ? 0 : 1);
+    const std::vector<int> start = s.colour;
+    Bench<EdgeRelation> bench(s, EdgeRelation{}, {1000, 8}, 16);
+    int asked = 0;
+    bool stop = true;
+    const std::function<bool()> stopRequested = [&] {
+        ++asked;
+        return stop;
+    };
+    bench.ctx.stop_requested = &stopRequested;
+    check(!bench.apply(), "a stop request ends a dense search");
+    check(asked == 1 && s.colour == start, "the stop condition is read, nothing changes");
+    stop = false;
+    check(bench.apply() && bench.move.last_component().size() == 80,
+          "without a stop request the whole chain swaps");
+    check(asked >= 2, "the stop condition is read on the dense search");
+}
+
 void testSolve() {
     std::printf("== Kempe chain: a solve with the move ==\n");
     Colouring s = randomGraph(60, 0.1, 11);
@@ -390,8 +518,12 @@ void testSolve() {
 }  // namespace
 
 int main() {
-    testComponentsAndUndo(false);
-    testComponentsAndUndo(true);
+    testComponentsAndUndo(Mode::exact);
+    testComponentsAndUndo(Mode::loose);
+    testComponentsAndUndo(Mode::messy);
+    testNothingMovable();
+    testDrawPartner();
+    testThrottle();
     testCap();
     testPinning();
     testExchangeable();

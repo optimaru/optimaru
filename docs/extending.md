@@ -320,8 +320,11 @@ struct SameClassOrTeacher : optimaru::KempeRelation<Timetable> {
             if (t.lessons[other].slot == value) out.push_back(other);
     }
 
-    // Optional (KempeRelation answers true): may values a and b be exchanged?
-    bool exchangeable(const Timetable& t, int a, int b) const { return same_day(t, a, b); }
+    // Optional: propose the second value. Here a slot of the same day, which a
+    // uniform draw filtered by exchangeable() would rarely hit. -1 refuses the step.
+    int draw_partner(const Timetable& t, int a, std::mt19937_64& rng) const {
+        return other_slot_of_day(t, a, rng);  // the use case's own helper
+    }
 };
 
 optimaru::KempeChainSettings kempe;
@@ -333,13 +336,25 @@ engine.add_move_operator(
 
 - **The relation must be symmetric**: `x` conflicts with `y` exactly when `y` conflicts with
   `x`. It is only read, on the solver's thread.
+- **The relation must be complete for the guarantee**: `neighbours` returns *every* entity on
+  `value` that conflicts with `entity`. An incomplete one (hard clashes only, a nearby list)
+  still gives a valid move, scored and undone like any other, but a swap may then create
+  conflicts with the entities it left out.
+- **The second value**: `exchangeable(t, a, b)` (optional; `KempeRelation` answers true)
+  filters a uniform draw among the other values, at most `value_attempts` draws per step. When
+  it accepts only a few values (a day's slots out of a week's), most steps would be refused:
+  propose `b` directly with the optional `draw_partner(t, a, rng)` instead (draw only from
+  `rng`; -1 refuses the step; `exchangeable` is then not asked).
 - **`KempeChainSettings`**: `max_component` (64 by default, at least 1) is the largest
   component the move swaps; the search stops as soon as a component outgrows it, and the
   step goes to a small move. `value_attempts` (8) is how many values `b` it draws before it
-  gives up when `exchangeable` refuses them.
+  gives up when `exchangeable` refuses them. The optional third constructor argument, the
+  move's name, is not copied: pass a string literal.
 - **Pinned entities** (`SolutionTraits::is_pinned`) are never drawn, and a component that
   reaches one is not swapped.
-- **Cost**: one `neighbours` call per member of the component; the buffers are kept between
+- **Cost**: one `neighbours` call per member of the component; the solver's stop condition
+  is read every 1024 entries those calls return, so a dense relation under a large cap
+  stops on time. The buffers are kept between
   steps, so a step allocates nothing once they have grown. A component the size of a whole
   value class is a relabelling of two values: worth it when values differ in cost, wasted
   steps when they do not, which `exchangeable` or a smaller cap can rule out.
