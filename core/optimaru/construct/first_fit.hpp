@@ -37,15 +37,13 @@ void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
     for (int e = 0; e < entity_count; ++e) {
         if (Traits::value_of(solution, e) < 0) uninitialized.push_back(e);
     }
-    bool stopped = false;
-    for (int e : optimaru::initialization_order(uninitialized, config.difficulty)) {
-        stopped = stopped || (config.stop_requested && config.stop_requested());
-        if (stopped) {
-            editor.assign(e, 0);
-        } else {
-            optimaru::place_best_value(editor, e, value_count);
-        }
+    const std::vector<int> order = optimaru::initialization_order(uninitialized, config.difficulty);
+    std::size_t next = 0;
+    for (; next < order.size(); ++next) {
+        if (config.stop_requested && config.stop_requested()) break;
+        optimaru::place_best_value(editor, order[next], value_count);
     }
+    for (std::size_t k = next; k < order.size(); ++k) editor.assign(order[k], 0);
 }
 
 }  // namespace optimaru

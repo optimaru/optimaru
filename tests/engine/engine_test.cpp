@@ -3583,8 +3583,21 @@ void testConstructionPortfolio() {
         check(whole(t) && helperTook < 3.0, "a stopped completion places the rest at once (" +
                                                     std::to_string(helperTook) + " s)");
 
-        // Through a solve with a short time limit: the built-in entry 0 and
-        // the completion after "one" both stop at the limit.
+        // Through a solve with a short time limit, Rotate on start 1: entry
+        // "one" places one city and the completion stops at the limit.
+        optimaru::Settings second = pick;
+        second.stop.time_limit = std::chrono::milliseconds(300);
+        second.stop.step_limit = 1;
+        TspSolution r = big;
+        TspCalculator calculator1;
+        began = std::chrono::steady_clock::now();
+        optimaru::Solver<TspSolution>(second).solve(r, calculator1);
+        const double rotateTook = seconds(began);
+        check(whole(r) && rotateTook < 3.3, "a completion through a solve ends near its limit (" +
+                                                    std::to_string(rotateTook) + " s)");
+
+        // Through a solve with Best: the built-in entry 0 stops at the limit
+        // (the entries after it are then skipped).
         optimaru::Settings best;
         best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
         best.construction.portfolio_seconds = 60.0;
@@ -3596,7 +3609,7 @@ void testConstructionPortfolio() {
         optimaru::Solver<TspSolution>(best).solve(u, calculator2);
         const double solveTook = seconds(began);
         check(whole(u) && solveTook < 3.3,
-              "a solve whose time runs out in the portfolio ends near its limit (" +
+              "a solve whose time runs out in entry 0 ends near its limit (" +
                       std::to_string(solveTook) + " s)");
         optimaru::ConstructionExtensions<TspSolution>::clear();
     }
