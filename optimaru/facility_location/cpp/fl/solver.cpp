@@ -296,10 +296,12 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
                 preference, preferenceKeep, config.close_facility_migrate_probability));
     }
     // Enough consumers for a facility to fill itself from (pullReach).
-    const int reach = pullReach(problem);
+    int reach = 0;
     std::shared_ptr<std::vector<int>> nearest;
-    if ((preference && config.swap_facility_moves) || config.open_facility_moves)
+    if ((preference && config.swap_facility_moves) || config.open_facility_moves) {
+        reach = pullReach(problem);
         nearest = buildNearestConsumers(problem, reach);
+    }
     if (preference && config.swap_facility_moves) {
         engine.add_move_operator(
                 std::make_unique<SwapFacilityMove>(preference, preferenceKeep, nearest, reach));

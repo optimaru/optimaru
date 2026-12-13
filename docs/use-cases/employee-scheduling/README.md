@@ -127,7 +127,8 @@ engine is `optimaru/employee_scheduling/cpp/es/solver.hpp` + `optimaru/employee_
 a smart change move, a window swap between two employees (two opt-in options: try
 `custom_moves.employee_window_partners` partners and propose the best scoring swap, and
 `custom_moves.employee_window_eligible_partners`, draw them among the employees eligible for
-the seed shift; at their defaults, 1 and off, the move is what it was), a hot-employee ruin
+the seed shift, which is the only shift checked, not the window's others; at their defaults, 1
+and off, the move is what it was), a hot-employee ruin
 and an optional unassign move, all next to the engine construction in
 `optimaru/employee_scheduling/cpp/es/solver.cpp`. Who may work a shift
 (`buildEligibleEmployees`: the skill, not on leave) is in

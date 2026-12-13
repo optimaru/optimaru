@@ -207,14 +207,16 @@ private:
 //   - eligible (employee_window_eligible_partners): draw the partners from
 //     those eligible for the seed shift (buildEligibleEmployees: its skill,
 //     not on leave on it) instead of from everybody; a seed shift without
-//     such a partner is drawn again.
+//     such a partner is drawn again. Only the seed shift is checked: the
+//     window's other shifts of A may still go to a partner who lacks their
+//     skill or is on leave on them, which the score then counts.
 class EmployeeWindowSwapMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
     // `eligible`: buildEligibleEmployees of the schedule when partners are
-    // drawn from those eligible for the seed shift, empty otherwise.
+    // drawn from those eligible for the seed shift, nullptr otherwise.
     EmployeeWindowSwapMove(const EmployeeSchedule& schedule, int maxDays, int partnerCount,
-                           std::vector<std::vector<int>> eligible, PenalizedGetter penalized,
-                           ShiftsOfGetter shiftsOf)
+                           std::shared_ptr<const std::vector<std::vector<int>>> eligible,
+                           PenalizedGetter penalized, ShiftsOfGetter shiftsOf)
         : maxDays_(std::max(1, maxDays)),
           partnerCount_(std::max(1, partnerCount)),
           eligible_(std::move(eligible)),
@@ -313,7 +315,7 @@ private:
         partners_.clear();
         const int wanted = std::min(partnerCount_, employeeCount - 1);
         const int maxDraws = 4 * wanted;
-        if (eligible_.empty()) {
+        if (!eligible_) {
             for (int draw = 0; draw < maxDraws && static_cast<int>(partners_.size()) < wanted;
                  ++draw) {
                 int employeeB =
@@ -323,7 +325,7 @@ private:
             }
             return;
         }
-        const std::vector<int>& pool = eligible_[seedShift];
+        const std::vector<int>& pool = (*eligible_)[seedShift];
         const int others = static_cast<int>(pool.size()) -
                            (std::find(pool.begin(), pool.end(), employeeA) != pool.end() ? 1 : 0);
         if (others <= wanted) {
@@ -385,7 +387,7 @@ private:
 
     int maxDays_;
     int partnerCount_;
-    std::vector<std::vector<int>> eligible_;  // per shift; empty: any partner
+    std::shared_ptr<const std::vector<std::vector<int>>> eligible_;  // per shift; null: anyone
     PenalizedGetter penalized_;
     ShiftsOfGetter shiftsOf_;
     std::vector<std::vector<int>> shiftsByDay_;
@@ -942,18 +944,18 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
 // (core/optimaru/search/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
-                   const EmployeeSchedule& schedule, const std::vector<std::vector<int>>& eligible,
+                   const EmployeeSchedule& schedule,
+                   const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,
                    const PenalizedGetter& penalizedRef, const ShiftsOfGetter& shiftsOfRef) {
     if (config.guided_moves && config.smart_change_moves) {
         engine.add_move_operator(std::make_unique<SmartChangeMove>(
-                eligible, config.smart_change_candidate_count, penalizedRef, shiftsOfRef));
+                *eligible, config.smart_change_candidate_count, penalizedRef, shiftsOfRef));
     }
     if (config.guided_moves && config.employee_window_moves) {
         engine.add_move_operator(std::make_unique<EmployeeWindowSwapMove>(
                 schedule, config.employee_window_max_days, config.employee_window_partners,
-                config.employee_window_eligible_partners ? eligible
-                                                         : std::vector<std::vector<int>>{},
-                penalizedRef, shiftsOfRef));
+                config.employee_window_eligible_partners ? eligible : nullptr, penalizedRef,
+                shiftsOfRef));
     }
     if (config.guided_moves && config.employee_ruin_moves) {
         engine.add_ruin_operator(std::make_unique<EmployeeHotRuinOperator>(
@@ -995,11 +997,13 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
 
     // Guided move selection: the domain heuristics plugged into the engine's
     // recommender hooks (returning -1 falls back to uniform-random selection).
-    std::vector<std::vector<int>> eligible;
+    // Shared with the window move (when it draws eligible partners), which
+    // keeps it alive as long as the engine; read-only from here on.
+    auto eligible = std::make_shared<std::vector<std::vector<int>>>();
     if (config.guided_moves) {
         // Axis A precompute: for each shift, the employees that can work it
         // without a hard violation (required skill AND available on the days).
-        eligible = buildEligibleEmployees(schedule);
+        *eligible = buildEligibleEmployees(schedule);
 
         // Axis B: 70% of the time pick a shift belonging to an employee that
         // currently has a hard violation (the "hot spots"). Once feasible there
@@ -1016,8 +1020,8 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
 
         // Axis A: 85% from the skill-capable/available pool, 15% fully random
         // (to keep diversity and allow escaping local optima).
-        engineConfig.selection.value_hint = [&eligible](std::mt19937_64& rng, int s) -> int {
-            const std::vector<int>& pool = eligible[s];
+        engineConfig.selection.value_hint = [eligible](std::mt19937_64& rng, int s) -> int {
+            const std::vector<int>& pool = (*eligible)[s];
             if (pool.empty()) return -1;
             if (optimaru::random_unit(rng) >= 0.85) return -1;
             return pool[rng() % pool.size()];

@@ -273,7 +273,9 @@ public:
         plan_.pull(problem, *nearest_, reach_, opened, kPullRounds);
         if (!plan_.touchedAny()) return false;  // nobody is nearer to it
         plan_.commit(ctx.editor, entities);
-        return true;
+        // The strict nearness test never pulls a consumer back to where it
+        // was, so a touched plan changes something; this guards that.
+        return plan_.committedAny();
     }
 
     void undo_last(optimaru::OperatorContext<FacilityLocationProblem>& ctx) override {

@@ -1120,3 +1120,54 @@ def test_window_partner_options_keep_the_score_exact(partners, eligible, use_con
     assert all(0 <= e < 9 for e in schedule.assignment())
     if not use_constraints:
         assert str(schedule.score) == str(es.default_calculator().score(schedule))
+
+
+def _window_roster(employee_skills, shift_skills, days=6, unavailable=None):
+    """`days` days with one early and one late shift per skill in `shift_skills` (each day
+    walks the list), employees with the given skills; `unavailable` maps an employee to its
+    days on leave."""
+    unavailable = unavailable or {}
+    employees = [
+        es.Employee(name=f"Employee {e}", skills=set(skills), unavailable_dates=set(unavailable.get(e, ())))
+        for e, skills in enumerate(employee_skills)
+    ]
+    shifts = []
+    for d in range(days):
+        for k, skill in enumerate(shift_skills):
+            start = es.minutes(d, 7 if k % 2 == 0 else 15, 0)
+            shifts.append(es.Shift(f"Shift {len(shifts)}", start, start + 8 * 60, "Location A", skill))
+    return es.EmployeeSchedule(employees, shifts)
+
+
+def _solve_exact(schedule, use_constraints, **custom_moves):
+    cfg = _window_config(3, share=0.8, **custom_moves)
+    cfg.stop.step_limit = 3_000
+    constraints = get_constraints() if use_constraints else None
+    es.solve(schedule, config=cfg, constraints=constraints, full_assert=True)
+    assert all(0 <= e < len(schedule.employees) for e in schedule.assignment())
+    if not use_constraints:
+        assert str(schedule.score) == str(es.default_calculator().score(schedule))
+
+
+@pytest.mark.parametrize("partners", [1, 3])
+@pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
+def test_window_eligible_partners_with_no_partner_but_the_seed_employee(partners, use_constraints):
+    """Only Employee 0 has Skill R, so a seed shift needing it has no eligible partner but its
+    own employee: the move draws another seed shift (and, when every shift needs Skill R, finds
+    no swap at all). Employee 2 is on leave on two days, out of the pool of shifts on them."""
+    mixed = _window_roster(
+        [("Skill R", "Skill C"), ("Skill C",), ("Skill C",)],
+        ["Skill R", "Skill C", "Skill C"],
+        unavailable={2: (1, 4)},
+    )
+    _solve_exact(mixed, use_constraints, employee_window_eligible_partners=True, employee_window_partners=partners)
+    rare_only = _window_roster([("Skill R",), ("Skill C",), ("Skill C",)], ["Skill R", "Skill R"])
+    _solve_exact(rare_only, use_constraints, employee_window_eligible_partners=True, employee_window_partners=partners)
+
+
+@pytest.mark.parametrize("eligible", [False, True])
+@pytest.mark.parametrize("use_constraints", [False, True], ids=["built-in", "constraints"])
+def test_window_partners_above_the_other_employees(eligible, use_constraints):
+    """Two employees and five partners asked for: the move tries the one other employee."""
+    schedule = _window_roster([("Skill C",), ("Skill C",)], ["Skill C", "Skill C"], days=8)
+    _solve_exact(schedule, use_constraints, employee_window_partners=5, employee_window_eligible_partners=eligible)

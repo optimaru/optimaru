@@ -32,7 +32,7 @@
   employee scheduling's `custom_moves.employee_window_partners` (the window swap tries that
   many partners and proposes the best scoring swap; default 1) and
   `custom_moves.employee_window_eligible_partners` (draw the partners among the employees with
-  the seed shift's skill who are not on leave on it).
+  the seed shift's skill who are not on leave on it; the window's other shifts are not checked).
 
 - **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
   time window opens after a vehicle leaves, a candidate route's arrival times depend on its

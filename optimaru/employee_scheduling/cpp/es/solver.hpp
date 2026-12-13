@@ -114,6 +114,7 @@ public:
         int employee_window_partners = 1;
         // Draw the partners among the employees eligible for the seed shift
         // (its skill, not on leave on it) instead of among all employees.
+        // Only the seed shift is checked, not the window's other shifts.
         // Default off.
         bool employee_window_eligible_partners = false;
         // Cap how often the adaptive custom-operator pool gets a turn. Window

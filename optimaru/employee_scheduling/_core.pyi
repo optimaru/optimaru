@@ -496,7 +496,8 @@ class SolverConfig:
         employee_window_eligible_partners: bool
         """Draw the window move's partners among the employees eligible for the seed shift (they
         have its skill and are not on leave on it) instead of among all employees (default
-        False)."""
+        False). Only the seed shift is checked: the window's other shifts may still go to a
+        partner who lacks their skill or is on leave on them, which the score counts."""
         share: float
         """The share of the steps the built-in strategies leave that goes to the use case's own moves (default 0.30):
         each of them has an equal part of those steps, and one part stays with change
