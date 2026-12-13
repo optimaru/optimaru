@@ -807,7 +807,10 @@ A construction places what the solution has unplaced, through the editor, like
   constraints, so give the solve the time its construction needs. An entry that leaves most of a
   large plan unplaced therefore costs at most the time the solve has. The built-in entry 0 stops the
   same way; with the portfolio `"off"` the built-in construction is not told to stop and runs to
-  the end, as before.
+  the end, as before. A sequence use case whose elements are linked (pickup and delivery
+  pairs, precedence, an element bound to one list) names its pool in its traits
+  (`static int unassigned_list(const Solution&)` in `SolutionTraits`), or a stopped construction
+  may split them across lists.
 - **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
   solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
   construction that loops long asks it every so often and returns. `settings.solve` and
