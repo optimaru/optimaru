@@ -23,7 +23,8 @@
   serial schedule of a precedence-feasible list, the same schedule as `serialSchedule` keyed
   by the places in the list; both now share one placement step. Employee scheduling's
   `EmployeeWindowSwapMove` moved from `solver.cpp` into `es/search/moves/window_swap.hpp`
-  (with `randomShiftFromHotEmployee` and the getter types), so a build's `MoveExtension` can
+  (with `randomShiftFromHotEmployee`, the getter types and `noPenalizedEmployees()` /
+  `noShiftsOf()` for a move registered without the calculator), so a build's `MoveExtension` can
   register one with its own window and partners while the ruin window keeps
   `employee_window_max_days`. Nothing else changes: step-limited employee scheduling and
   project job scheduling solves, and seeded Kempe chain runs, end bit for bit as before.

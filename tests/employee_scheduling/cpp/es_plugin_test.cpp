@@ -942,55 +942,61 @@ void verifyTargetDaysPastTheLastShift() {
 
 void verifyWindowSwapFromHeader() {
     std::printf("== (i) window swap move from its header ==\n");
-    EmployeeSchedule s = buildRoster(31);
-    std::mt19937_64 rng(17);
-    randomAssignment(s, rng, /*allowUnassigned=*/false);
-    for (std::size_t i = 0; i < s.shifts.size(); i += 5) s.shifts[i].pinned = true;
-    EmployeeSchedulingIncrementalScoreCalculator calc;
-    optimaru::Editor<EmployeeSchedule> editor(s, calc, optimaru::ScoreChecks::Full);
-    optimaru::Neighborhoods nearby;
-    std::vector<int> noLists;
-    optimaru::OperatorContext<EmployeeSchedule> ctx{editor, nearby, noLists, noLists};
-    const std::vector<int> none;
-    auto eligible =
-            std::make_shared<const std::vector<std::vector<int>>>(buildEligibleEmployees(s));
-    EmployeeWindowSwapMove move(
-            s, /*maxDays=*/14, /*partnerCount=*/3, eligible,
-            [&none]() -> const std::vector<int>& { return none; },
-            [&none](int) -> const std::vector<int>& { return none; });
-    std::vector<int> pinnedTo;
-    for (std::size_t i = 0; i < s.shifts.size(); i += 5)
-        pinnedTo.push_back(s.shifts[i].employeeIndex);
-    int applied = 0;
-    bool ok = true, pinnedKept = true, restored = true;
-    std::vector<int> entities;
-    for (int step = 0; step < 600; ++step) {
-        std::vector<int> before;
-        for (const Shift& shift : s.shifts) before.push_back(shift.employeeIndex);
-        entities.clear();
-        try {
-            if (move.apply(ctx, rng, entities)) {
-                ++applied;
-                editor.score();
-                if (step % 2 == 0) {
-                    move.undo_last(ctx);
+    // A build's options (14 days, 3 eligible partners), then the solver's defaults (3 days, one
+    // partner among everybody, proposed unscored).
+    for (const bool buildOptions : {true, false}) {
+        const std::string label =
+                buildOptions ? "14 days, 3 eligible partners: " : "3 days, 1 partner: ";
+        EmployeeSchedule s = buildRoster(31);
+        std::mt19937_64 rng(17);
+        randomAssignment(s, rng, /*allowUnassigned=*/false);
+        for (std::size_t i = 0; i < s.shifts.size(); i += 5) s.shifts[i].pinned = true;
+        EmployeeSchedulingIncrementalScoreCalculator calc;
+        optimaru::Editor<EmployeeSchedule> editor(s, calc, optimaru::ScoreChecks::Full);
+        optimaru::Neighborhoods nearby;
+        std::vector<int> noLists;
+        optimaru::OperatorContext<EmployeeSchedule> ctx{editor, nearby, noLists, noLists};
+        std::shared_ptr<const std::vector<std::vector<int>>> eligible;
+        if (buildOptions)
+            eligible = std::make_shared<const std::vector<std::vector<int>>>(
+                    buildEligibleEmployees(s));
+        EmployeeWindowSwapMove move(s, buildOptions ? 14 : 3, buildOptions ? 3 : 1, eligible,
+                                    noPenalizedEmployees(), noShiftsOf());
+        std::vector<int> pinnedTo;
+        for (std::size_t i = 0; i < s.shifts.size(); i += 5)
+            pinnedTo.push_back(s.shifts[i].employeeIndex);
+        int applied = 0;
+        bool ok = true, pinnedKept = true, restored = true;
+        std::vector<int> entities;
+        for (int step = 0; step < 600; ++step) {
+            std::vector<int> before;
+            for (const Shift& shift : s.shifts) before.push_back(shift.employeeIndex);
+            entities.clear();
+            try {
+                if (move.apply(ctx, rng, entities)) {
+                    ++applied;
                     editor.score();
-                    for (std::size_t i = 0; i < s.shifts.size(); ++i)
-                        restored = restored && s.shifts[i].employeeIndex == before[i];
+                    if (step % 2 == 0) {
+                        move.undo_last(ctx);
+                        editor.score();
+                        for (std::size_t i = 0; i < s.shifts.size(); ++i)
+                            restored = restored && s.shifts[i].employeeIndex == before[i];
+                    }
                 }
+            } catch (const optimaru::ScoreMismatchError& e) {
+                ok = false;
+                std::printf("  ScoreMismatchError: %s\n", e.what());
+                break;
             }
-        } catch (const optimaru::ScoreMismatchError& e) {
-            ok = false;
-            std::printf("  ScoreMismatchError: %s\n", e.what());
-            break;
+            for (std::size_t k = 0; k < pinnedTo.size(); ++k)
+                pinnedKept = pinnedKept && s.shifts[5 * k].employeeIndex == pinnedTo[k];
         }
-        for (std::size_t k = 0; k < pinnedTo.size(); ++k)
-            pinnedKept = pinnedKept && s.shifts[5 * k].employeeIndex == pinnedTo[k];
+        check(applied > 100,
+              label + "the move applies (" + std::to_string(applied) + " of 600 steps)");
+        check(ok, label + "incremental score == full recompute after every apply and undo");
+        check(restored, label + "undo restores every assignment");
+        check(pinnedKept, label + "pinned shifts never move");
     }
-    check(applied > 100, "the move applies (" + std::to_string(applied) + " of 600 steps)");
-    check(ok, "incremental score == full recompute after every apply and undo");
-    check(restored, "undo restores every assignment");
-    check(pinnedKept, "pinned shifts never move");
     std::printf("\n");
 }
 

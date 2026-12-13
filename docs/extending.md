@@ -736,8 +736,10 @@ add and pull steps of its swap move, with the pull step as a move of its own
 (`es/search/moves/eligible_employees.hpp`) and its window swap move, which a build registers
 with options of its own beside the one `Solver::Config` registers, without the ruin window that
 shares `employee_window_max_days` changing (`es/search/moves/window_swap.hpp`; a build has no
-access to the calculator's employees with a hard violation, so it passes getters that return an
-empty list and every seed shift is a uniform draw), and project job scheduling's serial schedule
+access to the calculator's employees with a hard violation, so it passes `noPenalizedEmployees()`
+and `noShiftsOf()`, which return an empty list, and every seed shift is a uniform draw; a getter
+of its own must return a reference to a list that outlives the call, not a vector by value), and
+project job scheduling's serial schedule
 decoder, by key or in the order of a precedence-feasible list (`serialScheduleInOrder`;
 `pjs/search/moves/serial_schedule.hpp`).
 

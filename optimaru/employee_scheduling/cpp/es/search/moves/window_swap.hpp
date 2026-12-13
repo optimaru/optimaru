@@ -9,8 +9,11 @@
 //
 // The solver hands the move the calculator's employees with a hard violation
 // and their shifts (PenalizedGetter, ShiftsOfGetter). A build's MoveExtension
-// does not see the calculator: getters that return an empty list make every
-// seed shift a uniform draw among the movable ones.
+// does not see the calculator: noPenalizedEmployees() and noShiftsOf() return
+// an empty list, which makes every seed shift a uniform draw among the movable
+// ones. A getter returns a reference, so one of a build's own must return a
+// list that outlives the call: a lambda that returns a std::vector by value
+// still compiles and leaves the move reading a destroyed temporary.
 
 #include <algorithm>
 #include <cstdint>
@@ -30,6 +33,21 @@ namespace es {
 // The employees with a hard violation now, and the shifts of one employee.
 using PenalizedGetter = std::function<const std::vector<int>&()>;
 using ShiftsOfGetter = std::function<const std::vector<int>&(int)>;
+
+// Getters for a move registered without the calculator: no employee has a
+// hard violation, and nobody has shifts (read only when one has).
+inline PenalizedGetter noPenalizedEmployees() {
+    return []() -> const std::vector<int>& {
+        static const std::vector<int> none;
+        return none;
+    };
+}
+inline ShiftsOfGetter noShiftsOf() {
+    return [](int) -> const std::vector<int>& {
+        static const std::vector<int> none;
+        return none;
+    };
+}
 
 // A pinned shift keeps its assignment fixed — moves must never pick one.
 inline bool pinnedShift(const EmployeeSchedule& schedule, int i) {

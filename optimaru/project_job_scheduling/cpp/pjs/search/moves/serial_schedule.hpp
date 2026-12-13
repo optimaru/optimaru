@@ -206,16 +206,25 @@ inline void serialSchedule(const ProjectJobSchedule& schedule, const std::vector
 // with each allocation's place in `order` as its key, without the heap of
 // ready allocations and the keys (cheaper when a search keeps a list).
 // Writes `start`, `end` and `planned` (resized to the allocation count). The
-// order is checked only in debug builds (an assert that it names every
-// allocation): in a release build an allocation listed before one of its
-// predecessors reads that predecessor's `end` from before the call, and one
-// left out keeps its `start`, `end` and `planned` from before the call.
+// order is checked only in debug builds (asserts that it names every
+// allocation once, each after its predecessors): in a release build an
+// allocation listed before one of its predecessors reads that predecessor's
+// `end` from before the call, and one left out keeps its `start`, `end` and
+// `planned` from before the call.
 inline void serialScheduleInOrder(const ProjectJobSchedule& schedule, const std::vector<int>& value,
                                   const std::vector<int>& order, std::vector<int>& start,
                                   std::vector<int>& end, std::vector<int>& planned,
                                   SerialScheduleScratch& scratch) {
     const int count = schedule.allocationCount();
     assert(static_cast<int>(order.size()) == count);
+#ifndef NDEBUG
+    std::vector<char> listed(count, 0);
+    for (int a : order) {
+        assert(a >= 0 && a < count && !listed[a]);
+        for (int p : schedule.allocations[a].predecessorAllocations) assert(listed[p]);
+        listed[a] = 1;
+    }
+#endif
     start.resize(count);
     end.resize(count);
     planned.resize(count);
