@@ -101,6 +101,9 @@ class EmployeeWindowSwapMove final : public optimaru::MoveOperator<EmployeeSched
 public:
     // `eligible`: buildEligibleEmployees of the schedule when partners are
     // drawn from those eligible for the seed shift, nullptr otherwise.
+    // `schedule` is the one the editor works on (or one with the same shifts:
+    // the move keeps its shifts by day), `eligible` is built from it, and the
+    // getters return valid employee and shift indices of it.
     EmployeeWindowSwapMove(const EmployeeSchedule& schedule, int maxDays, int partnerCount,
                            std::shared_ptr<const std::vector<std::vector<int>>> eligible,
                            PenalizedGetter penalized, ShiftsOfGetter shiftsOf)
