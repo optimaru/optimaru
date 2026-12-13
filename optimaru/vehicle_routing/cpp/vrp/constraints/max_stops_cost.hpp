@@ -15,6 +15,16 @@ struct MaxStopsCost final : detail::PerVehicleConstraint {
 
     explicit MaxStopsCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("maxStopsCost", weight, kDefaultLevel) {}
+    // A vehicle without the limit costs 0 whatever its route: a preview
+    // there needs no route written out. With the limit, cost() reads the
+    // written-out route.
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
+                        int /*count*/, double& out) const override {
+        if (!detail::isPool(p, u) && !(p.vehicles[u].maxStops <= 0)) return false;
+        out = 0.0;
+        return true;
+    }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u) || p.vehicles[u].maxStops <= 0) return 0;
         int stops = 0;

@@ -675,6 +675,57 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
     check(parity.declined == 0, "every preview is served");
     std::printf("\n");
 }
+// Time-window segments (vrp/model/time_segments.hpp): on a plan checked to
+// have one window per visit (oneWindowEach), the previews of a plan with
+// waiting time each candidate route from the segments of its pieces instead
+// of walking it. Windows open after departure at random and close soon after
+// the service could start, so most candidate routes wait somewhere and many
+// are late; a late piece is walked until its arrival times rejoin the ones
+// its list has now. `staggered` and `profiles` as above.
+void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
+    std::printf("== Move previews vs applied score (time-window segments%s%s) ==\n",
+                staggered ? ", staggered departures" : "", profiles ? ", two profiles" : "");
+    VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/23);
+    std::mt19937_64 rng(5);
+    for (Visit& visit : plan.visits) {
+        visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(rng() % (6 * 3600));
+        visit.maxEndTime =
+                visit.minStartTime + visit.serviceDuration + static_cast<Seconds>(rng() % 7200);
+    }
+    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+        Vehicle& vehicle = plan.vehicles[v];
+        vehicle.departureTime = hourMinute(7, 0) + (staggered ? static_cast<Seconds>(900 * v) : 0);
+        vehicle.endLocationIndex = v % 2 == 1 ? vehicle.startLocationIndex : -1;
+        vehicle.visitIndices.clear();
+    }
+    if (profiles) {
+        Matrix slower = plan.durationMatrices.front();
+        for (auto& row : slower)
+            for (Seconds& cell : row) cell = cell * 3 / 2 + static_cast<Seconds>(rng() % 600);
+        plan.durationMatrices.push_back(std::move(slower));
+        plan.distanceMatrices.push_back(plan.distanceMatrices.front());
+        for (std::size_t v = 0; v < plan.vehicles.size(); v += 2) plan.vehicles[v].profileIndex = 1;
+    }
+    plan.unassignedVisitIndices.clear();
+    for (std::size_t i = 0; i < plan.visits.size(); ++i) {
+        if (i + 4 >= plan.visits.size())
+            plan.unassignedVisitIndices.push_back(static_cast<int>(i));
+        else
+            plan.vehicles[i % plan.vehicles.size()].visitIndices.push_back(static_cast<int>(i));
+    }
+    plan.oneWindowEach = true;
+
+    VehicleRoutingIncrementalScoreCalculator calculator;
+    optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
+    const optimaru::testing::PreviewParity parity =
+            optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/23, /*trials=*/4000);
+    std::printf("    %d moves checked, %d previewed, %d declined\n", parity.checked,
+                parity.previewed, parity.declined);
+    check(parity.all_equal() && parity.previewed > 1000, "every preview equals the applied score");
+    check(parity.declined == 0, "every preview is served");
+    check(calculator.current_score().hard < 0, "the routes are late (lateness is exercised)");
+    std::printf("\n");
+}
 // -------------------------------------------------------------------------
 // stop_at_first_feasible's best-score limit (0, INT64_MIN, INT64_MIN): the
 // engine compares hard only (soft -inf), so no soft score, however low,
@@ -716,6 +767,8 @@ int main() {
                                   /*profiles=*/true);
     testPreviewsMatchAppliedScore(/*nonMetric=*/true, /*waiting=*/false, /*staggered=*/true,
                                   /*profiles=*/true);
+    testTimedPreviewsMatchAppliedScore(/*staggered=*/false, /*profiles=*/false);
+    testTimedPreviewsMatchAppliedScore(/*staggered=*/true, /*profiles=*/true);
     testSolveIntegrity();
     testFullAssert();
     testSearchStrategiesAreConsistent();

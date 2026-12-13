@@ -394,6 +394,46 @@ void verifyPreviews() {
               "two profiles and end depots: every preview equal to the applied score");
     }
     {
+        // Time-window segments: the plan checked to have one window per visit
+        // (oneWindowEach), windows that open after departure at random and
+        // close soon after, vehicle end times that bite, staggered
+        // departures, round trips and a second profile. maxEndTimeCost and
+        // vehicleMaxEndTimeCost time each candidate route from the segments
+        // of its pieces (RouteSumsContext::timedWalk), walking a late piece
+        // only until it rejoins its own schedule, and the unset route
+        // policies answer 0 without the route written out.
+        VehicleRoutePlan timed = plan;
+        std::mt19937_64 windowRng(17);
+        for (Visit& visit : timed.visits) {
+            visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(windowRng() % (6 * 3600));
+            visit.maxEndTime = visit.minStartTime + visit.serviceDuration +
+                               static_cast<Seconds>(windowRng() % 7200);
+        }
+        Matrix slower = timed.durationMatrices.front();
+        for (auto& row : slower)
+            for (Seconds& cell : row) cell = cell * 3 / 2 + static_cast<Seconds>(windowRng() % 600);
+        timed.durationMatrices.push_back(std::move(slower));
+        timed.distanceMatrices.push_back(timed.distanceMatrices.front());
+        for (std::size_t v = 0; v < timed.vehicles.size(); ++v) {
+            Vehicle& vehicle = timed.vehicles[v];
+            vehicle.departureTime = hourMinute(7, 0) + static_cast<Seconds>(900 * v);
+            vehicle.maxEndTime = hourMinute(15, 0);
+            if (v % 2 == 1) vehicle.endLocationIndex = vehicle.startLocationIndex;
+            if (v % 3 == 0) vehicle.profileIndex = 1;
+        }
+        timed.oneWindowEach = true;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
+        optimaru::Editor<VehicleRoutePlan> editor(timed, calculator, optimaru::ScoreChecks::Full);
+        const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
+                editor, calculator, /*seed=*/17, /*trials=*/4000);
+        std::printf("    time-window segments: %d moves checked, %d previewed, %d declined\n",
+                    parity.checked, parity.previewed, parity.declined);
+        check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
+              "time-window segments: every preview equal to the applied score");
+        check(calculator.score().hard < 0, "time-window segments: the routes are late");
+    }
+    {
         // Profile visits: three entries, one vehicle on none, forbidden and
         // preferred visits spread over the routes. The two components answer
         // from their tables, reading the pieces in place.
@@ -524,10 +564,12 @@ void verifyPiecewiseByHand() {
     }
     // The three summed components, visitOrderCost and the two profile visit
     // components: this plan states no order and no profile visits, so their
-    // answer is 0 for any candidate route.
-    check(compared == 6,
-          "the three summed unit components, visitOrderCost and the two profile visit "
-          "components compared");
+    // answer is 0 for any candidate route. vehicleMaxEndTimeCost and the five
+    // route policies with a limit: no vehicle sets one, so theirs is 0 too.
+    // vehicleFixedCost: the fixed cost of a route that holds a visit.
+    check(compared == 13,
+          "the three summed unit components, visitOrderCost, the two profile visit "
+          "components, vehicleMaxEndTimeCost, the five limits and vehicleFixedCost compared");
     // The pool as a unit: every summed component costs it 0 from pieces too.
     for (const auto& c : constraints) {
         if (!c->supports_piecewise_preview()) continue;
@@ -559,8 +601,10 @@ void verifyPiecewiseByHand() {
               g->name + ": piecewise answer equals the hand-counted unrouted penalty");
     }
 
-    // Lateness: a deadline the candidate route cannot meet is declined, not
-    // answered; cost() on the written-out route then reports the minutes.
+    // Lateness on a plan not checked for one window per visit
+    // (oneWindowEach false): a deadline the candidate route cannot meet is
+    // declined, not answered; cost() on the written-out route then reports
+    // the minutes.
     {
         plan.visits[4].maxEndTime = 60;  // a minute after departure
         calculator.rebuild(plan);
@@ -583,6 +627,36 @@ void verifyPiecewiseByHand() {
                   "lateness declines on a plan with waiting");
         }
         plan.visits[6].minStartTime = 0;
+    }
+
+    // The same plan checked for one window per visit: the time-window
+    // segments answer the late and the waiting candidate route exactly, and
+    // vehicleMaxEndTimeCost its end, for every piece kind (forward, reversed,
+    // pool, detached).
+    {
+        plan.oneWindowEach = true;
+        plan.vehicles[0].maxEndTime = plan.vehicles[0].departureTime + 2 * 3600;
+        plan.visits[4].maxEndTime = 60;                                     // late
+        plan.visits[7].maxEndTime = plan.vehicles[0].departureTime + 1800;  // late, reversed piece
+        plan.visits[6].minStartTime = plan.vehicles[0].departureTime + 3600;  // waiting
+        calculator.rebuild(plan);
+        int timed = 0;
+        for (const auto& c : constraints) {
+            if (c->name != "maxEndTimeCost" && c->name != "vehicleMaxEndTimeCost") continue;
+            double piecewise = -1.0;
+            const bool answered = c->piecewise_cost(plan, 0, pieces, 5, piecewise);
+            const double walked = c->cost(plan, 0, written);
+            check(answered && piecewise == walked && walked > 0.0,
+                  c->name + ": time-window segments answer the late, waiting route exactly");
+            ++timed;
+        }
+        check(timed == 2, "both time components compared");
+        plan.oneWindowEach = false;
+        plan.vehicles[0].maxEndTime = 0;
+        plan.visits[4].maxEndTime = 48 * 3600;
+        plan.visits[7].maxEndTime = 48 * 3600;
+        plan.visits[6].minStartTime = 0;
+        calculator.rebuild(plan);
     }
 
     // An assembly whose only summed component is the global: its reset() is

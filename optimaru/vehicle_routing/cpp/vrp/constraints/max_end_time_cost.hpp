@@ -13,12 +13,17 @@ namespace vrp {
 // is on time when its arrival meets one window's end, and late against the
 // last one otherwise. The vehicle's own end time is vehicleMaxEndTimeCost.
 //
-// Lateness is not a sum along the route, so the sums answer a preview only
-// as "none": on a plan where no visit waits for its window, every service on
-// the candidate route finishes before its earliest deadline when the route's
-// own finish time does (a plan with a break, or a visit with several windows,
-// counts as one with waiting). Otherwise the preview declines and the
-// calculator walks the written-out route (cost()), still exact.
+// Previewed from the shared sums. On a plan where no visit waits for its
+// window, every service on the candidate route finishes before its earliest
+// deadline when the route's own finish time does, which settles most
+// previews at once (a plan with a break, or a visit with several windows,
+// counts as one with waiting). Otherwise, on a plan without breaks whose
+// visits have one window each, the candidate route is timed piece by piece
+// with the time-window segments of the pieces (RouteSumsContext::timedWalk):
+// O(1) per piece that is on time, and a late piece is walked only up to the
+// point where its arrival times rejoin the ones it has now. A plan with
+// breaks or several windows on a visit is previewed by walking the
+// written-out route (cost()), still exact.
 struct MaxEndTimeCost final : detail::SummedUnitConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -32,16 +37,18 @@ struct MaxEndTimeCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        if (!sums_->noWaiting()) return false;
-        const detail::RouteSumsContext::PieceWalk walk =
-                sums_->walk(unit, pieces, count, /*withMinEnd=*/true);
-        if (!walk.any) {
-            out = 0.0;
-            return true;
+        if (sums_->noWaiting()) {
+            const detail::RouteSumsContext::PieceWalk walk =
+                    sums_->walk(unit, pieces, count, /*withMinEnd=*/true);
+            const Seconds finish = plan.vehicles[unit].departureTime + walk.drive + walk.service;
+            if (!walk.any || finish <= walk.minEnd) {
+                out = 0.0;
+                return true;
+            }
         }
-        const Seconds finish = plan.vehicles[unit].departureTime + walk.drive + walk.service;
-        if (finish > walk.minEnd) return false;
-        out = 0.0;
+        if (!sums_->timed()) return false;
+        out = static_cast<double>(
+                sums_->timedWalk(unit, pieces, count, /*withLateness=*/true).lateMinutes);
         return true;
     }
 
