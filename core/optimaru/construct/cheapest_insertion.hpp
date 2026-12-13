@@ -54,6 +54,10 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     if (next == order.size()) return;  // not told to stop: the default path ends here
     int pool = optimaru::unassigned_list_of<Traits>(solution);
     if (pool < 0 && config.solve != nullptr) pool = config.solve->unassigned_list;
+    // Every traits pool is one of the lists (vehicle routing, pickup and
+    // delivery, food packaging: asserted in their tests); a pool out of range
+    // is a broken trait, and the tail then goes round the lists like a solve
+    // without a pool rather than writing out of bounds.
     for (std::size_t k = next; k < order.size(); ++k) {
         const int list =
                 pool >= 0 && pool < list_count
