@@ -406,7 +406,9 @@ To change how the initial solution is built:
 2. **A domain constructor.** Build a full or partial solution in the use case's
    `Solver` before calling the engine. The engine keeps what is assigned and
    fills in only the rest. Pickup-delivery's pair construction places each pickup
-   together with its drop-off this way.
+   together with its drop-off this way. Set `settings.construction.prebuilt = true`
+   on such a start (not on a caller's seed) so that a
+   [construction portfolio](#constructions-of-your-own) can replace it.
 3. **In place of the engine's.** Register it on the engine's solver:
    `solver.set_construction([](optimaru::Editor<Solution>& editor, const optimaru::ConstructionSettings& settings, std::uint64_t seed) { ... })`.
    It runs once per solve, before the search, and in every start of a multi-start
@@ -726,6 +728,74 @@ point; `tests/test_layout.py` keeps the include in every use case's solver file.
 Builds of 0.18.1 and earlier defined `<ns>::ext::register_moves(engine, config, problem)`, which
 the use case's solver called. Nothing calls it any more and a header that still defines it
 compiles without its moves: move its body into `add_moves` and register the class.
+
+## Constructions of your own
+
+A use case or a plugin may add construction heuristics to a solution type without changing an
+engine file, and let the solve try them across its starts. The engine holds the interface,
+[`optimaru::ConstructionExtension<Solution>`](../core/optimaru/construct/construction_extension.hpp),
+a list of them per solution type, and the **construction portfolio** that runs them. An
+extension adds named constructions to the portfolio it is handed; registration is one line, as
+for [move extensions](#a-builds-own-moves), and may sit in the same `<ns>/ext/moves.hpp`:
+
+```cpp
+namespace <ns>::ext {
+class Constructions final : public optimaru::ConstructionExtension<Problem> {
+public:
+    void add_constructions(optimaru::ConstructionPortfolio<Problem>& portfolio,
+                           const Problem& problem) override {
+        portfolio.add("sweep", [](optimaru::Editor<Problem>& editor,
+                                  const optimaru::ConstructionSettings& settings,
+                                  std::uint64_t seed) { /* place what is unplaced */ });
+        portfolio.add_repair<RegretInsertion>("regret");  // a RepairOperator as a construction
+    }
+};
+inline const bool registered = optimaru::register_construction_extension<Constructions>();
+}
+```
+
+Entry 0 of the portfolio is always the use case's own construction (`set_construction`, or
+the start the use case laid out itself, below) or the built-in one; the registered entries
+follow in registration order. What the solve does with them is the caller's choice, in
+`config.construction`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `portfolio` | `"off"` | `"off"`: entry 0 only, and the extensions are not even asked: a solve is the same, draw for draw, whether or not any is registered. `"rotate"`: start `i` of a multi-start run (`run.parallel_solver_count`) uses entry `i mod n`, so one start is entry 0 and the same solve as `"off"`. `"best"`: every start runs every entry from the same start, while the budget lasts, and keeps the one with the best score (the earlier entry on ties). |
+| `portfolio_seconds` | `0` | `"best"`: the wall time all entries of one start may take together; `0` is a tenth of `stop.time_limit_seconds`. Entry 0 always runs in full; when the budget is spent, the entry running is told to stop (below) and the rest are skipped. |
+
+A construction places what the solution has unplaced, through the editor, like
+`set_construction`'s (above). What a portfolio entry can count on:
+
+- **It runs only on a start nobody seeded.** A warm start (the caller placed something) runs no
+  portfolio. A use case that lays out its start itself before the engine (knapsack, max cut,
+  quadratic assignment, bin packing, box sizing, container loading, assembly line balancing,
+  semiconductor scheduling) sets `settings.construction.prebuilt` when that start is its own:
+  the entries other than the first then begin from it with every non-pinned value (assignment
+  shape) or every element (sequence shape) unplaced.
+- **What it leaves is finished for it.** The built-in construction places whatever an entry
+  other than the first left unplaced, so every candidate is complete.
+- **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
+  solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
+  construction that loops long asks it every so often and returns. `settings.solve` and
+  `settings.nearby` are the solve's settings and nearby lists. `seed` is the start's seed.
+- **Every start runs its own copy at the same time**, as with `set_construction`: what an entry
+  refers to by reference or pointer must be safe to use concurrently, and `add_constructions`
+  must not write to state the starts share.
+- **A repair is a construction too.** `portfolio.add_repair(name, make)` (or
+  `add_repair<Repair>(name)`) offers a [`RepairOperator`](#a-repair-of-your-own) as a
+  construction: `make` makes a fresh one for every run, and its `recreate` gets every unplaced
+  element or entity at once, as after a ruin of everything, with a `GreedyRepair` and an element
+  index built for the run. One heuristic so serves both roles; register the same class with
+  `engine.add_repair_operator(...)` in a move extension's `add_moves` to use it as a repair.
+
+`run_construction_portfolio(editor, settings, nearby, own, built)` runs a portfolio by hand;
+`Solver::solve` calls it, and so may a use case that solves without the engine's `Solver`.
+This repository registers no construction extension. Use cases whose start is not the engine
+construction's nor laid out in one place before it run their portfolio entries only where they
+go through it: pickup and delivery's pair construction, vehicle routing's group construction on
+a constraint list, and employee scheduling's day-aware seed are laid out before the engine on
+every start, and a portfolio there sees a warm start.
 
 ## A build's own run settings and search hooks
 

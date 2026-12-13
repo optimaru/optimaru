@@ -36,6 +36,9 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const MaxCutProb
     // is then no lower than where the search stands, and a stage would take
     // the place of the kicks.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
+    // The start is the domain construction's, not a caller's seed: the
+    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = !seeded;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;

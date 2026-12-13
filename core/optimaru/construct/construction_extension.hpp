@@ -231,13 +231,13 @@ void unplace_all(Editor<Solution>& editor) {
 // not Off; with Off it returns at once and changes nothing).
 //
 //   own        the use case's construction, entry 0 (empty: the built-in one);
-//   built      true when the solution already holds entry 0's result: a use
-//              case that builds its start itself, before Solver::solve, and
-//              calls this (or sets ConstructionSettings::prebuilt) on it.
-//              The other entries then start from it with every non-pinned
-//              value (assignment) or every element (sequence) unplaced.
-//              false: the solution holds nothing placed (nothing_placed) and
-//              entry 0 runs here too;
+//   built      true when the use case built the start itself, before
+//              Solver::solve (ConstructionSettings::prebuilt): entry 0 then
+//              completes what it left (a no-op on a complete start) and the
+//              other entries start from it with every non-pinned value
+//              (assignment) or every element (sequence) unplaced. false: the
+//              solution holds nothing placed (nothing_placed), and every
+//              entry starts from it;
 //   nearby     the solve's nearby lists (may be empty);
 //   interrupted whether the solve was asked to stop or reached its time
 //              limit (empty: never).
@@ -280,49 +280,34 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
         if (i != 0) Construction<Solution>::run(editor, base);
     };
 
+    // The start every entry after the first begins from: the solution as
+    // given, or (built) the same with everything unplaced.
+    std::unique_ptr<Snapshot> given;
+    if (!built && best_mode) given = std::make_unique<Snapshot>(Snapshot::take(editor.solution()));
+    const auto reset = [&] {
+        if (built) {
+            detail::unplace_all(editor);
+        } else if (given) {
+            Snapshot::restore(editor, *given);
+        }
+    };
+
     if (!best_mode) {
         const std::size_t pick = base.start < 0 ? 0 : static_cast<std::size_t>(base.start) % n;
-        if (pick == 0) {
-            if (!built) run_entry(0);
-            return;
-        }
-        if (built) detail::unplace_all(editor);
+        if (pick != 0 && built) reset();
         run_entry(pick);
         return;
     }
 
     // Best. Entry 0 first, always in full: it is what the solve would run.
-    if (!built) {
-        const Snapshot start = Snapshot::take(editor.solution());
-        run_entry(0);
-        if (n == 1) return;
-        Snapshot best = Snapshot::take(editor.solution());
-        Score best_score = editor.score();
-        std::size_t best_index = 0;
-        std::size_t last = 0;
-        for (std::size_t i = 1; i < n && !run_settings.stop_requested(); ++i) {
-            Snapshot::restore(editor, start);
-            run_entry(i);
-            last = i;
-            const Score score = editor.score();
-            if (score > best_score) {
-                best_score = score;
-                best_index = i;
-                Snapshot::capture(best, editor.solution());
-            }
-        }
-        if (best_index != last) Snapshot::restore(editor, best);
-        return;
-    }
+    run_entry(0);
     if (n == 1) return;
     Snapshot best = Snapshot::take(editor.solution());
     Score best_score = editor.score();
     std::size_t best_index = 0;
     std::size_t last = 0;
-    detail::unplace_all(editor);
-    const Snapshot start = Snapshot::take(editor.solution());
     for (std::size_t i = 1; i < n && !run_settings.stop_requested(); ++i) {
-        if (i > 1) Snapshot::restore(editor, start);
+        reset();
         run_entry(i);
         last = i;
         const Score score = editor.score();

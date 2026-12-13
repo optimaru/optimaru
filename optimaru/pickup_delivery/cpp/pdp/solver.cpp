@@ -1031,6 +1031,14 @@ void Solver::solve(PdpRoutePlan& plan) {
         });
         return;
     }
+    // The pair construction's start is this solver's own unless the caller
+    // routed something: the construction portfolio
+    // (construct/construction_extension.hpp) may replace it.
+    Config own = config_;
+    own.construction_prebuilt =
+            config_.construction_prebuilt ||
+            std::all_of(plan.vehicles.begin(), plan.vehicles.end(),
+                        [](const Vehicle& vehicle) { return vehicle.nodeIndices.empty(); });
     // Empty pool so the construction heuristic places every stop itself.
     if (config_.pair_construction_heuristic && !plan.vehicles.empty())
         constructPairs(plan, config_.first_fit_decreasing, *groups);
@@ -1050,11 +1058,11 @@ void Solver::solve(PdpRoutePlan& plan) {
         const auto solveOne = [](const Config& config, PdpRoutePlan& candidate, int) {
             Solver(config).solve(candidate);
         };
-        optimaru::solve_parallel_starts(config_, plan, solveOne);
+        optimaru::solve_parallel_starts(own, plan, solveOne);
         return;
     }
 
-    optimaru::Settings engineConfig = buildEngineConfig(config_, plan);
+    optimaru::Settings engineConfig = buildEngineConfig(own, plan);
     PdpIncrementalScoreCalculator calculator;
     optimaru::Solver<PdpRoutePlan> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);

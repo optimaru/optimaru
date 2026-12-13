@@ -1072,12 +1072,16 @@ void Solver::solve(EmployeeSchedule& schedule) {
     }
 
     ScoreCalculator::prepare(schedule);  // intern skills / precompute day indices
+    // The day-aware seed is this solver's own start, not a caller's: the
+    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    Config own = config_;
+    own.construction_prebuilt = config_.construction_prebuilt || optimaru::nothing_placed(schedule);
     seedDayAwareInitialRoster(config_, schedule);
 
     // Independent parallel starts: each one is a single-start Solver of its
     // own, on a copy of the seeded roster.
     if (config_.parallel_solver_count > 1) {
-        optimaru::solve_parallel_starts(config_, schedule,
+        optimaru::solve_parallel_starts(own, schedule,
                                         [](const Config& config, EmployeeSchedule& candidate, int) {
                                             Solver worker(config);
                                             worker.solve(candidate);
@@ -1087,7 +1091,7 @@ void Solver::solve(EmployeeSchedule& schedule) {
 
     EmployeeSchedulingIncrementalScoreCalculator calculator;
     runEngine(
-            config_, schedule, calculator,
+            own, schedule, calculator,
             [&calculator]() -> const std::vector<int>& { return calculator.penalizedEmployees(); },
             [&calculator](int e) -> const std::vector<int>& {
                 return calculator.employeeShifts()[e];
@@ -1104,6 +1108,8 @@ void Solver::solve(EmployeeSchedule& schedule,
     const auto deadline = solveStart + config_.time_limit;
     ScoreCalculator::prepare(schedule);
     const auto tSeed = Clock::now();
+    Config own = config_;  // as in solve(schedule)
+    own.construction_prebuilt = config_.construction_prebuilt || optimaru::nothing_placed(schedule);
     seedDayAwareInitialRoster(config_, schedule);
     logPhase("seed", tSeed);
 
@@ -1112,7 +1118,7 @@ void Solver::solve(EmployeeSchedule& schedule,
         // structural groups at reset and leaves all others on the generic path.
         const auto tEngine = Clock::now();
         runEngine(
-                config_, schedule, calculator,
+                own, schedule, calculator,
                 [&calculator]() -> const std::vector<int>& { return calculator.penalized_units(); },
                 [&calculator](int e) -> const std::vector<int>& {
                     return calculator.members_per_unit()[e];

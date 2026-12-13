@@ -47,6 +47,9 @@ optimaru::Settings engineConfigOf(const Solver::Config& config,
     // solve that starts from an assignment the caller gave has no stages: the
     // start's score is then no lower than where the search stands.
     if (!seeded) engineConfig.acceptance.history_growth = 2.0;
+    // The start is the domain construction's, not a caller's seed: the
+    // construction portfolio (construct/construction_extension.hpp) may replace it.
+    engineConfig.construction.prebuilt = !seeded;
 
     engineConfig.moves.change_weight = 0.0;
     engineConfig.moves.swap_weight = 1.0;

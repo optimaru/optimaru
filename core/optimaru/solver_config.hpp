@@ -95,6 +95,10 @@ struct SolverConfigBase {
     // Internal to solve_parallel_starts, which sets it on each start's copy
     // of the Config (ConstructionSettings::start). 0 in any other solve.
     int start_index = 0;
+    // A use case that lays out its start before the engine and runs its starts
+    // through a nested solve sets it on the starts' Config when that start is
+    // its own, not a caller's seed (ConstructionSettings::prebuilt).
+    bool construction_prebuilt = false;
 
 #ifdef OPTIMARU_EXT_RUN
     // The build's own run settings (settings.hpp, extension point), which
@@ -265,6 +269,7 @@ Settings settings_from(const Config& config) {
         settings.construction.portfolio = config.construction_portfolio;
         settings.construction.portfolio_seconds = config.construction_portfolio_seconds;
         settings.construction.start = config.start_index;
+        settings.construction.prebuilt = config.construction_prebuilt;
     }
     if constexpr (std::is_base_of_v<AcceptanceConfig, Config>) {
         AcceptanceSettings& acceptance = settings.acceptance;

@@ -57,6 +57,10 @@ cheapest insertion finds the best list and position for each element.
 - To change it for one use case: a difficulty order, or a construction of the use
   case's own registered with `Solver::set_construction`
   ([Construction instead of search](extending.md#construction-instead-of-search)).
+- To try several: constructions registered for the solution type
+  (`ConstructionExtension`), which `config.construction.portfolio` spreads over the
+  starts (`"rotate"`) or runs all of, keeping the best (`"best"`)
+  ([Constructions of your own](extending.md#constructions-of-your-own)).
 
 ### 2. Current and best
 

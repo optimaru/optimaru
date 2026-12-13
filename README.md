@@ -412,7 +412,9 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
   (`search/operators.hpp`) or `RepairOperator` (`insert/repair_pool.hpp`) and register them
   with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`;
-  `set_acceptor_factory` swaps the acceptor. (Simulated
+  `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
+  (`construct/construction_extension.hpp`) adds constructions that
+  `config.construction.portfolio` tries across the starts. (Simulated
   annealing needs none for its starting temperature: with
   `start_temperature_fraction` the engine sizes it from the start's soft level.)
 
@@ -518,7 +520,10 @@ core/optimaru/
 │                                 first_fit (decreasing), cheapest_insertion
 │                                 (both place with insert/placement.hpp);
 │                                 construction, which picks by shape and is
-│                                 replaced by Solver::set_construction
+│                                 replaced by Solver::set_construction;
+│                                 construction_extension, the constructions
+│                                 a use case or plugin registers and the
+│                                 portfolio that tries them
 ├── stop/                         when a solve ends, one file per criterion:
 │                                 max_runtime, no_improvement_time, max_steps,
 │                                 no_improvement_steps, target_score,

@@ -33,6 +33,22 @@
   many partners and proposes the best scoring swap; default 1) and
   `custom_moves.employee_window_eligible_partners` (draw the partners among the employees with
   the seed shift's skill who are not on leave on it; the window's other shifts are not checked).
+- **Constructions of your own, tried across the starts.** A use case or a plugin registers
+  construction heuristics for a solution type with `ConstructionExtension` and
+  `register_construction_extension` (`core/optimaru/construct/construction_extension.hpp`), and
+  `config.construction.portfolio` (every use case) decides what a solve does with them, after the
+  use case's own or the built-in construction: `"off"` (the default) runs that one only and a solve
+  is unchanged, bit for bit, whether or not any construction is registered; `"rotate"` gives start
+  `i` of a multi-start run construction `i mod n`, so one start is the same solve as `"off"`;
+  `"best"` runs every construction on every start and keeps the best, within
+  `config.construction.portfolio_seconds` (default `0`: a tenth of the time limit). A caller's
+  warm start runs none. A `RepairOperator` is a construction too
+  (`ConstructionPortfolio::add_repair`), so one insertion heuristic serves as a repair and as a
+  construction. Use cases that lay out their start before the engine (knapsack, max cut,
+  quadratic assignment, bin packing, box sizing, container loading, assembly line balancing,
+  semiconductor scheduling, employee scheduling, pickup and delivery) mark that start as their
+  own (`ConstructionSettings::prebuilt`), so a portfolio can replace it. Docs:
+  [Constructions of your own](docs/extending.md#constructions-of-your-own).
 - **A repair of your own beside the greedy one.** `Solver::add_repair_operator` registers a
   `RepairOperator` (`core/optimaru/insert/repair_pool.hpp`), the repair counterpart of a custom
   ruin: every ruin and recreate of the search (the destroy-repair move, the iterated local
