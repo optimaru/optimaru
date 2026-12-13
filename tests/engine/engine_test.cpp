@@ -3586,6 +3586,32 @@ void testConstructionPortfolio() {
     }
 }
 
+// The SISR ruin caps a string at the average length of the routes in use: idle
+// vehicles do not shorten it.
+void testSisrStringCap() {
+    std::printf("== the SISR string cap ==\n");
+    TspSolution s;
+    for (int i = 0; i < 20; ++i) s.city.emplace_back(static_cast<double>(i), 0.0);
+    s.routes.assign(10, {});  // one route of 20 visits, nine idle vehicles
+    for (int i = 0; i < 20; ++i) s.routes[0].push_back(i);
+    TspCalculator objective;
+    optimaru::Editor<TspSolution> editor(s, objective);
+    optimaru::Neighborhoods nearby;
+    nearby.build(20, 5, [&s](int a, int b) { return dist(s, a, b); });
+    std::vector<int> list(20, 0), position(20);
+    std::iota(position.begin(), position.end(), 0);
+    optimaru::OperatorContext<TspSolution> ctx{editor, nearby, list, position};
+    optimaru::SisrRuin<TspSolution> ruin(1, 12);
+    std::mt19937_64 rng(7);
+    std::size_t longest = 0;
+    for (int draw = 0; draw < 200; ++draw) {
+        longest = std::max(longest, ruin.select_ruin_set(ctx, 20, rng).size());
+    }
+    // Over all ten lists the average would be 2; over the one in use it is 20,
+    // so the string reaches the operator's own bound of 12.
+    check(longest == 12, "the string cap counts only the routes in use");
+}
+
 // The step's move table: one draw over every single move, each entry on its
 // share of all steps.
 void testMoveTable() {
@@ -3787,6 +3813,7 @@ int main() {
     testOperatorPools();
     testCustomRepair();
     testConstructionPortfolio();
+    testSisrStringCap();
     testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);

@@ -95,6 +95,17 @@
   CVRP is not slower (1.02× on four X instances). Paired 30-second solves on 38 instances: 10
   shorter, 28 equal, none longer.
 
+- **The SISR ruin's strings follow the routes in use.** `sisrRuin` caps a string at the average
+  route length, as in the paper, but averaged over every list, idle vehicles included: on a
+  fleet where most vehicles stay home (the Solomon and Gehring & Homberger fleets, a large CVRP
+  fleet) that capped every string at a visit or two. It now averages over the lists that hold
+  visits, and also counts only those toward `sisr_max_string_removals`. The settings and their
+  defaults are unchanged; solves of vehicle routing and pickup-delivery take other paths than
+  before. Paired 30-second solves of the vehicle routing defaults (seeds 1 and 2, shorter /
+  equal / longer): Gehring & Homberger 200/400, 72 pairs, 40/11/21, 0.33% shorter on average;
+  Solomon, 56 pairs, 21/19/16, 0.12% shorter; CVRP Set X, 48 pairs, 24/8/16, 0.11% shorter.
+  New engine test: the SISR string cap.
+
 - **The Claude Code plugin runs optimaru 0.18.2** (plugin version 1.1.4). Nothing changes in the package.
 
 ## 0.18.2
