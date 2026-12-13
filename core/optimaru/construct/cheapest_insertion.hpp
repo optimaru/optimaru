@@ -4,8 +4,6 @@
 #ifndef OPTIMARU_CONSTRUCT_CHEAPEST_INSERTION_HPP
 #define OPTIMARU_CONSTRUCT_CHEAPEST_INSERTION_HPP
 
-#include <type_traits>
-#include <utility>
 #include <vector>
 
 #include "optimaru/construct/initialization_order.hpp"
@@ -28,18 +26,6 @@ namespace optimaru {
 // config.solve), else to the ends of the lists in turn. The solver sets it
 // only for the construction portfolio (construction_extension.hpp); a solve
 // without one runs this to the end.
-
-namespace detail {
-// Whether a sequence solution's traits name an unassigned pool
-// (SolutionTraits<S>::unassigned_list(s)).
-template <typename Traits, typename Solution, typename = void>
-struct TraitsNamePool : std::false_type {};
-template <typename Traits, typename Solution>
-struct TraitsNamePool<
-        Traits, Solution,
-        std::void_t<decltype(Traits::unassigned_list(std::declval<const Solution&>()))>>
-    : std::true_type {};
-}  // namespace detail
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -65,10 +51,9 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
         if (config.stop_requested && config.stop_requested()) break;
         optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
     }
-    int pool = config.solve != nullptr ? config.solve->unassigned_list : -1;
-    if constexpr (detail::TraitsNamePool<Traits, Solution>::value) {
-        pool = Traits::unassigned_list(solution);
-    }
+    if (next == order.size()) return;  // not told to stop: the default path ends here
+    int pool = optimaru::unassigned_list_of<Traits>(solution);
+    if (pool < 0 && config.solve != nullptr) pool = config.solve->unassigned_list;
     for (std::size_t k = next; k < order.size(); ++k) {
         const int list =
                 pool >= 0 && pool < list_count

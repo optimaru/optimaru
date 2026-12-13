@@ -767,6 +767,24 @@ private:
     double total_ = 0.0;
 };
 
+// A TSP whose traits name an unassigned pool: the last list.
+struct PooledTsp : TspSolution {};
+
+}  // namespace
+
+template <>
+struct optimaru::SolutionTraits<PooledTsp> : optimaru::SolutionTraits<TspSolution> {
+    static int unassigned_list(const PooledTsp& s) { return static_cast<int>(s.routes.size()) - 1; }
+};
+
+namespace {
+
+class PooledTspCalculator final : public optimaru::Objective<PooledTsp> {
+public:
+    void rebuild(PooledTsp&) override {}
+    Score score() override { return {0, 0.0}; }
+};
+
 TspSolution buildTsp(int routeCount) {
     TspSolution s;
     s.city = {{0, 0}, {10, 1}, {9, 8}, {2, 9}, {5, 5}, {12, 6}, {1, 4}, {7, 12}};
@@ -3635,17 +3653,43 @@ void testConstructionPortfolio() {
                                 routeLength(t, t.routes[1])) < 1e-9,
               "cheapest insertion told to stop parks the rest in the unassigned list");
 
+        // The traits' pool comes first (pickup and delivery names its pool
+        // only there), and without any pool the rest go to the lists in turn.
+        asked = 0;
+        PooledTsp pooled;
+        pooled.city = buildTsp(1).city;
+        pooled.routes.assign(3, {});
+        PooledTspCalculator pooledCalculator;
+        optimaru::Editor<PooledTsp> pooledEditor(pooled, pooledCalculator);
+        optimaru::cheapest_insertion(pooledEditor, cs);  // cs names list 1; the traits list 2
+        check(pooled.routes[2].size() >= pooled.city.size() - 2 &&
+                      pooled.routes[0].size() + pooled.routes[1].size() + pooled.routes[2].size() ==
+                              pooled.city.size(),
+              "the traits' unassigned list takes the rest");
+        asked = 0;
+        optimaru::ConstructionSettings noPool;
+        noPool.stop_requested = cs.stop_requested;
+        TspSolution spread = buildTsp(3);
+        TspCalculator spreadCalculator;
+        optimaru::Editor<TspSolution> spreadEditor(spread, spreadCalculator);
+        optimaru::cheapest_insertion(spreadEditor, noPool);
+        std::vector<int> all;
+        for (const auto& route : spread.routes) all.insert(all.end(), route.begin(), route.end());
+        std::sort(all.begin(), all.end());
+        bool once = all.size() == spread.city.size();
+        for (std::size_t i = 0; once && i < all.size(); ++i) once = all[i] == static_cast<int>(i);
+        check(once && spread.routes[0].size() >= 2 && spread.routes[1].size() >= 2 &&
+                      spread.routes[2].size() >= 2,
+              "without a pool the rest go to the lists in turn, each element once");
+
         asked = 0;
         TaskAssignment a = buildTaskInstance();
         TaskAssignmentCalculator taskCalculator;
         optimaru::Editor<TaskAssignment> taskEditor(a, taskCalculator);
         optimaru::first_fit(taskEditor, cs);
-        int scanned = 0, first = 0;
-        for (int v : a.assignment) {
-            scanned += v >= 0;
-            first += v == 0;
-        }
-        check(scanned == static_cast<int>(a.assignment.size()) && first >= 4 &&
+        bool restFirst = true;  // tasks 2.. (initialization order is the index order here)
+        for (std::size_t t = 2; t < a.assignment.size(); ++t) restFirst &= a.assignment[t] == 0;
+        check(a.assignment[0] >= 0 && a.assignment[1] >= 0 && restFirst &&
                       taskEditor.score() == fullScore(a),
               "first fit told to stop gives the rest the first value");
     }

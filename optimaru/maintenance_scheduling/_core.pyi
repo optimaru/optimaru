@@ -155,7 +155,8 @@ class SolverConfig:
         run uses construction i mod n) or "best" (every start runs every registered
         construction and keeps the best). Without a registered construction it changes
         nothing as long as the construction finishes within the time limit (under a
-        portfolio it stops there and places the rest without a scan). See
+        portfolio it stops there and places the rest without a scan: the result may
+        leave elements unassigned or break hard constraints). See
         docs/extending.md, "Constructions of your own"."""
         portfolio_seconds: float
         """"best": the wall time all constructions of a start may take together. 0 = a
