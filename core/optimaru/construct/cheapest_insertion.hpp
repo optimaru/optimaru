@@ -57,12 +57,14 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     // Every traits pool is one of the lists (vehicle routing, pickup and
     // delivery, food packaging: asserted in their tests); a pool out of range
     // is a broken trait, and the tail then goes round the lists like a solve
-    // without a pool rather than writing out of bounds.
+    // without a pool rather than writing out of bounds. A sequence use case
+    // whose elements are linked (pairs, precedence, a fixed list) must name its
+    // pool in its traits, or a stopped construction may split them.
+    const bool has_pool = pool >= 0 && pool < list_count;
     for (std::size_t k = next; k < order.size(); ++k) {
         const int list =
-                pool >= 0 && pool < list_count
-                        ? pool
-                        : static_cast<int>((k - next) % static_cast<std::size_t>(list_count));
+                has_pool ? pool
+                         : static_cast<int>((k - next) % static_cast<std::size_t>(list_count));
         editor.insert(list, Traits::list_size(solution, list), order[k]);
     }
 }

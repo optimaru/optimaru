@@ -91,7 +91,7 @@ inline constexpr bool has_unassigned_list_v = detail::has_unassigned_list<Traits
 
 template <class Traits, class Solution>
 inline int unassigned_list_of(const Solution& solution) {
-    if constexpr (detail::has_unassigned_list<Traits, Solution>::value) {
+    if constexpr (has_unassigned_list_v<Traits, Solution>) {
         return Traits::unassigned_list(solution);
     } else {
         return -1;

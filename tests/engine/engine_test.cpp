@@ -767,7 +767,8 @@ private:
     double total_ = 0.0;
 };
 
-// A TSP whose traits name an unassigned pool: the last list.
+// A TSP whose traits name an unassigned pool: the last list. (The traits
+// specialization must sit outside the anonymous namespace, hence the break.)
 struct PooledTsp : TspSolution {};
 
 }  // namespace
