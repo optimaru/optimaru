@@ -361,7 +361,9 @@ void testFullAssert() {
 
 // -------------------------------------------------------------------------
 // The ALNS additions have to earn their place: on an instance with tight
-// windows, the adaptive ruin & recreate must beat plain local search.
+// windows, the default search, whose destroy-repair move, iterated local search
+// and stagnation kick draw the adaptive ruins, must beat plain local search
+// with every ruin and recreate off.
 // -------------------------------------------------------------------------
 void testAlnsBeatsPlainLocalSearch() {
     std::printf("== ALNS vs plain local search ==\n");
@@ -379,6 +381,8 @@ void testAlnsBeatsPlainLocalSearch() {
 
         Solver::Config plainConfig = base;
         plainConfig.ruin_recreate = false;
+        plainConfig.ruin_recreate_as_move_weight = 0.0;
+        plainConfig.iterated_local_search_weight = 0.0;
         Solver(plainConfig).solve(plain);
 
         Solver::Config alnsConfig = base;

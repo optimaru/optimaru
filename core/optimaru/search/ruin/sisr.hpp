@@ -42,7 +42,7 @@ class SisrRuin final : public RuinOperator<Solution> {
 public:
     // max_string_removals — how many distinct lists may be cut in one kick.
     // max_string_size     — upper bound on one run's length (also capped by the
-    //                     instance's average route length, as in the paper).
+    //                     average length of the routes in use, as in the paper).
     SisrRuin(int max_string_removals, int max_string_size)
         : max_string_removals_(std::max(1, max_string_removals)),
           max_string_size_(std::max(1, max_string_size)) {}
@@ -62,12 +62,21 @@ public:
             }
 
             // The paper's cardinality rule: a string never exceeds the average
-            // route length, so the kick stays proportional to the instance.
+            // length of the routes in use, so the kick stays proportional to the
+            // instance. Empty lists are left out: a fleet with many idle vehicles
+            // would otherwise cap every string at a visit or two.
             int assigned_total = 0;
-            for (int l = 0; l < list_count; ++l) assigned_total += Traits::list_size(solution, l);
-            const int average_list_size = assigned_total / list_count;
+            int used_lists = 0;
+            for (int l = 0; l < list_count; ++l) {
+                const int size = Traits::list_size(solution, l);
+                assigned_total += size;
+                if (size > 0) ++used_lists;
+            }
+            const int average_list_size = used_lists > 0 ? assigned_total / used_lists : 0;
             const int max_string_size = std::max(1, std::min(max_string_size_, average_list_size));
-            const int max_string_removals = std::min(list_count, max_string_removals_);
+            // No more lists can be cut than hold visits (an empty one is never
+            // cut): stopping there only ends the walk over the neighbours early.
+            const int max_string_removals = std::min(std::max(1, used_lists), max_string_removals_);
 
             std::vector<char> list_cut(static_cast<std::size_t>(list_count), 0);
             std::vector<int> ruined;
@@ -120,7 +129,8 @@ private:
 
         for (int k = 0; k < size; ++k) {
             if (static_cast<int>(ruined.size()) >= ruin_count) break;
-            // Wrap like a cyclic route, matching SisrDestroy's `idx % len`.
+            // Wrap like a cyclic route: a run that passes the list's end goes on
+            // from its start.
             int position = (start + k) % list_size;
             if (position < 0) position += list_size;
             ruined.push_back(Traits::element_at(solution, list, position));
