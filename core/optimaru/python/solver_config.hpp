@@ -227,52 +227,52 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
         // starts and is rethrown to Python by the pool that runs them
         // (solve_parallel_starts or the engine's solve_multistart).
         cls.def_readwrite("on_new_best", &Config::on_new_best);
+        if constexpr (std::is_base_of_v<SolverConfigBase<Score>, Config>) {
+            // (0, -inf) stops at the first feasible solution.
+            cls.def_property(
+                    "best_score_limit",
+                    [](const Config& c) {
+                        return pybind11::make_tuple(c.target_score.hard, c.target_score.soft);
+                    },
+                    [](Config& c, std::pair<std::int64_t, double> limit) {
+                        c.target_score = Score{limit.first, limit.second};
+                    });
+        }
     }
-}
-if constexpr (optimaru::detail::HasConstructionPortfolio<Config>::value) {
-    // The construction portfolio (construct/construction_extension.hpp).
-    cls.def_property(
-            "construction_portfolio",
-            [](const Config& c) {
-                switch (c.construction_portfolio) {
-                    case ConstructionPortfolioMode::Rotate:
-                        return std::string("rotate");
-                    case ConstructionPortfolioMode::Best:
-                        return std::string("best");
-                    case ConstructionPortfolioMode::Off:
-                    default:
-                        return std::string("off");
-                }
-            },
-            [](Config& c, const std::string& mode) {
-                if (mode == "off") {
-                    c.construction_portfolio = ConstructionPortfolioMode::Off;
-                } else if (mode == "rotate") {
-                    c.construction_portfolio = ConstructionPortfolioMode::Rotate;
-                } else if (mode == "best") {
-                    c.construction_portfolio = ConstructionPortfolioMode::Best;
-                } else {
-                    throw pybind11::value_error(
-                            "construction_portfolio must be 'off', 'rotate' or 'best', not " +
-                            pybind11::repr(pybind11::str(mode)).cast<std::string>());
-                }
-            });
-    cls.def_property(
-            "construction_portfolio_seconds",
-            [](const Config& c) { return c.construction_portfolio_seconds; },
-            [](Config& c, double s) {
-                seconds_to_millis(s, "construction_portfolio_seconds");  // the range check
-                c.construction_portfolio_seconds = s;
-            });
-    if constexpr (std::is_base_of_v<SolverConfigBase<Score>, Config>) {
-        // (0, -inf) stops at the first feasible solution.
+    if constexpr (optimaru::detail::HasConstructionPortfolio<Config>::value) {
+        // The construction portfolio (construct/construction_extension.hpp).
         cls.def_property(
-                "best_score_limit",
+                "construction_portfolio",
                 [](const Config& c) {
-                    return pybind11::make_tuple(c.target_score.hard, c.target_score.soft);
+                    switch (c.construction_portfolio) {
+                        case ConstructionPortfolioMode::Rotate:
+                            return std::string("rotate");
+                        case ConstructionPortfolioMode::Best:
+                            return std::string("best");
+                        case ConstructionPortfolioMode::Off:
+                        default:
+                            return std::string("off");
+                    }
                 },
-                [](Config& c, std::pair<std::int64_t, double> limit) {
-                    c.target_score = Score{limit.first, limit.second};
+                [](Config& c, const std::string& mode) {
+                    if (mode == "off") {
+                        c.construction_portfolio = ConstructionPortfolioMode::Off;
+                    } else if (mode == "rotate") {
+                        c.construction_portfolio = ConstructionPortfolioMode::Rotate;
+                    } else if (mode == "best") {
+                        c.construction_portfolio = ConstructionPortfolioMode::Best;
+                    } else {
+                        throw pybind11::value_error(
+                                "construction_portfolio must be 'off', 'rotate' or 'best', not " +
+                                pybind11::repr(pybind11::str(mode)).cast<std::string>());
+                    }
+                });
+        cls.def_property(
+                "construction_portfolio_seconds",
+                [](const Config& c) { return c.construction_portfolio_seconds; },
+                [](Config& c, double s) {
+                    seconds_to_millis(s, "construction_portfolio_seconds");  // the range check
+                    c.construction_portfolio_seconds = s;
                 });
     }
     if constexpr (std::is_base_of_v<RuinRecreateConfig, Config>) {
