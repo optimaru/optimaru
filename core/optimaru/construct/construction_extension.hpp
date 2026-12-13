@@ -62,7 +62,11 @@ public:
     // settings.stop_requested (when set) every so often and returns when it
     // answers true; what it left unplaced is then placed by the built-in
     // construction (also after entry 0, which is told to stop only by a stop
-    // request or the time limit, never by the portfolio's budget).
+    // request or the time limit, never by the portfolio's budget). That
+    // completion gets the solve's nearby lists and its stop request and time
+    // limit, but not the budget: told to stop, it places the rest without a
+    // scan (Construction::run), so a candidate an entry left mostly unplaced
+    // costs no more than the time the solve has.
     void add(std::string name, ConstructionFn<Solution> fn) {
         entries_.push_back({std::move(name), std::move(fn)});
     }
@@ -254,7 +258,11 @@ void unplace_all(Editor<Solution>& editor) {
 // earlier entry on ties); how many entries that is depends on the clock, so
 // Best is not reproducible for a seed the way Rotate is. Whatever an entry
 // leaves unplaced, the built-in construction places, so that every candidate
-// is complete.
+// is complete; it stops scanning on a stop request or the time limit (not on
+// the budget) and then places the rest without a scan. The built-in entry 0
+// heeds them the same way, so a solve whose time runs out in the construction
+// ends near its limit (with the portfolio Off the built-in construction has
+// no stop request and runs to the end, as before).
 // Never call it on a caller's warm start: it would replace what the caller placed.
 template <typename Solution>
 void run_construction_portfolio(Editor<Solution>& editor, const Settings& settings,
@@ -279,7 +287,10 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
     // Entry 0 is what the solve would run: only a stop request or the time
     // limit tell it to stop, never the portfolio's budget. Every entry may
     // stop early; the built-in construction then places what it left, so that
-    // every candidate is complete (a no-op on a complete solution).
+    // every candidate is complete (a no-op on a complete solution). That
+    // completion gets entry 0's settings: the nearby lists and the stop
+    // request and time limit, not the budget (a spent budget must not leave a
+    // candidate incomplete, and a slow completion must not outlast the solve).
     ConstructionSettings first_settings = base;
     first_settings.solve = &settings;
     first_settings.nearby = &nearby;
@@ -290,7 +301,7 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
     };
     const auto run_entry = [&](std::size_t i) {
         portfolio[i].fn(editor, i == 0 ? first_settings : run_settings, seed);
-        Construction<Solution>::run(editor, base);
+        Construction<Solution>::run(editor, first_settings);
     };
 
     // The start every entry after the first begins from: the solution as

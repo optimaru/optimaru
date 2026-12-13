@@ -767,6 +767,25 @@ private:
     double total_ = 0.0;
 };
 
+// A TSP whose traits name an unassigned pool: the last list. (The traits
+// specialization must sit outside the anonymous namespace, hence the break.)
+struct PooledTsp : TspSolution {};
+
+}  // namespace
+
+template <>
+struct optimaru::SolutionTraits<PooledTsp> : optimaru::SolutionTraits<TspSolution> {
+    static int unassigned_list(const PooledTsp& s) { return static_cast<int>(s.routes.size()) - 1; }
+};
+
+namespace {
+
+class PooledTspCalculator final : public optimaru::Objective<PooledTsp> {
+public:
+    void rebuild(PooledTsp&) override {}
+    Score score() override { return {0, 0.0}; }
+};
+
 TspSolution buildTsp(int routeCount) {
     TspSolution s;
     s.city = {{0, 0}, {10, 1}, {9, 8}, {2, 9}, {5, 5}, {12, 6}, {1, 4}, {7, 12}};
@@ -3530,6 +3549,150 @@ void testConstructionPortfolio() {
         check(!toldToStop, "entry 0 is not told to stop by a spent budget");
         check(complete && editor.score() == fullScore(s),
               "what entry 0 left is placed by the built-in construction");
+    }
+
+    // The completion after an entry heeds the solve's stop request and time
+    // limit (not the budget): an entry that leaves most of a large plan
+    // unplaced does not cost a full scan of every position for the rest, and
+    // a solve whose time runs out in the construction ends near its limit.
+    {
+        TspSolution big;
+        std::mt19937_64 rng(5);
+        for (int i = 0; i < 3000; ++i) {
+            big.city.emplace_back(optimaru::random_real(rng, 0.0, 100.0),
+                                  optimaru::random_real(rng, 0.0, 100.0));
+        }
+        big.routes.assign(2, {});
+        const int n = static_cast<int>(big.city.size());
+        struct One final : optimaru::ConstructionExtension<TspSolution> {
+            void add_constructions(optimaru::ConstructionPortfolio<TspSolution>& portfolio,
+                                   const TspSolution&) override {
+                portfolio.add("one", [](optimaru::Editor<TspSolution>& e,
+                                        const optimaru::ConstructionSettings&,
+                                        std::uint64_t) { e.insert(0, 0, 0); });
+            }
+        };
+        optimaru::ConstructionExtensions<TspSolution>::clear();
+        optimaru::register_construction_extension<One>();
+        const auto whole = [n](const TspSolution& t) {
+            std::vector<int> all;
+            for (const auto& route : t.routes) all.insert(all.end(), route.begin(), route.end());
+            std::sort(all.begin(), all.end());
+            bool ok = static_cast<int>(all.size()) == n;
+            for (int i = 0; ok && i < n; ++i) ok = all[static_cast<std::size_t>(i)] == i;
+            return ok;
+        };
+        const auto seconds = [](std::chrono::steady_clock::time_point since) {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+        };
+
+        // Through the helper: entry 1 places one city, the solve is told to
+        // stop 0.2 s in, and the completion places the rest without a scan.
+        optimaru::Settings pick;
+        pick.construction.portfolio = optimaru::ConstructionPortfolioMode::Rotate;
+        pick.construction.start = 1;
+        TspSolution t = big;
+        TspCalculator calculator;
+        optimaru::Editor<TspSolution> editor(t, calculator);
+        optimaru::Neighborhoods none;
+        auto began = std::chrono::steady_clock::now();
+        const std::function<bool()> late = [&] { return seconds(began) > 0.2; };
+        optimaru::run_construction_portfolio<TspSolution>(editor, pick, none, {}, false, late);
+        const double helperTook = seconds(began);
+        check(whole(t) && helperTook < 3.0, "a stopped completion places the rest at once (" +
+                                                    std::to_string(helperTook) + " s)");
+
+        // Through a solve with a short time limit, Rotate on start 1: entry
+        // "one" places one city and the completion stops at the limit.
+        optimaru::Settings second = pick;
+        second.stop.time_limit = std::chrono::milliseconds(300);
+        second.stop.step_limit = 1;
+        TspSolution r = big;
+        TspCalculator calculator1;
+        began = std::chrono::steady_clock::now();
+        optimaru::Solver<TspSolution>(second).solve(r, calculator1);
+        const double rotateTook = seconds(began);
+        check(whole(r) && rotateTook < 3.3, "a completion through a solve ends near its limit (" +
+                                                    std::to_string(rotateTook) + " s)");
+
+        // Through a solve with Best: the built-in entry 0 stops at the limit
+        // (the entries after it are then skipped).
+        optimaru::Settings best;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        best.construction.portfolio_seconds = 60.0;
+        best.stop.time_limit = std::chrono::milliseconds(300);
+        best.stop.step_limit = 1;
+        TspSolution u = big;
+        TspCalculator calculator2;
+        began = std::chrono::steady_clock::now();
+        optimaru::Solver<TspSolution>(best).solve(u, calculator2);
+        const double solveTook = seconds(began);
+        check(whole(u) && solveTook < 3.3,
+              "a solve whose time runs out in entry 0 ends near its limit (" +
+                      std::to_string(solveTook) + " s)");
+        optimaru::ConstructionExtensions<TspSolution>::clear();
+    }
+
+    // The built-ins told to stop: after two scanned elements the rest go
+    // without a scan, into the unassigned list when the solve names one
+    // (sequence), or to the first value (assignment).
+    {
+        int asked = 0;
+        optimaru::Settings withPool;
+        withPool.unassigned_list = 1;
+        optimaru::ConstructionSettings cs;
+        cs.solve = &withPool;
+        cs.stop_requested = [&asked] { return ++asked > 2; };
+        TspSolution t = buildTsp(2);
+        TspCalculator calculator;
+        optimaru::Editor<TspSolution> editor(t, calculator);
+        optimaru::cheapest_insertion(editor, cs);
+        // (The two scanned elements may land in either list; the rest all in list 1.)
+        check(t.routes[0].size() + t.routes[1].size() == t.city.size() &&
+                      t.routes[1].size() >= t.city.size() - 2 &&
+                      std::fabs(editor.score().soft + routeLength(t, t.routes[0]) +
+                                routeLength(t, t.routes[1])) < 1e-9,
+              "cheapest insertion told to stop parks the rest in the unassigned list");
+
+        // The traits' pool comes first (pickup and delivery names its pool
+        // only there), and without any pool the rest go to the lists in turn.
+        asked = 0;
+        PooledTsp pooled;
+        pooled.city = buildTsp(1).city;
+        pooled.routes.assign(3, {});
+        PooledTspCalculator pooledCalculator;
+        optimaru::Editor<PooledTsp> pooledEditor(pooled, pooledCalculator);
+        optimaru::cheapest_insertion(pooledEditor, cs);  // cs names list 1; the traits list 2
+        check(pooled.routes[2].size() >= pooled.city.size() - 2 &&
+                      pooled.routes[0].size() + pooled.routes[1].size() + pooled.routes[2].size() ==
+                              pooled.city.size(),
+              "the traits' unassigned list takes the rest");
+        asked = 0;
+        optimaru::ConstructionSettings noPool;
+        noPool.stop_requested = cs.stop_requested;
+        TspSolution spread = buildTsp(3);
+        TspCalculator spreadCalculator;
+        optimaru::Editor<TspSolution> spreadEditor(spread, spreadCalculator);
+        optimaru::cheapest_insertion(spreadEditor, noPool);
+        std::vector<int> all;
+        for (const auto& route : spread.routes) all.insert(all.end(), route.begin(), route.end());
+        std::sort(all.begin(), all.end());
+        bool once = all.size() == spread.city.size();
+        for (std::size_t i = 0; once && i < all.size(); ++i) once = all[i] == static_cast<int>(i);
+        check(once && spread.routes[0].size() >= 2 && spread.routes[1].size() >= 2 &&
+                      spread.routes[2].size() >= 2,
+              "without a pool the rest go to the lists in turn, each element once");
+
+        asked = 0;
+        TaskAssignment a = buildTaskInstance();
+        TaskAssignmentCalculator taskCalculator;
+        optimaru::Editor<TaskAssignment> taskEditor(a, taskCalculator);
+        optimaru::first_fit(taskEditor, cs);
+        bool restFirst = true;  // tasks 2.. (initialization order is the index order here)
+        for (std::size_t t = 2; t < a.assignment.size(); ++t) restFirst &= a.assignment[t] == 0;
+        check(a.assignment[0] >= 0 && a.assignment[1] >= 0 && restFirst &&
+                      taskEditor.score() == fullScore(a),
+              "first fit told to stop gives the rest the first value");
     }
 
     // A repair offered as a construction: it gets every element unplaced.

@@ -19,7 +19,13 @@ namespace optimaru {
 // Cheapest insertion (sequence shape)
 // ---------------------------------------------------------------------------
 // Insert every element in no list, in initialization order, at the (list,
-// position) with the best score at that point.
+// position) with the best score at that point. When config.stop_requested is
+// set and answers true (asked before each element), the rest go without a
+// scan: into the unassigned list when there is one (the traits'
+// SolutionTraits<S>::unassigned_list, else Settings::unassigned_list through
+// config.solve), else to the ends of the lists in turn. The solver sets it
+// only for the construction portfolio (construction_extension.hpp); a solve
+// without one runs this to the end.
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -39,8 +45,27 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     for (int e = 0; e < element_count; ++e) {
         if (!assigned[e]) unassigned.push_back(e);
     }
-    for (int e : optimaru::initialization_order(unassigned, config.difficulty)) {
-        optimaru::place_cheapest_insertion_full_scan(editor, e);
+    const std::vector<int> order = optimaru::initialization_order(unassigned, config.difficulty);
+    std::size_t next = 0;
+    for (; next < order.size(); ++next) {
+        if (config.stop_requested && config.stop_requested()) break;
+        optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
+    }
+    if (next == order.size()) return;  // not told to stop: the default path ends here
+    int pool = optimaru::unassigned_list_of<Traits>(solution);
+    if (pool < 0 && config.solve != nullptr) pool = config.solve->unassigned_list;
+    // Every traits pool is one of the lists (vehicle routing, pickup and
+    // delivery, food packaging: asserted in their tests); a pool out of range
+    // is a broken trait, and the tail then goes round the lists like a solve
+    // without a pool rather than writing out of bounds. A sequence use case
+    // whose elements are linked (pairs, precedence, a fixed list) must name its
+    // pool in its traits, or a stopped construction may split them.
+    const bool has_pool = pool >= 0 && pool < list_count;
+    for (std::size_t k = next; k < order.size(); ++k) {
+        const int list =
+                has_pool ? pool
+                         : static_cast<int>((k - next) % static_cast<std::size_t>(list_count));
+        editor.insert(list, Traits::list_size(solution, list), order[k]);
     }
 }
 

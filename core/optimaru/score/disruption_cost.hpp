@@ -68,19 +68,6 @@ struct DisruptionCostDefaults {
 
 namespace detail {
 
-// Whether a sequence solution's traits name an unassigned pool
-// (`SolutionTraits<S>::unassigned_list(s)`, the list the search parks the
-// elements it does not route in): a reference read off such a solution
-// leaves its pool out, so an element the reference does not route never
-// counts, as on a plan with no pool.
-template <typename Traits, typename Solution, typename = void>
-struct HasUnassignedList : std::false_type {};
-template <typename Traits, typename Solution>
-struct HasUnassignedList<
-        Traits, Solution,
-        std::void_t<decltype(Traits::unassigned_list(std::declval<const Solution&>()))>>
-    : std::true_type {};
-
 // Whether a solution's traits say if it can be read yet
 // (`SolutionTraits<S>::readable(s)`): a solution whose engine view is built
 // by its use case's prepare step is refused until it has one.
@@ -158,7 +145,7 @@ struct DisruptionReference {
 
     // Read off a solution of the same problem through its SolutionTraits. A
     // sequence solution's unassigned pool, where its traits name one, is left
-    // out (detail::HasUnassignedList); one its traits call unreadable
+    // out (unassigned_list_of); one its traits call unreadable
     // (detail::HasReadable) is refused.
     template <typename Solution>
     static DisruptionReference of(const Solution& solution) {
@@ -178,10 +165,7 @@ struct DisruptionReference {
             return of_values(std::move(values));
         } else {
             const int lists = Traits::list_count(solution);
-            int pool = -1;
-            if constexpr (detail::HasUnassignedList<Traits, Solution>::value) {
-                pool = Traits::unassigned_list(solution);
-            }
+            const int pool = optimaru::unassigned_list_of<Traits>(solution);
             std::vector<std::vector<int>> content(static_cast<std::size_t>(lists));
             for (int l = 0; l < lists; ++l) {
                 if (l == pool) continue;  // the unassigned pool: nothing to keep

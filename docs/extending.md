@@ -785,8 +785,8 @@ follow in registration order. What the solve does with them is the caller's choi
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `portfolio` | `"off"` | `"off"`: entry 0 only, and the extensions are not even asked: a solve is the same, draw for draw, whether or not any is registered. `"rotate"`: start `i` of a multi-start run (`run.parallel_solver_count`) uses entry `i mod n`, so one start is entry 0 and the same solve as `"off"`. `"best"`: every start runs every entry from the same start, while the budget lasts, and keeps the one with the best score (the earlier entry on ties). |
-| `portfolio_seconds` | `0` | `"best"`: the wall time all entries of one start may take together; `0` is a tenth of `stop.time_limit_seconds`. Entry 0 always runs in full (only a stop request or the time limit tell it to stop); when the budget is spent, the entry running is told to stop (below) and the rest are skipped. How many entries fit depends on the clock, so `"best"` is not reproducible for a seed, even with a step limit; `"rotate"` is. A `portfolio_seconds` long enough for every entry to finish makes `"best"` repeat too, as long as the entries themselves use only their seed. |
+| `portfolio` | `"off"` | `"off"`: entry 0 only, and the extensions are not even asked: a solve is the same, draw for draw, whether or not any is registered. `"rotate"`: start `i` of a multi-start run (`run.parallel_solver_count`) uses entry `i mod n`, so one start is entry 0 and the same solve as `"off"` as long as the construction finishes within the time limit (under a portfolio it stops there; with `"off"` it runs to the end). `"best"`: every start runs every entry from the same start, while the budget lasts, and keeps the one with the best score (the earlier entry on ties). |
+| `portfolio_seconds` | `0` | `"best"`: the wall time all entries of one start may take together; `0` is a tenth of `stop.time_limit_seconds`. Entry 0 always runs in full (only a stop request or the time limit tell it to stop); when the budget is spent, the entry running is told to stop (below) and the rest are skipped. The built-in completion of what that entry left is not cut by the budget (only by a stop request or the time limit), so it can run past the budget. How many entries fit depends on the clock, so `"best"` is not reproducible for a seed, even with a step limit; `"rotate"` is, as long as the construction finishes within the time limit (it stops there). A `portfolio_seconds` long enough for every entry to finish makes `"best"` repeat too, as long as the entries themselves use only their seed. |
 
 A construction places what the solution has unplaced, through the editor, like
 `set_construction`'s (above). What a portfolio entry can count on:
@@ -800,7 +800,17 @@ A construction places what the solution has unplaced, through the editor, like
   the entries other than the first then begin from it with every non-pinned value (assignment
   shape) or every element (sequence shape) unplaced.
 - **What it leaves is finished for it.** The built-in construction places whatever an entry
-  left unplaced, so every candidate is complete.
+  left unplaced, so every candidate is complete. That completion stops scanning on a stop
+  request or the time limit (not on the `"best"` budget) and then places the rest without a
+  scan: into the unassigned list where the use case has one, else at the ends of the lists in
+  turn (sequence shape), or the first value (assignment shape); such a result can break hard
+  constraints, so give the solve the time its construction needs. An entry that leaves most of a
+  large plan unplaced therefore costs at most the time the solve has. The built-in entry 0 stops the
+  same way; with the portfolio `"off"` the built-in construction is not told to stop and runs to
+  the end, as before. A sequence use case whose elements are linked (pickup and delivery
+  pairs, precedence, an element bound to one list) names its pool in its traits
+  (`static int unassigned_list(const Solution&)` in `SolutionTraits`), or a stopped construction
+  may split them across lists.
 - **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
   solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
   construction that loops long asks it every so often and returns. `settings.solve` and

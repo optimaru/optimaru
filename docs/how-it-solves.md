@@ -45,7 +45,10 @@ and costs in its own files, `optimaru/<uc>/cpp/<ns>/`, and never edits these.
 
 Construction preserves placements from a supplied solution and fills in the rest.
 For the assignment shape, it picks the best value for each entity. For the sequence shape,
-cheapest insertion finds the best list and position for each element.
+cheapest insertion finds the best list and position for each element. Under a
+construction portfolio (`config.construction.portfolio` not `"off"`) both stop at the
+solve's time limit or a stop request and place the rest without a scan: the unassigned
+list where the use case has one, else the ends of the lists in turn, or the first value.
 
 - Code: `Construction<Solution>::run` in
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),

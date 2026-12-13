@@ -71,6 +71,33 @@ struct has_is_pinned<T, S, std::void_t<decltype(T::is_pinned(std::declval<const 
     : std::true_type {};
 }  // namespace detail
 
+// ---------------------------------------------------------------------------
+// Unassigned pool (sequence shape, optional)
+// ---------------------------------------------------------------------------
+// Traits MAY declare `static int unassigned_list(const Solution&)`: the list
+// that holds the elements the solution does not route (vehicle routing,
+// pickup and delivery). unassigned_list_of returns it, or -1 without the hook.
+namespace detail {
+template <class T, class S, class = void>
+struct has_unassigned_list : std::false_type {};
+template <class T, class S>
+struct has_unassigned_list<T, S,
+                           std::void_t<decltype(T::unassigned_list(std::declval<const S&>()))>>
+    : std::true_type {};
+}  // namespace detail
+
+template <class Traits, class Solution>
+inline constexpr bool has_unassigned_list_v = detail::has_unassigned_list<Traits, Solution>::value;
+
+template <class Traits, class Solution>
+inline int unassigned_list_of(const Solution& solution) {
+    if constexpr (has_unassigned_list_v<Traits, Solution>) {
+        return Traits::unassigned_list(solution);
+    } else {
+        return -1;
+    }
+}
+
 template <class Traits, class Solution>
 inline bool entity_is_pinned(const Solution& solution, int entity) {
     if constexpr (detail::has_is_pinned<Traits, Solution>::value) {
