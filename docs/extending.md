@@ -139,8 +139,10 @@ Their relative weights are fields of `MoveMix` (`settings.moves`), usually
 exposed through the use case's `Solver::Config` and, in Python, in the `moves`
 group (`config.moves.swap_weight`, for one); the strategies' shares are in the
 `strategies` group. If a reweighting gets you what you need, stop
-there. Write a domain move when the step you want can't be expressed as one of
-these moves, for example "empty the lightest bin" (bin packing) or "close a
+there. Where entities conflict pairwise on equal values (a timeslot, a round, a bed, a
+colour), the engine also has a ready-made move that is drawn only where a use case
+registers it: [A Kempe chain move](#a-kempe-chain-move). Write a domain move when the step
+you want can't be expressed as one of these moves, for example "empty the lightest bin" (bin packing) or "close a
 station" (assembly-line balancing).
 
 ### 1. Write the operator
@@ -289,6 +291,67 @@ binding.
 - **Value.** Show that the move helps: the same seeds and budget with the move
   on and off, or an instance the built-in moves cannot escape. The use case's
   benchmark (`benchmarks/<slug>/`) is the place for a wider comparison.
+
+### A Kempe chain move
+
+A use case whose entities conflict pairwise when they hold the same value (lessons in one
+timeslot, matches in one round, patients in one bed, nodes of one colour) can register the
+engine's Kempe chain move instead of writing one:
+[`optimaru::KempeChainMove<Solution, Relation>`](../core/optimaru/search/moves/kempe_chain.hpp).
+It draws a movable entity `e` holding value `a` and a second value `b`, collects the
+connected component of `e` among the entities holding `a` or `b`, two of them joined when
+they conflict, and swaps `a` and `b` on the whole component in one editor batch. No member
+conflicts with an entity outside the component on its new value, so a solution without
+conflicts keeps none: a step a plain change cannot take without breaking a hard constraint.
+
+The use case writes only the conflict relation, a small type (no virtual calls, so the
+search inlines it):
+
+```cpp
+#include "optimaru/search/moves/kempe_chain.hpp"
+
+struct SameClassOrTeacher : optimaru::KempeRelation<Timetable> {
+    const std::vector<std::vector<int>>* clashes;  // [lesson] -> lessons it clashes with
+
+    // Append the entities that hold `value` and conflict with `entity`. Others
+    // may be appended too: the move skips any that does not hold `value`.
+    void neighbours(const Timetable& t, int entity, int value, std::vector<int>& out) const {
+        for (int other : (*clashes)[entity])
+            if (t.lessons[other].slot == value) out.push_back(other);
+    }
+
+    // Optional (KempeRelation answers true): may values a and b be exchanged?
+    bool exchangeable(const Timetable& t, int a, int b) const { return same_day(t, a, b); }
+};
+
+optimaru::KempeChainSettings kempe;
+kempe.max_component = 32;
+engine.add_move_operator(
+    std::make_unique<optimaru::KempeChainMove<Timetable, SameClassOrTeacher>>(
+        SameClassOrTeacher{{}, &clashes}, kempe));
+```
+
+- **The relation must be symmetric**: `x` conflicts with `y` exactly when `y` conflicts with
+  `x`. It is only read, on the solver's thread.
+- **`KempeChainSettings`**: `max_component` (64 by default, at least 1) is the largest
+  component the move swaps; the search stops as soon as a component outgrows it, and the
+  step goes to a small move. `value_attempts` (8) is how many values `b` it draws before it
+  gives up when `exchangeable` refuses them.
+- **Pinned entities** (`SolutionTraits::is_pinned`) are never drawn, and a component that
+  reaches one is not swapped.
+- **Cost**: one `neighbours` call per member of the component; the buffers are kept between
+  steps, so a step allocates nothing once they have grown. A component the size of a whole
+  value class is a relabelling of two values: worth it when values differ in cost, wasted
+  steps when they do not, which `exchangeable` or a smaller cap can rule out.
+- **Undo** restores every member's value in one batch; `last_component()` and
+  `last_previous_values()` show what the last `apply()` found, for tests.
+
+Nothing registers it by default, so every search that does not opt in is unchanged. A build
+registers it the same way from its `MoveExtension` ([A build's own moves](#a-builds-own-moves)),
+for any assignment solution it extends. The engine's own test,
+[`tests/engine/kempe_chain_test.cpp`](../tests/engine/kempe_chain_test.cpp), checks the
+component against a brute-force search, the undo, the cap, pinning and the incremental score
+on graph colouring.
 
 ### A ruin instead of a move
 
