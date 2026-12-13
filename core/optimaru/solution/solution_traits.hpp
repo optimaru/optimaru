@@ -87,6 +87,9 @@ struct has_unassigned_list<T, S,
 }  // namespace detail
 
 template <class Traits, class Solution>
+inline constexpr bool has_unassigned_list_v = detail::has_unassigned_list<Traits, Solution>::value;
+
+template <class Traits, class Solution>
 inline int unassigned_list_of(const Solution& solution) {
     if constexpr (detail::has_unassigned_list<Traits, Solution>::value) {
         return Traits::unassigned_list(solution);

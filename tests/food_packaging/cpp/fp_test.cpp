@@ -691,6 +691,12 @@ void verifyMappingAndValidation() {
 
 }  // namespace
 
+// The engine finds the unassigned pool through the traits (a stopped
+// construction parks its tail there: construct/cheapest_insertion.hpp).
+static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<fp::PackagingSchedule>,
+                                              fp::PackagingSchedule>,
+              "the traits name the unassigned pool");
+
 int main() {
     verifyConstraints();
     verifyIncremental();

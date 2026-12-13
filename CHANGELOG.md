@@ -11,7 +11,10 @@
   constraints, so give a solve the time its construction needs). Before, an entry that left most
   of a large plan unplaced cost a full scan of every position for the rest, past the solve's
   time limit (a 3000-city test: 30 s against a 0.2 s stop, now 0.2 s). With the portfolio
-  `"off"`, the default, nothing changes: a step-limited solve ends as before, bit for bit.
+  `"off"`, the default, nothing changes: a step-limited solve ends as before, bit for bit. With
+  `"rotate"` or `"best"` the built-in entry 0 stops at the limit too, also when no extension is
+  registered: a large solve whose construction outlasts its time limit now ends on time, with
+  the rest unassigned or out of place, where it used to end late on a complete construction.
 - **The Claude Code plugin runs optimaru 0.18.3** (plugin version 1.1.5). Nothing changes in the package.
 
 ## 0.18.3
