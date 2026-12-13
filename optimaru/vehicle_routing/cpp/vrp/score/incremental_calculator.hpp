@@ -237,7 +237,7 @@ private:
     bool timed_ = false;
     // Per list on a timed_ plan: its time-window segments and schedule, built
     // on first use after a change. Empty until the first preview that needs
-    // them.
+    // them. Built by const previews: a calculator serves one search thread.
     mutable std::vector<ListTimes> times_;
 };
 

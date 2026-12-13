@@ -367,11 +367,11 @@ to the simple case.) Derive from `detail::SummedUnitConstraint` instead
 At weight 0 the constraint is asked on no move, so the first column is the speed of the
 sixteen constraints without it. Before and after ended on the same score, as they must. On
 the plan with windows nothing is gained, and the declined call costs a little: every preview
-declines and the route is walked, as before. Its distance to 13.0 is not all the constraint's walk: with waiting priced the search
-finds more to try in a step. The second row is like for like, because a constraint that is 0
+declines and the route is walked, as before. Its distance to 13.0 is not all the constraint's
+walk: with waiting priced the search finds more to try in a step. The second row is like for like, because a constraint that is 0
 everywhere changes no decision: the constraint took 12% of the steps before and 5% after. One
 count in the tests follows: `verifyPiecewiseByHand()` in `vrp_plugin_test.cpp` counts the unit
-components that answer from pieces, `compared == 6`, now 7.
+components that answer from pieces, `compared == 13`, now 14.
 
 **Keep `on_reset()` light.** `on_reset()` runs whenever the objective is rebuilt,
 and on routes that is not once per solve: a rejected ruin and repair, route

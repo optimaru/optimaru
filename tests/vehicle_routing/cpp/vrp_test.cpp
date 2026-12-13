@@ -22,6 +22,7 @@
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/model/haversine.hpp"
+#include "vrp/model/time_segments.hpp"
 #include "vrp/score/incremental_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
@@ -675,6 +676,68 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
     check(parity.declined == 0, "every preview is served");
     std::printf("\n");
 }
+// TimeSegmentTable on its own, against a walk with the visits' own rule
+// (Visit::serviceStart, Visit::overrun): every run [b, e) of random
+// sequences of 1 to 40 visits, forward and backward, at arrival times before,
+// inside and after the windows. A third of the visits carry their window as
+// one explicit TimeWindow, the other way into a plan with one window each.
+void testTimeSegmentTableMatchesWalk() {
+    std::printf("== Time-window segments vs a walk ==\n");
+    VehicleRoutePlan plan = buildRandomInstance(40, 1, /*seed=*/31);
+    std::mt19937_64 rng(11);
+    for (std::size_t i = 0; i < plan.visits.size(); ++i) {
+        Visit& visit = plan.visits[i];
+        visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(rng() % (6 * 3600));
+        visit.maxEndTime =
+                visit.minStartTime + visit.serviceDuration + static_cast<Seconds>(rng() % 7200);
+        if (i % 3 == 0) visit.timeWindows = {TimeWindow{visit.minStartTime, visit.maxEndTime}};
+    }
+    const Matrix& drive = plan.durationMatrices.front();
+    long checks = 0;
+    long mismatches = 0;
+    for (int trial = 0; trial < 60; ++trial) {
+        const std::size_t n = 1 + static_cast<std::size_t>(rng() % 40);
+        std::vector<int> elements(plan.visits.size());
+        for (std::size_t i = 0; i < elements.size(); ++i) elements[i] = static_cast<int>(i);
+        std::shuffle(elements.begin(), elements.end(), rng);
+        elements.resize(n);
+        for (const bool backward : {false, true}) {
+            TimeSegmentTable table;
+            table.build(plan, elements, drive, backward);
+            const auto at = [&](std::size_t k) -> const Visit& {
+                return plan.visits[static_cast<std::size_t>(elements[backward ? n - 1 - k : k])];
+            };
+            for (std::size_t b = 0; b < n; ++b) {
+                for (std::size_t e = b + 1; e <= n; ++e) {
+                    const TimeSegment segment = table.of(b, e);
+                    for (int probe = 0; probe < 4; ++probe) {
+                        const Seconds t =
+                                hourMinute(6, 0) + static_cast<Seconds>(rng() % (12 * 3600));
+                        Seconds arrival = t;
+                        Seconds departure = 0;
+                        bool onTime = true;
+                        for (std::size_t k = b; k < e; ++k) {
+                            const Visit& visit = at(k);
+                            if (k > b) {
+                                arrival = departure +
+                                          drive[static_cast<std::size_t>(at(k - 1).locationIndex)]
+                                               [static_cast<std::size_t>(visit.locationIndex)];
+                            }
+                            if (visit.overrun(arrival) > 0) onTime = false;
+                            departure = visit.serviceStart(arrival) + visit.serviceDuration;
+                        }
+                        ++checks;
+                        if (segment.departure(t) != departure || segment.onTime(t) != onTime)
+                            ++mismatches;
+                    }
+                }
+            }
+        }
+    }
+    std::printf("    %ld runs and arrival times checked\n", checks);
+    check(checks > 50000 && mismatches == 0, "every segment equals the walk");
+    std::printf("\n");
+}
 // Time-window segments (vrp/model/time_segments.hpp): on a plan checked to
 // have one window per visit (oneWindowEach), the previews of a plan with
 // waiting time each candidate route from the segments of its pieces instead
@@ -691,6 +754,9 @@ void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
         visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(rng() % (6 * 3600));
         visit.maxEndTime =
                 visit.minStartTime + visit.serviceDuration + static_cast<Seconds>(rng() % 7200);
+        // Some visits carry the window as one explicit TimeWindow, with
+        // minStartTime and maxEndTime set from it as checkSchedulesAndLoads does.
+        if (rng() % 3 == 0) visit.timeWindows = {TimeWindow{visit.minStartTime, visit.maxEndTime}};
     }
     for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
         Vehicle& vehicle = plan.vehicles[v];
@@ -767,6 +833,7 @@ int main() {
                                   /*profiles=*/true);
     testPreviewsMatchAppliedScore(/*nonMetric=*/true, /*waiting=*/false, /*staggered=*/true,
                                   /*profiles=*/true);
+    testTimeSegmentTableMatchesWalk();
     testTimedPreviewsMatchAppliedScore(/*staggered=*/false, /*profiles=*/false);
     testTimedPreviewsMatchAppliedScore(/*staggered=*/true, /*profiles=*/true);
     testSolveIntegrity();

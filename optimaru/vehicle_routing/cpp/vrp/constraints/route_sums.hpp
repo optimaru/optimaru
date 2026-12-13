@@ -318,6 +318,8 @@ private:
     const VehicleRoutePlan* plan_ = nullptr;
     std::uint64_t preparedGeneration_ = 0;
     std::uint64_t stamp_ = 0;  // raised by every list change and reset
+    // Written by const previews, like lists_: a context serves one search
+    // thread, so previews never run on it concurrently.
     mutable TimedMemo memo_;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
