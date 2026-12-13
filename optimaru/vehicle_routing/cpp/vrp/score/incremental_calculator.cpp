@@ -214,7 +214,9 @@ void VehicleRoutingIncrementalScoreCalculator::rebuildCache(int listIndex) {
         if (!pool) {
             // No visit ever waits (noWaiting_), so arrival = departure +
             // driving so far + service so far: the same walk evaluateRoute
-            // does, folded into the cache rebuild.
+            // does, folded into the cache rebuild. On a timed_ plan where a
+            // visit can wait this sum is not the route's lateness, and nothing
+            // reads it: termsFromCache walks the route instead (evaluateRoute).
             const Seconds serviceFinished =
                     departure + cache.cumDist[k + 1] + cache.cumService[k + 1];
             if (serviceFinished > visit.maxEndTime)

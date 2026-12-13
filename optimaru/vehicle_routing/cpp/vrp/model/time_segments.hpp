@@ -75,8 +75,10 @@ struct TimeSegment {
     bool onTime(Seconds arrival) const { return reachable && arrival <= latest; }
 };
 
-// The segments of every run [begin, end) of one visit sequence, each in O(1)
-// after an O(n log n) build: a disjoint sparse table, whose level h splits the
+// The segments of every run [begin, end) of one visit sequence, each from one
+// join of two table entries after an O(n log n) build (finding the entries'
+// level scans the bits of the run's ends, O(log n): a few steps at route
+// lengths): a disjoint sparse table, whose level h splits the
 // sequence into blocks of 2^h positions and keeps, for every position of a
 // block, the segment from it to the block's middle (left half) or from the
 // middle to it (right half). A run of two or more positions is the join of
