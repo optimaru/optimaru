@@ -13,6 +13,7 @@
 #include "optimaru/select/scheme.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/insert/repair.hpp"
+#include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/ruin/removal_gain.hpp"
 #include "optimaru/search/ruin/count.hpp"
 #include "optimaru/solution/snapshot.hpp"
@@ -33,7 +34,9 @@ namespace optimaru {
 //
 // The ruin set comes from the same adaptive pool the kick draws from, and the
 // outcome is reported back to it, so a ruin operator is credited for what it
-// achieves here too and not only for what it achieves in a kick.
+// achieves here too and not only for what it achieves in a kick. The repair
+// is drawn the same way from the repair pool (the greedy one unless the
+// caller added repairs: RepairPool).
 //
 // Works for both shapes: on assignment the repair is plain best-value.
 template <typename Solution>
@@ -41,11 +44,12 @@ class RuinRecreateMove final : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    RuinRecreateMove(ElementIndex<Solution>& index, GreedyRepair<Solution>& repair,
+    RuinRecreateMove(ElementIndex<Solution>& index, RepairPool<Solution>& repairs,
                      const std::vector<RuinOperator<Solution>*>& ruins,
                      OperatorSelectionScheme& ruin_selector, int max_ruin)
         : index_(index),
-          repair_(repair),
+          repairs_(repairs),
+          repair_(repairs.greedy()),
           ruins_(ruins),
           ruin_selector_(ruin_selector),
           max_ruin_(max_ruin) {}
@@ -63,6 +67,7 @@ public:
         // change rather than a restart.
         const int ruin_count = clamp_ruin_count(1 + random_index(rng, std::max(1, max_ruin_)), n);
 
+        drawn_repair_ = -1;
         drawn_ruin_ = ruin_selector_.select(rng);
         std::vector<int> ruined = ruins_[drawn_ruin_]->select_ruin_set(ctx, ruin_count, rng);
         repair_.dedupe(editor, ruined, n);
@@ -73,7 +78,8 @@ public:
         // but there is no reason to pay it for a move that never starts.
         SolutionSnapshot<Solution>::capture(before_, editor.solution());
         repair_.ruin(editor, ruined);
-        repair_.recreate(editor, ruined, rng);
+        drawn_repair_ = repairs_.select(repairs_.selector(), rng);
+        repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
         entities = std::move(ruined);
         return true;
     }
@@ -87,19 +93,22 @@ public:
         }
     }
 
-    // Credit the ruin operator that was drawn, on the same four-outcome scale
-    // the kick uses.
+    // Credit the ruin and the repair that were drawn, on the same
+    // four-outcome scale the kick uses.
     void outcome(MoveOutcome outcome) override {
         if (drawn_ruin_ >= 0) ruin_selector_.update(drawn_ruin_, outcome);
+        RepairPool<Solution>::update(repairs_.selector(), drawn_repair_, outcome);
     }
 
 private:
     ElementIndex<Solution>& index_;
+    RepairPool<Solution>& repairs_;
     GreedyRepair<Solution>& repair_;
     const std::vector<RuinOperator<Solution>*>& ruins_;
     OperatorSelectionScheme& ruin_selector_;
     int max_ruin_;
     int drawn_ruin_ = -1;
+    int drawn_repair_ = -1;
     SolutionSnapshot<Solution> before_;
 };
 

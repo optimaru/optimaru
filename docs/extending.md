@@ -378,6 +378,24 @@ Register it with `engine.add_ruin_operator(...)`; a switch for it goes in the `r
 of `FIELDS`. Employee scheduling's `EmployeeHotRuinOperator` (`ruin_recreate.employee_ruin`) is an
 example.
 
+### A repair of your own
+
+The engine puts a ruined set back with its greedy repair (cheapest insertion, or regret-k). A
+use case or a build whose problem has a better way to rebuild implements
+`optimaru::RepairOperator<Solution>`
+([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)): `recreate(ctx, ruined,
+rng)` gets the elements or entities a ruin has just unassigned and puts every one back. On a
+sequence solution it writes through `ctx.index` (`insert_at`, ...), which keeps the engine's
+element index in step; `ctx.greedy` is the engine's repair, for the list an element must not go
+to (`excluded_list_for(e)`) and for whatever the custom repair leaves (`insert_cheapest`,
+`recreate`). Register it with `engine.add_repair_operator(...)`. It joins the greedy repair under
+an adaptive selection of its own (the `ruin_recreate` selection settings), so every ruin and
+recreate of the search (the destroy-repair move, the iterated local search, the stagnation
+kick) draws a ruin and a repair and credits both with the outcome: any ruin, the built-in SISR
+or route ruin included, can be paired with it. The caller undoes a rejected ruin and recreate,
+so a repair keeps no undo log. Without a custom repair nothing is drawn for the repair and the
+search is unchanged.
+
 ### Construction instead of search
 
 To change how the initial solution is built:

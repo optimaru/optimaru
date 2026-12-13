@@ -14,6 +14,7 @@
 #include "optimaru/search/move_mix/move_mix.hpp"
 #include "optimaru/search/operators.hpp"
 #include "optimaru/insert/repair.hpp"
+#include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/ruin/removal_gain.hpp"
 #include "optimaru/search/ruin/count.hpp"
 #include "optimaru/search/ruin/pool.hpp"
@@ -35,9 +36,9 @@ namespace optimaru {
 template <typename Solution>
 class StagnationKick {
 public:
-    StagnationKick(const PerturbationSettings& lns, GreedyRepair<Solution>& repair,
+    StagnationKick(const PerturbationSettings& lns, RepairPool<Solution>& repairs,
                    RuinPool<Solution>& ruins, MoveMixSampler<Solution>& moves)
-        : lns_(lns), repair_(repair), ruins_(ruins), moves_(moves) {}
+        : lns_(lns), repairs_(repairs), repair_(repairs.greedy()), ruins_(ruins), moves_(moves) {}
 
     // One kick; returns the score of the solution it leaves in place.
     Score apply(OperatorContext<Solution>& ctx, const Score& current_score, const Score& best_score,
@@ -57,7 +58,8 @@ public:
         // load-bearing — see its comment.
         repair_.dedupe(editor, ruined, n);
         repair_.ruin(editor, ruined);
-        repair_.recreate(editor, ruined, rng);
+        const int repair = repairs_.select(repairs_.selector(), rng);
+        repairs_.recreate(repair, editor, ruined, rng, ctx.stop_requested);
 
         // Polish the recreated solution with hill-climbing small moves so the
         // outcome classification below reflects the kick's real potential.
@@ -78,11 +80,13 @@ public:
         const MoveOutcome outcome =
                 classify_outcome(candidate, current_score, best_score, candidate == current_score);
         ruins_.selector().update(op, outcome);
+        RepairPool<Solution>::update(repairs_.selector(), repair, outcome);
         return candidate;
     }
 
 private:
     const PerturbationSettings& lns_;
+    RepairPool<Solution>& repairs_;
     GreedyRepair<Solution>& repair_;
     RuinPool<Solution>& ruins_;
     MoveMixSampler<Solution>& moves_;

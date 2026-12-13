@@ -33,6 +33,16 @@
   many partners and proposes the best scoring swap; default 1) and
   `custom_moves.employee_window_eligible_partners` (draw the partners among the employees with
   the seed shift's skill who are not on leave on it; the window's other shifts are not checked).
+- **A repair of your own beside the greedy one.** `Solver::add_repair_operator` registers a
+  `RepairOperator` (`core/optimaru/insert/repair_pool.hpp`), the repair counterpart of a custom
+  ruin: every ruin and recreate of the search (the destroy-repair move, the iterated local
+  search, the stagnation kick) now draws a repair from a pool of the greedy repair and the
+  caller's, under the same adaptive selection the ruins have, and credits it with the outcome.
+  Any ruin, the built-in SISR and route ruins included, can so be paired with a repair that
+  rebuilds in a way the greedy insertion cannot, instead of a move that carries its own ruin and
+  repair. Without a
+  custom repair nothing is drawn for the repair and every search is unchanged, bit for bit. Docs:
+  [A repair of your own](docs/extending.md#a-repair-of-your-own).
 
 - **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
   time window opens after a vehicle leaves, a candidate route's arrival times depend on its

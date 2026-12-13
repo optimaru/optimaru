@@ -410,8 +410,9 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   `solve_multistart()` (N independent starts, best wins); `request_stop()`
   ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
-  (`search/operators.hpp`) and register them with `Solver::add_move_operator` /
-  `add_ruin_operator`; `set_acceptor_factory` swaps the acceptor. (Simulated
+  (`search/operators.hpp`) or `RepairOperator` (`insert/repair_pool.hpp`) and register them
+  with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`;
+  `set_acceptor_factory` swaps the acceptor. (Simulated
   annealing needs none for its starting temperature: with
   `start_temperature_fraction` the engine sizes it from the start's soft level.)
 
@@ -507,9 +508,12 @@ core/optimaru/
 │   ├── placement_analysis.hpp    recommend and explain placements, read-only:
 │   │                             the best N places of an element or entity,
 │   │                             the cost of each placed one
-│   └── repair.hpp                GreedyRepair: ruin a set and put it back
-│                                 (cheapest insertion over nearby candidates,
-│                                 or regret-k)
+│   ├── repair.hpp                GreedyRepair: ruin a set and put it back
+│   │                             (cheapest insertion over nearby candidates,
+│   │                             or regret-k)
+│   └── repair_pool.hpp           RepairOperator: a caller's repair, drawn
+│                                 beside the greedy one in every ruin and
+│                                 recreate (RepairPool)
 ├── construct/                    the initial solution, one file per heuristic:
 │                                 first_fit (decreasing), cheapest_insertion
 │                                 (both place with insert/placement.hpp);

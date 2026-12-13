@@ -135,6 +135,10 @@ selector choose removal operators in future perturbations.
 - To add a ruin for one use case: a `RuinOperator` registered with
   `add_ruin_operator()`; it joins the built-in ones in the same pool
   ([A ruin instead of a move](extending.md#a-ruin-instead-of-a-move)).
+- To add a repair: a `RepairOperator` registered with `add_repair_operator()`; it joins the
+  greedy repair in a pool of its own ([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)),
+  drawn beside the ruin in every ruin and recreate
+  ([A repair of your own](extending.md#a-repair-of-your-own)).
 
 ### 6. Move choice
 

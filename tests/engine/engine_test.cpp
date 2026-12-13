@@ -3142,7 +3142,9 @@ std::pair<std::size_t, std::size_t> operatorCounts(const optimaru::Settings& con
     optimaru::GreedyRepair<Solution> repair(index, nearby, config.ruin_recreate,
                                             config.unassigned_list);
     optimaru::RuinPool<Solution> ruins(config.ruin_recreate, custom);
-    optimaru::BuiltinStrategies<Solution> strategies(config, nearby, index, repair, ruins);
+    const std::vector<std::unique_ptr<optimaru::RepairOperator<Solution>>> no_repairs;
+    optimaru::RepairPool<Solution> repairs(repair, index, nearby, config.ruin_recreate, no_repairs);
+    optimaru::BuiltinStrategies<Solution> strategies(config, nearby, index, repairs, ruins);
     return {ruins.operators().size(), strategies.size()};
 }
 
@@ -3166,6 +3168,75 @@ void testOperatorPools() {
     config.strategies.descent_weight = 0.0;
     const auto fewer = operatorCounts<TspSolution>(config);
     check(fewer.first == 4 && fewer.second == 4, "a ruin or a strategy switched off is left out");
+}
+
+// A custom repair (Solver::add_repair_operator) joins the greedy one: the
+// destroy-repair move and the stagnation kick draw it, it writes through the
+// element index, and every step still checks against a full recompute.
+// Without one the pool draws nothing (RepairPool::select).
+void testCustomRepair() {
+    std::printf("== a custom repair operator ==\n");
+    struct AppendRepair final : optimaru::RepairOperator<TspSolution> {
+        explicit AppendRepair(int& calls) : calls_(calls) {}
+        const char* name() const override { return "append"; }
+        void recreate(optimaru::RepairContext<TspSolution>& ctx, std::vector<int> ruined,
+                      std::mt19937_64& rng) override {
+            ++calls_;
+            for (int e : ruined) {
+                // Into the shorter list, at its end; a draw picks the list on a tie.
+                const auto& routes = ctx.editor.solution().routes;
+                int list = routes[0].size() < routes[1].size() ? 0 : 1;
+                if (routes[0].size() == routes[1].size()) list = optimaru::random_index(rng, 2);
+                ctx.index.insert_at(ctx.editor, list,
+                                    static_cast<int>(routes[static_cast<std::size_t>(list)].size()),
+                                    e);
+            }
+        }
+        int& calls_;
+    };
+    {
+        optimaru::Settings config;
+        std::mt19937_64 rng(1);
+        optimaru::Neighborhoods nearby;
+        optimaru::ElementIndex<TspSolution> index;
+        optimaru::GreedyRepair<TspSolution> greedy(index, nearby, config.ruin_recreate);
+        const std::vector<std::unique_ptr<optimaru::RepairOperator<TspSolution>>> none;
+        optimaru::RepairPool<TspSolution> pool(greedy, index, nearby, config.ruin_recreate, none);
+        const std::mt19937_64 before = rng;
+        check(pool.size() == 1 && pool.selector() == nullptr && pool.make_selector() == nullptr &&
+                      pool.select(pool.selector(), rng) == 0 && rng == before,
+              "no custom repair: the greedy one, and nothing drawn");
+    }
+    int calls = 0;
+    TspSolution s = buildTsp(2);
+    optimaru::Settings config;
+    config.stop.time_limit = std::chrono::seconds(10);
+    config.stop.step_limit = 4000;
+    config.run.seed = 5;
+    config.run.score_checks = optimaru::ScoreChecks::Full;
+    config.strategies.ruin_recreate_weight = 1.0;
+    config.perturbation.enabled = true;
+    config.perturbation.unimproved_step_trigger = 200;
+    TspCalculator calculator;
+    optimaru::Solver<TspSolution> solver(config);
+    solver.add_repair_operator(std::make_unique<AppendRepair>(calls));
+    bool threw = false;
+    Score result{0, 0};
+    try {
+        result = solver.solve(s, calculator);
+    } catch (const optimaru::ScoreMismatchError&) {
+        threw = true;
+    }
+    std::vector<int> all;
+    for (const auto& r : s.routes) all.insert(all.end(), r.begin(), r.end());
+    std::sort(all.begin(), all.end());
+    bool whole = all.size() == s.city.size();
+    for (std::size_t i = 0; whole && i < all.size(); ++i) whole = all[i] == static_cast<int>(i);
+    check(calls > 0, "the custom repair is drawn (" + std::to_string(calls) + " times)");
+    check(!threw && whole, "every element placed once, every step checked in full");
+    check(std::fabs(-result.soft - (routeLength(s, s.routes[0]) + routeLength(s, s.routes[1]))) <
+                  1e-9,
+          "the returned score matches a recompute");
 }
 
 // The step's move table: one draw over every single move, each entry on its
@@ -3367,6 +3438,7 @@ int main() {
     testLnsEscapesLocalOptimum(optimum);
     testHistoryStages();
     testOperatorPools();
+    testCustomRepair();
     testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);
