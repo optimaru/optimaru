@@ -174,3 +174,28 @@ def test_a_build_places_its_own_settings():
         grouped(_compiled({"build_own": ("nowhere", "own")}))
     with pytest.raises(RuntimeError, match="cannot place build_own at run.random_seed"):
         grouped(_compiled({"build_own": ("run", "random_seed")}))
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_the_construction_portfolio_settings(use_case):
+    """construction.portfolio and construction.portfolio_seconds (construct/construction_extension.hpp):
+    off and 0 by default, so a default config sends neither to the API, and the usual refusals."""
+    from optimaru._api import _config_json
+    from optimaru._config import set_nested
+
+    config = _config(use_case)
+    assert (config.construction.portfolio, config.construction.portfolio_seconds) == ("off", 0.0)
+    assert "construction" not in _config_json(config)
+    for mode in ("rotate", "best", "off"):
+        config.construction.portfolio = mode
+        assert config.construction.portfolio == mode
+    config.construction.portfolio_seconds = 2.5
+    assert copy.copy(config).construction.portfolio_seconds == 2.5
+    with pytest.raises(ValueError, match="construction.portfolio must be 'off', 'rotate' or 'best', not 'all'"):
+        config.construction.portfolio = "all"
+    with pytest.raises(ValueError, match="construction.portfolio_seconds must be finite and >= 0"):
+        config.construction.portfolio_seconds = -1.0
+    with pytest.raises(ValueError, match="invalid solver parameter construction.portfolio"):
+        set_nested(config, {"construction": {"portfolio": "sometimes"}})
+    set_nested(config, {"construction": {"portfolio": "rotate", "portfolio_seconds": 1}})
+    assert _config_json(config)["construction"] == {"portfolio": "rotate", "portfolio_seconds": 1.0}
