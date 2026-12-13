@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The construction portfolio's completion heeds the time limit.** After each portfolio
+  entry, the built-in construction that places what the entry left now gets the solve's nearby
+  lists and its stop request and time limit (not the `"best"` budget), and the built-in
+  constructions (`first_fit`, `cheapest_insertion`) heed `ConstructionSettings::stop_requested`:
+  told to stop, they place the rest without a scan (the unassigned list where the use case has
+  one, else the ends of the lists in turn, or the first value). Before, an entry that left most
+  of a large plan unplaced cost a full scan of every position for the rest, past the solve's
+  time limit (a 3000-city test: 30 s against a 0.2 s stop, now 0.2 s). With the portfolio
+  `"off"`, the default, nothing changes: a step-limited solve ends as before, bit for bit.
 - **The Claude Code plugin runs optimaru 0.18.3** (plugin version 1.1.5). Nothing changes in the package.
 
 ## 0.18.3

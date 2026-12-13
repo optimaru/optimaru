@@ -800,7 +800,13 @@ A construction places what the solution has unplaced, through the editor, like
   the entries other than the first then begin from it with every non-pinned value (assignment
   shape) or every element (sequence shape) unplaced.
 - **What it leaves is finished for it.** The built-in construction places whatever an entry
-  left unplaced, so every candidate is complete.
+  left unplaced, so every candidate is complete. That completion stops scanning on a stop
+  request or the time limit (not on the `"best"` budget) and then places the rest without a
+  scan: into the unassigned list where the use case has one, else at the ends of the lists in
+  turn (sequence shape), or the first value (assignment shape). An entry that leaves most of a
+  large plan unplaced so costs at most the time the solve has. The built-in entry 0 stops the
+  same way; with the portfolio `"off"` the built-in construction is not told to stop and runs to
+  the end, as before.
 - **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
   solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
   construction that loops long asks it every so often and returns. `settings.solve` and

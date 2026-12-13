@@ -19,7 +19,12 @@ namespace optimaru {
 // Cheapest insertion (sequence shape)
 // ---------------------------------------------------------------------------
 // Insert every element in no list, in initialization order, at the (list,
-// position) with the best score at that point.
+// position) with the best score at that point. When config.stop_requested is
+// set and answers true (asked before each element), the rest go without a
+// scan: into the unassigned list (Settings::unassigned_list, through
+// config.solve) when the solve has one, else to the ends of the lists in turn.
+// Only the construction portfolio sets it (construction_extension.hpp); a
+// solve without one runs this to the end.
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -39,8 +44,19 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     for (int e = 0; e < element_count; ++e) {
         if (!assigned[e]) unassigned.push_back(e);
     }
-    for (int e : optimaru::initialization_order(unassigned, config.difficulty)) {
-        optimaru::place_cheapest_insertion_full_scan(editor, e);
+    const std::vector<int> order = optimaru::initialization_order(unassigned, config.difficulty);
+    std::size_t next = 0;
+    for (; next < order.size(); ++next) {
+        if (config.stop_requested && config.stop_requested()) break;
+        optimaru::place_cheapest_insertion_full_scan(editor, order[next]);
+    }
+    const int pool = config.solve != nullptr ? config.solve->unassigned_list : -1;
+    for (std::size_t k = next; k < order.size(); ++k) {
+        const int list =
+                pool >= 0 && pool < list_count
+                        ? pool
+                        : static_cast<int>((k - next) % static_cast<std::size_t>(list_count));
+        editor.insert(list, Traits::list_size(solution, list), order[k]);
     }
 }
 

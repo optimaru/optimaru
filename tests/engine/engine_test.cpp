@@ -3532,6 +3532,75 @@ void testConstructionPortfolio() {
               "what entry 0 left is placed by the built-in construction");
     }
 
+    // The completion after an entry heeds the solve's stop request and time
+    // limit (not the budget): an entry that leaves most of a large plan
+    // unplaced does not cost a full scan of every position for the rest, and
+    // a solve whose time runs out in the construction ends near its limit.
+    {
+        TspSolution big;
+        std::mt19937_64 rng(5);
+        for (int i = 0; i < 3000; ++i) {
+            big.city.emplace_back(optimaru::random_real(rng, 0.0, 100.0),
+                                  optimaru::random_real(rng, 0.0, 100.0));
+        }
+        big.routes.assign(2, {});
+        const int n = static_cast<int>(big.city.size());
+        struct One final : optimaru::ConstructionExtension<TspSolution> {
+            void add_constructions(optimaru::ConstructionPortfolio<TspSolution>& portfolio,
+                                   const TspSolution&) override {
+                portfolio.add("one", [](optimaru::Editor<TspSolution>& e,
+                                        const optimaru::ConstructionSettings&,
+                                        std::uint64_t) { e.insert(0, 0, 0); });
+            }
+        };
+        optimaru::ConstructionExtensions<TspSolution>::clear();
+        optimaru::register_construction_extension<One>();
+        const auto whole = [n](const TspSolution& t) {
+            std::vector<int> all;
+            for (const auto& route : t.routes) all.insert(all.end(), route.begin(), route.end());
+            std::sort(all.begin(), all.end());
+            bool ok = static_cast<int>(all.size()) == n;
+            for (int i = 0; ok && i < n; ++i) ok = all[static_cast<std::size_t>(i)] == i;
+            return ok;
+        };
+        const auto seconds = [](std::chrono::steady_clock::time_point since) {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+        };
+
+        // Through the helper: entry 1 places one city, the solve is told to
+        // stop 0.2 s in, and the completion places the rest without a scan.
+        optimaru::Settings pick;
+        pick.construction.portfolio = optimaru::ConstructionPortfolioMode::Rotate;
+        pick.construction.start = 1;
+        TspSolution t = big;
+        TspCalculator calculator;
+        optimaru::Editor<TspSolution> editor(t, calculator);
+        optimaru::Neighborhoods none;
+        auto began = std::chrono::steady_clock::now();
+        const std::function<bool()> late = [&] { return seconds(began) > 0.2; };
+        optimaru::run_construction_portfolio<TspSolution>(editor, pick, none, {}, false, late);
+        const double helperTook = seconds(began);
+        check(whole(t) && helperTook < 3.0, "a stopped completion places the rest at once (" +
+                                                    std::to_string(helperTook) + " s)");
+
+        // Through a solve with a short time limit: the built-in entry 0 and
+        // the completion after "one" both stop at the limit.
+        optimaru::Settings best;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        best.construction.portfolio_seconds = 60.0;
+        best.stop.time_limit = std::chrono::milliseconds(300);
+        best.stop.step_limit = 1;
+        TspSolution u = big;
+        TspCalculator calculator2;
+        began = std::chrono::steady_clock::now();
+        optimaru::Solver<TspSolution>(best).solve(u, calculator2);
+        const double solveTook = seconds(began);
+        check(whole(u) && solveTook < 3.3,
+              "a solve whose time runs out in the portfolio ends near its limit (" +
+                      std::to_string(solveTook) + " s)");
+        optimaru::ConstructionExtensions<TspSolution>::clear();
+    }
+
     // A repair offered as a construction: it gets every element unplaced.
     {
         struct AppendAll final : optimaru::RepairOperator<TspSolution> {
