@@ -101,7 +101,9 @@ ruin-and-recreate kicks, and one move of the domain, `SerialScheduleMove`
 (`custom_moves.serial_schedule`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/moves.hpp`).
 Its placement is a free decoder, `serialSchedule` with `justifyRight`, `earliestDelay`,
 `latestStart` and `occupy`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/serial_schedule.hpp`,
-so a move of a build's own can turn an order into a schedule the same way.
+so a move of a build's own can turn an order into a schedule the same way
+(`serialScheduleInOrder` places the allocations in the order of a precedence-feasible list,
+such as an activity list, without the heap of ready allocations).
 
 A delay counts from the end of an allocation's predecessors, so one changed delay shifts
 every successor. In a schedule whose allocations already start as early as they can, almost

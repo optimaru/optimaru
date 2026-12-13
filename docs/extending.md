@@ -344,14 +344,22 @@ engine.add_move_operator(
   filters a uniform draw among the other values, at most `value_attempts` draws per step. When
   it accepts only a few values (a day's slots out of a week's), most steps would be refused:
   propose `b` directly with the optional `draw_partner(t, a, rng)` instead (draw only from
-  `rng`; -1 refuses the step; `exchangeable` is then not asked).
+  `rng`; -1 refuses the step; `exchangeable` is then not asked). `draw_partner(t, entity, a,
+  rng)` also gets the drawn entity, for a value that depends on it (a slot the lesson may go
+  to); when a relation has both forms, the move calls this one.
+- **Entities that may not join**: the optional `admit(t, entity, value, other)` says whether
+  `entity`, holding `value`, may be in a component that moves it to `other` (a lesson that
+  may not go to that slot, a member of a block that only moves as a whole). The move asks it
+  of the drawn entity and of every member the search reaches, before it joins; one refusal
+  refuses the step, before anything is applied. Without it every entity that is not pinned
+  may join.
 - **`KempeChainSettings`**: `max_component` (64 by default, at least 1) is the largest
   component the move swaps; the search stops as soon as a component outgrows it, and the
   step goes to a small move. `value_attempts` (8) is how many values `b` it draws before it
   gives up when `exchangeable` refuses them. The optional third constructor argument, the
   move's name, is not copied: pass a string literal.
 - **Pinned entities** (`SolutionTraits::is_pinned`) are never drawn, and a component that
-  reaches one is not swapped.
+  reaches one, or an entity `admit` refuses, is not swapped.
 - **Cost**: one `neighbours` call per member of the component; the solver's stop condition
   is read every 1024 entries those calls return, so a dense relation under a large cap
   stops on time. The buffers are kept between
@@ -724,8 +732,13 @@ A build includes headers only, so what the use cases' own moves stand on is in h
 add and pull steps of its swap move, with the pull step as a move of its own
 (`fl/search/moves/facility_plan.hpp`), tournament scheduling's team-count targets
 (`ts/search/moves/team_count_targets.hpp`), employee scheduling's eligible employees per shift
-(`es/search/moves/eligible_employees.hpp`) and project job scheduling's serial schedule
-decoder (`pjs/search/moves/serial_schedule.hpp`).
+(`es/search/moves/eligible_employees.hpp`) and its window swap move, which a build registers
+with options of its own beside the one `Solver::Config` registers, without the ruin window that
+shares `employee_window_max_days` changing (`es/search/moves/window_swap.hpp`; a build has no
+access to the calculator's employees with a hard violation, so it passes getters that return an
+empty list and every seed shift is a uniform draw), and project job scheduling's serial schedule
+decoder, by key or in the order of a precedence-feasible list (`serialScheduleInOrder`;
+`pjs/search/moves/serial_schedule.hpp`).
 
 This repository registers no extension, so every search is what it is without the extension
 point; `tests/test_layout.py` keeps the include in every use case's solver file.

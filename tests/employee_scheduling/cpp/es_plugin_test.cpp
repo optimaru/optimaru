@@ -28,6 +28,10 @@
 //       fresh recompute over a random walk and a ScoreChecks::Full solve with
 //       repeated, shifted components (delta-grouped hard, shared-context day
 //       patterns, scoped and global ones)
+//   (i) the window swap move from its header (es/search/moves/window_swap.hpp),
+//       as a build's own move would register it: options of its own, empty
+//       violation getters; incremental == full recompute, undo restores, pinned
+//       shifts never move
 // The hand-calculated positive and zero raw cost of every constraint is
 // checked through the bindings (tests/employee_scheduling/test_constraint_costs.py).
 #include <algorithm>
@@ -46,9 +50,13 @@
 
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
+#include "es/score/incremental_calculator.hpp"
 #include "es/score/score_calculator.hpp"
+#include "es/search/moves/eligible_employees.hpp"
+#include "es/search/moves/window_swap.hpp"
 #include "es/solver.hpp"
 #include "optimaru/solution/editor.hpp"
+#include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/names.hpp"
 #include "optimaru/testing/check.hpp"
@@ -934,6 +942,60 @@ void verifyTargetDaysPastTheLastShift() {
 
 }  // namespace
 
+void verifyWindowSwapFromHeader() {
+    std::printf("== (i) window swap move from its header ==\n");
+    EmployeeSchedule s = buildRoster(31);
+    std::mt19937_64 rng(17);
+    randomAssignment(s, rng, /*allowUnassigned=*/false);
+    for (std::size_t i = 0; i < s.shifts.size(); i += 5) s.shifts[i].pinned = true;
+    EmployeeSchedulingIncrementalScoreCalculator calc;
+    optimaru::Editor<EmployeeSchedule> editor(s, calc, optimaru::ScoreChecks::Full);
+    optimaru::Neighborhoods nearby;
+    std::vector<int> noLists;
+    optimaru::OperatorContext<EmployeeSchedule> ctx{editor, nearby, noLists, noLists};
+    const std::vector<int> none;
+    auto eligible =
+            std::make_shared<const std::vector<std::vector<int>>>(buildEligibleEmployees(s));
+    EmployeeWindowSwapMove move(
+            s, /*maxDays=*/14, /*partnerCount=*/3, eligible,
+            [&none]() -> const std::vector<int>& { return none; },
+            [&none](int) -> const std::vector<int>& { return none; });
+    std::vector<int> pinnedTo;
+    for (std::size_t i = 0; i < s.shifts.size(); i += 5)
+        pinnedTo.push_back(s.shifts[i].employeeIndex);
+    int applied = 0;
+    bool ok = true, pinnedKept = true, restored = true;
+    std::vector<int> entities;
+    for (int step = 0; step < 600; ++step) {
+        std::vector<int> before;
+        for (const Shift& shift : s.shifts) before.push_back(shift.employeeIndex);
+        entities.clear();
+        try {
+            if (move.apply(ctx, rng, entities)) {
+                ++applied;
+                editor.score();
+                if (step % 2 == 0) {
+                    move.undo_last(ctx);
+                    editor.score();
+                    for (std::size_t i = 0; i < s.shifts.size(); ++i)
+                        restored = restored && s.shifts[i].employeeIndex == before[i];
+                }
+            }
+        } catch (const optimaru::ScoreMismatchError& e) {
+            ok = false;
+            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            break;
+        }
+        for (std::size_t k = 0; k < pinnedTo.size(); ++k)
+            pinnedKept = pinnedKept && s.shifts[5 * k].employeeIndex == pinnedTo[k];
+    }
+    check(applied > 100, "the move applies (" + std::to_string(applied) + " of 600 steps)");
+    check(ok, "incremental score == full recompute after every apply and undo");
+    check(restored, "undo restores every assignment");
+    check(pinnedKept, "pinned shifts never move");
+    std::printf("\n");
+}
+
 int main() {
     verifyCatalog();
     verifyDefaultAssemblyEqualsMonolith();
@@ -946,6 +1008,7 @@ int main() {
     verifyRepeatsAndOffsets();
     verifyTargetDaysPastTheLastShift();
     verifyWindowPartnerOptions();
+    verifyWindowSwapFromHeader();
     if (failures == 0) {
         std::printf("All plugin checks PASSED.\n");
         return 0;

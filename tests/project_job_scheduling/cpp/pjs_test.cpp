@@ -12,8 +12,12 @@
 //       rebuilt schedule is within every renewable capacity, pinned
 //       allocations keep their value); and a solve with the move ends ahead
 //       of one without it
+//   (f) serialScheduleInOrder over a random precedence-feasible list equals
+//       serialSchedule keyed by the places in that list, with and without a
+//       pinned allocation
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <random>
@@ -24,6 +28,7 @@
 #include "pjs/model/domain.hpp"
 #include "pjs/score/incremental_calculator.hpp"
 #include "pjs/search/moves/moves.hpp"
+#include "pjs/search/moves/serial_schedule.hpp"
 #include "pjs/score/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -738,6 +743,56 @@ void verifyStopAtFirstFeasibleLimit() {
     std::printf("\n");
 }
 
+// (f) The list decoder against the keyed one: random topological orders of a
+// random instance (one allocation pinned in the second round), each decoded
+// in order and through the heap with its places as keys.
+void verifySerialScheduleInOrder() {
+    std::printf("== (f) Serial schedule in list order ==\n");
+    for (const bool withPinned : {false, true}) {
+        ProjectJobSchedule t = buildRandomInstance(/*projects*/ 3, /*standardPerProject*/ 8,
+                                                   /*seed*/ 17, /*delayRangeSize*/ 400);
+        ScoreCalculator::prepare(t);
+        if (withPinned) {
+            t.allocations[3].modeDelay = t.valueOf(5, 0);
+            t.allocations[3].pinned = true;
+        }
+        const int count = t.allocationCount();
+        std::vector<int> value(count), position(count);
+        for (int a = 0; a < count; ++a) {
+            if (t.allocations[a].modeDelay < 0) t.allocations[a].modeDelay = t.valueOf(a % 5, 0);
+            value[a] = t.allocations[a].modeDelay;
+            position[a] = count - 1 - a;  // any tie order: the keys below are distinct
+        }
+        std::mt19937_64 rng(withPinned ? 43 : 41);
+        SerialScheduleScratch scratch;
+        bool same = true;
+        for (int round = 0; round < 50; ++round) {
+            std::vector<int> pending(count), ready, order;
+            for (int a = 0; a < count; ++a) {
+                pending[a] = static_cast<int>(t.allocations[a].predecessorAllocations.size());
+                if (pending[a] == 0) ready.push_back(a);
+            }
+            while (!ready.empty()) {
+                const std::size_t pick = rng() % ready.size();
+                const int a = ready[pick];
+                ready.erase(ready.begin() + static_cast<std::ptrdiff_t>(pick));
+                order.push_back(a);
+                for (int successor : t.successorAllocations[a])
+                    if (--pending[successor] == 0) ready.push_back(successor);
+            }
+            std::vector<std::int64_t> key(count);
+            for (int i = 0; i < count; ++i) key[order[i]] = i;
+            std::vector<int> start1, end1, planned1, start2, end2, planned2;
+            serialSchedule(t, value, key, position, start1, end1, planned1, scratch);
+            serialScheduleInOrder(t, value, order, start2, end2, planned2, scratch);
+            same = same && static_cast<int>(order.size()) == count && start1 == start2 &&
+                   end1 == end2 && planned1 == planned2;
+        }
+        check(same, std::string(withPinned ? "one allocation pinned: " : "") +
+                            "50 random lists decode as serialSchedule keyed by their places");
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -747,6 +802,7 @@ int main() {
     verifyFullAssertSolve();
     verifySolve();
     verifySerialScheduleMove();
+    verifySerialScheduleInOrder();
 
     if (failures == 0) {
         std::printf("All project-job-scheduling checks PASSED.\n");

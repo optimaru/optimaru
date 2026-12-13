@@ -54,13 +54,24 @@ namespace optimaru {
 //   // exchanged. Optional: KempeRelation's default answers true.
 //   bool exchangeable(const Solution&, int a, int b) const;
 //
-//   // Optional: propose the second value b for an entity holding a, drawing
-//   // only from `rng`; -1 refuses the step. Without it the move draws b
-//   // uniformly among the other values, up to value_attempts times, until
-//   // `exchangeable` accepts one, which wastes steps when it accepts few of
-//   // them (a day's slots out of a week's): then propose b here instead.
-//   // `exchangeable` is not asked about a proposed b.
+//   // Optional: propose the second value b for the drawn entity, which
+//   // holds a, drawing only from `rng`; -1 refuses the step. Without it the
+//   // move draws b uniformly among the other values, up to value_attempts
+//   // times, until `exchangeable` accepts one, which wastes steps when it
+//   // accepts few of them (a day's slots out of a week's): then propose b
+//   // here instead. `exchangeable` is not asked about a proposed b. The
+//   // three-argument form, without the entity, is read too (when both are
+//   // there, this one).
+//   int draw_partner(const Solution&, int entity, int a, std::mt19937_64& rng) const;
 //   int draw_partner(const Solution&, int a, std::mt19937_64& rng) const;
+//
+//   // Optional: whether `entity` may be in a component that holds it at
+//   // `value` and moves it to `other` (a lesson that may not go to that
+//   // slot, a member of a block that only moves as a whole). Asked of the
+//   // drawn entity and of every member the search reaches, before it joins;
+//   // one refusal refuses the step, before anything is applied. Without it
+//   // every entity that is not pinned may join.
+//   bool admit(const Solution&, int entity, int value, int other) const;
 //
 // Derive it from KempeRelation<Solution> to take the default `exchangeable`.
 // The conflict relation must be symmetric (x conflicts with y exactly when y
@@ -72,8 +83,9 @@ namespace optimaru {
 // The relation is read on the solver's thread only; the starts of a
 // multi-start run each register a move of their own.
 //
-// A component that holds a pinned entity (SolutionTraits::is_pinned) is not
-// swapped, and neither is one larger than KempeChainSettings::max_component:
+// A component that holds a pinned entity (SolutionTraits::is_pinned) or an
+// entity the relation does not admit is not swapped, and neither is one
+// larger than KempeChainSettings::max_component:
 // apply() then returns false, having changed nothing, and the step goes to a
 // small move. The swap is one editor batch, so the objective scores it as one
 // change, and undo_last() restores every value exactly.
@@ -119,6 +131,20 @@ struct has_kempe_exchangeable<R, S,
                               std::void_t<decltype(std::declval<const R&>().exchangeable(
                                       std::declval<const S&>(), 0, 0))>> : std::true_type {};
 template <class R, class S, class = void>
+struct has_kempe_entity_draw_partner : std::false_type {};
+template <class R, class S>
+struct has_kempe_entity_draw_partner<
+        R, S,
+        std::void_t<decltype(static_cast<int>(std::declval<const R&>().draw_partner(
+                std::declval<const S&>(), 0, 0, std::declval<std::mt19937_64&>())))>>
+    : std::true_type {};
+template <class R, class S, class = void>
+struct has_kempe_admit : std::false_type {};
+template <class R, class S>
+struct has_kempe_admit<R, S,
+                       std::void_t<decltype(static_cast<bool>(std::declval<const R&>().admit(
+                               std::declval<const S&>(), 0, 0, 0)))>> : std::true_type {};
+template <class R, class S, class = void>
 struct has_kempe_draw_partner : std::false_type {};
 template <class R, class S>
 struct has_kempe_draw_partner<
@@ -163,8 +189,9 @@ public:
         if (entity_is_pinned<Traits>(solution, e)) return false;
         const int a = Traits::value_of(solution, e);
         if (a < 0 || a >= value_count) return false;
-        const int b = draw_partner(solution, a, value_count, rng);
+        const int b = draw_partner(solution, e, a, value_count, rng);
         if (b < 0 || b >= value_count || b == a) return false;
+        if (!admit(solution, e, a, b)) return false;
 
         if (!build_component(solution, e, a, b, ctx.stop_requested)) return false;
 
@@ -196,18 +223,39 @@ public:
     const KempeChainSettings& settings() const { return settings_; }
 
 private:
-    // The second value: the relation's proposal when it makes one, else a
-    // uniform draw that `exchangeable` accepts. -1 when there is none.
-    int draw_partner(const Solution& solution, int a, int value_count, std::mt19937_64& rng) {
-        if constexpr (detail::has_kempe_draw_partner<Relation, Solution>::value) {
+    // The second value for entity `e` holding a: the relation's proposal when
+    // it makes one, else a uniform draw that `exchangeable` accepts. -1 when
+    // there is none.
+    int draw_partner(const Solution& solution, int e, int a, int value_count,
+                     std::mt19937_64& rng) {
+        if constexpr (detail::has_kempe_entity_draw_partner<Relation, Solution>::value) {
+            (void)value_count;
+            return relation_.draw_partner(solution, e, a, rng);
+        } else if constexpr (detail::has_kempe_draw_partner<Relation, Solution>::value) {
+            (void)e;
             (void)value_count;
             return relation_.draw_partner(solution, a, rng);
         } else {
+            (void)e;
             for (int attempt = 0; attempt < settings_.value_attempts; ++attempt) {
                 const int candidate = random_other(value_count, a, rng);
                 if (exchangeable(solution, a, candidate)) return candidate;
             }
             return -1;
+        }
+    }
+
+    // Whether the relation lets `entity` (at `value`) join a component that
+    // moves it to `other`; every entity when it does not say.
+    bool admit(const Solution& solution, int entity, int value, int other) const {
+        if constexpr (detail::has_kempe_admit<Relation, Solution>::value) {
+            return relation_.admit(solution, entity, value, other);
+        } else {
+            (void)solution;
+            (void)entity;
+            (void)value;
+            (void)other;
+            return true;
         }
     }
 
@@ -220,8 +268,9 @@ private:
     }
 
     // Breadth-first search from `start` (holding a) over the entities holding
-    // a or b. False when the component holds a pinned entity, outgrows
-    // max_component or the solver asks to stop.
+    // a or b. False when the component holds a pinned entity or one the
+    // relation does not admit, outgrows max_component or the solver asks to
+    // stop.
     bool build_component(const Solution& solution, int start, int a, int b,
                          const std::function<bool()>* stop_requested) {
         const auto n = static_cast<std::size_t>(Traits::entity_count(solution));
@@ -250,6 +299,7 @@ private:
                 if (mark_[static_cast<std::size_t>(y)] == stamp_) continue;
                 if (Traits::value_of(solution, y) != other) continue;
                 if (entity_is_pinned<Traits>(solution, y)) return false;
+                if (!admit(solution, y, other, other == a ? b : a)) return false;
                 if (component_.size() >= cap) return false;
                 mark_[static_cast<std::size_t>(y)] = stamp_;
                 component_.push_back(y);

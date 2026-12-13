@@ -14,6 +14,20 @@
   registers it, so every default search is unchanged; a use case or a build's
   `MoveExtension` opts in with `engine.add_move_operator(...)` (docs/extending.md, "A Kempe
   chain move"). New engine test: `kempe_chain_test`.
+- **Kempe chain relations see the drawn entity and can refuse members; two more use-case
+  helpers in headers.** A relation of `KempeChainMove` may define `draw_partner(solution,
+  entity, a, rng)`, which also gets the drawn entity (the form without it still works; with
+  both, the move calls this one), and `admit(solution, entity, value, other)`, asked of the
+  drawn entity and of every member before it joins: one refusal refuses the step before
+  anything is applied. Project job scheduling's decoder gains `serialScheduleInOrder`, the
+  serial schedule of a precedence-feasible list, the same schedule as `serialSchedule` keyed
+  by the places in the list; both now share one placement step. Employee scheduling's
+  `EmployeeWindowSwapMove` moved from `solver.cpp` into `es/search/moves/window_swap.hpp`
+  (with `randomShiftFromHotEmployee` and the getter types), so a build's `MoveExtension` can
+  register one with its own window and partners while the ruin window keeps
+  `employee_window_max_days`. Nothing else changes: step-limited employee scheduling and
+  project job scheduling solves, and seeded Kempe chain runs, end bit for bit as before.
+  New checks in `kempe_chain_test`, `pjs_test` and `es_plugin_test`.
 - **Use-case helpers in headers, and three opt-in move options.** What four use cases' own
   moves stand on moved out of their solver files into headers under `<ns>/search/moves/`, so
   that a move of a build's own (docs/extending.md, "A build's own moves") can include it
