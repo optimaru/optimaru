@@ -4,11 +4,12 @@
 
 **From 0.18.2.** The SISR ruin's strings now follow the routes in use, so the default search
 takes other paths in vehicle routing, pickup-delivery, container loading, food packaging and
-order picking, and in a modeling layer model with a distance; a step-limited solve of any other
-use case ends as before, bit for bit. New extension points: a Kempe chain move in the core,
-repairs and constructions of your own (`construction.portfolio`), and use-case move helpers in
-headers with three opt-in move options. Vehicle routing previews time-window moves faster, with
-the same scores.
+order picking, and in a modeling layer model with a distance; with the default settings, a
+step-limited solve of any other use case ends as before, bit for bit. New extension points: a
+Kempe chain move in the core, repairs and constructions of your own (`construction.portfolio`),
+and use-case move helpers in headers with three opt-in move options. Vehicle routing previews
+time-window moves faster, with the same scores. The release also carries the plugin's move to
+0.18.2 (below); the package is unchanged by it.
 
 - **A Kempe chain move for assignment solutions, in the core.**
   `optimaru::KempeChainMove<Solution, Relation>` (`core/optimaru/search/moves/kempe_chain.hpp`)
