@@ -23,7 +23,7 @@ namespace optimaru {
 // set and answers true (asked before each element), the rest go without a
 // scan: into the unassigned list (Settings::unassigned_list, through
 // config.solve) when the solve has one, else to the ends of the lists in turn.
-// Only the construction portfolio sets it (construction_extension.hpp); a
+// The solver sets it only for the construction portfolio (construction_extension.hpp); a
 // solve without one runs this to the end.
 
 template <typename Solution>

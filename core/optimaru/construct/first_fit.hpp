@@ -21,9 +21,9 @@ namespace optimaru {
 // Give every entity without a value, in initialization order, the value with
 // the best score at that point. With a difficulty hook this is first fit
 // decreasing. When config.stop_requested is set and answers true (asked
-// before each entity), the rest take the first value without a scan. Only the
-// construction portfolio sets it (construction_extension.hpp); a solve without
-// one runs this to the end.
+// before each entity), the rest take the first value without a scan. The
+// solver sets it only for the construction portfolio (construction_extension.hpp);
+// a solve without one runs this to the end.
 
 template <typename Solution>
 void first_fit(Editor<Solution>& editor, const ConstructionSettings& config) {
