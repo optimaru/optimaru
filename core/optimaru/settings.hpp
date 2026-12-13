@@ -70,8 +70,47 @@ struct Limits {
 // search starts. With `difficulty` set, entities/elements are placed in
 // DECREASING difficulty order (first fit decreasing); otherwise in index order
 // (first fit).
+//
+// The construction portfolio (construct/construction_extension.hpp): the
+// use case's own construction (or the built-in one) and the constructions
+// registered for its solution type, as entries 0, 1, 2, ...
+enum class ConstructionPortfolioMode {
+    Off,     // only the use case's own or the built-in construction (the default)
+    Rotate,  // start i of a multi-start run uses entry i mod n
+    Best,    // every start runs every entry and keeps the best
+};
+
+class Neighborhoods;
+struct Settings;
+
 struct ConstructionSettings {
     std::function<double(int entity_index)> difficulty;
+
+    ConstructionPortfolioMode portfolio = ConstructionPortfolioMode::Off;
+    // Best: the wall time every entry together may take, per start. 0 means
+    // kDefaultPortfolioShare of Limits::time_limit.
+    double portfolio_seconds = 0.0;
+    static constexpr double kDefaultPortfolioShare = 0.1;
+    // Which start of a multi-start run this solve is (0 for a single start);
+    // Rotate picks its entry with it. The multi-start pools set it
+    // (Solver::solve_multistart, solve_parallel_starts).
+    int start = 0;
+    // The use case built this start itself, before Solver::solve (its own
+    // construction, not a caller's warm start): the solve then treats the
+    // solution as entry 0 of the portfolio (run_construction_portfolio with
+    // built = true). Without it, a solve whose solution has something placed
+    // is a warm start and runs no portfolio.
+    bool prebuilt = false;
+
+    // Filled in by the solver for the entries of a portfolio, and only then
+    // (null / empty otherwise): the solve's settings and nearby lists, and
+    // whether the construction should give up now (a stop request, the time
+    // limit or the portfolio's budget). A construction that loops long asks
+    // stop_requested every so often and returns when it answers true; the
+    // solver places what it left with the built-in construction.
+    const Settings* solve = nullptr;
+    const Neighborhoods* nearby = nullptr;
+    std::function<bool()> stop_requested;
 };
 
 // The small moves: each is an entry of the step's move table

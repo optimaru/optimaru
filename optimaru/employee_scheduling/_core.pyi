@@ -401,6 +401,14 @@ class SolverConfig:
         """Share of the time budget reserved for the post-local-search greedy
         hard-repair; local search gets the rest, so total wall time honors the
         limit. Default 0.0 (off). Range [0, 0.9)."""
+        portfolio: str
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
+        run uses construction i mod n) or "best" (every start runs every registered
+        construction and keeps the best). Without a registered construction it changes
+        nothing. See docs/extending.md, "Constructions of your own"."""
+        portfolio_seconds: float
+        """"best": the wall time all constructions of a start may take together. 0 = a
+        tenth of the time limit."""
 
     construction: Construction
     """The first solution s0."""

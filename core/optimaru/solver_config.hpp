@@ -88,6 +88,14 @@ struct SolverConfigBase {
     // Null in any other solve.
     std::shared_ptr<std::atomic<bool>> stop_flag;
 
+    // The construction portfolio (ConstructionSettings::portfolio and
+    // portfolio_seconds, construct/construction_extension.hpp). Off by default.
+    ConstructionPortfolioMode construction_portfolio = ConstructionPortfolioMode::Off;
+    double construction_portfolio_seconds = 0.0;
+    // Internal to solve_parallel_starts, which sets it on each start's copy
+    // of the Config (ConstructionSettings::start). 0 in any other solve.
+    int start_index = 0;
+
 #ifdef OPTIMARU_EXT_RUN
     // The build's own run settings (settings.hpp, extension point), which
     // settings_from passes on to RunSettings::extension.
@@ -253,6 +261,11 @@ Settings settings_from(const Config& config) {
         settings.run.extension = config.extension;
     }
 #endif
+    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+        settings.construction.portfolio = config.construction_portfolio;
+        settings.construction.portfolio_seconds = config.construction_portfolio_seconds;
+        settings.construction.start = config.start_index;
+    }
     if constexpr (std::is_base_of_v<AcceptanceConfig, Config>) {
         AcceptanceSettings& acceptance = settings.acceptance;
         acceptance.rule = config.rule;
@@ -325,6 +338,7 @@ void solve_parallel_starts(const Config& config, Problem& problem, const SolveOn
             start.parallel_solver_count = 1;
             start.stop_flag = stop;
             start.seed += static_cast<std::uint64_t>(i);
+            if constexpr (detail::HasSolverConfigBase<Config>::value) start.start_index = i;
             if (i != 0) start.on_new_best = nullptr;  // only start 0 reports
 #ifdef OPTIMARU_EXT_RUN
             // Every start enters (a Config off SolverConfigBase carries no

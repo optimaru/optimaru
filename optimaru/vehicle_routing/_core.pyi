@@ -285,6 +285,14 @@ class SolverConfig:
         first_fit_decreasing: bool
         """Construction heuristic order: tightest time window and largest demand
         first (True), or plain input order (False)."""
+        portfolio: str
+        """The construction portfolio: "off" (default), "rotate" (start i of a multi-start
+        run uses construction i mod n) or "best" (every start runs every registered
+        construction and keeps the best). Without a registered construction it changes
+        nothing. See docs/extending.md, "Constructions of your own"."""
+        portfolio_seconds: float
+        """"best": the wall time all constructions of a start may take together. 0 = a
+        tenth of the time limit."""
 
     construction: Construction
     """The first solution s0."""

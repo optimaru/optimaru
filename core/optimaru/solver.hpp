@@ -26,6 +26,7 @@
 #include "optimaru/solution/snapshot.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/construct/construction.hpp"
+#include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/history_stages.hpp"
@@ -178,7 +179,14 @@ public:
                            std::move(custom_stops));
         build_nearby(solution);
         // How it solves, 1: construction (docs/how-it-solves.md).
-        if (construction_) {
+        const bool portfolio = config_.construction.portfolio != ConstructionPortfolioMode::Off &&
+                               (config_.construction.prebuilt || nothing_placed(solution));
+        if (portfolio) {
+            // The construction portfolio (construct/construction_extension.hpp).
+            const std::function<bool()> interrupted = [&stop] { return stop.interrupted(); };
+            run_construction_portfolio(editor, config_, nearby_, construction_,
+                                       config_.construction.prebuilt, interrupted);
+        } else if (construction_) {
             construction_(editor, config_.construction, config_.run.seed);
         } else {
             Construction<Solution>::run(editor, config_.construction);
@@ -260,6 +268,7 @@ public:
                         Settings thread_config = config_;
                         thread_config.run.seed = config_.run.seed + static_cast<std::uint64_t>(i);
                         thread_config.run.parallel_starts = 1;
+                        thread_config.construction.start = i;  // the portfolio's rotation
                         if (i != 0)
                             thread_config.run.on_new_best = nullptr;  // only thread 0 reports
 #ifdef OPTIMARU_EXT_RUN

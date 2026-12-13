@@ -37,6 +37,7 @@
 #include "optimaru/search/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
+#include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solver_config.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/testing/check.hpp"
@@ -3239,6 +3240,327 @@ void testCustomRepair() {
           "the returned score matches a recompute");
 }
 
+// The construction portfolio (construct/construction_extension.hpp): a
+// registered extension's constructions are entries 1, 2, ... after the use
+// case's own (or the built-in) one; Off ignores them, Rotate spreads them over
+// the starts, Best runs them all and keeps the best.
+// The cheapest worker per task (one conflict left on the 6-cycle instance).
+const std::vector<int> kCheapest = {1, 0, 2, 2, 1, 3};
+
+// The best assignment by enumeration (4^6).
+std::vector<int> bruteForceAssignment() {
+    TaskAssignment s = buildTaskInstance();
+    std::vector<int> best;
+    Score bestScore{std::numeric_limits<std::int64_t>::min(), 0.0};
+    for (int code = 0; code < 4096; ++code) {
+        int c = code;
+        for (int& v : s.assignment) {
+            v = c % 4;
+            c /= 4;
+        }
+        const Score score = fullScore(s);
+        if (best.empty() || score > bestScore) {
+            bestScore = score;
+            best = s.assignment;
+        }
+    }
+    return best;
+}
+
+std::mutex portfolioMutex;
+std::vector<std::string> portfolioRuns;  // entry names, in the order they ran
+std::atomic<int> portfolioExtensionCalls{0};
+std::atomic<int> appendAllCalls{0};
+std::atomic<std::size_t> appendAllGot{0};
+
+optimaru::ConstructionFn<TaskAssignment> placing(std::string name, std::vector<int> values) {
+    return [name, values](optimaru::Editor<TaskAssignment>& editor,
+                          const optimaru::ConstructionSettings&, std::uint64_t) {
+        {
+            std::lock_guard<std::mutex> lock(portfolioMutex);
+            portfolioRuns.push_back(name);
+        }
+        for (int t = 0; t < static_cast<int>(values.size()); ++t) {
+            if (editor.solution().assignment[t] < 0) editor.assign(t, values[t]);
+        }
+    };
+}
+
+class TwoConstructions final : public optimaru::ConstructionExtension<TaskAssignment> {
+public:
+    void add_constructions(optimaru::ConstructionPortfolio<TaskAssignment>& portfolio,
+                           const TaskAssignment&) override {
+        ++portfolioExtensionCalls;
+        portfolio.add("zero", placing("zero", std::vector<int>(6, 0)));
+        portfolio.add("best", placing("best", bruteForceAssignment()));
+    }
+};
+
+struct ClearConstructionExtensions {
+    ~ClearConstructionExtensions() {
+        optimaru::ConstructionExtensions<TaskAssignment>::clear();
+        optimaru::ConstructionExtensions<TspSolution>::clear();
+    }
+};
+
+void testConstructionPortfolio() {
+    std::printf("== the construction portfolio ==\n");
+    ClearConstructionExtensions clearAtEnd;
+    optimaru::Settings config;
+    config.stop.time_limit = std::chrono::minutes(1);
+    config.stop.step_limit = 500;
+    config.run.seed = 3;
+    auto solveOnce = [](const optimaru::Settings& settings) {
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(settings);
+        TaskAssignmentCalculator calculator;
+        const Score score = solver.solve(s, calculator);
+        return std::make_pair(s.assignment, score);
+    };
+    const auto before = solveOnce(config);
+
+    check(optimaru::ConstructionExtensions<TaskAssignment>::empty(),
+          "nothing registered by default");
+    check(optimaru::register_construction_extension<TwoConstructions>(), "register returns true");
+    check(optimaru::ConstructionExtensions<TaskAssignment>::size() == 1, "... and registers once");
+
+    // Off: the extension is not even asked.
+    portfolioExtensionCalls = 0;
+    portfolioRuns.clear();
+    const auto off = solveOnce(config);
+    check(off == before && portfolioExtensionCalls == 0 && portfolioRuns.empty(),
+          "off: the same solve, the extension never asked");
+
+    // Rotate with one start is entry 0: the same solve again.
+    optimaru::Settings rotate = config;
+    rotate.construction.portfolio = optimaru::ConstructionPortfolioMode::Rotate;
+    portfolioRuns.clear();
+    check(solveOnce(rotate) == before && portfolioRuns.empty(),
+          "rotate, one start: entry 0, the same solve");
+
+    // Rotate over 4 starts: builtin, zero, best, builtin.
+    portfolioExtensionCalls = 0;
+    portfolioRuns.clear();
+    {
+        optimaru::Settings multi = rotate;
+        multi.run.parallel_starts = 4;
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(multi);
+        solver.solve_multistart(s, [] { return std::make_unique<TaskAssignmentCalculator>(); });
+        std::sort(portfolioRuns.begin(), portfolioRuns.end());
+        check(portfolioExtensionCalls == 4, "every start fills its own portfolio");
+        check(portfolioRuns == std::vector<std::string>{"best", "zero"},
+              "rotate: start i runs entry i mod n (starts 0 and 3 the built-in)");
+    }
+
+    // The order of the entries, through the public helper.
+    {
+        for (int start = 0; start < 3; ++start) {
+            optimaru::Settings pick = rotate;
+            pick.construction.start = start;
+            TaskAssignment s = buildTaskInstance();
+            TaskAssignmentCalculator calculator;
+            optimaru::Editor<TaskAssignment> editor(s, calculator);
+            optimaru::Neighborhoods none;
+            portfolioRuns.clear();
+            optimaru::run_construction_portfolio<TaskAssignment>(editor, pick, none, {}, false);
+            const std::vector<std::string> expected[3] = {{}, {"zero"}, {"best"}};
+            check(portfolioRuns == expected[start], "rotate entry " + std::to_string(start));
+            bool complete = true;
+            for (int v : s.assignment) complete = complete && v >= 0;
+            check(complete, "... and every task placed");
+        }
+    }
+
+    // Best keeps the best entry, on any start.
+    {
+        optimaru::Settings best = config;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        for (int start = 0; start < 2; ++start) {
+            best.construction.start = start;
+            TaskAssignment s = buildTaskInstance();
+            TaskAssignmentCalculator calculator;
+            optimaru::Editor<TaskAssignment> editor(s, calculator);
+            optimaru::Neighborhoods none;
+            portfolioRuns.clear();
+            optimaru::run_construction_portfolio<TaskAssignment>(editor, best, none, {}, false);
+            check(portfolioRuns == std::vector<std::string>{"zero", "best"},
+                  "best: every entry runs, in order");
+            check(s.assignment == bruteForceAssignment() && editor.score() == fullScore(s),
+                  "best: the best entry is kept, with its score");
+        }
+        // Ties keep the earlier entry: two assignments of the same score (0, -17).
+        const std::vector<int> first = {1, 0, 1, 2, 1, 0};
+        const std::vector<int> second = {1, 0, 2, 0, 1, 3};
+        optimaru::ConstructionExtensions<TaskAssignment>::clear();
+        struct Tie final : optimaru::ConstructionExtension<TaskAssignment> {
+            void add_constructions(optimaru::ConstructionPortfolio<TaskAssignment>& portfolio,
+                                   const TaskAssignment&) override {
+                portfolio.add("second", placing("second", {1, 0, 2, 0, 1, 3}));
+            }
+        };
+        optimaru::register_construction_extension<Tie>();
+        TaskAssignment s = buildTaskInstance();
+        TaskAssignmentCalculator calculator;
+        optimaru::Editor<TaskAssignment> editor(s, calculator);
+        optimaru::Neighborhoods none;
+        portfolioRuns.clear();
+        optimaru::run_construction_portfolio<TaskAssignment>(editor, best, none,
+                                                             placing("first", first), false);
+        TaskAssignment probe = buildTaskInstance();
+        probe.assignment = second;
+        check(portfolioRuns == std::vector<std::string>{"first", "second"} &&
+                      s.assignment == first && editor.score() == fullScore(probe),
+              "best: a tie keeps the earlier entry");
+        optimaru::ConstructionExtensions<TaskAssignment>::clear();
+        optimaru::register_construction_extension<TwoConstructions>();
+    }
+
+    // A built start (the use case constructed it before the solve): entry 0
+    // is what it holds, the other entries start from it with everything unplaced.
+    {
+        optimaru::Settings pick = rotate;
+        pick.construction.start = 1;
+        TaskAssignment s = buildTaskInstance();
+        s.assignment = kCheapest;
+        TaskAssignmentCalculator calculator;
+        optimaru::Editor<TaskAssignment> editor(s, calculator);
+        optimaru::Neighborhoods none;
+        portfolioRuns.clear();
+        optimaru::run_construction_portfolio<TaskAssignment>(editor, pick, none, {}, true);
+        check(portfolioRuns == std::vector<std::string>{"zero"} &&
+                      s.assignment == std::vector<int>(6, 0),
+              "a built start: entry 1 rebuilds it from nothing placed");
+        pick.construction.start = 0;
+        s.assignment = kCheapest;
+        TaskAssignmentCalculator again;
+        optimaru::Editor<TaskAssignment> editor0(s, again);
+        optimaru::run_construction_portfolio<TaskAssignment>(editor0, pick, none, {}, true);
+        check(s.assignment == kCheapest, "a built start: entry 0 keeps it");
+    }
+
+    // A warm start runs no portfolio.
+    {
+        optimaru::Settings best = config;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        best.stop.step_limit = 1;
+        TaskAssignment s = buildTaskInstance();
+        s.assignment[0] = 2;
+        portfolioRuns.clear();
+        portfolioExtensionCalls = 0;
+        optimaru::Solver<TaskAssignment> solver(best);
+        TaskAssignmentCalculator calculator;
+        solver.solve(s, calculator);
+        check(portfolioExtensionCalls == 0 && portfolioRuns.empty(), "a warm start: no portfolio");
+    }
+
+    // Cancellation: a stopped solve, or a spent budget, runs entry 0 only.
+    {
+        optimaru::Settings best = config;
+        best.construction.portfolio = optimaru::ConstructionPortfolioMode::Best;
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Solver<TaskAssignment> solver(best);
+        solver.request_stop();
+        TaskAssignmentCalculator calculator;
+        portfolioRuns.clear();
+        solver.solve(s, calculator);
+        check(portfolioRuns.empty(), "a stopped solve skips every extension entry");
+
+        best.construction.portfolio_seconds = 1e-9;
+        TaskAssignment t = buildTaskInstance();
+        TaskAssignmentCalculator calculator2;
+        portfolioRuns.clear();
+        optimaru::Solver<TaskAssignment>(best).solve(t, calculator2);
+        check(portfolioRuns.empty(), "a spent budget skips the rest");
+
+        // An entry that runs until it is told to stop returns within the
+        // budget, and the entries after it are skipped.
+        optimaru::ConstructionExtensions<TaskAssignment>::clear();
+        struct Slow final : optimaru::ConstructionExtension<TaskAssignment> {
+            void add_constructions(optimaru::ConstructionPortfolio<TaskAssignment>& portfolio,
+                                   const TaskAssignment&) override {
+                portfolio.add("slow", [](optimaru::Editor<TaskAssignment>&,
+                                         const optimaru::ConstructionSettings& cs, std::uint64_t) {
+                    {
+                        std::lock_guard<std::mutex> lock(portfolioMutex);
+                        portfolioRuns.push_back("slow");
+                    }
+                    while (!(cs.stop_requested && cs.stop_requested())) {
+                    }
+                });
+                portfolio.add("after", placing("after", std::vector<int>(6, 1)));
+            }
+        };
+        optimaru::register_construction_extension<Slow>();
+        best.construction.portfolio_seconds = 0.05;
+        best.stop.step_limit = 1;
+        TaskAssignment u = buildTaskInstance();
+        TaskAssignmentCalculator calculator3;
+        const auto began = std::chrono::steady_clock::now();
+        optimaru::Solver<TaskAssignment>(best).solve(u, calculator3);
+        const double took =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        bool complete = true;
+        for (int v : u.assignment) complete = complete && v >= 0;
+        check(portfolioRuns == std::vector<std::string>{"slow"} && took < 5.0 && complete,
+              "a construction that heeds stop_requested ends the portfolio in time");
+        optimaru::ConstructionExtensions<TaskAssignment>::clear();
+    }
+
+    // A repair offered as a construction: it gets every element unplaced.
+    {
+        struct AppendAll final : optimaru::RepairOperator<TspSolution> {
+            const char* name() const override { return "appendAll"; }
+            void recreate(optimaru::RepairContext<TspSolution>& ctx, std::vector<int> ruined,
+                          std::mt19937_64&) override {
+                ++appendAllCalls;
+                appendAllGot = ruined.size();
+                for (int e : ruined) {
+                    const int list = e % 2;
+                    ctx.index.insert_at(
+                            ctx.editor, list,
+                            static_cast<int>(ctx.editor.solution()
+                                                     .routes[static_cast<std::size_t>(list)]
+                                                     .size()),
+                            e);
+                }
+            }
+        };
+        struct Repairs final : optimaru::ConstructionExtension<TspSolution> {
+            void add_constructions(optimaru::ConstructionPortfolio<TspSolution>& portfolio,
+                                   const TspSolution&) override {
+                portfolio.add_repair<AppendAll>("appendAll");
+            }
+        };
+        optimaru::register_construction_extension<Repairs>();
+        optimaru::Settings pick;
+        pick.construction.portfolio = optimaru::ConstructionPortfolioMode::Rotate;
+        pick.construction.start = 1;
+        TspSolution s = buildTsp(2);
+        TspCalculator calculator;
+        optimaru::Editor<TspSolution> editor(s, calculator);
+        optimaru::Neighborhoods none;
+        optimaru::run_construction_portfolio<TspSolution>(editor, pick, none, {}, false);
+        bool alternating = true;
+        for (int l = 0; l < 2; ++l) {
+            for (int e : s.routes[static_cast<std::size_t>(l)]) alternating &= e % 2 == l;
+        }
+        check(appendAllCalls == 1 && appendAllGot == s.city.size() && alternating,
+              "a repair as a construction places every element");
+
+        // And in a multi-start solve with full score checks.
+        optimaru::Settings multi = pick;
+        multi.construction.start = 0;
+        multi.run.parallel_starts = 2;
+        multi.stop.step_limit = 300;
+        multi.run.score_checks = optimaru::ScoreChecks::Full;
+        TspSolution t = buildTsp(2);
+        optimaru::Solver<TspSolution> solver(multi);
+        solver.solve_multistart(t, [] { return std::make_unique<TspCalculator>(); });
+        check(appendAllCalls == 2, "... also as start 1 of a multi-start solve");
+    }
+}
+
 // The step's move table: one draw over every single move, each entry on its
 // share of all steps.
 void testMoveTable() {
@@ -3439,6 +3761,7 @@ int main() {
     testHistoryStages();
     testOperatorPools();
     testCustomRepair();
+    testConstructionPortfolio();
     testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);
