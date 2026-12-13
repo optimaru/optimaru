@@ -299,8 +299,8 @@ private:
                 if (mark_[static_cast<std::size_t>(y)] == stamp_) continue;
                 if (Traits::value_of(solution, y) != other) continue;
                 if (entity_is_pinned<Traits>(solution, y)) return false;
-                if (!admit(solution, y, other, other == a ? b : a)) return false;
                 if (component_.size() >= cap) return false;
+                if (!admit(solution, y, other, other == a ? b : a)) return false;
                 mark_[static_cast<std::size_t>(y)] = stamp_;
                 component_.push_back(y);
                 previous_.push_back(other);

@@ -360,7 +360,8 @@ engine.add_move_operator(
   move's name, is not copied: pass a string literal.
 - **Pinned entities** (`SolutionTraits::is_pinned`) are never drawn, and a component that
   reaches one, or an entity `admit` refuses, is not swapped.
-- **Cost**: one `neighbours` call per member of the component; the solver's stop condition
+- **Cost**: one `neighbours` call per member of the component (and one `admit` call per entity
+  that would join, when the relation defines it); the solver's stop condition
   is read every 1024 entries those calls return, so a dense relation under a large cap
   stops on time. The buffers are kept between
   steps, so a step allocates nothing once they have grown. A component the size of a whole

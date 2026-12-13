@@ -940,8 +940,6 @@ void verifyTargetDaysPastTheLastShift() {
     std::printf("\n");
 }
 
-}  // namespace
-
 void verifyWindowSwapFromHeader() {
     std::printf("== (i) window swap move from its header ==\n");
     EmployeeSchedule s = buildRoster(31);
@@ -983,7 +981,7 @@ void verifyWindowSwapFromHeader() {
             }
         } catch (const optimaru::ScoreMismatchError& e) {
             ok = false;
-            std::printf("  ScoreCorruptionError: %s\n", e.what());
+            std::printf("  ScoreMismatchError: %s\n", e.what());
             break;
         }
         for (std::size_t k = 0; k < pinnedTo.size(); ++k)
@@ -995,6 +993,8 @@ void verifyWindowSwapFromHeader() {
     check(pinnedKept, "pinned shifts never move");
     std::printf("\n");
 }
+
+}  // namespace
 
 int main() {
     verifyCatalog();
