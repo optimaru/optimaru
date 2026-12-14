@@ -3933,7 +3933,8 @@ void testPairedRuinRecreateMove() {
             void recreate(optimaru::RepairContext<TaskAssignment>& ctx, std::vector<int> ruined,
                           std::mt19937_64& rng) override {
                 ++calls_;
-                ctx.greedy.recreate(ctx.editor, std::move(ruined), rng);
+                std::vector<int> unplaced = std::move(ruined);
+                ctx.greedy.recreate(ctx.editor, unplaced, rng);
             }
             int& calls_;
         };
