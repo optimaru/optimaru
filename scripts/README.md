@@ -82,8 +82,7 @@ results block (between `<!-- results:start -->` and `<!-- results:end -->`) of e
 has results for, and, with `--homepage`, the homepage repository's `src/data/benchmarks.ts` and
 `src/data/benchmarkBudgets.ts`. Every file in the directory is optional: a data set without one
 keeps its text. The file names each harness writes are in the script's docstring.
-`tests/test_publish_benchmarks.py` covers it (CI runs that test). `tests/test_layout.py` checks that
-every script under `scripts/` has its heading in this file, in the section of its folder.
+`tests/test_publish_benchmarks.py` covers it (CI runs that test).
 
 Put one machine's results in a directory; `--machine` / `--machine-ko` name that machine.
 `--seconds` (default 30) and `--workers` (default 8) must equal what the harnesses ran with: a
