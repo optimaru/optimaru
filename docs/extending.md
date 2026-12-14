@@ -683,6 +683,37 @@ header, so the code compiles to what it was without the extension point. The spe
 says the build scores it by setting `scored_here = True`, which turns off the Python
 refusals (`refuse_enterprise_picks`).
 
+### A ruin and a repair as one move
+
+A ruin and a repair registered with `add_ruin_operator` and `add_repair_operator` join pools:
+every ruin and recreate draws one of each, at the sizes the pools draw. When a particular pair
+is the point (a ruin that cuts strings, put back by a repair written for exactly that), register
+the two as one move instead, with no move class of your own:
+
+```cpp
+engine.add_ruin_recreate_move("myStrings",
+                              std::make_unique<optimaru::SisrRuin<Problem>>(10, 8),
+                              std::make_unique<MyRepair>(problem),
+                              optimaru::RuinSize::mean(12.0), weight);
+```
+
+Each time the move table draws it, the ruin picks a set, the repair puts it back, the engine
+scores the result and the acceptor rules on it like on any move; a rejected one is undone from
+a snapshot, so neither operator keeps an undo log. `weight` is its part of the table as for
+`add_move_operator`, and the paired moves come after the `add_move_operator` ones, in the order
+they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as the
+built-in destroy-repair move draws its own, or `RuinSize::mean(m)`, `m` removed on average with
+the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a count from 1 to
+`2m - 1` by default, and `SisrRuin` overrides it with its paper's rule (strings of at most its
+`max_string_size`, kept to the average length of the routes in use, and a number of strings
+drawn below `4m / (1 + L)`, still at most its `max_string_removals`). Neither operator joins the
+pools, so the built-in ruin and recreate draw exactly as they would without the pair, and the
+pair learns nothing from its outcomes. The two moves share their ruin, recreate and undo
+(`RuinRecreateStep` in
+[`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp));
+the paired one is `PairedRuinRecreateMove` there. Like `add_move_operator`, it is the solver's
+own: register it on each start's solver or from a [move extension](#a-builds-own-moves).
+
 ## A build's own moves
 
 A build of the engine may add moves of its own to any use case's search without changing an
@@ -706,9 +737,11 @@ inline const bool registered = optimaru::register_move_extension<Moves>();
 }
 ```
 
-What it registers with `engine.add_move_operator(...)` or `engine.add_ruin_operator(...)` are
-entries of the step's move table like the use case's own ([Adding a move](#adding-a-move)),
-after the use case's own moves; the build's settings reach it in
+What it registers with `engine.add_move_operator(...)` or
+`engine.add_ruin_recreate_move(...)` ([a ruin and a repair as one
+move](#a-ruin-and-a-repair-as-one-move)) are entries of the step's move table like the use case's
+own ([Adding a move](#adding-a-move)), after the use case's own moves, and what it registers with
+`engine.add_ruin_operator(...)` or `engine.add_repair_operator(...)` joins the pools; the build's settings reach it in
 `engine.settings().run.extension` ([below](#a-builds-own-run-settings-and-search-hooks)), and
 only those: the fields of the use case's own `Solver::Config` do not reach an extension. The
 moves can be written once over `SolutionTraits` (the assignment or sequence shape) and

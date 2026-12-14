@@ -5,6 +5,7 @@
 #define OPTIMARU_SEARCH_RUIN_SISR_HPP
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -78,26 +79,8 @@ public:
             // cut): stopping there only ends the walk over the neighbours early.
             const int max_string_removals = std::min(std::max(1, used_lists), max_string_removals_);
 
-            std::vector<char> list_cut(static_cast<std::size_t>(list_count), 0);
-            std::vector<int> ruined;
-            ruined.reserve(static_cast<std::size_t>(ruin_count));
-            int cut_lists = 0;
-
-            const int seed = random_index(rng, element_count);
-            // The seed itself first, then outward through its neighbours: each
-            // contributes the run around it in its own (not yet cut) list.
-            if (!cut_string_around(ctx, seed, list_cut, ruined, max_string_size, ruin_count, rng)) {
-                ++cut_lists;
-            }
-            for (int neighbor : ctx.nearby.of(seed)) {
-                if (cut_lists >= max_string_removals) break;
-                if (static_cast<int>(ruined.size()) >= ruin_count) break;
-                if (!cut_string_around(ctx, neighbor, list_cut, ruined, max_string_size, ruin_count,
-                                       rng)) {
-                    ++cut_lists;
-                }
-            }
-
+            std::vector<int> ruined =
+                    cut_strings(ctx, ruin_count, max_string_removals, max_string_size, rng);
             // Nothing cuttable (e.g. every neighbour unassigned): rather than
             // hand back an empty kick, let the random ruin produce one.
             if (ruined.empty()) return fallback_.select_ruin_set(ctx, ruin_count, rng);
@@ -105,7 +88,81 @@ public:
         }
     }
 
+    // The paper's own size rule, for a caller that asks for `mean_count`
+    // elements on average (RuinOperator::select_ruin_set_of_mean): the longest
+    // string L is max_string_size, kept to the average length of the lists in
+    // use, and the number of strings is drawn uniformly from
+    // [1, 4 * mean_count / (1 + L)), still at most max_string_removals. No
+    // count caps the strings then. Without nearby lists, or with nothing
+    // assigned, or when nothing could be cut, it falls back to the default
+    // rule (a count around the mean, through select_ruin_set).
+    std::vector<int> select_ruin_set_of_mean(OperatorContext<Solution>& ctx, double mean_count,
+                                             std::mt19937_64& rng) override {
+        if constexpr (Traits::shape != Shape::Sequence) {
+            return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
+        } else {
+            const Solution& solution = ctx.editor.solution();
+            const int list_count = Traits::list_count(solution);
+            const int element_count = Traits::element_count(solution);
+            int assigned_total = 0;
+            int used_lists = 0;
+            for (int l = 0; l < list_count; ++l) {
+                const int size = Traits::list_size(solution, l);
+                assigned_total += size;
+                if (size > 0) ++used_lists;
+            }
+            if (!ctx.nearby.enabled() || element_count == 0 || used_lists == 0) {
+                return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
+            }
+            const double longest =
+                    std::min(static_cast<double>(max_string_size_),
+                             static_cast<double>(assigned_total) / static_cast<double>(used_lists));
+            const double most_strings = 4.0 * mean_count / (1.0 + longest) - 1.0;
+            const int strings = static_cast<int>(
+                    std::floor(random_real(rng, 1.0, std::max(1.0, most_strings) + 1.0)));
+            const int max_string_removals = std::min({used_lists, strings, max_string_removals_});
+            std::vector<int> ruined =
+                    cut_strings(ctx, element_count, std::max(1, max_string_removals),
+                                std::max(1, static_cast<int>(longest)), rng);
+            if (ruined.empty()) {
+                return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
+            }
+            return ruined;
+        }
+    }
+
 private:
+    // Cuts up to `max_string_removals` strings of at most `max_string_size`
+    // elements, `ruin_count` elements in all, around a random seed and outward
+    // through its nearest neighbours. Empty when nothing could be cut.
+    std::vector<int> cut_strings(OperatorContext<Solution>& ctx, int ruin_count,
+                                 int max_string_removals, int max_string_size,
+                                 std::mt19937_64& rng) {
+        const Solution& solution = ctx.editor.solution();
+        const int list_count = Traits::list_count(solution);
+        const int element_count = Traits::element_count(solution);
+        std::vector<char> list_cut(static_cast<std::size_t>(list_count), 0);
+        std::vector<int> ruined;
+        ruined.reserve(static_cast<std::size_t>(ruin_count));
+        int cut_lists = 0;
+
+        const int seed = random_index(rng, element_count);
+        // The seed itself first, then outward through its neighbours: each
+        // contributes the run around it in its own (not yet cut) list.
+        if (!cut_string_around(ctx, seed, list_cut, ruined, max_string_size, ruin_count, rng)) {
+            ++cut_lists;
+        }
+        for (int neighbor : ctx.nearby.of(seed)) {
+            if (cut_lists >= max_string_removals) break;
+            if (static_cast<int>(ruined.size()) >= ruin_count) break;
+            if (!cut_string_around(ctx, neighbor, list_cut, ruined, max_string_size, ruin_count,
+                                   rng)) {
+                ++cut_lists;
+            }
+        }
+        return ruined;
+    }
+
     // Cuts the run containing `element` out of its list, appending the removed
     // ids to `ruined`. Returns true when nothing was cut (element unassigned,
     // or its list already cut) so the caller does not count a list removal.

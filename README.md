@@ -411,7 +411,8 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
   (`search/operators.hpp`) or `RepairOperator` (`insert/repair_pool.hpp`) and register them
-  with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`;
+  with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`, or pair one
+  ruin with one repair as a move with `add_ruin_recreate_move`;
   `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
   (`construct/construction_extension.hpp`) adds constructions that
   `config.construction.portfolio` tries across the starts. (Simulated

@@ -3799,6 +3799,139 @@ void testSisrStringCap() {
     check(longest == 7, "the cap is the average length of the routes in use");
 }
 
+// A ruin and a repair registered as one move (Solver::add_ruin_recreate_move,
+// PairedRuinRecreateMove): every draw of the move ruins with the given ruin and
+// recreates with the given repair, every step checks against a full
+// recompute, and neither operator joins the pools the built-in ruin and
+// recreate draw from. A ruin's mean size rule (select_ruin_set_of_mean): the
+// default spreads a count around the mean, SISR draws a number of strings.
+void testPairedRuinRecreateMove() {
+    std::printf("== a paired ruin-and-recreate move ==\n");
+    struct CountingRuin final : optimaru::RuinOperator<TspSolution> {
+        explicit CountingRuin(int& calls) : calls_(calls) {}
+        const char* name() const override { return "countingRuin"; }
+        std::vector<int> select_ruin_set(optimaru::OperatorContext<TspSolution>& ctx,
+                                         int ruin_count, std::mt19937_64& rng) override {
+            ++calls_;
+            return random_.select_ruin_set(ctx, ruin_count, rng);
+        }
+        optimaru::RandomRuin<TspSolution> random_;
+        int& calls_;
+    };
+    struct AppendRepair final : optimaru::RepairOperator<TspSolution> {
+        explicit AppendRepair(int& calls) : calls_(calls) {}
+        const char* name() const override { return "append"; }
+        void recreate(optimaru::RepairContext<TspSolution>& ctx, std::vector<int> ruined,
+                      std::mt19937_64&) override {
+            ++calls_;
+            for (int e : ruined) {
+                const auto& routes = ctx.editor.solution().routes;
+                const int list = routes[0].size() <= routes[1].size() ? 0 : 1;
+                ctx.index.insert_at(ctx.editor, list,
+                                    static_cast<int>(routes[static_cast<std::size_t>(list)].size()),
+                                    e);
+            }
+        }
+        int& calls_;
+    };
+    int ruins = 0;
+    int repairs = 0;
+    TspSolution s = buildTsp(2);
+    optimaru::Settings config;
+    config.stop.time_limit = std::chrono::seconds(10);
+    config.stop.step_limit = 4000;
+    config.run.seed = 5;
+    config.run.score_checks = optimaru::ScoreChecks::Full;
+    // The built-in ruin and recreate run too: they must never draw the pair.
+    config.strategies.ruin_recreate_weight = 0.2;
+    config.perturbation.enabled = true;
+    config.perturbation.unimproved_step_trigger = 200;
+    TspCalculator calculator;
+    optimaru::Solver<TspSolution> solver(config);
+    solver.add_ruin_recreate_move("pairedAppend", std::make_unique<CountingRuin>(ruins),
+                                  std::make_unique<AppendRepair>(repairs),
+                                  optimaru::RuinSize::up_to(3), 1.0);
+    bool threw = false;
+    Score result{0, 0};
+    try {
+        result = solver.solve(s, calculator);
+    } catch (const optimaru::ScoreMismatchError&) {
+        threw = true;
+    }
+    std::vector<int> all;
+    for (const auto& r : s.routes) all.insert(all.end(), r.begin(), r.end());
+    std::sort(all.begin(), all.end());
+    bool whole = all.size() == s.city.size();
+    for (std::size_t i = 0; whole && i < all.size(); ++i) whole = all[i] == static_cast<int>(i);
+    check(repairs > 0, "the paired move runs (" + std::to_string(repairs) + " times)");
+    check(ruins == repairs, "its ruin and its repair run only together, never from the pools");
+    check(!threw && whole, "every element placed once, every step checked in full");
+    check(std::fabs(-result.soft - (routeLength(s, s.routes[0]) + routeLength(s, s.routes[1]))) <
+                  1e-9,
+          "the returned score matches a recompute");
+
+    auto refused = [&](optimaru::RuinSize size, double weight) {
+        optimaru::Solver<TspSolution> other(config);
+        try {
+            other.add_ruin_recreate_move("bad", std::make_unique<CountingRuin>(ruins),
+                                         std::make_unique<AppendRepair>(repairs), size, weight);
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+        return false;
+    };
+    check(refused(optimaru::RuinSize::up_to(0), 1.0) &&
+                  refused(optimaru::RuinSize::mean(0.5), 1.0) &&
+                  refused(optimaru::RuinSize::up_to(2), -1.0) &&
+                  !refused(optimaru::RuinSize::mean(4.0), 0.0),
+          "a ruin size below 1 or a negative weight is refused");
+
+    // Ten routes of six visits on a line.
+    TspSolution lines;
+    for (int i = 0; i < 60; ++i) lines.city.emplace_back(static_cast<double>(i), 0.0);
+    lines.routes.assign(10, {});
+    std::vector<int> list(60), position(60);
+    for (int i = 0; i < 60; ++i) {
+        lines.routes[static_cast<std::size_t>(i / 6)].push_back(i);
+        list[static_cast<std::size_t>(i)] = i / 6;
+        position[static_cast<std::size_t>(i)] = i % 6;
+    }
+    TspCalculator lineObjective;
+    optimaru::Editor<TspSolution> editor(lines, lineObjective);
+    optimaru::Neighborhoods nearby;
+    nearby.build(60, 59, [&lines](int a, int b) { return dist(lines, a, b); });
+    optimaru::OperatorContext<TspSolution> ctx{editor, nearby, list, position};
+    std::mt19937_64 rng(3);
+
+    // The default rule: a count from 1 to 2 * mean - 1, averaging the mean.
+    optimaru::RandomRuin<TspSolution> random;
+    double total = 0.0;
+    std::size_t widest = 0;
+    const int draws = 4000;
+    for (int i = 0; i < draws; ++i) {
+        const std::size_t size = random.select_ruin_set_of_mean(ctx, 5.0, rng).size();
+        total += static_cast<double>(size);
+        widest = std::max(widest, size);
+    }
+    check(widest == 9 && std::fabs(total / draws - 5.0) < 0.2,
+          "the default mean rule: 1 to 9 for a mean of 5, about 5 on average");
+
+    // SISR's rule with strings of at most L = 3 and a mean of 10: up to
+    // 4 * 10 / (1 + 3) - 1 = 9 strings, one per route, each of at most 3.
+    optimaru::SisrRuin<TspSolution> sisr(100, 3);
+    std::size_t mostRoutes = 0;
+    bool withinStrings = true;
+    for (int i = 0; i < draws; ++i) {
+        const std::vector<int> set = sisr.select_ruin_set_of_mean(ctx, 10.0, rng);
+        std::map<int, int> perRoute;
+        for (int e : set) ++perRoute[list[static_cast<std::size_t>(e)]];
+        for (const auto& [route, count] : perRoute) withinStrings = withinStrings && count <= 3;
+        mostRoutes = std::max(mostRoutes, perRoute.size());
+    }
+    check(withinStrings && mostRoutes == 9,
+          "SISR's mean rule: up to 9 strings of at most 3 visits for a mean of 10");
+}
+
 // The step's move table: one draw over every single move, each entry on its
 // share of all steps.
 void testMoveTable() {
@@ -4001,6 +4134,7 @@ int main() {
     testCustomRepair();
     testConstructionPortfolio();
     testSisrStringCap();
+    testPairedRuinRecreateMove();
     testMoveTable();
     testHistoryGrowth(separableOptimum);
     testHistoryGrowthOnAWarmStart(optimum);
