@@ -708,7 +708,8 @@ the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a cou
 and `SisrRuin` overrides it with its paper's rule (strings of at most its `max_string_size`, kept
 to the average length of the routes in use, and a number of strings drawn below `4m / (1 + L)`,
 still at most its `max_string_removals`). Either way `m` is first kept to the number of
-candidates, and a ruin never takes all of them. Neither operator joins the
+candidates, and a ruin never takes all of them. The pools' own limits
+(`ruin_recreate.max_ruin_count` and the like) do not apply to a pair: its size is its own. Neither operator joins the
 pools, so the built-in ruin and recreate draw exactly as they would without the pair, and the
 pair learns nothing from its outcomes. The two moves share their ruin, recreate and undo
 (`RuinRecreateStep` in

@@ -3864,7 +3864,7 @@ void testPairedRuinRecreateMove() {
     bool whole = all.size() == s.city.size();
     for (std::size_t i = 0; whole && i < all.size(); ++i) whole = all[i] == static_cast<int>(i);
     check(repairs > 0, "the paired move runs (" + std::to_string(repairs) + " times)");
-    check(ruins == repairs, "its ruin and its repair run only together, never from the pools");
+    check(ruins == repairs, "its ruin and its repair run only as a pair");
     check(!threw && whole, "every element placed once, every step checked in full");
     check(std::fabs(-result.soft - (routeLength(s, s.routes[0]) + routeLength(s, s.routes[1]))) <
                   1e-9,

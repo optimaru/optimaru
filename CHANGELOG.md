@@ -8,11 +8,11 @@
   when rejected. The ruin's size is `RuinSize::up_to(n)` (a count from 1 to `n`) or
   `RuinSize::mean(m)`, `m` on average with the spread left to the ruin through the new
   `RuinOperator::select_ruin_set_of_mean` (by default a count from 1 to `2m - 1`, `2m` rounded;
-  `SisrRuin` draws a number of strings by its paper's rule, never every element). Neither operator joins the ruin or repair pool.
-  A move extension registers one in `add_moves` like any move. The built-in destroy-repair move
-  now shares its ruin, recreate and undo with it (`RuinRecreateStep`). Nothing changes for a
-  search that registers no pair: step-limited solves are the same, bit for bit
-  (docs/extending.md, "A ruin and a repair as one move").
+  `SisrRuin` draws a number of strings by its paper's rule, never every element). Neither
+  operator joins the ruin or repair pool. A move extension registers one in `add_moves` like any
+  move. The built-in destroy-repair move now shares its ruin, recreate and undo with it
+  (`RuinRecreateStep`). Nothing changes for a search that registers no pair: step-limited solves
+  are the same, bit for bit (docs/extending.md, "A ruin and a repair as one move").
 - **The Claude Code plugin runs optimaru 0.18.4** (plugin version 1.1.6). Nothing changes in the package.
 
 ## 0.18.4

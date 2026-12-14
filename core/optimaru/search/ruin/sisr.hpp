@@ -7,8 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <utility>
 #include <random>
+#include <utility>
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
@@ -104,6 +104,7 @@ public:
                 return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
             }
             // Kept to the elements first, so that the number of strings fits an int.
+            // L is real-valued in the paper's formula; strings are cut at its floor.
             const double mean = std::clamp(mean_count, 1.0, static_cast<double>(element_count));
             const double longest =
                     std::min(static_cast<double>(max_string_size_),
@@ -148,7 +149,9 @@ private:
         const int element_count = Traits::element_count(solution);
         std::vector<char> list_cut(static_cast<std::size_t>(list_count), 0);
         std::vector<int> ruined;
-        ruined.reserve(static_cast<std::size_t>(ruin_count));
+        // At most one string per list cut: reserve no more than that.
+        ruined.reserve(static_cast<std::size_t>(std::min<std::int64_t>(
+                ruin_count, static_cast<std::int64_t>(max_string_removals) * max_string_size)));
         int cut_lists = 0;
 
         const int seed = random_index(rng, element_count);
