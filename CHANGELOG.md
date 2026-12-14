@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.18.4** (plugin version 1.1.6). Nothing changes in the package.
+
 ## 0.18.4
 
 **From 0.18.3.** One fix, for the construction portfolio (`construction.portfolio`): with the
