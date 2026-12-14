@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.18.5
+
+**From 0.18.4.** A new extension point: a given ruin and repair registered as one move
+(`Solver::add_ruin_recreate_move`). A search that registers no pair is unchanged, bit for bit. The
+release also carries the plugin's move to 0.18.4 (below); the package is unchanged by it.
 
 - **A ruin and a repair as one move.** `Solver::add_ruin_recreate_move(name, ruin, repair, size,
   weight)` registers a given `RuinOperator` and a given `RepairOperator` as one entry of the move
