@@ -3880,11 +3880,49 @@ void testPairedRuinRecreateMove() {
         }
         return false;
     };
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    bool nullRefused = false;
+    try {
+        optimaru::Solver<TspSolution> other(config);
+        other.add_ruin_recreate_move("bad", nullptr, std::make_unique<AppendRepair>(repairs),
+                                     optimaru::RuinSize::up_to(2));
+    } catch (const std::invalid_argument&) {
+        nullRefused = true;
+    }
+    check(nullRefused && refused(optimaru::RuinSize::mean(nan), 1.0) &&
+                  refused(optimaru::RuinSize::mean(inf), 1.0) &&
+                  refused(optimaru::RuinSize::up_to(2), nan) &&
+                  refused(optimaru::RuinSize::up_to(2), inf),
+          "a missing operator, a NaN or infinite weight or mean is refused");
     check(refused(optimaru::RuinSize::up_to(0), 1.0) &&
                   refused(optimaru::RuinSize::mean(0.5), 1.0) &&
                   refused(optimaru::RuinSize::up_to(2), -1.0) &&
                   !refused(optimaru::RuinSize::mean(4.0), 0.0),
           "a ruin size below 1 or a negative weight is refused");
+
+    // A mean-sized pair through solve(), every step checked in full: SISR
+    // (its default rule where the solve has no nearby lists) with the repair.
+    {
+        int meanRepairs = 0;
+        TspSolution m = buildTsp(2);
+        TspCalculator meanCalculator;
+        optimaru::Solver<TspSolution> meanSolver(config);
+        meanSolver.add_ruin_recreate_move(
+                "pairedSisr", std::make_unique<optimaru::SisrRuin<TspSolution>>(4, 3),
+                std::make_unique<AppendRepair>(meanRepairs), optimaru::RuinSize::mean(4.0), 1.0);
+        bool meanThrew = false;
+        try {
+            meanSolver.solve(m, meanCalculator);
+        } catch (const optimaru::ScoreMismatchError&) {
+            meanThrew = true;
+        }
+        std::size_t placed = 0;
+        for (const auto& r : m.routes) placed += r.size();
+        check(meanRepairs > 0 && !meanThrew && placed == m.city.size(),
+              "a mean-sized pair runs under full score checks (" + std::to_string(meanRepairs) +
+                      " times)");
+    }
 
     // Ten routes of six visits on a line.
     TspSolution lines;
@@ -3930,6 +3968,53 @@ void testPairedRuinRecreateMove() {
     }
     check(withinStrings && mostRoutes == 9,
           "SISR's mean rule: up to 9 strings of at most 3 visits for a mean of 10");
+
+    // Never every element: one route of three visits, strings of up to 5.
+    TspSolution three;
+    for (int i = 0; i < 3; ++i) three.city.emplace_back(static_cast<double>(i), 0.0);
+    three.routes.assign(2, {});
+    three.routes[0] = {0, 1, 2};
+    std::vector<int> threeList = {0, 0, 0}, threePosition = {0, 1, 2};
+    TspCalculator threeObjective;
+    optimaru::Editor<TspSolution> threeEditor(three, threeObjective);
+    optimaru::Neighborhoods threeNearby;
+    threeNearby.build(3, 2, [&three](int a, int b) { return dist(three, a, b); });
+    optimaru::OperatorContext<TspSolution> threeCtx{threeEditor, threeNearby, threeList,
+                                                    threePosition};
+    optimaru::SisrRuin<TspSolution> wideStrings(10, 5);
+    std::size_t most = 0;
+    for (int i = 0; i < 500; ++i) {
+        most = std::max(most, wideStrings.select_ruin_set_of_mean(threeCtx, 20.0, rng).size());
+    }
+    check(most == 2, "SISR's mean rule never takes every element");
+    // A huge mean is kept to the candidates (no overflow) on both rules.
+    const std::size_t hugeDefault = random.select_ruin_set_of_mean(threeCtx, 1e12, rng).size();
+    const std::size_t hugeSisr = wideStrings.select_ruin_set_of_mean(threeCtx, 1e12, rng).size();
+    check(hugeDefault >= 1 && hugeDefault <= 2 && hugeSisr >= 1 && hugeSisr <= 2,
+          "a huge mean is kept below the number of candidates");
+
+    // SISR's fallbacks: no nearby lists; no route in use (nothing to cut).
+    optimaru::Neighborhoods none;
+    optimaru::OperatorContext<TspSolution> farCtx{editor, none, list, position};
+    bool fallbackOk = true;
+    for (int i = 0; i < 200; ++i) {
+        const std::size_t size = sisr.select_ruin_set_of_mean(farCtx, 10.0, rng).size();
+        fallbackOk = fallbackOk && size >= 1 && size <= 19;
+    }
+    TspSolution idle;
+    for (int i = 0; i < 6; ++i) idle.city.emplace_back(static_cast<double>(i), 0.0);
+    idle.routes.assign(2, {});
+    std::vector<int> idleList(6, -1), idlePosition(6, -1);
+    TspCalculator idleObjective;
+    optimaru::Editor<TspSolution> idleEditor(idle, idleObjective);
+    optimaru::Neighborhoods idleNearby;
+    idleNearby.build(6, 5, [&idle](int a, int b) { return dist(idle, a, b); });
+    optimaru::OperatorContext<TspSolution> idleCtx{idleEditor, idleNearby, idleList, idlePosition};
+    for (int i = 0; i < 200; ++i) {
+        const std::size_t size = sisr.select_ruin_set_of_mean(idleCtx, 2.0, rng).size();
+        fallbackOk = fallbackOk && size >= 1 && size <= 5;
+    }
+    check(fallbackOk, "SISR's fallbacks: the default rule without nearby lists or routes in use");
 }
 
 // The step's move table: one draw over every single move, each entry on its

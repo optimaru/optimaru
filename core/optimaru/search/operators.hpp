@@ -93,8 +93,10 @@ public:
 // select_ruin_set_of_mean() is the same choice when the caller gives an
 // average size instead of a count (a paired ruin-and-recreate move sized with
 // RuinSize::mean, search/strategies/ruin_recreate_move.hpp). The default draws
-// a count uniformly from 1 to 2 * mean_count - 1, which averages mean_count,
-// and calls select_ruin_set with it; a ruin with a size rule of its own
+// a count uniformly from 1 to 2 * mean_count - 1 (2 * mean_count rounded to
+// the nearest whole number, so the average is mean_count rounded to the
+// nearest half; mean_count is first kept to the number of candidates) and
+// calls select_ruin_set with it; a ruin with a size rule of its own
 // overrides it (SisrRuin draws a number of strings from the mean, as its
 // paper does).
 template <typename Solution>
@@ -125,7 +127,9 @@ std::vector<int> RuinOperator<Solution>::select_ruin_set_of_mean(OperatorContext
                                                                  std::mt19937_64& rng) {
     const int n = ruin_candidate_count(ctx);
     if (n < 1) return {};
-    const int widest = std::max(1, static_cast<int>(std::lround(2.0 * mean_count)) - 1);
+    // Kept to the candidates first, so that no cast below overflows.
+    const double mean = std::clamp(mean_count, 1.0, static_cast<double>(n));
+    const int widest = std::max(1, static_cast<int>(std::lround(2.0 * mean)) - 1);
     return select_ruin_set(ctx, clamp_ruin_count(1 + random_index(rng, widest), n), rng);
 }
 

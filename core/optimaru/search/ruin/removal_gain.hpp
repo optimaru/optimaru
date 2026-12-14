@@ -32,9 +32,6 @@ Score removal_gain(OperatorContext<Solution>& ctx, int e) {
     }
 }
 
-// ruin_candidate_count, how many entities or elements a ruin may draw from,
-// is in search/operators.hpp, next to the ruin interface that uses it.
-
 }  // namespace optimaru
 
 #endif  // OPTIMARU_SEARCH_RUIN_REMOVAL_GAIN_HPP

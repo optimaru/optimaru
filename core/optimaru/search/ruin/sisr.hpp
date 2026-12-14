@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <random>
 #include <vector>
 
@@ -66,13 +67,7 @@ public:
             // length of the routes in use, so the kick stays proportional to the
             // instance. Empty lists are left out: a fleet with many idle vehicles
             // would otherwise cap every string at a visit or two.
-            int assigned_total = 0;
-            int used_lists = 0;
-            for (int l = 0; l < list_count; ++l) {
-                const int size = Traits::list_size(solution, l);
-                assigned_total += size;
-                if (size > 0) ++used_lists;
-            }
+            const auto [assigned_total, used_lists] = lists_in_use(solution);
             const int average_list_size = used_lists > 0 ? assigned_total / used_lists : 0;
             const int max_string_size = std::max(1, std::min(max_string_size_, average_list_size));
             // No more lists can be cut than hold visits (an empty one is never
@@ -93,7 +88,8 @@ public:
     // string L is max_string_size, kept to the average length of the lists in
     // use, and the number of strings is drawn uniformly from
     // [1, 4 * mean_count / (1 + L)), still at most max_string_removals. No
-    // count caps the strings then. Without nearby lists, or with nothing
+    // count caps the strings then, apart from n - 1 in all (mean_count is
+    // first kept to the number of elements). Without nearby lists, or with nothing
     // assigned, or when nothing could be cut, it falls back to the default
     // rule (a count around the mean, through select_ruin_set).
     std::vector<int> select_ruin_set_of_mean(OperatorContext<Solution>& ctx, double mean_count,
@@ -102,27 +98,24 @@ public:
             return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
         } else {
             const Solution& solution = ctx.editor.solution();
-            const int list_count = Traits::list_count(solution);
             const int element_count = Traits::element_count(solution);
-            int assigned_total = 0;
-            int used_lists = 0;
-            for (int l = 0; l < list_count; ++l) {
-                const int size = Traits::list_size(solution, l);
-                assigned_total += size;
-                if (size > 0) ++used_lists;
-            }
-            if (!ctx.nearby.enabled() || element_count == 0 || used_lists == 0) {
+            const auto [assigned_total, used_lists] = lists_in_use(solution);
+            if (!ctx.nearby.enabled() || element_count < 2 || used_lists == 0) {
                 return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
             }
+            // Kept to the elements first, so that the number of strings fits an int.
+            const double mean = std::clamp(mean_count, 1.0, static_cast<double>(element_count));
             const double longest =
                     std::min(static_cast<double>(max_string_size_),
                              static_cast<double>(assigned_total) / static_cast<double>(used_lists));
-            const double most_strings = 4.0 * mean_count / (1.0 + longest) - 1.0;
+            const double most_strings = 4.0 * mean / (1.0 + longest) - 1.0;
             const int strings = static_cast<int>(
                     std::floor(random_real(rng, 1.0, std::max(1.0, most_strings) + 1.0)));
             const int max_string_removals = std::min({used_lists, strings, max_string_removals_});
+            // No count caps the strings, but never every element: at most
+            // n - 1, as everywhere else (ruin/count.hpp).
             std::vector<int> ruined =
-                    cut_strings(ctx, element_count, std::max(1, max_string_removals),
+                    cut_strings(ctx, element_count - 1, std::max(1, max_string_removals),
                                 std::max(1, static_cast<int>(longest)), rng);
             if (ruined.empty()) {
                 return RuinOperator<Solution>::select_ruin_set_of_mean(ctx, mean_count, rng);
@@ -132,6 +125,18 @@ public:
     }
 
 private:
+    // {elements in lists, lists holding at least one}.
+    static std::pair<int, int> lists_in_use(const Solution& solution) {
+        int assigned_total = 0;
+        int used_lists = 0;
+        for (int l = 0; l < Traits::list_count(solution); ++l) {
+            const int size = Traits::list_size(solution, l);
+            assigned_total += size;
+            if (size > 0) ++used_lists;
+        }
+        return {assigned_total, used_lists};
+    }
+
     // Cuts up to `max_string_removals` strings of at most `max_string_size`
     // elements, `ruin_count` elements in all, around a random seed and outward
     // through its nearest neighbours. Empty when nothing could be cut.

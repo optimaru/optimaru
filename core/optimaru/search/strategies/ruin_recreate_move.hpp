@@ -43,7 +43,8 @@ namespace optimaru {
 //
 // Works for both shapes: on assignment the repair is plain best-value.
 
-// How a paired move sizes its ruin.
+// How a paired move sizes its ruin. Build one with up_to() or mean();
+// Solver::add_ruin_recreate_move refuses a size below 1.
 struct RuinSize {
     // A count drawn uniformly from 1 to `count` (and kept below the number of
     // candidates), as the built-in move draws its own.
@@ -180,14 +181,14 @@ public:
                std::vector<int>& entities) override {
         const int n = ruin_candidate_count(ctx);
         if (n < 2) return false;
-        std::vector<int> ruined =
-                size_.by_mean
-                        ? ruin_.select_ruin_set_of_mean(ctx, size_.mean_count, rng)
-                        : ruin_.select_ruin_set(
-                                  ctx,
-                                  clamp_ruin_count(
-                                          1 + random_index(rng, std::max(1, size_.max_count)), n),
-                                  rng);
+        std::vector<int> ruined;
+        if (size_.by_mean) {
+            ruined = ruin_.select_ruin_set_of_mean(ctx, size_.mean_count, rng);
+        } else {
+            const int count =
+                    clamp_ruin_count(1 + random_index(rng, std::max(1, size_.max_count)), n);
+            ruined = ruin_.select_ruin_set(ctx, count, rng);
+        }
         return step_.run(ctx.editor, std::move(ruined), n, entities,
                          [&](Editor<Solution>& editor, const std::vector<int>& set) {
                              RepairContext<Solution> repair_ctx{editor, step_.index(), ctx.nearby,
@@ -199,6 +200,8 @@ public:
     void undo_last(OperatorContext<Solution>& ctx) override { step_.undo(ctx.editor); }
 
 private:
+    // The solver's copy of the name (Solver::add_ruin_recreate_move), which
+    // outlives every solve: nothing is registered while one runs.
     const char* name_;
     RuinRecreateStep<Solution> step_;
     RuinOperator<Solution>& ruin_;
