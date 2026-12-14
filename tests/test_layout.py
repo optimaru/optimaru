@@ -516,8 +516,8 @@ def test_every_use_case_includes_the_build_s_own_moves():
 def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
     """scripts/ holds what CI and the docs build run, scripts/local/ what a person runs; the README says which."""
     text = (ROOT / "scripts" / "README.md").read_text()
-    marker = "\n## Local only (`scripts/local/`)"
-    assert marker in text, "scripts/README.md lost its 'Local only (`scripts/local/`)' section"
+    marker = "\n## 로컬 전용 (`scripts/local/`)"
+    assert marker in text, "scripts/README.md lost its '로컬 전용 (`scripts/local/`)' section"
     local = text.index(marker)
     named = {}  # path under scripts/ -> where its heading is
     for match in re.finditer(r"^### (.+)$", text, re.MULTILINE):
