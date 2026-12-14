@@ -222,7 +222,7 @@ Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 112
 
 ## Publishing results
 
-[`scripts/publish_benchmarks.py`](../scripts/publish_benchmarks.py) writes the
+[`scripts/local/publish_benchmarks.py`](../scripts/local/publish_benchmarks.py) writes the
 results blocks of these READMEs (between `<!-- results:start -->` and
 `<!-- results:end -->`, and the `budgets` blocks of the time-budget tables) and the homepage's
 benchmark data from the JSON the harnesses print; its docstring lists the file each harness's

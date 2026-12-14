@@ -27,7 +27,7 @@ named `r<requests>` (seed 0) and `r<requests>-2` (seed 1). A cell is the indepen
 `<-requests left out>hard/<-distance>soft`: every request served first, then the least
 distance (Li & Lim units, every leg rounded to a tenth); the runner also compares the engine's
 own unassigned requests and driving time with it (`crosscheck`). `--json` is what
-[`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads, as
+[`scripts/local/publish_benchmarks.py`](../../scripts/local/publish_benchmarks.py) reads, as
 `compare/pickup-delivery.json`.
 
 At 400 requests the CP-SAT model was still being built after 10 minutes at 11 GB

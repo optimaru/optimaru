@@ -1,0 +1,106 @@
+# Scripts
+
+Where the repository's scripts are and how to run them. They are placed by use:
+
+| Place | What |
+| --- | --- |
+| `scripts/` | what CI or the docs build runs (here and in the homepage repository) |
+| `scripts/local/` | tools a person runs on a dev machine (CI does not call them) |
+
+Benchmark runners are not here: each comparison is a `uv` project under `benchmarks/<slug>/`
+with its own README. The commands below are written for the repository root. `tests/test_layout.py`
+checks that every script under `scripts/` has a heading here, in the section of its folder, and that
+every heading names a script that exists.
+
+## CI and the docs build (`scripts/`)
+
+### `check_license_headers.py`: the license header of every engine header
+
+Every file under `core/optimaru/` must start with the SPDX line and the origin notice (CI's
+`lint` job). Prints the count, or lists each file without the header and exits 1.
+
+```bash
+python3 scripts/check_license_headers.py
+```
+
+### `check_sdist.py`: what the source distribution carries
+
+Checks that an sdist holds every file a wheel build needs (build files, the package, the engine
+headers, every use case's C++) and no tests. The list comes from `git ls-files`, so a file type
+`MANIFEST.in` misses fails here and not at release time. CI's `package` job runs it on the sdist
+it builds.
+
+```bash
+uvx --from build pyproject-build --sdist -o dist .
+python3 scripts/check_sdist.py dist/optimaru-*.tar.gz
+```
+
+### `gen_docs_pages.py`, `llms_txt.py`, `mkdocs_hooks.py`: parts of the MkDocs build
+
+Not run by hand: `mkdocs.yml` loads them on every `mkdocs build` / `mkdocs serve`.
+
+- `gen_docs_pages.py` (a mkdocs-gen-files script) writes the API reference pages and the
+  navigation (`SUMMARY.md`), and calls `llms_txt.py`.
+- `llms_txt.py` holds the page list of the site (`site_pages`: a new page under `docs/` needs a
+  line there) and writes `llms.txt` and `llms-full.txt` (llmstxt.org). `tests/test_llms_txt.py`
+  imports it.
+- `mkdocs_hooks.py` rewrites the guides' GitHub-style relative links for the site.
+
+```bash
+uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict
+uv run --no-project --with-requirements docs/requirements.txt mkdocs serve
+```
+
+### `build_versioned_docs.py`: the versioned documentation site
+
+Builds the working tree as `dev` and the newest tag of every minor since 0.4 (from `git archive`),
+writes `versions.json` for the version menu, copies the newest release to `latest/` and leaves a
+redirect at every old unversioned address. It needs the release tags (`git fetch --tags`).
+`docs.yml` publishes its output; the homepage repository's CI and deploy run it from an engine
+checkout for `/engine-docs/`, so this path is part of that interface.
+
+```bash
+# The published build
+uv run --no-project --with-requirements docs/requirements.txt \
+    python scripts/build_versioned_docs.py --strict --out site --site-url https://optimaru.github.io/optimaru/
+
+# A quick local look at dev only, two builds at a time
+uv run --no-project --with-requirements docs/requirements.txt \
+    python scripts/build_versioned_docs.py --no-releases --jobs 2 --out /tmp/site --site-url http://localhost:8000/
+python3 -m http.server -d /tmp/site 8000
+```
+
+Options: `--out` (emptied first), `--site-url` (ending in `/`), `--strict` (for `dev`), `--jobs`
+(builds at a time), `--no-releases` (`dev` only).
+
+## Local only (`scripts/local/`)
+
+### `publish_benchmarks.py`: benchmark results into the READMEs and the homepage
+
+Reads what the benchmark harnesses wrote into a results directory and regenerates every README
+results block (between `<!-- results:start -->` and `<!-- results:end -->`) of each data set it
+has results for, and, with `--homepage`, the homepage repository's `src/data/benchmarks.ts` and
+`src/data/benchmarkBudgets.ts`. Every file in the directory is optional: a data set without one
+keeps its text. The file names each harness writes are in the script's docstring.
+`tests/test_publish_benchmarks.py` covers it (CI runs that test).
+
+Put one machine's results in a directory; `--machine` / `--machine-ko` name that machine.
+`--seconds` (default 30) and `--workers` (default 8) must equal what the harnesses ran with: a
+result that records another budget or worker count is refused. `--ortools` (default `9.15`) is the
+CP-SAT version written into the homepage data with `--workers`.
+
+```bash
+# Comparison and public-set results, READMEs only
+python scripts/local/publish_benchmarks.py results/ --date 2026-12-14 \
+    --machine "one Apple M4 Max Mac (16 cores)" --machine-ko "<the same in Korean>"
+
+# The same, and the homepage data file of a sibling checkout
+python scripts/local/publish_benchmarks.py results/ --date 2026-12-14 \
+    --machine "one Apple M4 Max Mac (16 cores)" --machine-ko "<the same in Korean>" \
+    --homepage ../homepage
+
+# Time-budget tables (results/budgets/<set>.<seconds>s.json) need the engine they measured
+python scripts/local/publish_benchmarks.py results/ --date 2026-12-14 \
+    --machine "one Apple M4 Max Mac (16 cores)" --machine-ko "<the same in Korean>" \
+    --engine "optimaru 0.18.5" --side-by-side 10 --homepage ../homepage
+```

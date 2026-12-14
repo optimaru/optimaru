@@ -511,3 +511,20 @@ def test_every_use_case_includes_the_build_s_own_moves():
         if "MoveExtensions<" in path.read_text()
     )
     assert callers == ["core/optimaru/search/move_extension.hpp", "core/optimaru/solver.hpp"], callers
+
+
+def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
+    """scripts/ holds what CI and the docs build run, scripts/local/ what a person runs; the README says which."""
+    text = (ROOT / "scripts" / "README.md").read_text()
+    marker = "\n## Local only (`scripts/local/`)"
+    assert marker in text, "scripts/README.md lost its 'Local only (`scripts/local/`)' section"
+    local = text.index(marker)
+    named = {}  # path under scripts/ -> where its heading is
+    for match in re.finditer(r"^### (.+)$", text, re.MULTILINE):
+        for name in re.findall(r"`([^`/]+\.py)`", match.group(1)):
+            relative = f"local/{name}" if match.start() > local else name
+            assert relative not in named, f"scripts/README.md has two headings for scripts/{relative}"
+            named[relative] = match.start()
+    scripts = {script.relative_to(ROOT / "scripts").as_posix() for script in (ROOT / "scripts").rglob("*.py")}
+    assert sorted(scripts - named.keys()) == [], "scripts without a heading in their folder's section"
+    assert sorted(named.keys() - scripts) == [], "headings of scripts that are not in that folder"

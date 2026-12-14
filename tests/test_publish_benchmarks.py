@@ -1,4 +1,4 @@
-"""scripts/publish_benchmarks.py: the rows and tables it derives from harness output.
+"""scripts/local/publish_benchmarks.py: the rows and tables it derives from harness output.
 
 The script is pure Python and reads only JSON, so these tests need no extension.
 """
@@ -11,7 +11,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("publish_benchmarks", ROOT / "scripts" / "publish_benchmarks.py")
+_spec = importlib.util.spec_from_file_location(
+    "publish_benchmarks", ROOT / "scripts" / "local" / "publish_benchmarks.py"
+)
 publish = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(publish)
 
@@ -36,6 +38,10 @@ def _compared(engine, cpsat, names=("hard", "soft")):
         "runs": [run("engine", engine), run("cp-sat", cpsat, "FEASIBLE" if cpsat else "UNKNOWN")],
         "caveat": "",
     }
+
+
+def test_the_script_resolves_the_repository_root() -> None:
+    assert publish.ROOT == ROOT
 
 
 def test_planning_row_is_decided_on_the_first_level_that_differs() -> None:

@@ -111,7 +111,7 @@ self-report.
 ## Track 2 on the 20-school ladder
 
 `school-timetabling-compare` runs track 2 on 20 generated schools, from 3 to 60 classes in steps
-of 3 (the S, M and L schools are its 6-, 12- and 24-class rungs). `scripts/publish_benchmarks.py`
+of 3 (the S, M and L schools are its 6-, 12- and 24-class rungs). `scripts/local/publish_benchmarks.py`
 writes this table from its `--json` output (`compare/school-timetabling.json`) in the format of
 the other comparisons' tables, each cell the `hard/soft` score.
 
