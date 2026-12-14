@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.18.5** (plugin version 1.1.7). Nothing changes in the package.
+
 ## 0.18.5
 
 **From 0.18.4.** A new extension point: a given ruin and repair registered as one move

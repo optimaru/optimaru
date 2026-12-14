@@ -1,6 +1,6 @@
 {
   "name": "optimaru",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "Solve, score and explain optimization problems (routing, scheduling, rostering, packing: 24 use cases) with the optimaru engine's MCP server",
   "author": {
     "name": "optimaru",
