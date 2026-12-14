@@ -4,13 +4,13 @@ Where the repository's scripts are and how to run them. They are placed by use:
 
 | Place | What |
 | --- | --- |
-| `scripts/` | what CI, the docs build or a release runs |
+| `scripts/` | what CI or the docs build runs (here and in the homepage repository) |
 | `scripts/local/` | tools a person runs on a dev machine (CI does not call them) |
 
 Benchmark runners are not here: each comparison is a `uv` project under `benchmarks/<slug>/`
-with its own README. Run every command from the repository root.
+with its own README. The commands below are written for the repository root.
 
-## CI, docs build and release (`scripts/`)
+## CI and the docs build (`scripts/`)
 
 ### `check_license_headers.py`: the license header of every engine header
 
@@ -25,7 +25,8 @@ python3 scripts/check_license_headers.py
 
 Checks that an sdist holds every file a wheel build needs (build files, the package, the engine
 headers, every use case's C++) and no tests. The list comes from `git ls-files`, so a file type
-`MANIFEST.in` misses fails here and not at release time. CI's `package` job runs it on the sdist it builds.
+`MANIFEST.in` misses fails here and not at release time. CI's `package` job runs it on the sdist
+it builds.
 
 ```bash
 uvx --from build pyproject-build --sdist -o dist .
@@ -79,7 +80,8 @@ results block (between `<!-- results:start -->` and `<!-- results:end -->`) of e
 has results for, and, with `--homepage`, the homepage repository's `src/data/benchmarks.ts` and
 `src/data/benchmarkBudgets.ts`. Every file in the directory is optional: a data set without one
 keeps its text. The file names each harness writes are in the script's docstring.
-`tests/test_publish_benchmarks.py` covers it (CI runs that test).
+`tests/test_publish_benchmarks.py` covers it (CI runs that test). `tests/test_layout.py` checks that
+every script under `scripts/` has its heading in this file, in the section of its folder.
 
 Put one machine's results in a directory; `--machine` / `--machine-ko` name that machine.
 `--seconds` (default 30) and `--workers` (default 8) must equal what the harnesses ran with: a

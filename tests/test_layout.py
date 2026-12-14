@@ -511,3 +511,17 @@ def test_every_use_case_includes_the_build_s_own_moves():
         if "MoveExtensions<" in path.read_text()
     )
     assert callers == ["core/optimaru/search/move_extension.hpp", "core/optimaru/solver.hpp"], callers
+
+
+def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
+    """scripts/ holds what CI and the docs build run, scripts/local/ what a person runs; the README says which."""
+    text = (ROOT / "scripts" / "README.md").read_text()
+    local = text.index("\n## Local only (`scripts/local/`)")
+    headings = [(match.start(), match.group(1)) for match in re.finditer(r"^### (.+)$", text, re.MULTILINE)]
+    for script in sorted((ROOT / "scripts").rglob("*.py")):
+        relative = script.relative_to(ROOT / "scripts")
+        places = [at for at, heading in headings if f"`{relative.name}`" in heading]
+        assert places, f"scripts/README.md has no heading for scripts/{relative}"
+        assert all((at > local) == (relative.parts[0] == "local") for at in places), (
+            f"scripts/{relative} is described in the wrong section of scripts/README.md"
+        )

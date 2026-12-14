@@ -40,6 +40,10 @@ def _compared(engine, cpsat, names=("hard", "soft")):
     }
 
 
+def test_the_script_resolves_the_repository_root() -> None:
+    assert publish.ROOT == ROOT
+
+
 def test_planning_row_is_decided_on_the_first_level_that_differs() -> None:
     row = publish.planning_row(_compared([0, -30], [-2, -10]))
     assert row["level"] == "hard" and row["best"] == ["engine"]
