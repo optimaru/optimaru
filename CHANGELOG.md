@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`publish_benchmarks.py` moved to `scripts/local/`.** `scripts/` keeps what CI and the docs build run;
+  `scripts/README.md` describes every script with examples. Nothing changes in the package.
 - **The Claude Code plugin runs optimaru 0.18.5** (plugin version 1.1.7). Nothing changes in the package.
 
 ## 0.18.5

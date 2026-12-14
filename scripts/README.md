@@ -8,7 +8,9 @@ Where the repository's scripts are and how to run them. They are placed by use:
 | `scripts/local/` | tools a person runs on a dev machine (CI does not call them) |
 
 Benchmark runners are not here: each comparison is a `uv` project under `benchmarks/<slug>/`
-with its own README. The commands below are written for the repository root.
+with its own README. The commands below are written for the repository root. `tests/test_layout.py`
+checks that every script under `scripts/` has a heading here, in the section of its folder, and that
+every heading names a script that exists.
 
 ## CI and the docs build (`scripts/`)
 

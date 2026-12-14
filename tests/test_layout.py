@@ -517,11 +517,12 @@ def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
     """scripts/ holds what CI and the docs build run, scripts/local/ what a person runs; the README says which."""
     text = (ROOT / "scripts" / "README.md").read_text()
     local = text.index("\n## Local only (`scripts/local/`)")
-    headings = [(match.start(), match.group(1)) for match in re.finditer(r"^### (.+)$", text, re.MULTILINE)]
-    for script in sorted((ROOT / "scripts").rglob("*.py")):
-        relative = script.relative_to(ROOT / "scripts")
-        places = [at for at, heading in headings if f"`{relative.name}`" in heading]
-        assert places, f"scripts/README.md has no heading for scripts/{relative}"
-        assert all((at > local) == (relative.parts[0] == "local") for at in places), (
-            f"scripts/{relative} is described in the wrong section of scripts/README.md"
-        )
+    named = {}  # path under scripts/ -> where its heading is
+    for match in re.finditer(r"^### (.+)$", text, re.MULTILINE):
+        for name in re.findall(r"`([^`/]+\.py)`", match.group(1)):
+            relative = f"local/{name}" if match.start() > local else name
+            assert relative not in named, f"scripts/README.md has two headings for scripts/{relative}"
+            named[relative] = match.start()
+    scripts = {script.relative_to(ROOT / "scripts").as_posix() for script in (ROOT / "scripts").rglob("*.py")}
+    assert sorted(scripts - named.keys()) == [], "scripts without a heading in their folder's section"
+    assert sorted(named.keys() - scripts) == [], "headings of scripts that are not in that folder"
