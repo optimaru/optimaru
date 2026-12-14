@@ -96,7 +96,7 @@ better, so `0hard/-1737soft` is a timetable without a hard violation and a penal
 the default weights); the runner also compares the engine's own score with it (`crosscheck`),
 when the engine reports a feasible timetable (it reports no count of hard violations).
 A CP-SAT run that ends without a timetable is shown with its status (`UNKNOWN`: no solution in
-time). [`scripts/publish_benchmarks.py`](../../scripts/publish_benchmarks.py) reads the JSON as
+time). [`scripts/local/publish_benchmarks.py`](../../scripts/local/publish_benchmarks.py) reads the JSON as
 `compare/school-timetabling.json`, like every other comparison's, and writes the table of
 `RESULTS.md` from it.
 
