@@ -113,8 +113,9 @@ public:
             const int strings = static_cast<int>(
                     std::floor(random_real(rng, 1.0, std::max(1.0, most_strings) + 1.0)));
             const int max_string_removals = std::min({used_lists, strings, max_string_removals_});
-            // No count caps the strings, but never every element: at most
-            // n - 1, as everywhere else (ruin/count.hpp).
+            // No count caps the strings, apart from at most n - 1 of the n
+            // elements (unassigned ones counted), as everywhere else
+            // (ruin/count.hpp).
             std::vector<int> ruined =
                     cut_strings(ctx, element_count - 1, std::max(1, max_string_removals),
                                 std::max(1, static_cast<int>(longest)), rng);

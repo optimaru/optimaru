@@ -4025,7 +4025,7 @@ void testPairedRuinRecreateMove() {
     for (int i = 0; i < 500; ++i) {
         most = std::max(most, wideStrings.select_ruin_set_of_mean(threeCtx, 20.0, rng).size());
     }
-    check(most == 2, "SISR's mean rule never takes every element");
+    check(most == 2, "SISR's mean rule takes at most n - 1 of the n elements");
     // A huge mean is kept to the candidates (no overflow) on both rules.
     const std::size_t hugeDefault = random.select_ruin_set_of_mean(threeCtx, 1e12, rng).size();
     const std::size_t hugeSisr = wideStrings.select_ruin_set_of_mean(threeCtx, 1e12, rng).size();

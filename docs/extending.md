@@ -698,26 +698,28 @@ engine.add_ruin_recreate_move("myStrings",
 ```
 
 Each time the move table draws it, the ruin picks a set, the repair puts it back, the engine
-scores the result and the acceptor rules on it like on any move; a rejected one is undone from
-a snapshot, so neither operator keeps an undo log. `weight` is its part of the table as for
+scores the result and the acceptor rules on it like on any move; a rejected one is undone from a
+snapshot, so neither operator keeps an undo log. `weight` is its part of the table as for
 `add_move_operator`: a pair is drawn within `config.custom_moves.share` with the other moves of
-the caller (a share of 0 turns it off with them; `strategies.ruin_recreate_weight` is the
-built-in move's and does not govern it), and the paired moves come after the
-`add_move_operator` ones, in the order they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as the
-built-in destroy-repair move draws its own, or `RuinSize::mean(m)`, `m` removed on average with
-the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a count from 1 to
+the caller (a share of 0 turns it off with them; `strategies.ruin_recreate_weight` is the built-in
+move's and does not govern it), and the paired moves come after the `add_move_operator` ones, in
+the order they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as
+the built-in destroy-repair move draws its own, or `RuinSize::mean(m)`, `m` removed on average
+with the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a count from 1 to
 `2m - 1` by default (`2m` rounded to a whole number, so the average is `m` to the nearest half),
 and `SisrRuin` overrides it with its paper's rule (strings of at most its `max_string_size`, kept
 to the average length of the routes in use, and a number of strings drawn below `4m / (1 + L)`,
-still at most its `max_string_removals`). Either way `m` is first kept to the number of
-candidates, and a ruin never takes all of them. The pools' own limits
-(`ruin_recreate.max_ruin_count` and the like) do not apply to a pair: its size is its own.
-Neither operator joins the pools, so the built-in ruin and recreate draw exactly as they would
-without the pair, and the pair learns nothing from its outcomes. The two moves share their
-ruin, recreate and undo (`RuinRecreateStep` in
+still at most its `max_string_removals`). Either way `m` is first kept to the number of candidates
+(unassigned ones counted) and a ruin takes at most one less, so near that number the average falls
+below `m`. The pools' own limits (`ruin_recreate.max_ruin_count` and the like) do not apply to a
+pair: its size is its own. Neither operator joins the pools, so the built-in ruin and recreate
+draw exactly as they would without the pair, and the pair learns nothing from its outcomes. The
+two moves share their ruin, recreate and undo (`RuinRecreateStep` in
 [`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp));
-the paired one is `PairedRuinRecreateMove` there. Like `add_move_operator`, it is the solver's
-own: register it on each start's solver or from a [move extension](#a-builds-own-moves).
+the paired one is `PairedRuinRecreateMove` there. Register it from a [move
+extension](#a-builds-own-moves), which every start's solver calls: like `add_move_operator`, a
+pair registered on one solver is that solver's own, and the starts of a multi-start run do not use
+it.
 
 ## A build's own moves
 

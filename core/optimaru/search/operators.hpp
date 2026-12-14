@@ -95,7 +95,8 @@ public:
 // RuinSize::mean, search/strategies/ruin_recreate_move.hpp). The default draws
 // a count uniformly from 1 to 2 * mean_count - 1 (2 * mean_count rounded to
 // the nearest whole number, so the average is mean_count rounded to the
-// nearest half; mean_count is first kept to the number of candidates) and
+// nearest half; mean_count is first kept to the number of candidates, and
+// the count to one less, so near that number the average falls below it) and
 // calls select_ruin_set with it; a ruin with a size rule of its own
 // overrides it (SisrRuin draws a number of strings from the mean, as its
 // paper does).
