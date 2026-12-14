@@ -27,8 +27,9 @@ class Solver;
 // repository, the engine searches exactly as it would without this header.
 //
 // What an extension registers through the engine (add_move_operator,
-// add_ruin_operator, add_repair_operator) joins the use case's own: moves
-// are entries of the step's move table, ruins and repairs join the pools
+// add_ruin_recreate_move, add_ruin_operator, add_repair_operator) joins the
+// use case's own: moves and paired ruin-and-recreate moves are entries of
+// the step's move table, ruins and repairs join the pools
 // every ruin and recreate draws from; the build's run settings reach it in
 // engine.settings().run.extension (settings.hpp, "Extension point"); the
 // use case's own Config fields do not reach an extension.

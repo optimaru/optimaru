@@ -38,8 +38,8 @@
 #include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
 #include "optimaru/search/ruin/pool.hpp"
-#include "optimaru/select/schemes.hpp"
 #include "optimaru/search/strategies/ruin_recreate_move.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/search/strategies/strategies.hpp"
 #include "optimaru/stop/stop_condition.hpp"
 #include "optimaru/utils/worker_threads.hpp"
@@ -250,7 +250,9 @@ public:
     // starts already running before the error is rethrown
     // (run_worker_threads). request_stop() on this solver reaches every start.
     // Note: registered custom operators are per-Solver (possibly stateful) and
-    // are not copied to the starts. A build's move extensions are
+    // are not copied to the starts (add_move_operator, add_ruin_recreate_move,
+    // add_ruin_operator, add_repair_operator: a pair registered on this solver
+    // is not used by the starts). A build's move extensions are
     // (search/move_extension.hpp): every start's solver adds them in its own
     // solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor

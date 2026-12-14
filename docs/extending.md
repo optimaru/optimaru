@@ -709,9 +709,9 @@ and `SisrRuin` overrides it with its paper's rule (strings of at most its `max_s
 to the average length of the routes in use, and a number of strings drawn below `4m / (1 + L)`,
 still at most its `max_string_removals`). Either way `m` is first kept to the number of
 candidates, and a ruin never takes all of them. The pools' own limits
-(`ruin_recreate.max_ruin_count` and the like) do not apply to a pair: its size is its own. Neither operator joins the
-pools, so the built-in ruin and recreate draw exactly as they would without the pair, and the
-pair learns nothing from its outcomes. The two moves share their ruin, recreate and undo
+(`ruin_recreate.max_ruin_count` and the like) do not apply to a pair: its size is its own.
+Neither operator joins the pools, so the built-in ruin and recreate draw exactly as they would
+without the pair, and the pair learns nothing from its outcomes. The two moves share their ruin, recreate and undo
 (`RuinRecreateStep` in
 [`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp));
 the paired one is `PairedRuinRecreateMove` there. Like `add_move_operator`, it is the solver's

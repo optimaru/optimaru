@@ -200,8 +200,10 @@ public:
     void undo_last(OperatorContext<Solution>& ctx) override { step_.undo(ctx.editor); }
 
 private:
-    // The solver's copy of the name (Solver::add_ruin_recreate_move), which
-    // outlives every solve: nothing is registered while one runs.
+    // The solver's copy of the name (Solver::add_ruin_recreate_move). Valid
+    // because the move is built inside a solve after every registration (a
+    // move extension's included) and lives only for that solve: nothing may
+    // register a pair between building the moves and the end of the solve.
     const char* name_;
     RuinRecreateStep<Solution> step_;
     RuinOperator<Solution>& ruin_;

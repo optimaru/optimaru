@@ -3924,6 +3924,44 @@ void testPairedRuinRecreateMove() {
                       " times)");
     }
 
+    // On the assignment shape: the repair works through the assignment
+    // GreedyRepair, SISR falls back to its default rule.
+    {
+        struct GreedyAgain final : optimaru::RepairOperator<TaskAssignment> {
+            explicit GreedyAgain(int& calls) : calls_(calls) {}
+            const char* name() const override { return "greedyAgain"; }
+            void recreate(optimaru::RepairContext<TaskAssignment>& ctx, std::vector<int> ruined,
+                          std::mt19937_64& rng) override {
+                ++calls_;
+                ctx.greedy.recreate(ctx.editor, std::move(ruined), rng);
+            }
+            int& calls_;
+        };
+        int assignmentRepairs = 0;
+        optimaru::Settings assignmentConfig;
+        assignmentConfig.stop.time_limit = std::chrono::seconds(10);
+        assignmentConfig.stop.step_limit = 2000;
+        assignmentConfig.run.seed = 3;
+        assignmentConfig.run.score_checks = optimaru::ScoreChecks::Full;
+        TaskAssignment task = buildTaskInstance();
+        TaskAssignmentCalculator taskCalculator;
+        optimaru::Solver<TaskAssignment> taskSolver(assignmentConfig);
+        taskSolver.add_ruin_recreate_move(
+                "pairedTasks", std::make_unique<optimaru::SisrRuin<TaskAssignment>>(3, 3),
+                std::make_unique<GreedyAgain>(assignmentRepairs), optimaru::RuinSize::mean(2.0));
+        bool taskThrew = false;
+        try {
+            taskSolver.solve(task, taskCalculator);
+        } catch (const optimaru::ScoreMismatchError&) {
+            taskThrew = true;
+        }
+        bool assigned = true;
+        for (int v : task.assignment) assigned = assigned && v >= 0;
+        check(assignmentRepairs > 0 && !taskThrew && assigned,
+              "a pair on the assignment shape runs under full score checks (" +
+                      std::to_string(assignmentRepairs) + " times)");
+    }
+
     // Ten routes of six visits on a line.
     TspSolution lines;
     for (int i = 0; i < 60; ++i) lines.city.emplace_back(static_cast<double>(i), 0.0);
