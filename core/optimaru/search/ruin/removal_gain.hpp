@@ -32,17 +32,6 @@ Score removal_gain(OperatorContext<Solution>& ctx, int e) {
     }
 }
 
-// How many entities (assignment) or elements (sequence) the ruin may draw from.
-template <typename Solution>
-int ruin_candidate_count(OperatorContext<Solution>& ctx) {
-    using Traits = SolutionTraits<Solution>;
-    if constexpr (Traits::shape == Shape::Assignment) {
-        return Traits::entity_count(ctx.editor.solution());
-    } else {
-        return Traits::element_count(ctx.editor.solution());
-    }
-}
-
 }  // namespace optimaru
 
 #endif  // OPTIMARU_SEARCH_RUIN_REMOVAL_GAIN_HPP

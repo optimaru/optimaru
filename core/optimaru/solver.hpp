@@ -38,6 +38,7 @@
 #include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
 #include "optimaru/search/ruin/pool.hpp"
+#include "optimaru/search/strategies/ruin_recreate_move.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/search/strategies/strategies.hpp"
 #include "optimaru/stop/stop_condition.hpp"
@@ -105,6 +106,34 @@ public:
         }
         move_operators_.push_back(std::move(op));
         move_weights_.push_back(weight);
+    }
+
+    // Register a ruin and a repair as one move of the caller's own
+    // (search/strategies/ruin_recreate_move.hpp, PairedRuinRecreateMove):
+    // every time the move table draws it, `ruin` picks a set sized by `size`
+    // and `repair` puts it back, and the acceptor rules on the result like on
+    // any move. `weight` is its part of the table as for add_move_operator; the
+    // paired moves come after the add_move_operator ones, in registration
+    // order. Neither operator joins the pools the built-in ruin and recreate
+    // draw from (add_ruin_operator, add_repair_operator), so the rest of the
+    // search draws as it would without the pair. `name` names the move, as a
+    // MoveOperator's name() does.
+    void add_ruin_recreate_move(std::string name, std::unique_ptr<RuinOperator<Solution>> ruin,
+                                std::unique_ptr<RepairOperator<Solution>> repair, RuinSize size,
+                                double weight = 1.0) {
+        if (!ruin || !repair) {
+            throw std::invalid_argument("the move " + name + " needs a ruin and a repair");
+        }
+        if (!std::isfinite(weight) || weight < 0.0) {
+            throw std::invalid_argument("the weight of the move " + name +
+                                        " must be a finite number, 0 or more");
+        }
+        if (size.by_mean ? !(std::isfinite(size.mean_count) && size.mean_count >= 1.0)
+                         : size.max_count < 1) {
+            throw std::invalid_argument("the ruin size of the move " + name + " must be 1 or more");
+        }
+        paired_moves_.push_back(
+                {std::move(name), std::move(ruin), std::move(repair), size, weight});
     }
 
     // Register a custom LNS ruin operator; it joins the built-in
@@ -221,7 +250,9 @@ public:
     // starts already running before the error is rethrown
     // (run_worker_threads). request_stop() on this solver reaches every start.
     // Note: registered custom operators are per-Solver (possibly stateful) and
-    // are not copied to the starts. A build's move extensions are
+    // are not copied to the starts (add_move_operator, add_ruin_recreate_move,
+    // add_ruin_operator, add_repair_operator: a pair registered on this solver
+    // is not used by the starts). A build's move extensions are
     // (search/move_extension.hpp): every start's solver adds them in its own
     // solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
@@ -316,6 +347,14 @@ private:
     std::vector<double> move_weights_;  // one per move operator
     std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
     std::vector<std::unique_ptr<RepairOperator<Solution>>> repair_operators_;
+    struct PairedMove {
+        std::string name;
+        std::unique_ptr<RuinOperator<Solution>> ruin;
+        std::unique_ptr<RepairOperator<Solution>> repair;
+        RuinSize size;
+        double weight;
+    };
+    std::vector<PairedMove> paired_moves_;  // add_ruin_recreate_move
     std::function<std::unique_ptr<Acceptor>(const Score&)> acceptor_factory_;
     ConstructionFn<Solution> construction_;
     std::vector<std::function<std::unique_ptr<StopCriterion>()>> stop_criterion_factories_;
@@ -368,6 +407,12 @@ private:
         std::vector<UseCaseMove<Solution>> use_case_moves;
         for (std::size_t i = 0; i < move_operators_.size(); ++i) {
             use_case_moves.push_back({move_operators_[i].get(), move_weights_[i]});
+        }
+        std::vector<std::unique_ptr<PairedRuinRecreateMove<Solution>>> paired;
+        for (PairedMove& pair : paired_moves_) {
+            paired.push_back(std::make_unique<PairedRuinRecreateMove<Solution>>(
+                    pair.name, index, repair, *pair.ruin, *pair.repair, pair.size));
+            use_case_moves.push_back({paired.back().get(), pair.weight});
         }
         MoveTable<Solution> table(config_, strategies.shares(), use_case_moves,
                                   MoveMixSampler<Solution>::kinds(config_.moves, solution));

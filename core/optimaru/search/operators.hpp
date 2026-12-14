@@ -4,6 +4,8 @@
 #ifndef OPTIMARU_SEARCH_OPERATORS_HPP
 #define OPTIMARU_SEARCH_OPERATORS_HPP
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
 #include <random>
 #include <vector>
@@ -13,6 +15,8 @@
 // The plugin point only, never the select/schemes.hpp umbrella: that
 // one includes settings.hpp, which includes this header's scheme back.
 #include "optimaru/select/scheme.hpp"
+#include "optimaru/search/ruin/count.hpp"
+#include "optimaru/utils/random.hpp"
 
 namespace optimaru {
 
@@ -85,6 +89,17 @@ public:
 //
 // Contract: return up to ruin_count distinct entity ids (assignment) or element ids
 // (sequence), all currently assigned. Must NOT mutate the solution.
+//
+// select_ruin_set_of_mean() is the same choice when the caller gives an
+// average size instead of a count (a paired ruin-and-recreate move sized with
+// RuinSize::mean, search/strategies/ruin_recreate_move.hpp). The default draws
+// a count uniformly from 1 to 2 * mean_count - 1 (2 * mean_count rounded to
+// the nearest whole number, so the average is mean_count rounded to the
+// nearest half; mean_count is first kept to the number of candidates, and
+// the count to one less, so near that number the average falls below it) and
+// calls select_ruin_set with it; a ruin with a size rule of its own
+// overrides it (SisrRuin draws a number of strings from the mean, as its
+// paper does).
 template <typename Solution>
 class RuinOperator {
 public:
@@ -92,7 +107,32 @@ public:
     virtual const char* name() const = 0;
     virtual std::vector<int> select_ruin_set(OperatorContext<Solution>& ctx, int ruin_count,
                                              std::mt19937_64& rng) = 0;
+    virtual std::vector<int> select_ruin_set_of_mean(OperatorContext<Solution>& ctx,
+                                                     double mean_count, std::mt19937_64& rng);
 };
+
+// How many entities (assignment) or elements (sequence) a ruin may draw from.
+template <typename Solution>
+int ruin_candidate_count(OperatorContext<Solution>& ctx) {
+    using Traits = SolutionTraits<Solution>;
+    if constexpr (Traits::shape == Shape::Assignment) {
+        return Traits::entity_count(ctx.editor.solution());
+    } else {
+        return Traits::element_count(ctx.editor.solution());
+    }
+}
+
+template <typename Solution>
+std::vector<int> RuinOperator<Solution>::select_ruin_set_of_mean(OperatorContext<Solution>& ctx,
+                                                                 double mean_count,
+                                                                 std::mt19937_64& rng) {
+    const int n = ruin_candidate_count(ctx);
+    if (n < 1) return {};
+    // Kept to the candidates first, so that no cast below overflows.
+    const double mean = std::clamp(mean_count, 1.0, static_cast<double>(n));
+    const int widest = std::max(1, static_cast<int>(std::lround(2.0 * mean)) - 1);
+    return select_ruin_set(ctx, clamp_ruin_count(1 + random_index(rng, widest), n), rng);
+}
 
 }  // namespace optimaru
 

@@ -147,6 +147,9 @@ selector choose removal operators in future perturbations.
   greedy repair in a pool of its own ([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)),
   drawn beside the ruin in every ruin and recreate
   ([A repair of your own](extending.md#a-repair-of-your-own)).
+- To pair one ruin with one repair outside the pools: `add_ruin_recreate_move()` registers
+  the two as one move of the table (step 6), sized by a count or a mean
+  ([A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move)).
 
 ### 6. Move choice
 
@@ -217,6 +220,11 @@ part of the use case's share.
   the Kempe chain of the assignment shape
   ([`kempe_chain.hpp`](../core/optimaru/search/moves/kempe_chain.hpp)), is drawn only where
   a use case registers it ([A Kempe chain move](extending.md#a-kempe-chain-move)).
+  `Solver::add_ruin_recreate_move` makes one of these from a ruin and a repair, with no move
+  class (`PairedRuinRecreateMove`, beside the built-in destroy-repair move in
+  [`ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp)); it
+  comes after the `add_move_operator` ones
+  ([A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move)).
 - Settings: `config.custom_moves` (`share`, and the use case's switches).
 - To add one: [Adding a move](extending.md#adding-a-move). This is the most common
   contribution, and it never touches the engine.
