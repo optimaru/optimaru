@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.18.4
+
+**From 0.18.3.** One fix, for the construction portfolio (`construction.portfolio`): with the
+default `"off"` nothing changes, bit for bit. The release also carries the plugin's move to 0.18.3
+(below); the package is unchanged by it.
 
 - **The construction portfolio's completion heeds the time limit.** After each portfolio
   entry, the built-in construction that places what the entry left now gets the solve's nearby
