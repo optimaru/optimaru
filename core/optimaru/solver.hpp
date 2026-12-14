@@ -411,7 +411,7 @@ private:
         std::vector<std::unique_ptr<PairedRuinRecreateMove<Solution>>> paired;
         for (PairedMove& pair : paired_moves_) {
             paired.push_back(std::make_unique<PairedRuinRecreateMove<Solution>>(
-                    pair.name.c_str(), index, repair, *pair.ruin, *pair.repair, pair.size));
+                    pair.name, index, repair, *pair.ruin, *pair.repair, pair.size));
             use_case_moves.push_back({paired.back().get(), pair.weight});
         }
         MoveTable<Solution> table(config_, strategies.shares(), use_case_moves,

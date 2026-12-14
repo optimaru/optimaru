@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
@@ -170,12 +172,12 @@ private:
 template <typename Solution>
 class PairedRuinRecreateMove final : public MoveOperator<Solution> {
 public:
-    PairedRuinRecreateMove(const char* name, ElementIndex<Solution>& index,
+    PairedRuinRecreateMove(std::string name, ElementIndex<Solution>& index,
                            GreedyRepair<Solution>& greedy, RuinOperator<Solution>& ruin,
                            RepairOperator<Solution>& repair, RuinSize size)
-        : name_(name), step_(index, greedy), ruin_(ruin), repair_(repair), size_(size) {}
+        : name_(std::move(name)), step_(index, greedy), ruin_(ruin), repair_(repair), size_(size) {}
 
-    const char* name() const override { return name_; }
+    const char* name() const override { return name_.c_str(); }
 
     bool apply(OperatorContext<Solution>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {
@@ -200,11 +202,7 @@ public:
     void undo_last(OperatorContext<Solution>& ctx) override { step_.undo(ctx.editor); }
 
 private:
-    // The solver's copy of the name (Solver::add_ruin_recreate_move). Valid
-    // because the move is built inside a solve after every registration (a
-    // move extension's included) and lives only for that solve: nothing may
-    // register a pair between building the moves and the end of the solve.
-    const char* name_;
+    std::string name_;
     RuinRecreateStep<Solution> step_;
     RuinOperator<Solution>& ruin_;
     RepairOperator<Solution>& repair_;

@@ -700,8 +700,10 @@ engine.add_ruin_recreate_move("myStrings",
 Each time the move table draws it, the ruin picks a set, the repair puts it back, the engine
 scores the result and the acceptor rules on it like on any move; a rejected one is undone from
 a snapshot, so neither operator keeps an undo log. `weight` is its part of the table as for
-`add_move_operator`, and the paired moves come after the `add_move_operator` ones, in the order
-they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as the
+`add_move_operator`: a pair is drawn within `config.custom_moves.share` with the other moves of
+the caller (a share of 0 turns it off with them; `strategies.ruin_recreate_weight` is the
+built-in move's and does not govern it), and the paired moves come after the
+`add_move_operator` ones, in the order they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as the
 built-in destroy-repair move draws its own, or `RuinSize::mean(m)`, `m` removed on average with
 the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a count from 1 to
 `2m - 1` by default (`2m` rounded to a whole number, so the average is `m` to the nearest half),
@@ -711,8 +713,8 @@ still at most its `max_string_removals`). Either way `m` is first kept to the nu
 candidates, and a ruin never takes all of them. The pools' own limits
 (`ruin_recreate.max_ruin_count` and the like) do not apply to a pair: its size is its own.
 Neither operator joins the pools, so the built-in ruin and recreate draw exactly as they would
-without the pair, and the pair learns nothing from its outcomes. The two moves share their ruin, recreate and undo
-(`RuinRecreateStep` in
+without the pair, and the pair learns nothing from its outcomes. The two moves share their
+ruin, recreate and undo (`RuinRecreateStep` in
 [`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp));
 the paired one is `PairedRuinRecreateMove` there. Like `add_move_operator`, it is the solver's
 own: register it on each start's solver or from a [move extension](#a-builds-own-moves).
@@ -744,8 +746,8 @@ What it registers with `engine.add_move_operator(...)` or
 `engine.add_ruin_recreate_move(...)` ([a ruin and a repair as one
 move](#a-ruin-and-a-repair-as-one-move)) are entries of the step's move table like the use case's
 own ([Adding a move](#adding-a-move)), after the use case's own moves, and what it registers with
-`engine.add_ruin_operator(...)` or `engine.add_repair_operator(...)` joins the pools; the build's settings reach it in
-`engine.settings().run.extension` ([below](#a-builds-own-run-settings-and-search-hooks)), and
+`engine.add_ruin_operator(...)` or `engine.add_repair_operator(...)` joins the pools; the build's
+settings reach it in `engine.settings().run.extension` ([below](#a-builds-own-run-settings-and-search-hooks)), and
 only those: the fields of the use case's own `Solver::Config` do not reach an extension. The
 moves can be written once over `SolutionTraits` (the assignment or sequence shape) and
 registered for several use cases. What a build can count on:
