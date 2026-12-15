@@ -12,6 +12,19 @@ _spec = importlib.util.spec_from_file_location("mkdocs_hooks", _ROOT / "scripts"
 hooks = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hooks)
 
+#: The guides whose introduction has no description of the model (they open with the attribution and
+#: a pointer), so they take the sentence built from their heading.
+GENERIC = {
+    "bed-allocation",
+    "employee-scheduling",
+    "meeting-scheduling",
+    "order-picking",
+    "project-job-scheduling",
+    "school-timetabling",
+    "task-assigning",
+    "tournament-scheduling",
+    "vehicle-routing",
+}
 CONFIG = SimpleNamespace(site_description="The site.", site_url="https://example.org/docs/")
 
 
@@ -54,6 +67,15 @@ def test_prose_may_open_with_bold_a_link_or_a_number():
     for opening in ("**optimaru** plans routes.", "[optimaru](x) plans routes.", "24 models plan routes."):
         assert hooks.first_paragraph(f"# T\n\n- a list\n\n{opening}\n") == hooks.plain(opening)
     assert hooks.first_paragraph('--8<-- "CHANGELOG.md"\n') == ""
+    assert hooks.first_paragraph("# T\n\n!!! note\n    Careful.\n\nReal text.\n") == "Real text."
+    assert hooks.plain("A <br> tag and [ref][r] link") == "A tag and ref link"
+
+
+def test_an_attribution_sentence_leaves_the_rest_of_its_paragraph():
+    text = "Derived from the x example (Apache-2.0; see the [NOTICE](n)), built on the engine. The classic FLP.\n"
+    assert hooks.first_paragraph(f"# T\n\n{text}") == "The classic FLP."
+    only = "Derived from the x example (Apache-2.0), translated; see the [NOTICE](n).\n\nNext one.\n"
+    assert hooks.first_paragraph(f"# T\n\n{only}") == "Next one."
 
 
 def test_every_use_case_guide_gets_its_own_title_and_description():
@@ -65,6 +87,8 @@ def test_every_use_case_guide_gets_its_own_title_and_description():
             meta = _meta(src)
             assert meta["title"] and meta["description"], src
             assert "Apache-2.0" not in meta["description"] and "Derived from" not in meta["description"], src
+            if kind == "README.md":
+                assert "with optimaru, a metaheuristic" not in meta["description"] or guide.parent.name in GENERIC, src
             assert len(meta["description"]) <= hooks.DESCRIPTION_LENGTH + 20, src  # escaping may lengthen it
             titles.add(meta["title"])
             descriptions.add(meta["description"])

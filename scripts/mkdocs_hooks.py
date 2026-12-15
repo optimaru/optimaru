@@ -34,15 +34,17 @@ CODE_BLOCK = re.compile(
     r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,}).*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
 )
 #: The opening of a paragraph that is not prose: a heading, HTML, an image or badge, a table, a quote,
-#: a list item, an attribute list, a directive or a snippet include.
-NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|-+8<-+)")
+#: a list item, an attribute list, a directive, an admonition or a snippet include.
+NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|!!!|\?\?\?|-+8<-+)")
 #: The <title> of the home page, before the site name the theme appends.
 HOME_TITLE = "Metaheuristic optimization engine for Python"
 #: Search engines show about this many characters of a description.
 DESCRIPTION_LENGTH = 160
-#: Paragraphs that open a guide but do not describe it: the attribution of a derived use case, and
-#: the pointer to its Python and C++ pages.
-NOT_A_DESCRIPTION = re.compile(r"^(Derived from|Extends this repository|Domain model, constraints and API details)")
+#: A paragraph that opens a guide but does not describe it: the pointer to its Python and C++ pages.
+NOT_A_DESCRIPTION = re.compile(r"^Domain model, constraints and API details")
+#: The attribution sentence a derived use case's guide opens with; the rest of its paragraph, if any,
+#: is the description.
+ATTRIBUTION_SENTENCE = re.compile(r"^(Derived from|Extends this repository).*?NOTICE\b[^.!?]*[.!?](\s+|$)", re.S)
 #: The attribution inside a derived use case's opening sentence, left out of its description.
 ATTRIBUTION = re.compile(r",? derived from the [^(]*\((?:Apache-2\.0)[^)]*\)")
 #: The navigation file scripts/gen_docs_pages.py writes; MkDocs builds it as a page too.
@@ -61,7 +63,8 @@ def plain(text: str) -> str:
         return f"\0{len(spans) - 1}\0"
 
     text = re.sub(r"(`+)(.+?)\1", keep, text, flags=re.S)
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])", r"\1", text)  # inline and reference links
+    text = re.sub(r"<[^>]+>", "", text)  # inline HTML
     text = re.sub(r"(\*{1,2})(\S(?:.*?\S)?)\1", r"\2", text, flags=re.S)  # *emphasis*, **strong**
     text = re.sub(r"(?<!\w)(_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # _emphasis_, not snake_case
     text = re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))].strip(), text)
@@ -94,7 +97,9 @@ def first_paragraph(markdown: str) -> str:
         block = block.strip()
         if not block or NOT_PROSE.match(block) or NOT_A_DESCRIPTION.match(block):
             continue
-        return ATTRIBUTION.sub("", plain(block))
+        text = ATTRIBUTION.sub("", ATTRIBUTION_SENTENCE.sub("", plain(block)))
+        if text:
+            return text
     return ""
 
 
@@ -129,7 +134,9 @@ def set_search_meta(markdown: str, page, config) -> None:
         if use_case and use_case.group(1) == "extending":
             # The step-by-step pages open alike; the heading names the use case first.
             use_case_name = name.split(":")[0]
-            text = f"{use_case_name}: {text[:1].lower()}{text[1:]}" if text else f"{name}."
+            if text[1:2].islower():  # a plain capitalised word, not an acronym or a code name
+                text = text[:1].lower() + text[1:]
+            text = f"{use_case_name}: {text}" if text else f"{name}."
         elif use_case and not text:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
         if text:

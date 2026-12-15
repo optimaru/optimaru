@@ -26,7 +26,10 @@ Run it with the docs requirements, from a clone that has the release tags
 
     uv run --no-project --with-requirements docs/requirements.txt \\
         python scripts/build_versioned_docs.py --out site \\
-        --site-url https://optimaru.github.io/optimaru/
+        --site-url https://optimaru.github.io/optimaru/ --no-index
+
+(``--no-index`` for that copy only: the homepage's build of the same site at
+optimaru.com/engine-docs/ is the one to index.)
 
 Every version is built with the MkDocs of this environment: the requirements
 have been the same pins since 0.4. Release builds are not strict (their
