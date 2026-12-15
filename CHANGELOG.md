@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0
 
 **From 0.18.6.** Vehicle routing gains backhauls: visits that collect a load on the way back, and
 rear-loaded vehicles that serve them after their deliveries. A plan without them solves as before.
