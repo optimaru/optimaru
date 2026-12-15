@@ -433,6 +433,7 @@ def vehicle_metrics(plan: _core.PdpRoutePlan, routes: dict[str, list[PdpStop]]) 
     ``max(arrival, min_start_time) + service_duration``.
     """
     node_by_id = {node.id: node for node in plan.nodes}
+    deliveries = plan.deliveries  # read once: each read copies the whole list out of the engine
     metrics: dict[str, VehicleMetrics] = {}
     for vehicle in plan.vehicles:
         stops = routes.get(vehicle.id, [])
@@ -443,7 +444,7 @@ def vehicle_metrics(plan: _core.PdpRoutePlan, routes: dict[str, list[PdpStop]]) 
         departure = vehicle.departure_time
         for stop in stops:
             node = node_by_id[stop.stop_id]
-            demand = plan.deliveries[node.delivery_index].demand
+            demand = deliveries[node.delivery_index].demand
             if node.pickup:
                 requests += 1
                 load += demand
@@ -572,11 +573,12 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
         solver.solve_with_constraints(plan, constraints)
 
     routes: dict[str, list[PdpStop]] = {}
+    nodes, deliveries = plan.nodes, plan.deliveries  # read once: each read copies the whole list out of the engine
     for vehicle in plan.vehicles:
         stops = []
         for node_index in vehicle.node_indices:
-            node = plan.nodes[node_index]
-            delivery = plan.deliveries[node.delivery_index]
+            node = nodes[node_index]
+            delivery = deliveries[node.delivery_index]
             stops.append(
                 PdpStop(
                     stop_id=node.id,

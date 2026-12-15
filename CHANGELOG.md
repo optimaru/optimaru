@@ -19,6 +19,12 @@
   before. A C++ caller that sets no `started_at` gets the old start (the engine's `solve()`)
   with the construction now cut at the limit. Step-limited solves whose construction ends
   within the time limit are unchanged, bit for bit.
+- **Writing a result no longer copies a list per item.** The `solve_request()` of vehicle
+  routing, pickup and delivery and order picking, and the `from_core()` of task assigning, bed
+  allocation, flight crew scheduling and project job scheduling read a compiled list (such as
+  `plan.visits`) inside their loops, and each read copies the whole list out of the engine, so
+  writing the result grew with the square of the problem: 2.6 s after the search for a
+  6,000-visit routing request. They now read each list once.
 - **`publish_benchmarks.py` moved to `scripts/local/`.** `scripts/` keeps what CI and the docs build run;
   `scripts/README.md` describes every script with examples. Nothing changes in the package.
 - **The Claude Code plugin runs optimaru 0.18.5** (plugin version 1.1.7). Nothing changes in the package.

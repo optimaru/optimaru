@@ -191,6 +191,8 @@ class BedPlanModel(StrictModel):
     def from_core(cls, plan: "_core.BedPlan") -> "BedPlanModel":
         """engine object -> pydantic (including the current assignment and score). Values that
         are not real beds (-1 uninitialized, the "no bed" sentinel) become bed_id None."""
+        # Read once: each read copies the whole list out of the engine.
+        beds, departments, rooms = plan.beds, plan.departments, plan.rooms
         bed_count = plan.bed_count()
         return cls(
             departments=[
@@ -207,7 +209,7 @@ class BedPlanModel(StrictModel):
                 RoomModel(
                     id=r.id,
                     name=r.name,
-                    department_id=plan.departments[r.department].id,
+                    department_id=departments[r.department].id,
                     capacity=r.capacity,
                     gender_limitation=r.gender_limitation.name,
                     equipment=list(r.equipment),
@@ -217,7 +219,7 @@ class BedPlanModel(StrictModel):
             beds=[
                 BedModel(
                     id=b.id,
-                    room_id=plan.rooms[b.room].id,
+                    room_id=rooms[b.room].id,
                     index_in_room=b.index_in_room,
                 )
                 for b in plan.beds
@@ -234,7 +236,7 @@ class BedPlanModel(StrictModel):
                     arrival_date=date.fromordinal(s.arrival_day),
                     departure_date=date.fromordinal(s.departure_day),
                     specialty=s.specialty,
-                    bed_id=(plan.beds[s.bed].id if 0 <= s.bed < bed_count else None),
+                    bed_id=(beds[s.bed].id if 0 <= s.bed < bed_count else None),
                 )
                 for s in plan.stays
             ],

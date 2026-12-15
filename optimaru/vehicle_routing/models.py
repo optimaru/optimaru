@@ -733,10 +733,11 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
 
     routes: dict[str, list[VisitStop]] = {}
     assigned: set[str] = set()
+    visits = plan.visits  # read once: each read copies the whole list out of the engine
     for vehicle in plan.vehicles:
         stops = []
         for i in vehicle.visit_indices:
-            visit = plan.visits[i]
+            visit = visits[i]
             stops.append(
                 VisitStop(
                     visit_id=visit.id,
@@ -752,7 +753,7 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     score = plan.score
     return RouteSolution(
         routes=routes,
-        unassigned=[v.id for v in plan.visits if v.id not in assigned and not v.reload],
+        unassigned=[v.id for v in visits if v.id not in assigned and not v.reload],
         score=str(score),
         feasible=score.is_feasible(),
         total_driving_seconds=sum(m.driving_seconds for m in metrics.values()),

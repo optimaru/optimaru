@@ -183,6 +183,8 @@ class TaskAssigningSolutionModel(StrictModel):
     def from_core(cls, solution: "_core.TaskAssigningSolution") -> "TaskAssigningSolutionModel":
         """engine object -> pydantic (including the current assignment and score). Affinity
         omits NONE entries."""
+        # Read once: each read copies the whole list out of the engine.
+        task_types, customers, tasks = solution.task_types, solution.customers, solution.tasks
         return cls(
             task_types=[
                 TaskTypeModel(
@@ -191,20 +193,20 @@ class TaskAssigningSolutionModel(StrictModel):
                     base_duration=t.base_duration,
                     required_skills=list(t.required_skills),
                 )
-                for t in solution.task_types
+                for t in task_types
             ],
-            customers=[CustomerModel(id=c.id, name=c.name) for c in solution.customers],
+            customers=[CustomerModel(id=c.id, name=c.name) for c in customers],
             tasks=[
                 TaskModel(
                     id=t.id,
-                    task_type_code=solution.task_types[t.task_type].code,
+                    task_type_code=task_types[t.task_type].code,
                     index_in_task_type=t.index_in_task_type,
-                    customer_id=solution.customers[t.customer].id,
+                    customer_id=customers[t.customer].id,
                     min_start_time=t.min_start_time,
                     priority=t.priority.name,
                     start_time=None if t.start_time < 0 else t.start_time,
                 )
-                for t in solution.tasks
+                for t in tasks
             ],
             employees=[
                 EmployeeModel(
@@ -212,11 +214,11 @@ class TaskAssigningSolutionModel(StrictModel):
                     full_name=e.full_name,
                     skills=list(e.skills),
                     customer_to_affinity={
-                        solution.customers[c].id: affinity.name
+                        customers[c].id: affinity.name
                         for c, affinity in enumerate(e.affinity_by_customer)
                         if affinity != _core.Affinity.NONE
                     },
-                    tasks=[solution.tasks[i].id for i in e.tasks],
+                    tasks=[tasks[i].id for i in e.tasks],
                 )
                 for e in solution.employees
             ],

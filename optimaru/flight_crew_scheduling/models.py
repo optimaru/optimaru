@@ -190,6 +190,8 @@ class FlightCrewScheduleModel(StrictModel):
     @classmethod
     def from_core(cls, schedule: "_core.FlightCrewSchedule") -> "FlightCrewScheduleModel":
         """engine object -> pydantic (including the current assignment and score)."""
+        # Read once: each read copies the whole list out of the engine.
+        airports, employees, flights = schedule.airports, schedule.employees, schedule.flights
         return cls(
             airports=[
                 AirportModel(code=a.code, name=a.name, latitude=a.latitude, longitude=a.longitude)
@@ -199,7 +201,7 @@ class FlightCrewScheduleModel(StrictModel):
                 EmployeeModel(
                     id=e.id,
                     name=e.name,
-                    home_airport=schedule.airports[e.home_airport].code,
+                    home_airport=airports[e.home_airport].code,
                     skills=list(e.skills),
                     unavailable_days=sorted(_day_to_date(d) for d in e.unavailable_days),
                 )
@@ -208,9 +210,9 @@ class FlightCrewScheduleModel(StrictModel):
             flights=[
                 FlightModel(
                     flight_number=f.flight_number,
-                    departure_airport=schedule.airports[f.departure_airport].code,
+                    departure_airport=airports[f.departure_airport].code,
                     departure_utc_date_time=minutes_to_datetime(f.departure_utc),
-                    arrival_airport=schedule.airports[f.arrival_airport].code,
+                    arrival_airport=airports[f.arrival_airport].code,
                     arrival_utc_date_time=minutes_to_datetime(f.arrival_utc),
                 )
                 for f in schedule.flights
@@ -218,10 +220,10 @@ class FlightCrewScheduleModel(StrictModel):
             flight_assignments=[
                 FlightAssignmentModel(
                     id=a.id,
-                    flight=schedule.flights[a.flight].flight_number,
+                    flight=flights[a.flight].flight_number,
                     index_in_flight=a.index_in_flight,
                     required_skill=a.required_skill,
-                    employee=None if a.employee < 0 else schedule.employees[a.employee].id,
+                    employee=None if a.employee < 0 else employees[a.employee].id,
                     pinned=a.pinned,
                 )
                 for a in schedule.flight_assignments
