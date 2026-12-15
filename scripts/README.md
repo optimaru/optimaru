@@ -66,7 +66,7 @@ checkout for `/engine-docs/`, so this path is part of that interface.
 # The published build
 uv run --no-project --with-requirements docs/requirements.txt \
     python scripts/build_versioned_docs.py --strict --out site --site-url https://optimaru.github.io/optimaru/ \
-    --canonical-url https://optimaru.com/engine-docs/
+    --no-index
 
 # A quick local look at dev only, two builds at a time
 uv run --no-project --with-requirements docs/requirements.txt \
@@ -74,9 +74,9 @@ uv run --no-project --with-requirements docs/requirements.txt \
 python3 -m http.server -d /tmp/site 8000
 ```
 
-Options: `--out` (emptied first), `--site-url` (ending in `/`), `--canonical-url` (where search
-engines should send readers, when the same site is also served there: canonical links name it and
-the sitemaps are left out; the GitHub Pages copy names optimaru.com's `/engine-docs/`), `--strict` (for `dev`), `--jobs` (builds at a time),
+Options: `--out` (emptied first), `--site-url` (ending in `/`), `--no-index` (every page `noindex`
+and no sitemaps, for a copy also served at its preferred address: `docs.yml` passes it for the
+GitHub Pages copy of optimaru.com's `/engine-docs/`), `--strict` (for `dev`), `--jobs` (builds at a time),
 `--no-releases` (`dev` only).
 
 ## Local only (`scripts/local/`)

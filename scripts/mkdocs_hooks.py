@@ -28,8 +28,10 @@ GITHUB = "https://github.com/optimaru/optimaru"
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the first is the page heading
-#: A fenced code block: ``` or ~~~ (three or more), closed by the same fence.
-CODE_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
+#: A fenced code block: ``` or ~~~ (three or more), closed by a fence at least as long.
+CODE_BLOCK = re.compile(
+    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,}).*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
+)
 #: The opening of a paragraph that is not prose: a heading, HTML, an image or badge, a table, a quote,
 #: a list item, an attribute list, a directive or a snippet include.
 NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|-+8<-+)")
@@ -98,15 +100,14 @@ def first_paragraph(markdown: str) -> str:
 def set_search_meta(markdown: str, page, config) -> None:
     """Give ``page`` a <title> and a meta description of its own (see the module docstring).
 
-    Both are HTML-escaped here, front matter values too: the theme writes them into <title> and an
-    attribute as they are.
+    The theme writes ``title`` and ``description`` into <title> and an attribute as they are, so the
+    values set here are HTML-escaped; front matter values are left as written. ``og_title`` and
+    ``og_description``, for overrides/main.html, are always escaped.
     """
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
         return
-    for key in ("title", "description"):
-        if key in page.meta:
-            page.meta[key] = html.escape(str(page.meta[key]))
+    own = {key: html.escape(str(page.meta[key])) for key in ("title", "description") if key in page.meta}
     heading = HEADING.search(CODE_BLOCK.sub("", markdown))
     if "title" not in page.meta:
         if page.is_homepage:
@@ -117,7 +118,10 @@ def set_search_meta(markdown: str, page, config) -> None:
         if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
             module = re.search(r"^::: ([\w.]+)", markdown, re.M)
             if module:
-                page.meta["description"] = html.escape(f"API reference of {module.group(1)}: {config.site_description}")
+                page.meta["description"] = html.escape(
+                    shorten(f"API reference of {module.group(1)}: {config.site_description}")
+                )
+            set_preview_meta(page, own)
             return
         text = first_paragraph(markdown)
         name = plain(heading.group(1)) if heading else page.title
@@ -129,6 +133,15 @@ def set_search_meta(markdown: str, page, config) -> None:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
         if text:
             page.meta["description"] = html.escape(shorten(text))
+    set_preview_meta(page, own)
+
+
+def set_preview_meta(page, own: dict[str, str]) -> None:
+    """The escaped title and description for the link-preview tags: front matter's, else the hook's."""
+    for key in ("title", "description"):
+        value = own.get(key, page.meta.get(key))
+        if value:
+            page.meta[f"og_{key}"] = value
 
 
 def on_post_build(config):

@@ -45,7 +45,7 @@ def test_shorten_keeps_whole_sentences():
 
 
 def test_a_fence_comment_is_not_the_heading():
-    text = "Intro text.\n\n~~~bash\n# not a heading\n~~~\n\n# Real heading\n\nFirst words here.\n"
+    text = "Intro text.\n\n~~~bash\n# not a heading\n~~~~\n\n# Real heading\n\nFirst words here.\n\n```\nx\n```\n"
     assert hooks.HEADING.search(hooks.CODE_BLOCK.sub("", text)).group(1) == "Real heading"
     assert hooks.first_paragraph(text) == "First words here."
 
@@ -64,16 +64,17 @@ def test_every_use_case_guide_gets_its_own_title_and_description():
             src = f"use-cases/{guide.parent.name}/{kind}"
             meta = _meta(src)
             assert meta["title"] and meta["description"], src
-            assert "Timefold" not in meta["description"] and "Derived from" not in meta["description"], src
+            assert "Apache-2.0" not in meta["description"] and "Derived from" not in meta["description"], src
             assert len(meta["description"]) <= hooks.DESCRIPTION_LENGTH + 20, src  # escaping may lengthen it
             titles.add(meta["title"])
             descriptions.add(meta["description"])
     assert len(titles) == len(descriptions) == 3 * len(guides)
 
 
-def test_front_matter_wins_and_is_escaped():
+def test_front_matter_wins_and_its_preview_is_escaped():
     meta = _meta("how-it-solves.md", meta={"title": 'A "quoted" title', "description": "R&D"})
-    assert meta == {"title": "A &quot;quoted&quot; title", "description": "R&amp;D"}
+    assert meta["title"] == 'A "quoted" title' and meta["description"] == "R&D"
+    assert meta["og_title"] == "A &quot;quoted&quot; title" and meta["og_description"] == "R&amp;D"
 
 
 def test_the_navigation_page_leaves_the_site_and_its_sitemap(tmp_path):

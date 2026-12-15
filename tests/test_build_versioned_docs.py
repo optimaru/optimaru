@@ -97,36 +97,8 @@ def test_noindex_goes_once_into_every_page(tmp_path):
     (tmp_path / "a" / "index.html").write_text("<html><head><title>a</title></head></html>")
     (tmp_path / "404.html").write_text("<html><head></head></html>")
     (tmp_path / "sitemap.xml").write_text("<urlset></urlset>")
+    (tmp_path / "a" / "sitemap.xml.gz").write_bytes(b"")
     assert docs.mark_noindex(tmp_path) == 2
-    assert not (tmp_path / "sitemap.xml").exists()
+    assert not (tmp_path / "sitemap.xml").exists() and not (tmp_path / "a" / "sitemap.xml.gz").exists()
     assert docs.mark_noindex(tmp_path) == 0
     assert (tmp_path / "a" / "index.html").read_text().count(docs.NOINDEX) == 1
-
-
-def test_canonicals_move_where_the_folder_is_deployed(tmp_path):
-    for folder in ("0.9", "0.10"):
-        page = tmp_path / folder / "knapsack" / "index.html"
-        page.parent.mkdir(parents=True)
-        page.write_text(
-            f'<link rel="canonical" href="https://example.org/docs/{folder}/knapsack/">'
-            f'<meta property="og:url" content="https://example.org/docs/{folder}/knapsack/">'
-            '<link rel="canonical" href="https://elsewhere.org/x/">'
-        )
-    sitemap = tmp_path / "0.9" / "sitemap.xml"
-    sitemap.write_text("<url><loc>https://example.org/docs/0.9/knapsack/</loc></url>")
-    # 0.10 is not deployed at the other address yet.
-    count = docs.move_canonicals(tmp_path, "https://example.org/docs/", "https://example.com/engine-docs/", {"0.9"})
-    assert count == 1
-    text = (tmp_path / "0.9" / "knapsack" / "index.html").read_text()
-    assert text.count("https://example.com/engine-docs/0.9/knapsack/") == 2
-    assert "https://elsewhere.org/x/" in text
-    assert "https://example.org/docs/0.10/knapsack/" in (tmp_path / "0.10" / "knapsack" / "index.html").read_text()
-    assert not sitemap.exists()
-
-
-def test_deployed_versions_reads_the_menu(tmp_path):
-    (tmp_path / "versions.json").write_text(
-        '[{"version": "dev", "aliases": []}, {"version": "0.9", "aliases": ["latest"]}]'
-    )
-    assert docs.deployed_versions(tmp_path.as_uri() + "/") == {"dev", "0.9", "latest"}
-    assert docs.deployed_versions((tmp_path / "missing").as_uri() + "/") == set()

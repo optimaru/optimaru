@@ -16,33 +16,10 @@ folder of its own:
 
 Search engines are told to index the newest release only: the pages of dev and
 of the older releases carry a robots ``noindex`` (their links are still
-followed), and those folders have no sitemap. Where the same site is also
-served at another address, ``--canonical-url`` names that address in every
-page's canonical link, so search engines count the copies as one, and drops
-the sitemaps, which may list only their own host's pages. That address is deployed on its own schedule (the homepage's prod deploy
-is run by hand), so a page new in this build is canonical there only once it
-is deployed there too. The newest release is built from its tag, with the tag's
-own hooks: a change to the pages' titles and descriptions reaches the indexed
-pages with the next release.
-
-Run it with the docs requirements, from a clone that has the release tags
-(``git fetch --tags``; a shallow clone has none)::
-
-    uv run --no-project --with-requirements docs/requirements.txt \\
-        python scripts/build_versioned_docs.py --out site \\
-        --site-url https://optimaru.github.io/optimaru/
-
-Every version is built with the MkDocs of this environment: the requirements
-have been the same pins since 0.4. Release builds are not strict (their
-warnings cannot be fixed any more); ``--strict`` applies to ``dev``. A release
-is built from ``git archive`` of its tag, where two things are adjusted: its
-links to repository files name the tag instead of ``main``, and the theme gets
-the version banner (overrides/main.html) and the fixed banner script
-(overrides/partials/javascripts/outdated.html) when the tag predates
-them. An older
-release that fails to build is left out of the menu with a warning; dev or the
-newest release failing fails the run. Pull requests build every release too, on
-purpose: a change to docs/requirements.txt that breaks an old tag shows there.
+followed), and those folders have no sitemap. ``--no-index`` does the same to
+every folder, for a copy of the site that is also served at its preferred
+address (the GitHub Pages copy of optimaru.com's /engine-docs/): a canonical
+link to the other host could name a page it has not deployed yet.
 """
 
 from __future__ import annotations
@@ -56,7 +33,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
 from pathlib import Path
@@ -215,7 +191,6 @@ def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
 
 
 NOINDEX = '<meta name="robots" content="noindex, follow">'
-CANONICAL = re.compile(r'(<link rel="canonical" href="|<meta property="og:url" content=")([^"]*)"')
 
 
 SITEMAPS = ("sitemap.xml", "sitemap.xml.gz")
@@ -225,7 +200,8 @@ def mark_noindex(folder: Path) -> int:
     """Put a robots noindex in the head of every page under ``folder`` and remove its sitemap; returns
     how many pages."""
     for name in SITEMAPS:
-        (folder / name).unlink(missing_ok=True)
+        for sitemap in folder.rglob(name):
+            sitemap.unlink()
     count = 0
     for page in folder.rglob("*.html"):
         text = page.read_text(encoding="utf-8")
@@ -236,51 +212,14 @@ def mark_noindex(folder: Path) -> int:
     return count
 
 
-def deployed_versions(canonical_url: str) -> set[str]:
-    """The version folders served at ``canonical_url``, from its versions.json (none if it cannot be read)."""
-    try:
-        with urllib.request.urlopen(f"{canonical_url}versions.json", timeout=30) as answer:
-            listed = json.load(answer)
-        return {entry["version"] for entry in listed} | {
-            alias for entry in listed for alias in entry.get("aliases", [])
-        }
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        print(f"warning: {canonical_url}versions.json: {error}; canonical links stay here", file=sys.stderr)
-        return set()
-
-
-def move_canonicals(out: Path, site_url: str, canonical_url: str, folders: set[str]) -> int:
-    """Point the canonical links and og:url under ``out`` from ``site_url`` to ``canonical_url`` where
-    they name one of ``folders``, and remove the sitemaps (a sitemap lists its own host's pages only);
-    returns how many pages changed."""
-    for name in SITEMAPS:
-        for sitemap in out.rglob(name):
-            sitemap.unlink()
-
-    def swap(match: re.Match) -> str:
-        url = match.group(2)
-        rest = url.removeprefix(site_url)
-        if rest != url and rest.split("/")[0] in folders:
-            url = canonical_url + rest
-        return f'{match.group(1)}{url}"'
-
-    count = 0
-    for page in out.rglob("*.html"):
-        text = page.read_text(encoding="utf-8")
-        moved = CANONICAL.sub(swap, text)
-        if moved != text:
-            page.write_text(moved, encoding="utf-8")
-            count += 1
-    return count
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output directory (emptied first)")
     parser.add_argument("--site-url", required=True, help="where <out> is served, ending in /")
     parser.add_argument(
-        "--canonical-url",
-        help="the address search engines should prefer for this site, ending in / (default: --site-url)",
+        "--no-index",
+        action="store_true",
+        help="mark every page noindex and leave out the sitemaps (a copy served at another address too)",
     )
     parser.add_argument("--strict", action="store_true", help="build dev with mkdocs --strict")
     parser.add_argument("--jobs", type=int, default=4, help="builds at a time")
@@ -344,13 +283,11 @@ def main() -> None:
             REDIRECT.format(url=f"{site_url}{DEV}/", href=f"{DEV}/", href_js=json.dumps(f"{DEV}/"))
         )
     # Only the newest release is for search engines; dev and the older releases send them on.
-    for folder in [DEV, *(folder for folder, _ in releases[1:])]:
-        mark_noindex(out / folder)
-    if args.canonical_url:
-        canonical_url = args.canonical_url if args.canonical_url.endswith("/") else f"{args.canonical_url}/"
-        folders = deployed_versions(canonical_url)
-        moved = move_canonicals(out, site_url, canonical_url, folders)
-        print(f"{moved} pages name {canonical_url} as canonical ({', '.join(sorted(folders)) or 'none'})", flush=True)
+    if args.no_index:
+        print(f"{mark_noindex(out)} pages marked noindex", flush=True)
+    else:
+        for folder in [DEV, *(folder for folder, _ in releases[1:])]:
+            mark_noindex(out / folder)
     copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")
