@@ -28,7 +28,11 @@ GITHUB = "https://github.com/optimaru/optimaru"
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the first is the page heading
-CODE_BLOCK = re.compile(r"^```.*?^```", re.M | re.S)
+#: A fenced code block: ``` or ~~~ (three or more), closed by the same fence.
+CODE_BLOCK = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$", re.M | re.S)
+#: The opening of a paragraph that is not prose: a heading, HTML, an image or badge, a table, a quote,
+#: a list item, an attribute list, a directive or a snippet include.
+NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|-+8<-+)")
 #: The <title> of the home page, before the site name the theme appends.
 HOME_TITLE = "Metaheuristic optimization engine for Python"
 #: Search engines show about this many characters of a description.
@@ -37,16 +41,27 @@ DESCRIPTION_LENGTH = 160
 #: the pointer to its Python and C++ pages.
 NOT_A_DESCRIPTION = re.compile(r"^(Derived from|Extends this repository|Domain model, constraints and API details)")
 #: The attribution inside a derived use case's opening sentence, left out of its description.
-ATTRIBUTION = re.compile(r",? derived from the Timefold Quickstarts \S+ example(?: model)? \([^)]*\)")
+ATTRIBUTION = re.compile(r",? derived from the [^(]*\((?:Apache-2\.0)[^)]*\)")
 #: The navigation file scripts/gen_docs_pages.py writes; MkDocs builds it as a page too.
 NAV_FILE = "SUMMARY.md"
 
 
 def plain(text: str) -> str:
-    """Markdown inline text as plain text: links, code, emphasis and line breaks removed."""
+    """Markdown inline text as plain text: link targets, code marks, emphasis and line breaks removed.
+
+    Code spans keep their text as it is (``__init__.py``, ``a * b``).
+    """
+    spans: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        spans.append(match.group(2))
+        return f"\0{len(spans) - 1}\0"
+
+    text = re.sub(r"(`+)(.+?)\1", keep, text, flags=re.S)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = re.sub(r"[`*]", "", text)
-    text = re.sub(r"(?<!\w)_(\S(?:.*?\S)?)_(?!\w)", r"\1", text)  # _emphasis_, not snake_case
+    text = re.sub(r"(\*{1,2})(\S(?:.*?\S)?)\1", r"\2", text, flags=re.S)  # *emphasis*, **strong**
+    text = re.sub(r"(?<!\w)(_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # _emphasis_, not snake_case
+    text = re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))].strip(), text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -74,9 +89,7 @@ def first_paragraph(markdown: str) -> str:
     body = re.split(r"^#{2,} ", body, maxsplit=1, flags=re.M)[0]  # the introduction only
     for block in re.split(r"\n\s*\n", body):
         block = block.strip()
-        if not block or block[0] in "#<!|>-*{[" or block[0].isdigit():
-            continue
-        if NOT_A_DESCRIPTION.match(block):
+        if not block or NOT_PROSE.match(block) or NOT_A_DESCRIPTION.match(block):
             continue
         return ATTRIBUTION.sub("", plain(block))
     return ""

@@ -56,6 +56,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
 from pathlib import Path
@@ -235,17 +236,32 @@ def mark_noindex(folder: Path) -> int:
     return count
 
 
-def move_canonicals(out: Path, site_url: str, canonical_url: str) -> int:
-    """Point every canonical link and og:url under ``out`` from ``site_url`` to ``canonical_url`` and
-    remove the sitemaps (a sitemap lists its own host's pages only); returns how many pages."""
+def deployed_versions(canonical_url: str) -> set[str]:
+    """The version folders served at ``canonical_url``, from its versions.json (none if it cannot be read)."""
+    try:
+        with urllib.request.urlopen(f"{canonical_url}versions.json", timeout=30) as answer:
+            listed = json.load(answer)
+        return {entry["version"] for entry in listed} | {
+            alias for entry in listed for alias in entry.get("aliases", [])
+        }
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"warning: {canonical_url}versions.json: {error}; canonical links stay here", file=sys.stderr)
+        return set()
+
+
+def move_canonicals(out: Path, site_url: str, canonical_url: str, folders: set[str]) -> int:
+    """Point the canonical links and og:url under ``out`` from ``site_url`` to ``canonical_url`` where
+    they name one of ``folders``, and remove the sitemaps (a sitemap lists its own host's pages only);
+    returns how many pages changed."""
     for name in SITEMAPS:
         for sitemap in out.rglob(name):
             sitemap.unlink()
 
     def swap(match: re.Match) -> str:
         url = match.group(2)
-        if url.startswith(site_url):
-            url = canonical_url + url.removeprefix(site_url)
+        rest = url.removeprefix(site_url)
+        if rest != url and rest.split("/")[0] in folders:
+            url = canonical_url + rest
         return f'{match.group(1)}{url}"'
 
     count = 0
@@ -332,7 +348,9 @@ def main() -> None:
         mark_noindex(out / folder)
     if args.canonical_url:
         canonical_url = args.canonical_url if args.canonical_url.endswith("/") else f"{args.canonical_url}/"
-        print(f"{move_canonicals(out, site_url, canonical_url)} pages name {canonical_url} as canonical", flush=True)
+        folders = deployed_versions(canonical_url)
+        moved = move_canonicals(out, site_url, canonical_url, folders)
+        print(f"{moved} pages name {canonical_url} as canonical ({', '.join(sorted(folders)) or 'none'})", flush=True)
     copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")
