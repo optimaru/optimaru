@@ -90,3 +90,26 @@ def test_the_banner_script_override_matches_the_theme_but_for_the_base():
     ours = (docs.ROOT / "overrides" / "partials" / "javascripts" / "outdated.html").read_text()
     script = lambda text: text[text.index("<script>") :].strip()  # noqa: E731
     assert script(ours).replace('"{{ base_url }}",location', '"{{ base_url }}"') == script(theme.read_text())
+
+
+def test_noindex_goes_once_into_every_page(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "index.html").write_text("<html><head><title>a</title></head></html>")
+    (tmp_path / "404.html").write_text("<html><head></head></html>")
+    assert docs.mark_noindex(tmp_path) == 2
+    assert docs.mark_noindex(tmp_path) == 0
+    assert (tmp_path / "a" / "index.html").read_text().count(docs.NOINDEX) == 1
+
+
+def test_canonicals_move_to_the_preferred_address(tmp_path):
+    page = tmp_path / "0.9" / "knapsack" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        '<link rel="canonical" href="https://example.org/docs/0.9/knapsack/">'
+        '<meta property="og:url" content="https://example.org/docs/0.9/knapsack/">'
+        '<link rel="canonical" href="https://elsewhere.org/x/">'
+    )
+    assert docs.move_canonicals(tmp_path, "https://example.org/docs/", "https://example.com/engine-docs/") == 1
+    text = page.read_text()
+    assert text.count("https://example.com/engine-docs/0.9/knapsack/") == 2
+    assert "https://elsewhere.org/x/" in text

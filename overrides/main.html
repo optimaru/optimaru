@@ -7,3 +7,18 @@
   This is not the documentation of the newest release.
   <a href="{{ '../' ~ base_url }}" style="color: inherit; text-decoration: underline"><strong>Go to the newest release.</strong></a>
 {% endblock %}
+
+{#- Link previews (Open Graph): the page's title and description, as in <head>
+    (scripts/mkdocs_hooks.py gives each page its own). The description is
+    escaped already. -#}
+{% block extrahead %}
+  {%- set og_title = page.meta.title if page.meta and page.meta.title else (page.title | striptags if page.title and not page.is_homepage else config.site_name) %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ page.meta.description if page.meta and page.meta.description else config.site_description }}">
+  {%- if page.canonical_url %}
+  <meta property="og:url" content="{{ page.canonical_url }}">
+  {%- endif %}
+  <meta name="twitter:card" content="summary">
+{% endblock %}

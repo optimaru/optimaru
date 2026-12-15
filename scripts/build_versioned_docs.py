@@ -14,6 +14,12 @@ folder of its own:
     <out>/llms.txt         the newest release's llms.txt and llms-full.txt
     <out>/llms-full.txt    (dev's while no release has them), where readers look first
 
+Search engines are told to index the newest release only: the pages of dev and
+of the older releases carry a robots ``noindex`` (their links are still
+followed). Where the same site is also served at another address,
+``--canonical-url`` names that address in every page's canonical link, so search
+engines count the copies as one.
+
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
 
@@ -202,10 +208,49 @@ def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
     return None
 
 
+NOINDEX = '<meta name="robots" content="noindex, follow">'
+CANONICAL = re.compile(r'(<link rel="canonical" href="|<meta property="og:url" content=")([^"]*)"')
+
+
+def mark_noindex(folder: Path) -> int:
+    """Put a robots noindex in the head of every page under ``folder``; returns how many."""
+    count = 0
+    for page in folder.rglob("*.html"):
+        text = page.read_text()
+        if NOINDEX in text or "<head>" not in text:
+            continue
+        page.write_text(text.replace("<head>", f"<head>\n{NOINDEX}", 1))
+        count += 1
+    return count
+
+
+def move_canonicals(out: Path, site_url: str, canonical_url: str) -> int:
+    """Point every canonical link (and og:url) under ``out`` from ``site_url`` to ``canonical_url``."""
+
+    def swap(match: re.Match) -> str:
+        url = match.group(2)
+        if url.startswith(site_url):
+            url = canonical_url + url.removeprefix(site_url)
+        return f'{match.group(1)}{url}"'
+
+    count = 0
+    for page in out.rglob("*.html"):
+        text = page.read_text()
+        moved = CANONICAL.sub(swap, text)
+        if moved != text:
+            page.write_text(moved)
+            count += 1
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output directory (emptied first)")
     parser.add_argument("--site-url", required=True, help="where <out> is served, ending in /")
+    parser.add_argument(
+        "--canonical-url",
+        help="the address search engines should prefer for this site, ending in / (default: --site-url)",
+    )
     parser.add_argument("--strict", action="store_true", help="build dev with mkdocs --strict")
     parser.add_argument("--jobs", type=int, default=4, help="builds at a time")
     parser.add_argument("--no-releases", action="store_true", help="build dev only (quick local check)")
@@ -267,6 +312,12 @@ def main() -> None:
         (out / "index.html").write_text(
             REDIRECT.format(url=f"{site_url}{DEV}/", href=f"{DEV}/", href_js=json.dumps(f"{DEV}/"))
         )
+    # Only the newest release is for search engines; dev and the older releases send them on.
+    for folder in [DEV, *(folder for folder, _ in releases[1:])]:
+        mark_noindex(out / folder)
+    if args.canonical_url:
+        canonical_url = args.canonical_url if args.canonical_url.endswith("/") else f"{args.canonical_url}/"
+        print(f"{move_canonicals(out, site_url, canonical_url)} pages name {canonical_url} as canonical", flush=True)
     copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")

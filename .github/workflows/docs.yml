@@ -70,6 +70,7 @@ jobs:
         run: >-
           uv run --no-project --python 3.14 --with-requirements docs/requirements.txt
           python scripts/build_versioned_docs.py --strict --out site --site-url https://optimaru.github.io/optimaru/
+          --canonical-url https://optimaru.com/engine-docs/
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

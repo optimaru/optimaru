@@ -7,20 +7,126 @@ relative link need rewriting:
   ``../../benchmarks/...``) point at the same file on GitHub (`main`);
 - links to a directory under docs/ (``knapsack``), which GitHub shows through
   its README.md, point at that README.md (the page MkDocs builds for it).
+
+It also gives every page its own <title> and meta description, which search
+results show. The navigation names many pages alike ("Guide", "Python",
+"Adding a constraint" under each use case), so the <title> is the page's
+heading instead, and the description is its first paragraph of prose. A page
+that sets ``title`` or ``description`` in front matter keeps its own.
 """
 
 from __future__ import annotations
 
+import gzip
+import html
 import posixpath
 import re
+import shutil
 from pathlib import Path
 
 GITHUB = "https://github.com/optimaru/optimaru"
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
+HEADING = re.compile(r"^# (.+)$", re.M)  # the first is the page heading: guides open with it
+#: The <title> of the home page, before the site name the theme appends.
+HOME_TITLE = "Metaheuristic optimization engine for Python"
+#: Search engines show about this many characters of a description.
+DESCRIPTION_LENGTH = 160
+#: Paragraphs that open a guide but do not describe it (the attribution of a derived use case).
+#: Paragraphs that open a guide but do not describe it: the attribution of a derived use case, and
+#: the pointer to its Python and C++ pages.
+NOT_A_DESCRIPTION = re.compile(r"^(Derived from|Extends this repository|Domain model, constraints and API details)")
+#: The navigation file scripts/gen_docs_pages.py writes; MkDocs builds it as a page too.
+NAV_FILE = "SUMMARY.md"
+
+
+def plain(text: str) -> str:
+    """Markdown inline text as plain text: links, code, emphasis and line breaks removed."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"[`*]", "", text)
+    text = re.sub(r"(?<!\w)_(\S(?:.*?\S)?)_(?!\w)", r"\1", text)  # _emphasis_, not snake_case
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
+    """``text`` cut to whole sentences within ``limit`` characters, or, when they would leave it short,
+    to whole words with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    kept = ""
+    for sentence in sentences:
+        if len(kept) + len(sentence) + 1 > limit:
+            break
+        kept = f"{kept} {sentence}".strip()
+    if len(kept) >= limit // 2:
+        return kept
+    return text[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:—-– ") + "…"
+
+
+def first_paragraph(markdown: str) -> str:
+    """The first paragraph of prose between the page heading and the first section, as plain text ("" if none)."""
+    heading = HEADING.search(markdown)
+    body = markdown[heading.end() :] if heading else markdown
+    body = re.sub(r"^```.*?^```", "", body, flags=re.M | re.S)  # code blocks
+    body = re.split(r"^#{2,} ", body, maxsplit=1, flags=re.M)[0]  # the introduction only
+    for block in re.split(r"\n\s*\n", body):
+        block = block.strip()
+        if not block or block[0] in "#<!|>-*{[" or block[0].isdigit():
+            continue
+        if NOT_A_DESCRIPTION.match(block):
+            continue
+        return plain(block)
+    return ""
+
+
+def set_search_meta(markdown: str, page, config) -> None:
+    """Give ``page`` a <title> and a meta description of its own (see the module docstring)."""
+    if page.file.src_uri == NAV_FILE:
+        page.meta.setdefault("search", {"exclude": True})
+        return
+    heading = HEADING.search(markdown)
+    if "title" not in page.meta:
+        if page.is_homepage:
+            page.meta["title"] = HOME_TITLE
+        elif heading and plain(heading.group(1)) != page.title:
+            page.meta["title"] = plain(heading.group(1))
+    if "description" not in page.meta:
+        if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
+            module = re.search(r"^::: ([\w.]+)", markdown, re.M)
+            if module:
+                page.meta["description"] = f"API reference of {module.group(1)}: {config.site_description}"
+            return
+        text = first_paragraph(markdown)
+        name = plain(heading.group(1)) if heading else page.title
+        use_case = re.fullmatch(r"use-cases/[^/]+/(README|extending)\.md", page.file.src_uri)
+        if use_case and use_case.group(1) == "extending":
+            # The step-by-step pages open alike; the heading names the use case.
+            text = f"{name}. {text}"
+        elif use_case and not text:
+            text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
+        if text:
+            # The theme writes it into an attribute as it is.
+            page.meta["description"] = html.escape(shorten(text))
+
+
+def on_post_build(config):
+    """Leave the navigation file's page out of the site and its sitemap: it is not a page to read."""
+    site = Path(config.site_dir)
+    page = site / NAV_FILE.removesuffix(".md")
+    if page.is_dir():
+        shutil.rmtree(page)
+    sitemap = site / "sitemap.xml"
+    if sitemap.is_file():
+        url = re.escape(f"{config.site_url or ''}{page.name}/")
+        xml = re.sub(rf"\s*<url>\s*<loc>{url}</loc>.*?</url>", "", sitemap.read_text(), flags=re.S)
+        sitemap.write_text(xml)
+        with gzip.GzipFile(site / "sitemap.xml.gz", "wb", mtime=0) as packed:
+            packed.write(xml.encode())
 
 
 def on_page_markdown(markdown, page, config, files):
+    set_search_meta(markdown, page, config)
     src = page.file.src_uri  # path inside docs/
     if page.file.generated_by:  # generated pages carry no repository links
         return markdown
