@@ -47,7 +47,10 @@ and `after` (`Visit.after_visit_indices`) puts a partial order on them
 unit (`ruin_recreate.group_ruin`). A visit's load may be picked up at an earlier visit
 of its group (`Visit.pickup_visit_index`, `VisitModel.picked_up_at`) instead of at the
 depot: a pickup-and-delivery order is two such visits, and the capacity costs then hold
-the most a route carries at any one point.
+the most a route carries at any one point. A backhaul visit (`Visit.backhaul`,
+`VisitModel.backhaul`) collects a load and carries it to the end of its trip; on a
+rear-loaded vehicle (`Vehicle.backhauls_last`) every backhaul of a trip comes after its
+deliveries (`backhaul_order_cost`, hard).
 
 A visit may have several time windows (`Visit.time_windows`; `max_end_time_cost`
 measures lateness against the last), a vehicle extra capacity dimensions such as
@@ -156,7 +159,7 @@ def solve(
     plan is otherwise scored on. That is the whole default set, so the vehicle limits of
     such a plan are scored too. So is a plan whose profiles list visits
     (`VehicleRoutePlan.profile_visits`), one with a visit with several time windows, a
-    break or an extra capacity dimension. ``parallel_solver_count`` applies there and with
+    break, an extra capacity dimension, a reload stop or a backhaul. ``parallel_solver_count`` applies there and with
     ``constraints`` alike: every start scores on its own copy of the constraints.
 
     A list passed as ``constraints`` is used as it is, with one exception:

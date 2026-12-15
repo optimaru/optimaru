@@ -299,11 +299,12 @@ void checkProfileVisits(const VehicleRoutePlan& plan);
 void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 
 // What a plan may say about time windows, breaks, capacity dimensions and
-// reload stops (after checkIndicesAndQuantities, which it runs first): a visit's windows each start
-// no later than they end and come in time order without overlapping; a break starts no later than
-// its latestStart, lasts zero seconds or more, and comes no earlier than the break before it; every
-// vehicle lists the same number of capacities, and no visit more demands than that; a reload stop
-// has no demand, no demands, no group, no visits it comes after and no pickup. Throws
+// reload stops and backhauls (after checkIndicesAndQuantities, which it runs first): a visit's
+// windows each start no later than they end and come in time order without overlapping; a break
+// starts no later than its latestStart, lasts zero seconds or more, and comes no earlier than the
+// break before it; every vehicle lists the same number of capacities, and no visit more demands
+// than that; a reload stop has no demand, no demands, no group, no visits it comes after and no
+// pickup; a backhaul visit is no reload stop, has no pickup and is no other visit's pickup. Throws
 // std::invalid_argument otherwise. A visit with windows gets minStartTime and maxEndTime set to the
 // first window's start and the last one's end, which is what the code that
 // reads one window sees. Run where checkVisitGroups runs.
@@ -313,8 +314,10 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 // visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
 // visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
 // capacity dimensions (hasCapacityDimensions), loads picked up on the route
-// (hasPickups) or reload stops (hasReloads). solve(plan) and calculateScore
-// score such a plan on the default assembly.
+// (hasPickups), backhauls (hasBackhauls) or reload stops (hasReloads).
+// solve(plan) and calculateScore score such a plan on the default assembly,
+// which also holds backhaulOrderCost for the vehicles that keep their
+// backhauls last.
 inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
     return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
            plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasLoadProfiles();

@@ -1,5 +1,5 @@
 // Visit groups: the insertion scan against a brute-force enumeration (reload
-// stops among the variants), the order a group's visits are listed and placed
+// stops and backhauls among the variants), the order a group's visits are listed and placed
 // in, and groups inside a solve (visits that ride one vehicle together, some of
 // them before others).
 #include <algorithm>
@@ -41,16 +41,42 @@ Walk walk(const VehicleRoutePlan& plan, int vehicleIndex, const std::vector<int>
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     Walk result;
     if (route.empty()) return result;
-    std::int64_t demand = 0;  // of the trip so far: a reload stop starts the next
-    std::int64_t most = 0;
+    // The depot load of each trip (a reload stop starts the next), then the
+    // load on board along the route: deliveries drop theirs, backhauls take
+    // theirs on until the trip ends. On a rear-loaded vehicle a delivery
+    // behind a backhaul of its trip is infeasible.
+    std::vector<std::int64_t> tripLoad(1, 0);
+    for (int visitIndex : route) {
+        const Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
+        if (visit.reload)
+            tripLoad.push_back(0);
+        else if (!visit.backhaul)
+            tripLoad.back() += visit.demand;
+    }
+    std::size_t trip = 0;
+    std::int64_t load = tripLoad[0];
+    std::int64_t collected = 0;
+    std::int64_t most = load;
+    bool backhaulSeen = false;
     int stops = 0;
     Seconds departure = vehicle.departureTime;
     int location = vehicle.startLocationIndex;
     for (int visitIndex : route) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(visitIndex)];
-        if (visit.reload) demand = 0;
-        demand += visit.demand;
-        most = std::max(most, demand);
+        if (visit.reload) {
+            load += tripLoad[++trip] - collected;
+            collected = 0;
+            backhaulSeen = false;
+        } else if (visit.backhaul) {
+            load += visit.demand;
+            collected += visit.demand;
+            backhaulSeen = true;
+        } else {
+            load -= visit.demand;
+            if (vehicle.backhaulsLast && backhaulSeen && visit.deliversDepotLoad())
+                result.feasible = false;
+        }
+        most = std::max(most, load);
         if (!visit.reload) ++stops;
         const Seconds leg = plan.drivingTime(vehicle, location, visit.locationIndex);
         result.travel += leg;
@@ -149,6 +175,25 @@ void testScanMatchesBruteForce() {
                      visit.reload = true;
                      visit.locationIndex = p.vehicles[0].startLocationIndex;
                  }
+                 p.loadProfiles = true;
+             }},
+            {"backhauls",
+             [](VehicleRoutePlan& p) {
+                 // Every third visit a collection; few seats.
+                 p.vehicles[0].capacity = 9;
+                 for (std::size_t k = 0; k < p.visits.size(); k += 3) p.visits[k].backhaul = true;
+                 p.loadProfiles = true;
+             }},
+            {"rear-loaded with reload stops",
+             [](VehicleRoutePlan& p) {
+                 p.vehicles[0].capacity = 7;
+                 p.vehicles[0].backhaulsLast = true;
+                 for (std::size_t k = 1; k < p.visits.size(); k += 3) p.visits[k].backhaul = true;
+                 Visit& visit = p.visits[5];
+                 visit.demand = 0;
+                 visit.backhaul = false;
+                 visit.reload = true;
+                 visit.locationIndex = p.vehicles[0].startLocationIndex;
                  p.loadProfiles = true;
              }},
     };

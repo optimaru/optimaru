@@ -66,7 +66,8 @@ the opt-in weight-0 objectives (`EnclosingCircleRadiusCost`,
 `Visit::afterVisitIndices`), and the two constraints of profile visits
 (`ProfileForbiddenVisitCost`, always on, and `ProfilePreferredVisitCost`:
 `VehicleRoutePlan::profileVisits` and `Vehicle::profileVisitsIndex`), and `VehicleCapacitiesCost` (`Vehicle::capacities`
-against `Visit::demands`) and `VehicleBreakCost` (`Vehicle::breaks`); see the
+against `Visit::demands`), `VehicleBreakCost` (`Vehicle::breaks`) and
+`BackhaulOrderCost` (`Vehicle::backhaulsLast` against `Visit::backhaul`); see the
 package README for the table and for how groups are placed and moved
 (`visit_insertion.hpp`, `group_moves.hpp`). A C++ caller that assembles its own
 constraints for `Solver::solve(plan, calculator)` passes the assembly through

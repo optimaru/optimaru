@@ -176,6 +176,26 @@ struct Visit {
     // Vehicle::maxStops, and is optional (unassignedPenalty). It is usually at
     // a depot's location, and its service duration is the time to load.
     bool reload = false;
+    // A backhaul (collection) visit: its load (demand and demands) is picked
+    // up here and carried to the end of its trip, i.e. the end depot, the next
+    // reload stop or, on an open route, the last stop. The capacity costs then
+    // hold the most a route carries at any one point
+    // (VehicleRoutePlan::hasBackhauls). A backhaul visit is no reload stop,
+    // has no pickup and is no other visit's pickup (checkSchedulesAndLoads).
+    // On a vehicle with Vehicle::backhaulsLast it comes after every delivery
+    // of its trip (backhaulOrderCost).
+    bool backhaul = false;
+
+    // Whether the visit unloads cargo the vehicle brought from the depot: no
+    // backhaul, no reload stop, no pickup on the route, and some demand above
+    // 0. These are the visits a backhaul waits behind on a rear-loaded
+    // vehicle (Vehicle::backhaulsLast); a pickup-and-delivery visit, or one
+    // with nothing to unload, may go anywhere.
+    bool deliversDepotLoad() const {
+        if (backhaul || reload || pickupVisitIndex >= 0) return false;
+        if (demand > 0) return true;
+        return std::any_of(demands.begin(), demands.end(), [](int d) { return d > 0; });
+    }
 
     // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
     int vehicleIndex = -1;  // -1 == unassigned
@@ -273,6 +293,12 @@ struct Vehicle {
     // decreases): see walkSchedule in vrp/model/schedule.hpp for where a
     // route takes each one, and vehicleBreakCost for one that starts late.
     std::vector<Break> breaks = {};
+    // A rear-loaded vehicle: within each trip every backhaul visit
+    // (Visit::backhaul) comes after every visit that delivers a depot load
+    // (Visit::deliversDepotLoad), so nothing collected blocks what is still
+    // to be unloaded (backhaulOrderCost). False (the default) mixes them
+    // freely, as a side-opening vehicle may.
+    bool backhaulsLast = false;
 
     // --- derived (recomputed by ScoreCalculator::updateShadowVariables) ---
     // Per break: when it starts, NULL_TIME when the route does not take it (an
@@ -334,7 +360,7 @@ struct VehicleRoutePlan {
     // the check first, so a plan changed between two of them is re-read.
     bool oneWindowEach = false;
     // True once checkSchedulesAndLoads has found a visit whose load is picked
-    // up on the route or a reload stop (hasLoadProfiles): the insertion scan
+    // up on the route, a backhaul or a reload stop (hasLoadProfiles): the insertion scan
     // (visit_insertion.hpp) then holds each route's load profile instead of
     // its summed demand. False (the default) takes the summed demand, which
     // is never below the peak of a plan without reload stops.
@@ -452,9 +478,27 @@ struct VehicleRoutePlan {
         }
         return false;
     }
+    // Whether some visit is a backhaul (Visit::backhaul): the capacity costs
+    // then hold each route's peak load, which only the constraint assembly
+    // computes.
+    bool hasBackhauls() const {
+        for (const Visit& visit : visits) {
+            if (visit.backhaul) return true;
+        }
+        return false;
+    }
+    // Whether some vehicle keeps its backhauls last (Vehicle::backhaulsLast):
+    // backhaulOrderCost, in the constraint assembly, then has something to
+    // price.
+    bool hasBackhaulsLast() const {
+        for (const Vehicle& vehicle : vehicles) {
+            if (vehicle.backhaulsLast) return true;
+        }
+        return false;
+    }
     // Whether a route's load is a profile along it rather than its summed
-    // demand: loads picked up on the route, or reload stops.
-    bool hasLoadProfiles() const { return hasPickups() || hasReloads(); }
+    // demand: loads picked up on the route, backhauls or reload stops.
+    bool hasLoadProfiles() const { return hasPickups() || hasReloads() || hasBackhauls(); }
     bool hasCapacityDimensions() const {
         for (const Vehicle& vehicle : vehicles) {
             if (!vehicle.capacities.empty()) return true;

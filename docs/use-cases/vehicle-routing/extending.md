@@ -3,7 +3,7 @@
 Six steps, from a change that needs no build to a constraint on the default fast path.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its twenty-one constraints are in the [guide](README.md).
+the model and its twenty-two constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ vehicle, with the visits of its route, in order, as its **members**. Visits on n
 route sit in one more list, the unassigned pool, which the per-vehicle constraints do not
 evaluate. A move changes one or two routes, so only those are scored again.
 
-There are two scoring paths. The first scores four of the twenty-one constraints, so the two
+There are two scoring paths. The first scores four of the twenty-two constraints, so the two
 agree only on a plan with no vehicle limit, no visit group, no profile visit list, no visit
 with several windows, no break and no capacity dimension (`vrp_plugin_test`
 checks that on 300 random route layouts):
@@ -107,13 +107,13 @@ print(score(raw, picks))                 # the (hard, soft) those picks give thi
 
 The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
 are described in [`constraints.py`](../../../optimaru/vehicle_routing/constraints.py).
-Stop here if the constraint you need is one of the twenty-one: four are objectives that
+Stop here if the constraint you need is one of the twenty-two: four are objectives that
 wait for a weight (`travel_distance_cost`, `enclosing_circle_radius_cost`,
 `route_duration_cost`, `latency_cost`), and seven cost nothing until a vehicle sets their field
 (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
 `max_route_radius_meters`, `min_load_ratio`, `fixed_cost`), two until a travel profile lists
-visits (`forbidden_visits`, `preferred_visits`), and two until a vehicle lists `capacities` or
-`breaks`.
+visits (`forbidden_visits`, `preferred_visits`), two until a vehicle lists `capacities` or
+`breaks`, and one until a vehicle sets `backhauls_last` and some visit is a `backhaul`.
 
 ## 2. A new constraint from one function
 
@@ -121,7 +121,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-Nineteen of the twenty-one constraints are a sum of one term per vehicle, and
+Twenty of the twenty-two constraints are a sum of one term per vehicle, and
 [`constraints/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/common.hpp)
 has the base for that, `detail::PerVehicleConstraint`. You write one function,
 `cost(plan, unit, members)`: the raw cost of vehicle `unit` driving the visits
@@ -219,7 +219,7 @@ class WaitingTimeCost(Constraint):
 ```
 
 **4. Its default instance**, in the same file: `waiting_time_cost = WaitingTimeCost()`
-with the other instances, that instance in `_DEFAULTS` after `visit_order_cost`
+with the other instances, that instance in `_DEFAULTS` after `profile_preferred_visit_cost`
 (`_DEFAULTS` is in `list_constraints()` order: the per-vehicle constraints as they are
 emplaced, then the two globals), and both names in `__all__`.
 
@@ -278,12 +278,12 @@ ctest --test-dir build --output-on-failure     # this use case's: vrp_test, vrp_
 uv run pytest -q tests/vehicle_routing tests/test_constraints_contract.py
 ```
 
-**The counts.** A twenty-second constraint fails one check of `vrp_plugin_test` and three
+**The counts.** A twenty-third constraint fails one check of `vrp_plugin_test` and three
 Python tests. Update them:
 
-- `vrp_plugin_test.cpp`: `rows.size() == 21` in `verifyCatalog()`. Add the row after
-  `profilePreferredVisitCost`, `rowIs<WaitingTimeCost>(rows[19], "waitingTimeCost", Level::Soft,
-  0.0, false)`; the two globals become rows 20 and 21;
+- `vrp_plugin_test.cpp`: `rows.size() == 22` in `verifyCatalog()`. Add the row after
+  `profilePreferredVisitCost`, `rowIs<WaitingTimeCost>(rows[20], "waitingTimeCost", Level::Soft,
+  0.0, false)`; the two globals become rows 21 and 22;
 - `tests/vehicle_routing/test_constraint_specs.py`: the list in
   `test_list_constraints_matches_the_spec_names`, and `EXPECTED_INFO`, which
   `test_constraint_info_reports_the_cpp_defaults` and
@@ -371,8 +371,8 @@ declines and the route is walked, as before. Its distance to 13.0 is not all the
 walk: with waiting priced the search finds more to try in a step. The second row is like for
 like, because a constraint that is 0 everywhere changes no decision: the constraint took 12%
 of the steps before and 5% after. One count in the tests follows: `verifyPiecewiseByHand()` in
-`vrp_plugin_test.cpp` counts the unit components that answer from pieces, `compared == 13`,
-now 14.
+`vrp_plugin_test.cpp` counts the unit components that answer from pieces, `compared == 14`,
+now 15.
 
 **Keep `on_reset()` light.** `on_reset()` runs whenever the objective is rebuilt,
 and on routes that is not once per solve: a rejected ruin and repair, route
@@ -523,7 +523,8 @@ whose profiles list no visits the other two answer every move with 0 without rea
 route, so the assembly of nineteen ran as the sixteen did. `vehicle_capacities_cost` and
 `vehicle_break_cost` evaluate only the vehicles that list capacities or breaks
 (`scoped_units()`), so on a plan without them they are asked on no move and the twenty-one
-run as the nineteen did.
+run as the nineteen did; `backhaul_order_cost`, added later, answers every move with 0 on a plan
+without backhauls on a rear-loaded vehicle.
 
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare

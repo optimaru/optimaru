@@ -29,8 +29,12 @@ namespace vrp {
 // VehicleRoutePlan::loadProfiles) the scan holds the load on every leg against
 // Vehicle::capacity, as vehicleCapacityCost does: a visit loaded at the depot
 // adds its demand to every leg of its trip up to it, one whose pickup is
-// earlier on the route only to the legs from there. A reload stop is placed
-// on its schedule alone, and does not count toward Vehicle::maxStops.
+// earlier on the route only to the legs from there, and a backhaul visit
+// (Visit::backhaul) to every leg from it to the end of its trip. On a vehicle
+// that keeps its backhauls last (Vehicle::backhaulsLast) a backhaul goes only
+// behind every delivery of its trip, and a delivery only in front of every
+// backhaul. A reload stop is placed on its schedule alone, and does not count
+// toward Vehicle::maxStops.
 //
 // This is what the group operators (group_moves.hpp) and the construction of
 // groups place visits with: the visits of one group (Visit::groupIndex) go
@@ -98,6 +102,14 @@ private:
     std::int64_t peak_ = 0;
     std::vector<int> tripStart_;
     bool reloads_ = false;
+    // Per slot: the most on board from the leg into it to the last leg of its
+    // trip (what a backhaul placed there adds its load to); on a vehicle that
+    // keeps its backhauls last, whether a backhaul comes before the slot in its
+    // trip, and whether a delivery of a depot load comes at or after it.
+    std::vector<std::int64_t> restOfTrip_;
+    std::vector<char> backhaulBefore_;
+    std::vector<char> deliveryFrom_;
+    bool backhaulsLast_ = false;
     // Where each visit of the route sits, valid while its stamp is the
     // current epoch.
     std::vector<int> position_;

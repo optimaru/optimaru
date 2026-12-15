@@ -278,6 +278,18 @@ void checkSchedulesAndLoads(VehicleRoutePlan& plan) {
                         "comes after and no pickup");
             }
         }
+        if (visit.backhaul && (visit.reload || visit.pickupVisitIndex >= 0)) {
+            throw std::invalid_argument("visit " + visit.id +
+                                        ": a backhaul visit is no reload stop and has no pickup");
+        }
+        if (visit.pickupVisitIndex >= 0 &&
+            static_cast<std::size_t>(visit.pickupVisitIndex) < plan.visits.size() &&
+            plan.visits[static_cast<std::size_t>(visit.pickupVisitIndex)].backhaul) {
+            throw std::invalid_argument(
+                    "visit " + visit.id + ": its pickup visit " +
+                    plan.visits[static_cast<std::size_t>(visit.pickupVisitIndex)].id +
+                    " is a backhaul visit, whose load rides to the end of its trip");
+        }
         if (visit.demands.size() > dimensions) {
             throw std::invalid_argument("visit " + visit.id + " lists " +
                                         std::to_string(visit.demands.size()) +

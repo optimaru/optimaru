@@ -513,6 +513,8 @@ The fields each use case checks (`models.parameter_uses(model)` lists the ones a
 | | visit `group` (None), `after` ([]) | `visit_group_cost`, `visit_order_cost` |
 | | visit `picked_up_at` (None) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
 | | visit `reload` (False) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
+| | visit `backhaul` (False) | `vehicle_capacity_cost` or `vehicle_capacities_cost` |
+| | vehicle `backhauls_last` (False) | `backhaul_order_cost` |
 | | profile `preferred_visits` ([]) | `profile_preferred_visit_cost` |
 
 Food packaging and order picking check nothing: every field a cost reads there is

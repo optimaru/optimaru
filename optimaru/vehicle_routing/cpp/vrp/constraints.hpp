@@ -14,6 +14,7 @@
 
 #include <stdexcept>
 
+#include "vrp/constraints/backhaul_order_cost.hpp"
 #include "vrp/constraints/common.hpp"
 #include "vrp/constraints/enclosing_circle_radius_cost.hpp"
 #include "vrp/constraints/latency_cost.hpp"
@@ -85,6 +86,7 @@ inline ConstraintAssembly defaultConstraints() {
     assembly.emplace<LatencyCost>();
     assembly.emplace<VehicleFixedCost>();
     assembly.emplace<VisitOrderCost>();
+    assembly.emplace<BackhaulOrderCost>();
     assembly.emplace<ProfileForbiddenVisitCost>();
     assembly.emplace<ProfilePreferredVisitCost>();
     return assembly;

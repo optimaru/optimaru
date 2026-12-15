@@ -45,6 +45,12 @@
 //       and the unassigned penalty leaving reload stops out, the check that
 //       refuses a loaded reload stop, and a ScoreChecks::Full solve(plan) of a
 //       plan with reload stops at every depot on the default assembly
+//   (s) backhauls (Visit::backhaul, Vehicle::backhaulsLast): the peak load by
+//       hand with a backhaul riding to a reload stop, backhaulOrderCost by
+//       hand (pairs per trip, a reload stop resetting it, zero-demand and
+//       pickup-and-delivery visits left out), the checks that refuse a
+//       backhaul reload stop or pickup, and a ScoreChecks::Full solve(plan)
+//       of a rear-loaded fleet that ends with every backhaul last
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -562,14 +568,15 @@ void verifyPiecewiseByHand() {
               c->name + ": piecewise answer equals cost() of the written-out route");
         ++compared;
     }
-    // The three summed components, visitOrderCost and the two profile visit
-    // components: this plan states no order and no profile visits, so their
-    // answer is 0 for any candidate route. vehicleMaxEndTimeCost and the five
-    // route policies with a limit: no vehicle sets one, so theirs is 0 too.
+    // The three summed components, visitOrderCost, backhaulOrderCost and the
+    // two profile visit components: this plan states no order, no backhauls
+    // and no profile visits, so their answer is 0 for any candidate route. vehicleMaxEndTimeCost
+    // and the five route policies with a limit: no vehicle sets one, so theirs is 0 too.
     // vehicleFixedCost: the fixed cost of a route that holds a visit.
-    check(compared == 13,
-          "the three summed unit components, visitOrderCost, the two profile visit "
-          "components, vehicleMaxEndTimeCost, the five limits and vehicleFixedCost compared");
+    check(compared == 14,
+          "the three summed unit components, visitOrderCost, backhaulOrderCost, the two profile "
+          "visit components, vehicleMaxEndTimeCost, the five limits and vehicleFixedCost "
+          "compared");
     // The pool as a unit: every summed component costs it 0 from pieces too.
     for (const auto& c : constraints) {
         if (!c->supports_piecewise_preview()) continue;
@@ -1044,8 +1051,8 @@ void verifyCatalog() {
     std::printf("== (k) Catalog == component constants ==\n");
     using optimaru::Level;
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 21, "21 catalog rows");
-    if (rows.size() != 21) return;
+    check(rows.size() == 22, "22 catalog rows");
+    if (rows.size() != 22) return;
     // Unit constraints first, then the globals, in emplace order: the
     // list_constraints() order.
     check(rowIs<VehicleCapacityCost>(rows[0], "vehicleCapacityCost", Level::Hard, 1.0, false) &&
@@ -1073,12 +1080,14 @@ void verifyCatalog() {
                   rowIs<LatencyCost>(rows[14], "latencyCost", Level::Soft, 0.0, false) &&
                   rowIs<VehicleFixedCost>(rows[15], "vehicleFixedCost", Level::Soft, 1.0, false) &&
                   rowIs<VisitOrderCost>(rows[16], "visitOrderCost", Level::Hard, 1000.0, false) &&
-                  rowIs<ProfileForbiddenVisitCost>(rows[17], "profileForbiddenVisitCost",
+                  rowIs<BackhaulOrderCost>(rows[17], "backhaulOrderCost", Level::Hard, 1000.0,
+                                           false) &&
+                  rowIs<ProfileForbiddenVisitCost>(rows[18], "profileForbiddenVisitCost",
                                                    Level::Hard, 1000.0, false) &&
-                  rowIs<ProfilePreferredVisitCost>(rows[18], "profilePreferredVisitCost",
+                  rowIs<ProfilePreferredVisitCost>(rows[19], "profilePreferredVisitCost",
                                                    Level::Soft, 600.0, false) &&
-                  rowIs<VisitGroupCost>(rows[19], "visitGroupCost", Level::Hard, 1000.0, true) &&
-                  rowIs<UnassignedVisitsCost>(rows[20], "unassignedVisitsCost", Level::Medium, 1.0,
+                  rowIs<VisitGroupCost>(rows[20], "visitGroupCost", Level::Hard, 1000.0, true) &&
+                  rowIs<UnassignedVisitsCost>(rows[21], "unassignedVisitsCost", Level::Medium, 1.0,
                                               true),
           "info() == the components' kDefaultWeight / kDefaultLevel");
     std::printf("\n");
@@ -1987,6 +1996,106 @@ void verifyReloads() {
     std::printf("\n");
 }
 
+void verifyBackhauls() {
+    std::printf("== (s) Backhauls ==\n");
+    {
+        // Hand route 0 1 2 3, demand 3 each against 10. Visits 2 and 3
+        // become backhauls: the vehicle leaves with 6, drops to 0, then
+        // collects 3 and 3: peak 6.
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[2].backhaul = true;
+        plan.visits[3].backhaul = true;
+        check(plan.hasBackhauls() && needsConstraintAssembly(plan),
+              "a plan with backhauls is scored on the assembly");
+        plan.vehicles[0].capacity = 5;
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "deliveries first: peak 6");
+        // 2 0 3 1: leaves with 6, collects 3 (9), drops 3 (6), collects 3
+        // (9), drops 3 (6): peak 9.
+        plan.vehicles[0].visitIndices = {2, 0, 3, 1};
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 4.0, "backhauls first: peak 9");
+        // A reload stop unloads what was collected: 2 0 r 3 1 carries 3
+        // (visit 0), 6, 3, then 3 (visit 1), 6, 3: peak 6.
+        const int reload = addReload(plan);
+        plan.vehicles[0].visitIndices = {2, 0, reload, 3, 1};
+        check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "a reload stop unloads backhauls");
+        for (Vehicle& vehicle : plan.vehicles) vehicle.capacities = {3};
+        for (int k = 0; k < 4; ++k) plan.visits[static_cast<std::size_t>(k)].demands = {1};
+        check(rawCosts(plan, "vehicleCapacitiesCost")[0] == 0.0, "in every dimension: peak 2");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[0].backhaul = true;
+        plan.vehicles[0].visitIndices = {0, 1, 2, 3};
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 0.0,
+              "a vehicle without backhaulsLast mixes freely");
+        plan.vehicles[0].backhaulsLast = true;
+        check(plan.hasBackhaulsLast(), "the plan has a rear-loaded vehicle");
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 3.0,
+              "a backhaul before three deliveries is three pairs");
+        plan.visits[1].demand = 0;  // nothing to unload: not a delivery
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 2.0, "a visit with no load is free");
+        const int reload = addReload(plan);
+        plan.vehicles[0].visitIndices = {2, 0, reload, 3, 1};
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 0.0, "a reload stop starts a new trip");
+        plan.vehicles[0].visitIndices = {2, 3, 1, 0};
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 0.0, "backhauls last cost nothing");
+    }
+    {
+        // A pickup-and-delivery pair (1 -> 3) is free on a rear-loaded vehicle.
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[0].backhaul = true;
+        plan.visits[1].groupIndex = 0;
+        plan.visits[1].demand = 0;
+        plan.visits[3].groupIndex = 0;
+        plan.visits[3].afterVisitIndices = {1};
+        plan.visits[3].pickupVisitIndex = 1;
+        plan.vehicles[0].backhaulsLast = true;
+        plan.vehicles[0].visitIndices = {0, 1, 3, 2};
+        check(rawCosts(plan, "backhaulOrderCost")[0] == 1.0,
+              "only the depot delivery 2 counts against backhaul 0");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        const int reload = addReload(plan);
+        plan.visits[static_cast<std::size_t>(reload)].backhaul = true;
+        check(refused(plan), "a backhaul reload stop is refused");
+    }
+    {
+        VehicleRoutePlan plan = handRouted();
+        plan.visits[1].groupIndex = 0;
+        plan.visits[3].groupIndex = 0;
+        plan.visits[3].afterVisitIndices = {1};
+        plan.visits[3].pickupVisitIndex = 1;
+        plan.visits[1].backhaul = true;
+        check(refused(plan), "a pickup at a backhaul visit is refused");
+        plan.visits[1].backhaul = false;
+        plan.visits[3].backhaul = true;
+        check(refused(plan), "a backhaul with a pickup is refused");
+    }
+    {
+        // A rear-loaded fleet, every third visit a backhaul.
+        VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/31);
+        for (std::size_t k = 0; k < plan.visits.size(); k += 3) plan.visits[k].backhaul = true;
+        for (Vehicle& vehicle : plan.vehicles) vehicle.backhaulsLast = true;
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(2);
+        config.seed = 7;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        bool corrupted = false;
+        try {
+            Solver(config).solve(plan);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreMismatchError: %s\n", e.what());
+        }
+        check(!corrupted, "2s FULL_ASSERT solve with backhauls");
+        VehicleRoutePlan again = plan;
+        check(calculateScore(again) == plan.score, "plan.score == calculateScore with backhauls");
+        check(plan.score.hard == 0, "every rear-loaded route serves its backhauls last");
+    }
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2007,6 +2116,7 @@ int main() {
     verifySchedulesAndLoads();
     verifyPickups();
     verifyReloads();
+    verifyBackhauls();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

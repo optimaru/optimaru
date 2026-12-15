@@ -70,6 +70,7 @@ class Visit:
         demands: list[int] = ...,
         pickup_visit_index: int = -1,
         reload: bool = False,
+        backhaul: bool = False,
     ) -> None: ...
     id: str
     name: str
@@ -110,6 +111,13 @@ class Visit:
     no demands, no group, no `after_visit_indices` and no pickup; it does not count
     toward `Vehicle.max_stops`, and left off every route it costs nothing unless
     `unassigned_penalty_minutes` says otherwise. Its service duration is the time to load."""
+    backhaul: bool
+    """A backhaul (collection) visit: its load (`demand` and `demands`) is picked up here and
+    carried to the end of its trip (the end depot, the next reload stop, or the last stop of
+    an open route). The capacity costs then hold the most a route carries at any one point.
+    A backhaul visit is no reload stop, has no pickup and is no other visit's pickup. On a
+    vehicle with `backhauls_last` it comes after the deliveries of its trip
+    (backhaul_order_cost)."""
     def unassigned_penalty(self) -> int: ...
     @property
     def vehicle_index(self) -> int:
@@ -156,6 +164,7 @@ class Vehicle:
         capacities: list[int] = ...,
         breaks: list[Break] = ...,
         unit_distance_cost: float = 1.0,
+        backhauls_last: bool = False,
     ) -> None: ...
     id: str
     capacity: int
@@ -195,6 +204,10 @@ class Vehicle:
     driving the leg, which moves the arrivals behind it. A break whose earliest_start
     comes at or after the route's end is not taken; one that starts after its
     latest_start costs vehicle_break_cost. Assign a whole list."""
+    backhauls_last: bool
+    """A rear-loaded vehicle: in each trip its backhaul visits (`Visit.backhaul`) come
+    after the visits that deliver a depot load (backhaul_order_cost). False (the default)
+    mixes them."""
     @property
     def break_start_times(self) -> list[int]:
         """Derived: per break, when it starts; -1 when the route does not take it."""
@@ -491,8 +504,9 @@ class Solver:
 
 def list_constraints() -> list[str]:
     """Constraint names scored by this domain (default assembly order, snake_case):
-    the nineteen per-vehicle constraints (vehicle_capacity_cost ... vehicle_fixed_cost,
-    visit_order_cost, profile_forbidden_visit_cost, profile_preferred_visit_cost), then
+    the twenty per-vehicle constraints (vehicle_capacity_cost ... vehicle_fixed_cost,
+    visit_order_cost, backhaul_order_cost, profile_forbidden_visit_cost,
+    profile_preferred_visit_cost), then
     the two globals (visit_group_cost, unassigned_visits_cost).
     The same names optimaru.vehicle_routing.constraints uses."""
 
@@ -542,8 +556,8 @@ def constraint_info() -> list[ConstraintInfo]:
     """The constraint catalog, in list_constraints() order: the default level and
     weight of each constraint (unassigned_visits_cost is medium at weight 1 in
     medium units; the route policies, vehicle_capacities_cost and vehicle_break_cost hard
-    at 1; visit_group_cost and
-    visit_order_cost hard at 1000; travel_time_cost,
+    at 1; visit_group_cost,
+    visit_order_cost and backhaul_order_cost hard at 1000; travel_time_cost,
     min_capacity_utilization_cost and vehicle_fixed_cost soft at 1). All
     flippable, none a reward; default_enabled is False for the opt-in weight-0
     objectives (travel_distance_cost, enclosing_circle_radius_cost, route_duration_cost,
