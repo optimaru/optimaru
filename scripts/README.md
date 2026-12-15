@@ -58,7 +58,7 @@ uv run --no-project --with-requirements docs/requirements.txt mkdocs serve
 Builds the working tree as `dev` and the newest tag of every minor since 0.4 (from `git archive`),
 writes `versions.json` for the version menu, copies the newest release to `latest/` and leaves a
 redirect at every old unversioned address. The pages of `dev` and of the older releases get a robots
-`noindex`, so search engines index the newest release only. It needs the release tags (`git fetch --tags`).
+`noindex` and lose their sitemap, so search engines index the newest release only. It needs the release tags (`git fetch --tags`).
 `docs.yml` publishes its output; the homepage repository's CI and deploy run it from an engine
 checkout for `/engine-docs/`, so this path is part of that interface.
 

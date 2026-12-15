@@ -9,10 +9,10 @@
 {% endblock %}
 
 {#- Link previews (Open Graph): the page's title and description, as in <head>
-    (scripts/mkdocs_hooks.py gives each page its own). The description is
-    escaped already. -#}
+    (scripts/mkdocs_hooks.py gives each page its own and escapes them, as the
+    theme writes them unescaped; front matter values go out as they are there). -#}
 {% block extrahead %}
-  {%- set og_title = page.meta.title if page.meta and page.meta.title else (page.title | striptags if page.title and not page.is_homepage else config.site_name) %}
+  {%- set og_title = page.meta.title if page.meta and page.meta.title else (page.title | striptags | e if page.title and not page.is_homepage else config.site_name) %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name }}">
   <meta property="og:title" content="{{ og_title }}">

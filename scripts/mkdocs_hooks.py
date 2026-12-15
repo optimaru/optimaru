@@ -27,12 +27,12 @@ from pathlib import Path
 GITHUB = "https://github.com/optimaru/optimaru"
 ROOT = Path(__file__).resolve().parent.parent
 LINK = re.compile(r"(\]\()([^)\s]+)(\))")
-HEADING = re.compile(r"^# (.+)$", re.M)  # the first is the page heading: guides open with it
+HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the first is the page heading
+CODE_BLOCK = re.compile(r"^```.*?^```", re.M | re.S)
 #: The <title> of the home page, before the site name the theme appends.
 HOME_TITLE = "Metaheuristic optimization engine for Python"
 #: Search engines show about this many characters of a description.
 DESCRIPTION_LENGTH = 160
-#: Paragraphs that open a guide but do not describe it (the attribution of a derived use case).
 #: Paragraphs that open a guide but do not describe it: the attribution of a derived use case, and
 #: the pointer to its Python and C++ pages.
 NOT_A_DESCRIPTION = re.compile(r"^(Derived from|Extends this repository|Domain model, constraints and API details)")
@@ -56,7 +56,7 @@ def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
     sentences = re.split(r"(?<=[.!?])\s+", text)
     kept = ""
     for sentence in sentences:
-        if len(kept) + len(sentence) + 1 > limit:
+        if len(kept) + bool(kept) + len(sentence) > limit:
             break
         kept = f"{kept} {sentence}".strip()
     if len(kept) >= limit // 2:
@@ -66,9 +66,9 @@ def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
 
 def first_paragraph(markdown: str) -> str:
     """The first paragraph of prose between the page heading and the first section, as plain text ("" if none)."""
-    heading = HEADING.search(markdown)
-    body = markdown[heading.end() :] if heading else markdown
-    body = re.sub(r"^```.*?^```", "", body, flags=re.M | re.S)  # code blocks
+    prose = CODE_BLOCK.sub("", markdown)
+    heading = HEADING.search(prose)
+    body = prose[heading.end() :] if heading else prose
     body = re.split(r"^#{2,} ", body, maxsplit=1, flags=re.M)[0]  # the introduction only
     for block in re.split(r"\n\s*\n", body):
         block = block.strip()
@@ -81,32 +81,34 @@ def first_paragraph(markdown: str) -> str:
 
 
 def set_search_meta(markdown: str, page, config) -> None:
-    """Give ``page`` a <title> and a meta description of its own (see the module docstring)."""
+    """Give ``page`` a <title> and a meta description of its own (see the module docstring).
+
+    Both are HTML-escaped here: the theme writes them into <title> and an attribute as they are.
+    """
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
         return
-    heading = HEADING.search(markdown)
+    heading = HEADING.search(CODE_BLOCK.sub("", markdown))
     if "title" not in page.meta:
         if page.is_homepage:
-            page.meta["title"] = HOME_TITLE
+            page.meta["title"] = html.escape(HOME_TITLE)
         elif heading and plain(heading.group(1)) != page.title:
-            page.meta["title"] = plain(heading.group(1))
+            page.meta["title"] = html.escape(plain(heading.group(1)))
     if "description" not in page.meta:
         if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
             module = re.search(r"^::: ([\w.]+)", markdown, re.M)
             if module:
-                page.meta["description"] = f"API reference of {module.group(1)}: {config.site_description}"
+                page.meta["description"] = html.escape(f"API reference of {module.group(1)}: {config.site_description}")
             return
         text = first_paragraph(markdown)
         name = plain(heading.group(1)) if heading else page.title
         use_case = re.fullmatch(r"use-cases/[^/]+/(README|extending)\.md", page.file.src_uri)
         if use_case and use_case.group(1) == "extending":
             # The step-by-step pages open alike; the heading names the use case.
-            text = f"{name}. {text}"
+            text = f"{name}. {text}" if text else f"{name}."
         elif use_case and not text:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
         if text:
-            # The theme writes it into an attribute as it is.
             page.meta["description"] = html.escape(shorten(text))
 
 

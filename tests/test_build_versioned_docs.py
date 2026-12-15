@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import importlib.util
 from pathlib import Path
 
@@ -96,7 +97,9 @@ def test_noindex_goes_once_into_every_page(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "index.html").write_text("<html><head><title>a</title></head></html>")
     (tmp_path / "404.html").write_text("<html><head></head></html>")
+    (tmp_path / "sitemap.xml").write_text("<urlset></urlset>")
     assert docs.mark_noindex(tmp_path) == 2
+    assert not (tmp_path / "sitemap.xml").exists()
     assert docs.mark_noindex(tmp_path) == 0
     assert (tmp_path / "a" / "index.html").read_text().count(docs.NOINDEX) == 1
 
@@ -113,3 +116,8 @@ def test_canonicals_move_to_the_preferred_address(tmp_path):
     text = page.read_text()
     assert text.count("https://example.com/engine-docs/0.9/knapsack/") == 2
     assert "https://elsewhere.org/x/" in text
+    sitemap = tmp_path / "0.9" / "sitemap.xml"
+    sitemap.write_text("<url><loc>https://example.org/docs/0.9/knapsack/</loc></url>")
+    docs.move_canonicals(tmp_path, "https://example.org/docs/", "https://example.com/engine-docs/")
+    assert "<loc>https://example.com/engine-docs/0.9/knapsack/</loc>" in sitemap.read_text()
+    assert gzip.decompress((tmp_path / "0.9" / "sitemap.xml.gz").read_bytes()) == sitemap.read_bytes()

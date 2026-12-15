@@ -16,9 +16,12 @@ folder of its own:
 
 Search engines are told to index the newest release only: the pages of dev and
 of the older releases carry a robots ``noindex`` (their links are still
-followed). Where the same site is also served at another address,
-``--canonical-url`` names that address in every page's canonical link, so search
-engines count the copies as one.
+followed), and those folders have no sitemap. Where the same site is also
+served at another address, ``--canonical-url`` names that address in every
+page's canonical link and sitemap entry, so search engines count the copies as
+one. That address is deployed on its own schedule (the homepage's prod deploy
+is run by hand), so a page new in this build is canonical there only once it
+is deployed there too.
 
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
@@ -43,6 +46,7 @@ purpose: a change to docs/requirements.txt that breaks an old tag shows there.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -212,8 +216,14 @@ NOINDEX = '<meta name="robots" content="noindex, follow">'
 CANONICAL = re.compile(r'(<link rel="canonical" href="|<meta property="og:url" content=")([^"]*)"')
 
 
+SITEMAPS = ("sitemap.xml", "sitemap.xml.gz")
+
+
 def mark_noindex(folder: Path) -> int:
-    """Put a robots noindex in the head of every page under ``folder``; returns how many."""
+    """Put a robots noindex in the head of every page under ``folder`` and remove its sitemap; returns
+    how many pages."""
+    for name in SITEMAPS:
+        (folder / name).unlink(missing_ok=True)
     count = 0
     for page in folder.rglob("*.html"):
         text = page.read_text()
@@ -225,7 +235,13 @@ def mark_noindex(folder: Path) -> int:
 
 
 def move_canonicals(out: Path, site_url: str, canonical_url: str) -> int:
-    """Point every canonical link (and og:url) under ``out`` from ``site_url`` to ``canonical_url``."""
+    """Point every canonical link, og:url and sitemap entry under ``out`` from ``site_url`` to
+    ``canonical_url``; returns how many pages."""
+    for sitemap in out.rglob("sitemap.xml"):
+        xml = sitemap.read_text().replace(f"<loc>{site_url}", f"<loc>{canonical_url}")
+        sitemap.write_text(xml)
+        with gzip.GzipFile(sitemap.with_suffix(".xml.gz"), "wb", mtime=0) as packed:
+            packed.write(xml.encode())
 
     def swap(match: re.Match) -> str:
         url = match.group(2)
