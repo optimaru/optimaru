@@ -70,6 +70,13 @@ solved = uc.solve(
 
 It returns the solved problem, and the score is on it.
 
+`time_limit_seconds` counts from the call: reading the problem, building what the
+engine reads and the construction of the first solution are inside it, not before
+it. A construction that is still running at the limit places the rest without a
+search (see [How it solves](../how-it-solves.md#1-construction)), so give a large
+problem the time its construction needs. What is left after the limit is writing
+the result.
+
 - A problem built from the compiled classes (`optimaru.<use case>.<Problem>`)
   is solved in place and returned, with its score in `solved.score`.
 - A pydantic problem model from `optimaru.<use case>.models` is not changed:

@@ -132,7 +132,7 @@ void Solver::solve(ConferenceSchedule& schedule) {
                              config_.stall_time_limit.count() == 0 &&
                              config_.time_limit.count() > 0;
     const int segments = segmentable ? std::max(1, config_.restart_segments) : 1;
-    const auto deadline = std::chrono::steady_clock::now() + config_.time_limit;
+    const auto deadline = optimaru::solve_started_at(config_) + config_.time_limit;
 
     // The engine's step counter restarts with each segment; keep the
     // reported step numbers monotone across segments for on_new_best
@@ -151,8 +151,10 @@ void Solver::solve(ConferenceSchedule& schedule) {
             const auto remaining =
                     std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
             if (segment > 0 && remaining.count() <= 0) break;
+            // A segment's limit is its share of what is left, counted from now.
             segmentConfig.stop.time_limit =
                     std::max(std::chrono::milliseconds(1), remaining / (segments - segment));
+            segmentConfig.stop.started_at = {};
             // A distinct stream per segment, kept far away from the
             // parallel-worker offsets above.
             segmentConfig.run.seed =

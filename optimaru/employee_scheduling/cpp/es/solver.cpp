@@ -832,8 +832,7 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
 }  // namespace
 
 void Solver::solve(EmployeeSchedule& schedule) {
-    const auto solveStart = Clock::now();
-    const auto deadline = solveStart + config_.time_limit;
+    const auto deadline = optimaru::solve_started_at(config_) + config_.time_limit;
     if (schedule.employees.empty() || allShiftsPinned(schedule)) {
         schedule.score = ScoreCalculator::score(schedule);
         return;
@@ -872,8 +871,7 @@ void Solver::solve(EmployeeSchedule& schedule) {
 
 void Solver::solve(EmployeeSchedule& schedule,
                    optimaru::DecomposedObjective<EmployeeSchedule>& calculator) {
-    const auto solveStart = Clock::now();
-    const auto deadline = solveStart + config_.time_limit;
+    const auto deadline = optimaru::solve_started_at(config_) + config_.time_limit;
     ScoreCalculator::prepare(schedule);
     const auto tSeed = Clock::now();
     Config own = config_;  // as in solve(schedule)

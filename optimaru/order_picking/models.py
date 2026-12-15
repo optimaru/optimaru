@@ -491,15 +491,19 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
     routes: dict[str, list[PickStop]] = {}
     distance_by_trolley: dict[str, int] = {}
     assigned: set[int] = set()
+    pick_tasks, orders = (
+        solution.pick_tasks,
+        solution.orders,
+    )  # read once: each read copies the whole list out of the engine
     for trolley_index, trolley in enumerate(solution.trolleys):
         stops = []
         for pick_index in trolley.pick_task_indices:
             assigned.add(pick_index)
-            task = solution.pick_tasks[pick_index]
+            task = pick_tasks[pick_index]
             stops.append(
                 PickStop(
                     pick_task_id=task.id,
-                    order_id=solution.orders[task.order_index].id,
+                    order_id=orders[task.order_index].id,
                     product_name=task.product_name,
                     volume=task.volume,
                     location=(
@@ -519,7 +523,7 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
     return OrderPickingResponse(
         routes=routes,
         distance_by_trolley=distance_by_trolley,
-        unassigned=[task.id for i, task in enumerate(solution.pick_tasks) if i not in assigned],
+        unassigned=[task.id for i, task in enumerate(pick_tasks) if i not in assigned],
         score=str(solution.score),
         feasible=solution.score.is_feasible(),
         total_distance=_raw_total(raw, "distance_from_previous_pick_task_cost")

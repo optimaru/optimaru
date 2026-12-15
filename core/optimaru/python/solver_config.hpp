@@ -152,6 +152,9 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 // and, for a Config built on the bases of optimaru/solver_config.hpp:
 //
 //   on_new_best                      SolverConfigBase
+//   _started_at_ns, _set_started_at_ns,
+//   _clock_ns                        SolverConfigBase::started_at (internal,
+//                                    optimaru/_solve.py stamp_start)
 //   construction_portfolio           "off", "rotate" or "best"
 //   construction_portfolio_seconds   finite and >= 0 (0 = automatic)
 //                                    (both on SolverConfigBase, or where the
@@ -238,6 +241,28 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                         c.target_score = Score{limit.first, limit.second};
                     });
         }
+    }
+    if constexpr (optimaru::detail::HasStartedAt<Config>::value) {
+        // When the time limit starts counting (SolverConfigBase::started_at),
+        // as nanoseconds on the engine's steady clock (0 = the start of the
+        // engine's solve). Internal: optimaru/_solve.py sets it to the moment
+        // solve() or solve_request() was called (stamp_start), reading the
+        // clock with _clock_ns. Not a setting, so not in the groups.
+        cls.def("_started_at_ns", [](const Config& c) -> std::int64_t {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           c.started_at.time_since_epoch())
+                    .count();
+        });
+        cls.def("_set_started_at_ns", [](Config& c, std::int64_t ns) {
+            c.started_at = std::chrono::steady_clock::time_point(
+                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                            std::chrono::nanoseconds(ns)));
+        });
+        cls.def_static("_clock_ns", []() -> std::int64_t {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+        });
     }
     if constexpr (optimaru::detail::HasConstructionPortfolio<Config>::value) {
         // The construction portfolio (construct/construction_extension.hpp).

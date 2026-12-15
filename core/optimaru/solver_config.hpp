@@ -49,9 +49,16 @@ template <typename ScoreT>
 struct SolverConfigBase {
     using score_type = ScoreT;
 
-    // Wall-clock budget. 0 stops before the first step: the solve then returns
-    // the construction (or a complete seed) unchanged.
+    // Wall-clock budget, counted from started_at. 0 stops before the first
+    // step: the solve then returns the construction (or a complete seed)
+    // unchanged.
     std::chrono::milliseconds time_limit{std::chrono::seconds(30)};
+    // When time_limit started counting (Limits::started_at). The default is
+    // the start of the engine's solve(); the Python solve() and
+    // solve_request() set the moment they were called, so reading the
+    // problem and everything before the search counts too. A C++ caller that
+    // wants the same sets it to steady_clock::now() before its own work.
+    std::chrono::steady_clock::time_point started_at{};
 
     // Stop early once the best score reaches this. The default is above every
     // score, so it never fires.
@@ -201,6 +208,14 @@ struct HasConstructionPortfolio<
                             decltype(std::declval<const Config&>().construction_portfolio_seconds)>>
     : std::true_type {};
 
+// Whether a Config carries started_at: every Config on SolverConfigBase, and
+// one that declares it itself.
+template <typename Config, typename = void>
+struct HasStartedAt : std::false_type {};
+template <typename Config>
+struct HasStartedAt<Config, std::void_t<decltype(std::declval<const Config&>().started_at)>>
+    : std::true_type {};
+
 template <typename Config, typename = void>
 struct HasAsMoveKnobs : std::false_type {};
 template <typename Config>
@@ -251,6 +266,17 @@ void check_config(const Config& config) {
     }
 }
 
+// When the time limit of a solve with this Config started counting: the
+// caller's started_at, or now when it gave none. A use case that keeps a
+// deadline of its own (stages that split the budget, a repair after the
+// search) takes it from here: deadline = solve_started_at(config) + time_limit.
+template <typename Config>
+std::chrono::steady_clock::time_point solve_started_at(const Config& config) {
+    return config.started_at == std::chrono::steady_clock::time_point{}
+                   ? std::chrono::steady_clock::now()
+                   : config.started_at;
+}
+
 // The engine Settings a use case starts from: every field of the shared bases
 // in its place. The use case then sets what is its own (the acceptance history
 // behind history_length = 0, the move mix, nearby selection, ...).
@@ -278,6 +304,9 @@ Settings settings_from(const Config& config) {
     if constexpr (detail::HasConstructionPortfolio<Config>::value) {
         settings.construction.portfolio = config.construction_portfolio;
         settings.construction.portfolio_seconds = config.construction_portfolio_seconds;
+    }
+    if constexpr (detail::HasStartedAt<Config>::value) {
+        settings.stop.started_at = config.started_at;
     }
     if constexpr (detail::HasSolverConfigBase<Config>::value) {
         settings.construction.start = config.start_index;

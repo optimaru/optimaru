@@ -261,15 +261,17 @@ class ProjectJobScheduleModel(StrictModel):
         """engine object -> pydantic (including the current assignment, derived dates and
         score). Uninitialized (-1) allocations get execution_mode_id/delay None. Each job's
         successor_job_ids are filled by inverting the allocation predecessor lists."""
+        # Read once: each read copies the whole list out of the engine.
+        jobs, projects, resources = schedule.jobs, schedule.projects, schedule.resources
         successor_ids: dict[int, list[str]] = {i: [] for i in range(len(schedule.jobs))}
         allocations = schedule.allocations
         for allocation in allocations:
             for predecessor in allocation.predecessor_allocations:
-                successor_ids[allocations[predecessor].job].append(schedule.jobs[allocation.job].id)
+                successor_ids[allocations[predecessor].job].append(jobs[allocation.job].id)
 
         allocation_models = []
         for a, allocation in enumerate(allocations):
-            job = schedule.jobs[allocation.job]
+            job = jobs[allocation.job]
             if allocation.mode_delay < 0:
                 mode_id, delay = None, None
             else:
@@ -301,14 +303,14 @@ class ProjectJobScheduleModel(StrictModel):
                     id=r.id,
                     capacity=r.capacity,
                     renewable=r.renewable,
-                    project_id=None if r.project < 0 else schedule.projects[r.project].id,
+                    project_id=None if r.project < 0 else projects[r.project].id,
                 )
                 for r in schedule.resources
             ],
             jobs=[
                 JobModel(
                     id=j.id,
-                    project_id=schedule.projects[j.project].id,
+                    project_id=projects[j.project].id,
                     job_type=j.job_type.name,
                     execution_modes=[
                         ExecutionModeModel(
@@ -316,7 +318,7 @@ class ProjectJobScheduleModel(StrictModel):
                             duration=m.duration,
                             resource_requirements=[
                                 ResourceRequirementModel(
-                                    resource_id=schedule.resources[req.resource].id,
+                                    resource_id=resources[req.resource].id,
                                     requirement=req.requirement,
                                 )
                                 for req in m.resource_requirements

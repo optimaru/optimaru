@@ -1,10 +1,12 @@
 """The part of SolverConfig every use case shares (optimaru::python::bind_solver_config)."""
 
 import copy
+import time
 
 import pytest
 
 import optimaru
+from optimaru._solve import solve_clock, solver_config
 
 from ._build import use_case_module
 
@@ -199,3 +201,26 @@ def test_the_construction_portfolio_settings(use_case):
         set_nested(config, {"construction": {"portfolio": "sometimes"}})
     set_nested(config, {"construction": {"portfolio": "rotate", "portfolio_seconds": 1}})
     assert _config_json(config)["construction"] == {"portfolio": "rotate", "portfolio_seconds": 1.0}
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_config_made_or_copied_in_a_call_counts_its_time_limit_from_the_call(use_case):
+    """optimaru._solve.stamp_start: inside a solve() call (solve_clock) a new config, and the
+    copy solver_config makes of a caller's, carry the call's start on the engine's clock; a
+    nested call keeps the outer start, and a config made outside a call carries none (its
+    time limit counts from the engine's start)."""
+    module = use_case_module(use_case)
+    config_type = module.SolverConfig
+    outside = config_type()
+    assert outside._started_at_ns() == 0
+    with solve_clock(started=time.monotonic() - 5.0):
+        made = config_type()
+        with solve_clock():  # an inner call: the start stays the outer one's
+            copied = solver_config(config_type, outside, time_limit_seconds=3.0)
+        now = config_type._clock_ns()
+    for config in (made, copied):
+        ago = (now - config._started_at_ns()) / 1e9
+        assert 5.0 <= ago < 6.0
+    assert outside._started_at_ns() == 0  # the caller's config is left alone
+    assert copy.copy(made)._started_at_ns() == made._started_at_ns()
+    assert "started_at" not in str(made.to_dict())  # internal: not a setting

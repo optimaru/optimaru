@@ -52,8 +52,11 @@ public:
     // target_score is the ENGINE score, on_new_best reports this use case's
     // three-level Score.
     struct Config : optimaru::RuinRecreateConfig {
-        // Wall-clock budget (default 30s). Shared across all engine legs.
+        // Wall-clock budget (default 30s), counted from started_at. Shared
+        // across all engine legs.
         std::chrono::milliseconds time_limit{std::chrono::seconds(30)};
+        // When time_limit started counting (optimaru::SolverConfigBase::started_at).
+        std::chrono::steady_clock::time_point started_at{};
 
         // Stop early once bestScore >= target_score, as the ENGINE score
         // (hard = hard; soft = medium * kMediumUnit + soft). E.g.

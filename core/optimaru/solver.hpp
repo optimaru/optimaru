@@ -165,8 +165,11 @@ public:
     // construction that draws seeds a std::mt19937_64 with it and draws
     // through utils/random.hpp. solve_multistart runs it on every start's
     // thread at once, each with its own copy of the callable: what it refers
-    // to by reference or pointer must be safe to use concurrently. It runs
-    // before the stop condition is first asked, so keep it bounded.
+    // to by reference or pointer must be safe to use concurrently. Its
+    // settings' stop_requested answers true once the time limit is reached
+    // (or a stop is requested): a construction that loops long asks it every
+    // so often and returns, and the built-in construction places what it
+    // left. With a time limit of 0 (construction only) it is not set.
     void set_construction(ConstructionFn<Solution> construction) {
         construction_ = std::move(construction);
     }
@@ -215,10 +218,29 @@ public:
             const std::function<bool()> interrupted = [&stop] { return stop.interrupted(); };
             run_construction_portfolio(editor, config_, nearby_, construction_,
                                        config_.construction.prebuilt, interrupted);
-        } else if (construction_) {
-            construction_(editor, config_.construction, config_.run.seed);
         } else {
-            Construction<Solution>::run(editor, config_.construction);
+            // The construction stops scanning when the time limit is reached
+            // (or a stop is requested) and places the rest without a scan,
+            // so a solve whose time runs out in the construction ends near
+            // its limit. A time limit of 0 means construction only: the
+            // construction then runs to the end. A use case's own construction
+            // may stop early too; the built-in one places what it left.
+            ConstructionSettings settings = config_.construction;
+            if (config_.stop.time_limit.count() > 0) {
+                settings.solve = &config_;
+                settings.nearby = &nearby_;
+                settings.stop_requested = [&stop] { return stop.interrupted(); };
+            }
+            if (construction_) {
+                construction_(editor, settings, config_.run.seed);
+                // Stopped early: the built-in construction places the rest
+                // (without a scan, as the time is up).
+                if (settings.stop_requested && settings.stop_requested()) {
+                    Construction<Solution>::run(editor, settings);
+                }
+            } else {
+                Construction<Solution>::run(editor, settings);
+            }
         }
         return run(editor, stop);
     }

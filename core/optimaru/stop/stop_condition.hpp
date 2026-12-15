@@ -33,7 +33,8 @@ namespace optimaru {
 //
 //   StopRequested       request_stop() was called on the solver, or a
 //                       run-scoped stop flag was raised;
-//   MaxRuntime          Limits::time_limit of wall time has passed (always set);
+//   MaxRuntime          Limits::time_limit of wall time has passed since
+//                       Limits::started_at (always set);
 //   NoImprovementTime   Limits::stall_time_limit since the last new best (0 = off);
 //   MaxSteps            Limits::step_limit steps were taken (0 = off);
 //   NoImprovementSteps  Limits::stall_step_limit steps since the last new best
@@ -55,9 +56,13 @@ public:
           stall_steps_(limits.stall_step_limit),
           target_(limits.target_score),
           custom_(std::move(custom)) {
-        state_.start = StopClock::now();
-        state_.now = state_.start;
-        state_.last_improvement = state_.start;
+        // The time limit counts from the caller's start when it gave one
+        // (Limits::started_at); the stall limits from here, where the search
+        // has a start to improve on.
+        state_.now = StopClock::now();
+        state_.start =
+                limits.started_at == StopClock::time_point{} ? state_.now : limits.started_at;
+        state_.last_improvement = state_.now;
     }
 
     bool should_stop(std::int64_t step, const Score& best_score, bool force_time_check = false) {

@@ -39,6 +39,8 @@ import os
 from collections.abc import Callable
 from typing import Any, ParamSpec, TypeVar
 
+from ._solve import solve_clock
+
 __all__ = [
     "API_KEY_VARIABLE",
     "API_URL_VARIABLE",
@@ -830,7 +832,8 @@ def model_solve(slug: str, model: type, *, dicts: bool = False) -> Callable[[Cal
         def solve_here_or_on_the_api(*args: _P.args, **keywords: _P.kwargs) -> _R:
             settings = _settings()
             if settings is None:
-                return solve(*args, **keywords)
+                with solve_clock():  # the time limit counts from the call (optimaru._solve)
+                    return solve(*args, **keywords)
             problem, rest = _bound(solve, signature, args, keywords)
             if dicts and isinstance(problem, dict):
                 problem = model.model_validate(problem)
@@ -890,7 +893,8 @@ def request_solve(
         def solve_here_or_on_the_api(*args: _P.args, **keywords: _P.kwargs) -> _R:
             settings = _settings()
             if settings is None:
-                return solve_request(*args, **keywords)
+                with solve_clock():  # the time limit counts from the call (optimaru._solve)
+                    return solve_request(*args, **keywords)
             request, rest = _bound(solve_request, signature, args, keywords)
             if not callable(getattr(request, "model_dump", None)):
                 raise TypeError(
@@ -932,6 +936,7 @@ def compiled_solve(solve: Callable[_P, _R]) -> Callable[_P, _R]:
                 "problem in place, which the API cannot do. Call solve_request() with a request model, or "
                 "call optimaru.use_local() to solve on this machine"
             )
-        return solve(*args, **keywords)
+        with solve_clock():  # the time limit counts from the call (optimaru._solve)
+            return solve(*args, **keywords)
 
     return solve_here_only
