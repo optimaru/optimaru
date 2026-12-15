@@ -71,6 +71,12 @@ def test_every_use_case_guide_gets_its_own_title_and_description():
     assert len(titles) == len(descriptions) == 3 * len(guides)
 
 
+def test_api_reference_pages_take_the_module_docstring():
+    assert hooks.module_summary("optimaru._api").startswith("Solving on the optimaru API")
+    assert hooks.module_summary("optimaru.knapsack").startswith("Knapsack")
+    assert hooks.module_summary("optimaru.no_such_module") == ""
+
+
 def test_front_matter_wins_and_its_preview_is_escaped():
     meta = _meta("how-it-solves.md", meta={"title": 'A "quoted" title', "description": "R&D"})
     assert meta["title"] == 'A "quoted" title' and meta["description"] == "R&D"

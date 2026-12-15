@@ -20,6 +20,25 @@ followed), and those folders have no sitemap. ``--no-index`` does the same to
 every folder, for a copy of the site that is also served at its preferred
 address (the GitHub Pages copy of optimaru.com's /engine-docs/): a canonical
 link to the other host could name a page it has not deployed yet.
+
+Run it with the docs requirements, from a clone that has the release tags
+(``git fetch --tags``; a shallow clone has none)::
+
+    uv run --no-project --with-requirements docs/requirements.txt \\
+        python scripts/build_versioned_docs.py --out site \\
+        --site-url https://optimaru.github.io/optimaru/
+
+Every version is built with the MkDocs of this environment: the requirements
+have been the same pins since 0.4. Release builds are not strict (their
+warnings cannot be fixed any more); ``--strict`` applies to ``dev``. A release
+is built from ``git archive`` of its tag, where two things are adjusted: its
+links to repository files name the tag instead of ``main``, and the theme gets
+the version banner (overrides/main.html) and the fixed banner script
+(overrides/partials/javascripts/outdated.html) when the tag predates
+them. An older
+release that fails to build is left out of the menu with a warning; dev or the
+newest release failing fails the run. Pull requests build every release too, on
+purpose: a change to docs/requirements.txt that breaks an old tag shows there.
 """
 
 from __future__ import annotations
@@ -191,8 +210,6 @@ def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
 
 
 NOINDEX = '<meta name="robots" content="noindex, follow">'
-
-
 SITEMAPS = ("sitemap.xml", "sitemap.xml.gz")
 
 

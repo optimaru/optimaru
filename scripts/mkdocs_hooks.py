@@ -17,6 +17,7 @@ that sets ``title`` or ``description`` in front matter keeps its own.
 
 from __future__ import annotations
 
+import ast
 import gzip
 import html
 import posixpath
@@ -118,22 +119,32 @@ def set_search_meta(markdown: str, page, config) -> None:
         if page.file.generated_by:  # an API reference page: ::: optimaru.<module>
             module = re.search(r"^::: ([\w.]+)", markdown, re.M)
             if module:
-                page.meta["description"] = html.escape(
-                    shorten(f"API reference of {module.group(1)}: {config.site_description}")
-                )
+                summary = module_summary(module.group(1)) or config.site_description
+                page.meta["description"] = html.escape(shorten(f"API reference: {summary}"))
             set_preview_meta(page, own)
             return
         text = first_paragraph(markdown)
         name = plain(heading.group(1)) if heading else page.title
         use_case = re.fullmatch(r"use-cases/[^/]+/(README|extending)\.md", page.file.src_uri)
         if use_case and use_case.group(1) == "extending":
-            # The step-by-step pages open alike; the heading names the use case.
-            text = f"{name}. {text}" if text else f"{name}."
+            # The step-by-step pages open alike; the heading names the use case first.
+            use_case_name = name.split(":")[0]
+            text = f"{use_case_name}: {text[:1].lower()}{text[1:]}" if text else f"{name}."
         elif use_case and not text:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
         if text:
             page.meta["description"] = html.escape(shorten(text))
     set_preview_meta(page, own)
+
+
+def module_summary(module: str) -> str:
+    """The first paragraph of ``module``'s docstring (a package's __init__.py), read from the source."""
+    path = ROOT.joinpath(*module.split("."))
+    source = path / "__init__.py" if path.is_dir() else path.with_suffix(".py")
+    if not source.is_file():
+        return ""
+    docstring = ast.get_docstring(ast.parse(source.read_text(encoding="utf-8"))) or ""
+    return plain(docstring.split("\n\n")[0])
 
 
 def set_preview_meta(page, own: dict[str, str]) -> None:
