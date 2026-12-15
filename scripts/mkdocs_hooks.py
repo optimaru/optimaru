@@ -36,6 +36,8 @@ DESCRIPTION_LENGTH = 160
 #: Paragraphs that open a guide but do not describe it: the attribution of a derived use case, and
 #: the pointer to its Python and C++ pages.
 NOT_A_DESCRIPTION = re.compile(r"^(Derived from|Extends this repository|Domain model, constraints and API details)")
+#: The attribution inside a derived use case's opening sentence, left out of its description.
+ATTRIBUTION = re.compile(r",? derived from the Timefold Quickstarts \S+ example(?: model)? \([^)]*\)")
 #: The navigation file scripts/gen_docs_pages.py writes; MkDocs builds it as a page too.
 NAV_FILE = "SUMMARY.md"
 
@@ -76,18 +78,22 @@ def first_paragraph(markdown: str) -> str:
             continue
         if NOT_A_DESCRIPTION.match(block):
             continue
-        return plain(block)
+        return ATTRIBUTION.sub("", plain(block))
     return ""
 
 
 def set_search_meta(markdown: str, page, config) -> None:
     """Give ``page`` a <title> and a meta description of its own (see the module docstring).
 
-    Both are HTML-escaped here: the theme writes them into <title> and an attribute as they are.
+    Both are HTML-escaped here, front matter values too: the theme writes them into <title> and an
+    attribute as they are.
     """
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
         return
+    for key in ("title", "description"):
+        if key in page.meta:
+            page.meta[key] = html.escape(str(page.meta[key]))
     heading = HEADING.search(CODE_BLOCK.sub("", markdown))
     if "title" not in page.meta:
         if page.is_homepage:
@@ -121,8 +127,8 @@ def on_post_build(config):
     sitemap = site / "sitemap.xml"
     if sitemap.is_file():
         url = re.escape(f"{config.site_url or ''}{page.name}/")
-        xml = re.sub(rf"\s*<url>\s*<loc>{url}</loc>.*?</url>", "", sitemap.read_text(), flags=re.S)
-        sitemap.write_text(xml)
+        xml = re.sub(rf"\s*<url>\s*<loc>{url}</loc>.*?</url>", "", sitemap.read_text(encoding="utf-8"), flags=re.S)
+        sitemap.write_text(xml, encoding="utf-8")
         with gzip.GzipFile(site / "sitemap.xml.gz", "wb", mtime=0) as packed:
             packed.write(xml.encode())
 

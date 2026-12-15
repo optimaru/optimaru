@@ -18,10 +18,12 @@ Search engines are told to index the newest release only: the pages of dev and
 of the older releases carry a robots ``noindex`` (their links are still
 followed), and those folders have no sitemap. Where the same site is also
 served at another address, ``--canonical-url`` names that address in every
-page's canonical link and sitemap entry, so search engines count the copies as
-one. That address is deployed on its own schedule (the homepage's prod deploy
+page's canonical link, so search engines count the copies as one, and drops
+the sitemaps, which may list only their own host's pages. That address is deployed on its own schedule (the homepage's prod deploy
 is run by hand), so a page new in this build is canonical there only once it
-is deployed there too.
+is deployed there too. The newest release is built from its tag, with the tag's
+own hooks: a change to the pages' titles and descriptions reaches the indexed
+pages with the next release.
 
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
@@ -46,7 +48,6 @@ purpose: a change to docs/requirements.txt that breaks an old tag shows there.
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import os
 import re
@@ -226,22 +227,20 @@ def mark_noindex(folder: Path) -> int:
         (folder / name).unlink(missing_ok=True)
     count = 0
     for page in folder.rglob("*.html"):
-        text = page.read_text()
+        text = page.read_text(encoding="utf-8")
         if NOINDEX in text or "<head>" not in text:
             continue
-        page.write_text(text.replace("<head>", f"<head>\n{NOINDEX}", 1))
+        page.write_text(text.replace("<head>", f"<head>\n{NOINDEX}", 1), encoding="utf-8")
         count += 1
     return count
 
 
 def move_canonicals(out: Path, site_url: str, canonical_url: str) -> int:
-    """Point every canonical link, og:url and sitemap entry under ``out`` from ``site_url`` to
-    ``canonical_url``; returns how many pages."""
-    for sitemap in out.rglob("sitemap.xml"):
-        xml = sitemap.read_text().replace(f"<loc>{site_url}", f"<loc>{canonical_url}")
-        sitemap.write_text(xml)
-        with gzip.GzipFile(sitemap.with_suffix(".xml.gz"), "wb", mtime=0) as packed:
-            packed.write(xml.encode())
+    """Point every canonical link and og:url under ``out`` from ``site_url`` to ``canonical_url`` and
+    remove the sitemaps (a sitemap lists its own host's pages only); returns how many pages."""
+    for name in SITEMAPS:
+        for sitemap in out.rglob(name):
+            sitemap.unlink()
 
     def swap(match: re.Match) -> str:
         url = match.group(2)
@@ -251,10 +250,10 @@ def move_canonicals(out: Path, site_url: str, canonical_url: str) -> int:
 
     count = 0
     for page in out.rglob("*.html"):
-        text = page.read_text()
+        text = page.read_text(encoding="utf-8")
         moved = CANONICAL.sub(swap, text)
         if moved != text:
-            page.write_text(moved)
+            page.write_text(moved, encoding="utf-8")
             count += 1
     return count
 

@@ -75,8 +75,8 @@ python3 -m http.server -d /tmp/site 8000
 ```
 
 Options: `--out` (emptied first), `--site-url` (ending in `/`), `--canonical-url` (where search
-engines should send readers, when the same site is also served there; the GitHub Pages copy names
-optimaru.com's `/engine-docs/`), `--strict` (for `dev`), `--jobs` (builds at a time),
+engines should send readers, when the same site is also served there: canonical links name it and
+the sitemaps are left out; the GitHub Pages copy names optimaru.com's `/engine-docs/`), `--strict` (for `dev`), `--jobs` (builds at a time),
 `--no-releases` (`dev` only).
 
 ## Local only (`scripts/local/`)

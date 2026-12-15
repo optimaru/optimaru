@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import importlib.util
 from pathlib import Path
 
@@ -119,5 +118,4 @@ def test_canonicals_move_to_the_preferred_address(tmp_path):
     sitemap = tmp_path / "0.9" / "sitemap.xml"
     sitemap.write_text("<url><loc>https://example.org/docs/0.9/knapsack/</loc></url>")
     docs.move_canonicals(tmp_path, "https://example.org/docs/", "https://example.com/engine-docs/")
-    assert "<loc>https://example.com/engine-docs/0.9/knapsack/</loc>" in sitemap.read_text()
-    assert gzip.decompress((tmp_path / "0.9" / "sitemap.xml.gz").read_bytes()) == sitemap.read_bytes()
+    assert not sitemap.exists()
