@@ -185,6 +185,20 @@ class VehicleModel(StrictModel):
         ),
     )
 
+    backhauls_last: bool = Field(
+        default=False,
+        description=(
+            "A rear-loaded vehicle: in each trip (between the start and a reload stop, or between "
+            "two reload stops) every `backhaul` visit comes after every visit that delivers a load "
+            "from the depot, so nothing collected blocks what is still to be unloaded. A delivery "
+            "is a visit that is no backhaul and no reload stop, has no `picked_up_at` and has some "
+            "demand above 0; pickup-and-delivery visits and visits with nothing to unload may go "
+            "anywhere. `backhaul_order_cost` (hard) counts each (backhaul, delivery) pair of a "
+            "trip served backhaul first. False (the default): backhauls and deliveries mix "
+            "freely, as on a side-opening vehicle."
+        ),
+    )
+
     @model_validator(mode="after")
     def _check_breaks(self):
         starts = [pause.earliest_start for pause in self.breaks]
@@ -263,6 +277,25 @@ class VisitModel(StrictModel):
             "solution's `unassigned`."
         ),
     )
+
+    backhaul: bool = Field(
+        default=False,
+        description=(
+            "A backhaul (collection) visit: its load (`demand` and `demands`) is picked up here and "
+            "carried to the end of its trip: the end depot, the next reload stop or, on an open "
+            "route, the last stop. The capacity costs then hold the most a route carries at any one "
+            "point, as with `picked_up_at`. A backhaul visit is no reload stop, has no "
+            "`picked_up_at` and is no other visit's `picked_up_at`; it may be in a group. On a "
+            "vehicle with `backhauls_last` it comes after the deliveries of its trip "
+            "(`backhaul_order_cost`)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_backhaul(self):
+        if self.backhaul and (self.reload or self.picked_up_at is not None):
+            raise ValueError(f"visit {self.id}: a backhaul visit is no reload stop and has no picked_up_at")
+        return self
 
     @model_validator(mode="after")
     def _check_reload(self):
@@ -348,6 +381,11 @@ class RoutingInput(StrictModel):
             if visit.picked_up_at is not None and visit.picked_up_at not in visit.after:
                 raise ValueError(
                     f"visit {visit.id}: picked_up_at {visit.picked_up_at!r} is not one of the visits in its `after`"
+                )
+            if visit.picked_up_at is not None and by_id[visit.picked_up_at].backhaul:
+                raise ValueError(
+                    f"visit {visit.id}: picked_up_at {visit.picked_up_at!r} is a backhaul visit, whose load "
+                    "rides to the end of its trip"
                 )
         # Every visit can be listed behind the ones it comes after, or there is a cycle.
         waiting = {visit.id: len(visit.after) for visit in self.visits}
@@ -473,6 +511,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
             capacities=v.capacities,
             breaks=[_core.Break(b.earliest_start, b.latest_start, b.duration) for b in v.breaks],
             unit_distance_cost=v.unit_distance_cost,
+            backhauls_last=v.backhauls_last,
         )
         for v, profile_visits_index in zip(model_input.vehicles, visits_index_of, strict=True)
     ]
@@ -496,6 +535,7 @@ def to_plan(model_input: RoutingInput) -> "_core.VehicleRoutePlan":
                 demands=visit.demands,
                 pickup_visit_index=-1 if visit.picked_up_at is None else visit_index[visit.picked_up_at],
                 reload=visit.reload,
+                backhaul=visit.backhaul,
             )
         )
     for vehicle, model in zip(vehicles, model_input.vehicles, strict=True):
@@ -632,6 +672,7 @@ _VEHICLE_COSTS = (
     ("unit_distance_cost", 1.0, ("travel_distance_cost",)),
     ("capacities", [], ("vehicle_capacities_cost",)),
     ("breaks", [], ("vehicle_break_cost",)),
+    ("backhauls_last", False, ("backhaul_order_cost",)),
 )
 _VISIT_COSTS = (
     ("max_end_time", 24 * 3600, ("max_end_time_cost",)),
@@ -642,6 +683,7 @@ _VISIT_COSTS = (
     ("after", [], ("visit_order_cost",)),
     ("picked_up_at", None, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
     ("reload", False, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
+    ("backhaul", False, ("vehicle_capacity_cost", "vehicle_capacities_cost")),
 )
 
 

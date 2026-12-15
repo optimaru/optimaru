@@ -99,7 +99,7 @@ void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector
             reloads_ = true;
             tripLoad.push_back(0);
             tripStart_[i + 1] = static_cast<int>(i) + 1;
-        } else {
+        } else if (!visit.backhaul) {
             const int pickup = visit.pickupVisitIndex;
             if (pickup >= 0 && stamp_[static_cast<std::size_t>(pickup)] == epoch_) {
                 pickedUp[static_cast<std::size_t>(position_[static_cast<std::size_t>(pickup)])] +=
@@ -112,6 +112,7 @@ void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector
         stamp_[static_cast<std::size_t>(route[i])] = epoch_;
     }
     std::int64_t load = tripLoad.front();
+    std::int64_t collected = 0;  // backhaul loads on board in this trip
     std::size_t trip = 0;
     onBoard_.assign(n + 1, 0);
     onBoard_[0] = load;
@@ -119,12 +120,36 @@ void RouteTimeline::rebuildLoads(const VehicleRoutePlan& plan, const std::vector
     for (std::size_t i = 0; i < n; ++i) {
         const Visit& visit = plan.visits[static_cast<std::size_t>(route[i])];
         if (visit.reload) {
-            load += tripLoad[++trip];
+            load += tripLoad[++trip] - collected;
+            collected = 0;
+        } else if (visit.backhaul) {
+            load += visit.demand;
+            collected += visit.demand;
         } else {
             load += pickedUp[i] - visit.demand;
         }
         onBoard_[i + 1] = load;
         peak_ = std::max(peak_, load);
+    }
+    // Backwards: the most on board up to the end of each slot's trip; the leg
+    // into a reload stop is the last of its trip.
+    restOfTrip_.assign(n + 1, 0);
+    restOfTrip_[n] = onBoard_[n];
+    for (std::size_t k = n; k-- > 0;) {
+        const bool reload = plan.visits[static_cast<std::size_t>(route[k])].reload;
+        restOfTrip_[k] = reload ? onBoard_[k] : std::max(onBoard_[k], restOfTrip_[k + 1]);
+    }
+    backhaulsLast_ = plan.vehicles[static_cast<std::size_t>(vehicle_)].backhaulsLast;
+    if (!backhaulsLast_) return;
+    backhaulBefore_.assign(n + 1, 0);
+    deliveryFrom_.assign(n + 1, 0);
+    for (std::size_t k = 0; k < n; ++k) {
+        const Visit& visit = plan.visits[static_cast<std::size_t>(route[k])];
+        backhaulBefore_[k + 1] = visit.reload ? 0 : (backhaulBefore_[k] || visit.backhaul);
+    }
+    for (std::size_t k = n; k-- > 0;) {
+        const Visit& visit = plan.visits[static_cast<std::size_t>(route[k])];
+        deliveryFrom_[k] = visit.reload ? 0 : (deliveryFrom_[k + 1] || visit.deliversDepotLoad());
     }
 }
 
@@ -162,10 +187,18 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
             vehicle.maxTravelTime > 0 ? vehicle.maxTravelTime - travel_ : kNoLimit;
     const Matrix& drive = plan.durationsOf(vehicle);
     const auto here = static_cast<std::size_t>(visit.locationIndex);
+    // On a rear-loaded vehicle a backhaul waits behind the deliveries of its
+    // trip, and a delivery goes in front of its backhauls.
+    const bool behindDeliveries = loads && backhaulsLast_ && visit.backhaul;
+    const bool beforeBackhauls = loads && backhaulsLast_ && visit.deliversDepotLoad();
     for (int i = firstSlot; i <= std::min(last, count); ++i) {
+        const auto slot = static_cast<std::size_t>(i);
         if (loads) {
             const std::int64_t extra = visit.demand;
-            if (reloads_) {
+            if (visit.backhaul) {
+                // Taken on here and carried to the end of the slot's trip.
+                if (restOfTrip_[slot] + extra > vehicle.capacity) continue;
+            } else if (reloads_) {
                 // Loaded at the start of the slot's trip, or at its pickup.
                 const int lo =
                         from > 0 && i >= from ? from : tripStart_[static_cast<std::size_t>(i)];
@@ -184,6 +217,9 @@ void RouteTimeline::improve(const VehicleRoutePlan& plan, const Visit& visit, in
                 if (carried + extra > vehicle.capacity) continue;
             }
         }
+        // After the load check, which keeps the most carried so far up to date.
+        if (behindDeliveries && deliveryFrom_[slot]) continue;
+        if (beforeBackhauls && backhaulBefore_[slot]) continue;
         const bool front = i == 0;
         const Stop* previous = front ? nullptr : &stops_[static_cast<std::size_t>(i) - 1];
         const int previousLocation = front ? vehicle.startLocationIndex : previous->location;

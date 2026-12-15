@@ -39,7 +39,7 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 | --- | --- | --- | --- | --- |
-| `vehicle_capacity_cost` | `VehicleCapacityCost` | hard | 1 | per vehicle: summed visit demand above the capacity (the peak load when loads are [picked up on the route](#pickups-on-the-route)) |
+| `vehicle_capacity_cost` | `VehicleCapacityCost` | hard | 1 | per vehicle: summed visit demand above the capacity (the peak load when loads are [picked up on the route](#pickups-on-the-route) or [collected](#backhauls-collections-on-the-way-back), or with reload stops) |
 | `vehicle_capacities_cost` | `VehicleCapacitiesCost` | hard | 1 | per vehicle: summed visit `demands` above its `capacities`, added over the extra dimensions (see [Capacity dimensions](#capacity-dimensions); the peak loads when loads are picked up on the route) |
 | `max_end_time_cost` | `MaxEndTimeCost` | hard | 1 | per vehicle: time-window lateness (arrival + service past the visit's `max_end_time`, or past the last of its `time_windows` when it meets none), in whole minutes rounded up |
 | `vehicle_break_cost` | `VehicleBreakCost` | hard | 1 | per vehicle: minutes, rounded up, by which its breaks start after their `latest_start` (see [Driver breaks](#driver-breaks)) |
@@ -56,13 +56,14 @@ ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
 | `latency_cost` | `LatencyCost` | soft | 0 (opt-in) | per vehicle: seconds from departure to each visit's arrival, summed |
 | `vehicle_fixed_cost` | `VehicleFixedCost` | soft | 1 | per used vehicle: its `fixed_cost` |
 | `visit_order_cost` | `VisitOrderCost` | hard | 1000 | per vehicle: pairs of its visits served the wrong way round, a visit before one its `after` names (see [Visit groups](#visit-groups)) |
+| `backhaul_order_cost` | `BackhaulOrderCost` | hard | 1000 | per vehicle with `backhauls_last`: pairs of a `backhaul` visit and a delivery of a depot load, in one trip, with the backhaul first (see [Backhauls](#backhauls-collections-on-the-way-back)) |
 | `profile_forbidden_visit_cost` | `ProfileForbiddenVisitCost` | hard | 1000 | per vehicle: its visits that its travel profile lists in `forbidden_visits`; always scored (see [Profile visits](#profile-visits)) |
 | `profile_preferred_visit_cost` | `ProfilePreferredVisitCost` | soft | 600 | per vehicle: its visits that some vehicle's profile lists in `preferred_visits` and its own does not |
 | `visit_group_cost` | `VisitGroupCost` | hard | 1000 | grouped visits that are not where most of their `group` is: on another vehicle, or unassigned while the others ride |
 | `unassigned_visits_cost` | `UnassignedVisitsCost` | medium | 1 | penalty minutes of the visits left unrouted (`unassigned_penalty_minutes`, by default the service time in whole minutes) |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per vehicle: visits its reference route held that are on another vehicle or unassigned, plus `predecessor_weight` per visit whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-That is the `list_constraints()` order: the nineteen per-vehicle unit constraints
+That is the `list_constraints()` order: the twenty per-vehicle unit constraints
 (each vehicle; `constraint_costs()` lists the unassigned pool as one more cell, always
 0, which no route constraint evaluates), then the two globals, `visit_group_cost` and
 `unassigned_visits_cost`. `optimaru.vehicle_routing.constraint_info()` reports exactly this
@@ -142,7 +143,7 @@ not an added suffix. `max_end_time_cost` is the visit deadline and
 names (`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
 `max_route_radius_meters`, `min_load_ratio`, `fixed_cost`, `unit_distance_cost`,
 `unassigned_penalty_minutes`, `capacities`, `demands`, `breaks`, `time_windows`, `picked_up_at`,
-`reload`).
+`reload`, `backhaul`, `backhauls_last`).
 `unassigned_visits_cost` defaults to weight 1 in medium units: `level="soft"` demotes it to
 soft and `level="hard"` charges 1 hard unit per penalty minute. `enclosing_circle_radius_cost`
 defaults to weight 0 (opt-in).
@@ -486,6 +487,42 @@ at the depot before the first visit, may stay there without starting a trip), un
 not listed in `unassigned`; `VehicleMetrics.stops` leaves them out, and `VehicleMetrics.trips`
 counts the trips that serve at least one visit (0 for an idle vehicle). The group operators' insertion scan holds the load per trip as the costs do. The
 CP-SAT reference reads no `reload`.
+
+## Backhauls: collections on the way back
+
+A vehicle that delivers from the depot often comes back empty. A visit with `backhaul=True`
+is a **collection** (a return, empty pallets, goods from a supplier): its load (`demand`,
+`demands`) is picked up there and carried to the end of its trip, which is the end depot,
+the next reload stop or, on an open route, the last stop. The two capacity costs then hold
+the peak load, as with [pickups on the route](#pickups-on-the-route): the vehicle leaves with
+the loads of the deliveries, drops each one, and takes each collection on; a reload stop
+unloads what was collected before it loads the next trip.
+
+A **rear-loaded** vehicle cannot reach a delivery behind what it has collected. Set
+`backhauls_last=True` on it, and in each of its trips every backhaul comes after every
+delivery of a depot load: `backhaul_order_cost` (hard, weight 1000) counts each (backhaul,
+delivery) pair of a trip served backhaul first. A delivery here is a visit that is no
+backhaul and no reload stop, has no `picked_up_at` and has some demand above 0; a
+pickup-and-delivery order and a visit with nothing to unload may go anywhere. A vehicle
+without the flag (a side-opening one) mixes them freely, and so does every vehicle of a plan
+that has no backhaul.
+
+```python
+VisitModel(id="shop-12", location=..., demand=4)                         # delivery
+VisitModel(id="return-7", location=..., demand=2, backhaul=True)         # collection
+VehicleModel(id="rear-1", capacity=20, start_depot="D", end_depot="D", backhauls_last=True)
+```
+
+A backhaul visit is no reload stop and has no `picked_up_at`, and no visit names it as its
+`picked_up_at` (refused otherwise); it may be in a group. `backhaul` acts through the
+capacity costs and `backhauls_last` through `backhaul_order_cost`, so a request whose
+constraints leave them out is refused. To let collections slip to another day before
+deliveries do, give them a lower `unassigned_penalty_minutes`. A plan with backhauls is scored
+on the constraint assembly; the group operators' insertion scan holds the collected load on
+every leg up to the end of its trip and, on a rear-loaded vehicle, puts a backhaul only behind
+the deliveries of its trip. `min_capacity_utilization_cost` and `VehicleMetrics.load` stay the
+summed demand of the route's visits. The CP-SAT reference reads no `backhaul` or
+`backhauls_last`.
 
 ## Enterprise constraints
 

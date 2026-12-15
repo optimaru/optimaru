@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+**From 0.18.6.** Vehicle routing gains backhauls: visits that collect a load on the way back, and
+rear-loaded vehicles that serve them after their deliveries. A plan without them solves as before.
+
+- **Backhaul visits** (`VisitModel.backhaul`, `Visit.backhaul`; C++ `Visit::backhaul`). A backhaul
+  is a collection (a return, empty pallets, goods from a supplier): its load (`demand`, `demands`)
+  is picked up at the visit and carried to the end of its trip, which is the end depot, the next
+  reload stop or, on an open route, the last stop. With a backhaul in the plan the two capacity
+  costs hold the peak load along the route, as with `picked_up_at`: the vehicle leaves with its
+  deliveries, drops each one and takes each collection on; a reload stop unloads what was
+  collected. A backhaul visit is no reload stop and has no `picked_up_at`, and no visit names it as
+  its `picked_up_at`. `backhaul` acts through the capacity costs, so a request whose constraints
+  leave both out is refused. The group operators' insertion scan holds the collected load on every
+  leg to the end of its trip.
+- **`backhauls_last` and `backhaul_order_cost`** (hard, weight 1000, in the defaults). A vehicle
+  with `VehicleModel.backhauls_last` (C++ `Vehicle::backhaulsLast`) is rear-loaded: in each of its
+  trips every backhaul comes after every visit that delivers a depot load (no backhaul, no reload
+  stop, no `picked_up_at`, some demand above 0). The new constraint counts each (backhaul,
+  delivery) pair of a trip served backhaul first; it costs nothing on a vehicle without the flag
+  or on a plan without backhauls, so no existing solve changes. Pickup-and-delivery visits and
+  visits with nothing to unload may go anywhere. On a rear-loaded vehicle the insertion scan puts
+  a backhaul only behind the deliveries of its trip. Vehicle routing now has 22 constraints (20
+  per vehicle, 2 global). The CP-SAT reference models read neither field. The optimaru API (the
+  Enterprise edition) takes both fields and the constraint by name; it has to follow this release.
+
 ## 0.18.6
 
 **From 0.18.5.** The time limit holds on large problems: it counts from the `solve()` /

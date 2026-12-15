@@ -70,7 +70,8 @@ PYBIND11_MODULE(_core, m) {
                              Seconds minStart, Seconds maxEnd, Seconds service,
                              std::int64_t unassignedPenalty, int groupIndex,
                              std::vector<int> afterVisitIndices, const WindowList& timeWindows,
-                             std::vector<int> demands, int pickupVisitIndex, bool reload) {
+                             std::vector<int> demands, int pickupVisitIndex, bool reload,
+                             bool backhaul) {
                      Visit v;
                      v.id = std::move(id);
                      v.name = std::move(name);
@@ -90,6 +91,7 @@ PYBIND11_MODULE(_core, m) {
                      v.demands = std::move(demands);
                      v.pickupVisitIndex = pickupVisitIndex;
                      v.reload = reload;
+                     v.backhaul = backhaul;
                      return v;
                  }),
                  py::arg("id"), py::arg("name"), py::arg("location_index"), py::arg("demand"),
@@ -98,12 +100,14 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("group_index") = -1, py::arg("after_visit_indices") = std::vector<int>{},
                  py::arg("time_windows") = WindowList{}, py::arg("demands") = std::vector<int>{},
                  py::arg("pickup_visit_index") = -1, py::arg("reload") = false,
+                 py::arg("backhaul") = false,
                  "time_windows: several (start, end) windows in time order, instead of "
                  "min_start_time / max_end_time, which then become the first start and the last "
                  "end. demands: the demand in each extra capacity dimension "
                  "(Vehicle.capacities). pickup_visit_index: the visit of its group where its "
                  "load is picked up, one of after_visit_indices; -1 for the depot. reload: a "
-                 "reload stop, where the vehicle starts its next trip.")
+                 "reload stop, where the vehicle starts its next trip. backhaul: a collection "
+                 "visit, whose load rides from it to the end of its trip.")
             .def_readwrite("id", &Visit::id)
             .def_readwrite("name", &Visit::name)
             .def_readwrite("location_index", &Visit::locationIndex)
@@ -134,6 +138,10 @@ PYBIND11_MODULE(_core, m) {
                     "reload", &Visit::reload,
                     "A reload stop: the vehicle takes on the depot loads of the visits up to "
                     "its next reload stop here. No demand, no group; optional by default.")
+            .def_readwrite("backhaul", &Visit::backhaul,
+                           "A backhaul (collection) visit: its load is picked up here and rides "
+                           "to the end of its trip (backhaul_order_cost on a vehicle with "
+                           "backhauls_last).")
             .def("unassigned_penalty", &Visit::unassignedPenalty,
                  "The medium-level cost charged when this visit is left unrouted.")
             // Derived fields, recomputed by calculate_score / solve.
@@ -167,7 +175,8 @@ PYBIND11_MODULE(_core, m) {
                              Seconds maxEndTime, int maxStops, double minLoadRatio,
                              double fixedCost, double maxRouteRadiusMeters, int endLocationIndex,
                              int profileIndex, int profileVisitsIndex, std::vector<int> capacities,
-                             std::vector<Break> breaks, double unitDistanceCost) {
+                             std::vector<Break> breaks, double unitDistanceCost,
+                             bool backhaulsLast) {
                      Vehicle v;
                      v.id = std::move(id);
                      v.capacity = capacity;
@@ -186,6 +195,7 @@ PYBIND11_MODULE(_core, m) {
                      v.unitDistanceCost = unitDistanceCost;
                      v.capacities = std::move(capacities);
                      v.breaks = std::move(breaks);
+                     v.backhaulsLast = backhaulsLast;
                      return v;
                  }),
                  py::arg("id"), py::arg("capacity"), py::arg("start_location_index"),
@@ -195,7 +205,8 @@ PYBIND11_MODULE(_core, m) {
                  py::arg("fixed_cost") = 0.0, py::arg("max_route_radius_meters") = 0.0,
                  py::arg("end_location_index") = -1, py::arg("profile_index") = 0,
                  py::arg("profile_visits_index") = -1, py::arg("capacities") = std::vector<int>{},
-                 py::arg("breaks") = std::vector<Break>{}, py::arg("unit_distance_cost") = 1.0)
+                 py::arg("breaks") = std::vector<Break>{}, py::arg("unit_distance_cost") = 1.0,
+                 py::arg("backhauls_last") = false)
             .def_readwrite("id", &Vehicle::id)
             .def_readwrite("capacity", &Vehicle::capacity)
             .def_readwrite("start_location_index", &Vehicle::startLocationIndex)
@@ -222,6 +233,9 @@ PYBIND11_MODULE(_core, m) {
                            "(vehicle_capacities_cost); every vehicle lists as many.")
             .def_readwrite("breaks", &Vehicle::breaks,
                            "The driver's breaks, in the order they are taken (vehicle_break_cost).")
+            .def_readwrite("backhauls_last", &Vehicle::backhaulsLast,
+                           "A rear-loaded vehicle: in each trip its backhaul visits come after "
+                           "the visits that deliver a depot load (backhaul_order_cost).")
             // Derived, recomputed by calculate_score / solve.
             .def_readonly("break_start_times", &Vehicle::breakStartTimes,
                           "Per break, when it starts; -1 when the route does not take it.")
