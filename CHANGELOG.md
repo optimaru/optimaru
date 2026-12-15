@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **The time limit counts from the call, and the construction stops at it.** Before, the
+  clock started at the engine's search: reading the request, building the problem (travel-time
+  matrices and the like) and anything a use case did before the engine were outside
+  `time_limit_seconds`, and the built-in construction (portfolio `"off"`, the default) never
+  looked at the clock. A large problem could run far past its limit: a 6,000-visit routing
+  plan given 1 s took 16.6 s. Now `solve()` and `solve_request()` note when they were called
+  (`optimaru._solve.solve_clock`), every `SolverConfig` made or copied in the call carries it
+  (`Limits::started_at`, `SolverConfigBase::started_at` in C++), and the built-in
+  construction and a use case's own (`Solver::set_construction`) stop scanning at the limit
+  and place the rest without a scan, as they already did under a portfolio. A construction cut short can break hard constraints, which the
+  search has no time left to repair: give a large problem the time its construction needs.
+  A time limit of 0 is still the construction only, run to the end. The stages of
+  employee scheduling, food packaging and conference scheduling count from the same start.
+  The limits on time since the last improvement count from the start of the search, as
+  before. A C++ caller that sets no `started_at` gets the old start (the engine's `solve()`)
+  with the construction now cut at the limit. Step-limited solves whose construction ends
+  within the time limit are unchanged, bit for bit.
 - **`publish_benchmarks.py` moved to `scripts/local/`.** `scripts/` keeps what CI and the docs build run;
   `scripts/README.md` describes every script with examples. Nothing changes in the package.
 - **The Claude Code plugin runs optimaru 0.18.5** (plugin version 1.1.7). Nothing changes in the package.

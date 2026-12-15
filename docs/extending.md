@@ -429,7 +429,11 @@ To change how the initial solution is built:
    run, through the editor (so the score stays current). It should place only what
    the caller left unplaced, as the built-in one does, so a warm start keeps its
    placements; `first_fit` and `cheapest_insertion`
-   (`core/optimaru/construct/`) can finish what it leaves. `seed` is the solve's seed,
+   (`core/optimaru/construct/`) can finish what it leaves. `settings.stop_requested`
+   answers true once the time limit is reached (or a stop is requested): a construction
+   that loops long asks it every so often and returns, and the built-in construction then
+   places what it left, without a scan. It is not set with a time limit of 0 (construction
+   only). `seed` is the solve's seed,
    another for each start of a multi-start run: a construction that draws seeds a
    `std::mt19937_64` with it and draws through `core/optimaru/utils/random.hpp`. A
    multi-start run calls it on every start's thread at once, each start with its own
@@ -851,7 +855,7 @@ A construction places what the solution has unplaced, through the editor, like
   pairs, precedence, an element bound to one list) names its pool in its traits
   (`static int unassigned_list(const Solution&)` in `SolutionTraits`), or a stopped construction
   may split them across lists.
-- **It can stop.** `settings.stop_requested` (set for portfolio entries) answers true once the
+- **It can stop.** `settings.stop_requested` (set for every construction when the time limit is not 0) answers true once the
   solve was asked to stop, reached its time limit or, with `"best"`, spent the budget; a
   construction that loops long asks it every so often and returns. `settings.solve` and
   `settings.nearby` are the solve's settings and nearby lists. `seed` is the start's seed.

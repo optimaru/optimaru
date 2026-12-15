@@ -20,7 +20,7 @@ using StopClock = std::chrono::steady_clock;
 struct StopState {
     std::int64_t step = 0;
     Score best_score;
-    StopClock::time_point start;
+    StopClock::time_point start;  // when the time limit started counting (Limits::started_at)
     StopClock::time_point now;
     StopClock::time_point last_improvement;
     std::int64_t last_improvement_step = 0;

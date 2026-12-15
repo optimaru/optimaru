@@ -487,6 +487,87 @@ void testTerminations(const Score& optimum) {
     }
 }
 
+// The time limit counts from Limits::started_at when the caller gives one
+// (the Python solve() gives the moment it was called), and a construction
+// that the time limit overtakes stops scanning and places the rest at once.
+void testTimeLimitFromStartedAt() {
+    std::printf("== stop: the time limit counts from started_at ==\n");
+    using Clock = std::chrono::steady_clock;
+    {
+        optimaru::Limits limits;
+        limits.time_limit = std::chrono::seconds(1);
+        limits.started_at = Clock::now() - std::chrono::seconds(10);
+        optimaru::StopCondition stop(limits);
+        check(stop.should_stop(0, Score{0, 0.0}, /*forceTimeCheck=*/true),
+              "a time limit spent before the engine started stops it at once");
+        check(stop.progress() == 1.0, "progress() counts the time before the engine too");
+    }
+    {  // The stall limits count from the engine's start, where there is a start to improve on.
+        optimaru::Limits limits;
+        limits.time_limit = std::chrono::seconds(30);
+        limits.stall_time_limit = std::chrono::seconds(5);
+        limits.started_at = Clock::now() - std::chrono::seconds(10);
+        optimaru::StopCondition stop(limits);
+        check(!stop.should_stop(0, Score{0, 0.0}, /*forceTimeCheck=*/true),
+              "the stall time limit does not count the time before the engine");
+    }
+    // Task 0 costs {7, 3, 9, 4}: the first-fit scan gives it value 1, a cut
+    // construction value 0 without a scan.
+    {
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::seconds(1);
+        config.stop.started_at = Clock::now() - std::chrono::seconds(10);
+        const auto t0 = Clock::now();
+        TaskAssignmentCalculator calculator;
+        optimaru::Solver<TaskAssignment>(config).solve(s, calculator);
+        const double sec = std::chrono::duration<double>(Clock::now() - t0).count();
+        bool allZero = true;
+        for (int v : s.assignment) allZero = allZero && v == 0;
+        check(allZero && sec < 1.0,
+              "a construction past the time limit places the rest without a scan (" +
+                      std::to_string(sec) + "s)");
+    }
+    {  // A time limit of 0 is construction only: the construction runs to the end.
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::milliseconds(0);
+        config.stop.started_at = Clock::now() - std::chrono::seconds(10);
+        TaskAssignmentCalculator calculator;
+        optimaru::Solver<TaskAssignment>(config).solve(s, calculator);
+        check(s.assignment[0] == 1, "a time limit of 0 keeps the whole construction");
+    }
+    {  // A use case's own construction is told to stop too, and the built-in one
+        // places what it left.
+        TaskAssignment s = buildTaskInstance();
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::milliseconds(300);
+        int placed = 0;
+        optimaru::Solver<TaskAssignment> solver(config);
+        solver.set_construction([&placed](optimaru::Editor<TaskAssignment>& editor,
+                                          const optimaru::ConstructionSettings& settings,
+                                          std::uint64_t) {
+            TaskAssignment& own = editor.solution();
+            for (int t = 0; t < static_cast<int>(own.assignment.size()); ++t) {
+                // A slow construction: 200 ms a task, asking between tasks.
+                if (settings.stop_requested && settings.stop_requested()) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                editor.assign(t, 3);
+                ++placed;
+            }
+        });
+        const auto t0 = Clock::now();
+        TaskAssignmentCalculator calculator;
+        solver.solve(s, calculator);
+        const double sec = std::chrono::duration<double>(Clock::now() - t0).count();
+        bool complete = true;
+        for (int v : s.assignment) complete = complete && v >= 0;
+        check(placed == 2 && complete && sec < 1.0,
+              "an own construction stops at the time limit and the rest is placed (" +
+                      std::to_string(placed) + " placed, " + std::to_string(sec) + "s)");
+    }
+}
+
 void testEnvironmentMode() {
     std::printf("== assignment: ScoreChecks::Full score-corruption detection ==\n");
     {  // A correct calculator survives ScoreChecks::Full.
@@ -4243,6 +4324,7 @@ int main() {
     const Score separableOptimum = bruteForceOptimum(buildSeparableInstance());
     testAcceptors(separableOptimum, optimum);
     testTerminations(optimum);
+    testTimeLimitFromStartedAt();
     testEnvironmentMode();
     testMultiStartAndFfd(optimum);
     testListVariable();

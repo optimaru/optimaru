@@ -65,7 +65,7 @@ from pydantic import Field, model_validator
 
 from .._config import grouped as _grouped
 from .._models import StrictModel
-from .._solve import solver_config
+from .._solve import solve_clock, solver_config
 from . import _core
 from ._core import Lesson, Room, Score, Solver, Timeslot, Timetable, calculate_score
 from .convert import _slot_key, slots_by_course
@@ -94,6 +94,7 @@ __all__ = [
 SolverConfig = _grouped(_core.SolverConfig, module=__name__)
 
 
+@solve_clock()  # the time limit counts from the call (optimaru._solve)
 def solve(
     table: Timetable,
     *,

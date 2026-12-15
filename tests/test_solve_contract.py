@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 import optimaru
 from optimaru._models import SolveRequest
+from optimaru._solve import solve_clock
 
 from ._build import use_case_module
 from ._problems import levels_of, score_of, small_problem
@@ -95,6 +96,22 @@ def test_solve_stops_at_the_first_feasible_solution_and_reports_it(use_case):
     assert steps and all(isinstance(step, int) for step in steps) and steps == sorted(steps)
     assert reported[-1][1].hard == 0
     assert levels_of(reported[-1][1]) == score_of(solved)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_the_time_limit_counts_from_the_call(use_case):
+    """The time limit counts from the call, not from the engine's start: inside a call that
+    began a minute ago (an outer solve_clock, as a solve_request() that calls solve()), a
+    30 s limit is spent before the problem is read, so the solve ends at once and returns a
+    scored result. A use case whose config missed the call's start would search the 30 s,
+    and one that keeps a deadline of its own from its own start would too."""
+    module = use_case_module(use_case)
+    problem = small_problem(use_case)
+    with solve_clock(started=time.monotonic() - 60.0):
+        started = time.monotonic()
+        solved = module.solve(problem, time_limit_seconds=30.0, random_seed=1)
+    assert time.monotonic() - started < 10.0
+    assert len(score_of(solved)) >= 2
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)

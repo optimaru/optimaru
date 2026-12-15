@@ -45,10 +45,12 @@ and costs in its own files, `optimaru/<uc>/cpp/<ns>/`, and never edits these.
 
 Construction preserves placements from a supplied solution and fills in the rest.
 For the assignment shape, it picks the best value for each entity. For the sequence shape,
-cheapest insertion finds the best list and position for each element. Under a
-construction portfolio (`config.construction.portfolio` not `"off"`) both stop at the
+cheapest insertion finds the best list and position for each element. Both stop at the
 solve's time limit or a stop request and place the rest without a scan: the unassigned
 list where the use case has one, else the ends of the lists in turn, or the first value.
+Such a start can break hard constraints, and the search has no time left to repair it:
+give a solve the time its construction needs. A time limit of 0 asks for the
+construction only, which then runs to the end.
 
 - Code: `Construction<Solution>::run` in
   [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp),
@@ -84,7 +86,11 @@ when the solve ends.
 
 At the start of each step, the solver checks the configured stop conditions, which can
 include time or step limits, time or steps since the last improvement, and a target score. The first condition met ends the
-solve. Long-running strategies check the same conditions between batches of evaluations, so
+solve. The time limit counts from the call: the Python `solve()` and `solve_request()`
+note when they were called, so reading the problem and the construction are inside it
+(`Limits::started_at`; a C++ caller sets it, or the limit counts from the engine's
+`solve()`). The limits on time since the last improvement count from the start of the
+search. Long-running strategies check the same conditions between batches of evaluations, so
 one move cannot run far past the time limit.
 
 - Code: `StopCondition::should_stop` in

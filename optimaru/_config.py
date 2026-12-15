@@ -31,7 +31,8 @@ or given per group when the config is made::
 `FIELDS` below is the one table of where each setting lives. The compiled
 ``SolverConfig`` of each package keeps its own (flat) field names; this module
 puts the groups in front of it, and refuses the flat names with a message naming
-the new place. Nothing here runs during a solve.
+the new place. Nothing here runs during a solve, apart from the constructor stamping a
+config made inside a ``solve()`` call with the call's start (`optimaru._solve.stamp_start`).
 
 A build that binds settings of its own (the extension point of
 ``core/optimaru/python/solver_config.hpp``) places them itself: the compiled class
@@ -353,6 +354,10 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
 
     def __init__(self, **values: Any) -> None:
         compiled_init(self)
+        # Made during a solve() / solve_request() call: its time limit counts from the call.
+        from ._solve import stamp_start
+
+        stamp_start(self)
         for group, settings in values.items():
             if group not in layout:
                 raise TypeError(_unknown(group))

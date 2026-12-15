@@ -22,11 +22,20 @@ the reference plan of a ``DisruptionCost`` pick (a solved model or its dict) int
 compiled problem the engine reads, through the use case's ``with_initial_solution``
 (``check_parameters`` calls it when given ``reference=``), and `disruption_report` is the
 body of every use case's ``disruption()``.
+
+The time limit counts from the call: `solve_clock` marks the moment a ``solve()`` or
+``solve_request()`` was called (the decorators of `optimaru._api` open it), and every
+``SolverConfig`` made or copied for that call carries it (`stamp_start`, from
+`solver_config` and from the ``SolverConfig`` constructor), so reading the request and
+building the problem are inside ``stop.time_limit_seconds`` too.
 """
 
+import contextlib
 import copy
 import dataclasses
-from collections.abc import Callable, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from typing import Any, NamedTuple, TypeVar
 
 __all__ = [
@@ -35,9 +44,49 @@ __all__ = [
     "check_parameters",
     "compile_references",
     "disruption_report",
+    "solve_clock",
     "solve_in_place",
     "solver_config",
+    "stamp_start",
 ]
+
+#: When the ``solve()`` / ``solve_request()`` call in progress began (`time.monotonic`),
+#: or None outside one. Per thread and task, so concurrent solves keep their own.
+_call_started: ContextVar[float | None] = ContextVar("optimaru_call_started", default=None)
+
+
+@contextlib.contextmanager
+def solve_clock(started: float | None = None) -> Iterator[None]:
+    """Count the time limit of the solve inside from now (or from ``started``, a `time.monotonic` reading).
+
+    An inner call keeps the outer one's start: a ``solve_request()`` that calls ``solve()``
+    is one solve, timed from the request.
+    """
+    if _call_started.get() is not None:
+        yield
+        return
+    token = _call_started.set(time.monotonic() if started is None else started)
+    try:
+        yield
+    finally:
+        _call_started.reset(token)
+
+
+def stamp_start(cfg: Any) -> Any:
+    """Let the time limit of ``cfg`` count from the start of the call in progress; return ``cfg``.
+
+    Outside a call (`solve_clock`) ``cfg`` is left as it is, and its time limit counts from
+    the start of the engine's search, as for a compiled ``Solver(cfg).solve(problem)``. The
+    engine reads its own clock, so the start goes over as the engine's clock now less the
+    time the call has taken so far.
+    """
+    started = _call_started.get()
+    if started is None or not hasattr(cfg, "_set_started_at_ns"):
+        return cfg
+    elapsed_ns = int((time.monotonic() - started) * 1e9)
+    cfg._set_started_at_ns(type(cfg)._clock_ns() - elapsed_ns)
+    return cfg
+
 
 #: The name of the disruption constraint, the same in every use case.
 DISRUPTION = "disruption_cost"
@@ -75,7 +124,7 @@ def solver_config(
     - ``full_assert`` turns ``full_assert`` on (it never turns it off);
     - ``on_new_best`` sets the callback.
     """
-    cfg = config_type() if config is None else copy.copy(config)
+    cfg = config_type() if config is None else stamp_start(copy.copy(config))
     if time_limit_seconds is not None:
         cfg.stop.time_limit_seconds = time_limit_seconds
     if random_seed is not None:

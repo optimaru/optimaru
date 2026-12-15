@@ -54,8 +54,18 @@ namespace optimaru {
 
 // When the solve stops: as soon as ANY configured limit is hit.
 struct Limits {
-    // Total wall time (always active).
+    // Total wall time (always active), counted from started_at.
     std::chrono::milliseconds time_limit{std::chrono::seconds(30)};
+    // When time_limit started counting. The default (a default-constructed
+    // time_point) is the start of the engine's solve(); a caller that does
+    // work of its own before it (reading the problem, building matrices,
+    // seeding a start) sets the moment its own call began, so that work
+    // counts too. The Python solve() and solve_request() of every use case
+    // set it on entry (SolverConfigBase::started_at). Every start of a
+    // multi-start run shares it, and so do the stages of a solve that runs
+    // the engine more than once, unless a stage sets a time limit of its own
+    // from what is left, and then resets it.
+    std::chrono::steady_clock::time_point started_at{};
     // Wall time since the last new best (0 = disabled).
     std::chrono::milliseconds stall_time_limit{0};
     // Local-search steps (0 = disabled).

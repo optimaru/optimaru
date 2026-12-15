@@ -70,7 +70,7 @@ from typing import Any, NamedTuple
 
 from .. import _api
 from .._config import grouped as _grouped
-from .._solve import solver_config
+from .._solve import solve_clock, solver_config
 from ._engine import AcceptorType, SolverConfig
 from ._engine import costs_assignment as _costs_assignment
 from ._engine import costs_lists as _costs_lists
@@ -516,6 +516,7 @@ def _solution(model: Model, decided: Any, score: tuple) -> Solution:
 # ---------------------------------------------------------------------------
 
 
+@solve_clock()  # the time limit counts from the call (optimaru._solve)
 def solve(
     model: AssignmentModel | ListModel,
     *,

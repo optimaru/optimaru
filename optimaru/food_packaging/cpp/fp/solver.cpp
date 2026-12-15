@@ -183,7 +183,7 @@ void Solver::solve(PackagingSchedule& schedule) {
             config_.operator_rounds > 0
                     ? config_.operator_rounds
                     : (anySharedOperator(schedule) && !schedule.operators.empty() ? 5 : 1);
-    const auto deadline = std::chrono::steady_clock::now() + config_.time_limit;
+    const auto deadline = optimaru::solve_started_at(config_) + config_.time_limit;
 
     for (int round = 0; round < rounds; ++round) {
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -204,7 +204,9 @@ void Solver::solve(PackagingSchedule& schedule) {
                 callback(step, fromEngineScore(score));
             };
         }
+        // A leg's limit is its share of what is left, counted from now.
         engineConfig.stop.time_limit = remaining / (rounds - round);
+        engineConfig.stop.started_at = {};
         engineConfig.stop.target_score = config_.target_score;
         setLateAcceptance(engineConfig.acceptance, config_.history_length, movableJobs, schedule);
         auto& moves = engineConfig.moves;
