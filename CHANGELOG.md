@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.18.6
+
+**From 0.18.5.** The time limit holds on large problems: it counts from the `solve()` /
+`solve_request()` call, the construction stops at it, and writing the result no longer grows
+with the square of the problem. With the same limit, a large problem now gets less search time
+than on 0.18.5, and a construction cut short at the limit can leave hard constraints broken.
+Solves that finish their construction well within the limit search as before. The release also
+carries a moved development script and the plugin's move to 0.18.5 (below); the package is
+unchanged by them.
 
 - **The time limit counts from the call, and the construction stops at it.** Before, the
   clock started at the engine's search: reading the request, building the problem (travel-time
@@ -11,8 +19,9 @@
   (`optimaru._solve.solve_clock`), every `SolverConfig` made or copied in the call carries it
   (`Limits::started_at`, `SolverConfigBase::started_at` in C++), and the built-in
   construction and a use case's own (`Solver::set_construction`) stop scanning at the limit
-  and place the rest without a scan, as they already did under a portfolio. A construction cut short can break hard constraints, which the
-  search has no time left to repair: give a large problem the time its construction needs.
+  and place the rest without a scan, as they already did under a portfolio. A construction
+  cut short can break hard constraints, which the search has no time left to repair: give a
+  large problem the time its construction needs.
   A time limit of 0 is still the construction only, run to the end. The stages of
   employee scheduling, food packaging and conference scheduling count from the same start.
   The limits on time since the last improvement count from the start of the search, as
