@@ -13,6 +13,9 @@ folder of its own:
                            addresses of the unversioned site keep working
     <out>/llms.txt         the newest release's llms.txt and llms-full.txt
     <out>/llms-full.txt    (dev's while no release has them), where readers look first
+    <out>/sitemap.xml      the newest release's sitemap, at the root: a sitemap may list only
+                           addresses under its own folder, and the newest release's pages sit
+                           in <out>/<minor>/, outside latest/
 
 Search engines are told to index the newest release only: the pages of dev and
 of the older releases carry a robots ``noindex`` (their links are still
@@ -198,6 +201,20 @@ def write_redirects(out: Path, site_url: str, newest: str, versions: set[str]) -
 LLMS_FILES = ("llms.txt", "llms-full.txt")
 
 
+def copy_root_sitemap(out: Path, folder: str) -> bool:
+    """Copy ``folder``'s sitemap.xml and sitemap.xml.gz to the root of ``out``; False if it has none.
+
+    Its entries name ``folder``'s own pages, which sit under the root but not under latest/, so the
+    root is where a sitemap of them is valid.
+    """
+    if not (out / folder / "sitemap.xml").is_file():
+        return False
+    for name in SITEMAPS:
+        if (out / folder / name).is_file():
+            shutil.copyfile(out / folder / name, out / name)
+    return True
+
+
 def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
     """Copy llms.txt and llms-full.txt to the root of `out` from the first of `folders` that has them.
 
@@ -311,6 +328,8 @@ def main() -> None:
     else:
         for folder in [DEV, *(folder for folder, _ in releases[1:])]:
             mark_noindex(out / folder)
+        if releases:
+            copy_root_sitemap(out, releases[0][0])
     copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")
