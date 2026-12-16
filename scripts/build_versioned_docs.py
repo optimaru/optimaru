@@ -14,12 +14,23 @@ folder of its own:
     <out>/llms.txt         the newest release's llms.txt and llms-full.txt
     <out>/llms-full.txt    (dev's while no release has them), where readers look first
 
+Search engines are told to index the newest release only: the pages of dev and
+of the older releases carry a robots ``noindex`` (their links are still
+followed), and those folders have no sitemap. ``--no-index`` does the same to
+every folder, for a copy of the site that is also served at its preferred
+address (the GitHub Pages copy of optimaru.com's /engine-docs/): a canonical
+link to the other host could name a page it has not deployed yet. The
+llms.txt files are not pages and stay as they are.
+
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
 
     uv run --no-project --with-requirements docs/requirements.txt \\
         python scripts/build_versioned_docs.py --out site \\
-        --site-url https://optimaru.github.io/optimaru/
+        --site-url https://optimaru.github.io/optimaru/ --no-index
+
+(``--no-index`` for that copy only: the homepage's build of the same site at
+optimaru.com/engine-docs/ is the one to index.)
 
 Every version is built with the MkDocs of this environment: the requirements
 have been the same pins since 0.4. Release builds are not strict (their
@@ -135,9 +146,9 @@ def build(tree: Path, out: Path, site_url: str, ref: str, strict: bool) -> None:
     )
     env = {**os.environ, "DISABLE_MKDOCS_2_WARNING": "true", "NO_MKDOCS_2_WARNING": "1"}
     env.pop("OPTIMARU_DOCS_SITE_URL", None)  # the wrapper sets site_url
-    command = [sys.executable, "-m", "mkdocs", "build", "--quiet", "-f", str(wrapper), "-d", str(out)]
-    if strict:
-        command.append("--strict")
+    command = [sys.executable, "-m", "mkdocs", "build", "-f", str(wrapper), "-d", str(out)]
+    # --quiet hides warnings, and --strict then has none to fail on: a strict build shows them.
+    command.append("--strict" if strict else "--quiet")
     try:
         subprocess.run(command, cwd=tree, env=env, check=True)
     finally:
@@ -202,10 +213,37 @@ def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
     return None
 
 
+NOINDEX = '<meta name="robots" content="noindex, follow">'
+SITEMAPS = ("sitemap.xml", "sitemap.xml.gz")
+HEAD = re.compile(r"<head\b[^>]*>", re.I)
+
+
+def mark_noindex(folder: Path) -> int:
+    """Put a robots noindex in the head of every page under ``folder`` and remove its sitemap; returns
+    how many pages."""
+    for name in SITEMAPS:
+        for sitemap in folder.rglob(name):
+            sitemap.unlink()
+    count = 0
+    for page in folder.rglob("*.html"):
+        text = page.read_text(encoding="utf-8")
+        head = HEAD.search(text)
+        if NOINDEX in text or not head:
+            continue
+        page.write_text(f"{text[: head.end()]}\n{NOINDEX}{text[head.end() :]}", encoding="utf-8")
+        count += 1
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, required=True, help="output directory (emptied first)")
     parser.add_argument("--site-url", required=True, help="where <out> is served, ending in /")
+    parser.add_argument(
+        "--no-index",
+        action="store_true",
+        help="mark every page noindex and leave out the sitemaps (a copy served at another address too)",
+    )
     parser.add_argument("--strict", action="store_true", help="build dev with mkdocs --strict")
     parser.add_argument("--jobs", type=int, default=4, help="builds at a time")
     parser.add_argument("--no-releases", action="store_true", help="build dev only (quick local check)")
@@ -267,6 +305,12 @@ def main() -> None:
         (out / "index.html").write_text(
             REDIRECT.format(url=f"{site_url}{DEV}/", href=f"{DEV}/", href_js=json.dumps(f"{DEV}/"))
         )
+    # Only the newest release is for search engines; dev and the older releases send them on.
+    if args.no_index:
+        print(f"{mark_noindex(out)} pages marked noindex", flush=True)
+    else:
+        for folder in [DEV, *(folder for folder, _ in releases[1:])]:
+            mark_noindex(out / folder)
     copy_llms_txt(out, [LATEST, DEV])
     (out / "versions.json").write_text(json.dumps(versions, indent=2) + "\n")
     print(f"versions: {', '.join(v['version'] for v in versions)}")

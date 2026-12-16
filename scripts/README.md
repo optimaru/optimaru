@@ -44,7 +44,9 @@ Not run by hand: `mkdocs.yml` loads them on every `mkdocs build` / `mkdocs serve
 - `llms_txt.py` holds the page list of the site (`site_pages`: a new page under `docs/` needs a
   line there) and writes `llms.txt` and `llms-full.txt` (llmstxt.org). `tests/test_llms_txt.py`
   imports it.
-- `mkdocs_hooks.py` rewrites the guides' GitHub-style relative links for the site.
+- `mkdocs_hooks.py` rewrites the guides' GitHub-style relative links for the site, gives every
+  page its own `<title>` (its heading) and meta description (its first paragraph of prose), and
+  leaves the navigation file's page out of the site, its sitemap and its search.
 
 ```bash
 uv run --no-project --with-requirements docs/requirements.txt mkdocs build --strict
@@ -55,14 +57,16 @@ uv run --no-project --with-requirements docs/requirements.txt mkdocs serve
 
 Builds the working tree as `dev` and the newest tag of every minor since 0.4 (from `git archive`),
 writes `versions.json` for the version menu, copies the newest release to `latest/` and leaves a
-redirect at every old unversioned address. It needs the release tags (`git fetch --tags`).
+redirect at every old unversioned address. The pages of `dev` and of the older releases get a robots
+`noindex` and lose their sitemap, so search engines index the newest release only. It needs the release tags (`git fetch --tags`).
 `docs.yml` publishes its output; the homepage repository's CI and deploy run it from an engine
 checkout for `/engine-docs/`, so this path is part of that interface.
 
 ```bash
 # The published build
 uv run --no-project --with-requirements docs/requirements.txt \
-    python scripts/build_versioned_docs.py --strict --out site --site-url https://optimaru.github.io/optimaru/
+    python scripts/build_versioned_docs.py --strict --out site --site-url https://optimaru.github.io/optimaru/ \
+    --no-index
 
 # A quick local look at dev only, two builds at a time
 uv run --no-project --with-requirements docs/requirements.txt \
@@ -70,8 +74,10 @@ uv run --no-project --with-requirements docs/requirements.txt \
 python3 -m http.server -d /tmp/site 8000
 ```
 
-Options: `--out` (emptied first), `--site-url` (ending in `/`), `--strict` (for `dev`), `--jobs`
-(builds at a time), `--no-releases` (`dev` only).
+Options: `--out` (emptied first), `--site-url` (ending in `/`), `--no-index` (every page `noindex`
+and no sitemaps, for a copy also served at its preferred address: `docs.yml` passes it for the
+GitHub Pages copy of optimaru.com's `/engine-docs/`), `--strict` (for `dev`), `--jobs` (builds at a time),
+`--no-releases` (`dev` only).
 
 ## Local only (`scripts/local/`)
 

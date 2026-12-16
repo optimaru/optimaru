@@ -90,3 +90,15 @@ def test_the_banner_script_override_matches_the_theme_but_for_the_base():
     ours = (docs.ROOT / "overrides" / "partials" / "javascripts" / "outdated.html").read_text()
     script = lambda text: text[text.index("<script>") :].strip()  # noqa: E731
     assert script(ours).replace('"{{ base_url }}",location', '"{{ base_url }}"') == script(theme.read_text())
+
+
+def test_noindex_goes_once_into_every_page(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "index.html").write_text("<html><head><title>a</title></head></html>")
+    (tmp_path / "404.html").write_text('<html><HEAD prefix="og: x"></HEAD></html>')
+    (tmp_path / "sitemap.xml").write_text("<urlset></urlset>")
+    (tmp_path / "a" / "sitemap.xml.gz").write_bytes(b"")
+    assert docs.mark_noindex(tmp_path) == 2
+    assert not (tmp_path / "sitemap.xml").exists() and not (tmp_path / "a" / "sitemap.xml.gz").exists()
+    assert docs.mark_noindex(tmp_path) == 0
+    assert (tmp_path / "a" / "index.html").read_text().count(docs.NOINDEX) == 1
