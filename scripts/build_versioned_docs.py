@@ -20,20 +20,18 @@ folder of its own:
 Search engines are told to index the newest release only: the pages of dev and
 of the older releases carry a robots ``noindex`` (their links are still
 followed), and those folders have no sitemap. ``--no-index`` does the same to
-every folder, for a copy of the site that is also served at its preferred
-address (the GitHub Pages copy of optimaru.com's /engine-docs/): a canonical
-link to the other host could name a page it has not deployed yet. The
-llms.txt files are not pages and stay as they are.
+every folder, for a copy of the site that should not be indexed at all (the
+llms.txt files are not pages and stay as they are). Both published copies,
+GitHub Pages and optimaru.com's /engine-docs/, are built without it: noindexing
+the GitHub Pages copy took the docs out of the search results for the name
+before optimaru.com's copy could take their place.
 
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
 
     uv run --no-project --with-requirements docs/requirements.txt \\
         python scripts/build_versioned_docs.py --out site \\
-        --site-url https://optimaru.github.io/optimaru/ --no-index
-
-(``--no-index`` for that copy only: the homepage's build of the same site at
-optimaru.com/engine-docs/ is the one to index.)
+        --site-url https://optimaru.github.io/optimaru/
 
 Every version is built with the MkDocs of this environment: the requirements
 have been the same pins since 0.4. Release builds are not strict (their
