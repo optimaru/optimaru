@@ -23,5 +23,5 @@ problem in plain words; it picks the use case, writes the input, solves it, and 
   constraints are solved. The other tools always run locally.
 - The server's tools read and write no files on your machine and keep no data.
 
-Documentation: https://optimaru.github.io/optimaru/latest/ai-assistants/ · License: Apache-2.0
+Documentation: https://optimaru.com/engine-docs/latest/ai-assistants/ · License: Apache-2.0
 (the `LICENSE` file at the root of this repository).

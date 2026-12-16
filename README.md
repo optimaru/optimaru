@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/optimaru)](https://pypi.org/project/optimaru/)
 [![Python](https://img.shields.io/pypi/pyversions/optimaru)](https://pypi.org/project/optimaru/)
-[![Docs](https://img.shields.io/badge/docs-optimaru.github.io-2a78d6)](https://optimaru.github.io/optimaru/)
+[![Docs](https://img.shields.io/badge/docs-optimaru.com-2a78d6)](https://optimaru.com/engine-docs/latest/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
 
@@ -136,7 +136,7 @@ their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the
 
 ## Documentation and help
 
-- Documentation: <https://optimaru.github.io/optimaru/> (built from [`docs/`](docs)
+- Documentation: <https://optimaru.com/engine-docs/latest/> (built from [`docs/`](docs)
   with MkDocs, which generates the API reference from the source code). Each minor release
   has its own documentation in the version menu. `latest/` shows the most recent
   release, `dev/` shows `main`, and paths such as `0.13/` and `0.12/` show their respective releases.
