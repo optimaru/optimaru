@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.1
+
+**From 0.19.0.** Documentation site only; the package and its solvers are unchanged.
+
+- **A title and a description per page.** Each page's `<title>` is its heading, where the
+  navigation names many pages alike ("Guide", "Python", "Adding a constraint"), and its meta
+  description is its opening prose instead of the site's one line on every page. Pages carry
+  Open Graph tags from the same title and description.
+- **One indexed copy.** The pages of `dev` and of every release but the newest are `noindex`
+  and have no sitemap, and the GitHub Pages copy is `noindex` as a whole
+  (`build_versioned_docs.py --no-index`), since optimaru.com serves the same site at
+  `/engine-docs/`.
+- **Strict docs builds are strict.** `--strict` builds no longer pass `--quiet`, which hid the
+  warnings they fail on; the two changelog links this caught now work on the site.
+
 ## 0.19.0
 
 **From 0.18.6.** Vehicle routing gains backhauls: visits that collect a load on the way back, and
