@@ -40,6 +40,8 @@ NOT_PROSE = re.compile(r"^(#|<|!\[|\[!\[|\||>|[-*+] |\d+[.)] |\{|:::|!!!|\?\?\?|
 HOME_TITLE = "Metaheuristic optimization engine for Python"
 #: Search engines show about this many characters of a description.
 DESCRIPTION_LENGTH = 160
+#: A setext heading: a line underlined with = or -.
+SETEXT = re.compile(r"\n[ \t]*(=+|-+)[ \t]*$")
 #: A paragraph that opens a guide but does not describe it: the pointer to its Python and C++ pages.
 NOT_A_DESCRIPTION = re.compile(r"^Domain model, constraints and API details")
 #: The attribution sentence a derived use case's guide opens with; the rest of its paragraph, if any,
@@ -67,7 +69,7 @@ def plain(text: str) -> str:
     text = re.sub(r"(`+)(.+?)\1", keep, text, flags=re.S)
     text = re.sub(r"(\\)([\\`*_{}\[\]()#+\-.!<>])", keep, text)  # Markdown backslash escapes
     text = re.sub(r"!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])", r"\1", text)  # inline and reference links
-    text = re.sub(r"</?[A-Za-z][^>]*>", "", text)  # inline HTML tags
+    text = re.sub(r"(?<!\w)</?[A-Za-z][\w-]*(\s[^<>]*)?/?>", "", text)  # inline HTML tags, not a<b
     text = re.sub(r"(?<!\w)(\*{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # *emphasis*, not 2*3
     text = re.sub(r"(?<!\w)(_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # _emphasis_, not snake_case
     text = html.unescape(text)  # before the code spans return: their text stays as written
@@ -97,9 +99,11 @@ def first_paragraph(markdown: str) -> str:
     heading = HEADING.search(prose)
     body = prose[heading.end() :] if heading else prose
     body = re.split(r"^#{2,} ", body, maxsplit=1, flags=re.M)[0]  # the introduction only
-    for block in re.split(r"\n\s*\n", body):
-        block = block.strip()
-        if not block or NOT_PROSE.match(block) or NOT_A_DESCRIPTION.match(block):
+    for raw in re.split(r"\n\s*\n", body):
+        block = raw.strip()
+        if not block or raw.startswith(("    ", "\t")):  # an indented code block
+            continue
+        if NOT_PROSE.match(block) or NOT_A_DESCRIPTION.match(block) or SETEXT.search(block):
             continue
         text = ATTRIBUTION.sub("", ATTRIBUTION_SENTENCE.sub("", plain(block)))
         if text:
@@ -142,8 +146,6 @@ def set_search_meta(markdown: str, page, config) -> None:
         if use_case and use_case.group(1) == "extending":
             # The step-by-step pages open alike; the heading names the use case first.
             use_case_name = name.split(":")[0]
-            if text[1:2].islower():  # a plain capitalised word, not an acronym or a code name
-                text = text[:1].lower() + text[1:]
             text = f"{use_case_name}: {text}" if text else f"{name}."
         elif use_case and not text:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
