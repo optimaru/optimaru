@@ -176,7 +176,7 @@ time-window moves faster, with the same scores. The release also carries the plu
   quadratic assignment, bin packing, box sizing, container loading, assembly line balancing,
   semiconductor scheduling, employee scheduling, pickup and delivery) mark that start as their
   own (`ConstructionSettings::prebuilt`), so a portfolio can replace it. Docs:
-  [Constructions of your own](docs/extending.md#constructions-of-your-own).
+  [Constructions of your own](https://github.com/optimaru/optimaru/blob/main/docs/extending.md#constructions-of-your-own).
 - **A repair of your own beside the greedy one.** `Solver::add_repair_operator` registers a
   `RepairOperator` (`core/optimaru/insert/repair_pool.hpp`), the repair counterpart of a custom
   ruin: every ruin and recreate of the search (the destroy-repair move, the iterated local
@@ -186,7 +186,7 @@ time-window moves faster, with the same scores. The release also carries the plu
   rebuilds in a way the greedy insertion cannot, instead of a move that carries its own ruin and
   repair. Without a
   custom repair nothing is drawn for the repair and every search is unchanged, bit for bit. Docs:
-  [A repair of your own](docs/extending.md#a-repair-of-your-own).
+  [A repair of your own](https://github.com/optimaru/optimaru/blob/main/docs/extending.md#a-repair-of-your-own).
 
 - **Vehicle routing previews moves on a plan with waiting without walking the route.** Where a
   time window opens after a vehicle leaves, a candidate route's arrival times depend on its

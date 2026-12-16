@@ -31,7 +31,7 @@ LINK = re.compile(r"(\]\()([^)\s]+)(\))")
 HEADING = re.compile(r"^# (.+)$", re.M)  # searched outside code blocks: the first is the page heading
 #: A fenced code block: ``` or ~~~ (three or more), closed by a fence at least as long.
 CODE_BLOCK = re.compile(
-    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,}).*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
+    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,})[^`\n]*$.*?^[ \t]*(?P=fence)(?P=mark)*[ \t]*$", re.M | re.S
 )
 #: The opening of a paragraph that is not prose: a heading, HTML, an image or badge, a table, a quote,
 #: a list item, an attribute list, a directive, an admonition or a snippet include.
@@ -44,7 +44,9 @@ DESCRIPTION_LENGTH = 160
 NOT_A_DESCRIPTION = re.compile(r"^Domain model, constraints and API details")
 #: The attribution sentence a derived use case's guide opens with; the rest of its paragraph, if any,
 #: is the description.
-ATTRIBUTION_SENTENCE = re.compile(r"^(Derived from|Extends this repository).*?NOTICE\b[^.!?]*[.!?](\s+|$)", re.S)
+ATTRIBUTION_SENTENCE = re.compile(
+    r"^(Derived from|Extends this repository)(?:[^.!?]|[.!?](?!\s))*?NOTICE\b[^.!?]*[.!?](\s+|$)"
+)
 #: The attribution inside a derived use case's opening sentence, left out of its description.
 ATTRIBUTION = re.compile(r",? derived from the [^(]*\((?:Apache-2\.0)[^)]*\)")
 #: The navigation file scripts/gen_docs_pages.py writes; MkDocs builds it as a page too.
@@ -66,10 +68,11 @@ def plain(text: str) -> str:
     text = re.sub(r"(\\)([\\`*_{}\[\]()#+\-.!<>])", keep, text)  # Markdown backslash escapes
     text = re.sub(r"!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])", r"\1", text)  # inline and reference links
     text = re.sub(r"</?[A-Za-z][^>]*>", "", text)  # inline HTML tags
-    text = re.sub(r"(\*{1,2})(\S(?:.*?\S)?)\1", r"\2", text, flags=re.S)  # *emphasis*, **strong**
+    text = re.sub(r"(?<!\w)(\*{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # *emphasis*, not 2*3
     text = re.sub(r"(?<!\w)(_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # _emphasis_, not snake_case
+    text = html.unescape(text)  # before the code spans return: their text stays as written
     text = re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))].strip(), text)
-    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
@@ -115,8 +118,10 @@ def set_search_meta(markdown: str, page, config) -> None:
         page.meta.setdefault("search", {"exclude": True})
         return
     for key in ("title", "description"):
-        if key in page.meta:
+        if page.meta.get(key):
             page.meta[key] = html.escape(html.unescape(str(page.meta[key])))
+        else:
+            page.meta.pop(key, None)  # an empty value: the computed one applies
     heading = HEADING.search(CODE_BLOCK.sub("", markdown))
     if "title" not in page.meta:
         if page.is_homepage:

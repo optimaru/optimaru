@@ -62,6 +62,8 @@ def test_a_fence_comment_is_not_the_heading():
     text = "Intro text.\n\n~~~bash\n# not a heading\n~~~~\n\n# Real heading\n\nFirst words here.\n\n```\nx\n```\n"
     assert hooks.HEADING.search(hooks.CODE_BLOCK.sub("", text)).group(1) == "Real heading"
     assert hooks.first_paragraph(text) == "First words here."
+    inline = "```python``` opens a fence.\n\n# Real\n\nIntro words.\n\n```\ncode\n```\n"
+    assert hooks.first_paragraph(inline) == "Intro words."
 
 
 def test_prose_may_open_with_bold_a_link_or_a_number():
@@ -80,6 +82,8 @@ def test_an_attribution_sentence_leaves_the_rest_of_its_paragraph():
     assert hooks.first_paragraph(f"# T\n\n{text}") == "The classic FLP."
     only = "Derived from the x example (Apache-2.0), translated; see the [NOTICE](n).\n\nNext one.\n"
     assert hooks.first_paragraph(f"# T\n\n{only}") == "Next one."
+    late = "Derived from the x example (Apache-2.0). It plans routes for fleets. See the NOTICE file.\n"
+    assert hooks.first_paragraph(f"# T\n\n{late}") == late.strip()
 
 
 def test_every_use_case_guide_gets_its_own_title_and_description():
@@ -103,6 +107,11 @@ def test_api_reference_pages_take_the_module_docstring():
     assert hooks.module_summary("optimaru._api").startswith("Solving on the optimaru API")
     assert hooks.module_summary("optimaru.knapsack").startswith("Knapsack")
     assert hooks.module_summary("optimaru.no_such_module") == ""
+
+
+def test_empty_front_matter_is_ignored():
+    meta = _meta("how-it-solves.md", meta={"title": None, "description": ""})
+    assert meta["title"] == "How a solve runs, in the code" and meta["description"]
 
 
 def test_front_matter_wins_and_is_escaped_once():

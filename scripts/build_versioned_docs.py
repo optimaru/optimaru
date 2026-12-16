@@ -19,7 +19,8 @@ of the older releases carry a robots ``noindex`` (their links are still
 followed), and those folders have no sitemap. ``--no-index`` does the same to
 every folder, for a copy of the site that is also served at its preferred
 address (the GitHub Pages copy of optimaru.com's /engine-docs/): a canonical
-link to the other host could name a page it has not deployed yet.
+link to the other host could name a page it has not deployed yet. The
+llms.txt files are not pages and stay as they are.
 
 Run it with the docs requirements, from a clone that has the release tags
 (``git fetch --tags``; a shallow clone has none)::
@@ -145,9 +146,9 @@ def build(tree: Path, out: Path, site_url: str, ref: str, strict: bool) -> None:
     )
     env = {**os.environ, "DISABLE_MKDOCS_2_WARNING": "true", "NO_MKDOCS_2_WARNING": "1"}
     env.pop("OPTIMARU_DOCS_SITE_URL", None)  # the wrapper sets site_url
-    command = [sys.executable, "-m", "mkdocs", "build", "--quiet", "-f", str(wrapper), "-d", str(out)]
-    if strict:
-        command.append("--strict")
+    command = [sys.executable, "-m", "mkdocs", "build", "-f", str(wrapper), "-d", str(out)]
+    # --quiet hides warnings, and --strict then has none to fail on: a strict build shows them.
+    command.append("--strict" if strict else "--quiet")
     try:
         subprocess.run(command, cwd=tree, env=env, check=True)
     finally:
