@@ -1,4 +1,8 @@
 build/
+# coverage builds and tracefiles (CONTRIBUTING.md, "Coverage")
+build-cov/
+coverage/
+.coverage
 cmake-build-*/
 .idea/
 .vscode/

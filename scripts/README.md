@@ -35,6 +35,18 @@ uvx --from build pyproject-build --sdist -o dist .
 python3 scripts/check_sdist.py dist/optimaru-*.tar.gz
 ```
 
+### `lcov_merge_instances.py`: C++ functions counted once per place in the source
+
+gcovr writes a function record for every compiled function, so a header-only template counts once
+per type it was instantiated with. This script merges the records that start on the same source
+line into one function, covered when any of them ran, recounts the totals and writes the paths
+relative to the repository root. CI's `coverage (C++)` job runs it on gcovr's output
+(CONTRIBUTING.md, "Coverage").
+
+```bash
+python3 scripts/lcov_merge_instances.py coverage/cpp.info   # rewrites the file in place
+```
+
 ### `gen_docs_pages.py`, `llms_txt.py`, `mkdocs_hooks.py`: parts of the MkDocs build
 
 Not run by hand: `mkdocs.yml` loads them on every `mkdocs build` / `mkdocs serve`.

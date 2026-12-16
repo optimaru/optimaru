@@ -62,7 +62,7 @@ Issues = "https://github.com/optimaru/optimaru/issues"
 include-package-data = false
 
 [dependency-groups]
-dev = ["pytest", "numpy", "mcp>=2.3,<3", { include-group = "lint" }]
+dev = ["pytest", "pytest-cov", "numpy", "mcp>=2.3,<3", { include-group = "lint" }]
 # What CI's lint job runs. uv.lock pins the versions, so a local run formats as CI does.
 lint = ["ruff", "clang-format"]
 
@@ -80,6 +80,17 @@ cache-keys = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# `uv run pytest --cov --cov-report=lcov:coverage/python.info`: line and function coverage of the
+# package's Python (CI's coverage job; CONTRIBUTING.md has the commands).
+[tool.coverage.run]
+source = ["optimaru"]
+
+[tool.coverage.report]
+exclude_also = [
+  # Script entry points, run as programs and not imported by the tests.
+  'if __name__ == "__main__":',
+]
 
 [tool.ruff]
 line-length = 120

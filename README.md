@@ -614,6 +614,10 @@ and the C++ tests in `tests/<use case>/cpp/`, built under `build/<use case>/`. F
 quality bench, `<ns>_quality_bench`, from `benchmarks/<slug>/cpp/`; it solves instance files
 that Python writes ([benchmarks/README.md](benchmarks/README.md)).
 
+CI also measures line and function coverage of the C++ (the tests above) and of the Python (the
+pytest suite) and shows both in the run's summary; [CONTRIBUTING.md](CONTRIBUTING.md#coverage)
+says what is counted and how to measure it locally.
+
 ## Building and releasing
 
 The distribution is built from this repository by [`setup.py`](setup.py): one
