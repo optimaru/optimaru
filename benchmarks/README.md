@@ -203,7 +203,7 @@ side). The machine was not idle: other sessions' builds and a virtual machine ke
 load average at a median of about 20 in the first window and 12 in the second, with peaks above
 60, but every run kept a core of its own (about 95% CPU), every run used its whole budget, and
 the machine did not sleep (`pmset -g log`). For comparison, Set X's 30 s table in the vehicle
-routing README (measured on 0.12.1 on 2026-11-30) has a mean gap of 1.45%, between this table's
+routing README (measured on 0.19.1 on 2026-12-17) has a mean gap of 1.42%, between this table's
 10 s and 60 s rows.
 
 <!-- budgets:start -->
@@ -238,95 +238,41 @@ their "Latest run" lines.
 
 The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and
 every results block and homepage data set names it. The whole set was measured again there
-from 2026-11-29 22:39 to 2026-11-30 05:12 KST, with the 0.13.0 runs of three use cases at
-09:18 to 09:38 (the results blocks carry the publishing date, 2026-11-30): on optimaru
-0.12.1, except the engine's runs of the use cases where 0.13.0's search change shows,
-measured again on 0.13.0 once it was released during the run. #207 (a use case's move that
-finds nothing hands its step to the move mix) can change the search of every use case with
-moves of its own; on the benchmark instances seeded traces of the two versions differ in
-pickup and delivery, bin packing, box sizing and project job scheduling, whose engine runs
-(the generated tables, Li & Lim, Falkenauer, RG30 and its generated instances) are 0.13.0's.
-School timetabling's ladder is 0.13.0's too (#205 changes its Python path, not its C++), and
-the additions of #202 to #204 keep default solves bit for bit. Box sizing and bin packing
-gave the same result on every instance on both versions; project job scheduling moved on 2
-of the 20 rows of its comparison and 10 of its 20 generated RCPSP instances (4 shorter, 6
-longer), and repeated RG30. The 0.13.0 runs of bin packing (both solvers of the Falkenauer
-table), box sizing and project job scheduling were made later the same morning (09:18 to
-09:38), at most ten threads again, with the other work on the machine moved to the
-efficiency cores. One CP-SAT job at a time (8 workers) beside two single-threaded jobs, at
-most ten solver threads on twelve performance cores, with builds and other work kept to the
-efficiency cores (`taskpolicy -b` on macOS). In the generated comparisons that means the
-engine's runs and CP-SAT's were made at the same time, not one after the other, except in
-the tables whose engine column is a later 0.13.0 run (box sizing, pickup and delivery,
-project job scheduling and its RG30 tables, school timetabling). Box sizing and container
-loading, whose tables came with their use cases on 2026-11-28 with CP-SAT on four workers,
-are now measured the same way, on eight. The VRPTW tables of vehicle routing (Solomon,
-Gehring & Homberger) were measured in the same session, four single-threaded runs side by
-side (`--jobs 4`), once the CP-SAT jobs had ended; Augerat Set A ran beside the Solomon
-runs, and the 0.13.0 runs, two single-threaded jobs, beside the last 25 minutes of the
-Gehring & Homberger runs. Augerat Set A was read from a cache filled from a mirror (each
-file checked against its pinned SHA-256), as the CVRPLIB site did not answer that night. The
-last runs of the night, from 04:58, were school timetabling's track 1 and container
-loading's engine-only tables (where the fewest containers is known, then vehicle loads), one
-after the other; track 1 and the known-optimum table ran beside the last two 0.13.0 jobs,
-and the vehicle-load table ran alone.
+from 2026-12-17 00:16 to 07:58 KST on optimaru 0.19.1 (the wheel from PyPI; its search is
+0.19.0's) and OR-Tools 9.15.6755, at most ten solver threads at once, with the measuring
+session's builds kept to the efficiency cores (`taskpolicy -b` on macOS) and the solvers at
+normal priority. The generated comparisons ran first, the engine's runs in four
+single-threaded lanes; then one CP-SAT job at a time (8 workers) beside the CVRPLIB Set X,
+Set A and Solomon runs and the engine's Li & Lim runs (`--all`, one thread); then Gehring &
+Homberger with four runs side by side (`--jobs 4`). Solomon was run again at 07:44 with
+`--jobs 4` as well, as its table is published with Gehring & Homberger's. Each phase started
+only once the one-minute load average had stayed under 6 for five minutes; while the solvers
+ran it had a median of 11 in the first phase, 6 in the second and 9 in the third (16 cores),
+and the machine did not sleep. Set A was read from a cache filled from a mirror (each file
+checked against its pinned SHA-256). School timetabling's track 1 and container loading's
+engine-only tables were not measured again and keep their dates.
 
-How far a number repeats differs by use case. Against the tables this run
-replaced (2026-11-24 on optimaru 0.6.0; box sizing and container loading 2026-11-28),
-with nine releases between them:
+How far a number repeats differs by use case. Against the tables this run replaced
+(2026-11-30 on optimaru 0.12.1 and 0.13.0), with the releases up to 0.19.0 between them:
 
-- Generated comparisons: the engine's score was the same on 206 of the 380
-  instances (19 × 20): on all 20 of box sizing, container loading and tournament
-  scheduling, on 17 to 19 of employee scheduling, knapsack, project-job scheduling
-  and quadratic assignment, on 8 to 14 of facility location, flight crew
-  scheduling, max-cut, order picking and task assigning, and on 5 or fewer of bed
-  allocation, conference scheduling, food packaging, maintenance scheduling,
-  meeting scheduling, semiconductor scheduling and sports league scheduling. Where
-  many moved they moved both ways (bed allocation 6 better and 9 worse, conference
-  scheduling 10 and 9, meeting scheduling 8 and 10, sports league scheduling 11 and
-  9): the changes
-  since 0.6.0 (among them the move table of 0.12.1) draw other random numbers in
-  those searches. The median move was under 0.5% in conference scheduling, facility
-  location, food packaging and maintenance scheduling, and 2 to 3% in bed allocation,
-  meeting scheduling and sports league scheduling. Semiconductor scheduling leans
-  worse (5 better, 11 worse, median 1.6%), within the run-to-run spread its README
-  describes. Maintenance scheduling `medium` went from `-12237soft` to `-9257soft`, and
-  `large-4` from `-1291soft` to `-2270soft`. Tournament scheduling's `xlarge` reads
-  `-5.164soft` where it read `-5.1640soft`: the same score, printed without the trailing zero.
-- School timetabling's ladder (now published by the shared runner, with the same
-  `validate.py` penalties as the track-2 harness before) moved on all 20 schools, 9
-  better and 11 worse. It moves as much from run to run: the 0.12.1 run of this session
-  and the 0.13.0 run in the table, of the same C++ search, split 10 and 10 as well,
-  most within 6% and one school by 48%. Track 1 gave the engine 175, 345 and 678 (175,
-  350 and 679 before). The pickup-delivery generated table is now published by the
-  shared runner too (`r<requests>` is the old table's instance seed 0, `r<requests>-2`
-  seed 1; the solver seed is now 1, where the old table used 0): on 0.13.0 the engine
-  repeated every distance up to 50 requests, and from 75
-  to 200 requests it was shorter on five of the six instances (by 0.04% to 0.63%) and
-  0.11% longer on `r75-2`.
-- Public sets: the engine's result was the same on every row of Falkenauer bin
-  packing (24); on Li & Lim, measured on 0.13.0, it moved on two of the 56 whole
-  instances, both for the worse: `lr202` from 3 / 1,197.4 to 4 / 1,249.7 and `lrc203` from
-  3 / 1,088.5 to 4 / 1,090. The 0.12.1 run earlier in the same session gave `lrc203` the
-  same 4 / 1,090 and `lr202` the old 3 / 1,197.4 (and `lrc202` 5.3 shorter than both
-  tables), so only `lr202` points at 0.13.0's change. Seeded step-limited runs of all 56
-  instances (3 seeds, 2M steps, 0.12.1 against 0.13.0) agreed on 159 of 168 runs, with 1,230
-  against 1,232 vehicles in all; `lr202` drifts on its own (12 seeds at 5M steps: 3.08 to
-  3.33 vehicles on average). On RG30 `Pat5` went from 72
-  to 71; on the generated RCPSP instances 9 of 20 repeated, 6 shorter and 5 longer;
-  QAPLIB repeated on 16 of 28 (mean gap 0.26% to 0.23%, worst 1.63% to 1.91%); SALBP-1
-  on 17 of 20, with more stations on `instance_n=100_250` (24 to 25) and on two of the
-  1000-task instances (530 to 532, 555 to 569).
-- Vehicle routing moved most: on CVRPLIB Set X 1 of 100 gaps repeated and the mean
-  gap went from 1.35% to 1.45% (45 shorter, 54 longer; the 100-200 bucket from 0.71%
-  to 1.04%; OR-Tools repeated 86), and on Set A 23 of 27 repeated and the mean gap went
-  from 0.13% to 0.11%. The VRPTW mean gaps went from 0.96% to 0.93% (engine) and stayed
-  at 1.81% (OR-Tools, 53 of 56 gaps repeated) on Solomon, and went from 6.22% to 6.28%
-  and 12.92% to 13.21% (201 of 300 repeated) on Gehring & Homberger, with four runs side
-  by side where the tables before had two.
-- CP-SAT's result was the same on 250 of the 380 generated instances (eight
-  workers under a time limit; box sizing's ten moved with the change from four
-  workers).
+- Generated comparisons: the engine's score was the same on 230 of the 420 instances
+  (21 × 20): on all 20 of box sizing and tournament scheduling, on 18 or 19 of
+  container loading, employee scheduling, knapsack, project job scheduling and
+  quadratic assignment, and on 3 or fewer of conference scheduling, maintenance
+  scheduling, meeting scheduling, school timetabling and sports league scheduling.
+  Where many moved they moved both ways (conference scheduling 12 better and 6
+  worse, maintenance scheduling 10 and 8, meeting scheduling 10 and 9, school
+  timetabling 6 and 14, sports league scheduling 6 and 11). CP-SAT's result was the
+  same on 281 of them (eight workers under a time limit).
+- Public sets: the engine repeated every row of Falkenauer bin packing (24), 79 of the
+  80 Li & Lim rows (one shorter), 4 of 5 RG30 rows, 17 of 28 QAPLIB instances (5
+  better, 6 worse) and 13 of 20 SALBP-1 instances (5 with fewer stations, 2 with more).
+- Vehicle routing moved most, as single 30-second runs do: on CVRPLIB Set X 5 of 100
+  gaps repeated (50 shorter, 45 longer) and the mean gap went from 1.45% to 1.42%; on
+  Set A 21 of 27 repeated and the mean went from 0.11% to 0.14%. On Solomon the mean
+  went from 0.93% to 0.63% (20 shorter, 12 longer) and on Gehring & Homberger from
+  6.28% to 5.74% (166 shorter, 109 longer). OR-Tools repeated 79 of Set X, 51 of
+  Solomon and 219 of Gehring & Homberger.
 
 Bed allocation, facility location, food packaging, knapsack, maintenance
 scheduling, max-cut, quadratic assignment and sports league scheduling search in

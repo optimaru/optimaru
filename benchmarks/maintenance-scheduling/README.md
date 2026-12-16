@@ -26,26 +26,26 @@ Every cell is the score of that solver's final solution under the use case's own
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
-| small | 14 jobs / 3 crews / 40 dates | 0hard/-3144soft | **0hard/-3133soft** |
-| small-2 | 14 jobs / 3 crews / 40 dates | 0hard/-14098soft | **0hard/-14097soft** |
-| small-3 | 14 jobs / 3 crews / 40 dates | **0hard/-8149soft** | **0hard/-8149soft** |
+| small | 14 jobs / 3 crews / 40 dates | 0hard/-3143soft | **0hard/-3133soft** |
+| small-2 | 14 jobs / 3 crews / 40 dates | **0hard/-14094soft** | 0hard/-14098soft |
+| small-3 | 14 jobs / 3 crews / 40 dates | 0hard/-8152soft | **0hard/-8149soft** |
 | small-4 | 14 jobs / 3 crews / 40 dates | **0hard/-24141soft** | **0hard/-24141soft** |
 | small-5 | 14 jobs / 3 crews / 40 dates | **0hard/-9083soft** | **0hard/-9083soft** |
-| small-6 | 14 jobs / 3 crews / 40 dates | 0hard/-127soft | **0hard/-102soft** |
-| medium | 28 jobs / 4 crews / 60 dates | **0hard/-9257soft** | — (no solution in time) |
-| medium-2 | 28 jobs / 4 crews / 60 dates | **0hard/-10294soft** | — (no solution in time) |
-| medium-3 | 28 jobs / 4 crews / 60 dates | **0hard/-9104soft** | — (no solution in time) |
-| medium-4 | 28 jobs / 4 crews / 60 dates | **0hard/-236soft** | — (no solution in time) |
-| medium-5 | 28 jobs / 4 crews / 60 dates | **0hard/-6123soft** | — (no solution in time) |
-| medium-6 | 28 jobs / 4 crews / 60 dates | **0hard/-16235soft** | — (no solution in time) |
-| large | 48 jobs / 5 crews / 80 dates | **0hard/-255soft** | — (no solution in time) |
-| large-2 | 48 jobs / 5 crews / 80 dates | **0hard/-394soft** | — (no solution in time) |
-| large-3 | 48 jobs / 5 crews / 80 dates | **0hard/-280soft** | — (no solution in time) |
-| large-4 | 48 jobs / 5 crews / 80 dates | **0hard/-2270soft** | — (no solution in time) |
-| large-5 | 48 jobs / 5 crews / 80 dates | **0hard/-11173soft** | — (no solution in time) |
-| xlarge | 96 jobs / 8 crews / 120 dates | **0hard/-8407soft** | — (no solution in time) |
-| xlarge-2 | 96 jobs / 8 crews / 120 dates | **0hard/-8438soft** | — (no solution in time) |
-| xlarge-3 | 96 jobs / 8 crews / 120 dates | **0hard/-30552soft** | — (no solution in time) |
+| small-6 | 14 jobs / 3 crews / 40 dates | 0hard/-108soft | **0hard/-102soft** |
+| medium | 28 jobs / 4 crews / 60 dates | **0hard/-10259soft** | — (no solution in time) |
+| medium-2 | 28 jobs / 4 crews / 60 dates | **0hard/-10291soft** | — (no solution in time) |
+| medium-3 | 28 jobs / 4 crews / 60 dates | **0hard/-9080soft** | — (no solution in time) |
+| medium-4 | 28 jobs / 4 crews / 60 dates | **0hard/-218soft** | — (no solution in time) |
+| medium-5 | 28 jobs / 4 crews / 60 dates | **0hard/-6114soft** | — (no solution in time) |
+| medium-6 | 28 jobs / 4 crews / 60 dates | **0hard/-16245soft** | — (no solution in time) |
+| large | 48 jobs / 5 crews / 80 dates | **0hard/-244soft** | — (no solution in time) |
+| large-2 | 48 jobs / 5 crews / 80 dates | **0hard/-410soft** | — (no solution in time) |
+| large-3 | 48 jobs / 5 crews / 80 dates | **0hard/-285soft** | — (no solution in time) |
+| large-4 | 48 jobs / 5 crews / 80 dates | **0hard/-2265soft** | — (no solution in time) |
+| large-5 | 48 jobs / 5 crews / 80 dates | **0hard/-11189soft** | — (no solution in time) |
+| xlarge | 96 jobs / 8 crews / 120 dates | **0hard/-8381soft** | — (no solution in time) |
+| xlarge-2 | 96 jobs / 8 crews / 120 dates | **0hard/-10460soft** | — (no solution in time) |
+| xlarge-3 | 96 jobs / 8 crews / 120 dates | **0hard/-32540soft** | — (no solution in time) |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

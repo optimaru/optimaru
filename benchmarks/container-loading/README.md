@@ -58,7 +58,7 @@ Every cell is the score of that solver's final solution under the use case's own
 | medium-2 | 15 items / 5 containers (optimum 3) | **0hard/-3soft** | **0hard/-3soft** |
 | medium-3 | 15 items / 5 containers (optimum 3) | **0hard/-3soft** | **0hard/-3soft** |
 | medium-4 | 15 items / 5 containers (optimum 3) | **0hard/-3soft** | **0hard/-3soft** |
-| large | 32 items / 6 containers (optimum 4) | **0hard/-4soft** | 0hard/-5soft |
+| large | 32 items / 6 containers (optimum 4) | **0hard/-5soft** | **0hard/-5soft** |
 | large-2 | 32 items / 6 containers (optimum 4) | **0hard/-5soft** | **0hard/-5soft** |
 | large-3 | 32 items / 6 containers (optimum 4) | **0hard/-5soft** | **0hard/-5soft** |
 | large-4 | 32 items / 6 containers (optimum 4) | **0hard/-4soft** | 0hard/-5soft |
@@ -67,7 +67,7 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-3 | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
 | xlarge-4 | 500 items / 30 containers (optimum 20) | 0hard/-21soft | not run (size cap) |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 Every instance is `perfect_packing(containers, boxes per container, seed)` of
