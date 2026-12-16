@@ -95,7 +95,7 @@ def test_the_banner_script_override_matches_the_theme_but_for_the_base():
 def test_noindex_goes_once_into_every_page(tmp_path):
     (tmp_path / "a").mkdir()
     (tmp_path / "a" / "index.html").write_text("<html><head><title>a</title></head></html>")
-    (tmp_path / "404.html").write_text("<html><head></head></html>")
+    (tmp_path / "404.html").write_text('<html><HEAD prefix="og: x"></HEAD></html>')
     (tmp_path / "sitemap.xml").write_text("<urlset></urlset>")
     (tmp_path / "a" / "sitemap.xml.gz").write_bytes(b"")
     assert docs.mark_noindex(tmp_path) == 2

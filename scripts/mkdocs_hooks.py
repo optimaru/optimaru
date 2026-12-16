@@ -179,8 +179,11 @@ def on_post_build(config):
         shutil.rmtree(page)
     sitemap = site / "sitemap.xml"
     if sitemap.is_file():
-        url = re.escape(f"{config.site_url or ''}{page.name}/")
-        xml = re.sub(rf"\s*<url>\s*<loc>{url}</loc>.*?</url>", "", sitemap.read_text(encoding="utf-8"), flags=re.S)
+        # The address is site_url + SUMMARY/, or /SUMMARY/ when the site has no site_url.
+        url = re.escape(f"{page.name}/")
+        xml = re.sub(
+            rf"\s*<url>\s*<loc>[^<]*?/?{url}</loc>.*?</url>", "", sitemap.read_text(encoding="utf-8"), flags=re.S
+        )
         sitemap.write_text(xml, encoding="utf-8")
         with gzip.GzipFile(site / "sitemap.xml.gz", "wb", mtime=0) as packed:
             packed.write(xml.encode())

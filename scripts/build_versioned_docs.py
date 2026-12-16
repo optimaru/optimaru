@@ -215,6 +215,7 @@ def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
 
 NOINDEX = '<meta name="robots" content="noindex, follow">'
 SITEMAPS = ("sitemap.xml", "sitemap.xml.gz")
+HEAD = re.compile(r"<head\b[^>]*>", re.I)
 
 
 def mark_noindex(folder: Path) -> int:
@@ -226,9 +227,10 @@ def mark_noindex(folder: Path) -> int:
     count = 0
     for page in folder.rglob("*.html"):
         text = page.read_text(encoding="utf-8")
-        if NOINDEX in text or "<head>" not in text:
+        head = HEAD.search(text)
+        if NOINDEX in text or not head:
             continue
-        page.write_text(text.replace("<head>", f"<head>\n{NOINDEX}", 1), encoding="utf-8")
+        page.write_text(f"{text[: head.end()]}\n{NOINDEX}{text[head.end() :]}", encoding="utf-8")
         count += 1
     return count
 
