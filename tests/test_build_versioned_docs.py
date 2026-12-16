@@ -102,3 +102,13 @@ def test_noindex_goes_once_into_every_page(tmp_path):
     assert not (tmp_path / "sitemap.xml").exists() and not (tmp_path / "a" / "sitemap.xml.gz").exists()
     assert docs.mark_noindex(tmp_path) == 0
     assert (tmp_path / "a" / "index.html").read_text().count(docs.NOINDEX) == 1
+
+
+def test_the_root_holds_the_newest_release_sitemap(tmp_path):
+    (tmp_path / "0.9").mkdir()
+    (tmp_path / "0.9" / "sitemap.xml").write_text("<loc>https://example.org/docs/0.9/</loc>")
+    (tmp_path / "0.9" / "sitemap.xml.gz").write_bytes(b"gz")
+    assert docs.copy_root_sitemap(tmp_path, "0.9")
+    assert (tmp_path / "sitemap.xml").read_text() == "<loc>https://example.org/docs/0.9/</loc>"
+    assert (tmp_path / "sitemap.xml.gz").read_bytes() == b"gz"
+    assert not docs.copy_root_sitemap(tmp_path, "0.8")

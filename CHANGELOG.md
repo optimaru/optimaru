@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Documentation site only.
+
+- **The GitHub Pages copy is indexed again.** 0.19.1 made it `noindex` so that optimaru.com's
+  copy at `/engine-docs/` would be the only one; that took the docs out of the search results
+  for the name before optimaru.com's copy could take their place. dev and the older releases
+  stay `noindex`.
+- **A sitemap at the root of the docs.** `latest/sitemap.xml` lists the newest release's pages
+  under `<minor>/`, outside its own folder, which a sitemap may not do; the build also copies it
+  to the root (`/engine-docs/sitemap.xml` on optimaru.com).
+
 ## 0.19.1
 
 **From 0.19.0.** Documentation site only; the package and its solvers are unchanged.
