@@ -375,8 +375,9 @@ jobs:
           lcov: |
             C++ (engine and use-case C++ tests)=cpp.info
             Python (pytest)=python.info
-          min-lines: "0"
-          min-functions: "0"
+          # The totals CI measured, rounded down: raise them when coverage goes up.
+          min-lines: "96"
+          min-functions: "97"
 
   vehicle-routing-benchmark:
     needs: use-cases
