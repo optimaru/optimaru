@@ -53,6 +53,7 @@ optimaru-mcp = "optimaru.mcp:main"
 
 [project.urls]
 Homepage = "https://optimaru.com"
+Documentation = "https://optimaru.com/engine-docs/latest/"
 Source = "https://github.com/optimaru/optimaru"
 Issues = "https://github.com/optimaru/optimaru/issues"
 

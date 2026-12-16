@@ -17,8 +17,8 @@ format, written from the same pages as the site on every build:
 
 They sit at the root of each version built since they were added (`dev/llms.txt`, and every
 release from the one after 0.13), and the site's root holds the newest release's pair, or dev's
-while no release has them: <https://optimaru.github.io/optimaru/llms.txt> and
-<https://optimaru.github.io/optimaru/llms-full.txt>. Give an assistant one of these addresses when
+while no release has them: <https://optimaru.com/engine-docs/llms.txt> and
+<https://optimaru.com/engine-docs/llms-full.txt>. Give an assistant one of these addresses when
 it should answer from the documentation rather than from what it remembers.
 
 ## The MCP server
