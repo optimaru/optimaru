@@ -55,6 +55,7 @@ def test_shorten_keeps_whole_sentences():
     first = "a" * 159 + "."
     assert hooks.shorten(f"{first} More text.") == first
     assert hooks.shorten("Short. " + "word " * 60).endswith("…")
+    assert not hooks.shorten("x" * 100 + " such as e.g. late acceptance " + "y " * 40).endswith("e.g.")
 
 
 def test_a_fence_comment_is_not_the_heading():
@@ -69,6 +70,9 @@ def test_prose_may_open_with_bold_a_link_or_a_number():
     assert hooks.first_paragraph('--8<-- "CHANGELOG.md"\n') == ""
     assert hooks.first_paragraph("# T\n\n!!! note\n    Careful.\n\nReal text.\n") == "Real text."
     assert hooks.plain("A <br> tag and [ref][r] link") == "A tag and ref link"
+    assert (
+        hooks.plain(r"R&amp;D when a < b and c > d, costs \_per\_ unit") == "R&D when a < b and c > d, costs _per_ unit"
+    )
 
 
 def test_an_attribution_sentence_leaves_the_rest_of_its_paragraph():
@@ -101,10 +105,10 @@ def test_api_reference_pages_take_the_module_docstring():
     assert hooks.module_summary("optimaru.no_such_module") == ""
 
 
-def test_front_matter_wins_and_its_preview_is_escaped():
-    meta = _meta("how-it-solves.md", meta={"title": 'A "quoted" title', "description": "R&D"})
-    assert meta["title"] == 'A "quoted" title' and meta["description"] == "R&D"
-    assert meta["og_title"] == "A &quot;quoted&quot; title" and meta["og_description"] == "R&amp;D"
+def test_front_matter_wins_and_is_escaped_once():
+    meta = _meta("how-it-solves.md", meta={"title": 'A "quoted" title', "description": "R&amp;D"})
+    assert meta["title"] == meta["og_title"] == "A &quot;quoted&quot; title"
+    assert meta["description"] == meta["og_description"] == "R&amp;D"
 
 
 def test_the_navigation_page_leaves_the_site_and_its_sitemap(tmp_path):

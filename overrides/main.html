@@ -9,8 +9,8 @@
 {% endblock %}
 
 {#- Link previews (Open Graph): the page's title and description, as in <head>.
-    scripts/mkdocs_hooks.py gives each page its own and escapes them (og_title,
-    og_description); the fallbacks are escaped here. -#}
+    scripts/mkdocs_hooks.py gives each page its own, escaped, as og_title and
+    og_description; the fallbacks are escaped here. -#}
 {% block extrahead %}
   {%- set og_title = page.meta.og_title if page.meta and page.meta.og_title else (page.title | striptags | e if page.title and not page.is_homepage else config.site_name | e) %}
   <meta property="og:type" content="website">

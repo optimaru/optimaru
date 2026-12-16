@@ -54,7 +54,7 @@ NAV_FILE = "SUMMARY.md"
 def plain(text: str) -> str:
     """Markdown inline text as plain text: link targets, code marks, emphasis and line breaks removed.
 
-    Code spans keep their text as it is (``__init__.py``, ``a * b``).
+    Code spans and backslash-escaped characters keep their text as it is (``__init__.py``, ``a * b``).
     """
     spans: list[str] = []
 
@@ -63,12 +63,13 @@ def plain(text: str) -> str:
         return f"\0{len(spans) - 1}\0"
 
     text = re.sub(r"(`+)(.+?)\1", keep, text, flags=re.S)
+    text = re.sub(r"(\\)([\\`*_{}\[\]()#+\-.!<>])", keep, text)  # Markdown backslash escapes
     text = re.sub(r"!?\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])", r"\1", text)  # inline and reference links
-    text = re.sub(r"<[^>]+>", "", text)  # inline HTML
+    text = re.sub(r"</?[A-Za-z][^>]*>", "", text)  # inline HTML tags
     text = re.sub(r"(\*{1,2})(\S(?:.*?\S)?)\1", r"\2", text, flags=re.S)  # *emphasis*, **strong**
     text = re.sub(r"(?<!\w)(_{1,2})(\S(?:.*?\S)?)\1(?!\w)", r"\2", text, flags=re.S)  # _emphasis_, not snake_case
     text = re.sub(r"\0(\d+)\0", lambda match: spans[int(match.group(1))].strip(), text)
-    return re.sub(r"\s+", " ", text).strip()
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
 
 
 def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
@@ -76,7 +77,7 @@ def shorten(text: str, limit: int = DESCRIPTION_LENGTH) -> str:
     to whole words with an ellipsis."""
     if len(text) <= limit:
         return text
-    sentences = re.split(r"(?<=[.!?])\s+", text)
+    sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9`\"'(])", text)  # not after "e.g. late"
     kept = ""
     for sentence in sentences:
         if len(kept) + bool(kept) + len(sentence) > limit:
@@ -106,14 +107,16 @@ def first_paragraph(markdown: str) -> str:
 def set_search_meta(markdown: str, page, config) -> None:
     """Give ``page`` a <title> and a meta description of its own (see the module docstring).
 
-    The theme writes ``title`` and ``description`` into <title> and an attribute as they are, so the
-    values set here are HTML-escaped; front matter values are left as written. ``og_title`` and
-    ``og_description``, for overrides/main.html, are always escaped.
+    The theme writes ``title`` and ``description`` into <title> and an attribute as they are, so they
+    are HTML-escaped here, front matter values too; ``og_title`` and ``og_description``, for
+    overrides/main.html, are the same values.
     """
     if page.file.src_uri == NAV_FILE:
         page.meta.setdefault("search", {"exclude": True})
         return
-    own = {key: html.escape(str(page.meta[key])) for key in ("title", "description") if key in page.meta}
+    for key in ("title", "description"):
+        if key in page.meta:
+            page.meta[key] = html.escape(html.unescape(str(page.meta[key])))
     heading = HEADING.search(CODE_BLOCK.sub("", markdown))
     if "title" not in page.meta:
         if page.is_homepage:
@@ -126,7 +129,7 @@ def set_search_meta(markdown: str, page, config) -> None:
             if module:
                 summary = module_summary(module.group(1)) or config.site_description
                 page.meta["description"] = html.escape(shorten(f"API reference: {summary}"))
-            set_preview_meta(page, own)
+            set_preview_meta(page)
             return
         text = first_paragraph(markdown)
         name = plain(heading.group(1)) if heading else page.title
@@ -141,7 +144,7 @@ def set_search_meta(markdown: str, page, config) -> None:
             text = f"{name} with optimaru, a metaheuristic optimization engine for Python: the model, its constraints and how to solve it."
         if text:
             page.meta["description"] = html.escape(shorten(text))
-    set_preview_meta(page, own)
+    set_preview_meta(page)
 
 
 def module_summary(module: str) -> str:
@@ -154,12 +157,11 @@ def module_summary(module: str) -> str:
     return plain(docstring.split("\n\n")[0])
 
 
-def set_preview_meta(page, own: dict[str, str]) -> None:
-    """The escaped title and description for the link-preview tags: front matter's, else the hook's."""
+def set_preview_meta(page) -> None:
+    """The link-preview tags' title and description: the page's own, escaped above."""
     for key in ("title", "description"):
-        value = own.get(key, page.meta.get(key))
-        if value:
-            page.meta[f"og_{key}"] = value
+        if page.meta.get(key):
+            page.meta[f"og_{key}"] = page.meta[key]
 
 
 def on_post_build(config):
