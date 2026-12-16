@@ -135,7 +135,7 @@ workflow run). It fails when the total falls below the floors set in `ci.yml` (`
 Locally (gcovr from PyPI; on macOS, add `--gcov-executable "xcrun llvm-cov gcov"`):
 
 ```sh
-cmake -B build-cov -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
+cmake -B build-cov -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=--coverage -fprofile-update=atomic -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
 cmake --build build-cov -j && ctest --test-dir build-cov
 uvx gcovr --root . --filter core/ --filter optimaru/ --lcov coverage/cpp.info --txt-summary build-cov
 python3 scripts/lcov_merge_instances.py coverage/cpp.info

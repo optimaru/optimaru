@@ -314,10 +314,12 @@ jobs:
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: coverage-cpp
+      # Atomic counter updates: multi-start solves run on threads, and plain updates lose
+      # increments between them (gcov then reads negative counts).
       - name: Configure (gcc --coverage, -O0)
         run: >-
           cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          "-DCMAKE_CXX_FLAGS=--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
+          "-DCMAKE_CXX_FLAGS=--coverage -fprofile-update=atomic -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
       - name: Build
         run: cmake --build build -j4
       - name: Test
@@ -327,7 +329,8 @@ jobs:
       - name: LCOV
         run: |
           mkdir -p coverage
-          uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' -j4 --lcov coverage/cpp.info build
+          uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' -j4 \
+            --gcov-ignore-parse-errors=negative_hits.warn_once_per_file --lcov coverage/cpp.info build
           python3 scripts/lcov_merge_instances.py coverage/cpp.info
       - uses: actions/upload-artifact@v4
         with:
