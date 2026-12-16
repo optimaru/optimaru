@@ -104,8 +104,8 @@ jobs:
       - name: Engine license headers present
         run: python3 scripts/check_license_headers.py
       - uses: astral-sh/setup-uv@v5
-      - name: Constraint-spec base, shared solve steps, use-case lists, the benchmark publisher and the MCP listing files (pure Python, no extension needed)
-        run: uv run --no-project --python 3.14 --with pytest --with numpy python -m pytest -q tests/test_constraint.py tests/test_layout.py tests/test_solve_helpers.py tests/test_publish_benchmarks.py tests/test_mcp_listing.py
+      - name: Constraint-spec base, shared solve steps, use-case lists, the benchmark publisher, the MCP listing files and the LCOV merge (pure Python, no extension needed)
+        run: uv run --no-project --python 3.14 --with pytest --with numpy python -m pytest -q tests/test_constraint.py tests/test_layout.py tests/test_solve_helpers.py tests/test_publish_benchmarks.py tests/test_mcp_listing.py tests/test_lcov_merge_instances.py
 
   # ruff and clang-format at the versions uv.lock pins (the `lint` dependency group);
   # CONTRIBUTING.md has the commands that fix what this job reports.
@@ -295,6 +295,85 @@ jobs:
           if [ -z "$runner" ]; then echo "no comparison runner"; exit 0; fi
           # One instance per scale: the seeds a ladder repeats a scale on add time, not paths.
           uv run --python 3.14 python -m "$(dirname "$runner").benchmark" --seconds 1 --workers 2 --cpsat-grace 20 --one-per-scale
+
+  # Line and function coverage, in jobs of their own so the jobs above keep their Release
+  # builds and their times. C++: the engine tests and every use case's C++ tests (ctest), built
+  # with gcc --coverage at -O0, counted over core/ and optimaru/*/cpp/ (tests, demos and benches
+  # are not counted). Python: the whole pytest suite on every extension, counted over the
+  # package's Python (optimaru/). The C++ row counts only what the C++ tests run: the
+  # extensions the Python tests call are Release builds. The `coverage` job writes both rows
+  # to the run's summary and fails when the total drops below the floors (CONTRIBUTING.md,
+  # "Coverage").
+  coverage-cpp:
+    name: coverage (C++)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: coverage-cpp
+      - name: Configure (gcc --coverage, -O0)
+        run: >-
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          "-DCMAKE_CXX_FLAGS=--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
+      - name: Build
+        run: cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j2
+      # A template counts once per place in the source, not once per instance
+      # (scripts/lcov_merge_instances.py).
+      - name: LCOV
+        run: |
+          mkdir -p coverage
+          uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' -j4 --lcov coverage/cpp.info build
+          python3 scripts/lcov_merge_instances.py coverage/cpp.info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-cpp
+          path: coverage/cpp.info
+
+  coverage-python:
+    name: coverage (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: coverage-python
+      - name: Install (builds every extension)
+        run: uv sync --python 3.14 --all-groups
+        env:
+          CC: ccache cc
+          CXX: ccache c++
+      - name: Test
+        run: uv run --python 3.14 python -m pytest -q --cov --cov-report=lcov:coverage/python.info
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-python
+          path: coverage/python.info
+
+  coverage:
+    needs: [coverage-cpp, coverage-python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - uses: optimaru/.github/actions/coverage@main
+        with:
+          title: optimaru
+          lcov: |
+            C++ (engine and use-case C++ tests)=cpp.info
+            Python (pytest)=python.info
+          min-lines: "0"
+          min-functions: "0"
 
   vehicle-routing-benchmark:
     needs: use-cases

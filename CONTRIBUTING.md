@@ -116,6 +116,33 @@ them correct and as fast as before.
 - Engine code is snake_case functions and PascalCase types, in the flat
   `optimaru::` namespace. Use-case code keeps its own style (camelCase).
 
+## Coverage
+
+CI's `coverage (C++)` and `coverage (Python)` jobs measure line and function coverage, and the
+`coverage` job writes both as rows of one table in the run's summary (the Summary page of the
+workflow run). It fails when the total falls below the floors set in `ci.yml` (`min-lines`,
+`min-functions`): raise them when coverage goes up, never lower them to make a PR pass.
+
+- **C++**: the engine tests and every use case's C++ tests (`ctest`), built with `--coverage` at
+  `-O0`, counted over `core/` and `optimaru/*/cpp/` (tests, demos and benches are not counted).
+  A template counts once per place in the source, covered when any of its instances ran
+  (`scripts/lcov_merge_instances.py`); a template no test instantiates is not compiled and so not
+  counted at all. The C++ the Python tests run through the extensions is not counted: those are
+  Release builds.
+- **Python**: the whole `pytest` suite with every extension built, counted over the package's
+  Python (`optimaru/`; `[tool.coverage]` in `pyproject.toml`).
+
+Locally (gcovr from PyPI; on macOS, add `--gcov-executable "xcrun llvm-cov gcov"`):
+
+```sh
+cmake -B build-cov -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=--coverage -O0" -DCMAKE_EXE_LINKER_FLAGS=--coverage
+cmake --build build-cov -j && ctest --test-dir build-cov
+uvx gcovr --root . --filter core/ --filter optimaru/ --lcov coverage/cpp.info --txt-summary build-cov
+python3 scripts/lcov_merge_instances.py coverage/cpp.info
+
+uv sync && uv run pytest -q --cov --cov-report=lcov:coverage/python.info --cov-report=term
+```
+
 ## Pull requests
 
 - Everything is in English: code, comments, docs, commit messages.
