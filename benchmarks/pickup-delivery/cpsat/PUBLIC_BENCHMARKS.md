@@ -71,18 +71,18 @@ leg rounded to a tenth of a unit; lower is better. Cells are vehicles / distance
 | lr101 | first 10 of 53 requests | **8 / 553** | **8 / 553** |
 | lr101 | first 15 of 53 requests | **12 / 798** | **12 / 798** |
 | lr101 | first 25 of 53 requests | **12 / 1,015.9** | **12 / 1,015.9** |
-| lr101 | all 53 requests | **19 / 1,650.8** | no solution in time |
+| lr101 | all 53 requests | **19 / 1,650.8** | incomplete (leaves stops unserved) |
 | lr201 | first 10 of 51 requests | **3 / 332.6** | **3 / 332.6** |
 | lr201 | first 15 of 51 requests | **4 / 471.8** | **4 / 471.8** |
-| lr201 | first 25 of 51 requests | **5 / 733.8** | 7 / 785.5 |
+| lr201 | first 25 of 51 requests | **5 / 733.8** | 7 / 850.4 |
 | lr201 | all 51 requests | **4 / 1,252.8** | incomplete (leaves stops unserved) |
 | lrc101 | first 10 of 53 requests | **4 / 425.7** | **4 / 425.7** |
 | lrc101 | first 15 of 53 requests | **6 / 644.6** | **6 / 644.6** |
-| lrc101 | first 25 of 53 requests | **9 / 1,018.2** | 9 / 1,032.3 |
-| lrc101 | all 53 requests | **15 / 1,703** | no solution in time |
+| lrc101 | first 25 of 53 requests | **9 / 1,018.2** | **9 / 1,018.2** |
+| lrc101 | all 53 requests | **15 / 1,703** | incomplete (leaves stops unserved) |
 | lrc201 | first 10 of 51 requests | **2 / 315.1** | **2 / 315.1** |
 | lrc201 | first 15 of 51 requests | **4 / 609.6** | **4 / 609.6** |
-| lrc201 | first 25 of 51 requests | **4 / 933.7** | 7 / 1,277.7 |
+| lrc201 | first 25 of 51 requests | **4 / 933.7** | 5 / 1,042 |
 | lrc201 | all 51 requests | **4 / 1,406.5** | incomplete (leaves stops unserved) |
 
 **Engine on 56 whole instances**, beside the best-known solution (which ranks by
@@ -140,7 +140,7 @@ harness's objective):
 | lrc107 | 53 | 11 / 1,230.14 | 11 / 1,229.5 | -0.1% |
 | lrc108 | 52 | 10 / 1,147.43 | 10 / 1,147.4 | 0.0% |
 | lrc201 | 51 | 4 / 1,406.94 | 4 / 1,406.5 | 0.0% |
-| lrc202 | 51 | 3 / 1,374.27 | 4 / 1,390.4 | +1.2% |
+| lrc202 | 51 | 3 / 1,374.27 | 3 / 1,374.3 | 0.0% |
 | lrc203 | 51 | 3 / 1,089.07 | 4 / 1,090 | +0.1% |
 | lrc204 | 51 | 3 / 818.66 | 3 / 818.4 | 0.0% |
 | lrc205 | 51 | 4 / 1,302.2 | 4 / 1,302.2 | 0.0% |
@@ -148,7 +148,7 @@ harness's objective):
 | lrc207 | 51 | 3 / 1,062.05 | 3 / 1,061.8 | 0.0% |
 | lrc208 | 51 | 3 / 852.76 | 3 / 852.7 | 0.0% |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 The independent scorer verifies every stop exactly once, same vehicle,

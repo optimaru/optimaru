@@ -36,22 +36,22 @@ Every cell is the score of that solver's final solution under the use case's own
 | small-2 | 19 stays / 6 beds / 5 rooms | **0hard/0medium/-3270soft** | **0hard/0medium/-3270soft** |
 | small-3 | 19 stays / 6 beds / 5 rooms | **0hard/0medium/-3310soft** | **0hard/0medium/-3310soft** |
 | small-4 | 20 stays / 6 beds / 5 rooms | **0hard/-3medium/-4600soft** | **0hard/-3medium/-4600soft** |
-| demo | 77 stays / 13 beds / 10 rooms | 0hard/0medium/-6790soft | **0hard/0medium/-6640soft** |
-| demo-2 | 76 stays / 13 beds / 10 rooms | 0hard/0medium/-7428soft | **0hard/0medium/-7404soft** |
-| demo-3 | 75 stays / 13 beds / 10 rooms | 0hard/0medium/-9054soft | **0hard/0medium/-9046soft** |
+| demo | 77 stays / 13 beds / 10 rooms | **0hard/0medium/-6640soft** | **0hard/0medium/-6640soft** |
+| demo-2 | 76 stays / 13 beds / 10 rooms | **0hard/0medium/-7404soft** | **0hard/0medium/-7404soft** |
+| demo-3 | 75 stays / 13 beds / 10 rooms | 0hard/0medium/-9072soft | **0hard/0medium/-9046soft** |
 | demo-4 | 79 stays / 13 beds / 10 rooms | 0hard/0medium/-10384soft | **0hard/0medium/-10282soft** |
-| medium | 183 stays / 30 beds / 24 rooms | **0hard/0medium/-13610soft** | 0hard/0medium/-21554soft |
-| medium-2 | 180 stays / 30 beds / 24 rooms | **0hard/0medium/-16180soft** | 0hard/0medium/-23430soft |
-| medium-3 | 183 stays / 30 beds / 24 rooms | **0hard/0medium/-11406soft** | 0hard/0medium/-17738soft |
-| medium-4 | 182 stays / 30 beds / 24 rooms | **0hard/0medium/-12214soft** | 0hard/0medium/-20536soft |
-| medium-5 | 187 stays / 30 beds / 24 rooms | **0hard/0medium/-14370soft** | 0hard/0medium/-19006soft |
-| large | 551 stays / 61 beds / 48 rooms | **0hard/0medium/-34384soft** | — (no solution in time) |
-| large-2 | 546 stays / 61 beds / 48 rooms | **0hard/0medium/-30540soft** | — (no solution in time) |
-| large-3 | 550 stays / 61 beds / 48 rooms | **0hard/0medium/-27012soft** | — (no solution in time) |
-| large-4 | 549 stays / 61 beds / 48 rooms | **0hard/0medium/-23410soft** | — (no solution in time) |
-| xlarge | 1233 stays / 104 beds / 80 rooms | **0hard/0medium/-34286soft** | — (no solution in time) |
-| xlarge-2 | 1218 stays / 104 beds / 80 rooms | **0hard/0medium/-55310soft** | — (no solution in time) |
-| xlarge-3 | 1216 stays / 104 beds / 80 rooms | **0hard/0medium/-37300soft** | — (no solution in time) |
+| medium | 183 stays / 30 beds / 24 rooms | **0hard/0medium/-13564soft** | 0hard/0medium/-21486soft |
+| medium-2 | 180 stays / 30 beds / 24 rooms | **0hard/0medium/-15758soft** | 0hard/0medium/-24108soft |
+| medium-3 | 183 stays / 30 beds / 24 rooms | **0hard/0medium/-11136soft** | 0hard/0medium/-17628soft |
+| medium-4 | 182 stays / 30 beds / 24 rooms | **0hard/0medium/-11912soft** | 0hard/0medium/-23560soft |
+| medium-5 | 187 stays / 30 beds / 24 rooms | **0hard/0medium/-13682soft** | 0hard/0medium/-20950soft |
+| large | 551 stays / 61 beds / 48 rooms | **0hard/0medium/-34096soft** | — (no solution in time) |
+| large-2 | 546 stays / 61 beds / 48 rooms | **0hard/0medium/-28636soft** | — (no solution in time) |
+| large-3 | 550 stays / 61 beds / 48 rooms | **0hard/0medium/-27024soft** | — (no solution in time) |
+| large-4 | 549 stays / 61 beds / 48 rooms | **0hard/0medium/-23518soft** | — (no solution in time) |
+| xlarge | 1233 stays / 104 beds / 80 rooms | **0hard/0medium/-34822soft** | — (no solution in time) |
+| xlarge-2 | 1218 stays / 104 beds / 80 rooms | **0hard/0medium/-55094soft** | — (no solution in time) |
+| xlarge-3 | 1216 stays / 104 beds / 80 rooms | **0hard/0medium/-37304soft** | — (no solution in time) |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

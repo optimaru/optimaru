@@ -120,28 +120,28 @@ Every cell is the score of that solver's final solution under the use case's own
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
-| canonical_3 | 3 classes / 11 teachers / 39 courses | 0hard/-147soft | **0hard/-114soft** |
-| canonical_6 | 6 classes / 15 teachers / 72 courses | 0hard/-294soft | **0hard/-237soft** |
-| canonical_9 | 9 classes / 20 teachers / 105 courses | **0hard/-599soft** | 0hard/-610soft |
-| canonical_12 | 12 classes / 23 teachers / 138 courses | **0hard/-1056soft** | 0hard/-1226soft |
-| canonical_15 | 15 classes / 28 teachers / 171 courses | **0hard/-1407soft** | 0hard/-1611soft |
-| canonical_18 | 18 classes / 34 teachers / 204 courses | **0hard/-1651soft** | 0hard/-2102soft |
-| canonical_21 | 21 classes / 42 teachers / 237 courses | **0hard/-1861soft** | 0hard/-2328soft |
-| canonical_24 | 24 classes / 42 teachers / 270 courses | **0hard/-2699soft** | 0hard/-3294soft |
-| canonical_27 | 27 classes / 49 teachers / 303 courses | **0hard/-2638soft** | 0hard/-3441soft |
-| canonical_30 | 30 classes / 53 teachers / 336 courses | **0hard/-3214soft** | 0hard/-4103soft |
-| canonical_33 | 33 classes / 62 teachers / 369 courses | **0hard/-3068soft** | 0hard/-4750soft |
-| canonical_36 | 36 classes / 63 teachers / 402 courses | **0hard/-3998soft** | 0hard/-5284soft |
-| canonical_39 | 39 classes / 68 teachers / 435 courses | **0hard/-4331soft** | 0hard/-5774soft |
-| canonical_42 | 42 classes / 76 teachers / 468 courses | **0hard/-4345soft** | 0hard/-6259soft |
-| canonical_45 | 45 classes / 81 teachers / 501 courses | **0hard/-4856soft** | 0hard/-7062soft |
-| canonical_48 | 48 classes / 82 teachers / 534 courses | **0hard/-5355soft** | — (no solution in time) |
-| canonical_51 | 51 classes / 91 teachers / 567 courses | **0hard/-5595soft** | 0hard/-8196soft |
-| canonical_54 | 54 classes / 95 teachers / 600 courses | **0hard/-5846soft** | 0hard/-8687soft |
-| canonical_57 | 57 classes / 102 teachers / 633 courses | **0hard/-6121soft** | 0hard/-9670soft |
-| canonical_60 | 60 classes / 102 teachers / 666 courses | **0hard/-7168soft** | 0hard/-10352soft |
+| canonical_3 | 3 classes / 11 teachers / 39 courses | 0hard/-120soft | **0hard/-114soft** |
+| canonical_6 | 6 classes / 15 teachers / 72 courses | 0hard/-291soft | **0hard/-240soft** |
+| canonical_9 | 9 classes / 20 teachers / 105 courses | 0hard/-662soft | **0hard/-654soft** |
+| canonical_12 | 12 classes / 23 teachers / 138 courses | **0hard/-1112soft** | 0hard/-1181soft |
+| canonical_15 | 15 classes / 28 teachers / 171 courses | **0hard/-1478soft** | 0hard/-1612soft |
+| canonical_18 | 18 classes / 34 teachers / 204 courses | **0hard/-1830soft** | 0hard/-2056soft |
+| canonical_21 | 21 classes / 42 teachers / 237 courses | **0hard/-1794soft** | 0hard/-2317soft |
+| canonical_24 | 24 classes / 42 teachers / 270 courses | **0hard/-2676soft** | 0hard/-3165soft |
+| canonical_27 | 27 classes / 49 teachers / 303 courses | **0hard/-2750soft** | 0hard/-3474soft |
+| canonical_30 | 30 classes / 53 teachers / 336 courses | **0hard/-3220soft** | 0hard/-4034soft |
+| canonical_33 | 33 classes / 62 teachers / 369 courses | **0hard/-3272soft** | 0hard/-4688soft |
+| canonical_36 | 36 classes / 63 teachers / 402 courses | **0hard/-3940soft** | 0hard/-5288soft |
+| canonical_39 | 39 classes / 68 teachers / 435 courses | **0hard/-4436soft** | 0hard/-6074soft |
+| canonical_42 | 42 classes / 76 teachers / 468 courses | **0hard/-4462soft** | 0hard/-6198soft |
+| canonical_45 | 45 classes / 81 teachers / 501 courses | **0hard/-4488soft** | 0hard/-6914soft |
+| canonical_48 | 48 classes / 82 teachers / 534 courses | **0hard/-5674soft** | — (no solution in time) |
+| canonical_51 | 51 classes / 91 teachers / 567 courses | **0hard/-5758soft** | 0hard/-8234soft |
+| canonical_54 | 54 classes / 95 teachers / 600 courses | **0hard/-6145soft** | 0hard/-11832soft |
+| canonical_57 | 57 classes / 102 teachers / 633 courses | **0hard/-6201soft** | 0hard/-9984soft |
+| canonical_60 | 60 classes / 102 teachers / 666 courses | **0hard/-7312soft** | 0hard/-10373soft |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 ## Latest measurement (local, 2026-11-04)

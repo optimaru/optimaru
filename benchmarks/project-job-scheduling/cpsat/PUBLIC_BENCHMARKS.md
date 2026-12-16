@@ -32,7 +32,7 @@ cumulative resource use at every tick). Lower is better; the best value is bold.
 | Instance | Activities | Critical path | engine | CP-SAT |
 | --- | ---: | ---: | ---: | ---: |
 | Pat1 | 30 | 20 | 63 | **62** |
-| Pat2 | 30 | 27 | 75 | **74** |
+| Pat2 | 30 | 27 | **74** | **74** |
 | Pat3 | 30 | 20 | **55** | **55** |
 | Pat4 | 30 | 30 | **73** | **73** |
 | Pat5 | 30 | 24 | **71** | **71** |
@@ -43,28 +43,28 @@ of them, and a wide, shallow precedence network (a layer per eight activities).
 
 | Instance | Activities | Critical path | engine | CP-SAT |
 | --- | ---: | ---: | ---: | ---: |
-| synthetic-30-s0 | 30 | 27 | **75** | **75** |
-| synthetic-30-s1 | 30 | 27 | **73** | **73** |
-| synthetic-30-s2 | 30 | 23 | 79 | **77** |
+| synthetic-30-s0 | 30 | 27 | 76 | **75** |
+| synthetic-30-s1 | 30 | 27 | 74 | **73** |
+| synthetic-30-s2 | 30 | 23 | 78 | **77** |
 | synthetic-30-s3 | 30 | 25 | **93** | **93** |
-| synthetic-30-s4 | 30 | 22 | 63 | **62** |
-| synthetic-60-s0 | 60 | 54 | **165** | **165** |
-| synthetic-60-s1 | 60 | 59 | **153** | 157 |
-| synthetic-60-s2 | 60 | 55 | 163 | **162** |
-| synthetic-60-s3 | 60 | 57 | **189** | 196 |
+| synthetic-30-s4 | 30 | 22 | **62** | **62** |
+| synthetic-60-s0 | 60 | 54 | **165** | 166 |
+| synthetic-60-s1 | 60 | 59 | **153** | 155 |
+| synthetic-60-s2 | 60 | 55 | **162** | 163 |
+| synthetic-60-s3 | 60 | 57 | **189** | 193 |
 | synthetic-60-s4 | 60 | 45 | **160** | **160** |
-| synthetic-90-s0 | 90 | 80 | **235** | 237 |
-| synthetic-90-s1 | 90 | 86 | **243** | 255 |
-| synthetic-90-s2 | 90 | 91 | **260** | 269 |
-| synthetic-90-s3 | 90 | 78 | **243** | **243** |
-| synthetic-90-s4 | 90 | 71 | **248** | 249 |
-| synthetic-120-s0 | 120 | 108 | **326** | 359 |
-| synthetic-120-s1 | 120 | 120 | **348** | 358 |
-| synthetic-120-s2 | 120 | 105 | **314** | 338 |
-| synthetic-120-s3 | 120 | 113 | **317** | 331 |
-| synthetic-120-s4 | 120 | 97 | **307** | 329 |
+| synthetic-90-s0 | 90 | 80 | **234** | 240 |
+| synthetic-90-s1 | 90 | 86 | **246** | 252 |
+| synthetic-90-s2 | 90 | 91 | **259** | 270 |
+| synthetic-90-s3 | 90 | 78 | **246** | 253 |
+| synthetic-90-s4 | 90 | 71 | **244** | 247 |
+| synthetic-120-s0 | 120 | 108 | **330** | 359 |
+| synthetic-120-s1 | 120 | 120 | **350** | 391 |
+| synthetic-120-s2 | 120 | 105 | **311** | 327 |
+| synthetic-120-s3 | 120 | 113 | **316** | 335 |
+| synthetic-120-s4 | 120 | 97 | **308** | 329 |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 The comparison exposed and fixed an exact-backend scaling issue: its old time

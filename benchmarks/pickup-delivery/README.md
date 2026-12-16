@@ -66,21 +66,21 @@ Every cell is the score of that solver's final solution under the use case's own
 | r20 | 20 requests / 7 vehicles | **0hard/-1477.6soft** | **0hard/-1477.6soft** |
 | r20-2 | 20 requests / 7 vehicles | **0hard/-1512.1soft** | **0hard/-1512.1soft** |
 | r25 | 25 requests / 9 vehicles | **0hard/-1636.5soft** | **0hard/-1636.5soft** |
-| r25-2 | 25 requests / 9 vehicles | **0hard/-1775.2soft** | 0hard/-1776.8soft |
-| r30 | 30 requests / 10 vehicles | **0hard/-1996.9soft** | 0hard/-2026.8soft |
-| r30-2 | 30 requests / 10 vehicles | **0hard/-2383soft** | 0hard/-2409.7soft |
-| r40 | 40 requests / 14 vehicles | **0hard/-2776soft** | 0hard/-3109.2soft |
-| r40-2 | 40 requests / 14 vehicles | **0hard/-2722.4soft** | 0hard/-3193.9soft |
-| r50 | 50 requests / 17 vehicles | **0hard/-3369.6soft** | -31hard/-1490.7soft (incomplete: leaves requests unserved) |
-| r50-2 | 50 requests / 17 vehicles | **0hard/-3409soft** | -45hard/-517.8soft (incomplete: leaves requests unserved) |
-| r75 | 75 requests / 25 vehicles | **0hard/-4568soft** | — (no solution in time) |
-| r75-2 | 75 requests / 25 vehicles | **0hard/-4604.6soft** | — (no solution in time) |
-| r100 | 100 requests / 34 vehicles | **0hard/-5611.2soft** | — (no solution in time) |
-| r100-2 | 100 requests / 34 vehicles | **0hard/-5733.8soft** | — (no solution in time) |
-| r200 | 200 requests / 67 vehicles | **0hard/-10444.2soft** | — (no solution in time) |
-| r200-2 | 200 requests / 67 vehicles | **0hard/-11683.7soft** | — (no solution in time) |
+| r25-2 | 25 requests / 9 vehicles | **0hard/-1775.2soft** | 0hard/-1775.6soft |
+| r30 | 30 requests / 10 vehicles | **0hard/-1996.9soft** | 0hard/-2015soft |
+| r30-2 | 30 requests / 10 vehicles | **0hard/-2383soft** | 0hard/-2414soft |
+| r40 | 40 requests / 14 vehicles | **0hard/-2776soft** | 0hard/-3210soft |
+| r40-2 | 40 requests / 14 vehicles | **0hard/-2722.4soft** | -1hard/-3264.8soft (incomplete: leaves requests unserved) |
+| r50 | 50 requests / 17 vehicles | **0hard/-3369.6soft** | -26hard/-2204.4soft (incomplete: leaves requests unserved) |
+| r50-2 | 50 requests / 17 vehicles | **0hard/-3409soft** | -48hard/-254.6soft (incomplete: leaves requests unserved) |
+| r75 | 75 requests / 25 vehicles | **0hard/-4569.7soft** | — (no solution in time) |
+| r75-2 | 75 requests / 25 vehicles | **0hard/-4590.9soft** | — (no solution in time) |
+| r100 | 100 requests / 34 vehicles | **0hard/-5633.8soft** | — (no solution in time) |
+| r100-2 | 100 requests / 34 vehicles | **0hard/-5732soft** | — (no solution in time) |
+| r200 | 200 requests / 67 vehicles | **0hard/-10573.2soft** | — (no solution in time) |
+| r200-2 | 200 requests / 67 vehicles | **0hard/-11721.8soft** | — (no solution in time) |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 
 The Li & Lim results are in [`cpsat/PUBLIC_BENCHMARKS.md`](cpsat/PUBLIC_BENCHMARKS.md).
 <!-- results:end -->

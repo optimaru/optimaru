@@ -31,7 +31,7 @@ Every cell is the score of that solver's final solution under the use case's own
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
-| small | 21 shifts / 6 workers / 7 days | **0hard/4196.1292soft** | **0hard/4196.1292soft** |
+| small | 21 shifts / 6 workers / 7 days | 0hard/4194.6548soft | **0hard/4196.1292soft** |
 | small-2 | 21 shifts / 6 workers / 7 days | **0hard/3338.6548soft** | **0hard/3338.6548soft** |
 | small-3 | 21 shifts / 6 workers / 7 days | **0hard/3537.7753soft** | **0hard/3537.7753soft** |
 | small-4 | 21 shifts / 6 workers / 7 days | **0hard/4397.9178soft** | **0hard/4397.9178soft** |
@@ -43,15 +43,15 @@ Every cell is the score of that solver's final solution under the use case's own
 | medium-2 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
 | medium-3 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
 | medium-4 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
-| medium-5 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | 0hard/23038.5858soft |
-| large | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/33578.7702soft |
-| large-2 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/30704.9667soft |
-| large-3 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/455.9349soft |
-| large-4 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/35971.5071soft |
-| xlarge | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -681hard/9065.6262soft |
-| xlarge-2 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -631hard/20976.6105soft |
-| xlarge-3 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -105295hard/9048.4745soft |
+| medium-5 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
+| large | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/19177.2636soft |
+| large-2 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/45117.3096soft |
+| large-3 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/33584.6583soft |
+| large-4 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/30694.8052soft |
+| xlarge | 1120 shifts / 80 workers / 28 days | **0hard/76798soft** | -412hard/23001.79soft |
+| xlarge-2 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -9840hard/64754.6795soft |
+| xlarge-3 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -7724hard/63786.5034soft |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 Note: unfairness is sqrt(ssd) rounded to 6 significant figures; the CP-SAT objective holds half the squared loads instead, so it can weigh balance against the other soft constraints differently from the engine, whose calculator scores both answers.
 <!-- results:end -->

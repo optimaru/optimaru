@@ -98,16 +98,16 @@ Every cell is the score of that solver's final solution under the use case's own
 | random12-3 | 12 facilities | **0hard/-2520soft** | **0hard/-2520soft** |
 | random14 | 14 facilities | **0hard/-3666soft** | **0hard/-3666soft** |
 | random14-2 | 14 facilities | **0hard/-3522soft** | 0hard/-3524soft |
-| random14-3 | 14 facilities | **0hard/-3332soft** | 0hard/-3358soft |
-| random16 | 16 facilities | **0hard/-4020soft** | 0hard/-4028soft |
-| random16-2 | 16 facilities | **0hard/-4836soft** | 0hard/-4940soft |
+| random14-3 | 14 facilities | **0hard/-3332soft** | 0hard/-3402soft |
+| random16 | 16 facilities | **0hard/-4020soft** | 0hard/-4070soft |
+| random16-2 | 16 facilities | **0hard/-4836soft** | 0hard/-4908soft |
 | random16-3 | 16 facilities | **0hard/-3912soft** | 0hard/-3918soft |
-| random20 | 20 facilities | **0hard/-7632soft** | 0hard/-7740soft |
-| random20-2 | 20 facilities | **0hard/-7404soft** | 0hard/-7570soft |
-| random25 | 25 facilities | **0hard/-10594soft** | 0hard/-10946soft |
-| random25-2 | 25 facilities | **0hard/-12264soft** | 0hard/-12648soft |
+| random20 | 20 facilities | **0hard/-7632soft** | 0hard/-7816soft |
+| random20-2 | 20 facilities | **0hard/-7404soft** | 0hard/-7510soft |
+| random25 | 25 facilities | **0hard/-10594soft** | 0hard/-11032soft |
+| random25-2 | 25 facilities | **0hard/-12304soft** | 0hard/-12568soft |
 
-Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 <!-- qaplib:start -->
@@ -138,22 +138,22 @@ The archive has no solution file for esc32a, esc32b, esc32c, esc32d, esc32h, so 
 | lipa50a | 50 | 62,093 | 62,093 | 0.00% |
 | lipa50b | 50 | 1,210,244 | 1,210,244 | 0.00% |
 | nug30 | 30 | 6,124 | 6,124 | 0.00% |
-| sko42 | 42 | 15,812 | 15,812 | 0.00% |
+| sko42 | 42 | 15,812 | 15,816 | 0.03% |
 | sko49 | 49 | 23,386 | 23,402 | 0.07% |
-| ste36a | 36 | 9,526 | 9,534 | 0.08% |
+| ste36a | 36 | 9,526 | 9,536 | 0.10% |
 | ste36b | 36 | 15,852 | 15,852 | 0.00% |
-| ste36c | 36 | 8,239,110 | 8,249,952 | 0.13% |
-| tai30a | 30 | 1,818,146 | 1,829,742 | 0.64% |
-| tai30b | 30 | 637,117,113 | 637,117,113 | 0.00% |
-| tai35a | 35 | 2,422,002 | 2,459,492 | 1.55% |
+| ste36c | 36 | 8,239,110 | 8,239,110 | 0.00% |
+| tai30a | 30 | 1,818,146 | 1,831,526 | 0.74% |
+| tai30b | 30 | 637,117,113 | 637,123,757 | 0.00% |
+| tai35a | 35 | 2,422,002 | 2,450,700 | 1.18% |
 | tai35b | 35 | 283,315,445 | 283,315,445 | 0.00% |
-| tai40a | 40 | 3,139,370 | 3,199,466 | 1.91% |
+| tai40a | 40 | 3,139,370 | 3,164,184 | 0.79% |
 | tai40b | 40 | 637,250,948 | 637,250,948 | 0.00% |
-| tai50a | 50 | 4,938,796 | 5,032,454 | 1.90% |
-| tai50b | 50 | 458,821,517 | 458,834,940 | 0.00% |
-| tho30 | 30 | 149,936 | 149,936 | 0.00% |
-| tho40 | 40 | 240,516 | 240,632 | 0.05% |
-| wil50 | 50 | 48,816 | 48,824 | 0.02% |
+| tai50a | 50 | 4,938,796 | 5,004,640 | 1.33% |
+| tai50b | 50 | 458,821,517 | 459,740,195 | 0.20% |
+| tho30 | 30 | 149,936 | 150,038 | 0.07% |
+| tho40 | 40 | 240,516 | 240,542 | 0.01% |
+| wil50 | 50 | 48,816 | 48,846 | 0.06% |
 
-Mean gap 0.23%, median 0.00%, worst 1.91%. Measured 2026-11-30 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
+Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
 <!-- qaplib:end -->
