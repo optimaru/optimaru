@@ -330,7 +330,8 @@ inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
 }
 
 // The score of a plan as it stands, the way solve(plan) scores it: on the
-// four core constraints (ScoreCalculator::score), unless the plan has
+// four core constraints and vehicleMaxEndTimeCost (ScoreCalculator::score),
+// unless the plan has
 // something those constraints do not price (needsConstraintAssembly): then on
 // the default constraint assembly.
 // Refreshes the derived fields and stores the score in plan.score. Throws

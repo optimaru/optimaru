@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-Vehicle routing solves a plan whose only vehicle limit is the end of the working day on its
-faster core path; scores are unchanged. The GitHub Pages copy of the docs is indexed again.
+Vehicle routing solves a request whose only vehicle limit is the end of the working day on its
+faster core path, with the score it had before; `calculate_score` and `solve(plan)` without
+constraints now price a vehicle's `max_end_time`. The GitHub Pages copy of the docs is indexed
+again.
 
 - **A vehicle's `max_end_time` is scored on the core path.** The monolithic calculators
   (`ScoreCalculator::score`, the incremental calculator and every move preview: the prefix sums
