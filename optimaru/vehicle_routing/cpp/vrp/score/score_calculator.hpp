@@ -5,18 +5,20 @@
 
 namespace vrp {
 
-// The four core constraints:
+// The four core constraints, and the vehicle's own deadline:
 //
 //   HARD   vehicleCapacityCost    route demand over capacity
 //   HARD   maxEndTimeCost         time-window lateness, in whole minutes
+//   HARD   vehicleMaxEndTimeCost  seconds a route ends after Vehicle::maxEndTime
+//                                 (0 on a vehicle without one)
 //   MEDIUM unassignedVisitsCost   penalty minutes of the unrouted visits
 //                                 (folded into soft x 10^9 by toEngineScore)
 //   SOFT   travelTimeCost         total driving seconds
 //
-// each at its component's kDefaultWeight (vrp/constraints/*.hpp). The
-// route-policy and opt-in components of the default assembly cost 0 on a plan
-// that sets none of their parameters, which is when the assembly and this
-// calculator agree bit for bit.
+// each at its component's kDefaultWeight (vrp/constraints/*.hpp). The other
+// route-policy and opt-in components of the default assembly cost 0 on a
+// plan that sets none of their parameters, which is when the assembly and
+// this calculator agree bit for bit (a vehicle's maxEndTime may be set).
 //
 // This recomputes the full score from the current vehicle routes; the
 // search itself uses the incremental calculator.

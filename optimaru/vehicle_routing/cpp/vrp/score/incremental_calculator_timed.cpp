@@ -13,9 +13,9 @@
 
 namespace vrp {
 
-std::int64_t VehicleRoutingIncrementalScoreCalculator::timedLateness(int vehicleIndex,
-                                                                     const Piece* pieces,
-                                                                     int count) const {
+TimedRoute VehicleRoutingIncrementalScoreCalculator::timedRoute(int vehicleIndex,
+                                                                const Piece* pieces,
+                                                                int count) const {
     if (times_.empty()) times_.resize(static_cast<std::size_t>(vehicleCount_) + 1);
     struct Lists {
         const VehicleRoutingIncrementalScoreCalculator* self;
@@ -25,15 +25,16 @@ std::int64_t VehicleRoutingIncrementalScoreCalculator::timedLateness(int vehicle
             return self->plan_->durationMatrices[static_cast<std::size_t>(self->profileOf(list))];
         }
     } lists{this};
-    return timeRoute(*plan_, vehicleIndex, pieces, count, /*withLateness=*/true, lists).lateMinutes;
+    return timeRoute(*plan_, vehicleIndex, pieces, count, /*withLateness=*/true, lists);
 }
 
-// previewRuns() with each route's lateness from the segments of its pieces;
-// load, service and driving from the prefix sums as there.
+// previewRuns() with each route's lateness and end from the segments of its
+// pieces; load, service and driving from the prefix sums as there.
 bool VehicleRoutingIncrementalScoreCalculator::timedRunTotals(const Run* runs, int runCount,
                                                               Totals& out) const {
     if (!timed_ || (!oneProfile_ && mixesProfiles(runs, runCount))) return false;
-    out = Totals{overloadTotal_, latenessTotal_, unassignedTotal_, drivingTotal_};
+    out = Totals{overloadTotal_, latenessTotal_, vehicleLateTotal_, unassignedTotal_,
+                 drivingTotal_};
     for (int t = 0; t < runCount; ++t) {
         const Run& run = runs[t];
         const int list = run.list;
@@ -53,6 +54,7 @@ bool VehicleRoutingIncrementalScoreCalculator::timedRunTotals(const Run* runs, i
         const RouteTerms& old = terms_[static_cast<std::size_t>(list)];
         out.overload -= old.overload;
         out.lateness -= old.lateness;
+        out.vehicleLate -= old.vehicleLate;
         out.driving -= old.driving;
 
         std::int64_t load = 0, drive = 0;
@@ -79,17 +81,21 @@ bool VehicleRoutingIncrementalScoreCalculator::timedRunTotals(const Run* runs, i
             any = true;
         }
         if (any) {
-            out.lateness += timedLateness(list, run.pieces, run.count);
+            const TimedRoute route = timedRoute(list, run.pieces, run.count);
+            out.lateness += route.lateMinutes;
+            out.vehicleLate += vehicleLateAt(list, route.end);
             drive += vehicle.endLeg(matrix, previousLocation);
             if (load > vehicle.capacity) out.overload += load - vehicle.capacity;
             out.driving += drive;
+        } else {
+            out.vehicleLate += idleVehicleLate(list);
         }
     }
     return true;
 }
 
-// preview_insert() with the route's lateness from the segments of its two
-// halves and the visit.
+// preview_insert() with the route's lateness and end from the segments of its
+// two halves and the visit.
 bool VehicleRoutingIncrementalScoreCalculator::timedInsertTotals(int list, int pos, int element,
                                                                  Totals& out) const {
     if (!timed_) return false;
@@ -122,7 +128,9 @@ bool VehicleRoutingIncrementalScoreCalculator::timedInsertTotals(int list, int p
     const RouteTerms& old = terms_[static_cast<std::size_t>(list)];
     out.overload =
             overloadTotal_ - old.overload + std::max<std::int64_t>(0, load - vehicle.capacity);
-    out.lateness = latenessTotal_ - old.lateness + timedLateness(list, pieces, 3);
+    const TimedRoute route = timedRoute(list, pieces, 3);
+    out.lateness = latenessTotal_ - old.lateness + route.lateMinutes;
+    out.vehicleLate = vehicleLateTotal_ - old.vehicleLate + vehicleLateAt(list, route.end);
     out.unassigned = unassignedTotal_;
     out.driving = drivingTotal_ - old.driving + drive;
     return true;

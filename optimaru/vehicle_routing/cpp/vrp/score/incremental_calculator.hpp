@@ -17,21 +17,23 @@ namespace vrp {
 // The vehicle-routing implementation of the engine's
 // optimaru::Objective.
 //
-// Every one of the four core constraints decomposes per route,
-// which is what makes this cheap: a move touches at most two lists, so a step
-// costs O(route length) instead of O(instance).
+// Every one of the four core constraints decomposes per route, and so does
+// the vehicle's own deadline, which is what makes this cheap: a move touches
+// at most two lists, so a step costs O(route length) instead of O(instance).
 //
 //   hard   vehicleCapacityCost    -> overload_[v]
-//   hard   maxEndTimeCost         -> lateness_[v]  (whole minutes)
-//   soft   travelTimeCost         -> driving_[v]   (seconds)
+//   hard   maxEndTimeCost         -> lateness_[v]     (whole minutes)
+//   hard   vehicleMaxEndTimeCost  -> vehicleLate_[v]  (seconds past
+//                                    Vehicle::maxEndTime; 0 without one)
+//   soft   travelTimeCost         -> driving_[v]      (seconds)
 //   medium unassignedVisitsCost   -> unassignedMinutes_
 //
 // each weighted by its component's kDefaultWeight (vrp/constraints/*.hpp).
 //
-// The first three are re-derived for a touched vehicle list in one walk
-// (arrival times propagate along the route, so all three terms fall out of the
-// same pass). The medium level belongs to the virtual unassigned-pool list —
-// its contribution is just the service minutes of whatever sits in it.
+// The per-vehicle terms are re-derived for a touched vehicle list in one walk
+// (arrival times propagate along the route, so they all fall out of the same
+// pass; an idle vehicle ends at its departure time). The medium level belongs to the virtual
+// unassigned-pool list — its contribution is just the service minutes of whatever sits in it.
 //
 // before_list_edit retracts the list's contribution while it still holds the
 // OLD contents; after_list_edit inserts the NEW contents. The calculator
@@ -74,15 +76,17 @@ public:
     // several the apply/score/undo cycle costs. Every preview is served.
     //
     // Scope: this calculator and its previews cover the four core
-    // terms (capacity, visit deadlines, unassigned visits, driving time).
-    // The optional vehicle route policies (maxTravelTime, maxRouteDuration,
-    // Vehicle::maxEndTime, maxStops, minLoadRatio, fixedCost,
-    // maxRouteRadiusMeters) are scored by the decomposed constraint plugins,
-    // whose calculator previews a move by re-costing the candidate routes per
-    // component (O(route) rather than O(1), always served). Adding a term
-    // here means adding it to evaluateElements, previewRuns / preview_insert
-    // (falling back to the walk when it is not a prefix sum) and the plugin
-    // together.
+    // terms (capacity, visit deadlines, unassigned visits, driving time) and
+    // the vehicle's own deadline (Vehicle::maxEndTime, vehicleMaxEndTimeCost):
+    // a candidate route's end follows from the same sums (no waiting) or
+    // segments (timed) as its lateness. The other optional vehicle route
+    // policies (maxTravelTime, maxRouteDuration, maxStops, minLoadRatio,
+    // fixedCost, maxRouteRadiusMeters) are scored by the decomposed
+    // constraint plugins, whose calculator previews a move by re-costing the
+    // candidate routes per component (O(route) rather than O(1), always
+    // served). Adding a term here means adding it to evaluateElements,
+    // termsFromCache, previewRuns / preview_insert, the timed totals (falling
+    // back to the walk when it is not a prefix sum) and the plugin together.
     bool preview_segment_move(int fromList, int start, int len, int toList, int insert_at,
                               optimaru::Score& out) override;
     bool preview_swap(int l1, int p1, int l2, int p2, optimaru::Score& out) override;
@@ -168,13 +172,15 @@ private:
     struct Totals {
         std::int64_t overload = 0;
         std::int64_t lateness = 0;
+        std::int64_t vehicleLate = 0;
         std::int64_t unassigned = 0;
         std::int64_t driving = 0;
     };
     bool timedRunTotals(const Run* runs, int runCount, Totals& out) const;
     bool timedInsertTotals(int list, int pos, int element, Totals& out) const;
-    // The late minutes of `vehicleIndex` driving `pieces` in order.
-    std::int64_t timedLateness(int vehicleIndex, const Piece* pieces, int count) const;
+    // When `vehicleIndex` driving `pieces` in order ends, and the late
+    // minutes of its visits.
+    TimedRoute timedRoute(int vehicleIndex, const Piece* pieces, int count) const;
     bool previewsEnabled() const { return plan_ != nullptr; }
     // Earliest deadline among the elements [begin, end) of a cached list.
     Seconds minEndOf(const ListCache& cache, const std::vector<int>& elements, std::size_t begin,
@@ -192,9 +198,10 @@ private:
 
     // Per-vehicle terms, all derived in one walk of the route.
     struct RouteTerms {
-        std::int64_t overload = 0;  // hard: max(0, demand - capacity)
-        std::int64_t lateness = 0;  // hard: whole minutes past maxEndTime
-        std::int64_t driving = 0;   // soft: seconds, start -> visits (-> end depot)
+        std::int64_t overload = 0;     // hard: max(0, demand - capacity)
+        std::int64_t lateness = 0;     // hard: whole minutes past the visits' maxEndTime
+        std::int64_t vehicleLate = 0;  // hard: seconds the route ends past Vehicle::maxEndTime
+        std::int64_t driving = 0;      // soft: seconds, start -> visits (-> end depot)
     };
 
     RouteTerms evaluateRoute(int vehicleIndex) const;
@@ -202,6 +209,17 @@ private:
     RouteTerms evaluateElements(int vehicleIndex, const std::vector<int>& elements) const;
 
     RouteTerms termsFromCache(int vehicleIndex) const;
+    // vehicleMaxEndTimeCost's raw cost of a route of `vehicleIndex` that ends
+    // at `end`: the seconds past its maxEndTime, 0 when it has none.
+    std::int64_t vehicleLateAt(int vehicleIndex, Seconds end) const {
+        const Seconds limit = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].maxEndTime;
+        return limit > 0 && end > limit ? end - limit : 0;
+    }
+    // The same for the vehicle left idle: its route ends at its departure.
+    std::int64_t idleVehicleLate(int vehicleIndex) const {
+        return vehicleLateAt(vehicleIndex,
+                             plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].departureTime);
+    }
     std::int64_t unassignedMinutes() const;
 
     // Ceil of a positive second-count to whole minutes, matching
@@ -227,6 +245,7 @@ private:
     // Running totals, all >= 0 (they are penalties; the score negates them).
     std::int64_t overloadTotal_ = 0;
     std::int64_t latenessTotal_ = 0;
+    std::int64_t vehicleLateTotal_ = 0;
     std::int64_t drivingTotal_ = 0;
     std::int64_t unassignedTotal_ = 0;
 

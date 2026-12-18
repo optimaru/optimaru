@@ -51,6 +51,13 @@
 //       pickup-and-delivery visits left out), the checks that refuse a
 //       backhaul reload stop or pickup, and a ScoreChecks::Full solve(plan)
 //       of a rear-loaded fleet that ends with every backhaul last
+//   (t) the vehicle's own deadline (Vehicle::maxEndTime) on the monolithic
+//       path: the default assembly, ScoreCalculator::score and the
+//       incremental calculator agree on random layouts of a plan without
+//       waiting, one with waiting (time-window segments) and one with two
+//       profiles, open routes and round trips, and a vehicle that is late
+//       even idle; the incremental calculator's previews equal the applied
+//       score; a ScoreChecks::Full solve(plan) ends on the assembly's score
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -70,6 +77,7 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
+#include "vrp/score/incremental_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -2096,6 +2104,143 @@ void verifyBackhauls() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (t) Vehicle::maxEndTime is scored by the monolithic calculators too.
+// -------------------------------------------------------------------------
+// `kind` 0: no visit waits (every window open from the start), the prefix-sum
+// path; 1: windows that open after departure, the time-window segment path
+// (oneWindowEach); 2: as 1 on two profiles, with a route that ends at another
+// vehicle's depot; 3: as 1 without oneWindowEach, so every preview walks.
+VehicleRoutePlan deadlinePlan(int kind) {
+    VehicleRoutePlan plan = buildRandomInstance(30, 5, /*seed=*/41);
+    std::mt19937_64 rng(13);
+    for (Visit& visit : plan.visits) {
+        if (kind == 0) {
+            visit.minStartTime = 0;
+            visit.maxEndTime = 48 * 3600;
+        } else {
+            visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(rng() % (6 * 3600));
+            visit.maxEndTime =
+                    visit.minStartTime + visit.serviceDuration + static_cast<Seconds>(rng() % 7200);
+        }
+    }
+    const Seconds start = kind == 0 ? 0 : hourMinute(7, 0);
+    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+        Vehicle& vehicle = plan.vehicles[v];
+        vehicle.departureTime = start + static_cast<Seconds>(600 * v);
+        vehicle.endLocationIndex = v % 2 == 1 ? vehicle.startLocationIndex : -1;
+        // No deadline on the first vehicle; one before its departure on the
+        // last, so it is late even idle; tight ones on the others.
+        vehicle.maxEndTime = v == 0                          ? 0
+                             : v + 1 == plan.vehicles.size() ? vehicle.departureTime - 60
+                                                             : vehicle.departureTime + 3600 * v;
+    }
+    if (kind == 2) {
+        Matrix slower = plan.durationMatrices.front();
+        for (auto& row : slower)
+            for (Seconds& cell : row) cell = cell * 3 / 2 + static_cast<Seconds>(rng() % 600);
+        plan.durationMatrices.push_back(std::move(slower));
+        plan.distanceMatrices.push_back(plan.distanceMatrices.front());
+        for (std::size_t v = 0; v < plan.vehicles.size(); v += 2) plan.vehicles[v].profileIndex = 1;
+        plan.vehicles[1].endLocationIndex = plan.vehicles[2].startLocationIndex;
+    }
+    plan.oneWindowEach = kind != 3;
+    return plan;
+}
+
+void verifyVehicleDeadlineOnCorePath() {
+    std::printf("== (t) Vehicle::maxEndTime on the monolithic path ==\n");
+    static const char* const kNames[] = {"no waiting", "waiting, time-window segments",
+                                         "two profiles", "waiting, walked"};
+    for (int kind = 0; kind < 4; ++kind) {
+        VehicleRoutePlan plan = deadlinePlan(kind);
+        DecomposedCalculator assembly;
+        addDefaultConstraints(assembly);
+        VehicleRoutingIncrementalScoreCalculator incremental;
+        std::mt19937_64 rng(static_cast<std::uint64_t>(70 + kind));
+        int mismatches = 0;
+        bool bites = false;
+        for (int round = 0; round < 200; ++round) {
+            randomizeRoutes(plan, rng, /*poolRate=*/0.10);
+            if (round % 10 == 0) plan.vehicles[2].visitIndices.clear();  // an idle deadline
+            plan.rebuildUnassignedPool();
+            const Score plugin = scoreWith(assembly, plan);
+            incremental.rebuild(plan);
+            const Score fast = incremental.current_score();
+            const Score full = ScoreCalculator::score(plan);
+            if (!(plugin == full) || !(fast == full)) {
+                if (++mismatches <= 3) {
+                    std::printf("  MISMATCH @round %d: plugin=%s full=%s incremental=%s\n", round,
+                                plugin.str().c_str(), full.str().c_str(), fast.str().c_str());
+                }
+            }
+            // The deadlines bite: the same layout without them scores higher.
+            VehicleRoutePlan none = plan;
+            for (Vehicle& vehicle : none.vehicles) vehicle.maxEndTime = 0;
+            bites = bites || ScoreCalculator::score(none).hard > full.hard;
+        }
+        check(mismatches == 0,
+              std::string(kNames[kind]) +
+                      ": assembly == full recompute == incremental on 200 layouts");
+        check(bites, std::string(kNames[kind]) + ": the vehicles' deadlines are charged");
+
+        // Incremental == full along a random walk, and every preview == the
+        // applied score.
+        plan.rebuildUnassignedPool();
+        VehicleRoutingIncrementalScoreCalculator walker;
+        optimaru::Editor<VehicleRoutePlan> editor(plan, walker);
+        using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+        int walkMismatches = 0;
+        for (int step = 0; step < 600; ++step) {
+            const int lists = Descriptor::list_count(plan);
+            const int from = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
+            if (Descriptor::list_size(plan, from) == 0) continue;
+            const int position = static_cast<int>(
+                    rng() % static_cast<std::uint64_t>(Descriptor::list_size(plan, from)));
+            const int element = Descriptor::element_at(plan, from, position);
+            editor.remove(from, position);
+            const int to = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
+            editor.insert(to,
+                          static_cast<int>(rng() % static_cast<std::uint64_t>(
+                                                           Descriptor::list_size(plan, to) + 1)),
+                          element);
+            if (!(fromEngineScore(editor.score()) == ScoreCalculator::score(plan)))
+                ++walkMismatches;
+        }
+        check(walkMismatches == 0,
+              std::string(kNames[kind]) + ": incremental == full over 600 random list moves");
+        const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
+                editor, walker, /*seed=*/static_cast<std::uint64_t>(29 + kind), /*trials=*/3000);
+        check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
+              std::string(kNames[kind]) + ": every preview served and equal to the applied score");
+    }
+
+    // A whole solve(plan) under ScoreChecks::Full (every preview and step
+    // checked against the full recompute) ends on the assembly's score.
+    for (int kind : {0, 1, 2}) {
+        VehicleRoutePlan plan = deadlinePlan(kind);
+        for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
+        Solver::Config config;
+        config.time_limit = std::chrono::milliseconds(1500);
+        config.seed = 5;
+        config.score_checks = optimaru::ScoreChecks::Full;
+        bool corrupted = false;
+        try {
+            Solver(config).solve(plan);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            corrupted = true;
+            std::printf("  ScoreCorruptionError: %s\n", e.what());
+        }
+        DecomposedCalculator assembly;
+        addDefaultConstraints(assembly);
+        const Score stored = plan.score;
+        check(!corrupted && stored == scoreWith(assembly, plan) && stored == calculateScore(plan),
+              std::string(kNames[kind]) +
+                      ": ScoreChecks::Full solve(plan) ends on the assembly's score");
+    }
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2117,6 +2262,7 @@ int main() {
     verifyPickups();
     verifyReloads();
     verifyBackhauls();
+    verifyVehicleDeadlineOnCorePath();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

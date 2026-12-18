@@ -229,7 +229,12 @@ public:
 
     // Solves in place: mutates plan.vehicles[*].visitIndices and
     // plan.unassignedVisitIndices, and stores the best score found in
-    // plan.score. Scored on the four core constraints, unless the plan has visit
+    // plan.score. Scored on the four core constraints and the vehicles' own
+    // deadlines (vehicleMaxEndTimeCost on Vehicle::maxEndTime, scored as the
+    // default assembly scores it); the other vehicle limits (maxTravelTime,
+    // maxRouteDuration, maxStops, minLoadRatio, fixedCost,
+    // maxRouteRadiusMeters) are not scored here: pass an assembly (the
+    // overloads below) for a plan that sets one. Unless the plan has visit
     // groups or profile visit lists (needsConstraintAssembly): then on the
     // default constraint assembly (vrp/constraints.hpp), every start on an
     // assembly of its own (the factory overload below).
@@ -310,7 +315,8 @@ void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 // reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
-// Whether the four core constraints leave something of the plan unscored:
+// Whether the four core constraints (and vehicleMaxEndTimeCost, which the
+// monolithic calculators score too) leave something of the plan unscored:
 // visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
 // visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
 // capacity dimensions (hasCapacityDimensions), loads picked up on the route

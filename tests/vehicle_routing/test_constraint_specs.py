@@ -130,6 +130,119 @@ def test_default_constraints_reproduce_the_monolithic_cost_function():
     assert plan.score.soft == pytest.approx(recomputed.soft)
 
 
+def _folded(levels):
+    """A hard / medium / soft score as `score()` reports it: medium folded into soft."""
+    return (levels.hard, levels.medium * MEDIUM_UNIT + levels.soft)
+
+
+def _deadline_plan(waiting: bool, end_depot: bool):
+    """small_plan with a tight deadline on V1 and one before V2's departure (late even idle)."""
+    plan = small_plan()
+    first, second = plan.vehicles
+    if not waiting:  # every window open when the vehicles leave: no visit waits
+        first.departure_time = second.departure_time = 8 * 3600
+    first.max_end_time = first.departure_time + 1800
+    second.max_end_time = second.departure_time - 60
+    if end_depot:
+        first.end_location_index = first.start_location_index
+        second.end_location_index = first.start_location_index
+    return plan
+
+
+@pytest.mark.parametrize("waiting", [False, True])
+@pytest.mark.parametrize("end_depot", [False, True])
+def test_a_vehicle_deadline_is_scored_on_the_core_path_as_the_assembly_scores_it(waiting, end_depot):
+    """`Vehicle.max_end_time` is priced by `calculate_score` and `Solver.solve` too, bit for bit
+    as the default constraints price it: random layouts, an idle vehicle included, then a solve
+    under full_assert."""
+    rng = random.Random(5)
+    plan = _deadline_plan(waiting, end_depot)
+    deadlines = [vehicle.max_end_time for vehicle in plan.vehicles]
+    for _ in range(40):
+        routes = [[], []]
+        for visit in range(len(plan.visits)):
+            pick = rng.randrange(3)
+            if pick < 2:
+                routes[pick].append(visit)
+        for vehicle, route in zip(plan.vehicles, routes):
+            vehicle.visit_indices = route
+        plan.rebuild_unassigned_pool()
+        core = vrp.calculate_score(plan)
+        assert _folded(core) == tuple(score(vrp.constraint_costs(plan)))
+        for vehicle in plan.vehicles:
+            vehicle.max_end_time = 0
+        assert vrp.calculate_score(plan).hard > core.hard  # the deadlines are charged
+        for vehicle, deadline in zip(plan.vehicles, deadlines):
+            vehicle.max_end_time = deadline
+
+    cfg = vrp.SolverConfig()
+    cfg.stop.step_limit = 3000
+    cfg.run.random_seed = 3
+    cfg.run.full_assert = True
+    vrp.Solver(cfg).solve(plan)
+    assert plan.score.hard < 0  # V2 is late even idle
+    assert _folded(plan.score) == tuple(score(vrp.constraint_costs(plan)))
+
+
+def test_solve_request_takes_the_core_path_when_max_end_time_is_the_only_vehicle_limit(monkeypatch):
+    """A request whose vehicles set only `max_end_time` is solved by `Solver.solve`, and its score is
+    the default constraints' score of the routes it returns; another limit still takes the assembly."""
+    from optimaru.vehicle_routing import models
+
+    calls = []
+
+    class Recording:
+        def __init__(self, cfg):
+            self.solver = vrp.Solver(cfg)
+
+        def solve(self, plan):
+            calls.append("solve")
+            self.solver.solve(plan)
+
+        def solve_with_constraints(self, plan, constraints):
+            calls.append("solve_with_constraints")
+            self.solver.solve_with_constraints(plan, constraints)
+
+    monkeypatch.setattr(models._core, "Solver", Recording)
+
+    def request(**limits):
+        return models.RoutePlanRequest(
+            model_input=models.RoutingInput(
+                depots=[models.DepotModel(id="D", location=(37.5665, 126.9780))],
+                vehicles=[
+                    models.VehicleModel(id=f"V{i}", capacity=6, start_depot="D", departure_time=7 * 3600, **limits)
+                    for i in range(2)
+                ],
+                visits=[
+                    models.VisitModel(
+                        id=f"C{i}",
+                        location=(37.55 + 0.01 * i, 126.98 + 0.01 * i),
+                        demand=2,
+                        min_start_time=8 * 3600,
+                        max_end_time=20 * 3600,
+                        service_duration=600,
+                    )
+                    for i in range(6)
+                ],
+            ),
+            time_limit_seconds=0.2,
+            random_seed=1,
+        )
+
+    tight = request(max_end_time=7 * 3600 + 3600)
+    solution = models.solve_request(tight)
+    assert calls == ["solve"]
+    plan = models.to_plan(models.with_initial_solution(tight, solution).model_input)
+    plan.rebuild_unassigned_pool()
+    assert solution.score == str(vrp.calculate_score(plan))
+    assert _folded(vrp.calculate_score(plan)) == tuple(score(vrp.constraint_costs(plan)))
+    # No route can end by 8:00, when the windows open: the deadline keeps the visits out.
+    assert solution.unassigned
+    calls.clear()
+    models.solve_request(request(max_end_time=20 * 3600, max_stops=4))
+    assert calls == ["solve_with_constraints"]
+
+
 def test_picking_a_subset_drops_the_other_terms():
     """Unlisted constraints are not scored — the travel-time term disappears entirely."""
     baseline = solve(get_constraints()).score

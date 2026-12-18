@@ -26,15 +26,15 @@ vehicle, with the visits of its route, in order, as its **members**. Visits on n
 route sit in one more list, the unassigned pool, which the per-vehicle constraints do not
 evaluate. A move changes one or two routes, so only those are scored again.
 
-There are two scoring paths. The first scores four of the twenty-two constraints, so the two
-agree only on a plan with no vehicle limit, no visit group, no profile visit list, no visit
-with several windows, no break and no capacity dimension (`vrp_plugin_test`
-checks that on 300 random route layouts):
+There are two scoring paths. The first scores five of the twenty-two constraints, so the two
+agree only on a plan with no vehicle limit but `max_end_time`, no visit group, no profile visit
+list, no visit with several windows, no break and no capacity dimension (`vrp_plugin_test`
+checks that on 300 random route layouts, and with vehicle deadlines on 800 more):
 
 | | `vrp.solve(plan)` | `vrp.solve(plan, constraints=[...])` |
 | --- | --- | --- |
 | Scored by | the monolithic calculators, `cpp/vrp/score/score_calculator.cpp` and `cpp/vrp/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/vrp/constraints/` |
-| Constraints | the four core constraints: `vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`, `travel_time_cost` | the ones you list, with your knobs |
+| Constraints | the four core constraints: `vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`, `travel_time_cost`, and the vehicle's own deadline, `vehicle_max_end_time_cost` | the ones you list, with your knobs |
 | Steps per second, windows that make vehicles wait | 27.6 thousand | 13.1 thousand |
 | Steps per second, every window open all day | 75.3 thousand | 12.8 thousand |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(plan, calculator)`: one start) |
@@ -44,9 +44,10 @@ thread of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 wor
 the assembly. Step 5 moves a constraint to the monolithic calculators. Three things differ
 from an assignment use case:
 
-- `vrp.solve(plan)` does not score a vehicle limit (`max_stops`, ...), a
-  `min_load_ratio` or a `fixed_cost`: pass `constraints=get_constraints()` for the
-  whole set. `solve_request` does that itself when a vehicle sets one, and every
+- `vrp.solve(plan)` does not score a vehicle limit other than `max_end_time`
+  (`max_stops`, ...), a `min_load_ratio` or a `fixed_cost`: pass
+  `constraints=get_constraints()` for the whole set. `solve_request` does that itself
+  when a vehicle sets one, and every
   entry point does for a plan with a [visit group](README.md#visit-groups), a profile
   visit list, a visit with several windows, a break or a capacity dimension.
 - A step is not one move. A step of the iterated local search, of the descent or of
@@ -395,8 +396,9 @@ integer count: seconds, minutes and demand units keep sums exact.
 ## 5. Put it on the default path
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). On vehicle routing
-that makes it the fifth core constraint: `vrp.solve(plan)` scores with the monolithic calculators,
-which run 2.1 times the steps per second of the assembly on the generated plan and 5.9 times on a
+that puts it on the monolithic calculators, next to the four core constraints and the vehicle's
+own deadline: `vrp.solve(plan)` scores with them, and they
+run 2.1 times the steps per second of the assembly on the generated plan and 5.9 times on a
 plan without waiting. `vrp_plugin_test` compares the default assembly with `ScoreCalculator::score`
 on random route layouts, so it fails from the moment the weight is not 0 until both sides agree.
 `vrp_test` holds the incremental calculator to `ScoreCalculator::score` and its previews to the
@@ -433,7 +435,7 @@ the pieces (`timedRunTotals()`, `timedInsertTotals()`, on a plan with one window
 `timed_`). A new term goes into both.
 For the example that is a `waiting` field in `RouteTerms`, a `waitingTotal_` kept
 like `drivingTotal_` in `rebuild()`, `before_list_edit()` and `after_list_edit()`,
-a fifth argument of `weightedScore()`, and one line in the walk:
+one more argument of `weightedScore()`, and one line in the walk:
 
 ```cpp
         if (arrival < visit.minStartTime) terms.waiting += visit.minStartTime - arrival;
@@ -452,7 +454,7 @@ that is a sum along the route is more work there: its prefix sum in `ListCache`
 (`rebuildCache()`), its difference per piece in `previewRuns()` and its delta in
 `preview_insert()`.
 
-With the fifth constraint the default path ran at 11.6 thousand steps per second on the
+With the constraint the default path ran at 11.6 thousand steps per second on the
 generated plan, where four constraints ran at 27.6. That is the search, not the term:
 with waiting priced a step finds more to try, and the assembly with the constraint at
 weight 1 fell the same way, from 13.1 to 5.7. On the plan with every window open,
