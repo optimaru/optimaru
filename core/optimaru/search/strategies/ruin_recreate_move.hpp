@@ -90,11 +90,18 @@ public:
     }
 
     void undo(Editor<Solution>& editor) {
-        SolutionSnapshot<Solution>::restore(editor, before_);
         if constexpr (Traits::shape == Shape::Sequence) {
-            // restore() writes past the editor's list hooks, so touched-list
-            // resynchronization cannot see it: rebuild the index outright.
-            index_.build(editor.solution());
+            // List by list, through the editor's list hooks: a ruin and its
+            // recreate touch a few lists, so the objective and the index pay
+            // for those and not for the whole solution (a full restore()
+            // rebuilds both).
+            Solution& solution = editor.solution();
+            SolutionSnapshot<Solution>::for_each_changed_list(solution, before_, [&](int l) {
+                SolutionSnapshot<Solution>::restore_list(editor, before_, l);
+                index_.reindex(solution, l);
+            });
+        } else {
+            SolutionSnapshot<Solution>::restore(editor, before_);
         }
     }
 
