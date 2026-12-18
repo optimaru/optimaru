@@ -500,11 +500,11 @@ struct StrategySettings {
     std::int64_t iterated_local_search_max_evaluations = 5000000;
     // Which elements an iteration's descent examines. false: every element of a list the ruin,
     // the repair or an improving move touched (and of every list changed since the last
-    // iteration). true: only the elements next to a change (the ruined elements and their
-    // neighbours in their lists, the two elements of an improving move and theirs), the
-    // "promising nodes" of the localized searches (FILO's selective vertex caching, the
-    // iterated local search of PyVRP 0.13). On long lists an iteration then costs a small
-    // fraction of a whole-list descent, so many more iterations fit in a time limit.
+    // iteration). true: only the elements a change gave a new predecessor, successor or list
+    // (GranularLocalSearch::mark_changed), the "promising nodes" of the localized descents of the
+    // routing literature (selective vertex caching, Accorsi & Vigo 2021). On long lists an
+    // iteration then costs a small fraction of a whole-list descent, so many more iterations fit in
+    // a time limit.
     bool iterated_local_search_near = false;
 };
 

@@ -232,20 +232,19 @@ private:
                 out.push_back({list, index_.position_of(nb)});
                 out.push_back({list, index_.position_of(nb) + 1});
             }
-            // The end of every list that has elements, and one empty list of each kind when
-            // the objective scores alike lists alike (lists_alike: the empty lists of one
-            // kind then give e the same score), else every empty list.
+            // The end of every list, in list order as before, an empty list only when it is the
+            // first of its kind in this pass while the objective scores alike lists alike
+            // (lists_alike: the empty lists of one kind then give e the same score).
+            if (group_empty_lists) empty_kinds_.begin_pass(solution);
             for (int l = 0; l < list_count; ++l) {
                 if (l == exclude_list || l == unassigned_list) continue;
                 const int size = Traits::list_size(solution, l);
-                if (size != 0) out.push_back({l, size});
+                if (size == 0 && group_empty_lists && !empty_kinds_.first_of_kind(l)) continue;
+                out.push_back({l, size});
             }
-            empty_kinds_.for_each_empty(solution, exclude_list, unassigned_list, group_empty_lists,
-                                        [&](int l) {
-                                            out.push_back({l, 0});
-                                            return false;
-                                        });
         } else {
+            // Without neighbourhoods the repair is exhaustive on purpose: every position of
+            // every list, the empty ones included.
             collect_every_position(solution, list_count, exclude_list, unassigned_list, out);
         }
     }

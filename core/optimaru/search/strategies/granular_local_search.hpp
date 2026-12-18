@@ -58,7 +58,7 @@ public:
 
     // Mark only the elements next to a change (the ones a change gave a new predecessor or
     // successor, mark_changed) instead of whole lists: the "promising nodes" of the localized
-    // local searches (FILO's selective vertex caching, PyVRP's iterated local search).
+    // local searches of the routing literature (selective vertex caching, Accorsi & Vigo 2021).
     void set_mark_near(bool on) { mark_near_ = on; }
     bool mark_near() const { return mark_near_; }
 

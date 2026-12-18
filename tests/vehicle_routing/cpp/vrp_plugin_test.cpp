@@ -2358,6 +2358,30 @@ void verifyAlikeVehicles() {
         }
     }
     check(same, "a visit previews the same score in every empty vehicle of its kind");
+
+    // A per-vehicle limit leaves the vehicles without it out of its evaluated scope, but not
+    // with a literal offset, and constraint_costs() lists every vehicle either way.
+    for (bool literal : {false, true}) {
+        DecomposedCalculator limits;
+        ConstraintAssembly stops = defaultConstraints();
+        stops.only({"maxStopsCost"});
+        if (literal)
+            stops.soft("maxStopsCost").offset("maxStopsCost", 1.0).clip("maxStopsCost", false);
+        stops.into(limits);
+        mixed.vehicles[0].maxStops = 3;
+        limits.rebuild(mixed);
+        const auto& constraint = *limits.unit_constraint_list().front();
+        const std::size_t evaluated = constraint.scoped_units()->size();
+        check(evaluated == (literal ? mixed.vehicles.size() : 1u),
+              std::string(literal ? "literal offset: every vehicle evaluated"
+                                  : "offset 0: only the vehicle with maxStops evaluated"));
+        bool all = false;
+        for (const auto& entry : limits.constraint_costs()) {
+            if (entry.name == "maxStopsCost") all = entry.units.size() == mixed.vehicles.size();
+        }
+        check(all, "constraint_costs() lists every vehicle as units");
+    }
+    mixed.vehicles[0].maxStops = 0;
     std::printf("\n");
 }
 

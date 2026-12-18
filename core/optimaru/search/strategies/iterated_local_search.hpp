@@ -115,6 +115,7 @@ public:
                 // With mark_near, only the elements those changes gave new neighbours.
                 const bool near = local_search_.mark_near();
                 Snapshot::for_each_changed_list(solution, after_, [&](int l) {
+                    if (near && l == exclude_list_) return;  // the pool is not examined
                     if (near)
                         local_search_.mark_changed(solution, recorded(after_, l), l);
                     else
@@ -141,6 +142,7 @@ public:
                 repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
                 if (near) {
                     Snapshot::for_each_changed_list(solution, before_, [&](int l) {
+                        if (l == exclude_list_) return;  // the pool is not examined
                         local_search_.mark_changed(solution, recorded(before_, l), l);
                     });
                 } else {
@@ -189,10 +191,10 @@ public:
                 // Back in a state the descent consumed the dirty bits for but
                 // never examined: mark it (with mark_near, the elements the restore gives
                 // new neighbours).
-                if (near)
-                    local_search_.mark_changed(solution, rejected_, l);
-                else
+                if (!near)
                     local_search_.mark_list(solution, l);
+                else if (l != exclude_list_)  // the pool is not examined
+                    local_search_.mark_changed(solution, rejected_, l);
             });
         } else {
             Snapshot::restore(ctx.editor, before_);

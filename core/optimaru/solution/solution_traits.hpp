@@ -133,12 +133,24 @@ inline bool lists_alike(const Solution& solution, int a, int b) {
 template <class Traits, class Solution>
 class EmptyListKinds {
 public:
-    // Calls visit(l) for the empty lists l other than `skip_a` and `skip_b`: one of each kind
-    // when `grouped` (the objective scores alike lists alike), else every one. Stops at the
-    // first visit that returns true.
+    // Calls visit(l) for the empty lists l other than `skip_a` and `skip_b`, in list order: one of
+    // each kind when `grouped` (the objective scores alike lists alike), else every one. Stops at
+    // the first visit that returns true.
     template <class Visit>
     void for_each_empty(const Solution& solution, int skip_a, int skip_b, bool grouped,
                         Visit&& visit) {
+        const int list_count = Traits::list_count(solution);
+        if (grouped) begin_pass(solution);
+        for (int l = 0; l < list_count; ++l) {
+            if (l == skip_a || l == skip_b || Traits::list_size(solution, l) != 0) continue;
+            if (grouped && !first_of_kind(l)) continue;
+            if (visit(l)) return;
+        }
+    }
+
+    // A pass over the lists: first_of_kind(l) is true for the first list of each kind it is asked
+    // about since begin_pass().
+    void begin_pass(const Solution& solution) {
         // The kinds are the lists' fields, fixed for one solve: classified again only for another
         // solution or another number of lists.
         const int list_count = Traits::list_count(solution);
@@ -147,18 +159,12 @@ public:
             classified_ = &solution;
         }
         ++stamp_;
-        for (int l = 0; l < list_count; ++l) {
-            if (l == skip_a || l == skip_b || Traits::list_size(solution, l) != 0) continue;
-            if (!grouped) {
-                if (visit(l)) return;
-                continue;
-            }
-            std::uint64_t& tried =
-                    tried_[static_cast<std::size_t>(kind_[static_cast<std::size_t>(l)])];
-            if (tried == stamp_) continue;
-            tried = stamp_;
-            if (visit(l)) return;
-        }
+    }
+    bool first_of_kind(int l) {
+        std::uint64_t& tried = tried_[static_cast<std::size_t>(kind_[static_cast<std::size_t>(l)])];
+        if (tried == stamp_) return false;
+        tried = stamp_;
+        return true;
     }
 
 private:
