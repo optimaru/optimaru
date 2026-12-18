@@ -257,6 +257,9 @@ struct ProfileVisits {
 // visitIndices is the decision: the ordered list of visits this vehicle
 // services. A visit may appear in no vehicle's list at all (see
 // VehicleRoutePlan::unassignedVisitIndices).
+// A field added here that a constraint reads must also be compared in
+// SolutionTraits<VehicleRoutePlan>::lists_alike (below), or vehicles that differ in it count as
+// alike and the moves into an empty vehicle skip all but one of them.
 struct Vehicle {
     std::string id;
     int capacity = 0;

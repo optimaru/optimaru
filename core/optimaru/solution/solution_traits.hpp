@@ -160,6 +160,7 @@ public:
         }
         ++stamp_;
     }
+    // Requires begin_pass(solution) first, for the solution `l` belongs to.
     bool first_of_kind(int l) {
         std::uint64_t& tried = tried_[static_cast<std::size_t>(kind_[static_cast<std::size_t>(l)])];
         if (tried == stamp_) return false;
