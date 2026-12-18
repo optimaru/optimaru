@@ -58,6 +58,13 @@ set them. The GitHub Pages copy of the docs is indexed again.
   seeds, at 0.02 and 1: mean gap to the best known 1.25% against 1.41%, fewer vehicles on R2
   and RC2; the Solomon set unchanged; a plan without time windows ranks as before. Vehicle
   routing only: pickup and delivery keeps the driving time until it is measured there.
+- **A rejected ruin and recreate move is undone list by list.** On a sequence solution the
+  move (the built-in `ruin_recreate_weight` and moves registered with
+  `Solver::add_ruin_recreate_move`) put every list back and rebuilt the objective and the element
+  index for the whole solution; it now restores only the lists the ruin and the recreate changed,
+  through the editor's list hooks, as the iterated local search's undo does. Same moves, same
+  scores; cheaper steps when the move touches a few of many lists (a registered SISR move on
+  Gehring & Homberger R1_10_1: 30% more steps in 20 seconds).
 
 Documentation site:
 
