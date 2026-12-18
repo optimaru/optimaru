@@ -35,6 +35,33 @@ def test_granular_descent_parameters_are_public():
     assert config.strategies.granular_descent_candidate_routes == 6
 
 
+def test_iterated_local_search_near_is_a_public_setting():
+    # Off by default; on, a seeded step-limited solve still reaches a feasible plan and
+    # repeats itself.
+    config = vrp.SolverConfig()
+    assert config.strategies.iterated_local_search_near is False
+    models.apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": True}})
+    assert config.strategies.iterated_local_search_near is True
+
+    def solve() -> str:
+        plan = _random_plan(40, 4, seed=3)
+        solver = vrp.SolverConfig()
+        models.apply_solver_parameters(
+            solver,
+            {
+                "strategies": {"iterated_local_search_near": True, "iterated_local_search_weight": 0.5},
+                "stop": {"step_limit": 3000},
+            },
+        )
+        solver.run.random_seed = 7
+        solver.stop.time_limit_seconds = 60.0  # the step limit ends the solve
+        vrp.solve(plan, config=solver)
+        assert plan.score.hard == 0
+        return str(plan.score)
+
+    assert solve() == solve()
+
+
 # Also the small problem of tests/_problems.py.
 def small_plan():
     """2 vehicles / 6 visits around Seoul; capacities force a split."""

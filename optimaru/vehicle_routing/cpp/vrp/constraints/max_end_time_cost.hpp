@@ -25,6 +25,9 @@ namespace vrp {
 // breaks or several windows on a visit is previewed by walking the
 // written-out route (cost()), still exact.
 struct MaxEndTimeCost final : detail::SummedUnitConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

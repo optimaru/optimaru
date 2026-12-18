@@ -72,6 +72,12 @@ public:
     // its cache cannot bound is fine, declining a whole kind is not. The
     // default serves none.
     virtual bool has_previews() const { return false; }
+
+    // Whether two lists that the domain's traits call alike (lists_alike in solution_traits.hpp)
+    // give any content the same score under this objective, so that a move into an empty list
+    // need try only one empty list of each kind. The default, false, makes every empty list its
+    // own kind; an objective answers true only when nothing it scores tells such lists apart.
+    virtual bool alike_lists_score_alike() const { return false; }
     // Score the solution AS IF the move were applied, without applying it, from
     // whatever per-list data the objective keeps (prefix sums, slack, ...).
     // Return true and fill `out` when the preview is exact; return false to

@@ -364,6 +364,7 @@ class SolverConfig:
         iterated_local_search_max_ruin: int
         iterated_local_search_max_segment: int
         iterated_local_search_max_evaluations: int
+        iterated_local_search_near: bool
 
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""

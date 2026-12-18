@@ -112,8 +112,15 @@ public:
                 // Other operators and rejected iterations change lists the
                 // descent never saw: every list that differs from the state
                 // the previous iteration left behind is marked again.
-                Snapshot::for_each_changed_list(
-                        solution, after_, [&](int l) { local_search_.mark_list(solution, l); });
+                // With mark_near, only the elements those changes gave new neighbours.
+                const bool near = local_search_.mark_near();
+                Snapshot::for_each_changed_list(solution, after_, [&](int l) {
+                    if (near && l == exclude_list_) return;  // the pool is not examined
+                    if (near)
+                        local_search_.mark_changed(solution, recorded(after_, l), l);
+                    else
+                        local_search_.mark_list(solution, l);
+                });
                 const int span = max_ruin_ - min_ruin_ + 1;
                 const int ruin_count = clamp_ruin_count(min_ruin_ + random_index(rng, span), n);
                 drawn_ruin_ = ruin_selector_.select(rng);
@@ -127,11 +134,20 @@ public:
                     Snapshot::capture(after_, solution);
                     return false;
                 }
-                for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                if (!near) {
+                    for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                }
                 repair_.ruin(editor, ruined);
                 drawn_repair_ = repairs_.select(repair_selector_.get(), rng);
                 repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
-                for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                if (near) {
+                    Snapshot::for_each_changed_list(solution, before_, [&](int l) {
+                        if (l == exclude_list_) return;  // the pool is not examined
+                        local_search_.mark_changed(solution, recorded(before_, l), l);
+                    });
+                } else {
+                    for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                }
             }
             local_search_.run(editor, rng, exclude_list_, max_evaluations_, ctx.stop_requested);
             if (local_search_.declined() >= GranularLocalSearch<Solution>::kMaxDeclined) {
@@ -167,12 +183,18 @@ public:
         if constexpr (Traits::shape == Shape::Sequence) {
             Editor<Solution>& editor = ctx.editor;
             Solution& solution = editor.solution();
+            const bool near = local_search_.mark_near();
             Snapshot::for_each_changed_list(solution, before_, [&](int l) {
+                if (near) GranularLocalSearch<Solution>::copy_list(solution, l, rejected_);
                 Snapshot::restore_list(editor, before_, l);
                 index_.reindex(solution, l);
                 // Back in a state the descent consumed the dirty bits for but
-                // never examined: mark it.
-                local_search_.mark_list(solution, l);
+                // never examined: mark it (with mark_near, the elements the restore gives
+                // new neighbours).
+                if (!near)
+                    local_search_.mark_list(solution, l);
+                else if (l != exclude_list_)  // the pool is not examined
+                    local_search_.mark_changed(solution, rejected_, l);
             });
         } else {
             Snapshot::restore(ctx.editor, before_);
@@ -186,6 +208,14 @@ public:
     }
 
 private:
+    // A list's contents in a snapshot (empty for a list the snapshot does not hold).
+    static const std::vector<int>& recorded(const Snapshot& snap, int l) {
+        static const std::vector<int> none;
+        return l >= 0 && l < static_cast<int>(snap.lists.size())
+                       ? snap.lists[static_cast<std::size_t>(l)]
+                       : none;
+    }
+
     ElementIndex<Solution>& index_;
     RepairPool<Solution>& repairs_;
     GreedyRepair<Solution>& repair_;
@@ -216,6 +246,7 @@ private:
     bool polished_ = false;
     SolutionSnapshot<Solution> before_;
     SolutionSnapshot<Solution> after_;  // the lists as the last iteration left them
+    std::vector<int> rejected_;         // undo_last's copy of a list before its restore (mark_near)
 };
 
 }  // namespace optimaru

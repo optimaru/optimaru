@@ -433,6 +433,19 @@ struct UnitConstraint : ConstraintMetadata {
     // same units.
     virtual const std::vector<int>* scoped_units() const { return nullptr; }
 
+    // The units constraint_costs() reports as the scope (`units`): by default scoped_units().
+    // A constraint whose scope leaves out units where it costs 0 whatever their members (a
+    // limit those units do not set) reports its whole scope here instead, so a re-scoring with
+    // a literal offset (clip = false) charges the same units as it would have evaluated.
+    virtual const std::vector<int>* reported_units() const { return scoped_units(); }
+
+    // Whether the cost can differ between two lists that lists_alike (solution_traits.hpp) calls
+    // alike, i.e. whether the constraint reads anything of a list beyond what lists_alike
+    // compares (a list's id, a table keyed by it). The objective groups the alike empty lists
+    // only when no constraint at a non-zero weight answers true; true, the default, is always
+    // safe.
+    virtual bool tells_alike_lists_apart() const { return true; }
+
     // Optional sign contract. A cost is >= 0 by the sign convention, a
     // reward's <= 0. Return true when, on `solution`'s data, this
     // constraint's raw cost can also be negative although it is not a reward
@@ -526,6 +539,13 @@ struct GlobalConstraint : ConstraintMetadata {
     // function of (solution, unit, members), so the objective leaves every
     // unit constraint at weight 0 out of its moves (compile_unit_dispatch).
     virtual bool idle_at_weight_zero() const { return false; }
+
+    // Whether the cost can differ between two lists that lists_alike (solution_traits.hpp) calls
+    // alike, i.e. whether the constraint reads anything of a list beyond what lists_alike
+    // compares (a list's id, a table keyed by it). The objective groups the alike empty lists
+    // only when no constraint at a non-zero weight answers true; true, the default, is always
+    // safe.
+    virtual bool tells_alike_lists_apart() const { return true; }
 
     // The sign contract of UnitConstraint::raw_cost_can_be_negative, for the
     // single total.
@@ -677,6 +697,16 @@ public:
         }
         reset_delta_groups(solution);
         compile_unit_dispatch();
+        // Sampled once per reset, like the weights it reads (alike_lists_score_alike()).
+        alike_lists_score_alike_ = true;
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
+            if (unit_knobs(c).weight != 0.0 && unit_constraints_[c]->tells_alike_lists_apart())
+                alike_lists_score_alike_ = false;
+        }
+        for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
+            if (global_knobs(g).weight != 0.0 && global_constraints_[g]->tells_alike_lists_apart())
+                alike_lists_score_alike_ = false;
+        }
         // Global dispatch partition: supports_member_change() is a capability
         // query (stable within one solve, like supports_delta()/scoped_units()),
         // so it is sampled once here instead of twice per member-change event.
@@ -890,6 +920,10 @@ public:
     // preview (see GlobalConstraint::supports_preview) and the working
     // solution is set.
     bool has_previews() const override { return previews_served(); }
+
+    // Alike lists score alike unless a constraint at a non-zero weight tells them apart, as
+    // sampled at the last reset (false before the first).
+    bool alike_lists_score_alike() const override { return alike_lists_score_alike_; }
 
     // --- sequence shape: move previews -----------------------------------------
     // Generic, for every assembly: the move's candidate list contents are
@@ -1161,7 +1195,7 @@ public:
                                   {}};
             entry.signed_cost =
                     solution_ != nullptr && constraint.raw_cost_can_be_negative(*solution_);
-            if (const std::vector<int>* scope = constraint.scoped_units()) {
+            if (const std::vector<int>* scope = constraint.reported_units()) {
                 entry.scoped = true;
                 for (int u : *scope) {
                     if (u >= 0 && u < unit_count_) entry.units.push_back(u);
@@ -2108,6 +2142,7 @@ private:
     std::vector<SharedConstraintContext*> shared_context_list_;  // the same, insertion order
     std::vector<std::unique_ptr<UnitConstraint<Solution>>> unit_constraints_;
     std::vector<std::unique_ptr<GlobalConstraint<Solution>>> global_constraints_;
+    bool alike_lists_score_alike_ = false;
     // Global dispatch partition (raw pointers, built at reset): the
     // member-change fast-path subscribers and the unit-diff rest.
     std::vector<GlobalConstraint<Solution>*> member_change_globals_;

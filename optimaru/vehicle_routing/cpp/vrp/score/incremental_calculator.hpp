@@ -97,6 +97,8 @@ public:
     bool preview_insert(int list, int pos, int element, optimaru::Score& out) override;
     // Every kind above is served once the working solution is set.
     bool has_previews() const override { return previewsEnabled(); }
+    // Scores nothing of a vehicle that lists_alike (domain.hpp) does not compare.
+    bool alike_lists_score_alike() const override { return true; }
 
     // The hard / medium / soft view of the current state, for callers that want the
     // three levels without decoding the packed engine score.

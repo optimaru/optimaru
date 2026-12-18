@@ -12,6 +12,9 @@ namespace vrp {
 // piece's internal legs come from the shared distance sums, the legs between
 // pieces and the depots are looked up.
 struct TravelTimeCost final : detail::SummedUnitConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 

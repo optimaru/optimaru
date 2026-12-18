@@ -4,10 +4,13 @@
 #ifndef OPTIMARU_SOLUTION_SOLUTION_TRAITS_HPP
 #define OPTIMARU_SOLUTION_SOLUTION_TRAITS_HPP
 
+#include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace optimaru {
 
@@ -97,6 +100,99 @@ inline int unassigned_list_of(const Solution& solution) {
         return -1;
     }
 }
+
+// ---------------------------------------------------------------------------
+// Alike lists (sequence shape, optional)
+// ---------------------------------------------------------------------------
+// Traits MAY declare `static bool lists_alike(const Solution&, int a, int b)`: true when lists a
+// and b differ in nothing but their elements, so that any content scores the same in either (two
+// vehicles of one fleet with the same capacity, depots, hours and costs). When the objective
+// also scores alike lists alike (Objective::alike_lists_score_alike: no constraint reads a list's
+// id), the granular local search and the repair try one empty list of each kind instead of every
+// empty list. Traits without the hook have no two lists alike.
+namespace detail {
+template <class T, class S, class = void>
+struct has_lists_alike : std::false_type {};
+template <class T, class S>
+struct has_lists_alike<T, S, std::void_t<decltype(T::lists_alike(std::declval<const S&>(), 0, 0))>>
+    : std::true_type {};
+}  // namespace detail
+
+template <class Traits, class Solution>
+inline bool lists_alike(const Solution& solution, int a, int b) {
+    if constexpr (detail::has_lists_alike<Traits, Solution>::value) {
+        return a == b || Traits::lists_alike(solution, a, b);
+    } else {
+        return a == b;
+    }
+}
+
+// The kind of every list (the first list alike to it), computed once per solve, and one pass at a
+// time over the empty lists that picks one list of each kind. Used by the moves that try the
+// empty lists (the granular local search, the repair's candidate places).
+template <class Traits, class Solution>
+class EmptyListKinds {
+public:
+    // Calls visit(l) for the empty lists l other than `skip_a` and `skip_b`, in list order: one of
+    // each kind when `grouped` (the objective scores alike lists alike), else every one. Stops at
+    // the first visit that returns true.
+    template <class Visit>
+    void for_each_empty(const Solution& solution, int skip_a, int skip_b, bool grouped,
+                        Visit&& visit) {
+        const int list_count = Traits::list_count(solution);
+        if (grouped) begin_pass(solution);
+        for (int l = 0; l < list_count; ++l) {
+            if (l == skip_a || l == skip_b || Traits::list_size(solution, l) != 0) continue;
+            if (grouped && !first_of_kind(l)) continue;
+            if (visit(l)) return;
+        }
+    }
+
+    // A pass over the lists: first_of_kind(l) is true for the first list of each kind it is asked
+    // about since begin_pass().
+    void begin_pass(const Solution& solution) {
+        // The kinds are the lists' fields, fixed for one solve: classified again only for another
+        // solution or another number of lists.
+        const int list_count = Traits::list_count(solution);
+        if (&solution != classified_ || static_cast<int>(kind_.size()) != list_count) {
+            classify(solution, list_count);
+            classified_ = &solution;
+        }
+        ++stamp_;
+    }
+    // Requires begin_pass(solution) first, for the solution `l` belongs to.
+    bool first_of_kind(int l) {
+        std::uint64_t& tried = tried_[static_cast<std::size_t>(kind_[static_cast<std::size_t>(l)])];
+        if (tried == stamp_) return false;
+        tried = stamp_;
+        return true;
+    }
+
+private:
+    void classify(const Solution& solution, int list_count) {
+        kind_.assign(static_cast<std::size_t>(list_count), -1);
+        std::vector<int> representatives;
+        for (int l = 0; l < list_count; ++l) {
+            for (int r : representatives) {
+                if (lists_alike<Traits>(solution, r, l)) {
+                    kind_[static_cast<std::size_t>(l)] = r;
+                    break;
+                }
+            }
+            if (kind_[static_cast<std::size_t>(l)] < 0) {
+                kind_[static_cast<std::size_t>(l)] = l;
+                representatives.push_back(l);
+            }
+        }
+        tried_.assign(static_cast<std::size_t>(list_count), 0);
+        stamp_ = 0;
+    }
+
+    const Solution* classified_ = nullptr;
+    std::vector<int> kind_;
+    std::vector<std::uint64_t> tried_;
+    std::uint64_t stamp_ = 0;
+};
 
 template <class Traits, class Solution>
 inline bool entity_is_pinned(const Solution& solution, int entity) {

@@ -13,6 +13,9 @@ namespace vrp {
 // ceil(max(0, start - latestStart) / 60 s); 0 = every break starts in its
 // window, or no break given (the pool list and an idle vehicle cost 0).
 struct VehicleBreakCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

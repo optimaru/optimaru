@@ -18,6 +18,9 @@ namespace vrp {
 // the same rule at the same weight and level, so Solver::solve(plan) prices a
 // vehicle's deadline too.
 struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

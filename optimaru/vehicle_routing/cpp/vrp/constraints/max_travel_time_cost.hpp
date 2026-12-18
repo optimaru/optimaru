@@ -11,11 +11,21 @@ namespace vrp {
 // maxTravelTime > 0; 0 = within the limit, or no limit set (the pool list
 // costs 0).
 struct MaxTravelTimeCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxTravelTimeCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("maxTravelTimeCost", weight, kDefaultLevel) {}
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        return vehicle.maxTravelTime <= 0;
+    }
+
+public:
     // A vehicle without the limit costs 0 whatever its route: a preview
     // there needs no route written out. With the limit, cost() reads the
     // written-out route.

@@ -17,6 +17,9 @@ namespace vrp {
 // (the pool list costs 0). A pair whose two visits ride different vehicles is
 // not counted here: visitGroupCost prices the group being apart.
 struct VisitOrderCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

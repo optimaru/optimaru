@@ -580,6 +580,19 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   constructor (its raw cost must be `<= 0`, and it can never be hard). A
   structural constraint that must keep its level sets `level_flippable = false;`.
 - **Hard costs** should be whole numbers: a hard contribution is rounded per unit.
+- **Scope.** `scoped_units()` lists the units the constraint evaluates (`nullptr`: all of
+  them); `constraint_costs()` reports `reported_units()` as its `units`, by default the same
+  list. A constraint that leaves out units where it costs 0 whatever their members (a limit
+  those units do not set) reports the wider list there, so that a re-scoring with a literal
+  offset (`clip = false`) charges the same units (the routing `PerVehicleConstraint` does).
+- **Alike lists.** A sequence domain's traits may declare `lists_alike(solution, a, b)`: true
+  when lists a and b differ in nothing but their elements (two vehicles of one fleet). The
+  moves into an empty list then try one empty list of each kind, but only while the objective
+  answers `alike_lists_score_alike()`: the default objective answers false, and an assembly
+  answers true only when every constraint at a non-zero weight returns false from
+  `tells_alike_lists_apart()`. That default is true, which is always safe. Return false only
+  when the cost reads nothing of a list that `lists_alike` does not compare, such as its id or
+  a table keyed by it.
 
 ### 3. Add it to the assembly
 

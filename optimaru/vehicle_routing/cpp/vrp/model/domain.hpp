@@ -257,6 +257,9 @@ struct ProfileVisits {
 // visitIndices is the decision: the ordered list of visits this vehicle
 // services. A visit may appear in no vehicle's list at all (see
 // VehicleRoutePlan::unassignedVisitIndices).
+// A field added here that a constraint reads must also be compared in
+// SolutionTraits<VehicleRoutePlan>::lists_alike (below), or vehicles that differ in it count as
+// alike and the moves into an empty vehicle skip all but one of them.
 struct Vehicle {
     std::string id;
     int capacity = 0;
@@ -581,6 +584,27 @@ struct optimaru::SolutionTraits<vrp::VehicleRoutePlan> {
     static void reverse_segment(vrp::VehicleRoutePlan& s, int listIndex, int first, int last) {
         std::vector<int>& list = list_of(s, listIndex);
         std::reverse(list.begin() + first, list.begin() + last + 1);
+    }
+
+    // Two vehicles that differ in nothing but their id and route (the pool is alike to no
+    // vehicle): every built-in constraint costs a route the same on either, so the moves into
+    // an empty vehicle try one of each kind. A constraint that tells such vehicles apart (a
+    // table keyed by vehicle, as a zone or a skill) keeps tells_alike_lists_apart() true, its
+    // default, and the moves then try every empty vehicle.
+    static bool lists_alike(const vrp::VehicleRoutePlan& s, int a, int b) {
+        const int pool = unassigned_list(s);
+        if (a == pool || b == pool) return a == b;
+        const vrp::Vehicle& x = s.vehicles[static_cast<std::size_t>(a)];
+        const vrp::Vehicle& y = s.vehicles[static_cast<std::size_t>(b)];
+        return x.capacity == y.capacity && x.startLocationIndex == y.startLocationIndex &&
+               x.endLocationIndex == y.endLocationIndex && x.profileIndex == y.profileIndex &&
+               x.profileVisitsIndex == y.profileVisitsIndex && x.departureTime == y.departureTime &&
+               x.maxTravelTime == y.maxTravelTime && x.maxRouteDuration == y.maxRouteDuration &&
+               x.maxEndTime == y.maxEndTime && x.maxStops == y.maxStops &&
+               x.minLoadRatio == y.minLoadRatio && x.fixedCost == y.fixedCost &&
+               x.maxRouteRadiusMeters == y.maxRouteRadiusMeters &&
+               x.unitDistanceCost == y.unitDistanceCost && x.capacities == y.capacities &&
+               x.breaks.empty() && y.breaks.empty() && x.backhaulsLast == y.backhaulsLast;
     }
 };
 

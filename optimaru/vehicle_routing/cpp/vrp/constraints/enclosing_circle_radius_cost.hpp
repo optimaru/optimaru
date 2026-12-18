@@ -14,6 +14,9 @@ namespace vrp {
 // it does not change the default scoring: give it a weight to prefer
 // compact routes.
 struct EnclosingCircleRadiusCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 

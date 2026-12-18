@@ -72,7 +72,10 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/search/strategies/granular_local_search.hpp"
 #include "optimaru/solution/editor.hpp"
+#include "optimaru/solution/element_index.hpp"
+#include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "vrp/constraints.hpp"
 #include "vrp/model/demo_data.hpp"
@@ -2241,6 +2244,231 @@ void verifyVehicleDeadlineOnCorePath() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (u) Alike vehicles. The moves into an empty vehicle try one vehicle of each
+// kind (SolutionTraits::lists_alike) only while the objective scores alike
+// vehicles alike; a constraint that tells them apart (here: by index, as a
+// zone or a skill table would) keeps every empty vehicle in reach.
+// -------------------------------------------------------------------------
+struct OnlyLastVehicleCost final : VrpUnitConstraint {
+    explicit OnlyLastVehicleCost(double weight)
+        : VrpUnitConstraint("onlyLastVehicleCost", weight, optimaru::Level::Hard) {}
+    double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
+        if (detail::isPool(p, u) || u + 1 == static_cast<int>(p.vehicles.size())) return 0;
+        return static_cast<double>(m.size());
+    }
+};
+
+void verifyAlikeVehicles() {
+    std::printf("== (u) Alike vehicles ==\n");
+    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+    VehicleRoutePlan plan = buildRandomInstance(6, 4, /*seed=*/21);
+    for (Vehicle& vehicle : plan.vehicles) {
+        const std::string id = vehicle.id;
+        vehicle = plan.vehicles[0];
+        vehicle.id = id;
+        vehicle.capacity = 1000;
+        vehicle.visitIndices.clear();
+    }
+    plan.rebuildUnassignedPool();
+    const int pool = Descriptor::list_count(plan) - 1;
+    check(Descriptor::lists_alike(plan, 0, 3), "vehicles with the same fields are alike");
+    check(!Descriptor::lists_alike(plan, 0, pool), "the pool is alike to no vehicle");
+    VehicleRoutePlan other = plan;
+    other.vehicles[3].capacity = 999;
+    check(!Descriptor::lists_alike(other, 0, 3), "another capacity: not alike");
+    other = plan;
+    other.vehicles[3].breaks.push_back(Break{});
+    check(!Descriptor::lists_alike(other, 0, 3), "a vehicle with breaks: not alike");
+
+    VehicleRoutingIncrementalScoreCalculator monolith;
+    check(monolith.alike_lists_score_alike(), "the core path scores alike vehicles alike");
+    DecomposedCalculator defaults;
+    addDefaultConstraints(defaults);
+    check(!defaults.alike_lists_score_alike(), "an assembly answers once reset");
+    defaults.rebuild(plan);
+    check(defaults.alike_lists_score_alike(), "so do the default constraints");
+    DecomposedCalculator idle;
+    defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(0.0)).into(idle);
+    idle.rebuild(plan);
+    check(idle.alike_lists_score_alike(), "a constraint at weight 0 tells nothing apart");
+
+    DecomposedCalculator custom;
+    defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(1.0)).into(custom);
+    custom.rebuild(plan);
+    check(!custom.alike_lists_score_alike(),
+          "a constraint that keeps the default tells alike vehicles apart");
+    Solver::Config config;
+    config.time_limit = std::chrono::seconds(10);
+    config.step_limit = 3000;
+    config.seed = 3;
+    Solver(config).solve(plan, custom);
+    const std::size_t last = plan.vehicles.size() - 1;
+    bool othersIdle = true;
+    for (std::size_t v = 0; v < last; ++v)
+        othersIdle = othersIdle && plan.vehicles[v].visitIndices.empty();
+    check(plan.score.hard == 0 && othersIdle, "no visit on the vehicles the constraint forbids");
+    check(!plan.vehicles[last].visitIndices.empty(),
+          "the last vehicle, alike to the first, is reached from empty (" +
+                  std::to_string(plan.vehicles[last].visitIndices.size()) + " visits)");
+
+    // Two kinds of three vehicles (capacity 1000 and 500), all but the first empty: one empty
+    // vehicle of each kind when grouped, every one when not; and moving a visit into any empty
+    // vehicle of one kind previews the same score, on the core path and on the assembly.
+    VehicleRoutePlan mixed = buildRandomInstance(8, 6, /*seed=*/22);
+    for (std::size_t v = 0; v < mixed.vehicles.size(); ++v) {
+        const std::string id = mixed.vehicles[v].id;
+        mixed.vehicles[v] = mixed.vehicles[0];
+        mixed.vehicles[v].id = id;
+        mixed.vehicles[v].capacity = v < 3 ? 1000 : 500;
+        mixed.vehicles[v].visitIndices.clear();
+    }
+    mixed.vehicles[0].visitIndices = {0, 1, 2, 3};
+    mixed.rebuildUnassignedPool();
+    optimaru::EmptyListKinds<Descriptor, VehicleRoutePlan> kinds;
+    auto visited = [&](int skip, bool grouped) {
+        std::vector<int> out;
+        kinds.for_each_empty(mixed, skip, Descriptor::list_count(mixed) - 1, grouped, [&](int l) {
+            out.push_back(l);
+            return false;
+        });
+        return out;
+    };
+    check(visited(-1, true) == std::vector<int>{1, 3}, "grouped: one empty vehicle of each kind");
+    check(visited(1, true) == std::vector<int>{2, 3},
+          "grouped: the next of a kind when one is skipped");
+    check(visited(-1, false) == std::vector<int>{1, 2, 3, 4, 5},
+          "not grouped: every empty vehicle");
+    VehicleRoutingIncrementalScoreCalculator core;
+    core.rebuild(mixed);
+    DecomposedCalculator assembly;
+    addDefaultConstraints(assembly);
+    assembly.rebuild(mixed);
+    bool same = true;
+    for (int p = 0; p < 4; ++p) {
+        for (optimaru::Objective<VehicleRoutePlan>* objective :
+             {static_cast<optimaru::Objective<VehicleRoutePlan>*>(&core),
+              static_cast<optimaru::Objective<VehicleRoutePlan>*>(&assembly)}) {
+            optimaru::Score a, b, c, d;
+            const bool served = objective->preview_segment_move(0, p, 1, 1, 0, a) &&
+                                objective->preview_segment_move(0, p, 1, 2, 0, b) &&
+                                objective->preview_segment_move(0, p, 1, 3, 0, c) &&
+                                objective->preview_segment_move(0, p, 1, 5, 0, d);
+            same = same && served && a == b && c == d;
+        }
+    }
+    check(same, "a visit previews the same score in every empty vehicle of its kind");
+
+    // A per-vehicle limit leaves the vehicles without it out of its evaluated scope, but not
+    // with a literal offset, and constraint_costs() lists every vehicle either way.
+    for (bool literal : {false, true}) {
+        DecomposedCalculator limits;
+        ConstraintAssembly stops = defaultConstraints();
+        stops.only({"maxStopsCost"});
+        if (literal)
+            stops.soft("maxStopsCost").offset("maxStopsCost", 1.0).clip("maxStopsCost", false);
+        stops.into(limits);
+        mixed.vehicles[0].maxStops = 3;
+        limits.rebuild(mixed);
+        const auto& constraint = *limits.unit_constraint_list().front();
+        const std::size_t evaluated = constraint.scoped_units()->size();
+        check(evaluated == (literal ? mixed.vehicles.size() : 1u),
+              std::string(literal ? "literal offset: every vehicle evaluated"
+                                  : "offset 0: only the vehicle with maxStops evaluated"));
+        bool all = false;
+        for (const auto& entry : limits.constraint_costs()) {
+            if (entry.name == "maxStopsCost") all = entry.units.size() == mixed.vehicles.size();
+        }
+        check(all, "constraint_costs() lists every vehicle as units");
+    }
+    mixed.vehicles[0].maxStops = 0;
+    std::printf("\n");
+}
+
+// -------------------------------------------------------------------------
+// (v) Marking near a change. mark_changed() marks exactly the elements a
+// change gave a new predecessor or successor, whatever the move.
+// -------------------------------------------------------------------------
+void verifyMarkChanged() {
+    std::printf("== (v) Marking near a change ==\n");
+    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+    using Search = optimaru::GranularLocalSearch<VehicleRoutePlan>;
+    std::mt19937_64 rng(31);
+    int wrong = 0, moves = 0;
+    for (int round = 0; round < 300; ++round) {
+        VehicleRoutePlan plan =
+                buildRandomInstance(30, 4, /*seed=*/40 + static_cast<std::uint64_t>(round % 5));
+        randomizeRoutes(plan, rng, /*poolRate=*/0.0);
+        plan.rebuildUnassignedPool();
+        optimaru::ElementIndex<VehicleRoutePlan> index;
+        index.build(plan);
+        optimaru::Neighborhoods nearby;
+        Search search(index, nearby, 3);
+        const int lists = Descriptor::list_count(plan) - 1;  // not the pool
+        const int l1 = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
+        const int l2 = static_cast<int>(rng() % static_cast<std::uint64_t>(lists));
+        std::vector<int> old1, old2;
+        Search::copy_list(plan, l1, old1);
+        Search::copy_list(plan, l2, old2);
+        // A random edit of l1 and l2: reverse a range, move a segment, or swap tails.
+        std::vector<int>& a = plan.vehicles[static_cast<std::size_t>(l1)].visitIndices;
+        std::vector<int>& b = plan.vehicles[static_cast<std::size_t>(l2)].visitIndices;
+        if (a.size() < 2) continue;
+        const std::size_t i = rng() % a.size(), j = rng() % a.size();
+        switch (round % 3) {
+            case 0:
+                std::reverse(a.begin() + static_cast<long>(std::min(i, j)),
+                             a.begin() + static_cast<long>(std::max(i, j)) + 1);
+                break;
+            case 1: {
+                if (l1 == l2) continue;
+                const std::size_t len = std::min<std::size_t>(1 + rng() % 3, a.size() - i);
+                std::vector<int> piece(a.begin() + static_cast<long>(i),
+                                       a.begin() + static_cast<long>(i + len));
+                a.erase(a.begin() + static_cast<long>(i), a.begin() + static_cast<long>(i + len));
+                const std::size_t at = b.empty() ? 0 : rng() % (b.size() + 1);
+                b.insert(b.begin() + static_cast<long>(at), piece.begin(), piece.end());
+                break;
+            }
+            default: {
+                if (l1 == l2 || b.empty()) continue;
+                const std::size_t k = rng() % (b.size() + 1);
+                std::vector<int> ta(a.begin() + static_cast<long>(i), a.end());
+                std::vector<int> tb(b.begin() + static_cast<long>(k), b.end());
+                a.resize(i);
+                b.resize(k);
+                a.insert(a.end(), tb.begin(), tb.end());
+                b.insert(b.end(), ta.begin(), ta.end());
+            }
+        }
+        ++moves;
+        search.unmark_all(plan);
+        search.mark_changed(plan, old1, l1);
+        if (l2 != l1) search.mark_changed(plan, old2, l2);
+        // Expected: the elements new to their list, and those whose neighbours differ.
+        auto neighbours = [](const std::vector<int>& list, int e) {
+            for (std::size_t p = 0; p < list.size(); ++p) {
+                if (list[p] == e)
+                    return std::make_pair(p > 0 ? list[p - 1] : -1,
+                                          p + 1 < list.size() ? list[p + 1] : -1);
+            }
+            return std::make_pair(-2, -2);  // not in the list
+        };
+        for (int l : {l1, l2}) {
+            const std::vector<int>& old = l == l1 ? old1 : old2;
+            for (int e : plan.vehicles[static_cast<std::size_t>(l)].visitIndices) {
+                const bool expected =
+                        neighbours(old, e) !=
+                        neighbours(plan.vehicles[static_cast<std::size_t>(l)].visitIndices, e);
+                if (expected != search.marked(e)) ++wrong;
+            }
+        }
+    }
+    check(moves > 100 && wrong == 0, "every element with new neighbours is marked, and no other (" +
+                                             std::to_string(moves) + " edits)");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2263,6 +2491,8 @@ int main() {
     verifyReloads();
     verifyBackhauls();
     verifyVehicleDeadlineOnCorePath();
+    verifyAlikeVehicles();
+    verifyMarkChanged();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

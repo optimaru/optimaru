@@ -23,6 +23,9 @@ namespace vrp {
 // soft() 1 soft per penalty minute, and an explicit weight stays in medium
 // units.
 struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
