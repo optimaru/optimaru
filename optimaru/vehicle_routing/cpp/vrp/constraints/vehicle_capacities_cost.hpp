@@ -17,6 +17,9 @@ namespace vrp {
 // demand becomes the most the route carries at any one point in that
 // dimension (detail::PeakLoad): per trip, on a route with reload stops.
 struct VehicleCapacitiesCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

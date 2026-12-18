@@ -177,6 +177,8 @@ public:
         int iterated_local_search_max_ruin = 8;
         int iterated_local_search_max_segment = 1;
         std::int64_t iterated_local_search_max_evaluations = 5000000;
+        // Only the visits next to a change are examined again (StrategySettings).
+        bool iterated_local_search_near = false;
 
         // --- visit groups (vrp/search/moves/group_moves.hpp) -----------------------------
         // groupRuinRecreate: take a group out, alone or with up to

@@ -2241,6 +2241,72 @@ void verifyVehicleDeadlineOnCorePath() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (u) Alike vehicles. The moves into an empty vehicle try one vehicle of each
+// kind (SolutionTraits::lists_alike) only while the objective scores alike
+// vehicles alike; a constraint that tells them apart (here: by index, as a
+// zone or a skill table would) keeps every empty vehicle in reach.
+// -------------------------------------------------------------------------
+struct OnlyLastVehicleCost final : VrpUnitConstraint {
+    explicit OnlyLastVehicleCost(double weight)
+        : VrpUnitConstraint("onlyLastVehicleCost", weight, optimaru::Level::Hard) {}
+    double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
+        if (detail::isPool(p, u) || u + 1 == static_cast<int>(p.vehicles.size())) return 0;
+        return static_cast<double>(m.size());
+    }
+};
+
+void verifyAlikeVehicles() {
+    std::printf("== (u) Alike vehicles ==\n");
+    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+    VehicleRoutePlan plan = buildRandomInstance(6, 4, /*seed=*/21);
+    for (Vehicle& vehicle : plan.vehicles) {
+        const std::string id = vehicle.id;
+        vehicle = plan.vehicles[0];
+        vehicle.id = id;
+        vehicle.capacity = 1000;
+        vehicle.visitIndices.clear();
+    }
+    plan.rebuildUnassignedPool();
+    const int pool = Descriptor::list_count(plan) - 1;
+    check(Descriptor::lists_alike(plan, 0, 3), "vehicles with the same fields are alike");
+    check(!Descriptor::lists_alike(plan, 0, pool), "the pool is alike to no vehicle");
+    VehicleRoutePlan other = plan;
+    other.vehicles[3].capacity = 999;
+    check(!Descriptor::lists_alike(other, 0, 3), "another capacity: not alike");
+    other = plan;
+    other.vehicles[3].breaks.push_back(Break{});
+    check(!Descriptor::lists_alike(other, 0, 3), "a vehicle with breaks: not alike");
+
+    VehicleRoutingIncrementalScoreCalculator monolith;
+    check(monolith.alike_lists_score_alike(), "the core path scores alike vehicles alike");
+    DecomposedCalculator defaults;
+    addDefaultConstraints(defaults);
+    check(defaults.alike_lists_score_alike(), "so do the default constraints");
+    DecomposedCalculator idle;
+    defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(0.0)).into(idle);
+    check(idle.alike_lists_score_alike(), "a constraint at weight 0 tells nothing apart");
+
+    DecomposedCalculator custom;
+    defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(1.0)).into(custom);
+    check(!custom.alike_lists_score_alike(),
+          "a constraint that keeps the default tells alike vehicles apart");
+    Solver::Config config;
+    config.time_limit = std::chrono::seconds(10);
+    config.step_limit = 3000;
+    config.seed = 3;
+    Solver(config).solve(plan, custom);
+    const std::size_t last = plan.vehicles.size() - 1;
+    bool othersIdle = true;
+    for (std::size_t v = 0; v < last; ++v)
+        othersIdle = othersIdle && plan.vehicles[v].visitIndices.empty();
+    check(plan.score.hard == 0 && othersIdle, "no visit on the vehicles the constraint forbids");
+    check(!plan.vehicles[last].visitIndices.empty(),
+          "the last vehicle, alike to the first, is reached from empty (" +
+                  std::to_string(plan.vehicles[last].visitIndices.size()) + " visits)");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2263,6 +2329,7 @@ int main() {
     verifyReloads();
     verifyBackhauls();
     verifyVehicleDeadlineOnCorePath();
+    verifyAlikeVehicles();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

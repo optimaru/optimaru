@@ -11,6 +11,9 @@ namespace vrp {
 // unused vehicle (and the pool list). Give it a weight to serve visits early
 // in the route.
 struct LatencyCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 

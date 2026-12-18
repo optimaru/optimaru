@@ -221,7 +221,7 @@ private:
     // ruined neighbours sat before they were removed) is the open question;
     // enumerating everything is not the answer.
     void collect_candidates(const Solution& solution, int e, int exclude_list, int unassigned_list,
-                            std::vector<Placement>& out) {
+                            bool group_empty_lists, std::vector<Placement>& out) {
         out.clear();
         const int list_count = Traits::list_count(solution);
         if (nearby_.enabled()) {
@@ -232,10 +232,19 @@ private:
                 out.push_back({list, index_.position_of(nb)});
                 out.push_back({list, index_.position_of(nb) + 1});
             }
+            // The end of every list that has elements, and one empty list of each kind when
+            // the objective scores alike lists alike (lists_alike: the empty lists of one
+            // kind then give e the same score), else every empty list.
             for (int l = 0; l < list_count; ++l) {
                 if (l == exclude_list || l == unassigned_list) continue;
-                out.push_back({l, Traits::list_size(solution, l)});
+                const int size = Traits::list_size(solution, l);
+                if (size != 0) out.push_back({l, size});
             }
+            empty_kinds_.for_each_empty(solution, exclude_list, unassigned_list, group_empty_lists,
+                                        [&](int l) {
+                                            out.push_back({l, 0});
+                                            return false;
+                                        });
         } else {
             collect_every_position(solution, list_count, exclude_list, unassigned_list, out);
         }
@@ -259,7 +268,8 @@ private:
                              std::mt19937_64& rng, int exclude_list, int unassigned_list,
                              RegretEntry& entry) {
         Solution& solution = editor.solution();
-        collect_candidates(solution, e, exclude_list, unassigned_list, candidate_scratch_);
+        collect_candidates(solution, e, exclude_list, unassigned_list,
+                           editor.objective().alike_lists_score_alike(), candidate_scratch_);
 
         top_scores_.clear();  // k best scores, descending; k is small
         entry.evaluated = false;
@@ -382,6 +392,7 @@ private:
 
     // Scratch, reused across repairs so a repair allocates nothing.
     std::vector<Placement> candidate_scratch_;
+    EmptyListKinds<Traits, Solution> empty_kinds_;
     std::vector<Score> top_scores_;
     std::vector<RegretEntry> regret_entries_;
     std::vector<char> placed_;

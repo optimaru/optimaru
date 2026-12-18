@@ -414,6 +414,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     engineConfig.strategies.ejection_chain_candidate_lists = config.ejection_chain_candidate_lists;
     engineConfig.strategies.iterated_local_search_weight = config.iterated_local_search_weight;
     engineConfig.strategies.iterated_local_search_min_ruin = config.iterated_local_search_min_ruin;
+    engineConfig.strategies.iterated_local_search_near = config.iterated_local_search_near;
     engineConfig.strategies.iterated_local_search_max_ruin = config.iterated_local_search_max_ruin;
     engineConfig.strategies.iterated_local_search_max_segment =
             config.iterated_local_search_max_segment;

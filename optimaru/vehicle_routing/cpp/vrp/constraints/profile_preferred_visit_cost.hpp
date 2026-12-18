@@ -20,6 +20,9 @@ namespace vrp {
 // Python bindings refuse a selection that leaves it out
 // (withAlwaysOnConstraints in constraints.hpp).
 struct ProfilePreferredVisitCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 600.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 

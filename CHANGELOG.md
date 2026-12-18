@@ -4,8 +4,9 @@
 
 Vehicle routing solves a request whose only vehicle limit is the end of the working day on its
 faster core path, with the score it had before; `calculate_score` and `solve(plan)` without
-constraints now price a vehicle's `max_end_time`. The GitHub Pages copy of the docs is indexed
-again.
+constraints now price a vehicle's `max_end_time`. On a large fleet of alike vehicles the moves
+into an empty vehicle try one of each kind, and the per-vehicle limits ask only the vehicles that
+set them. The GitHub Pages copy of the docs is indexed again.
 
 - **A vehicle's `max_end_time` is scored on the core path.** The monolithic calculators
   (`ScoreCalculator::score`, the incremental calculator and every move preview: the prefix sums
@@ -25,6 +26,25 @@ again.
   deadline solved by `vrp.solve(plan)`, `Solver(config).solve(plan)` or the C++
   `Solver::solve(plan)` without constraints, and `calculate_score`, now include
   `vehicle_max_end_time_cost` in the score, where they left it out before.
+- **Moves into an empty vehicle try one vehicle of each kind.** The granular local search and
+  the repair tried every empty vehicle for every visit; on a fleet of identical vehicles where
+  few are used (Gehring & Homberger: 250 vehicles, 20 to 90 used) that was most of their
+  previews. Two vehicles that differ in nothing but their id and route
+  (`SolutionTraits::lists_alike`, a new optional traits hook) now count as one kind, and one
+  empty vehicle of each kind is tried, while the objective scores such vehicles alike
+  (`Objective::alike_lists_score_alike`). Every built-in constraint does; a constraint written
+  for particular vehicles (a table keyed by vehicle) keeps `tells_alike_lists_apart()` at its
+  default, true, and the moves then try every empty vehicle as before.
+- **Per-vehicle limits leave the vehicles without the limit out of their scope.**
+  `max_route_duration`, `max_route_radius_meters`, `max_stops`, `max_travel_time`,
+  `min_load_ratio` and `fixed_cost` cost nothing on a vehicle that does not set them, so the
+  constraint assembly no longer asks them there (`costsNothingOn`); with a literal offset
+  (`clip = false`) every vehicle stays in scope, as the offset formula charges each of them.
+  Scores are unchanged, and `constraint_costs()` still lists every vehicle as `units`
+  (`UnitConstraint::reported_units`).
+- **`iterated_local_search_near`** (off by default): the iterated local search's descent
+  re-examines only the visits next to a change (each ruined visit's old neighbours, each moved
+  visit and the visits before and after it) instead of every visit of a changed route.
 
 Documentation site:
 

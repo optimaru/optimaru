@@ -10,11 +10,19 @@ namespace vrp {
 // maxStops > 0, reload stops (Visit::reload) not counted; 0 = within the
 // limit, or no limit set (the pool list costs 0).
 struct MaxStopsCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxStopsCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("maxStopsCost", weight, kDefaultLevel) {}
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxStops <= 0; }
+
+public:
     // A vehicle without the limit costs 0 whatever its route: a preview
     // there needs no route written out. With the limit, cost() reads the
     // written-out route.

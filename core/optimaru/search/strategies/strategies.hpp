@@ -70,6 +70,7 @@ public:
                   config.strategies.iterated_local_search_max_ruin, config.unassigned_list,
                   config.strategies.iterated_local_search_max_evaluations) {
         const StrategySettings& st = config.strategies;
+        granular_local_search_.set_mark_near(st.iterated_local_search_near);
         // Route elimination is sequence-only, for the same reason the SISR and
         // route ruins are: it declines on assignment solutions, so registering it
         // there would only burn steps on an operator that can never move.

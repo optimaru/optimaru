@@ -9,11 +9,19 @@ namespace vrp {
 // road. Raw cost per vehicle = Vehicle::fixedCost when it serves at least one
 // visit; 0 = an unused vehicle (and the pool list).
 struct VehicleFixedCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit VehicleFixedCost(double weight = kDefaultWeight)
         : PerVehicleConstraint("vehicleFixedCost", weight, kDefaultLevel) {}
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.fixedCost == 0; }
+
+public:
     // A route's cost is its vehicle's fixed cost when it holds a visit,
     // which the pieces of a preview tell without writing it out.
     bool supports_piecewise_preview() const override { return true; }

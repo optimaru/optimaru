@@ -390,8 +390,18 @@ them.
 
 **Scope and whole numbers.** `scoped_units()` returns the units a constraint is ever
 non-zero for, and the engine skips it on the others: `PerVehicleConstraint` returns
-the vehicles, so the pool list is never asked. Return `static_cast<double>` of an
-integer count: seconds, minutes and demand units keep sums exact.
+the vehicles, so the pool list is never asked. A constraint on a limit that some vehicles do
+not set leaves them out too: override `costsNothingOn(const Vehicle&)` to say a vehicle costs 0
+whatever its route (`max_stops_cost.hpp`). `constraint_costs()` still lists every vehicle as
+`units`. Return `static_cast<double>` of an integer count: seconds, minutes and demand units
+keep sums exact.
+
+**Alike vehicles.** The moves into an empty vehicle try one empty vehicle of each kind (vehicles
+whose fields are all equal, `lists_alike` in `model/domain.hpp`) only while every constraint at a
+non-zero weight returns false from `tells_alike_lists_apart()`. The default, true, is always safe
+and makes those moves try every empty vehicle. Return false when the constraint reads nothing of
+a vehicle that `lists_alike` does not compare, as every built-in constraint does; keep true when
+it reads the vehicle's id or a table keyed by vehicle.
 
 ## 5. Put it on the default path
 

@@ -14,6 +14,9 @@ namespace vrp {
 // point (detail::PeakLoad), per trip on a route with reload stops, and a
 // preview writes the candidate route out.
 struct VehicleCapacityCost final : detail::SummedUnitConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

@@ -99,17 +99,37 @@ inline bool isPool(const VehicleRoutePlan& plan, int unit) {
 // pool, which is no vehicle. constraint_costs() reports the scope as
 // "units", so the Python score() charges the same vehicles. A component
 // that needs its own on_reset() calls this one first.
+//
+// A component whose cost is 0 on a vehicle whatever its route (a limit the vehicle does not
+// set) says so in costsNothingOn(); the scope then leaves that vehicle out, so no move or
+// preview asks the component there. That changes no score while the shaping gives 0 for a raw 0
+// (offset 0, or the threshold: clip), which is checked at every reset; with a literal offset
+// (clip = false) every vehicle stays in the scope, as the offset formula charges each of them.
+// constraint_costs() still reports every vehicle (reported_units(); the ones left out cost 0),
+// so a Python score() that re-scores those costs with a literal offset charges each of them.
 struct PerVehicleConstraint : VrpUnitConstraint {
     using VrpUnitConstraint::VrpUnitConstraint;
 
     void on_reset(const VehicleRoutePlan& plan) override {
-        vehicles_.resize(plan.vehicles.size());
-        std::iota(vehicles_.begin(), vehicles_.end(), 0);
+        all_.resize(plan.vehicles.size());
+        std::iota(all_.begin(), all_.end(), 0);
+        vehicles_.clear();
+        const bool narrow = offset == 0.0 || clip;
+        for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+            if (!narrow || !costsNothingOn(plan.vehicles[v]))
+                vehicles_.push_back(static_cast<int>(v));
+        }
     }
     const std::vector<int>* scoped_units() const override { return &vehicles_; }
+    const std::vector<int>* reported_units() const override { return &all_; }
+
+protected:
+    // True when the component costs 0 on this vehicle whatever route it drives.
+    virtual bool costsNothingOn(const Vehicle& /*vehicle*/) const { return false; }
 
 private:
-    std::vector<int> vehicles_;
+    std::vector<int> all_;       // every vehicle: the scope constraint_costs() reports
+    std::vector<int> vehicles_;  // the vehicles evaluated
 };
 
 // The arrival / departure chain of one route, re-derived from its member

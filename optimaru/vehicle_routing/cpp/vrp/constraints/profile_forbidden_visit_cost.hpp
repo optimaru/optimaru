@@ -20,6 +20,9 @@ namespace vrp {
 // the operators that place visits from the plan (the group operators) skip
 // a vehicle that forbids one of the visits they place.
 struct ProfileForbiddenVisitCost final : detail::PerVehicleConstraint {
+    // Reads no more of a vehicle than lists_alike compares (domain.hpp).
+    bool tells_alike_lists_apart() const override { return false; }
+
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 

@@ -112,8 +112,11 @@ public:
                 // Other operators and rejected iterations change lists the
                 // descent never saw: every list that differs from the state
                 // the previous iteration left behind is marked again.
-                Snapshot::for_each_changed_list(
-                        solution, after_, [&](int l) { local_search_.mark_list(solution, l); });
+                const bool near = local_search_.mark_near();
+                if (!near) {
+                    Snapshot::for_each_changed_list(
+                            solution, after_, [&](int l) { local_search_.mark_list(solution, l); });
+                }
                 const int span = max_ruin_ - min_ruin_ + 1;
                 const int ruin_count = clamp_ruin_count(min_ruin_ + random_index(rng, span), n);
                 drawn_ruin_ = ruin_selector_.select(rng);
@@ -127,11 +130,21 @@ public:
                     Snapshot::capture(after_, solution);
                     return false;
                 }
-                for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                for (int e : ruined) {
+                    if (near)
+                        local_search_.mark_around(solution, e);
+                    else
+                        local_search_.mark_list(solution, index_.list_of(e));
+                }
                 repair_.ruin(editor, ruined);
                 drawn_repair_ = repairs_.select(repair_selector_.get(), rng);
                 repairs_.recreate(drawn_repair_, editor, ruined, rng, ctx.stop_requested);
-                for (int e : ruined) local_search_.mark_list(solution, index_.list_of(e));
+                for (int e : ruined) {
+                    if (near)
+                        local_search_.mark_around(solution, e);
+                    else
+                        local_search_.mark_list(solution, index_.list_of(e));
+                }
             }
             local_search_.run(editor, rng, exclude_list_, max_evaluations_, ctx.stop_requested);
             if (local_search_.declined() >= GranularLocalSearch<Solution>::kMaxDeclined) {
@@ -171,8 +184,9 @@ public:
                 Snapshot::restore_list(editor, before_, l);
                 index_.reindex(solution, l);
                 // Back in a state the descent consumed the dirty bits for but
-                // never examined: mark it.
-                local_search_.mark_list(solution, l);
+                // never examined: mark it (not when only the elements near a change are
+                // marked: the restored state is the one the last descent left).
+                if (!local_search_.mark_near()) local_search_.mark_list(solution, l);
             });
         } else {
             Snapshot::restore(ctx.editor, before_);

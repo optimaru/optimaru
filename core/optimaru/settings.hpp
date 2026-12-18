@@ -498,6 +498,14 @@ struct StrategySettings {
     // that matter: with one million, CVRPLIB X-n895-k37 (37 routes of ~24
     // stops) goes from 4.3 / 5.7% to 6.1 / 6.0% gap at 60 seconds.
     std::int64_t iterated_local_search_max_evaluations = 5000000;
+    // Which elements an iteration's descent examines. false: every element of a list the ruin,
+    // the repair or an improving move touched (and of every list changed since the last
+    // iteration). true: only the elements next to a change (the ruined elements and their
+    // neighbours in their lists, the two elements of an improving move and theirs), the
+    // "promising nodes" of the localized searches (FILO's selective vertex caching, the
+    // iterated local search of PyVRP 0.13). On long lists an iteration then costs a small
+    // fraction of a whole-list descent, so many more iterations fit in a time limit.
+    bool iterated_local_search_near = false;
 };
 
 // Seeds, parallel starts, callbacks and debugging aids.

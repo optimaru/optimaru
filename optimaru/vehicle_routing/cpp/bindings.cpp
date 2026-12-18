@@ -440,6 +440,8 @@ PYBIND11_MODULE(_core, m) {
                            &Solver::Config::iterated_local_search_weight)
             .def_readwrite("iterated_local_search_min_ruin",
                            &Solver::Config::iterated_local_search_min_ruin)
+            .def_readwrite("iterated_local_search_near",
+                           &Solver::Config::iterated_local_search_near)
             .def_readwrite("iterated_local_search_max_ruin",
                            &Solver::Config::iterated_local_search_max_ruin)
             .def_readwrite("iterated_local_search_max_segment",

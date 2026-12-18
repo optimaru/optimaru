@@ -56,6 +56,25 @@ public:
         dirty_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 1);
     }
 
+    // Mark only the elements next to a change (the element, its neighbours in its list) instead
+    // of whole lists: the "promising nodes" of the localized local searches (FILO's selective
+    // vertex caching, PyVRP's iterated local search).
+    void set_mark_near(bool on) { mark_near_ = on; }
+    bool mark_near() const { return mark_near_; }
+
+    // `e` and the elements before and after it in its list are re-examined on the next run().
+    void mark_around(const Solution& solution, int e) {
+        if (e < 0) return;
+        dirty_.resize(static_cast<std::size_t>(Traits::element_count(solution)), 1);
+        dirty_[static_cast<std::size_t>(e)] = 1;
+        const int list = index_.list_of(e);
+        if (list < 0) return;
+        const int p = index_.position_of(e);
+        if (p > 0) dirty_[static_cast<std::size_t>(Traits::element_at(solution, list, p - 1))] = 1;
+        if (p + 1 < Traits::list_size(solution, list))
+            dirty_[static_cast<std::size_t>(Traits::element_at(solution, list, p + 1))] = 1;
+    }
+
     // The elements of `list` are re-examined on the next run().
     void mark_list(const Solution& solution, int list) {
         if (list < 0) return;
@@ -151,26 +170,40 @@ private:
         const int pu = index_.position_of(u);
         const int su = Traits::list_size(solution, lu);
 
+        int partner = -1;  // v of the move tried (-1: a move into an empty list)
         auto try_move = [&](const ListMove& m) {
             if (evaluate(editor, m) > current) {
-                Moves::apply(editor, index_, m);
-                mark_list(editor.solution(), m.l1);
-                mark_list(editor.solution(), m.l2);
+                if (mark_near_) {
+                    mark_around(editor.solution(), u);
+                    mark_around(editor.solution(), partner);
+                    Moves::apply(editor, index_, m);
+                    mark_around(editor.solution(), u);
+                    mark_around(editor.solution(), partner);
+                } else {
+                    Moves::apply(editor, index_, m);
+                    mark_list(editor.solution(), m.l1);
+                    mark_list(editor.solution(), m.l2);
+                }
                 return true;
             }
             return false;
         };
 
-        // Into an empty list: the one move no neighbour of u suggests. Every
-        // empty list is tried, since lists need not be interchangeable (a
-        // heterogeneous fleet).
-        const int list_count = Traits::list_count(solution);
-        for (int l = 0; l < list_count; ++l) {
-            if (l == lu || l == exclude_list_ || Traits::list_size(solution, l) != 0) continue;
-            if (try_move(ListMove::segment(lu, pu, 1, l, 0))) return true;
-        }
+        // Into an empty list: the one move no neighbour of u suggests. One
+        // empty list of each kind is tried (lists_alike in solution_traits.hpp)
+        // when the objective scores alike lists alike: lists need not be
+        // interchangeable (a heterogeneous fleet), but the empty lists of one
+        // kind then all give the move the same score.
+        bool moved = false;
+        const bool grouped = editor.objective().alike_lists_score_alike();
+        empty_kinds_.for_each_empty(solution, lu, exclude_list_, grouped, [&](int l) {
+            moved = try_move(ListMove::segment(lu, pu, 1, l, 0));
+            return moved;
+        });
+        if (moved) return true;
 
         for (int v : nearby_.of(u)) {
+            partner = v;
             const int lv = index_.list_of(v);
             if (lv < 0 || lv == exclude_list_) continue;
             const int pv = index_.position_of(v);
@@ -229,6 +262,8 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     int max_segment_;
+    bool mark_near_ = false;
+    EmptyListKinds<Traits, Solution> empty_kinds_;
     int exclude_list_ = -1;
     std::int64_t evaluations_ = 0;
     StopThrottle throttle_;

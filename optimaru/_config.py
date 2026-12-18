@@ -95,6 +95,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "iterated_local_search_max_ruin": ("strategies", "iterated_local_search_max_ruin"),
     "iterated_local_search_max_segment": ("strategies", "iterated_local_search_max_segment"),
     "iterated_local_search_max_evaluations": ("strategies", "iterated_local_search_max_evaluations"),
+    "iterated_local_search_near": ("strategies", "iterated_local_search_near"),
     "descent_weight": ("strategies", "descent_weight"),
     "descent_max_sweeps": ("strategies", "descent_max_sweeps"),
     "granular_descent": ("strategies", "granular_descent"),
