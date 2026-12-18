@@ -56,7 +56,8 @@ set them. The GitHub Pages copy of the docs is indexed again.
   the two (Vidal et al. 2013), so visits close on the map but at opposite ends of the day drop
   down each other's lists. Paired 30-second solves on the 60 Gehring & Homberger instances, two
   seeds, at 0.02 and 1: mean gap to the best known 1.25% against 1.41%, fewer vehicles on R2
-  and RC2; the Solomon set unchanged; a plan without time windows ranks as before.
+  and RC2; the Solomon set unchanged; a plan without time windows ranks as before. Vehicle
+  routing only: pickup and delivery keeps the driving time until it is measured there.
 
 Documentation site:
 
