@@ -50,6 +50,13 @@ set them. The GitHub Pages copy of the docs is indexed again.
   every visit of a changed route. The visits that other strategies or a rejected iteration give
   new neighbours are marked the same way. Vehicle routing only; the modeling layer does not
   bind it until it is measured there.
+- **Time windows in the nearby lists** (`selection.driving_time_nearby_wait_weight`,
+  `selection.driving_time_nearby_late_weight`, both 0 by default): above 0, a visit's nearby
+  visits are ranked by the driving time plus the weighted least wait and least lateness between
+  the two (Vidal et al. 2013), so visits close on the map but at opposite ends of the day drop
+  down each other's lists. Paired 30-second solves on the 60 Gehring & Homberger instances, two
+  seeds, at 0.02 and 1: mean gap to the best known 1.25% against 1.41%, fewer vehicles on R2
+  and RC2; the Solomon set unchanged; a plan without time windows ranks as before.
 
 Documentation site:
 

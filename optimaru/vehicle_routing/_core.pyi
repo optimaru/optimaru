@@ -389,6 +389,8 @@ class SolverConfig:
         driving_time_nearby: bool
         driving_time_nearby_size: int
         driving_time_nearby_probability: float
+        driving_time_nearby_wait_weight: float
+        driving_time_nearby_late_weight: float
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""

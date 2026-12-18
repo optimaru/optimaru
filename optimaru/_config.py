@@ -170,6 +170,8 @@ FIELDS: dict[str, tuple[str, str]] = {
     "driving_time_nearby": ("selection", "driving_time_nearby"),
     "driving_time_nearby_size": ("selection", "driving_time_nearby_size"),
     "driving_time_nearby_probability": ("selection", "driving_time_nearby_probability"),
+    "driving_time_nearby_wait_weight": ("selection", "driving_time_nearby_wait_weight"),
+    "driving_time_nearby_late_weight": ("selection", "driving_time_nearby_late_weight"),
     "same_class_nearby": ("selection", "same_class_nearby"),
     "same_class_nearby_probability": ("selection", "same_class_nearby_probability"),
     "same_group_nearby": ("selection", "same_group_nearby"),

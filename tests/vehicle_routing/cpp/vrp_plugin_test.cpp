@@ -82,6 +82,7 @@
 #include "vrp/model/domain.hpp"
 #include "vrp/score/incremental_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
+#include "vrp/model/nearby.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -2469,6 +2470,37 @@ void verifyMarkChanged() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (w) Time windows in the nearby lists. timeWindowProximity() adds the least
+// wait and the least lateness between two visits to the driving time.
+// -------------------------------------------------------------------------
+void verifyTimeWindowProximity() {
+    std::printf("== (w) Time windows in the nearby lists ==\n");
+    auto visit = [](Seconds open, Seconds close, Seconds service) {
+        Visit v;
+        v.minStartTime = open;
+        v.maxEndTime = close;
+        v.serviceDuration = service;
+        return v;
+    };
+    const Visit morning = visit(0, 1000, 100);  // served by 900 at the latest
+    const Visit afternoon = visit(5000, 6000, 100);
+    const Visit overlap = visit(500, 2000, 100);
+    // morning -> afternoon: the earliest arrival after a latest morning
+    // service is 900 + 100 + 50 = 1050, 3950 before the afternoon opens.
+    check(timeWindowProximity(morning, afternoon, 50.0, 0.5, 1.0) == 50.0 + 0.5 * 3950.0,
+          "waiting is weighed");
+    // afternoon -> morning: the earliest finish 5100 plus 50 is 4250 past the
+    // morning's latest start 900.
+    check(timeWindowProximity(afternoon, morning, 50.0, 0.5, 2.0) == 50.0 + 2.0 * 4250.0,
+          "lateness is weighed");
+    check(timeWindowProximity(morning, overlap, 50.0, 0.5, 1.0) == 50.0,
+          "overlapping windows add nothing");
+    check(timeWindowProximity(morning, afternoon, 50.0, 0.0, 0.0) == 50.0,
+          "both weights 0: the driving time");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2493,6 +2525,7 @@ int main() {
     verifyVehicleDeadlineOnCorePath();
     verifyAlikeVehicles();
     verifyMarkChanged();
+    verifyTimeWindowProximity();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

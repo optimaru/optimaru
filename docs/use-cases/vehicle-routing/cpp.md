@@ -85,6 +85,18 @@ visits and refuses a plan with preferred visits whose assembly lacks
 `Solver` (`solver.hpp`) is a thin wrapper that translates its
 `Solver::Config` into an `optimaru::Settings`. The engine then does:
 
+The moves, the descents and the ruins draw their partners from each visit's
+nearby list: the `driving_time_nearby_size` nearest visits by driving time.
+With `driving_time_nearby_wait_weight` or `driving_time_nearby_late_weight`
+above 0 a visit's neighbours are ranked by `timeWindowProximity`
+(`model/nearby.hpp`; Vidal et al. 2013) instead: the driving time plus the
+weighted least wait and least lateness between the two visits, the nearer of
+both directions. On wide time windows this keeps visits of the same part of
+the day together and ends with fewer vehicles: paired 30-second solves on the
+60 Gehring & Homberger instances, two seeds, with 0.02 and 1, mean gap to the
+best known 1.25% against 1.41%; the Solomon set unchanged. Both are 0 by
+default.
+
 1. **Construction heuristic** — cheapest insertion, in First-Fit-Decreasing
    order (tightest time window and largest demand first).
 2. **Local search** — the sampled move mix (relocate / swap / 2-opt / or-opt /

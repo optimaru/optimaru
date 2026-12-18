@@ -475,7 +475,11 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("driving_time_nearby", &Solver::Config::driving_time_nearby)
             .def_readwrite("driving_time_nearby_size", &Solver::Config::driving_time_nearby_size)
             .def_readwrite("driving_time_nearby_probability",
-                           &Solver::Config::driving_time_nearby_probability);
+                           &Solver::Config::driving_time_nearby_probability)
+            .def_readwrite("driving_time_nearby_wait_weight",
+                           &Solver::Config::driving_time_nearby_wait_weight)
+            .def_readwrite("driving_time_nearby_late_weight",
+                           &Solver::Config::driving_time_nearby_late_weight);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

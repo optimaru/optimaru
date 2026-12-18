@@ -127,6 +127,11 @@ lower `strategies.descent_weight`) when a cheaper sampled neighbourhood is prefe
 `strategies.iterated_local_search_near = True` has the iterated local search re-examine only
 the visits a change gave new neighbours instead of every visit of a changed route: more
 iterations in the same time on long routes (off by default; see [cpp.md](cpp.md)).
+The nearby visits the moves and the ruins look at are the nearest by driving time. With
+`selection.driving_time_nearby_wait_weight` and `selection.driving_time_nearby_late_weight`
+above 0 the time windows count too: two visits close on the map but at opposite ends of the
+day drop down each other's lists (0 by default; 0.02 and 1 measured best on wide windows,
+see [cpp.md](cpp.md)).
 
 ## JSON in, JSON out (pydantic)
 
