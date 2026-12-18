@@ -107,9 +107,10 @@ visits and refuses a plan with preferred visits whose assembly lacks
    `iterated_local_search_max_segment`) around every touched visit's nearby
    neighbours until the routes are locally
    optimal, and let the acceptor judge the local optimum. With
-   `iterated_local_search_near` the descent re-examines only the visits next
-   to a change (the ruined visits' old neighbours, and each moved visit with
-   the visits before and after it) instead of every visit of a changed route:
+   `iterated_local_search_near` the descent re-examines only the visits a
+   change gave a new predecessor, successor or route (a ruin and repair, an
+   applied move, another strategy's change, an undone iteration) instead of
+   every visit of a changed route:
    far fewer previews per iteration on long routes, so more iterations in the
    same time (off by default). All of these
    strategies score candidates through the calculator's move previews

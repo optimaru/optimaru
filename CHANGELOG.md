@@ -34,7 +34,10 @@ set them. The GitHub Pages copy of the docs is indexed again.
   empty vehicle of each kind is tried, while the objective scores such vehicles alike
   (`Objective::alike_lists_score_alike`). Every built-in constraint does; a constraint written
   for particular vehicles (a table keyed by vehicle) keeps `tells_alike_lists_apart()` at its
-  default, true, and the moves then try every empty vehicle as before.
+  default, true, and the moves then try every empty vehicle as before. The regret repair
+  ranks a visit's places among these candidates, so on such a fleet its regret no longer counts
+  the same empty vehicle k times and the order it inserts visits in changes. 15-second solves of
+  the public engine (seed 0) run 33% more steps on R1_10_1 and 45% more on RC2_10_1.
 - **Per-vehicle limits leave the vehicles without the limit out of their scope.**
   `max_route_duration`, `max_route_radius_meters`, `max_stops`, `max_travel_time`,
   `min_load_ratio` and `fixed_cost` cost nothing on a vehicle that does not set them, so the
@@ -43,8 +46,9 @@ set them. The GitHub Pages copy of the docs is indexed again.
   Scores are unchanged, and `constraint_costs()` still lists every vehicle as `units`
   (`UnitConstraint::reported_units`).
 - **`iterated_local_search_near`** (off by default): the iterated local search's descent
-  re-examines only the visits next to a change (each ruined visit's old neighbours, each moved
-  visit and the visits before and after it) instead of every visit of a changed route.
+  re-examines only the visits a change gave a new predecessor, successor or route instead of
+  every visit of a changed route. The visits that other strategies or a rejected iteration give
+  new neighbours are marked the same way.
 
 Documentation site:
 

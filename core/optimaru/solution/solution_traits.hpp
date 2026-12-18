@@ -139,8 +139,13 @@ public:
     template <class Visit>
     void for_each_empty(const Solution& solution, int skip_a, int skip_b, bool grouped,
                         Visit&& visit) {
+        // The kinds are the lists' fields, fixed for one solve: classified again only for another
+        // solution or another number of lists.
         const int list_count = Traits::list_count(solution);
-        if (static_cast<int>(kind_.size()) != list_count) classify(solution, list_count);
+        if (&solution != classified_ || static_cast<int>(kind_.size()) != list_count) {
+            classify(solution, list_count);
+            classified_ = &solution;
+        }
         ++stamp_;
         for (int l = 0; l < list_count; ++l) {
             if (l == skip_a || l == skip_b || Traits::list_size(solution, l) != 0) continue;
@@ -176,6 +181,7 @@ private:
         stamp_ = 0;
     }
 
+    const Solution* classified_ = nullptr;
     std::vector<int> kind_;
     std::vector<std::uint64_t> tried_;
     std::uint64_t stamp_ = 0;

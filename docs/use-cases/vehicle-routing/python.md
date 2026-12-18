@@ -124,6 +124,9 @@ The default VRP configuration also enables a granular descent (Toth & Vigo 2003)
 nearby route pairs are searched with best-improvement relocate, swap, 2-opt,
 2-opt* and bounded CROSS-exchange moves. Set `strategies.granular_descent = False` (or
 lower `strategies.descent_weight`) when a cheaper sampled neighbourhood is preferred.
+`strategies.iterated_local_search_near = True` has the iterated local search re-examine only
+the visits a change gave new neighbours instead of every visit of a changed route: more
+iterations in the same time on long routes (off by default; see [cpp.md](cpp.md)).
 
 ## JSON in, JSON out (pydantic)
 

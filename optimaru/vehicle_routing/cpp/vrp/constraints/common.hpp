@@ -121,7 +121,12 @@ struct PerVehicleConstraint : VrpUnitConstraint {
         }
     }
     const std::vector<int>* scoped_units() const override { return &vehicles_; }
-    const std::vector<int>* reported_units() const override { return &all_; }
+    // Every vehicle while this scope is in use; a subclass with a scope of its own (the vehicles
+    // that list a break or a capacity dimension) reports that one.
+    const std::vector<int>* reported_units() const override {
+        const std::vector<int>* scope = scoped_units();
+        return scope == &vehicles_ ? &all_ : scope;
+    }
 
 protected:
     // True when the component costs 0 on this vehicle whatever route it drives.

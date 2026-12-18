@@ -51,9 +51,9 @@ def test_iterated_local_search_near_is_a_public_setting():
             {
                 "strategies": {"iterated_local_search_near": True, "iterated_local_search_weight": 0.5},
                 "stop": {"step_limit": 3000},
-                "run": {"random_seed": 7},
             },
         )
+        solver.run.random_seed = 7
         solver.stop.time_limit_seconds = 60.0  # the step limit ends the solve
         vrp.solve(plan, config=solver)
         assert plan.score.hard == 0

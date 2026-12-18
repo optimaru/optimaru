@@ -56,23 +56,57 @@ public:
         dirty_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 1);
     }
 
-    // Mark only the elements next to a change (the element, its neighbours in its list) instead
-    // of whole lists: the "promising nodes" of the localized local searches (FILO's selective
-    // vertex caching, PyVRP's iterated local search).
+    // Mark only the elements next to a change (the ones a change gave a new predecessor or
+    // successor, mark_changed) instead of whole lists: the "promising nodes" of the localized
+    // local searches (FILO's selective vertex caching, PyVRP's iterated local search).
     void set_mark_near(bool on) { mark_near_ = on; }
     bool mark_near() const { return mark_near_; }
 
-    // `e` and the elements before and after it in its list are re-examined on the next run().
-    void mark_around(const Solution& solution, int e) {
-        if (e < 0) return;
-        dirty_.resize(static_cast<std::size_t>(Traits::element_count(solution)), 1);
-        dirty_[static_cast<std::size_t>(e)] = 1;
-        const int list = index_.list_of(e);
-        if (list < 0) return;
-        const int p = index_.position_of(e);
-        if (p > 0) dirty_[static_cast<std::size_t>(Traits::element_at(solution, list, p - 1))] = 1;
-        if (p + 1 < Traits::list_size(solution, list))
-            dirty_[static_cast<std::size_t>(Traits::element_at(solution, list, p + 1))] = 1;
+    // Whether `e` is marked for the next run(), and no element marked (for tests).
+    bool marked(int e) const {
+        return e >= 0 && e < static_cast<int>(dirty_.size()) && dirty_[static_cast<std::size_t>(e)];
+    }
+    void unmark_all(const Solution& solution) {
+        dirty_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 0);
+    }
+
+    // The elements of list `l` whose predecessor or successor differs from `old` (the list's
+    // earlier contents), and the ones new to it, are re-examined on the next run(): every element
+    // a change gave a new neighbour, whatever the change was.
+    void mark_changed(const Solution& solution, const std::vector<int>& old, int l) {
+        if (l < 0) return;
+        const std::size_t count = static_cast<std::size_t>(Traits::element_count(solution));
+        dirty_.resize(count, 1);
+        if (old_pred_.size() != count) {
+            old_pred_.assign(count, -1);
+            old_succ_.assign(count, -1);
+            seen_.assign(count, 0);
+        }
+        ++stamp_;
+        const int old_size = static_cast<int>(old.size());
+        for (int p = 0; p < old_size; ++p) {
+            const auto e = static_cast<std::size_t>(old[static_cast<std::size_t>(p)]);
+            seen_[e] = stamp_;
+            old_pred_[e] = p > 0 ? old[static_cast<std::size_t>(p - 1)] : -1;
+            old_succ_[e] = p + 1 < old_size ? old[static_cast<std::size_t>(p + 1)] : -1;
+        }
+        const int size = Traits::list_size(solution, l);
+        int pred = -1;
+        for (int p = 0; p < size; ++p) {
+            const int e = Traits::element_at(solution, l, p);
+            const int succ = p + 1 < size ? Traits::element_at(solution, l, p + 1) : -1;
+            const auto i = static_cast<std::size_t>(e);
+            if (seen_[i] != stamp_ || old_pred_[i] != pred || old_succ_[i] != succ) dirty_[i] = 1;
+            pred = e;
+        }
+    }
+
+    // The contents of list `l`, into `out`.
+    static void copy_list(const Solution& solution, int l, std::vector<int>& out) {
+        out.clear();
+        if (l < 0) return;
+        const int size = Traits::list_size(solution, l);
+        for (int p = 0; p < size; ++p) out.push_back(Traits::element_at(solution, l, p));
     }
 
     // The elements of `list` are re-examined on the next run().
@@ -170,15 +204,14 @@ private:
         const int pu = index_.position_of(u);
         const int su = Traits::list_size(solution, lu);
 
-        int partner = -1;  // v of the move tried (-1: a move into an empty list)
         auto try_move = [&](const ListMove& m) {
             if (evaluate(editor, m) > current) {
                 if (mark_near_) {
-                    mark_around(editor.solution(), u);
-                    mark_around(editor.solution(), partner);
+                    copy_list(editor.solution(), m.l1, before1_);
+                    if (m.l2 != m.l1) copy_list(editor.solution(), m.l2, before2_);
                     Moves::apply(editor, index_, m);
-                    mark_around(editor.solution(), u);
-                    mark_around(editor.solution(), partner);
+                    mark_changed(editor.solution(), before1_, m.l1);
+                    if (m.l2 != m.l1) mark_changed(editor.solution(), before2_, m.l2);
                 } else {
                     Moves::apply(editor, index_, m);
                     mark_list(editor.solution(), m.l1);
@@ -203,7 +236,6 @@ private:
         if (moved) return true;
 
         for (int v : nearby_.of(u)) {
-            partner = v;
             const int lv = index_.list_of(v);
             if (lv < 0 || lv == exclude_list_) continue;
             const int pv = index_.position_of(v);
@@ -264,6 +296,10 @@ private:
     int max_segment_;
     bool mark_near_ = false;
     EmptyListKinds<Traits, Solution> empty_kinds_;
+    // mark_changed's scratch: the earlier neighbours of the elements of the old list, stamped.
+    std::vector<int> old_pred_, old_succ_, before1_, before2_;
+    std::vector<std::uint64_t> seen_;
+    std::uint64_t stamp_ = 0;
     int exclude_list_ = -1;
     std::int64_t evaluations_ = 0;
     StopThrottle throttle_;
