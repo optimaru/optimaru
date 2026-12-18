@@ -224,6 +224,16 @@ public:
         // the lost reach on Set X (see iterated_local_search_weight).
         int driving_time_nearby_size = 25;
         double driving_time_nearby_probability = 1.0;
+        // Time windows in the nearby lists (vrp/model/nearby.hpp): a visit's
+        // neighbours are ranked by driving time plus wait_weight times the
+        // least wait and late_weight times the least lateness between the two
+        // visits, the nearer of both directions. Both 0 (the default): by
+        // driving time alone. A negative (or NaN) weight counts as 0. Paired 30-second solves on
+        // the 60 Gehring & Homberger instances (two seeds) with wait_weight 0.02 and late_weight 1:
+        // mean gap to the best known 1.25% against 1.41%, fewer vehicles on the wide-window R2 and
+        // RC2 instances; the Solomon set unchanged; a plan without windows ranks as before.
+        double driving_time_nearby_wait_weight = 0.0;
+        double driving_time_nearby_late_weight = 0.0;
     };
 
     Solver() = default;

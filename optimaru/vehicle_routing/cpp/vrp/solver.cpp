@@ -14,6 +14,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "vrp/constraints.hpp"
+#include "vrp/model/nearby.hpp"
 #include "vrp/search/moves/group_moves.hpp"
 #include "vrp/score/incremental_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
@@ -451,10 +452,35 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
                 }
             }
         }
-        engineConfig.selection.nearby.distance = [locationOfVisit, matrix](int a, int b) {
-            return static_cast<double>((*matrix)[static_cast<std::size_t>((*locationOfVisit)[a])]
-                                                [static_cast<std::size_t>((*locationOfVisit)[b])]);
-        };
+        // Negative or NaN weights count as 0 (std::max keeps its first argument
+        // against NaN): a negative weight would pull visits at opposite ends
+        // of the day together.
+        const double waitWeight = std::max(0.0, config.driving_time_nearby_wait_weight);
+        const double lateWeight = std::max(0.0, config.driving_time_nearby_late_weight);
+        if (waitWeight > 0.0 || lateWeight > 0.0) {
+            // The visits' windows, copied for the same reason as the location
+            // indices: the meter outlives this call.
+            auto windows = std::make_shared<std::vector<NearbyWindow>>();
+            windows->reserve(plan.visits.size());
+            for (const Visit& visit : plan.visits) windows->push_back(NearbyWindow::of(visit));
+            engineConfig.selection.nearby.distance = [locationOfVisit, matrix, windows, waitWeight,
+                                                      lateWeight](int a, int b) {
+                auto travel = [&](int from, int to) {
+                    return static_cast<double>(
+                            (*matrix)[static_cast<std::size_t>((*locationOfVisit)[from])]
+                                     [static_cast<std::size_t>((*locationOfVisit)[to])]);
+                };
+                return timeWindowProximityEitherWay((*windows)[static_cast<std::size_t>(a)],
+                                                    (*windows)[static_cast<std::size_t>(b)],
+                                                    travel(a, b), travel(b, a), waitWeight,
+                                                    lateWeight);
+            };
+        } else {
+            engineConfig.selection.nearby.distance = [locationOfVisit, matrix](int a, int b) {
+                return static_cast<double>((*matrix)[static_cast<std::size_t>(
+                        (*locationOfVisit)[a])][static_cast<std::size_t>((*locationOfVisit)[b])]);
+            };
+        }
         engineConfig.selection.nearby.size =
                 std::max(1, std::min(config.driving_time_nearby_size,
                                      static_cast<int>(plan.visits.size()) - 1));
