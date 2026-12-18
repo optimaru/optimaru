@@ -48,7 +48,8 @@ set them. The GitHub Pages copy of the docs is indexed again.
 - **`iterated_local_search_near`** (off by default): the iterated local search's descent
   re-examines only the visits a change gave a new predecessor, successor or route instead of
   every visit of a changed route. The visits that other strategies or a rejected iteration give
-  new neighbours are marked the same way.
+  new neighbours are marked the same way. Vehicle routing only; the modeling layer does not
+  bind it until it is measured there.
 
 Documentation site:
 

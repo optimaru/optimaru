@@ -504,7 +504,8 @@ struct StrategySettings {
     // (GranularLocalSearch::mark_changed), the "promising nodes" of the localized descents of the
     // routing literature (selective vertex caching, Accorsi & Vigo 2021). On long lists an
     // iteration then costs a small fraction of a whole-list descent, so many more iterations fit in
-    // a time limit.
+    // a time limit; the descent then no longer ends in a local optimum over every changed list (an
+    // element whose neighbour moved elsewhere is not looked at again).
     bool iterated_local_search_near = false;
 };
 

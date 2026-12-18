@@ -112,7 +112,9 @@ visits and refuses a plan with preferred visits whose assembly lacks
    applied move, another strategy's change, an undone iteration) instead of
    every visit of a changed route:
    far fewer previews per iteration on long routes, so more iterations in the
-   same time (off by default). All of these
+   same time (off by default). The descent then no longer ends in a local
+   optimum over every changed route: a visit whose neighbour moved elsewhere is
+   not looked at again. All of these
    strategies score candidates through the calculator's move previews
    (`incremental_calculator.hpp`): O(1) per piece of the candidate route from
    per-route prefix sums, with the lateness of a plan with waiting (time
