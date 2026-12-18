@@ -2,7 +2,29 @@
 
 ## Unreleased
 
-Documentation site only.
+Vehicle routing solves a plan whose only vehicle limit is the end of the working day on its
+faster core path; scores are unchanged. The GitHub Pages copy of the docs is indexed again.
+
+- **A vehicle's `max_end_time` is scored on the core path.** The monolithic calculators
+  (`ScoreCalculator::score`, the incremental calculator and every move preview: the prefix sums
+  of a plan without waiting, the time-window segments, the walk) now score
+  `vehicleMaxEndTimeCost` as the constraint assembly does: hard, weight 1, the seconds the route
+  ends after `Vehicle::maxEndTime` (the departure from its last visit plus the leg to the end
+  depot, or its departure time when idle). So `solve_request` no longer sends a request whose
+  only vehicle limit is `max_end_time` (the closing time of the depot, as on every Solomon and
+  Gehring & Homberger instance) to the constraint assembly: it solves on the core path, which
+  runs about three times the steps per second there (2.5x to 4.9x on the instances below). Its
+  score, `constraint_costs()` and every report are the same as before, bit for bit; only the
+  search differs. Paired 30-second solves on four Gehring & Homberger instances (R1_4_1,
+  R2_10_1, RC1_10_1, C2_10_10, three seeds): shorter in all 12 pairs, mean gap to the best
+  known 7.44% against 8.75%; at 10 seconds shorter in all 12 too, 8.73% against 10.94%. Any
+  other vehicle limit (`max_travel_time`, `max_route_duration`, `max_stops`, `min_load_ratio`,
+  `fixed_cost`, `max_route_radius_meters`) still takes the assembly. A plan with a vehicle
+  deadline solved by `vrp.solve(plan)`, `Solver(config).solve(plan)` or the C++
+  `Solver::solve(plan)` without constraints, and `calculate_score`, now include
+  `vehicle_max_end_time_cost` in the score, where they left it out before.
+
+Documentation site:
 
 - **The GitHub Pages copy is indexed again.** 0.19.1 made it `noindex` so that optimaru.com's
   copy at `/engine-docs/` would be the only one; that took the docs out of the search results
