@@ -131,7 +131,9 @@ The nearby visits the moves and the ruins look at are the nearest by driving tim
 `selection.driving_time_nearby_wait_weight` and `selection.driving_time_nearby_late_weight`
 above 0 the time windows count too: two visits close on the map but at opposite ends of the
 day drop down each other's lists (0 by default; 0.02 and 1 measured best on wide windows,
-see [cpp.md](cpp.md)).
+see [cpp.md](cpp.md)). A visit with several windows counts as open from its first window's
+start to its last window's end, so a plan made of visits open both morning and afternoon gains
+little from it.
 
 ## JSON in, JSON out (pydantic)
 

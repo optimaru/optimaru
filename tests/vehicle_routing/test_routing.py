@@ -3,6 +3,8 @@
 Requires the compiled extension: python3 setup.py build_ext --inplace
 """
 
+import random
+
 import pytest
 
 import optimaru.vehicle_routing as vrp
@@ -35,9 +37,22 @@ def test_granular_descent_parameters_are_public():
     assert config.strategies.granular_descent_candidate_routes == 6
 
 
+def _spread_windows_plan(visit_count: int, vehicle_count: int, seed: int) -> vrp.VehicleRoutePlan:
+    """Visits around Seoul, each with a three-hour window opening at 8, 12 or 16 o'clock."""
+    rng = random.Random(seed)
+    locations = [vrp.Location(37.55, 126.98) for _ in range(vehicle_count)]
+    visits = []
+    for i in range(visit_count):
+        locations.append(vrp.Location(37.45 + rng.uniform(0, 0.2), 126.85 + rng.uniform(0, 0.3)))
+        start = rng.choice((8, 12, 16)) * 3600
+        visits.append(vrp.Visit(f"C{i}", f"Customer {i}", vehicle_count + i, 1, start, start + 3 * 3600, 600))
+    vehicles = [vrp.Vehicle(f"V{k}", 100, k, departure_time=7 * 3600) for k in range(vehicle_count)]
+    return vrp.VehicleRoutePlan("spread-windows", locations, vehicles, visits)
+
+
 def test_time_windows_in_the_nearby_lists_are_public_settings():
-    # Off (0) by default; on, a seeded step-limited solve still reaches a feasible plan and
-    # repeats itself.
+    # Off (0) by default; on, a seeded step-limited solve still reaches a feasible plan,
+    # repeats itself, and searches otherwise than with the weights at 0.
     config = vrp.SolverConfig()
     assert config.selection.driving_time_nearby_wait_weight == 0.0
     assert config.selection.driving_time_nearby_late_weight == 0.0
@@ -46,17 +61,18 @@ def test_time_windows_in_the_nearby_lists_are_public_settings():
     assert config.selection.driving_time_nearby_wait_weight == 0.02
     assert config.selection.driving_time_nearby_late_weight == 1.0
 
-    def solve() -> str:
-        plan = _random_plan(40, 4, seed=3)
+    def solve(selection: dict[str, float]) -> list[list[int]]:
+        plan = _spread_windows_plan(60, 4, seed=3)
         solver = vrp.SolverConfig()
-        models.apply_solver_parameters(solver, {"selection": weights, "stop": {"step_limit": 3000}})
+        models.apply_solver_parameters(solver, {"selection": selection, "stop": {"step_limit": 1000}})
         solver.run.random_seed = 7
         solver.stop.time_limit_seconds = 60.0  # the step limit ends the solve
         vrp.solve(plan, config=solver)
         assert plan.score.hard == 0
-        return str(plan.score)
+        return [list(vehicle.visit_indices) for vehicle in plan.vehicles]
 
-    assert solve() == solve()
+    assert solve(weights) == solve(weights)
+    assert solve(weights) != solve({})
 
 
 def test_iterated_local_search_near_is_a_public_setting():

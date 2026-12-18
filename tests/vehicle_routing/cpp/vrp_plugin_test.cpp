@@ -80,9 +80,9 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
+#include "vrp/model/nearby.hpp"
 #include "vrp/score/incremental_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
-#include "vrp/model/nearby.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -2476,16 +2476,16 @@ void verifyMarkChanged() {
 // -------------------------------------------------------------------------
 void verifyTimeWindowProximity() {
     std::printf("== (w) Time windows in the nearby lists ==\n");
-    auto visit = [](Seconds open, Seconds close, Seconds service) {
+    auto window = [](Seconds open, Seconds close, Seconds service) {
         Visit v;
         v.minStartTime = open;
         v.maxEndTime = close;
         v.serviceDuration = service;
-        return v;
+        return NearbyWindow::of(v);
     };
-    const Visit morning = visit(0, 1000, 100);  // served by 900 at the latest
-    const Visit afternoon = visit(5000, 6000, 100);
-    const Visit overlap = visit(500, 2000, 100);
+    const NearbyWindow morning = window(0, 1000, 100);  // served by 900 at the latest
+    const NearbyWindow afternoon = window(5000, 6000, 100);
+    const NearbyWindow overlap = window(500, 2000, 100);
     // morning -> afternoon: the earliest arrival after a latest morning
     // service is 900 + 100 + 50 = 1050, 3950 before the afternoon opens.
     check(timeWindowProximity(morning, afternoon, 50.0, 0.5, 1.0) == 50.0 + 0.5 * 3950.0,
@@ -2498,6 +2498,11 @@ void verifyTimeWindowProximity() {
           "overlapping windows add nothing");
     check(timeWindowProximity(morning, afternoon, 50.0, 0.0, 0.0) == 50.0,
           "both weights 0: the driving time");
+    // Either way, the nearer direction: here the wait from the morning (and
+    // with an asymmetric matrix, each direction its own leg).
+    check(timeWindowProximityEitherWay(afternoon, morning, 70.0, 50.0, 0.5, 2.0) ==
+                  50.0 + 0.5 * 3950.0,
+          "the nearer of both directions, each with its own leg");
     std::printf("\n");
 }
 

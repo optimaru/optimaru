@@ -228,7 +228,7 @@ public:
         // neighbours are ranked by driving time plus wait_weight times the
         // least wait and late_weight times the least lateness between the two
         // visits, the nearer of both directions. Both 0 (the default): by
-        // driving time alone. Paired 30-second solves on the 60 Gehring &
+        // driving time alone. A negative (or NaN) weight counts as 0. Paired 30-second solves on the 60 Gehring &
         // Homberger instances (two seeds) with wait_weight 0.02 and
         // late_weight 1: mean gap to the best known 1.25% against 1.41%, fewer
         // vehicles on the wide-window R2 and RC2 instances; the Solomon set
