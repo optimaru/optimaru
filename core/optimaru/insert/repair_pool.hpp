@@ -29,7 +29,9 @@ namespace optimaru {
 //
 //  - Sequence shape: write through `index` (insert_at, remove_at, ...), not
 //    the editor's list calls, so the index stays in step with the lists; the
-//    ruin and the engine's repair do the same.
+//    ruin and the engine's repair do the same. A rejected ruin and recreate
+//    move reindexes only the lists it puts back, so a repair that writes past
+//    the index leaves it stale.
 //  - `greedy` is the engine's repair. greedy.excluded_list_for(e) is the list
 //    element e must not go to (Settings::unassigned_list, lifted for an
 //    element the ruin took out of it); greedy.insert_cheapest(...) or
