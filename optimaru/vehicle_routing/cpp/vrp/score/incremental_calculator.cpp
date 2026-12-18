@@ -11,6 +11,7 @@
 #include "vrp/constraints/travel_time_cost.hpp"
 #include "vrp/constraints/unassigned_visits_cost.hpp"
 #include "vrp/constraints/vehicle_capacity_cost.hpp"
+#include "vrp/constraints/vehicle_max_end_time_cost.hpp"
 
 namespace vrp {
 
@@ -22,12 +23,14 @@ constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kUnassignedWeight = static_cast<std::int64_t>(UnassignedVisitsCost::kDefaultWeight);
 constexpr auto kTravelWeight = static_cast<std::int64_t>(TravelTimeCost::kDefaultWeight);
+constexpr auto kVehicleEndWeight = static_cast<std::int64_t>(VehicleMaxEndTimeCost::kDefaultWeight);
 
-// The Score of the four raw totals at those weights; every score and preview
+// The Score of the five raw totals at those weights; every score and preview
 // below goes through it.
-inline Score weightedScore(std::int64_t overload, std::int64_t lateness, std::int64_t unassigned,
-                           std::int64_t driving) {
-    return Score{-(kCapacityWeight * overload + kTimeWindowWeight * lateness),
+inline Score weightedScore(std::int64_t overload, std::int64_t lateness, std::int64_t vehicleLate,
+                           std::int64_t unassigned, std::int64_t driving) {
+    return Score{-(kCapacityWeight * overload + kTimeWindowWeight * lateness +
+                   kVehicleEndWeight * vehicleLate),
                  -kUnassignedWeight * unassigned, -kTravelWeight * driving};
 }
 
@@ -50,6 +53,7 @@ void VehicleRoutingIncrementalScoreCalculator::rebuild(VehicleRoutePlan& solutio
     times_.clear();  // made on the first timed preview
     overloadTotal_ = 0;
     latenessTotal_ = 0;
+    vehicleLateTotal_ = 0;
     drivingTotal_ = 0;
 
     for (int v = 0; v < vehicleCount_; ++v) {
@@ -57,6 +61,7 @@ void VehicleRoutingIncrementalScoreCalculator::rebuild(VehicleRoutePlan& solutio
         const RouteTerms& t = terms_[static_cast<std::size_t>(v)];
         overloadTotal_ += t.overload;
         latenessTotal_ += t.lateness;
+        vehicleLateTotal_ += t.vehicleLate;
         drivingTotal_ += t.driving;
     }
     unassignedTotal_ = unassignedMinutes();
@@ -77,6 +82,7 @@ void VehicleRoutingIncrementalScoreCalculator::before_list_edit(int listIndex) {
     const RouteTerms& t = terms_[static_cast<std::size_t>(listIndex)];
     overloadTotal_ -= t.overload;
     latenessTotal_ -= t.lateness;
+    vehicleLateTotal_ -= t.vehicleLate;
     drivingTotal_ -= t.driving;
 }
 
@@ -93,12 +99,14 @@ void VehicleRoutingIncrementalScoreCalculator::after_list_edit(int listIndex) {
     RouteTerms t = termsFromCache(listIndex);
     overloadTotal_ += t.overload;
     latenessTotal_ += t.lateness;
+    vehicleLateTotal_ += t.vehicleLate;
     drivingTotal_ += t.driving;
     terms_[static_cast<std::size_t>(listIndex)] = t;
 }
 
-// One walk of the route derives all three per-vehicle terms: arrival times
-// propagate forward, so capacity, lateness and travel time come out together.
+// One walk of the route derives every per-vehicle term: arrival times
+// propagate forward, so capacity, lateness, the route's end and travel time
+// come out together.
 VehicleRoutingIncrementalScoreCalculator::RouteTerms
 VehicleRoutingIncrementalScoreCalculator::evaluateRoute(int vehicleIndex) const {
     return evaluateElements(vehicleIndex,
@@ -110,7 +118,10 @@ VehicleRoutingIncrementalScoreCalculator::evaluateElements(int vehicleIndex,
                                                            const std::vector<int>& elements) const {
     const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
     RouteTerms terms;
-    if (elements.empty()) return terms;
+    if (elements.empty()) {
+        terms.vehicleLate = idleVehicleLate(vehicleIndex);
+        return terms;
+    }
 
     std::int64_t totalDemand = 0;
     const Matrix& matrix = plan_->durationsOf(vehicle);
@@ -135,7 +146,9 @@ VehicleRoutingIncrementalScoreCalculator::evaluateElements(int vehicleIndex,
         previousDeparture = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
         previousLocation = visit.locationIndex;
     }
-    terms.driving += vehicle.endLeg(matrix, previousLocation);
+    const Seconds endLeg = vehicle.endLeg(matrix, previousLocation);
+    terms.driving += endLeg;
+    terms.vehicleLate = vehicleLateAt(vehicleIndex, previousDeparture + endLeg);
 
     if (totalDemand > vehicle.capacity) terms.overload = totalDemand - vehicle.capacity;
     return terms;
@@ -148,8 +161,7 @@ VehicleRoutingIncrementalScoreCalculator::termsFromCache(int vehicleIndex) const
     const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
     const ListCache& c = caches_[static_cast<std::size_t>(vehicleIndex)];
     const std::size_t size = vehicle.visitIndices.size();
-    if (size == 0) return RouteTerms{};
-    if (!noWaiting_)  // no cache without previews
+    if (size == 0 || !noWaiting_)  // idle, or no cache without previews
         return evaluateRoute(vehicleIndex);
     RouteTerms terms;
     const int lastLocation =
@@ -157,6 +169,9 @@ VehicleRoutingIncrementalScoreCalculator::termsFromCache(int vehicleIndex) const
     terms.driving = c.cumDist[size] + vehicle.endLeg(plan_->durationsOf(vehicle), lastLocation);
     terms.overload = std::max<std::int64_t>(0, c.cumLoad[size] - vehicle.capacity);
     terms.lateness = c.lateness;
+    // No visit waits, so the route ends after its driving and service.
+    terms.vehicleLate =
+            vehicleLateAt(vehicleIndex, vehicle.departureTime + terms.driving + c.cumService[size]);
     return terms;
 }
 
@@ -169,7 +184,8 @@ std::int64_t VehicleRoutingIncrementalScoreCalculator::unassignedMinutes() const
 }
 
 Score VehicleRoutingIncrementalScoreCalculator::current_score() const {
-    return weightedScore(overloadTotal_, latenessTotal_, unassignedTotal_, drivingTotal_);
+    return weightedScore(overloadTotal_, latenessTotal_, vehicleLateTotal_, unassignedTotal_,
+                         drivingTotal_);
 }
 
 optimaru::Score VehicleRoutingIncrementalScoreCalculator::score() {
@@ -280,6 +296,7 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRunsByWalk(const Run* runs
                                                                  optimaru::Score& out) const {
     std::int64_t overload = overloadTotal_;
     std::int64_t lateness = latenessTotal_;
+    std::int64_t vehicleLate = vehicleLateTotal_;
     std::int64_t driving = drivingTotal_;
     std::int64_t unassigned = unassignedTotal_;
     for (int t = 0; t < runCount; ++t) {
@@ -307,9 +324,10 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRunsByWalk(const Run* runs
         const RouteTerms fresh = evaluateElements(run.list, walkScratch_);
         overload += fresh.overload - old.overload;
         lateness += fresh.lateness - old.lateness;
+        vehicleLate += fresh.vehicleLate - old.vehicleLate;
         driving += fresh.driving - old.driving;
     }
-    out = toEngineScore(weightedScore(overload, lateness, unassigned, driving));
+    out = toEngineScore(weightedScore(overload, lateness, vehicleLate, unassigned, driving));
     return true;
 }
 
@@ -336,6 +354,7 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRuns(const Run* runs, int 
         return previewRunsByTime(runs, runCount, out);
     std::int64_t overload = overloadTotal_;
     std::int64_t lateness = latenessTotal_;
+    std::int64_t vehicleLate = vehicleLateTotal_;
     std::int64_t driving = drivingTotal_;
     std::int64_t unassigned = unassignedTotal_;
     for (int t = 0; t < runCount; ++t) {
@@ -357,6 +376,7 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRuns(const Run* runs, int 
         const RouteTerms& old = terms_[static_cast<std::size_t>(list)];
         overload -= old.overload;
         lateness -= old.lateness;
+        vehicleLate -= old.vehicleLate;
         driving -= old.driving;
 
         std::int64_t load = 0, service = 0, drive = 0;
@@ -393,12 +413,17 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRuns(const Run* runs, int 
             // preview declined.
             const Seconds finish = vehicle.departureTime + drive + service;
             if (finish > minMaxEnd) return previewRunsByTime(runs, runCount, out);
-            drive += vehicle.endLeg(matrix, previousLocation);
+            const Seconds endLeg = vehicle.endLeg(matrix, previousLocation);
+            drive += endLeg;
             if (load > vehicle.capacity) overload += load - vehicle.capacity;
             driving += drive;
+            // No visit waits: the route ends at its finish plus the end leg.
+            vehicleLate += vehicleLateAt(list, finish + endLeg);
+        } else {
+            vehicleLate += idleVehicleLate(list);
         }
     }
-    out = toEngineScore(weightedScore(overload, lateness, unassigned, driving));
+    out = toEngineScore(weightedScore(overload, lateness, vehicleLate, unassigned, driving));
     return true;
 }
 
@@ -503,6 +528,7 @@ bool VehicleRoutingIncrementalScoreCalculator::previewInsertByWalk(int list, int
     const RouteTerms fresh = evaluateElements(list, walkScratch_);
     out = toEngineScore(weightedScore(overloadTotal_ - old.overload + fresh.overload,
                                       latenessTotal_ - old.lateness + fresh.lateness,
+                                      vehicleLateTotal_ - old.vehicleLate + fresh.vehicleLate,
                                       unassignedTotal_,
                                       drivingTotal_ - old.driving + fresh.driving));
     return true;
@@ -515,7 +541,7 @@ bool VehicleRoutingIncrementalScoreCalculator::preview_insert(int list, int pos,
     // hottest preview; a direct delta beats composing a three-piece run.
     const Visit& visit = plan_->visits[static_cast<std::size_t>(element)];
     if (list >= vehicleCount_) {
-        out = toEngineScore(weightedScore(overloadTotal_, latenessTotal_,
+        out = toEngineScore(weightedScore(overloadTotal_, latenessTotal_, vehicleLateTotal_,
                                           unassignedTotal_ + visit.unassignedPenalty(),
                                           drivingTotal_));
         return true;
@@ -548,17 +574,21 @@ bool VehicleRoutingIncrementalScoreCalculator::preview_insert(int list, int pos,
     const std::int64_t load = c.cumLoad[size] + visit.demand;
     const std::int64_t service = c.cumService[size] + visit.serviceDuration;
     const Seconds minMaxEnd = std::min(c.prefixMinEnd[size], visit.maxEndTime);
-    if (vehicle.departureTime + drive + service > minMaxEnd)  // may be late: time it
+    const Seconds finish = vehicle.departureTime + drive + service;
+    if (finish > minMaxEnd)  // may be late: time it
         return previewInsertByTime(list, pos, element, out);
-    drive += vehicle.endLeg(matrix, lastLocation);
+    const Seconds endLeg = vehicle.endLeg(matrix, lastLocation);
+    drive += endLeg;
 
     // The check above established the new route has no lateness, so the old
     // route's lateness (non-zero only for a non-metric matrix) goes too.
     const RouteTerms& old = terms_[static_cast<std::size_t>(list)];
     const std::int64_t overload =
             overloadTotal_ - old.overload + std::max<std::int64_t>(0, load - vehicle.capacity);
-    out = toEngineScore(weightedScore(overload, latenessTotal_ - old.lateness, unassignedTotal_,
-                                      drivingTotal_ - old.driving + drive));
+    const std::int64_t vehicleLate =
+            vehicleLateTotal_ - old.vehicleLate + vehicleLateAt(list, finish + endLeg);
+    out = toEngineScore(weightedScore(overload, latenessTotal_ - old.lateness, vehicleLate,
+                                      unassignedTotal_, drivingTotal_ - old.driving + drive));
     return true;
 }
 
@@ -566,8 +596,8 @@ bool VehicleRoutingIncrementalScoreCalculator::previewRunsByTime(const Run* runs
                                                                  optimaru::Score& out) const {
     Totals totals;
     if (!timedRunTotals(runs, runCount, totals)) return previewRunsByWalk(runs, runCount, out);
-    out = toEngineScore(
-            weightedScore(totals.overload, totals.lateness, totals.unassigned, totals.driving));
+    out = toEngineScore(weightedScore(totals.overload, totals.lateness, totals.vehicleLate,
+                                      totals.unassigned, totals.driving));
     return true;
 }
 
@@ -576,8 +606,8 @@ bool VehicleRoutingIncrementalScoreCalculator::previewInsertByTime(int list, int
     Totals totals;
     if (!timedInsertTotals(list, pos, element, totals))
         return previewInsertByWalk(list, pos, element, out);
-    out = toEngineScore(
-            weightedScore(totals.overload, totals.lateness, totals.unassigned, totals.driving));
+    out = toEngineScore(weightedScore(totals.overload, totals.lateness, totals.vehicleLate,
+                                      totals.unassigned, totals.driving));
     return true;
 }
 

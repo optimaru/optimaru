@@ -156,7 +156,8 @@ def solve(
     A plan with a group of two visits or more (`Visit.group_index`) is scored with the
     default constraints even when ``constraints`` is None: `visit_group_cost` and
     `visit_order_cost` are among them, and they are not among the four core constraints a
-    plan is otherwise scored on. That is the whole default set, so the vehicle limits of
+    plan is otherwise scored on (with `vehicle_max_end_time_cost`, the one vehicle limit the
+    core path prices). That is the whole default set, so the vehicle limits of
     such a plan are scored too. So is a plan whose profiles list visits
     (`VehicleRoutePlan.profile_visits`), one with a visit with several time windows, a
     break, an extra capacity dimension, a reload stop or a backhaul. ``parallel_solver_count`` applies there and with

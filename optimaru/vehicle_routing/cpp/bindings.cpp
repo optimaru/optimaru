@@ -380,7 +380,8 @@ PYBIND11_MODULE(_core, m) {
             py::arg("plan"),
             "Recompute the derived fields (vehicle_index, arrival_time) and the "
             "hard / medium / soft score (also stores plan.score). The score is the "
-            "one solve(plan) stores: the four core constraints, or the default constraints "
+            "one solve(plan) stores: the four core constraints and vehicle_max_end_time_cost, "
+            "or the default constraints "
             "when the plan has a group of two or more visits, a profile visit list, a visit "
             "with several time windows, a break or an extra capacity dimension.");
 

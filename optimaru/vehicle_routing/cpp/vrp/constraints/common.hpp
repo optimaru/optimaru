@@ -20,7 +20,7 @@ namespace vrp {
 // The four core vehicle-routing constraints plus the optional route policies,
 // one small component each on the engine's DecomposedObjective -- an optional
 // assembly path NEXT TO ScoreCalculator::score, which stays the
-// default path for the four core constraints.
+// default path for the four core constraints and vehicleMaxEndTimeCost.
 //
 // Unit choice: with the sequence shape the calculator's unit is one list,
 // i.e. one vehicle; members are its visits IN ROUTE ORDER. Every rule but one
@@ -68,7 +68,8 @@ namespace vrp {
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md. The default assembly scores bit-for-bit
-// like ScoreCalculator::score on a plan without route policies.
+// like ScoreCalculator::score on a plan without route policies other than
+// Vehicle::maxEndTime.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<VehicleRoutePlan>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<VehicleRoutePlan>;

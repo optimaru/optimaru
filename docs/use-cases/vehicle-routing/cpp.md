@@ -31,7 +31,7 @@ cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
 | `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` and every vehicle's break starts from the routes |
 | `Score`                                          | the hard / medium / soft levels (lexicographic compare): the engine's `optimaru::HardMediumSoftScore` |
 | `HaversineDrivingTimeCalculator` (`haversine.{hpp,cpp}`) | the straight-line fallback: haversine meters, and those meters at 50 km/h for the seconds; `fillMissingMatrices` fills every profile matrix left empty |
-| `ScoreCalculator` (reference) + `VehicleRoutingIncrementalScoreCalculator` (live) | the four default constraints: a full recompute, and the incremental calculator the search calls |
+| `ScoreCalculator` (reference) + `VehicleRoutingIncrementalScoreCalculator` (live) | the four default constraints and `vehicleMaxEndTimeCost`: a full recompute, and the incremental calculator the search calls |
 | `Solver` (`solver.hpp`)                          | wraps `core/optimaru/`'s `optimaru::Solver`: construction heuristic + local search |
 | `Solver::Config::time_limit`                     | wall-clock budget (default 30 s)                 |
 | `Solver::Config::target_score`                   | stop early once the best score reaches it; `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may still leave visits unassigned |
@@ -57,8 +57,12 @@ registry name is the struct name with a lower-case first letter):
   `Vehicle::endLocationIndex` when it is set; routes are open by default and end
   at their last visit), on the matrix of the vehicle's profile.
 
-The plugin path adds the optional route policies (`MaxTravelTimeCost`,
-`MaxRouteDurationCost`, `VehicleMaxEndTimeCost`, `MaxStopsCost`,
+`Solver::solve(plan)` also scores the vehicle's own deadline there,
+`VehicleMaxEndTimeCost` (`vehicleMaxEndTimeCost`, hard, weight 1: the seconds a
+route ends after `Vehicle::maxEndTime`, 0 while it is 0), as the assembly does.
+
+The plugin path adds the other optional route policies (`MaxTravelTimeCost`,
+`MaxRouteDurationCost`, `MaxStopsCost`,
 `MaxRouteRadiusCost`, `MinCapacityUtilizationCost`, `VehicleFixedCost`) and
 the opt-in weight-0 objectives (`EnclosingCircleRadiusCost`,
 `RouteDurationCost`, `LatencyCost`), and the two constraints of visit groups

@@ -89,7 +89,23 @@ void testFixtures() {
     plan.vehicles[0].endLocationIndex = plan.vehicles[0].startLocationIndex;
     s = ScoreCalculator::score(plan);
     checkEqual("travelTimeCost soft penalty (return to depot)", -s.soft, 2423);
+    // vehicleMaxEndTimeCost: leaving at 7:00, the vehicle waits at L2 until
+    // 8:00, leaves it at 8:30 (30600), reaches L3 at 31239, leaves it at
+    // 33039 and is home at 33980: 1580 s past a 9:00 deadline, on top of the
+    // 20 over capacity. Open, it ends at L3 (33039): 639 s past.
+    plan.vehicles[0].maxEndTime = hourMinute(9, 0);
+    s = ScoreCalculator::score(plan);
+    checkEqual("vehicleMaxEndTimeCost hard penalty (return to depot)", -s.hard, 20 + 1580);
     plan.vehicles[0].endLocationIndex = -1;
+    s = ScoreCalculator::score(plan);
+    checkEqual("vehicleMaxEndTimeCost hard penalty (open route)", -s.hard, 20 + 639);
+    // Idle, it ends at its departure: 3600 s past a 6:00 deadline.
+    plan.vehicles[0].maxEndTime = hourMinute(6, 0);
+    plan.vehicles[0].visitIndices.clear();
+    s = ScoreCalculator::score(plan);
+    checkEqual("vehicleMaxEndTimeCost hard penalty (idle vehicle)", -s.hard, 3600);
+    plan.vehicles[0].maxEndTime = 0;
+    plan.vehicles[0].visitIndices = {0, 1};
 
     // unassignedVisitsCost: one unassigned visit with a 30-minute service
     // duration is penalized by 30 on the medium level.

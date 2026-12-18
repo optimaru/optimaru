@@ -7,6 +7,7 @@
 #include "vrp/constraints/travel_time_cost.hpp"
 #include "vrp/constraints/unassigned_visits_cost.hpp"
 #include "vrp/constraints/vehicle_capacity_cost.hpp"
+#include "vrp/constraints/vehicle_max_end_time_cost.hpp"
 #include "vrp/model/schedule.hpp"
 
 namespace vrp {
@@ -20,13 +21,16 @@ constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
 constexpr auto kUnassignedWeight = static_cast<std::int64_t>(UnassignedVisitsCost::kDefaultWeight);
 constexpr auto kTravelWeight = static_cast<std::int64_t>(TravelTimeCost::kDefaultWeight);
+constexpr auto kVehicleEndWeight = static_cast<std::int64_t>(VehicleMaxEndTimeCost::kDefaultWeight);
 static_assert(kCapacityWeight == VehicleCapacityCost::kDefaultWeight &&
                       kTimeWindowWeight == MaxEndTimeCost::kDefaultWeight &&
                       kUnassignedWeight == UnassignedVisitsCost::kDefaultWeight &&
-                      kTravelWeight == TravelTimeCost::kDefaultWeight,
+                      kTravelWeight == TravelTimeCost::kDefaultWeight &&
+                      kVehicleEndWeight == VehicleMaxEndTimeCost::kDefaultWeight,
               "the monolithic calculator assumes integral default weights");
 static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
+                      VehicleMaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
                       UnassignedVisitsCost::kDefaultLevel == optimaru::Level::Medium &&
                       TravelTimeCost::kDefaultLevel == optimaru::Level::Soft,
               "the monolithic calculator assumes the components' levels");
@@ -97,6 +101,20 @@ Score ScoreCalculator::score(VehicleRoutePlan& plan) {
         if (serviceFinished > visit.maxEndTime) {
             score.hard -= kTimeWindowWeight * ceilToMinutes(serviceFinished - visit.maxEndTime);
         }
+    }
+
+    // --- Hard: vehicleMaxEndTimeCost ---
+    // A vehicle with a deadline (maxEndTime > 0) is charged the seconds its
+    // route ends after it: the departure from its last visit plus the leg to
+    // the end depot (RouteSchedule::end), or its departure time when idle.
+    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+        const Vehicle& vehicle = plan.vehicles[v];
+        if (vehicle.maxEndTime <= 0) continue;
+        const Seconds end = walkSchedule(
+                                    plan, static_cast<int>(v), vehicle.visitIndices,
+                                    [](int, Seconds) {}, [](int, Seconds, int) {})
+                                    .end;
+        if (end > vehicle.maxEndTime) score.hard -= kVehicleEndWeight * (end - vehicle.maxEndTime);
     }
 
     // --- Medium: unassignedVisitsCost ---

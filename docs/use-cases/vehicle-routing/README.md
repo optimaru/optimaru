@@ -78,7 +78,14 @@ lists `capacities` or `breaks`. Those two evaluate only the vehicles that list t
 vehicles, and on a plan without them the search never asks either. The four core constraints
 (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
 `travel_time_cost`) are also the monolithic `ScoreCalculator` and the incremental
-calculator, which read the same constants.
+calculator, which read the same constants. They score `vehicle_max_end_time_cost` too, so a
+plan whose only vehicle limit is `max_end_time` (the closing time of the depot, as on every
+Solomon and Gehring & Homberger instance) is solved on them by `solve_request`,
+`vrp.solve(plan)` and `Solver(config).solve(plan)`, with the score the default constraints
+give it. Any other vehicle limit (`max_travel_time`, `max_route_duration`, `max_stops`,
+`min_load_ratio`, `fixed_cost`, `max_route_radius_meters`) is scored by the constraint
+assembly only: `solve_request` takes it there by itself, and `vrp.solve(plan)` does with
+`constraints=get_constraints()`.
 
 **The medium level.** `unassigned_visits_cost` is the domain's medium level. The
 domain declares its fold once (`kMediumFold = intoSoft(10^9)` in `domain.hpp`):
@@ -235,7 +242,7 @@ Every entry point scores a grouped plan with the default constraints, since the
 four core constraints include neither of these two: `solve_request`, `vrp.solve(plan)`,
 `Solver(config).solve(plan)` and the C++ `Solver::solve(plan)`, whenever some
 group holds two visits or more (a visit alone in its group changes nothing). That is a solve on the
-constraint assembly, as when a vehicle limit is set: the whole default set is
+constraint assembly, as when a vehicle limit other than `max_end_time` is set: the whole default set is
 scored. `parallel_solver_count` runs that many starts there as
 on the core constraints, each start on a set of its own.
 `calculate_score(plan)` (C++ `calculateScore`) reads such a plan the same way,

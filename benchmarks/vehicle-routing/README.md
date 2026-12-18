@@ -332,7 +332,9 @@ Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per run, seed 0, si
 The VRPTW tables below were measured four runs side by side, with one more single-threaded
 run beside the Solomon runs and two beside the last 25 minutes of the Gehring & Homberger runs
 (the session is described in [benchmarks/README.md](../README.md#publishing-results)); a rerun
-on an idle machine at `--jobs 4` can differ.
+on an idle machine at `--jobs 4` can differ. They were measured on 0.19.1, before a vehicle's
+`max_end_time` (every VRPTW instance's depot closing time) was scored on the core path: a
+newer engine solves these instances on it, at about three times the steps per second.
 
 <!-- vrptw:start -->
 ## Results: VRPTW

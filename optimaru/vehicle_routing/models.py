@@ -713,10 +713,13 @@ def parameter_uses(model_input: RoutingInput) -> list[ParameterUse]:
 
 
 def _has_route_policy(request: RoutePlanRequest) -> bool:
+    """Whether a vehicle sets a limit that only the constraint assembly scores.
+
+    `max_end_time` is not one: `Solver.solve` scores `vehicle_max_end_time_cost` on its core
+    path too, bit for bit as the default constraints do."""
     return any(
         v.max_travel_time
         or v.max_route_duration
-        or v.max_end_time
         or v.max_stops
         or v.min_load_ratio
         or v.fixed_cost
@@ -766,7 +769,8 @@ def solve_request(request: RoutePlanRequest, *, constraints=None) -> RouteSoluti
     if constraints is None and not _has_route_policy(request):
         # Visit groups, profile visit lists, several windows on a visit, breaks, capacity
         # dimensions, loads picked up on the route and reload stops need no entry above:
-        # Solver.solve itself scores such a plan on the default constraints.
+        # Solver.solve itself scores such a plan on the default constraints. A vehicle's
+        # max_end_time neither: the core path scores vehicle_max_end_time_cost as they do.
         solver.solve(plan)
     else:
         if constraints is None:
