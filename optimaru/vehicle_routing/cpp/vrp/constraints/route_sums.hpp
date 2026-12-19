@@ -28,11 +28,11 @@ namespace detail {
 // only marked then and rebuilt on the first preview that reads it, so phases
 // that never preview (construction, a repair's own insertions) pay nothing.
 //
-// Index k of every vector holds the total over the first k visits of the
+// Entry k of a list's sums holds the totals over the first k visits of the
 // list, so a run [b, e) is entry e minus entry b. Driving is kept as the
-// list's internal legs only (cumDist[k] = drive into visit k-1 from visit
-// k-2, zero for k <= 1), so the internal distance of [b, e) is cumDist[e] -
-// cumDist[b + 1]; cumRevDist is the same for the reversed traversal. The leg
+// list's internal legs only (dist of entry k = drive into visit k-1 from
+// visit k-2, zero for k <= 1), so the internal distance of [b, e) is dist[e] -
+// dist[b + 1]; revDist is the same for the reversed traversal. The leg
 // into a piece's first visit and out of its last are looked up per piece.
 // The legs are in the profile of the list's vehicle (the first profile for
 // the pool); a piece that lands in a vehicle of another profile has its
@@ -40,12 +40,17 @@ namespace detail {
 struct RouteSumsContext final : optimaru::SharedConstraintContext {
     static constexpr const char* kKey = "vrp.route-sums.v1";
 
+    // The totals over the first k visits of a list: one entry per k, side by
+    // side, since a candidate route reads all of them at both ends of a run.
+    struct Cum {
+        std::int64_t load = 0;     // demand
+        std::int64_t service = 0;  // service seconds
+        std::int64_t penalty = 0;  // unassigned penalty
+        std::int64_t dist = 0;     // internal legs, forward
+        std::int64_t revDist = 0;  // internal legs, reversed
+    };
     struct ListSums {
-        std::vector<std::int64_t> cumLoad;     // demand
-        std::vector<std::int64_t> cumService;  // service seconds
-        std::vector<std::int64_t> cumPenalty;  // unassigned penalty
-        std::vector<std::int64_t> cumDist;     // internal legs, forward
-        std::vector<std::int64_t> cumRevDist;  // internal legs, reversed
+        std::vector<Cum> cum;
         // Earliest deadline over any run [b, e) in O(1): minEnd[j][i] is the
         // minimum over the 2^j visits from i (a sparse table, O(n log n),
         // built on the first deadline query after a change: an assembly
@@ -120,14 +125,14 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     std::int64_t loadOf(const optimaru::ListPiece& piece) const {
         if (piece.size() == 1) return visitOf(piece).demand;
         const ListSums& s = sums(piece.list);
-        return s.cumLoad[static_cast<std::size_t>(piece.end)] -
-               s.cumLoad[static_cast<std::size_t>(piece.begin)];
+        return s.cum[static_cast<std::size_t>(piece.end)].load -
+               s.cum[static_cast<std::size_t>(piece.begin)].load;
     }
     std::int64_t penaltyOf(const optimaru::ListPiece& piece) const {
         if (piece.size() == 1) return visitOf(piece).unassignedPenalty();
         const ListSums& s = sums(piece.list);
-        return s.cumPenalty[static_cast<std::size_t>(piece.end)] -
-               s.cumPenalty[static_cast<std::size_t>(piece.begin)];
+        return s.cum[static_cast<std::size_t>(piece.end)].penalty -
+               s.cum[static_cast<std::size_t>(piece.begin)].penalty;
     }
 
     // --- The costs read from a candidate route -------------------------------
@@ -222,16 +227,19 @@ private:
             w->lastLocation = visit.locationIndex;
             w->any = true;
         }
-        void run(const optimaru::ListPiece& piece, std::size_t b, std::size_t e, Seconds leg,
-                 const Visit& last, bool ownLegs) const {
-            const ListSums& s = self->sums(piece.list);
-            w->load += s.cumLoad[e] - s.cumLoad[b];
-            w->service += s.cumService[e] - s.cumService[b];
-            w->penalty += s.cumPenalty[e] - s.cumPenalty[b];
+        [[gnu::always_inline]] void run(const optimaru::ListPiece& piece, std::size_t b,
+                                        std::size_t e, Seconds leg, const Visit& last,
+                                        bool ownLegs) const {
+            const Cum* const cum = self->sums(piece.list).cum.data();
+            const Cum& from = cum[b];
+            const Cum& to = cum[e];
+            w->load += to.load - from.load;
+            w->service += to.service - from.service;
+            w->penalty += to.penalty - from.penalty;
             w->drive += leg;
             if (ownLegs) {
-                w->drive += piece.reversed ? s.cumRevDist[e] - s.cumRevDist[b + 1]
-                                           : s.cumDist[e] - s.cumDist[b + 1];
+                w->drive += piece.reversed ? to.revDist - cum[b + 1].revDist
+                                           : to.dist - cum[b + 1].dist;
             } else {
                 w->drive += self->plan_->runLegs(*drive, self->elementsOf(piece.list), b, e,
                                                  piece.reversed);
@@ -387,17 +395,19 @@ private:
             const std::vector<int>& elements = elementsOf(piece.list);
             const std::size_t b = static_cast<std::size_t>(piece.begin);
             const std::size_t e = static_cast<std::size_t>(piece.end);
-            w.load += s.cumLoad[e] - s.cumLoad[b];
-            w.service += s.cumService[e] - s.cumService[b];
-            w.penalty += s.cumPenalty[e] - s.cumPenalty[b];
+            const Cum& from = s.cum[b];
+            const Cum& to = s.cum[e];
+            w.load += to.load - from.load;
+            w.service += to.service - from.service;
+            w.penalty += to.penalty - from.penalty;
             if (withMinEnd) w.minEnd = std::min(w.minEnd, minEndOf(s, b, e));
             const int first = elements[piece.reversed ? e - 1 : b];
             const int last = elements[piece.reversed ? b : e - 1];
             w.drive += drive[static_cast<std::size_t>(previousLocation)][static_cast<std::size_t>(
                     plan_->visits[static_cast<std::size_t>(first)].locationIndex)];
             if (oneProfile_ || profileOf(piece.list) == vehicle.profileIndex) {
-                w.drive += piece.reversed ? s.cumRevDist[e] - s.cumRevDist[b + 1]
-                                          : s.cumDist[e] - s.cumDist[b + 1];
+                w.drive += piece.reversed ? to.revDist - s.cum[b + 1].revDist
+                                          : to.dist - s.cum[b + 1].dist;
             } else {
                 w.drive += plan_->runLegs(drive, elements, b, e, piece.reversed);
             }
@@ -438,14 +448,11 @@ private:
         const std::vector<int>& elements = elementsOf(list);
         ListSums& s = lists_[static_cast<std::size_t>(list)];
         const std::size_t n = elements.size();
-        s.cumLoad.assign(n + 1, 0);
-        s.cumPenalty.assign(n + 1, 0);
         // The pool gets every sum too: a run of pool visits moved into a route
         // (a tail swap or CROSS against the pool, an Or-opt out of it) is a
         // pool piece inside a vehicle run, read for service, legs and deadlines.
-        s.cumService.assign(n + 1, 0);
-        s.cumDist.assign(n + 1, 0);
-        s.cumRevDist.assign(n + 1, 0);
+        s.cum.resize(n + 1);
+        s.cum[0] = Cum{};
         s.maxEnd.resize(n);
         s.minEndValid = false;
         s.times.invalidate();
@@ -453,13 +460,13 @@ private:
         int previousLocation = -1;
         for (std::size_t k = 0; k < n; ++k) {
             const Visit& visit = plan_->visits[static_cast<std::size_t>(elements[k])];
-            s.cumLoad[k + 1] = s.cumLoad[k] + visit.demand;
-            s.cumService[k + 1] = s.cumService[k] + visit.serviceDuration;
-            s.cumPenalty[k + 1] = s.cumPenalty[k] + visit.unassignedPenalty();
             const auto here = static_cast<std::size_t>(visit.locationIndex);
             const auto before = static_cast<std::size_t>(previousLocation);
-            s.cumDist[k + 1] = s.cumDist[k] + (k == 0 ? 0 : drive[before][here]);
-            s.cumRevDist[k + 1] = s.cumRevDist[k] + (k == 0 ? 0 : drive[here][before]);
+            const Cum& upTo = s.cum[k];
+            s.cum[k + 1] = Cum{upTo.load + visit.demand, upTo.service + visit.serviceDuration,
+                               upTo.penalty + visit.unassignedPenalty(),
+                               upTo.dist + (k == 0 ? 0 : drive[before][here]),
+                               upTo.revDist + (k == 0 ? 0 : drive[here][before])};
             s.maxEnd[k] = visit.maxEndTime;
             previousLocation = visit.locationIndex;
         }

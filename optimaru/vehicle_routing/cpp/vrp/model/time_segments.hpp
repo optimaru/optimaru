@@ -103,6 +103,20 @@ public:
                                 [static_cast<std::size_t>(visits_[k]->locationIndex)];
             }
         }
+        // The runs from the first position and up to the last one, which most
+        // pieces of a candidate route are: read as they stand.
+        prefix_.resize(n);
+        suffix_.resize(n);
+        if (n > 0) {
+            prefix_[0] = TimeSegment::of(*visits_[0]);
+            for (std::size_t k = 1; k < n; ++k) {
+                prefix_[k] = TimeSegment::join(prefix_[k - 1], legs_[k], TimeSegment::of(*visits_[k]));
+            }
+            suffix_[n - 1] = TimeSegment::of(*visits_[n - 1]);
+            for (std::size_t k = n - 1; k-- > 0;) {
+                suffix_[k] = TimeSegment::join(TimeSegment::of(*visits_[k]), legs_[k + 1], suffix_[k + 1]);
+            }
+        }
         std::size_t levels = 1;
         while ((std::size_t{1} << levels) < n) ++levels;
         levels_.resize(levels + 1);
@@ -136,6 +150,8 @@ public:
     // The segment of positions [begin, end), end > begin.
     TimeSegment of(std::size_t begin, std::size_t end) const {
         const std::size_t last = end - 1;
+        if (begin == 0) return prefix_[last];
+        if (end == suffix_.size()) return suffix_[begin];
         if (begin == last) return TimeSegment::of(*visits_[begin]);
         std::size_t h = 1;
         while (((begin ^ last) >> h) != 0) ++h;
@@ -148,6 +164,8 @@ private:
     std::vector<const Visit*> visits_;
     std::vector<Seconds> legs_;                     // legs_[k]: from position k - 1 to position k
     std::vector<std::vector<TimeSegment>> levels_;  // levels_[0] unused
+    std::vector<TimeSegment> prefix_;               // prefix_[k]: positions [0, k]
+    std::vector<TimeSegment> suffix_;               // suffix_[k]: positions [k, n)
     bool valid_ = false;
 };
 
@@ -160,13 +178,15 @@ inline std::int64_t lateMinutesAt(const Visit& visit, Seconds arrival) {
 
 // The time-window data of one list (a vehicle's route or the pool), for
 // timeRoute(): the segment tables of its runs forward and reversed, and for
-// a vehicle's list the schedule it drives now, the arrival at each position
-// and the late minutes before it (cumLate[k] over the first k visits). Each
+// a vehicle's list the schedule it drives now, the arrival at each position,
+// the departure from it (leave) and the late minutes before it (cumLate[k]
+// over the first k visits). Each
 // part is built on the first query that needs it after invalidate().
 struct ListTimes {
     TimeSegmentTable forward;
     TimeSegmentTable backward;
     std::vector<Seconds> arrival;
+    std::vector<Seconds> leave;
     std::vector<std::int64_t> cumLate;
     bool scheduleValid = false;
 
@@ -220,6 +240,7 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
     const Matrix& drive = plan.durationsOf(vehicle);
     const std::vector<int>& elements = vehicle.visitIndices;
     times.arrival.resize(elements.size());
+    times.leave.resize(elements.size());
     times.cumLate.assign(elements.size() + 1, 0);
     Seconds departure = vehicle.departureTime;
     int previousLocation = vehicle.startLocationIndex;
@@ -230,6 +251,7 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
         times.arrival[k] = arrival;
         times.cumLate[k + 1] = times.cumLate[k] + lateMinutesAt(visit, arrival);
         departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
+        times.leave[k] = departure;
         previousLocation = visit.locationIndex;
     }
     times.scheduleValid = true;
@@ -245,8 +267,10 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 // times(list) (its ListTimes, invalidated whenever the list changed) and
 // legs(list) (the matrix of its profile).
 //
-// A run of two or more visits is one time-window segment, so the end and an
-// on-time run cost O(1) each. A run with a late visit is walked from its
+// The route's own head (its first piece, when that is the start of the
+// vehicle's list as it stands) keeps the times it has now, read from the
+// list's schedule. Any other run of two or more visits is one time-window
+// segment, so the end and an on-time run cost O(1) each. A run with a late visit is walked from its
 // first visit until an arrival equals the one its own list has there now:
 // the visits after it keep their times, and their late minutes are a
 // difference of that list's prefix. A run of the pool, a reversed run, and a
@@ -272,6 +296,7 @@ inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, cons
         const Piece& piece = pieces[i];
         const int size = piece.end - piece.begin;
         if (size <= 0) continue;
+        const bool head = !any;
         any = true;
         if (piece.list < 0 || size == 1) {
             const int element =
@@ -300,6 +325,13 @@ inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, cons
         previousLocation = last.locationIndex;
         const Matrix& legs = lists.legs(piece.list);
         sums.run(piece, b, e, arrival - departure, last, &legs == &drive);
+        if (head && piece.list == vehicleIndex && b == 0 && !piece.reversed) {
+            ListTimes& own = lists.times(piece.list);
+            if (!own.scheduleValid) detail::buildSchedule(plan, piece.list, own);
+            if (withLateness) route.lateMinutes += own.cumLate[e];
+            departure = own.leave[e - 1];
+            continue;
+        }
         if (&legs != &drive) {
             departure = detail::walkRun(plan, elements, piece, arrival, drive,
                                         withLateness ? &route.lateMinutes : nullptr);

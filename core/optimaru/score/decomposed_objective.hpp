@@ -604,6 +604,12 @@ struct GlobalConstraint : ConstraintMetadata {
                                 int /*count*/) const {
         return cost();
     }
+    // Optional: true when, on the solution reset() was given, cost() is 0 and
+    // stays 0 whatever the units come to hold, until the next reset (a rule
+    // over groups on a plan that has no group). Sampled after reset(); a move
+    // preview then leaves the constraint out while its shaping gives 0 for a
+    // raw 0.
+    virtual bool costs_nothing() const { return false; }
     // The piecewise form of the same answer (see UnitConstraint::
     // piecewise_cost): read `changes[i].pieces` instead of `*changes[i].members`,
     // which is null until some constraint needs it. Return false to fall back
@@ -799,6 +805,7 @@ public:
         for (int u = 0; u < unit_count_; ++u) refresh_unit(u, dispatch_end(u));
         verify_share_classes();
         for (const auto& g : global_constraints_) g->reset(solution, members_);
+        compile_preview_globals();
         moved_since_reset_ = false;
         // Every constraint, unit and global, has seen the solution: the shared
         // contexts may now build whatever they keep per list.
@@ -1733,6 +1740,9 @@ private:
         SharedConstraintContext* context = nullptr;
         std::uint32_t start = 0;  // into preview_term_ids_
         std::uint32_t count = 0;
+        // Every live entry of the unit is a plain term of the group (none, on
+        // a unit no constraint with a weight applies to): preview_plain().
+        bool plain = false;
     };
     // How a preview turns the term of one dispatch entry into its
     // contribution. Two plain cases are worked out in place, with the very
@@ -1799,6 +1809,26 @@ private:
                     compiled.kind = kTermPlainSoft;
                 }
             }
+            group.plain = true;
+            for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
+                group.plain = group.plain && preview_term_entry_[e].kind != kTermGeneral;
+            }
+        }
+    }
+
+    // The globals a preview asks, sampled after their reset(): the ones with
+    // a weight that do not say they cost nothing on this solution.
+    void compile_preview_globals() {
+        preview_globals_.clear();
+        preview_globals_piecewise_ = true;
+        for (std::size_t g = 0; g < global_score_.size(); ++g) {
+            const GlobalScoreEntry& entry = global_score_[g];
+            if (entry.weight == 0.0) continue;
+            if (entry.constraint->costs_nothing() && global_contribution(entry, 0.0) == 0.0) {
+                continue;
+            }
+            preview_globals_.push_back(static_cast<std::uint32_t>(g));
+            preview_globals_piecewise_ = preview_globals_piecewise_ && entry.piecewise;
         }
     }
 
@@ -2124,19 +2154,84 @@ private:
     // rounding apply_raw() uses. Piecewise constraints answer from their sums;
     // a candidate list is written out the first time a constraint needs it,
     // and only that list.
+    // Opens a preview pass on every shared context (SharedConstraintContext::
+    // preview_pass) and closes it on the way out.
+    struct PreviewPass {
+        const std::vector<SharedConstraintContext*>& contexts;
+        PreviewPass(const std::vector<SharedConstraintContext*>& list, std::uint64_t pass)
+            : contexts(list) {
+            for (SharedConstraintContext* context : contexts) context->preview_pass = pass;
+        }
+        ~PreviewPass() {
+            for (SharedConstraintContext* context : contexts) context->preview_pass = 0;
+        }
+    };
+
+    // preview_score() for the common shape of a move: every live entry of the
+    // touched units is a plain term of its shared context (UnitPreviewTerms::
+    // plain) and every global asked answers piecewise. The same sums in the
+    // same order as the general path below, without its bookkeeping for the
+    // cases that cannot occur here (a written-out list, a share class, a
+    // shaped or declined term). False, with nothing changed, when one does
+    // occur after all: the general path then prices the move.
+    bool preview_plain(const PreviewRun* runs, int count, Score& out) const {
+        if (preview_terms_.empty() || !preview_globals_piecewise_) return false;
+        for (int i = 0; i < count; ++i) {
+            if (!preview_terms_[runs[i].unit].plain) return false;
+        }
+        const PreviewPass pass(shared_context_list_, ++preview_pass_);
+        HardTotal hard = hard_units_;
+        double medium = medium_units_;
+        double soft = soft_units_;
+        std::int64_t term_raw[SharedConstraintContext::kMaxPreviewTerms];
+        for (int i = 0; i < count; ++i) {
+            const int unit = runs[i].unit;
+            const UnitPreviewTerms& group = preview_terms_[unit];
+            if (group.count == 0) continue;
+            if (group.context->preview_terms(unit, runs[i].pieces, runs[i].count,
+                                             preview_term_ids_.data() + group.start,
+                                             static_cast<int>(group.count), term_raw) != 0) {
+                return false;
+            }
+            // A plain unit's live entries are its group, in dispatch order.
+            const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
+            const std::size_t first = dispatch_start_[unit];
+            const UnitDispatchEntry* entry = dispatch_.data() + first;
+            const PreviewTermEntry* compiled = preview_term_entry_.data() + first;
+            for (std::uint32_t k = 0; k < group.count; ++k, ++entry, ++compiled) {
+                const std::int64_t raw = term_raw[k];
+                if (compiled->kind == kTermPlainSoft) {
+                    const double value = entry->weight * static_cast<double>(raw);
+                    soft += value - cache_soft_[base + entry->c];
+                } else if (raw <= compiled->limit && raw >= -compiled->limit) {
+                    hard.add(compiled->whole_weight * raw - cache_hard_[base + entry->c]);
+                } else {
+                    return false;
+                }
+            }
+        }
+        if (!preview_globals_.empty()) {
+            PreviewedUnit changes[2];
+            for (int i = 0; i < count; ++i) {
+                changes[i] = {runs[i].unit, nullptr, runs[i].pieces, runs[i].count};
+            }
+            for (const std::uint32_t g : preview_globals_) {
+                const GlobalScoreEntry& entry = global_score_[g];
+                double raw;
+                if (!entry.constraint->piecewise_preview_cost(*solution_, changes, count, raw)) {
+                    return false;
+                }
+                accumulate(entry, global_contribution(entry, raw), hard, medium, soft);
+            }
+        }
+        out = fold_score(hard, medium, soft);
+        return true;
+    }
+
     Score preview_score(const PreviewRun* runs, int count) const {
-        // Opens a preview pass on every shared context (SharedConstraintContext::
-        // preview_pass) and closes it on the way out.
-        struct PreviewPass {
-            const std::vector<SharedConstraintContext*>& contexts;
-            PreviewPass(const std::vector<SharedConstraintContext*>& list, std::uint64_t pass)
-                : contexts(list) {
-                for (SharedConstraintContext* context : contexts) context->preview_pass = pass;
-            }
-            ~PreviewPass() {
-                for (SharedConstraintContext* context : contexts) context->preview_pass = 0;
-            }
-        } const pass(shared_context_list_, ++preview_pass_);
+        Score plain;
+        if (preview_plain(runs, count, plain)) return plain;
+        const PreviewPass pass(shared_context_list_, ++preview_pass_);
         PreviewedUnit changes[2];
         auto materialize_run = [&](int i) {
             if (changes[i].members != nullptr) return;
@@ -2227,8 +2322,8 @@ private:
                 add_entry(*entry);
             }
         }
-        for (const GlobalScoreEntry& entry : global_score_) {
-            if (entry.weight == 0.0) continue;
+        for (const std::uint32_t g : preview_globals_) {
+            const GlobalScoreEntry& entry = global_score_[g];
             double raw;
             if (!entry.piecewise ||
                 !entry.constraint->piecewise_preview_cost(*solution_, changes, count, raw)) {
@@ -2363,6 +2458,8 @@ private:
     std::vector<UnitPreviewTerms> preview_terms_;        // per unit; empty = no terms at all
     std::vector<int> preview_term_ids_;                  // the groups' term ids, unit by unit
     std::vector<PreviewTermEntry> preview_term_entry_;   // per dispatch entry
+    std::vector<std::uint32_t> preview_globals_;         // into global_score_: the ones previews ask
+    bool preview_globals_piecewise_ = false;             // each of those answers piecewise
     // The last preview pass handed to the shared contexts (preview_score).
     mutable std::uint64_t preview_pass_ = 0;
 
