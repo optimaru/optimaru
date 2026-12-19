@@ -403,7 +403,8 @@ and makes those moves try every empty vehicle. Return false when the constraint 
 a vehicle that `lists_alike` does not compare, as every built-in constraint does; keep true when
 it reads the vehicle's id or a table keyed by vehicle. A constraint that needs a new `Vehicle`
 field adds it to `lists_alike` too: `vrp_plugin_test` counts the fields of `Vehicle` and stops
-the build until that count is raised.
+the test build until that count is raised. A field renamed or replaced keeps the count, so check
+`lists_alike` by hand then.
 
 ## 5. Put it on the default path
 

@@ -2283,7 +2283,10 @@ constexpr std::size_t fieldCount() {
 // lists_alike compares Vehicle field by field, so a field it does not know of
 // would let vehicles that differ in it count as alike, and the moves into an
 // empty vehicle would skip the rest unseen. A new field stops the build here:
-// compare it in lists_alike when a constraint reads it, then raise the count.
+// compare it in lists_alike when a constraint reads it, then raise the count. A
+// member that is itself an aggregate held by value (a Break, a std::array) takes
+// several initializers through brace elision, so the count would jump by more
+// than one; it still fails, which is the point.
 static_assert(
         fieldCount<Vehicle>() == 21,
         "Vehicle gained or lost a field: check SolutionTraits<VehicleRoutePlan>::lists_alike");

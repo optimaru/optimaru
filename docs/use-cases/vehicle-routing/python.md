@@ -131,10 +131,11 @@ iterations in the same time on long routes. `False` re-examines every visit of a
 The nearby visits the moves and the ruins look at are the nearest by driving time. With
 `selection.driving_time_nearby_wait_weight` and `selection.driving_time_nearby_late_weight`
 above 0 the time windows count too: two visits close on the map but at opposite ends of the
-day drop down each other's lists (0 by default; 0.02 and 1 measured best on wide windows,
-from about 600 visits up: on smaller plans it gains nothing, see [cpp.md](cpp.md)). A visit with several windows counts as open from its first window's
-start to its last window's end, so a plan made of visits open both morning and afternoon gains
-little from it.
+day drop down each other's lists (0 by default; 0.02 and 1 measured best on wide windows
+from about 600 visits up, while on smaller plans they gain nothing and on Solomon they come
+out slightly worse, see [cpp.md](cpp.md)). A visit with several windows counts as open from
+its first window's start to its last window's end, so a plan made of visits open both morning
+and afternoon gains little from it.
 
 ## JSON in, JSON out (pydantic)
 
