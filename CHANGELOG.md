@@ -47,6 +47,14 @@ GitHub Pages copy of the docs is indexed again.
   (`clip = false`) every vehicle stays in scope, as the offset formula charges each of them.
   Scores are unchanged, and `constraint_costs()` still lists every vehicle as `units`
   (`UnitConstraint::reported_units`).
+- **Faster previews on the vehicle-routing constraint assembly.** `vehicle_max_end_time_cost`
+  leaves the vehicles without a `max_end_time` out of its scope, and `visit_order_cost`,
+  `backhaul_order_cost`, `profile_forbidden_visit_cost` and `profile_preferred_visit_cost`
+  leave every vehicle out on a plan without visit orders, rear-loaded backhauls or profile visit
+  lists. The shared route sums answer `max_end_time_cost` and `travel_time_cost` from one walk
+  of the candidate route. Same scores and same seeded searches; the assembly's steps per second
+  (100,000 steps, every default constraint) rise by 10% on Solomon, 10 to 14% on Gehring &
+  Homberger and 27 to 43% on CVRPLIB X-n289-k60 and X-n895-k37.
 - **`iterated_local_search_near`**, on by default in vehicle routing: the iterated local
   search's descent re-examines only the visits a change gave a new predecessor, successor or
   route instead of every visit of a changed route. The visits that other strategies or a

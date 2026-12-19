@@ -31,8 +31,8 @@ struct BackhaulOrderCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("backhaulOrderCost", weight, kDefaultLevel) {}
 
     void on_reset(const VehicleRoutePlan& plan) override {
-        PerVehicleConstraint::on_reset(plan);
         active_ = plan.hasBackhauls() && plan.hasBackhaulsLast();
+        PerVehicleConstraint::on_reset(plan);  // the scope reads active_
     }
 
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
@@ -63,6 +63,12 @@ struct BackhaulOrderCost final : detail::PerVehicleConstraint {
         if (active_) return false;
         out = 0.0;
         return true;
+    }
+
+protected:
+    // Only a rear-loaded vehicle of a plan with backhauls is counted: the others leave the scope.
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        return !active_ || !vehicle.backhaulsLast;
     }
 
 private:

@@ -30,8 +30,8 @@ struct ProfilePreferredVisitCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("profilePreferredVisitCost", weight, kDefaultLevel) {}
 
     void on_reset(const VehicleRoutePlan& plan) override {
-        PerVehicleConstraint::on_reset(plan);
         table_.build(plan, detail::ProfileVisitTable::Kind::Unmatched);
+        PerVehicleConstraint::on_reset(plan);  // the scope reads table_
     }
 
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
@@ -45,6 +45,10 @@ struct ProfilePreferredVisitCost final : detail::PerVehicleConstraint {
         out = !table_.active() || detail::isPool(p, u) ? 0.0 : table_.count(u, pieces, count);
         return true;
     }
+
+protected:
+    // A plan whose profiles list no visits costs 0 on every vehicle.
+    bool costsNothingOn(const Vehicle& /*vehicle*/) const override { return !table_.active(); }
 
 private:
     detail::ProfileVisitTable table_;
