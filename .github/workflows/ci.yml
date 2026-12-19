@@ -171,18 +171,22 @@ jobs:
   # case's C++ tests, built once with the address and undefined-behaviour sanitizers and once
   # with the thread sanitizer (CONTRIBUTING.md, "Sanitizers"). A finding fails its test.
   sanitizers:
-    name: sanitizers (${{ matrix.sanitize }})
+    name: sanitizers (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        sanitize: ["address,undefined", "thread"]
+        include:
+          - name: address
+            sanitize: address,undefined
+          - name: thread
+            sanitize: thread
     steps:
       - uses: actions/checkout@v4
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: sanitizers-${{ matrix.sanitize }}
+          key: sanitizers-${{ matrix.name }} # a cache key takes no comma
       # The thread sanitizer cannot map its shadow memory under the runner's default
       # address-space randomization.
       - name: Lower address-space randomization
