@@ -61,6 +61,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     struct PieceWalk {
         std::int64_t load = 0;
         std::int64_t service = 0;
+        std::int64_t penalty = 0;  // unassigned penalty of the visits it holds
         std::int64_t drive = 0;  // start depot -> first visit ... -> last visit
         Seconds minEnd = std::numeric_limits<Seconds>::max();
         int lastLocation = -1;
@@ -76,7 +77,9 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         if (plan_ == &plan && preparedGeneration_ == generation) return;
         plan_ = &plan;
         preparedGeneration_ = generation;
-        ++stamp_;
+        needMinEnd_ = false;
+        needLateness_ = false;
+        for (Slot& slot : slots_) slot.pass = 0;
         oneProfile_ = plan.durationMatrices.size() == 1;
         lists_.resize(plan.vehicles.size() + 1);  // keeps the vectors' capacity across resets
         dirty_.assign(plan.vehicles.size() + 1, 1);
@@ -99,7 +102,6 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     }
 
     void on_list_changed(int list) override {
-        ++stamp_;
         if (list >= 0 && static_cast<std::size_t>(list) < dirty_.size()) {
             dirty_[static_cast<std::size_t>(list)] = 1;
         }
@@ -113,15 +115,15 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     // Vehicle::maxEndTime reads) and, when `withLateness`, the late minutes
     // of its visits. O(1) per piece that is on time, from the time-window
     // segments of the lists (vrp::timeRoute in time_segments.hpp).
-    // maxEndTimeCost and vehicleMaxEndTimeCost ask about the same candidate
-    // route one after the other: the last answer is kept until a list changes.
+    // Kept for the preview like walk(): maxEndTimeCost and
+    // vehicleMaxEndTimeCost time a candidate once between them.
     TimedRoute timedWalk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                          bool withLateness) const {
-        TimedMemo& memo = memo_;
-        if (memo.stamp == stamp_ && memo.unit == vehicleIndex && memo.count == count &&
-            (memo.withLateness || !withLateness) && samePieces(memo.pieces, pieces, count)) {
-            return memo.route;
+        Slot* slot = slotOf(vehicleIndex);
+        if (slot != nullptr && slot->timedValid && (slot->timedWithLateness || !withLateness)) {
+            return slot->timed;
         }
+        withLateness = withLateness || needLateness_;
         struct Lists {
             const RouteSumsContext* self;
             const std::vector<int>& elements(int list) const { return self->elementsOf(list); }
@@ -133,16 +135,20 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         } lists{this};
         const TimedRoute route =
                 timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
-        if (count <= TimedMemo::kPieces) {
-            memo.stamp = stamp_;
-            memo.unit = vehicleIndex;
-            memo.count = count;
-            memo.withLateness = withLateness;
-            std::copy(pieces, pieces + count, memo.pieces);
-            memo.route = route;
+        if (slot != nullptr) {
+            slot->timed = route;
+            slot->timedValid = true;
+            slot->timedWithLateness = withLateness;
         }
         return route;
     }
+
+    // What the components of this context will ask of a candidate route, said
+    // in their on_reset() after prepare(): the earliest deadline among its
+    // visits (walk), the late minutes of its visits (timedWalk). The first
+    // question about a candidate in a preview answers for all of them.
+    void requireMinEnd() { needMinEnd_ = true; }
+    void requireLateness() { needLateness_ = true; }
 
     // Demand / unassigned penalty of one piece.
     std::int64_t loadOf(const optimaru::ListPiece& piece) const {
@@ -159,31 +165,24 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     }
 
     // The route `vehicleIndex` would drive holding `pieces` in order: load,
-    // service, driving from the start depot through the last visit and, when `withMinEnd`,
-    // the earliest deadline among its visits. O(pieces), except that
-    // the earliest deadline is one sparse-table lookup per piece; a component
-    // that does not need it asks without and skips that work.
-    // maxEndTimeCost and travelTimeCost ask about the same candidate route one
-    // after the other: the last answer is kept until a list changes, and one
-    // with the earliest deadline also answers a question without it. The
-    // sharing rests on the order of defaultConstraints(): maxEndTimeCost (with
-    // the deadline) is asked before travelTimeCost (without). The other way
-    // round every preview walks twice, still exact.
+    // service, unassigned penalty, driving from the start depot through the
+    // last visit and, when `withMinEnd` or a component required it, the
+    // earliest deadline among its visits. O(pieces), except that the earliest
+    // deadline is one sparse-table lookup per piece. Within one preview
+    // (SharedConstraintContext::preview_pass) every component asking about the
+    // same candidate gets the first answer, whatever the order they ask in.
     PieceWalk walk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                    bool withMinEnd) const {
-        WalkMemo& memo = walkMemo_;
-        if (memo.stamp == stamp_ && memo.unit == vehicleIndex && memo.count == count &&
-            (memo.withMinEnd || !withMinEnd) && samePieces(memo.pieces, pieces, count)) {
-            return memo.walk;
+        Slot* slot = slotOf(vehicleIndex);
+        if (slot != nullptr && slot->walkValid && (slot->walkWithMinEnd || !withMinEnd)) {
+            return slot->walk;
         }
+        withMinEnd = withMinEnd || needMinEnd_;
         const PieceWalk w = walkPieces(vehicleIndex, pieces, count, withMinEnd);
-        if (count <= WalkMemo::kPieces) {
-            memo.stamp = stamp_;
-            memo.unit = vehicleIndex;
-            memo.count = count;
-            memo.withMinEnd = withMinEnd;
-            std::copy(pieces, pieces + count, memo.pieces);
-            memo.walk = w;
+        if (slot != nullptr) {
+            slot->walk = w;
+            slot->walkValid = true;
+            slot->walkWithMinEnd = withMinEnd;
         }
         return w;
     }
@@ -205,6 +204,7 @@ private:
                 const Visit& visit = visitOf(piece);
                 w.load += visit.demand;
                 w.service += visit.serviceDuration;
+                w.penalty += visit.unassignedPenalty();
                 if (withMinEnd) w.minEnd = std::min(w.minEnd, visit.maxEndTime);
                 w.drive += drive[static_cast<std::size_t>(previousLocation)]
                                 [static_cast<std::size_t>(visit.locationIndex)];
@@ -218,6 +218,7 @@ private:
             const std::size_t e = static_cast<std::size_t>(piece.end);
             w.load += s.cumLoad[e] - s.cumLoad[b];
             w.service += s.cumService[e] - s.cumService[b];
+            w.penalty += s.cumPenalty[e] - s.cumPenalty[b];
             if (withMinEnd) w.minEnd = std::min(w.minEnd, minEndOf(s, b, e));
             const int first = elements[piece.reversed ? e - 1 : b];
             const int last = elements[piece.reversed ? b : e - 1];
@@ -234,15 +235,6 @@ private:
         }
         w.lastLocation = previousLocation;
         return w;
-    }
-
-    static bool samePieces(const optimaru::ListPiece* a, const optimaru::ListPiece* b, int count) {
-        for (int i = 0; i < count; ++i) {
-            if (a[i].list != b[i].list || a[i].begin != b[i].begin || a[i].end != b[i].end ||
-                a[i].reversed != b[i].reversed)
-                return false;
-        }
-        return true;
     }
 
     // The one visit of a single-element piece, detached or in a list.
@@ -331,35 +323,46 @@ private:
         return std::min(table[begin], table[end - (std::size_t{1} << level)]);
     }
 
-    struct TimedMemo {
-        static constexpr int kPieces = 8;
-        std::uint64_t stamp = ~std::uint64_t{0};
+    // What one preview worked out for one candidate route (walk, timedWalk).
+    // A preview changes at most two units, so two slots; a slot is current
+    // while its pass is the context's preview_pass.
+    struct Slot {
+        std::uint64_t pass = 0;
         int unit = -1;
-        int count = 0;
-        bool withLateness = false;
-        optimaru::ListPiece pieces[kPieces];
-        TimedRoute route;
+        bool walkValid = false;
+        bool walkWithMinEnd = false;
+        bool timedValid = false;
+        bool timedWithLateness = false;
+        PieceWalk walk;
+        TimedRoute timed;
     };
 
-    // Valid while stamp_ is unchanged: every list change reaches on_list_changed()
-    // and every reset prepare(), and both raise it (TimedMemo relies on the same).
-    struct WalkMemo {
-        static constexpr int kPieces = 8;
-        std::uint64_t stamp = ~std::uint64_t{0};
-        int unit = -1;
-        int count = 0;
-        bool withMinEnd = false;
-        optimaru::ListPiece pieces[kPieces];
-        PieceWalk walk;
-    };
+    // The slot of `unit` in the current preview, claimed when new; nullptr
+    // outside a preview.
+    Slot* slotOf(int unit) const {
+        if (preview_pass == 0) return nullptr;
+        Slot* free = nullptr;
+        for (Slot& slot : slots_) {
+            if (slot.pass == preview_pass) {
+                if (slot.unit == unit) return &slot;
+            } else if (free == nullptr) {
+                free = &slot;
+            }
+        }
+        if (free == nullptr) return nullptr;  // a third unit: not kept
+        *free = Slot{};
+        free->pass = preview_pass;
+        free->unit = unit;
+        return free;
+    }
 
     const VehicleRoutePlan* plan_ = nullptr;
     std::uint64_t preparedGeneration_ = 0;
-    std::uint64_t stamp_ = 0;  // raised by every list change and reset
     // Written by const previews, like lists_: a context serves one search
     // thread, so previews never run on it concurrently.
-    mutable TimedMemo memo_;
-    mutable WalkMemo walkMemo_;
+    mutable Slot slots_[2];
+    bool needMinEnd_ = false;
+    bool needLateness_ = false;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;

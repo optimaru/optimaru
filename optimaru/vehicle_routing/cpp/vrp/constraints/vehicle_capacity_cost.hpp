@@ -38,9 +38,8 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        std::int64_t demand = 0;
-        for (int i = 0; i < count; ++i) demand += sums_->loadOf(pieces[i]);
-        const std::int64_t over = demand - plan.vehicles[unit].capacity;
+        const std::int64_t over =
+                sums_->walk(unit, pieces, count, /*withMinEnd=*/false).load - plan.vehicles[unit].capacity;
         out = over > 0 ? static_cast<double>(over) : 0.0;
         return true;
     }

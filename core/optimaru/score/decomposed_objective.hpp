@@ -143,6 +143,16 @@ struct SharedConstraintContext {
     // pays a full rebuild per reset; marking the list and rebuilding on the
     // first read is the cheaper design (see the VRP RouteSumsContext).
     virtual void on_list_changed(int /*list*/) {}
+
+    // Non-zero while the objective prices one move preview (every candidate
+    // unit's piecewise_cost(), then every global's piecewise_preview_cost()),
+    // and a different number for every preview; 0 outside one. A unit has one
+    // candidate per preview, so what a context works out for a candidate unit
+    // (a walk over its pieces, say) may be kept under this number and handed
+    // to every component that asks about the same unit in the same preview,
+    // whatever their order. Outside a preview (cost(), a direct
+    // piecewise_cost() call) nothing kept may be reused.
+    std::uint64_t preview_pass = 0;
 };
 
 template <typename Solution>
@@ -1995,6 +2005,18 @@ private:
     // a candidate list is written out the first time a constraint needs it,
     // and only that list.
     Score preview_score(const PreviewRun* runs, int count) const {
+        // Opens a preview pass on every shared context (SharedConstraintContext::
+        // preview_pass) and closes it on the way out.
+        struct PreviewPass {
+            const std::vector<SharedConstraintContext*>& contexts;
+            PreviewPass(const std::vector<SharedConstraintContext*>& list, std::uint64_t pass)
+                : contexts(list) {
+                for (SharedConstraintContext* context : contexts) context->preview_pass = pass;
+            }
+            ~PreviewPass() {
+                for (SharedConstraintContext* context : contexts) context->preview_pass = 0;
+            }
+        } const pass(shared_context_list_, ++preview_pass_);
         PreviewedUnit changes[2];
         auto materialize_run = [&](int i) {
             if (changes[i].members != nullptr) return;
@@ -2173,6 +2195,8 @@ private:
     mutable std::vector<std::uint64_t> share_stamp_;
     mutable std::vector<double> share_value_;
     mutable std::uint64_t share_pass_ = 0;
+    // The last preview pass handed to the shared contexts (preview_score).
+    mutable std::uint64_t preview_pass_ = 0;
 
     Solution* solution_ = nullptr;
     // A move was applied since the last reset: what the moves leave out (unit

@@ -34,6 +34,12 @@ struct MaxEndTimeCost final : detail::SummedUnitConstraint {
     explicit MaxEndTimeCost(double weight = kDefaultWeight)
         : SummedUnitConstraint("maxEndTimeCost", weight, kDefaultLevel) {}
 
+    void on_reset(const VehicleRoutePlan& plan) override {
+        SummedUnitConstraint::on_reset(plan);
+        sums_->requireMinEnd();
+        sums_->requireLateness();
+    }
+
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
                         int count, double& out) const override {
         if (detail::isPool(plan, unit)) {
