@@ -167,14 +167,14 @@ struct SharedConstraintContext {
     // declines (bit i: terms[i]); the objective asks those components
     // themselves. Weight, level, exponent, offset and clip stay with each
     // component: the objective shapes every raw cost as it always did.
-    // Whether every raw cost preview_terms() answers is a whole number (a
-    // count, seconds, a load): the objective then adds the hard terms at
-    // whole weights with integer arithmetic, which is exact in any order.
-    virtual bool preview_terms_are_whole() const { return false; }
+    //
+    // A term is a whole number (a count, seconds, a load): the objective can
+    // then add a hard term at a whole weight with integer arithmetic. A
+    // component whose raw cost may be fractional names no term.
     static constexpr int kMaxPreviewTerms = 16;
     virtual std::uint64_t preview_terms(int /*unit*/, const ListPiece* /*pieces*/, int /*count*/,
                                         const int* /*terms*/, int /*term_count*/,
-                                        double* /*out*/) {
+                                        std::int64_t* /*out*/) {
         return ~std::uint64_t{0};
     }
 };
@@ -1727,34 +1727,35 @@ private:
     // SharedConstraintContext::preview_terms() call per candidate unit instead
     // of one piecewise_cost() call per component. A unit's group is the live
     // entries of one context (the first that has a term there), in dispatch
-    // order; entry_term_slot_ maps a dispatch entry to its place in the group.
-    // An instance of a share class or one without the piecewise preview keeps
-    // its own path.
+    // order. An instance of a share class or one without the piecewise preview
+    // keeps its own path.
     struct UnitPreviewTerms {
         SharedConstraintContext* context = nullptr;
         std::uint32_t start = 0;  // into preview_term_ids_
         std::uint32_t count = 0;
-        // The unit's hard terms summed with integer arithmetic (LumpedTerm),
-        // and the live entries left for the entry loop.
-        std::uint32_t lump_start = 0;  // into preview_lumped_
-        std::uint32_t lump_count = 0;
-        std::uint64_t lump_mask = 0;   // the slots lumped
-        std::uint32_t loop_start = 0;  // into preview_loop_
-        std::uint32_t loop_count = 0;
     };
-    // A hard term whose contribution is weight * raw exactly: no exponent, no
-    // offset, a whole weight, a whole raw (preview_terms_are_whole).
-    struct LumpedTerm {
-        std::int64_t weight;
-        std::uint32_t c;
-        std::uint32_t slot;
+    // How a preview turns the term of one dispatch entry into its
+    // contribution. Two plain cases are worked out in place, with the very
+    // arithmetic the general path (unit_contribution and the level's rounding)
+    // comes to for them; everything else takes that path.
+    enum PreviewTermKind : std::uint8_t {
+        kTermGeneral = 0,
+        // Hard, no exponent, no offset, a whole weight: weight * raw in
+        // integers, exact while |raw| <= limit keeps it below 2^53.
+        kTermWholeHard = 1,
+        // Soft, no exponent, no offset: weight * raw, finite for any term.
+        kTermPlainSoft = 2,
+    };
+    struct PreviewTermEntry {
+        std::int64_t whole_weight = 0;
+        std::int64_t limit = 0;
+        std::int8_t slot = -1;  // the entry's place in its unit's group, or -1
+        std::uint8_t kind = kTermGeneral;
     };
     void compile_preview_terms() {
         preview_terms_.clear();
         preview_term_ids_.clear();
-        preview_lumped_.clear();
-        preview_loop_.clear();
-        entry_term_slot_.clear();
+        preview_term_entry_.clear();
         const std::size_t C = unit_constraints_.size();
         std::vector<int> term(C, -1);
         bool any = false;
@@ -1767,43 +1768,37 @@ private:
         }
         if (!any) return;
         preview_terms_.assign(static_cast<std::size_t>(unit_count_), UnitPreviewTerms{});
-        entry_term_slot_.assign(dispatch_.size(), -1);
+        preview_term_entry_.assign(dispatch_.size(), PreviewTermEntry{});
         for (int u = 0; u < unit_count_; ++u) {
             UnitPreviewTerms& group = preview_terms_[u];
             group.start = static_cast<std::uint32_t>(preview_term_ids_.size());
-            group.lump_start = static_cast<std::uint32_t>(preview_lumped_.size());
-            group.loop_start = static_cast<std::uint32_t>(preview_loop_.size());
             const std::size_t end = dispatch_live_end_[u];
             for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
                 const UnitDispatchEntry& entry = dispatch_[e];
                 SharedConstraintContext* context = unit_context_[entry.c];
-                const bool grouped =
-                        term[entry.c] >= 0 && !is_shared(entry.kind) &&
-                        (group.context == nullptr || group.context == context) &&
-                        group.count < SharedConstraintContext::kMaxPreviewTerms;
-                if (!grouped) {
-                    preview_loop_.push_back(static_cast<std::uint32_t>(e));
+                if (term[entry.c] < 0 || is_shared(entry.kind) ||
+                    (group.context != nullptr && group.context != context) ||
+                    group.count >= SharedConstraintContext::kMaxPreviewTerms) {
                     continue;
                 }
                 group.context = context;
-                const std::uint32_t slot = group.count++;
-                entry_term_slot_[e] = static_cast<std::int8_t>(slot);
+                PreviewTermEntry& compiled = preview_term_entry_[e];
+                compiled.slot = static_cast<std::int8_t>(group.count++);
                 preview_term_ids_.push_back(term[entry.c]);
-                const bool whole_weight = std::isfinite(entry.weight) &&
-                                          std::trunc(entry.weight) == entry.weight &&
-                                          std::fabs(entry.weight) < 0x1p31;
-                if (entry.is_hard && entry.exponent == 1.0 && !entry.shifted && whole_weight &&
-                    context->preview_terms_are_whole()) {
-                    preview_lumped_.push_back(
-                            {static_cast<std::int64_t>(entry.weight), entry.c, slot});
-                    group.lump_mask |= std::uint64_t{1} << slot;
-                } else {
-                    preview_loop_.push_back(static_cast<std::uint32_t>(e));
+                if (entry.exponent != 1.0 || entry.shifted || !std::isfinite(entry.weight)) {
+                    continue;
+                }
+                const double magnitude = std::fabs(entry.weight);
+                if (entry.is_hard) {
+                    if (std::trunc(entry.weight) != entry.weight || magnitude >= 0x1p31) continue;
+                    compiled.kind = kTermWholeHard;
+                    compiled.whole_weight = static_cast<std::int64_t>(entry.weight);
+                    compiled.limit = ((std::int64_t{1} << 53) - 1) /
+                                     static_cast<std::int64_t>(magnitude);
+                } else if (!(kMediumFold.has_medium() && entry.is_medium) && magnitude < 0x1p500) {
+                    compiled.kind = kTermPlainSoft;
                 }
             }
-            group.lump_count =
-                    static_cast<std::uint32_t>(preview_lumped_.size()) - group.lump_start;
-            group.loop_count = static_cast<std::uint32_t>(preview_loop_.size()) - group.loop_start;
         }
     }
 
@@ -2163,43 +2158,25 @@ private:
             // A constraint at weight 0 contributes nothing and is not asked.
             const UnitDispatchEntry* const end = dispatch_live_end(unit);
             // The terms the unit's shared context answers in one call.
-            double term_raw[SharedConstraintContext::kMaxPreviewTerms];
+            std::int64_t term_raw[SharedConstraintContext::kMaxPreviewTerms];
             std::uint64_t declined = ~std::uint64_t{0};
-            const UnitPreviewTerms* group = nullptr;
+            const PreviewTermEntry* term_entry = nullptr;
             if (!preview_terms_.empty() && preview_terms_[unit].count != 0) {
-                group = &preview_terms_[unit];
-                declined = group->context->preview_terms(
+                const UnitPreviewTerms& group = preview_terms_[unit];
+                declined = group.context->preview_terms(
                         unit, runs[i].pieces, runs[i].count,
-                        preview_term_ids_.data() + group->start, static_cast<int>(group->count),
+                        preview_term_ids_.data() + group.start, static_cast<int>(group.count),
                         term_raw);
-            }
-            const bool grouped = declined != ~std::uint64_t{0};
-            // The hard terms at whole weights, as integers: weight * raw is
-            // the rounded contribution exactly while it stays below 2^53.
-            bool lumped = false;
-            if (grouped && group->lump_count != 0 && (declined & group->lump_mask) == 0) {
-                const LumpedTerm* term = preview_lumped_.data() + group->lump_start;
-                std::int64_t delta = 0;
-                lumped = true;
-                for (std::uint32_t k = 0; k < group->lump_count; ++k) {
-                    const double raw = term_raw[term[k].slot];
-                    const double value = static_cast<double>(term[k].weight) * raw;
-                    if (!(std::fabs(value) < 0x1p53)) {
-                        lumped = false;
-                        break;
-                    }
-                    delta += term[k].weight * static_cast<std::int64_t>(raw) -
-                             cache_hard_[base + term[k].c];
-                }
-                if (lumped) hard.add(delta);
+                if (declined != ~std::uint64_t{0}) term_entry = preview_term_entry_.data();
             }
             // The candidate raw cost of one entry: its term, its piecewise
             // answer, or cost() on the written-out list.
             auto candidate_raw = [&](const UnitDispatchEntry& entry) {
-                if (grouped) {
-                    const int slot =
-                            entry_term_slot_[static_cast<std::size_t>(&entry - dispatch_.data())];
-                    if (slot >= 0 && ((declined >> slot) & 1) == 0) return term_raw[slot];
+                if (term_entry != nullptr) {
+                    const int slot = term_entry[&entry - dispatch_.data()].slot;
+                    if (slot >= 0 && ((declined >> slot) & 1) == 0) {
+                        return static_cast<double>(term_raw[slot]);
+                    }
                 }
                 double raw;
                 if (!piecewise_[entry.c] ||
@@ -2227,14 +2204,27 @@ private:
                 }
             };
             begin_share_pass();
-            if (lumped) {
-                // The entries left, in dispatch order as always.
-                const std::uint32_t* at = preview_loop_.data() + group->loop_start;
-                for (std::uint32_t k = 0; k < group->loop_count; ++k) add_entry(dispatch_[at[k]]);
-            } else {
-                for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
-                    add_entry(*entry);
+            const UnitDispatchEntry* entry = dispatch_begin(unit);
+            if (term_entry == nullptr) {
+                for (; entry != end; ++entry) add_entry(*entry);
+                continue;
+            }
+            // In dispatch order as always: the soft total is a sum of doubles.
+            for (const PreviewTermEntry* compiled = term_entry + (entry - dispatch_.data());
+                 entry != end; ++entry, ++compiled) {
+                if (compiled->kind != kTermGeneral && ((declined >> compiled->slot) & 1) == 0) {
+                    const std::int64_t raw = term_raw[compiled->slot];
+                    if (compiled->kind == kTermPlainSoft) {
+                        const double value = entry->weight * static_cast<double>(raw);
+                        soft += value - cache_soft_[base + entry->c];
+                        continue;
+                    }
+                    if (raw <= compiled->limit && raw >= -compiled->limit) {
+                        hard.add(compiled->whole_weight * raw - cache_hard_[base + entry->c]);
+                        continue;
+                    }
                 }
+                add_entry(*entry);
             }
         }
         for (const GlobalScoreEntry& entry : global_score_) {
@@ -2370,11 +2360,9 @@ private:
     bool globals_previewed_ = false;
     std::size_t globals_previewed_for_ = static_cast<std::size_t>(-1);
     std::vector<SharedConstraintContext*> unit_context_;  // per unit constraint; null = none
-    std::vector<UnitPreviewTerms> preview_terms_;         // per unit; empty = no terms at all
-    std::vector<int> preview_term_ids_;                   // the groups' term ids, unit by unit
-    std::vector<std::int8_t> entry_term_slot_;            // per dispatch entry: slot or -1
-    std::vector<LumpedTerm> preview_lumped_;              // the groups' lumped terms, unit by unit
-    std::vector<std::uint32_t> preview_loop_;             // dispatch entries not lumped, unit by unit
+    std::vector<UnitPreviewTerms> preview_terms_;        // per unit; empty = no terms at all
+    std::vector<int> preview_term_ids_;                  // the groups' term ids, unit by unit
+    std::vector<PreviewTermEntry> preview_term_entry_;   // per dispatch entry
     // The last preview pass handed to the shared contexts (preview_score).
     mutable std::uint64_t preview_pass_ = 0;
 

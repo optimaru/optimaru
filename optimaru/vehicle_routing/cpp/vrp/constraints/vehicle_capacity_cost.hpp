@@ -41,7 +41,7 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        out = sums_->capacityOver(unit, sums_->walk(unit, pieces, count, /*withMinEnd=*/false));
+        out = static_cast<double>(sums_->capacityOver(unit, pieces, count));
         return true;
     }
 

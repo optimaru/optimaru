@@ -12,7 +12,7 @@ namespace vrp {
 // departure time; 0 = back in time, or no limit set (the pool list costs 0).
 // Previewed in O(pieces) on a plan without breaks whose visits have one
 // window each: the candidate route's end follows from the time-window
-// segments of its pieces (RouteSumsContext::timedWalk); otherwise the
+// segments of its pieces (vrp::timeRoute); otherwise the
 // written-out route is walked (cost()). The full recompute and the core
 // calculator (ScoreCalculator::score, CoreCalculator) score
 // the same rule at the same weight and level, so Solver::solve(plan) prices a
@@ -33,7 +33,10 @@ struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        return sums_->vehicleEndOver(unit, pieces, count, out);
+        std::int64_t over = 0;
+        if (!sums_->vehicleEndOver(unit, pieces, count, over)) return false;
+        out = static_cast<double>(over);
+        return true;
     }
     int preview_term() const override { return detail::RouteSumsContext::kVehicleEndTerm; }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {

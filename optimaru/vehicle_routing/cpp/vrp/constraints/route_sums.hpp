@@ -78,7 +78,6 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         if (plan_ == &plan && preparedGeneration_ == generation) return;
         plan_ = &plan;
         preparedGeneration_ = generation;
-        needMinEnd_ = false;
         needLateness_ = false;
         for (Slot& slot : slots_) slot.pass = 0;
         oneProfile_ = plan.durationMatrices.size() == 1;
@@ -111,36 +110,10 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     bool noWaiting() const { return noWaiting_; }
     bool timed() const { return timed_; }
 
-    // The schedule of the route `vehicleIndex` would drive holding `pieces`
-    // in order, on a timed() plan: when it ends (RouteSchedule::end, what
-    // Vehicle::maxEndTime reads) and, when `withLateness`, the late minutes
-    // of its visits. O(1) per piece that is on time, from the time-window
-    // segments of the lists (vrp::timeRoute in time_segments.hpp).
-    // Kept for the preview like walk(): maxEndTimeCost and
-    // vehicleMaxEndTimeCost time a candidate once between them.
-    TimedRoute timedWalk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
-                         bool withLateness) const {
-        Slot* slot = slotOf(vehicleIndex);
-        if (slot != nullptr && slot->timedValid && (slot->timedWithLateness || !withLateness)) {
-            return slot->timed;
-        }
-        withLateness = withLateness || needLateness_;
-        const TimedLists lists{this};
-        const TimedRoute route =
-                timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
-        if (slot != nullptr) {
-            slot->timed = route;
-            slot->timedValid = true;
-            slot->timedWithLateness = withLateness;
-        }
-        return route;
-    }
-
-    // What the components of this context will ask of a candidate route, said
-    // in their on_reset() after prepare(): the earliest deadline among its
-    // visits (walk), the late minutes of its visits (timedWalk). The first
-    // question about a candidate in a preview answers for all of them.
-    void requireMinEnd() { needMinEnd_ = true; }
+    // Said by maxEndTimeCost in its on_reset(), after prepare(): the late
+    // minutes of a candidate route's visits will be asked, so the pass that
+    // adds up a candidate works them out too (or, on a plan without waiting,
+    // the earliest deadline that mostly settles them).
     void requireLateness() { needLateness_ = true; }
 
     // Demand / unassigned penalty of one piece.
@@ -157,116 +130,64 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                s.cumPenalty[static_cast<std::size_t>(piece.begin)];
     }
 
-    // The route `vehicleIndex` would drive holding `pieces` in order: load,
-    // service, unassigned penalty, driving from the start depot through the
-    // last visit and, when `withMinEnd` or a component required it, the
-    // earliest deadline among its visits. O(pieces), except that the earliest
-    // deadline is one sparse-table lookup per piece. Within one preview
-    // (SharedConstraintContext::preview_pass) every component asking about the
-    // same candidate gets the first answer, whatever the order they ask in.
-    const PieceWalk& walk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
-                          bool withMinEnd) const {
-        Slot* slot = slotOf(vehicleIndex);
-        if (slot == nullptr) {  // outside a preview: nothing is kept
-            scratch_ = walkPieces(vehicleIndex, pieces, count, withMinEnd || needMinEnd_);
-            return scratch_;
-        }
-        if (!slot->walkValid || (withMinEnd && !slot->walkWithMinEnd)) {
-            withMinEnd = withMinEnd || needMinEnd_;
-            slot->walk = walkPieces(vehicleIndex, pieces, count, withMinEnd);
-            slot->walkValid = true;
-            slot->walkWithMinEnd = withMinEnd;
-        }
-        return slot->walk;
-    }
-
     // --- The costs read from a candidate route -------------------------------
-    // One definition each, read by the component of that name (its
-    // piecewise_cost) and by preview_terms() below, which answers all of a
-    // vehicle's in one call from one walk. `vehicleIndex` is a vehicle, never
-    // the pool.
+    // The route `vehicleIndex` (a vehicle, never the pool) would drive holding
+    // `pieces` in order. One definition each, read by the component of that
+    // name (its piecewise_cost) and by preview_terms() below, which answers
+    // all of a vehicle's in one call. Whichever asks first in a preview
+    // (SharedConstraintContext::preview_pass) adds the candidate up, once, in
+    // O(pieces); the others read the result, whatever the order they ask in.
+    // Whole numbers all: loads, seconds, minutes.
     enum Term : int { kCapacityTerm, kLatenessTerm, kTravelTerm, kVehicleEndTerm };
 
     // vehicleCapacityCost on a plan without load profiles: the demand over the capacity.
-    double capacityOver(int vehicleIndex, const PieceWalk& w) const {
-        const std::int64_t over =
-                w.load - plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].capacity;
-        return over > 0 ? static_cast<double>(over) : 0.0;
+    std::int64_t capacityOver(int vehicleIndex, const optimaru::ListPiece* pieces,
+                              int count) const {
+        return capacityOver(vehicleIndex, candidate(vehicleIndex, pieces, count));
     }
-
     // travelTimeCost: the driving seconds, closing leg included.
-    double travelSeconds(int vehicleIndex, const PieceWalk& w) const {
-        if (!w.any) return 0.0;
-        const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
-        return static_cast<double>(w.drive +
-                                   vehicle.endLeg(plan_->durationsOf(vehicle), w.lastLocation));
+    std::int64_t travelSeconds(int vehicleIndex, const optimaru::ListPiece* pieces,
+                               int count) const {
+        return travelSeconds(vehicleIndex, candidate(vehicleIndex, pieces, count));
     }
-
-    // maxEndTimeCost: the late minutes of the visits. `w` holds the earliest
-    // deadline on a plan without waiting (requireMinEnd). False when the plan
-    // is not timed() and that deadline does not settle it: the route has to be
-    // written out and walked.
+    // unassignedVisitsCost: the unassigned penalty of the visits the route holds.
+    std::int64_t routedPenalty(int vehicleIndex, const optimaru::ListPiece* pieces,
+                               int count) const {
+        return candidate(vehicleIndex, pieces, count).walk.penalty;
+    }
+    // maxEndTimeCost: the late minutes of the visits. False when the plan is
+    // not timed(): the route has to be written out and walked.
     bool lateMinutes(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
-                     const PieceWalk& w, double& out) const {
-        if (noWaiting_) {
-            const Seconds finish =
-                    plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].departureTime +
-                    w.drive + w.service;
-            if (!w.any || finish <= w.minEnd) {
-                out = 0.0;
-                return true;
-            }
-        }
-        if (!timed_) return false;
-        out = static_cast<double>(
-                timedWalk(vehicleIndex, pieces, count, /*withLateness=*/true).lateMinutes);
-        return true;
+                     std::int64_t& out) const {
+        return lateMinutes(vehicleIndex, pieces, count, candidate(vehicleIndex, pieces, count),
+                           out);
     }
-
     // vehicleMaxEndTimeCost: the seconds the route ends past the vehicle's
     // deadline. False when the plan is not timed().
     bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
-                        double& out) const {
-        const Seconds limit = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].maxEndTime;
-        if (limit <= 0) {
-            out = 0.0;
-            return true;
-        }
-        if (!timed_) return false;
-        const Seconds end = timedWalk(vehicleIndex, pieces, count, /*withLateness=*/false).end;
-        out = static_cast<double>(std::max<Seconds>(0, end - limit));
-        return true;
+                        std::int64_t& out) const {
+        return vehicleEndOver(vehicleIndex, pieces, count,
+                              candidate(vehicleIndex, pieces, count), out);
     }
 
-    // Loads, seconds and minutes: whole numbers all.
-    bool preview_terms_are_whole() const override { return true; }
     std::uint64_t preview_terms(int unit, const optimaru::ListPiece* pieces, int count,
-                                const int* terms, int termCount, double* out) override {
-        // Where the route has to be timed anyway, its sums come from the same
-        // pass over its pieces (fuse); elsewhere the sums alone often settle it.
-        Slot* const slot = slotOf(unit);
-        if (slot != nullptr && !slot->walkValid && timed_ && !noWaiting_ &&
-            (needLateness_ || plan_->vehicles[static_cast<std::size_t>(unit)].maxEndTime > 0)) {
-            fuse(*slot, unit, pieces, count);
-        }
-        const PieceWalk& w = slot != nullptr && slot->walkValid
-                                     ? slot->walk
-                                     : walk(unit, pieces, count, /*withMinEnd=*/noWaiting_);
+                                const int* terms, int termCount, std::int64_t* out) override {
+        Slot& slot = candidate(unit, pieces, count);
         std::uint64_t declined = 0;
         for (int i = 0; i < termCount; ++i) {
             bool answered = true;
             switch (terms[i]) {
                 case kCapacityTerm:
-                    out[i] = capacityOver(unit, w);
+                    out[i] = capacityOver(unit, slot);
                     break;
                 case kLatenessTerm:
-                    answered = lateMinutes(unit, pieces, count, w, out[i]);
+                    answered = lateMinutes(unit, pieces, count, slot, out[i]);
                     break;
                 case kTravelTerm:
-                    out[i] = travelSeconds(unit, w);
+                    out[i] = travelSeconds(unit, slot);
                     break;
                 case kVehicleEndTerm:
-                    answered = vehicleEndOver(unit, pieces, count, out[i]);
+                    answered = vehicleEndOver(unit, pieces, count, slot, out[i]);
                     break;
                 default:
                     answered = false;
@@ -277,8 +198,6 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     }
 
 private:
-    struct Slot;
-
     // The lists as timeRoute() reads them.
     struct TimedLists {
         const RouteSumsContext* self;
@@ -322,18 +241,122 @@ private:
         }
     };
 
-    // The sums and the schedule of a candidate route in one pass, into its slot.
-    void fuse(Slot& slot, int vehicleIndex, const optimaru::ListPiece* pieces, int count) const {
+    // A candidate route added up: its sums and, where it was timed, its
+    // schedule. One per candidate unit of a preview (two at most), current
+    // while its pass is the context's preview_pass.
+    struct Slot {
+        std::uint64_t pass = 0;
+        int unit = -1;
+        bool timedValid = false;
+        bool timedWithLateness = false;
+        PieceWalk walk;
+        TimedRoute timed;
+    };
+
+    // The candidate route of `vehicleIndex`, added up on the first call of a
+    // preview. Outside a preview (and for a third unit of one) nothing is
+    // kept: the answer lives until the next call.
+    Slot& candidate(int vehicleIndex, const optimaru::ListPiece* pieces, int count) const {
+        Slot* slot = &scratch_;
+        if (preview_pass != 0) {
+            if (slots_[0].pass == preview_pass && slots_[0].unit == vehicleIndex) return slots_[0];
+            if (slots_[1].pass == preview_pass && slots_[1].unit == vehicleIndex) return slots_[1];
+            if (slots_[0].pass != preview_pass) {
+                slot = &slots_[0];
+            } else if (slots_[1].pass != preview_pass) {
+                slot = &slots_[1];
+            }
+            if (slot != &scratch_) {
+                slot->pass = preview_pass;
+                slot->unit = vehicleIndex;
+            }
+        }
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
-        slot.walk = PieceWalk{};
-        slot.walk.lastLocation = vehicle.startLocationIndex;
-        const FusedSums sums{this, &slot.walk, &plan_->durationsOf(vehicle)};
-        const TimedLists lists{this};
-        slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, needLateness_, lists, sums);
-        slot.walkValid = true;
-        slot.walkWithMinEnd = false;
-        slot.timedValid = true;
-        slot.timedWithLateness = needLateness_;
+        if (timed_ && !noWaiting_ && (needLateness_ || vehicle.maxEndTime > 0)) {
+            // The route has to be timed anyway: its sums come from that pass.
+            slot->walk = PieceWalk{};
+            slot->walk.lastLocation = vehicle.startLocationIndex;
+            const FusedSums sums{this, &slot->walk, &plan_->durationsOf(vehicle)};
+            const TimedLists lists{this};
+            slot->timed =
+                    timeRoute(*plan_, vehicleIndex, pieces, count, needLateness_, lists, sums);
+            slot->timedValid = true;
+            slot->timedWithLateness = needLateness_;
+        } else {
+            // The sums alone mostly settle it (minEndSettles); timed on demand.
+            slot->walk = walkPieces(vehicleIndex, pieces, count, minEndSettles());
+            slot->timedValid = false;
+        }
+        return *slot;
+    }
+
+    // On a plan without waiting every service of a route finishes before the
+    // earliest deadline among its visits when the route's own finish does.
+    bool minEndSettles() const { return noWaiting_ && needLateness_; }
+
+    // The schedule of the candidate in `slot`, timed on the first call.
+    const TimedRoute& timed(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
+                            Slot& slot, bool withLateness) const {
+        if (!slot.timedValid || (withLateness && !slot.timedWithLateness)) {
+            withLateness = withLateness || needLateness_;
+            const TimedLists lists{this};
+            slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
+            slot.timedValid = true;
+            slot.timedWithLateness = withLateness;
+        }
+        return slot.timed;
+    }
+
+    std::int64_t capacityOver(int vehicleIndex, const Slot& slot) const {
+        return std::max<std::int64_t>(
+                0,
+                slot.walk.load - plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].capacity);
+    }
+    std::int64_t travelSeconds(int vehicleIndex, const Slot& slot) const {
+        if (!slot.walk.any) return 0;
+        const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
+        return slot.walk.drive +
+               vehicle.endLeg(plan_->durationsOf(vehicle), slot.walk.lastLocation);
+    }
+    bool lateMinutes(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
+                     std::int64_t& out) const {
+        if (minEndSettles()) {
+            const PieceWalk& w = slot.walk;
+            const Seconds finish =
+                    plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].departureTime +
+                    w.drive + w.service;
+            if (!w.any || finish <= w.minEnd) {
+                out = 0;
+                return true;
+            }
+        }
+        if (!timed_) return false;
+        out = timed(vehicleIndex, pieces, count, slot, /*withLateness=*/true).lateMinutes;
+        return true;
+    }
+    bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
+                        std::int64_t& out) const {
+        const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
+        if (vehicle.maxEndTime <= 0) {
+            out = 0;
+            return true;
+        }
+        Seconds end;
+        if (noWaiting_) {
+            // No visit waits: the route ends at its finish plus the closing leg.
+            const PieceWalk& w = slot.walk;
+            end = vehicle.departureTime;
+            if (w.any) {
+                end += w.drive + w.service +
+                       vehicle.endLeg(plan_->durationsOf(vehicle), w.lastLocation);
+            }
+        } else if (timed_) {
+            end = timed(vehicleIndex, pieces, count, slot, /*withLateness=*/false).end;
+        } else {
+            return false;
+        }
+        out = std::max<Seconds>(0, end - vehicle.maxEndTime);
+        return true;
     }
 
     PieceWalk walkPieces(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
@@ -410,7 +433,7 @@ private:
         return lists_[static_cast<std::size_t>(list)];
     }
 
-    void rebuild(int list) const {
+    [[gnu::noinline]] void rebuild(int list) const {
         dirty_[static_cast<std::size_t>(list)] = 0;
         const std::vector<int>& elements = elementsOf(list);
         ListSums& s = lists_[static_cast<std::size_t>(list)];
@@ -471,46 +494,12 @@ private:
         return std::min(table[begin], table[end - (std::size_t{1} << level)]);
     }
 
-    // What one preview worked out for one candidate route (walk, timedWalk).
-    // A preview changes at most two units, so two slots; a slot is current
-    // while its pass is the context's preview_pass.
-    struct Slot {
-        std::uint64_t pass = 0;
-        int unit = -1;
-        bool walkValid = false;
-        bool walkWithMinEnd = false;
-        bool timedValid = false;
-        bool timedWithLateness = false;
-        PieceWalk walk;
-        TimedRoute timed;
-    };
-
-    // The slot of `unit` in the current preview, claimed when new; nullptr
-    // outside a preview.
-    Slot* slotOf(int unit) const {
-        if (preview_pass == 0) return nullptr;
-        Slot* free = nullptr;
-        for (Slot& slot : slots_) {
-            if (slot.pass == preview_pass) {
-                if (slot.unit == unit) return &slot;
-            } else if (free == nullptr) {
-                free = &slot;
-            }
-        }
-        if (free == nullptr) return nullptr;  // a third unit: not kept
-        *free = Slot{};
-        free->pass = preview_pass;
-        free->unit = unit;
-        return free;
-    }
-
     const VehicleRoutePlan* plan_ = nullptr;
     std::uint64_t preparedGeneration_ = 0;
     // Written by const previews, like lists_: a context serves one search
     // thread, so previews never run on it concurrently.
     mutable Slot slots_[2];
-    mutable PieceWalk scratch_;  // walk() outside a preview
-    bool needMinEnd_ = false;
+    mutable Slot scratch_;  // a candidate outside a preview
     bool needLateness_ = false;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built

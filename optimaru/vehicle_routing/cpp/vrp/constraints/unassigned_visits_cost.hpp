@@ -77,10 +77,8 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
         std::int64_t routed = routedPenalty_;
         for (int i = 0; i < count; ++i) {
             if (detail::isPool(plan, changes[i].unit)) continue;
-            const std::int64_t penalty =
-                    sums_->walk(changes[i].unit, changes[i].pieces, changes[i].piece_count,
-                                /*withMinEnd=*/false)
-                            .penalty;
+            const std::int64_t penalty = sums_->routedPenalty(
+                    changes[i].unit, changes[i].pieces, changes[i].piece_count);
             routed += penalty - routedPerVehicle_[static_cast<std::size_t>(changes[i].unit)];
         }
         out = static_cast<double>(totalPenalty_ - routed);

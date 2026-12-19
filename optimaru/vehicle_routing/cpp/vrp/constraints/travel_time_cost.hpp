@@ -27,7 +27,7 @@ struct TravelTimeCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        out = sums_->travelSeconds(unit, sums_->walk(unit, pieces, count, /*withMinEnd=*/false));
+        out = static_cast<double>(sums_->travelSeconds(unit, pieces, count));
         return true;
     }
 
