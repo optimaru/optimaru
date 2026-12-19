@@ -61,6 +61,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -69,6 +70,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -2259,6 +2261,35 @@ struct OnlyLastVehicleCost final : VrpUnitConstraint {
         return static_cast<double>(m.size());
     }
 };
+
+// How many fields an aggregate has: the most initializers its braces take.
+struct AnyField {
+    template <class T>
+    operator T() const;
+};
+template <class T, class Seq, class = void>
+struct BracesWith : std::false_type {};
+template <class T, std::size_t... I>
+struct BracesWith<T, std::index_sequence<I...>, std::void_t<decltype(T{(void(I), AnyField{})...})>>
+    : std::true_type {};
+template <class T, std::size_t N = 0>
+constexpr std::size_t fieldCount() {
+    if constexpr (BracesWith<T, std::make_index_sequence<N + 1>>::value)
+        return fieldCount<T, N + 1>();
+    else
+        return N;
+}
+
+// lists_alike compares Vehicle field by field, so a field it does not know of
+// would let vehicles that differ in it count as alike, and the moves into an
+// empty vehicle would skip the rest unseen. A new field stops the build here:
+// compare it in lists_alike when a constraint reads it, then raise the count. A
+// member that is itself an aggregate held by value (a Break, a std::array) takes
+// several initializers through brace elision, so the count would jump by more
+// than one; it still fails, which is the point.
+static_assert(
+        fieldCount<Vehicle>() == 21,
+        "Vehicle gained or lost a field: check SolutionTraits<VehicleRoutePlan>::lists_alike");
 
 void verifyAlikeVehicles() {
     std::printf("== (u) Alike vehicles ==\n");

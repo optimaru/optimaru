@@ -6,7 +6,9 @@ Vehicle routing solves a request whose only vehicle limit is the end of the work
 faster core path, with the score it had before; `calculate_score` and `solve(plan)` without
 constraints now price a vehicle's `max_end_time`. On a large fleet of alike vehicles the moves
 into an empty vehicle try one of each kind, and the per-vehicle limits ask only the vehicles that
-set them. The GitHub Pages copy of the docs is indexed again.
+set them. The iterated local search re-examines only the visits next to a change by default,
+which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
+GitHub Pages copy of the docs is indexed again.
 
 - **A vehicle's `max_end_time` is scored on the core path.** The monolithic calculators
   (`ScoreCalculator::score`, the incremental calculator and every move preview: the prefix sums
@@ -45,19 +47,25 @@ set them. The GitHub Pages copy of the docs is indexed again.
   (`clip = false`) every vehicle stays in scope, as the offset formula charges each of them.
   Scores are unchanged, and `constraint_costs()` still lists every vehicle as `units`
   (`UnitConstraint::reported_units`).
-- **`iterated_local_search_near`** (off by default): the iterated local search's descent
-  re-examines only the visits a change gave a new predecessor, successor or route instead of
-  every visit of a changed route. The visits that other strategies or a rejected iteration give
-  new neighbours are marked the same way. Vehicle routing only; the modeling layer does not
-  bind it until it is measured there.
+- **`iterated_local_search_near`**, on by default in vehicle routing: the iterated local
+  search's descent re-examines only the visits a change gave a new predecessor, successor or
+  route instead of every visit of a changed route. The visits that other strategies or a
+  rejected iteration give new neighbours are marked the same way. Paired 30-second solves of
+  the default configuration, two seeds, mean gap to the best known: Gehring & Homberger -0.57
+  points on 60 instances not used to develop it, CVRPLIB Set X -0.28, Solomon unchanged. Seeded
+  solves take other paths than before. The modeling layer does not bind it until it is measured
+  there.
 - **Time windows in the nearby lists** (`selection.driving_time_nearby_wait_weight`,
   `selection.driving_time_nearby_late_weight`, both 0 by default): above 0, a visit's nearby
   visits are ranked by the driving time plus the weighted least wait and least lateness between
   the two (Vidal et al. 2013), so visits close on the map but at opposite ends of the day drop
   down each other's lists. Paired 30-second solves on the 60 Gehring & Homberger instances, two
   seeds, at 0.02 and 1: mean gap to the best known 1.25% against 1.41%, fewer vehicles on R2
-  and RC2; the Solomon set unchanged; a plan without time windows ranks as before. Vehicle
-  routing only: pickup and delivery keeps the driving time until it is measured there.
+  and RC2; the Solomon set unchanged; a plan without time windows ranks as before. On the
+  default configuration the gain holds from 600 visits up (-0.36 points on held-out Gehring &
+  Homberger instances, none of it below 600 visits) and Solomon comes out 0.09 points worse, so
+  it stays off by default. Vehicle routing only: pickup and delivery keeps the driving time until
+  it is measured there.
 - **A rejected ruin and recreate move is undone list by list.** On a sequence solution the
   move (the built-in `ruin_recreate_weight` and moves registered with
   `Solver::add_ruin_recreate_move`) put every list back and rebuilt the objective and the element

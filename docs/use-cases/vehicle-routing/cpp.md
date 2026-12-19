@@ -92,7 +92,9 @@ both directions; a negative weight counts as 0. On wide time windows this
 keeps visits of the same part of the day together and ends with fewer
 vehicles: paired 30-second solves on the 60 Gehring & Homberger instances, two
 seeds, with 0.02 and 1, mean gap to the best known 1.25% against 1.41%; the
-Solomon set unchanged. Both are 0 by default.
+Solomon set unchanged. On the default configuration the gain holds from 600
+visits up (-0.36 points on held-out Gehring & Homberger instances) and Solomon
+comes out 0.09 points worse, so both are 0 by default.
 
 `Solver` (`solver.hpp`) is a thin wrapper that translates its
 `Solver::Config` into an `optimaru::Settings`. The engine then does:
@@ -124,7 +126,8 @@ Solomon set unchanged. Both are 0 by default.
    applied move, another strategy's change, an undone iteration) instead of
    every visit of a changed route:
    far fewer previews per iteration on long routes, so more iterations in the
-   same time (off by default). The descent then no longer ends in a local
+   same time (on by default; `false` examines every visit of a changed route
+   again). The descent then no longer ends in a local
    optimum over every changed route: a visit whose neighbour moved elsewhere is
    not looked at again. All of these
    strategies score candidates through the calculator's move previews

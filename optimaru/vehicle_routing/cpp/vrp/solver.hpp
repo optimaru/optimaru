@@ -178,7 +178,12 @@ public:
         int iterated_local_search_max_segment = 1;
         std::int64_t iterated_local_search_max_evaluations = 5000000;
         // Only the visits next to a change are examined again (StrategySettings).
-        bool iterated_local_search_near = false;
+        // On by default: paired 30-second solves of the default configuration (seeds 0-1),
+        // mean gap to the best known: Gehring & Homberger -0.51 points on index 1 and 10 of
+        // every class and size and -0.57 on index 4 and 7 (72 of 120 pairs better, 40 worse),
+        // CVRPLIB Set X -0.28 on four instances per size bucket (29 better, 10 worse), Solomon
+        // unchanged (+0.08, 35 better, 36 worse).
+        bool iterated_local_search_near = true;
 
         // --- visit groups (vrp/search/moves/group_moves.hpp) -----------------------------
         // groupRuinRecreate: take a group out, alone or with up to
@@ -232,6 +237,10 @@ public:
         // the 60 Gehring & Homberger instances (two seeds) with wait_weight 0.02 and late_weight 1:
         // mean gap to the best known 1.25% against 1.41%, fewer vehicles on the wide-window R2 and
         // RC2 instances; the Solomon set unchanged; a plan without windows ranks as before.
+        // Measured again on the default configuration (no Enterprise recipe, same protocol, two
+        // seeds): -0.36 points on held-out Gehring & Homberger instances (index 4 and 7), all of
+        // it from 600 visits up (-0.7 to -1.1 there, 0 at 200 and 400), and +0.09 on Solomon
+        // (22 pairs better, 40 worse): left off by default for that reason.
         double driving_time_nearby_wait_weight = 0.0;
         double driving_time_nearby_late_weight = 0.0;
     };

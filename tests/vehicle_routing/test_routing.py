@@ -75,13 +75,14 @@ def test_time_windows_in_the_nearby_lists_are_public_settings():
     assert solve(weights) != solve({})
 
 
-def test_iterated_local_search_near_is_a_public_setting():
-    # Off by default; on, a seeded step-limited solve still reaches a feasible plan and
-    # repeats itself.
+@pytest.mark.parametrize("near", [True, False])
+def test_iterated_local_search_near_is_a_public_setting(near):
+    # On by default and can be turned off; either way a seeded step-limited solve reaches a
+    # feasible plan and repeats itself.
     config = vrp.SolverConfig()
-    assert config.strategies.iterated_local_search_near is False
-    models.apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": True}})
     assert config.strategies.iterated_local_search_near is True
+    models.apply_solver_parameters(config, {"strategies": {"iterated_local_search_near": False}})
+    assert config.strategies.iterated_local_search_near is False
 
     def solve() -> str:
         plan = _random_plan(40, 4, seed=3)
@@ -89,7 +90,7 @@ def test_iterated_local_search_near_is_a_public_setting():
         models.apply_solver_parameters(
             solver,
             {
-                "strategies": {"iterated_local_search_near": True, "iterated_local_search_weight": 0.5},
+                "strategies": {"iterated_local_search_near": near, "iterated_local_search_weight": 0.5},
                 "stop": {"step_limit": 3000},
             },
         )
