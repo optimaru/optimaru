@@ -190,6 +190,7 @@ jobs:
       # The thread sanitizer cannot map its shadow memory under the runner's default
       # address-space randomization.
       - name: Lower address-space randomization
+        if: matrix.name == 'thread'
         run: sudo sysctl vm.mmap_rnd_bits=28
       - name: Configure
         run: >-

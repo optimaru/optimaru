@@ -28,6 +28,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # (CONTRIBUTING.md, "Sanitizers"). A finding fails the test that hit it.
     set(OPTIMARU_SANITIZE "" CACHE STRING
         "Sanitizers to build the tests with: address,undefined or thread (empty: none)")
+    set_property(CACHE OPTIMARU_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")
     if(OPTIMARU_SANITIZE)
         add_compile_options(-fsanitize=${OPTIMARU_SANITIZE} -fno-sanitize-recover=all
                             -fno-omit-frame-pointer -g)

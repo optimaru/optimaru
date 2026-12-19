@@ -2878,6 +2878,7 @@ void testSolverConfig() {
         // Copies of the pointer, not its address: the run's flag is freed when
         // solve_parallel_starts returns, and the check below reads it after that.
         std::vector<std::shared_ptr<std::atomic<bool>>> flags(4);
+        // Addresses to compare only: the copies are gone once the run returns.
         std::vector<const ToyProblem*> candidates(4);
         optimaru::solve_parallel_starts(
                 config, problem, [&](const ToyConfig& start, ToyProblem& candidate, int i) {
