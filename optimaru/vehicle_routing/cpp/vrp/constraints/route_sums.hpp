@@ -120,15 +120,8 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                          bool withLateness) const {
         TimedMemo& memo = memo_;
         if (memo.stamp == stamp_ && memo.unit == vehicleIndex && memo.count == count &&
-            (memo.withLateness || !withLateness)) {
-            bool same = true;
-            for (int i = 0; i < count && same; ++i) {
-                const optimaru::ListPiece& a = memo.pieces[i];
-                const optimaru::ListPiece& b = pieces[i];
-                same = a.list == b.list && a.begin == b.begin && a.end == b.end &&
-                       a.reversed == b.reversed;
-            }
-            if (same) return memo.route;
+            (memo.withLateness || !withLateness) && samePieces(memo.pieces, pieces, count)) {
+            return memo.route;
         }
         struct Lists {
             const RouteSumsContext* self;
@@ -168,11 +161,37 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
 
     // The route `vehicleIndex` would drive holding `pieces` in order: load,
     // service, driving from the start depot through the last visit and, when `withMinEnd`,
-    // the earliest deadline among its visits. O(pieces), except that the
+    // the earliest deadline among its visits. O(pieces), except that
     // the earliest deadline is one sparse-table lookup per piece; a component
     // that does not need it asks without and skips that work.
+    // maxEndTimeCost and travelTimeCost ask about the same candidate route one
+    // after the other: the last answer is kept until a list changes, and one
+    // with the earliest deadline also answers a question without it. The
+    // sharing rests on the order of defaultConstraints(): maxEndTimeCost (with
+    // the deadline) is asked before travelTimeCost (without). The other way
+    // round every preview walks twice, still exact.
     PieceWalk walk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                    bool withMinEnd) const {
+        WalkMemo& memo = walkMemo_;
+        if (memo.stamp == stamp_ && memo.unit == vehicleIndex && memo.count == count &&
+            (memo.withMinEnd || !withMinEnd) && samePieces(memo.pieces, pieces, count)) {
+            return memo.walk;
+        }
+        const PieceWalk w = walkPieces(vehicleIndex, pieces, count, withMinEnd);
+        if (count <= WalkMemo::kPieces) {
+            memo.stamp = stamp_;
+            memo.unit = vehicleIndex;
+            memo.count = count;
+            memo.withMinEnd = withMinEnd;
+            std::copy(pieces, pieces + count, memo.pieces);
+            memo.walk = w;
+        }
+        return w;
+    }
+
+private:
+    PieceWalk walkPieces(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
+                         bool withMinEnd) const {
         PieceWalk w;
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
         const Matrix& drive = plan_->durationsOf(vehicle);
@@ -218,7 +237,15 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         return w;
     }
 
-private:
+    static bool samePieces(const optimaru::ListPiece* a, const optimaru::ListPiece* b, int count) {
+        for (int i = 0; i < count; ++i) {
+            if (a[i].list != b[i].list || a[i].begin != b[i].begin || a[i].end != b[i].end ||
+                a[i].reversed != b[i].reversed)
+                return false;
+        }
+        return true;
+    }
+
     // The one visit of a single-element piece, detached or in a list.
     const Visit& visitOf(const optimaru::ListPiece& piece) const {
         const int visit = piece.detached()
@@ -315,12 +342,25 @@ private:
         TimedRoute route;
     };
 
+    // Valid while stamp_ is unchanged: every list change reaches on_list_changed()
+    // and every reset prepare(), and both raise it (TimedMemo relies on the same).
+    struct WalkMemo {
+        static constexpr int kPieces = 8;
+        std::uint64_t stamp = ~std::uint64_t{0};
+        int unit = -1;
+        int count = 0;
+        bool withMinEnd = false;
+        optimaru::ListPiece pieces[kPieces];
+        PieceWalk walk;
+    };
+
     const VehicleRoutePlan* plan_ = nullptr;
     std::uint64_t preparedGeneration_ = 0;
     std::uint64_t stamp_ = 0;  // raised by every list change and reset
     // Written by const previews, like lists_: a context serves one search
     // thread, so previews never run on it concurrently.
     mutable TimedMemo memo_;
+    mutable WalkMemo walkMemo_;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;

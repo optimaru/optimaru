@@ -98,7 +98,10 @@ inline bool isPool(const VehicleRoutePlan& plan, int unit) {
 // shape_cost(0 - offset): every vehicle, an idle one included, and never the
 // pool, which is no vehicle. constraint_costs() reports the scope as
 // "units", so the Python score() charges the same vehicles. A component
-// that needs its own on_reset() calls this one first.
+// that needs its own on_reset() calls this one first, unless its
+// costsNothingOn() reads state that on_reset() sets (an order between visits,
+// backhauls, profile visit lists): it sets that state first, then calls this
+// one, which builds the scope from it.
 //
 // A component whose cost is 0 on a vehicle whatever its route (a limit the vehicle does not
 // set) says so in costsNothingOn(); the scope then leaves that vehicle out, so no move or

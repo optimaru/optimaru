@@ -43,6 +43,10 @@ struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
         return static_cast<double>(std::max<Seconds>(
                 0, detail::routeMetrics(p, u, m).endTime - p.vehicles[u].maxEndTime));
     }
+
+protected:
+    // A vehicle without a deadline is never late: no move or preview asks it.
+    bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxEndTime <= 0; }
 };
 
 }  // namespace vrp

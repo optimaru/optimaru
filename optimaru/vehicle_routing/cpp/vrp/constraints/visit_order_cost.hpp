@@ -27,10 +27,10 @@ struct VisitOrderCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("visitOrderCost", weight, kDefaultLevel) {}
 
     void on_reset(const VehicleRoutePlan& plan) override {
-        PerVehicleConstraint::on_reset(plan);
         ordered_ = false;
         for (const Visit& visit : plan.visits)
             ordered_ = ordered_ || !visit.afterVisitIndices.empty();
+        PerVehicleConstraint::on_reset(plan);  // the scope reads ordered_
         position_.assign(ordered_ ? plan.visits.size() : 0, 0);
         stamp_.assign(position_.size(), 0);
         epoch_ = 0;
@@ -70,6 +70,10 @@ struct VisitOrderCost final : detail::PerVehicleConstraint {
         out = 0.0;
         return true;
     }
+
+protected:
+    // A plan where no visit names one it comes after costs 0 on every vehicle.
+    bool costsNothingOn(const Vehicle& /*vehicle*/) const override { return !ordered_; }
 
 private:
     bool ordered_ = false;  // some visit names one it comes after

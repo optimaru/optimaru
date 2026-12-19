@@ -392,9 +392,12 @@ them.
 non-zero for, and the engine skips it on the others: `PerVehicleConstraint` returns
 the vehicles, so the pool list is never asked. A constraint on a limit that some vehicles do
 not set leaves them out too: override `costsNothingOn(const Vehicle&)` to say a vehicle costs 0
-whatever its route (`max_stops_cost.hpp`). `constraint_costs()` still lists every vehicle as
-`units`. Return `static_cast<double>` of an integer count: seconds, minutes and demand units
-keep sums exact.
+whatever its route (`max_stops_cost.hpp`). A constraint that reads something the plan may not
+have (an order between visits, backhauls, profile visit lists) says it of every vehicle when the
+plan has none (`visit_order_cost.hpp`): set that flag in `on_reset()` before calling
+`PerVehicleConstraint::on_reset()`, which builds the scope from it. `constraint_costs()` still
+lists every vehicle as `units`. Return `static_cast<double>` of an integer count: seconds,
+minutes and demand units keep sums exact.
 
 **Alike vehicles.** The moves into an empty vehicle try one empty vehicle of each kind (vehicles
 whose fields are all equal, `lists_alike` in `model/domain.hpp`) only while every constraint at a

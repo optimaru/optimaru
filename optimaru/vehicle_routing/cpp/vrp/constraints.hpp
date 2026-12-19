@@ -70,7 +70,7 @@ inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<VehicleCapacityCost>();
     assembly.emplace<VehicleCapacitiesCost>();
-    assembly.emplace<MaxEndTimeCost>();
+    assembly.emplace<MaxEndTimeCost>();  // before TravelTimeCost: they share one walk
     assembly.emplace<VehicleBreakCost>();
     assembly.emplace<VisitGroupCost>();
     assembly.emplace<UnassignedVisitsCost>();
