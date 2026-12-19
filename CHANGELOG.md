@@ -53,7 +53,7 @@ GitHub Pages copy of the docs is indexed again.
   leave every vehicle out on a plan without visit orders, rear-loaded backhauls or profile visit
   lists. The shared route sums answer `max_end_time_cost` and `travel_time_cost` from one walk
   of the candidate route. Same scores and same seeded searches; the assembly's steps per second
-  (100,000 steps, every default constraint) rise by 10% on Solomon, 10 to 14% on Gehring &
+  (100,000 steps, every default constraint) rise by 9 to 11% on Solomon, 9 to 12% on Gehring &
   Homberger and 27 to 43% on CVRPLIB X-n289-k60 and X-n895-k37.
 - **`iterated_local_search_near`**, on by default in vehicle routing: the iterated local
   search's descent re-examines only the visits a change gave a new predecessor, successor or

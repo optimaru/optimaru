@@ -161,12 +161,15 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
 
     // The route `vehicleIndex` would drive holding `pieces` in order: load,
     // service, driving from the start depot through the last visit and, when `withMinEnd`,
-    // the earliest deadline among its visits. O(pieces), except that the
+    // the earliest deadline among its visits. O(pieces), except that
     // the earliest deadline is one sparse-table lookup per piece; a component
     // that does not need it asks without and skips that work.
     // maxEndTimeCost and travelTimeCost ask about the same candidate route one
     // after the other: the last answer is kept until a list changes, and one
-    // with the earliest deadline also answers a question without it.
+    // with the earliest deadline also answers a question without it. The
+    // sharing rests on the order of defaultConstraints(): maxEndTimeCost (with
+    // the deadline) is asked before travelTimeCost (without). The other way
+    // round every preview walks twice, still exact.
     PieceWalk walk(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                    bool withMinEnd) const {
         WalkMemo& memo = walkMemo_;

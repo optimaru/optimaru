@@ -2451,6 +2451,26 @@ void verifyAlikeVehicles() {
         for (std::size_t v = 0; v < mixed.vehicles.size(); ++v)
             mixed.vehicles[v].maxEndTime = saved[v];
     }
+    {
+        // backhaulOrderCost: no vehicle without a backhaul in the plan, then only the
+        // rear-loaded vehicles once one visit is a backhaul.
+        DecomposedCalculator backhauls;
+        ConstraintAssembly picked = defaultConstraints();
+        picked.only({"backhaulOrderCost"});
+        picked.into(backhauls);
+        mixed.vehicles[2].backhaulsLast = true;
+        backhauls.rebuild(mixed);
+        const auto& constraint = *backhauls.unit_constraint_list().front();
+        check(constraint.scoped_units()->empty(),
+              "no backhaul in the plan: backhaulOrderCost evaluates no vehicle");
+        mixed.visits[0].backhaul = true;
+        backhauls.rebuild(mixed);
+        const std::vector<int>* scope = constraint.scoped_units();
+        check(scope->size() == 1 && scope->front() == 2,
+              "a backhaul: backhaulOrderCost evaluates only the rear-loaded vehicle");
+        mixed.visits[0].backhaul = false;
+        mixed.vehicles[2].backhaulsLast = false;
+    }
     std::printf("\n");
 }
 
