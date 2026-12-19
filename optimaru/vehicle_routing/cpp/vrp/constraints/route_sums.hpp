@@ -339,6 +339,8 @@ private:
         TimedRoute route;
     };
 
+    // Valid while stamp_ is unchanged: every list change reaches on_list_changed()
+    // and every reset prepare(), and both raise it (TimedMemo relies on the same).
     struct WalkMemo {
         static constexpr int kPieces = 8;
         std::uint64_t stamp = ~std::uint64_t{0};

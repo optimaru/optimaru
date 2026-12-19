@@ -2414,6 +2414,43 @@ void verifyAlikeVehicles() {
         check(all, "constraint_costs() lists every vehicle as units");
     }
     mixed.vehicles[0].maxStops = 0;
+
+    // A constraint that reads something the plan lacks leaves every vehicle out, and a reset on a
+    // plan that has it brings them back: its flag is set before the scope is built from it.
+    {
+        DecomposedCalculator order;
+        ConstraintAssembly picked = defaultConstraints();
+        picked.only({"visitOrderCost"});
+        picked.into(order);
+        order.rebuild(mixed);
+        const auto& constraint = *order.unit_constraint_list().front();
+        check(constraint.scoped_units()->empty(),
+              "no order between visits: visitOrderCost evaluates no vehicle");
+        mixed.visits[1].afterVisitIndices = {0};
+        order.rebuild(mixed);
+        check(constraint.scoped_units()->size() == mixed.vehicles.size(),
+              "an order between visits: visitOrderCost evaluates every vehicle");
+        mixed.visits[1].afterVisitIndices.clear();
+    }
+    {
+        DecomposedCalculator deadline;
+        ConstraintAssembly picked = defaultConstraints();
+        picked.only({"vehicleMaxEndTimeCost"});
+        picked.into(deadline);
+        std::vector<Seconds> saved;
+        for (Vehicle& vehicle : mixed.vehicles) {
+            saved.push_back(vehicle.maxEndTime);
+            vehicle.maxEndTime = 0;
+        }
+        mixed.vehicles[1].maxEndTime = 36000;
+        deadline.rebuild(mixed);
+        const auto& constraint = *deadline.unit_constraint_list().front();
+        const std::vector<int>* scope = constraint.scoped_units();
+        check(scope->size() == 1 && scope->front() == 1,
+              "vehicleMaxEndTimeCost evaluates only the vehicle with a deadline");
+        for (std::size_t v = 0; v < mixed.vehicles.size(); ++v)
+            mixed.vehicles[v].maxEndTime = saved[v];
+    }
     std::printf("\n");
 }
 
