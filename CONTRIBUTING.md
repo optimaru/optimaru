@@ -143,6 +143,25 @@ python3 scripts/lcov_merge_instances.py coverage/cpp.info
 uv sync && uv run pytest -q --cov --cov-report=lcov:coverage/python.info --cov-report=term
 ```
 
+## Sanitizers
+
+CI's `sanitizers` jobs build the engine tests and every use case's C++ tests twice, with the
+address and undefined-behaviour sanitizers and with the thread sanitizer, and run them: a read
+of freed memory, an out-of-range index, a signed overflow or two threads racing on one variable
+fails the test that did it, where a plain build may pass by luck. Locally (one build directory
+per kind; the two cannot be combined):
+
+```sh
+cmake -B build-asan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOPTIMARU_SANITIZE=address,undefined
+cmake --build build-asan -j && ctest --test-dir build-asan -j4
+
+cmake -B build-tsan -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOPTIMARU_SANITIZE=thread
+cmake --build build-tsan -j && ctest --test-dir build-tsan -j4
+```
+
+`-DOPTIMARU_USE_CASES=<use case>` (or `none`) narrows either build. The tests run several times
+slower than in a Release build. The Python extensions are not built with sanitizers.
+
 ## Pull requests
 
 - Everything is in English: code, comments, docs, commit messages.

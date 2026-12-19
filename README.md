@@ -617,6 +617,9 @@ that Python writes ([benchmarks/README.md](benchmarks/README.md)).
 CI also measures line and function coverage of the C++ (the tests above) and of the Python (the
 pytest suite) and shows both in the run's summary; [CONTRIBUTING.md](CONTRIBUTING.md#coverage)
 says what is counted and how to measure it locally.
+It builds and runs the same C++ tests with the address, undefined-behaviour and thread sanitizers
+too (`-DOPTIMARU_SANITIZE=address,undefined` or `=thread`;
+[CONTRIBUTING.md](CONTRIBUTING.md#sanitizers)).
 
 ## Building and releasing
 

@@ -167,6 +167,35 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
 
+  # Memory and thread errors the plain builds do not show: the engine tests and every use
+  # case's C++ tests, built once with the address and undefined-behaviour sanitizers and once
+  # with the thread sanitizer (CONTRIBUTING.md, "Sanitizers"). A finding fails its test.
+  sanitizers:
+    name: sanitizers (${{ matrix.sanitize }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["address,undefined", "thread"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: sanitizers-${{ matrix.sanitize }}
+      # The thread sanitizer cannot map its shadow memory under the runner's default
+      # address-space randomization.
+      - name: Lower address-space randomization
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: >-
+          cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DOPTIMARU_SANITIZE=${{ matrix.sanitize }}
+      - name: Build
+        run: cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error -j4
+
   use-case-python:
     name: ${{ matrix.use_case }} (Python)
     needs: use-cases
