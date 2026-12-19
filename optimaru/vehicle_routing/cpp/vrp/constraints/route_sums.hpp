@@ -138,12 +138,19 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     // --- The costs read from a candidate route -------------------------------
     // The route `vehicleIndex` (a vehicle, never the pool) would drive holding
     // `pieces` in order. One definition each, read by the component of that
-    // name (its piecewise_cost) and by preview_terms() below, which answers
+    // name (its piecewise_cost) and by preview_unit() below, which adds up
     // all of a vehicle's in one call. Whichever asks first in a preview
     // (SharedConstraintContext::preview_pass) adds the candidate up, once, in
     // O(pieces); the others read the result, whatever the order they ask in.
     // Whole numbers all: loads, seconds, minutes.
-    enum Term : int { kCapacityTerm, kLatenessTerm, kTravelTerm, kVehicleEndTerm };
+    enum Term : int {
+        kCapacityTerm,
+        kLatenessTerm,
+        kTravelTerm,
+        kVehicleEndTerm,
+        kRoutedPenaltyTerm,  // unassignedVisitsCost's part of a vehicle; 0 for the pool
+        kTermCount
+    };
 
     // vehicleCapacityCost on a plan without load profiles: the demand over the capacity.
     std::int64_t capacityOver(int vehicleIndex, const optimaru::ListPiece* pieces,
@@ -175,34 +182,106 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                               candidate(vehicleIndex, pieces, count), out);
     }
 
-    std::uint64_t preview_terms(int unit, const optimaru::ListPiece* pieces, int count,
-                                const int* terms, int termCount, std::int64_t* out) override {
-        Slot& slot = candidate(unit, pieces, count);
-        std::uint64_t declined = 0;
-        for (int i = 0; i < termCount; ++i) {
-            bool answered = true;
-            switch (terms[i]) {
-                case kCapacityTerm:
-                    out[i] = capacityOver(unit, slot);
-                    break;
-                case kLatenessTerm:
-                    answered = lateMinutes(unit, pieces, count, slot, out[i]);
-                    break;
-                case kTravelTerm:
-                    out[i] = travelSeconds(unit, slot);
-                    break;
-                case kVehicleEndTerm:
-                    answered = vehicleEndOver(unit, pieces, count, slot, out[i]);
-                    break;
-                default:
-                    answered = false;
+    // The terms a preview will ask of `unit` and how each enters the score
+    // (SharedConstraintContext::bind_preview_terms): kept per term, so that
+    // preview_unit() runs straight through the five of them.
+    bool bind_preview_terms(int unit, const PreviewTerm* terms, int count) override {
+        if (programs_.size() < dirty_.size()) programs_.resize(dirty_.size());
+        UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
+        program = UnitProgram{};
+        const bool pool = static_cast<std::size_t>(unit) >= plan_->vehicles.size();
+        std::uint8_t softs = 0, raws = 0;
+        for (int i = 0; i < count; ++i) {
+            const PreviewTerm& term = terms[i];
+            const bool known = term.term >= 0 && term.term < kTermCount &&
+                               (!pool || term.term == kRoutedPenaltyTerm);
+            // An id of another context's, a term of a vehicle asked of the
+            // pool, or one term bound twice: the components answer themselves.
+            if (!known || program.emit[term.term].use != Emit::kAbsent) {
+                program = UnitProgram{};
+                return false;
             }
-            if (!answered) declined |= std::uint64_t{1} << i;
+            Emit& emit = program.emit[term.term];
+            emit.hardWeight = term.hard_weight;
+            emit.limit = term.limit;
+            emit.softWeight = term.soft_weight;
+            switch (term.use) {
+                case TermUse::Hard:
+                    emit.use = Emit::kHard;
+                    break;
+                case TermUse::Soft:
+                    emit.use = Emit::kSoft;
+                    emit.index = softs++;
+                    break;
+                case TermUse::Raw:
+                    emit.use = Emit::kRaw;
+                    emit.index = raws++;
+                    break;
+            }
         }
-        return declined;
+        return true;
+    }
+
+    bool preview_unit(int unit, const optimaru::ListPiece* pieces, int count,
+                      UnitPreview& out) override {
+        const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
+        out.hard = 0;
+        if (static_cast<std::size_t>(unit) >= plan_->vehicles.size()) {
+            return emit(program.emit[kRoutedPenaltyTerm], 0, out);  // the pool routes nothing
+        }
+        Slot& slot = candidate(unit, pieces, count);
+        std::int64_t late = 0;
+        std::int64_t endOver = 0;
+        if (program.emit[kLatenessTerm].use != Emit::kAbsent &&
+            !lateMinutes(unit, pieces, count, slot, late)) {
+            return false;
+        }
+        if (program.emit[kVehicleEndTerm].use != Emit::kAbsent &&
+            !vehicleEndOver(unit, pieces, count, slot, endOver)) {
+            return false;
+        }
+        const std::int64_t travel =
+                program.emit[kTravelTerm].use != Emit::kAbsent ? travelSeconds(unit, slot) : 0;
+        bool exact = emit(program.emit[kCapacityTerm], capacityOver(unit, slot), out);
+        exact = emit(program.emit[kLatenessTerm], late, out) && exact;
+        exact = emit(program.emit[kTravelTerm], travel, out) && exact;
+        exact = emit(program.emit[kVehicleEndTerm], endOver, out) && exact;
+        exact = emit(program.emit[kRoutedPenaltyTerm], slot.walk.penalty, out) && exact;
+        return exact;
     }
 
 private:
+    // How one term of a unit enters the score (PreviewTerm), and where.
+    struct Emit {
+        enum Use : std::uint8_t { kAbsent, kHard, kSoft, kRaw };
+        Use use = kAbsent;
+        std::uint8_t index = 0;  // among the unit's Soft or Raw terms
+        std::int64_t hardWeight = 0;
+        std::int64_t limit = 0;
+        double softWeight = 0.0;
+    };
+    struct UnitProgram {
+        Emit emit[kTermCount];
+    };
+    // False when a Hard term's product would leave the exact range.
+    static bool emit(const Emit& emit, std::int64_t raw, UnitPreview& out) {
+        switch (emit.use) {
+            case Emit::kAbsent:
+                return true;
+            case Emit::kHard:
+                if (raw > emit.limit || raw < -emit.limit) return false;
+                out.hard += emit.hardWeight * raw;
+                return true;
+            case Emit::kSoft:
+                out.soft[emit.index] = emit.softWeight * static_cast<double>(raw);
+                return true;
+            case Emit::kRaw:
+                out.raw[emit.index] = raw;
+                return true;
+        }
+        return true;
+    }
+
     // The lists as timeRoute() reads them.
     struct TimedLists {
         const RouteSumsContext* self;
@@ -213,15 +292,15 @@ private:
         }
     };
 
-    // walkPieces() as timeRoute() passes the pieces: the same sums, the
-    // earliest deadline aside (a timed route does not need it).
+    // walkPieces() as timeRoute() passes the pieces: the same sums, without
+    // the service seconds and the earliest deadline (they settle a route's
+    // times only on a plan without waiting, which is not timed this way).
     struct FusedSums {
         const RouteSumsContext* self;
         PieceWalk* w;
         const Matrix* drive;
         void visit(const Visit& visit, Seconds leg) const {
             w->load += visit.demand;
-            w->service += visit.serviceDuration;
             w->penalty += visit.unassignedPenalty();
             w->drive += leg;
             w->lastLocation = visit.locationIndex;
@@ -234,7 +313,6 @@ private:
             const Cum& from = cum[b];
             const Cum& to = cum[e];
             w->load += to.load - from.load;
-            w->service += to.service - from.service;
             w->penalty += to.penalty - from.penalty;
             w->drive += leg;
             if (ownLegs) {
@@ -507,6 +585,7 @@ private:
     // thread, so previews never run on it concurrently.
     mutable Slot slots_[2];
     mutable Slot scratch_;  // a candidate outside a preview
+    std::vector<UnitProgram> programs_;  // per unit: the terms bound at the last reset
     bool needLateness_ = false;
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
