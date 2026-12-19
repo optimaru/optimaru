@@ -22,6 +22,18 @@ target_link_libraries(optimaru INTERFACE Threads::Threads)
 # add_subdirectory.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
+
+    # Sanitizers for everything built below (tests, demos, benches), e.g.
+    # -DOPTIMARU_SANITIZE=address,undefined or -DOPTIMARU_SANITIZE=thread
+    # (CONTRIBUTING.md, "Sanitizers"). A finding fails the test that hit it.
+    set(OPTIMARU_SANITIZE "" CACHE STRING
+        "Sanitizers to build the tests with: address,undefined or thread (empty: none)")
+    set_property(CACHE OPTIMARU_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")
+    if(OPTIMARU_SANITIZE)
+        add_compile_options(-fsanitize=${OPTIMARU_SANITIZE} -fno-sanitize-recover=all
+                            -fno-omit-frame-pointer -g)
+        add_link_options(-fsanitize=${OPTIMARU_SANITIZE})
+    endif()
     set(OPTIMARU_TESTS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests)
     set(OPTIMARU_BENCHMARKS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks)
 

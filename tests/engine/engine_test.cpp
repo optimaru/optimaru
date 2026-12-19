@@ -2875,7 +2875,10 @@ void testSolverConfig() {
         std::vector<std::uint64_t> seeds(4);
         std::vector<int> counts(4);
         std::vector<int> reports(4);
-        std::vector<const std::atomic<bool>*> flags(4);
+        // Copies of the pointer, not its address: the run's flag is freed when
+        // solve_parallel_starts returns, and the check below reads it after that.
+        std::vector<std::shared_ptr<std::atomic<bool>>> flags(4);
+        // Addresses to compare only: the copies are gone once the run returns.
         std::vector<const ToyProblem*> candidates(4);
         optimaru::solve_parallel_starts(
                 config, problem, [&](const ToyConfig& start, ToyProblem& candidate, int i) {
@@ -2883,7 +2886,7 @@ void testSolverConfig() {
                     seeds[index] = start.seed;
                     counts[index] = start.parallel_solver_count;
                     reports[index] = start.on_new_best ? 1 : 0;
-                    flags[index] = start.stop_flag.get();
+                    flags[index] = start.stop_flag;
                     candidates[index] = &candidate;
                     // Starts 1 and 2 tie for the best score.
                     candidate.score = Score{0, i == 1 || i == 2 ? -1.0 : -5.0};
