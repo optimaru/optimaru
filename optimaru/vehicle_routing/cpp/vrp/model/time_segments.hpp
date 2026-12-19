@@ -252,9 +252,15 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 // difference of that list's prefix. A run of the pool, a reversed run, and a
 // run whose legs are in another profile than the vehicle's (walked whole)
 // have no such shortcut. Exact: the same integers as walkSchedule().
-template <typename Piece, typename Lists>
+//
+// `sums` is told every piece as the walk passes it, with the leg driven into
+// it, so that a caller adding up other quantities of the same route (load,
+// driving) does it in this one pass: visit(visit, leg) for a single visit,
+// run(piece, begin, end, leg, last, ownLegs) for a longer run (`last` its last
+// visit in driving order, `ownLegs` whether its list's legs are the vehicle's).
+template <typename Piece, typename Lists, typename Sums>
 inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
-                            int count, bool withLateness, Lists& lists) {
+                            int count, bool withLateness, Lists& lists, Sums& sums) {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     const Matrix& drive = plan.durationsOf(vehicle);
     const int vehicleCount = static_cast<int>(plan.vehicles.size());
@@ -276,6 +282,7 @@ inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, cons
             const Seconds arrival = departure +
                                     drive[static_cast<std::size_t>(previousLocation)]
                                          [static_cast<std::size_t>(visit.locationIndex)];
+            sums.visit(visit, arrival - departure);
             if (withLateness) route.lateMinutes += lateMinutesAt(visit, arrival);
             departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
             previousLocation = visit.locationIndex;
@@ -292,6 +299,7 @@ inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, cons
                                                  [static_cast<std::size_t>(first.locationIndex)];
         previousLocation = last.locationIndex;
         const Matrix& legs = lists.legs(piece.list);
+        sums.run(piece, b, e, arrival - departure, last, &legs == &drive);
         if (&legs != &drive) {
             departure = detail::walkRun(plan, elements, piece, arrival, drive,
                                         withLateness ? &route.lateMinutes : nullptr);
@@ -335,6 +343,19 @@ inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, cons
     }
     route.end = any ? departure + vehicle.endLeg(drive, previousLocation) : vehicle.departureTime;
     return route;
+}
+
+// timeRoute() for a caller that wants the schedule alone.
+struct NoRouteSums {
+    void visit(const Visit&, Seconds) const {}
+    template <typename Piece>
+    void run(const Piece&, std::size_t, std::size_t, Seconds, const Visit&, bool) const {}
+};
+template <typename Piece, typename Lists>
+inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
+                            int count, bool withLateness, Lists& lists) {
+    const NoRouteSums none;
+    return timeRoute(plan, vehicleIndex, pieces, count, withLateness, lists, none);
 }
 
 }  // namespace vrp

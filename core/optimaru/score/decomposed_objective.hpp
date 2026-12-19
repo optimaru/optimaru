@@ -126,6 +126,8 @@ inline double weighted_cost(double weight, double cost, double exponent, double 
 // objective advances the generation once per rebuild(), letting
 // a domain rebuild a common projection exactly once without process-global or
 // thread-local caches.
+struct ListPiece;
+
 struct SharedConstraintContext {
     virtual ~SharedConstraintContext() = default;
     std::uint64_t generation = 0;
@@ -153,6 +155,28 @@ struct SharedConstraintContext {
     // whatever their order. Outside a preview (cost(), a direct
     // piecewise_cost() call) nothing kept may be reused.
     std::uint64_t preview_pass = 0;
+
+    // sequence shape, optional: answers several of this context's components
+    // in one call. A unit constraint that reads this context may name a term
+    // (UnitConstraint::preview_term); in a preview the objective then asks the
+    // context once per candidate unit for all the terms of that unit instead
+    // of asking each component's piecewise_cost(). `terms` are the ids of the
+    // unit's components, out[i] receives the raw cost of terms[i] on the unit
+    // holding `pieces`: exactly what that component's piecewise_cost() answers
+    // (the two must share one definition). Returns a bit mask of the terms it
+    // declines (bit i: terms[i]); the objective asks those components
+    // themselves. Weight, level, exponent, offset and clip stay with each
+    // component: the objective shapes every raw cost as it always did.
+    // Whether every raw cost preview_terms() answers is a whole number (a
+    // count, seconds, a load): the objective then adds the hard terms at
+    // whole weights with integer arithmetic, which is exact in any order.
+    virtual bool preview_terms_are_whole() const { return false; }
+    static constexpr int kMaxPreviewTerms = 16;
+    virtual std::uint64_t preview_terms(int /*unit*/, const ListPiece* /*pieces*/, int /*count*/,
+                                        const int* /*terms*/, int /*term_count*/,
+                                        double* /*out*/) {
+        return ~std::uint64_t{0};
+    }
 };
 
 template <typename Solution>
@@ -483,6 +507,12 @@ struct UnitConstraint : ConstraintMetadata {
         return nullptr;
     }
     virtual void bind_shared_context(SharedConstraintContext& /*context*/) {}
+
+    // sequence shape, optional: the id under which this component's shared
+    // context answers its piecewise cost together with its other components
+    // (SharedConstraintContext::preview_terms), or -1 (the default): the
+    // objective asks piecewise_cost(). Sampled at reset, after on_reset().
+    virtual int preview_term() const { return -1; }
 };
 
 // One list of a previewed move: the unit, its candidate contents as pieces of
@@ -642,7 +672,7 @@ public:
     static constexpr MediumFold kMediumFold = MediumFoldOf<Solution>::value;
 
     DecomposedObjective& add(std::unique_ptr<UnitConstraint<Solution>> constraint) {
-        bind_shared_context(*constraint);
+        unit_context_.push_back(bind_shared_context(*constraint));
         unit_constraints_.push_back(std::move(constraint));
         delta_groups_dirty_ = true;
         return *this;
@@ -745,6 +775,8 @@ public:
                                      pointer->supports_piecewise_preview(), pointer->offset,
                                      pointer->clip, idle});
         }
+        globals_previewed_ = globals_serve_previews();
+        globals_previewed_for_ = global_constraints_.size();
         delta_group_ptrs_.clear();
         for (const auto& group : delta_groups_) delta_group_ptrs_.push_back(group.get());
         hard_units_ = HardTotal();
@@ -1377,9 +1409,9 @@ private:
     // Shared by both add() overloads, so a unit and a global constraint asking
     // for the same key get the very same instance.
     template <typename Constraint>
-    void bind_shared_context(Constraint& constraint) {
+    SharedConstraintContext* bind_shared_context(Constraint& constraint) {
         const char* context_key = constraint.shared_context_key();
-        if (context_key == nullptr || *context_key == '\0') return;
+        if (context_key == nullptr || *context_key == '\0') return nullptr;
         auto [it, inserted] = shared_contexts_.try_emplace(context_key);
         if (inserted) it->second = constraint.create_shared_context();
         if (!it->second) {
@@ -1388,6 +1420,7 @@ private:
         }
         if (inserted) shared_context_list_.push_back(it->second.get());
         constraint.bind_shared_context(*it->second);
+        return it->second.get();
     }
 
     // How one (unit, constraint) pair is handled on the member-change hot
@@ -1685,6 +1718,93 @@ private:
                 for (int u = 0; u < unit_count_; ++u) dispatch_live_end_[u] = cursor[u];
             }
         }
+        compile_preview_terms();
+    }
+
+    // --- Preview terms ------------------------------------------------------
+    // Components that name a term of their shared context (UnitConstraint::
+    // preview_term) are answered together in a preview: one
+    // SharedConstraintContext::preview_terms() call per candidate unit instead
+    // of one piecewise_cost() call per component. A unit's group is the live
+    // entries of one context (the first that has a term there), in dispatch
+    // order; entry_term_slot_ maps a dispatch entry to its place in the group.
+    // An instance of a share class or one without the piecewise preview keeps
+    // its own path.
+    struct UnitPreviewTerms {
+        SharedConstraintContext* context = nullptr;
+        std::uint32_t start = 0;  // into preview_term_ids_
+        std::uint32_t count = 0;
+        // The unit's hard terms summed with integer arithmetic (LumpedTerm),
+        // and the live entries left for the entry loop.
+        std::uint32_t lump_start = 0;  // into preview_lumped_
+        std::uint32_t lump_count = 0;
+        std::uint64_t lump_mask = 0;   // the slots lumped
+        std::uint32_t loop_start = 0;  // into preview_loop_
+        std::uint32_t loop_count = 0;
+    };
+    // A hard term whose contribution is weight * raw exactly: no exponent, no
+    // offset, a whole weight, a whole raw (preview_terms_are_whole).
+    struct LumpedTerm {
+        std::int64_t weight;
+        std::uint32_t c;
+        std::uint32_t slot;
+    };
+    void compile_preview_terms() {
+        preview_terms_.clear();
+        preview_term_ids_.clear();
+        preview_lumped_.clear();
+        preview_loop_.clear();
+        entry_term_slot_.clear();
+        const std::size_t C = unit_constraints_.size();
+        std::vector<int> term(C, -1);
+        bool any = false;
+        if constexpr (Traits::shape == Shape::Sequence) {
+            for (std::size_t c = 0; c < C; ++c) {
+                if (unit_context_[c] == nullptr || !piecewise_[c]) continue;
+                term[c] = unit_constraints_[c]->preview_term();
+                any = any || term[c] >= 0;
+            }
+        }
+        if (!any) return;
+        preview_terms_.assign(static_cast<std::size_t>(unit_count_), UnitPreviewTerms{});
+        entry_term_slot_.assign(dispatch_.size(), -1);
+        for (int u = 0; u < unit_count_; ++u) {
+            UnitPreviewTerms& group = preview_terms_[u];
+            group.start = static_cast<std::uint32_t>(preview_term_ids_.size());
+            group.lump_start = static_cast<std::uint32_t>(preview_lumped_.size());
+            group.loop_start = static_cast<std::uint32_t>(preview_loop_.size());
+            const std::size_t end = dispatch_live_end_[u];
+            for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
+                const UnitDispatchEntry& entry = dispatch_[e];
+                SharedConstraintContext* context = unit_context_[entry.c];
+                const bool grouped =
+                        term[entry.c] >= 0 && !is_shared(entry.kind) &&
+                        (group.context == nullptr || group.context == context) &&
+                        group.count < SharedConstraintContext::kMaxPreviewTerms;
+                if (!grouped) {
+                    preview_loop_.push_back(static_cast<std::uint32_t>(e));
+                    continue;
+                }
+                group.context = context;
+                const std::uint32_t slot = group.count++;
+                entry_term_slot_[e] = static_cast<std::int8_t>(slot);
+                preview_term_ids_.push_back(term[entry.c]);
+                const bool whole_weight = std::isfinite(entry.weight) &&
+                                          std::trunc(entry.weight) == entry.weight &&
+                                          std::fabs(entry.weight) < 0x1p31;
+                if (entry.is_hard && entry.exponent == 1.0 && !entry.shifted && whole_weight &&
+                    context->preview_terms_are_whole()) {
+                    preview_lumped_.push_back(
+                            {static_cast<std::int64_t>(entry.weight), entry.c, slot});
+                    group.lump_mask |= std::uint64_t{1} << slot;
+                } else {
+                    preview_loop_.push_back(static_cast<std::uint32_t>(e));
+                }
+            }
+            group.lump_count =
+                    static_cast<std::uint32_t>(preview_lumped_.size()) - group.lump_start;
+            group.loop_count = static_cast<std::uint32_t>(preview_loop_.size()) - group.loop_start;
+        }
     }
 
     void reset_delta_groups(const Solution& solution) {
@@ -1923,6 +2043,11 @@ private:
     // they may only use what both shapes have (members_, no list Traits calls).
     bool previews_served() const {
         if (Traits::shape != Shape::Sequence || solution_ == nullptr) return false;
+        // Sampled at the last reset while no global was added since.
+        if (globals_previewed_for_ == global_constraints_.size()) return globals_previewed_;
+        return globals_serve_previews();
+    }
+    bool globals_serve_previews() const {
         for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
             // A global at weight 0 is never asked (see preview_score): the
             // weight sampled at the last reset, the one the score uses.
@@ -2037,9 +2162,45 @@ private:
             const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
             // A constraint at weight 0 contributes nothing and is not asked.
             const UnitDispatchEntry* const end = dispatch_live_end(unit);
-            // The candidate raw cost of one entry: its piecewise answer, or
-            // cost() on the written-out list.
+            // The terms the unit's shared context answers in one call.
+            double term_raw[SharedConstraintContext::kMaxPreviewTerms];
+            std::uint64_t declined = ~std::uint64_t{0};
+            const UnitPreviewTerms* group = nullptr;
+            if (!preview_terms_.empty() && preview_terms_[unit].count != 0) {
+                group = &preview_terms_[unit];
+                declined = group->context->preview_terms(
+                        unit, runs[i].pieces, runs[i].count,
+                        preview_term_ids_.data() + group->start, static_cast<int>(group->count),
+                        term_raw);
+            }
+            const bool grouped = declined != ~std::uint64_t{0};
+            // The hard terms at whole weights, as integers: weight * raw is
+            // the rounded contribution exactly while it stays below 2^53.
+            bool lumped = false;
+            if (grouped && group->lump_count != 0 && (declined & group->lump_mask) == 0) {
+                const LumpedTerm* term = preview_lumped_.data() + group->lump_start;
+                std::int64_t delta = 0;
+                lumped = true;
+                for (std::uint32_t k = 0; k < group->lump_count; ++k) {
+                    const double raw = term_raw[term[k].slot];
+                    const double value = static_cast<double>(term[k].weight) * raw;
+                    if (!(std::fabs(value) < 0x1p53)) {
+                        lumped = false;
+                        break;
+                    }
+                    delta += term[k].weight * static_cast<std::int64_t>(raw) -
+                             cache_hard_[base + term[k].c];
+                }
+                if (lumped) hard.add(delta);
+            }
+            // The candidate raw cost of one entry: its term, its piecewise
+            // answer, or cost() on the written-out list.
             auto candidate_raw = [&](const UnitDispatchEntry& entry) {
+                if (grouped) {
+                    const int slot =
+                            entry_term_slot_[static_cast<std::size_t>(&entry - dispatch_.data())];
+                    if (slot >= 0 && ((declined >> slot) & 1) == 0) return term_raw[slot];
+                }
                 double raw;
                 if (!piecewise_[entry.c] ||
                     !entry.constraint->piecewise_cost(*solution_, unit, runs[i].pieces,
@@ -2049,21 +2210,30 @@ private:
                 }
                 return raw;
             };
-            begin_share_pass();
-            for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
-                const std::size_t idx = base + entry->c;
+            auto add_entry = [&](const UnitDispatchEntry& entry) {
+                const std::size_t idx = base + entry.c;
                 const double raw =
-                        is_shared(entry->kind)
-                                ? shared_value(*entry, [&] { return candidate_raw(*entry); })
-                                : candidate_raw(*entry);
-                const double value = unit_contribution(*entry, raw);
-                const std::string& name = entry->constraint->name;
-                if (entry->is_hard) {
+                        is_shared(entry.kind)
+                                ? shared_value(entry, [&] { return candidate_raw(entry); })
+                                : candidate_raw(entry);
+                const double value = unit_contribution(entry, raw);
+                const std::string& name = entry.constraint->name;
+                if (entry.is_hard) {
                     hard.add(round_hard_contribution(value, name) - cache_hard_[idx]);
-                } else if (kMediumFold.has_medium() && entry->is_medium) {
+                } else if (kMediumFold.has_medium() && entry.is_medium) {
                     medium += medium_contribution(value, name) - cache_soft_[idx];
                 } else {
                     soft += checked_soft_contribution(value, name) - cache_soft_[idx];
+                }
+            };
+            begin_share_pass();
+            if (lumped) {
+                // The entries left, in dispatch order as always.
+                const std::uint32_t* at = preview_loop_.data() + group->loop_start;
+                for (std::uint32_t k = 0; k < group->loop_count; ++k) add_entry(dispatch_[at[k]]);
+            } else {
+                for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
+                    add_entry(*entry);
                 }
             }
         }
@@ -2195,6 +2365,16 @@ private:
     mutable std::vector<std::uint64_t> share_stamp_;
     mutable std::vector<double> share_value_;
     mutable std::uint64_t share_pass_ = 0;
+    // previews_served()'s answer about the globals, sampled at reset for
+    // globals_previewed_for_ of them (a global added since asks again).
+    bool globals_previewed_ = false;
+    std::size_t globals_previewed_for_ = static_cast<std::size_t>(-1);
+    std::vector<SharedConstraintContext*> unit_context_;  // per unit constraint; null = none
+    std::vector<UnitPreviewTerms> preview_terms_;         // per unit; empty = no terms at all
+    std::vector<int> preview_term_ids_;                   // the groups' term ids, unit by unit
+    std::vector<std::int8_t> entry_term_slot_;            // per dispatch entry: slot or -1
+    std::vector<LumpedTerm> preview_lumped_;              // the groups' lumped terms, unit by unit
+    std::vector<std::uint32_t> preview_loop_;             // dispatch entries not lumped, unit by unit
     // The last preview pass handed to the shared contexts (preview_score).
     mutable std::uint64_t preview_pass_ = 0;
 

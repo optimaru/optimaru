@@ -30,6 +30,9 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
     }
     // Sampled after on_reset: a peak is no sum of the pieces.
     bool supports_piecewise_preview() const override { return !profile_; }
+    int preview_term() const override {
+        return profile_ ? -1 : detail::RouteSumsContext::kCapacityTerm;
+    }
 
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
                         int count, double& out) const override {
@@ -38,9 +41,7 @@ struct VehicleCapacityCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        const std::int64_t over =
-                sums_->walk(unit, pieces, count, /*withMinEnd=*/false).load - plan.vehicles[unit].capacity;
-        out = over > 0 ? static_cast<double>(over) : 0.0;
+        out = sums_->capacityOver(unit, sums_->walk(unit, pieces, count, /*withMinEnd=*/false));
         return true;
     }
 

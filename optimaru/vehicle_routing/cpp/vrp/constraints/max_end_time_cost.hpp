@@ -36,7 +36,8 @@ struct MaxEndTimeCost final : detail::SummedUnitConstraint {
 
     void on_reset(const VehicleRoutePlan& plan) override {
         SummedUnitConstraint::on_reset(plan);
-        sums_->requireMinEnd();
+        // The earliest deadline settles a preview only on a plan without waiting.
+        if (sums_->noWaiting()) sums_->requireMinEnd();
         sums_->requireLateness();
     }
 
@@ -46,20 +47,11 @@ struct MaxEndTimeCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        if (sums_->noWaiting()) {
-            const detail::RouteSumsContext::PieceWalk walk =
-                    sums_->walk(unit, pieces, count, /*withMinEnd=*/true);
-            const Seconds finish = plan.vehicles[unit].departureTime + walk.drive + walk.service;
-            if (!walk.any || finish <= walk.minEnd) {
-                out = 0.0;
-                return true;
-            }
-        }
-        if (!sums_->timed()) return false;
-        out = static_cast<double>(
-                sums_->timedWalk(unit, pieces, count, /*withLateness=*/true).lateMinutes);
-        return true;
+        return sums_->lateMinutes(
+                unit, pieces, count,
+                sums_->walk(unit, pieces, count, /*withMinEnd=*/sums_->noWaiting()), out);
     }
+    int preview_term() const override { return detail::RouteSumsContext::kLatenessTerm; }
 
     double cost(const VehicleRoutePlan& plan, int unit,
                 const std::vector<int>& members) const override {

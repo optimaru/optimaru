@@ -29,15 +29,13 @@ struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
 
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
                         int count, double& out) const override {
-        if (detail::isPool(plan, unit) || plan.vehicles[unit].maxEndTime <= 0) {
+        if (detail::isPool(plan, unit)) {
             out = 0.0;
             return true;
         }
-        if (!sums_->timed()) return false;
-        const Seconds end = sums_->timedWalk(unit, pieces, count, /*withLateness=*/false).end;
-        out = static_cast<double>(std::max<Seconds>(0, end - plan.vehicles[unit].maxEndTime));
-        return true;
+        return sums_->vehicleEndOver(unit, pieces, count, out);
     }
+    int preview_term() const override { return detail::RouteSumsContext::kVehicleEndTerm; }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u) || p.vehicles[u].maxEndTime <= 0) return 0;
         return static_cast<double>(std::max<Seconds>(
