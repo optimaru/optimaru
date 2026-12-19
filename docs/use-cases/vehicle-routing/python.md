@@ -124,14 +124,15 @@ The default VRP configuration also enables a granular descent (Toth & Vigo 2003)
 nearby route pairs are searched with best-improvement relocate, swap, 2-opt,
 2-opt* and bounded CROSS-exchange moves. Set `strategies.granular_descent = False` (or
 lower `strategies.descent_weight`) when a cheaper sampled neighbourhood is preferred.
-`strategies.iterated_local_search_near = True` has the iterated local search re-examine only
-the visits a change gave new neighbours instead of every visit of a changed route: more
-iterations in the same time on long routes (off by default; see [cpp.md](cpp.md)).
+The iterated local search re-examines only the visits a change gave new neighbours instead of
+every visit of a changed route (`strategies.iterated_local_search_near`, on by default): more
+iterations in the same time on long routes. `False` re-examines every visit of a changed route
+(see [cpp.md](cpp.md)).
 The nearby visits the moves and the ruins look at are the nearest by driving time. With
 `selection.driving_time_nearby_wait_weight` and `selection.driving_time_nearby_late_weight`
 above 0 the time windows count too: two visits close on the map but at opposite ends of the
 day drop down each other's lists (0 by default; 0.02 and 1 measured best on wide windows,
-see [cpp.md](cpp.md)). A visit with several windows counts as open from its first window's
+from about 600 visits up: on smaller plans it gains nothing, see [cpp.md](cpp.md)). A visit with several windows counts as open from its first window's
 start to its last window's end, so a plan made of visits open both morning and afternoon gains
 little from it.
 

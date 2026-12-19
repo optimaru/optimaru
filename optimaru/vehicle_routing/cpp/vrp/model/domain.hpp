@@ -259,7 +259,8 @@ struct ProfileVisits {
 // VehicleRoutePlan::unassignedVisitIndices).
 // A field added here that a constraint reads must also be compared in
 // SolutionTraits<VehicleRoutePlan>::lists_alike (below), or vehicles that differ in it count as
-// alike and the moves into an empty vehicle skip all but one of them.
+// alike and the moves into an empty vehicle skip all but one of them. vrp_plugin_test counts the
+// fields (fieldCount<Vehicle>), so a new one fails the build until that count is raised.
 struct Vehicle {
     std::string id;
     int capacity = 0;

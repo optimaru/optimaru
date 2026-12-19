@@ -401,7 +401,9 @@ whose fields are all equal, `lists_alike` in `model/domain.hpp`) only while ever
 non-zero weight returns false from `tells_alike_lists_apart()`. The default, true, is always safe
 and makes those moves try every empty vehicle. Return false when the constraint reads nothing of
 a vehicle that `lists_alike` does not compare, as every built-in constraint does; keep true when
-it reads the vehicle's id or a table keyed by vehicle.
+it reads the vehicle's id or a table keyed by vehicle. A constraint that needs a new `Vehicle`
+field adds it to `lists_alike` too: `vrp_plugin_test` counts the fields of `Vehicle` and stops
+the build until that count is raised.
 
 ## 5. Put it on the default path
 
