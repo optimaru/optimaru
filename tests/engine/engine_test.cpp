@@ -4543,6 +4543,9 @@ void testOccupancyGrid() {
           "a run ending past the grid covers its last cells");
     check(clipped.sum(0, 0, 4) == 5 && clipped.leave(0, 1, 9) == 1 && clipped.sum(0, 0, 4) == 2,
           "a leave mirrors its join");
+    check(clipped.join(0, 5, 9) == 0 && clipped.join(0, -6, 0) == 0 && clipped.sum(0, 0, 4) == 2 &&
+                  clipped.leave(0, 5, 9) == 0,
+          "a run wholly outside the grid covers nothing");
     std::printf("\n");
 }
 

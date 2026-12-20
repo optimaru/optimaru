@@ -280,9 +280,33 @@ leaves and one for the cell it joins. What that call is depends on the base:
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
 | a sum of one term per meeting | `PerAssignmentConstraint` | one `assignmentCost` call | step 2 |
-| a sum over pairs of meetings | `AssignmentPairConstraint` | one pass over the other placed meetings | a subclass of `AttendanceArcConstraint` (next row), with the loop over every placed assignment instead of the arcs |
+| a sum over pairs of meetings | `AssignmentPairConstraint` | one pass over the other placed meetings | the sketch below |
 | a sum over pairs of meetings that share grains (of one room, or of the calendar) | a `GrainOccupancyConstraint` that names a total the shared `GrainOccupancy` keeps | one pass over the moved meeting's own grains | [`meeting_overlap_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/meeting_overlap_cost.hpp) |
 | a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | [`required_attendance_conflict_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/required_attendance_conflict_cost.hpp) |
+
+A pair rule on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
+every other assignment sits (never the one being priced), so this `marginal` prices
+the grains two meetings overlap:
+
+```cpp
+    std::int64_t marginal(const MeetingSchedule& schedule, int assignmentIndex,
+                          int unit) const override {
+        int start = 0;
+        int end = 0;
+        detail::spanOf(schedule, unit, assignmentIndex, start, end);
+        std::int64_t grains = 0;
+        const int count = static_cast<int>(schedule.meetingAssignments.size());
+        for (int other = 0; other < count; ++other) {
+            const int otherUnit = placedUnit(other);
+            if (other == assignmentIndex || otherUnit < 0) continue;
+            int otherStart = 0;
+            int otherEnd = 0;
+            detail::spanOf(schedule, otherUnit, other, otherStart, otherEnd);
+            grains += ScoreCalculator::overlapGrains(start, end, otherStart, otherEnd);
+        }
+        return grains;
+    }
+```
 
 The two marginal bases keep their total from joins and leaves alone
 (`optimaru::MemberChangeGlobalConstraint`), so `marginal()` must give the same number
@@ -344,7 +368,9 @@ score (when the solve starts) and when `constraint_costs()` reports its raw cost
 `get_constraints()` holds the new constraint at its default weight 0, and
 `ms.solve(schedule, constraints=get_constraints())` runs as fast as the twelve without it,
 even with the loop of step 2: 1.51 million steps per second with it and without it, on
-the same score.
+the same score. The three rules that read `GrainOccupancy` are the exception: once one of
+them is picked, at any weight, the context hears every move and keeps all three totals,
+one pass over the moved meeting's grains.
 
 **Keep raw costs whole numbers.** Every constraint here counts grains, seats or people, so
 sums stay exact and a hard total is never rounded. Return `static_cast<double>` of an

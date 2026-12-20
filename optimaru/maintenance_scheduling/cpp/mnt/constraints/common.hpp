@@ -106,8 +106,8 @@ struct PerJobConstraint : MntUnitConstraint {
 // Shared base of the two pairwise rules: a job joining or leaving a cell adds
 // or removes, per day it covers, exactly as many overlapping pairs as there
 // already are occupants of that (owner, day) — the telescoping identity the
-// monolithic calculator uses, kept by the engine's OccupancyGrid. `ownerCount` and the owners of
-// one job are what the subclass supplies.
+// monolithic calculator uses, kept by the engine's OccupancyGrid.
+// `ownerCount` and the owners of one job are what the subclass supplies.
 struct DayOverlapGlobalConstraint : optimaru::MemberChangeGlobalConstraint<MaintenanceSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;
 

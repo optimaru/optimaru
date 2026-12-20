@@ -18,9 +18,11 @@ namespace optimaru {
 // member leaving removes the counts left after it took itself out. The two
 // are mirror images, so a pair total kept from them is exactly reversible.
 //
-// Rows and cells are dense indexes the caller chooses; a run is clipped to
-// nothing outside [0, cells). Each call is one pass over the run, so a join
-// or leave costs the member's length, not the number of other members.
+// Rows and cells are dense indexes the caller chooses. A row must be in
+// [0, rows) and a single cell in [0, cells), unchecked; a run is clipped to
+// [0, cells), so a run wholly outside covers nothing. Each call is one pass
+// over the run, so a join or leave costs the member's length, not the number
+// of other members.
 class OccupancyGrid {
 public:
     // `rows` x `cells`, every count 0.
