@@ -64,13 +64,20 @@ and the [benchmark suites for other use cases](benchmarks/README.md).
 
 ## Enterprise benchmark
 
-The Enterprise edition ([Solving on the optimaru API](#solving-on-the-optimaru-api)) against this
-open-source engine, on instances from the same generators as the
-[benchmark suites](benchmarks/README.md), mostly larger than theirs. The Enterprise solutions came
-through the API and were re-scored by the same evaluators. Both editions ran in the same container
-image on one machine, with one thread per run, on engine 0.18.5 and seeds 1 and 2 (each seed's run
-counts on its own), measured on 2026-12-14. The Enterprise time limit includes the time the job
-waited in the queue. A positive mean cost change means Enterprise found the cheaper solutions.
+<!-- Copied from the homepage's src/data/enterpriseBenchmark.ts (optimaru/homepage); update both together. -->
+
+The Enterprise edition ([Solving on the optimaru API](#solving-on-the-optimaru-api)) against
+this open-source engine, on 16 of the 24 use cases. The instances come from the same generators as
+the [benchmark suites](benchmarks/README.md), mostly larger than theirs, and every solution was
+re-scored by the same evaluators. Both editions ran in the same container image on one machine,
+one thread per run, seeds 1 and 2 (each seed's run counts on its own), measured on 2026-12-14.
+The open-source column is release 0.18.5 and the Enterprise edition was built on it; later
+releases of either may differ. Enterprise was called through the API as a customer calls it,
+and its time limit includes the time the job waited in the queue, so the wait counts against it.
+
+Runs are compared level by level (hard before soft). The mean cost change is the mean of
+(open source − Enterprise) / open source on the lowest level, over the runs whose higher levels
+are equal; positive means Enterprise found the cheaper solutions.
 
 | Use case | Instances | Time limit | Enterprise better | Same | Open source better | Mean cost change |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -83,7 +90,7 @@ waited in the queue. A positive mean cost change means Enterprise found the chea
 | Order picking | 469 to 1,162 picks | 10 s | 23 | 0 | 1 | 0.16% |
 | Sports league scheduling | 18 to 24 teams | 30 s | 23 | 0 | 1 | 5.49% |
 | Conference scheduling | 266 to 740 talks | 30 s | 22 | 0 | 2 | 0.67% |
-| Employee scheduling | 1,344 to 2,520 shifts | 30 s | 21 | 3 | 0 | 0.002% |
+| Employee scheduling | 1,344 to 2,520 shifts | 30 s | 21 | 3 | 0 | <0.01% |
 | Tournament scheduling | 16 to 30 teams | 30 s | 20 | 4 | 0 | 66.15% |
 | Project job scheduling | PSPLIB j90 and j120 | 30 s | 16 | 4 | 0 | 0.00% |
 | Pickup and delivery | 50 to 400 requests | 30 s | 14 | 5 | 1 | 0.84% |
@@ -92,10 +99,13 @@ waited in the queue. A positive mean cost change means Enterprise found the chea
 | Food packaging | 350 to 1,000 jobs | 30 s | 5 | 0 | 3 | 0.19% |
 | **Total** | 334 runs | | **301** | **16** | **17** | |
 
-Employee and project job scheduling win at a higher level of the score, which the mean cost change
-does not show. The four runs on the two largest pickup and delivery instances (400 requests) were
-larger than one API request may be, so they used the Enterprise build directly on the same machine. Tournament scheduling's large change
-comes from instances where Enterprise brought the cost to zero. The
+Employee and project job scheduling win at a higher level of the score, which the mean cost
+change does not show. Tournament scheduling's large change comes from instances where Enterprise
+brought the cost to zero. The four runs on the two largest pickup and delivery instances
+(400 requests) were larger than one API request may be, so they used the Enterprise build
+directly on the same machine. The other eight use cases are left out because their benchmark
+instances are below the sizes where the Enterprise edition changes its search, not because of
+their results; there it solves as this engine does. The
 [Enterprise benchmark page](https://optimaru.com/en/benchmarks/enterprise/) has the per-instance
 results, the comparison with OR-Tools CP-SAT and the instances to download.
 
