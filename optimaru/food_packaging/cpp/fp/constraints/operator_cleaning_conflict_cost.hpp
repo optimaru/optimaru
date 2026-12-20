@@ -1,6 +1,11 @@
 #ifndef FP_CONSTRAINTS_OPERATOR_CLEANING_CONFLICT_COST_HPP
 #define FP_CONSTRAINTS_OPERATOR_CLEANING_CONFLICT_COST_HPP
 
+#include <cstdint>
+#include <numeric>
+#include <utility>
+#include <vector>
+
 #include "fp/constraints/common.hpp"
 
 namespace fp {
@@ -16,12 +21,13 @@ namespace fp {
 // lines (two jobs on the same line share its operator too, but their windows
 // are strictly sequential, so they can never overlap).
 //
-// The cleaning windows depend on the whole chain of each line, so this
-// component recomputes them lazily once per score rather than maintaining a
-// delta: any notification marks it dirty, and cost() rebuilds the windows and
-// the pair sum. cost() runs once per score, so a move costs O(jobs) plus the
-// constraint's own O(jobs^2) pair scan — the same shape as the full recompute,
-// which is the trade this assembly path is for.
+// The cleaning windows of a line depend on that line's chain alone, so the
+// component keeps each line's windows and, per pair of lines sharing an
+// operator, their overlap. A notified line is marked; cost() re-derives the
+// marked lines' windows and re-prices only their pairs, two pointers over
+// two sorted window lists (detail::windowOverlap, which the monolithic
+// calculator uses too). A move costs the touched lines' lengths and their
+// same-operator partners, not a scan over every pair of jobs.
 struct OperatorCleaningConflictCost final : FpGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -33,56 +39,50 @@ struct OperatorCleaningConflictCost final : FpGlobalConstraint {
                const std::vector<std::vector<int>>& /*members_per_unit*/) override {
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
-        dirty_ = true;
+        const int lineCount = schedule.lineCount();
+        sameOperator_ = detail::sameOperatorLines(schedule);
+        windows_.resize(lineCount);
+        pairs_.assign(static_cast<std::size_t>(lineCount) * lineCount, 0);
+        marked_.assign(lineCount, 1);
+        markedLines_.resize(lineCount);
+        std::iota(markedLines_.begin(), markedLines_.end(), 0);
+        total_ = 0;
     }
-    void on_unit_changed(const PackagingSchedule& schedule, int /*unit*/,
+    void on_unit_changed(const PackagingSchedule& schedule, int unit,
                          const std::vector<int>& /*members*/) override {
         schedule_ = &schedule;
-        dirty_ = true;
+        if (unit >= schedule.lineCount() || marked_[unit]) return;  // the pool has no windows
+        marked_[unit] = 1;
+        markedLines_.push_back(unit);
     }
     double cost() const override {
-        if (!dirty_) return value_;
+        if (markedLines_.empty()) return static_cast<double>(total_);
         const PackagingSchedule& schedule = *schedule_;
-        const int jobCount = static_cast<int>(schedule.jobs.size());
-        startCleaning_.assign(jobCount, kNoTime);
-        startProduction_.assign(jobCount, kNoTime);
-        lineOf_.assign(jobCount, -1);
-        for (int line = 0; line < schedule.lineCount(); ++line) {
-            detail::walkChain(
-                    schedule, line, detail::jobsOfUnit(schedule, line),
-                    [&](int jobIndex, Minutes cleaning, Minutes production, Minutes /*end*/) {
-                        startCleaning_[jobIndex] = cleaning;
-                        startProduction_[jobIndex] = production;
-                        lineOf_[jobIndex] = line;
-                    });
-        }
-        // Every unordered pair of assigned jobs whose lines share an
-        // operator (lines with no operator count as sharing one, too).
-        std::int64_t overlap = 0;
-        for (int a = 0; a < jobCount; ++a) {
-            if (lineOf_[a] < 0) continue;
-            for (int b = a + 1; b < jobCount; ++b) {
-                if (lineOf_[b] < 0) continue;
-                if (schedule.lines[lineOf_[a]].operator_index !=
-                    schedule.lines[lineOf_[b]].operator_index)
-                    continue;
-                const Minutes start = std::max(startCleaning_[a], startCleaning_[b]);
-                const Minutes end = std::min(startProduction_[a], startProduction_[b]);
-                if (start < end) overlap += end - start;
+        const std::size_t lineCount = static_cast<std::size_t>(schedule.lineCount());
+        for (int line : markedLines_) detail::cleaningWindows(schedule, line, windows_[line]);
+        for (int line : markedLines_) {
+            for (int other : sameOperator_[line]) {
+                if (marked_[other] && other < line) continue;  // each marked pair once
+                std::int64_t& pair = pairs_[static_cast<std::size_t>(line) * lineCount + other];
+                total_ -= pair;
+                pair = detail::windowOverlap(windows_[line], windows_[other]);
+                pairs_[static_cast<std::size_t>(other) * lineCount + line] = pair;
+                total_ += pair;
             }
         }
-        value_ = static_cast<double>(overlap);
-        dirty_ = false;
-        return value_;
+        for (int line : markedLines_) marked_[line] = 0;
+        markedLines_.clear();
+        return static_cast<double>(total_);
     }
 
 private:
     const PackagingSchedule* schedule_ = nullptr;
-    mutable std::vector<Minutes> startCleaning_;
-    mutable std::vector<Minutes> startProduction_;
-    mutable std::vector<int> lineOf_;
-    mutable double value_ = 0.0;
-    mutable bool dirty_ = true;
+    std::vector<std::vector<int>> sameOperator_;                             // per line
+    mutable std::vector<std::vector<std::pair<Minutes, Minutes>>> windows_;  // per line
+    mutable std::vector<std::int64_t> pairs_;  // line x line overlap, symmetric
+    mutable std::vector<char> marked_;         // per line: windows out of date
+    mutable std::vector<int> markedLines_;
+    mutable std::int64_t total_ = 0;
 };
 
 }  // namespace fp

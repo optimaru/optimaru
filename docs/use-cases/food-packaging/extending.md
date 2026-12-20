@@ -16,8 +16,9 @@ the model and its five constraints are in the [guide](README.md).
 
 The steps build one example: `beforeIdealEndTimeCost`, the minutes a job is done before its ideal
 end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it is
-due. Every snippet below was compiled and run, and every figure measured, on optimaru 0.5.1; a later
-change to the solver moves the figures, not the steps.
+due. Every snippet below was compiled and run, and every figure measured, on the
+development version after optimaru 0.19.1; a later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 
@@ -33,7 +34,7 @@ There are two scoring paths, and they give the same score for the same schedule
 | --- | --- | --- |
 | Scored by | the monolithic calculators, `cpp/fp/score/score_calculator.cpp` and `cpp/fp/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fp/constraints/` |
 | Constraints | the five, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.7 million | 0.26 million |
+| Steps per second | 2.8 million | 1.7 million |
 | Parallel starts | `parallel_solver_count` | one start |
 | Operators of the lines | reassigned between search legs when lines share one (`run.operator_rounds`) | assigned once, one leg |
 
@@ -209,8 +210,8 @@ fp.solve(schedule, config=config, constraints=picks)
 print(sum(fp.constraint_costs(schedule, picks)["before_ideal_end_time_cost"]["costs"]))
 ```
 
-On the demo plant that sum is 75,210 minutes. A default solve of the same length
-(`constraints=None`) leaves it at 186,251. The price is on the same soft level: the
+On the demo plant that sum is 75,974 minutes. A default solve of the same length
+(`constraints=None`) leaves it at 190,327. The price is on the same soft level: the
 squared makespans grow from 97 to 148 million, because a job can only end later by
 queueing behind more jobs.
 
@@ -287,30 +288,29 @@ constraint list, and the docstrings of `_core.pyi` name the constraints.
 
 On the assembly a constraint with a weight pays one `cost()` call for a line each time the
 engine edits that line's list. A move is several edits, and a rejected move is undone with
-as many again: in 500,000 steps on the demo plant the example's `cost()` ran 2.05 million
+as many again: in 500,000 steps on the demo plant the example's `cost()` ran 2.07 million
 times at weight 1000, 4.1 times a step. Each call is one walk of the line. That is as
-cheap as a constraint of one line gets here, and it is not where the time goes (the pair
-scan below is): with the constraint at weight 1000 the assembly ran at 0.24 million steps
-per second, against 0.26 without it, and part of that is the search, which now has early
-ends to trade. A constraint at weight 0 is asked on no edit: only a rebuild of the
+cheap as a constraint of one line gets here: with the constraint at weight 1000 the
+assembly ran at 1.4 million steps per second, against 1.7 without it, and part of that is
+the search, which now has early ends to trade. A constraint at weight 0 is asked on no edit: only a rebuild of the
 objective costs it, and `constraint_costs()` when it reports, so the assembly with it runs
 as the assembly without it.
 
-What each kind of constraint costs, and the one thing that changes the speed of the assembly:
+What each kind of constraint costs:
 
 | The constraint is | Use | Per edit of a list | Example to copy |
 | --- | --- | --- | --- |
 | a sum over one line's jobs | `PerLineConstraint` and `walkChain()` | one walk of that line | step 2 |
 | a total over the lines | `FpGlobalConstraint` that keeps one number per line in `on_unit_changed()` | one pass over that line | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/unassigned_jobs_cost.hpp) |
-| about pairs of jobs on different lines | `FpGlobalConstraint` that marks itself stale and recomputes in `cost()` | every job, and every pair of jobs, at every score | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/operator_cleaning_conflict_cost.hpp) |
+| about pairs of jobs on different lines | `FpGlobalConstraint` that keeps per-line state, marks the lines a move changed in `on_unit_changed()` and reprices only their pairs in `cost()` | the changed lines' jobs, and their pairs with the lines they meet, at every score | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/operator_cleaning_conflict_cost.hpp) |
 
 **Leave out a constraint that cannot fire.** `operatorCleaningConflictCost` is the third
-kind, and it sets the pace of the whole assembly. It is 0 by construction when every
-line has an operator of its own, which is the demo plant: 5 lines, 5 operators. Picks
-without it ran at 2.2 million steps per second instead of 0.26, and ended on the same
-score. Measure a new constraint that way, or its cost is lost in the noise of the pair scan.
-A new constraint over pairs should keep per-line state and compare only the lines a move
-changed, as `incremental_calculator.cpp` does for this one (`pairOverlap()`).
+kind, and the dearest of the five. It is 0 by construction when every line has an
+operator of its own, which is the demo plant: 5 lines, 5 operators. Picks without it ran
+at 2.3 million steps per second instead of 1.7, and ended on the same score. A new
+constraint over pairs should do as this one does: keep per-line state and compare only
+the lines a move changed (`detail::cleaningWindows()` and `detail::windowOverlap()` in
+`constraints/common.hpp`, which `incremental_calculator.cpp` uses too).
 
 **Compute once per solve.** A term that reads only facts can be a table built in
 `on_reset()`. Call `PerLineConstraint::on_reset()` first: it builds the scope.
@@ -332,7 +332,7 @@ and a hard total is never rounded. Return `static_cast<double>` of an integer co
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
 `fp.solve(schedule)` must score it, and `fp.solve(schedule)` scores with the monolithic
-calculators: 10 times the steps per second of the assembly on the demo plant, and the
+calculators: about 1.6 times the steps per second of the assembly on the demo plant, and the
 only path that runs parallel starts and reassigns operators between legs.
 
 `fp_plugin_test` compares the default assembly with the monolithic calculators on
@@ -370,7 +370,7 @@ The line in `deriveLine()`:
 `fp_plugin_test` has a check per component against `ConstraintBreakdown` in
 `verifyConstraintTotals()`; add the new member's.
 
-The default path ran at 2.5 million steps per second with the sixth constraint in it (2.7
+The default path ran at 2.5 million steps per second with the sixth constraint in it (2.8
 with five), and ended on the score the assembly gave at weight 1000. The solves differ,
 so the two speeds are not the cost of the term alone: with the constraint on, lines are
 longer.
@@ -423,12 +423,13 @@ reassigns operators between them, and the assembly does not.
 
 | Million steps per second | Demo plant: 100 jobs, 5 lines | `generate_demo_data(10, 300)`: 300 jobs, 10 lines |
 | --- | --- | --- |
-| default path, five constraints | 2.7 | 2.0 |
-| assembly, five constraints | 0.26 | 0.030 |
-| assembly, five + the constraint of step 2 at weight 0 | 0.26 | 0.030 |
-| assembly, five + the constraint at weight 1000 | 0.24 | 0.027 |
-| assembly, five constraints without `operator_cleaning_conflict_cost` (step 4) | 2.2 | 1.8 |
-| default path, six constraints (step 5) | 2.5 | 1.8 |
+| default path, five constraints | 2.8 | 2.1 |
+| assembly, five constraints | 1.7 | 1.3 |
+| assembly, five + the constraint of step 2 at weight 0 | 1.8 | 1.3 |
+| assembly, five + the constraint at weight 1000 | 1.4 | 1.0 |
+| assembly, five constraints without `operator_cleaning_conflict_cost` (step 4) | 2.3 | 1.9 |
+| default path, six constraints (step 5) | 2.5 | 1.9 |
+| assembly, six constraints (step 5) | 1.4 | 1.0 |
 
 Each is the median of three runs, of 500,000 steps on the demo plant and 200,000 on
 the larger one. The second and third rows differ by noise only: a constraint at weight 0 is

@@ -117,9 +117,12 @@ void verifyAssemblyParity() {
 // mutations, driven through the Editor. The unassigned pool is one of
 // the engine's lists here, so a "relocate to the pool" is an ordinary move.
 // -------------------------------------------------------------------------
-void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+// `operators` gives each line's operator; empty keeps the demo's (all lines share one).
+void verifyIncremental(const std::vector<int>& operators = {}) {
+    std::printf("== (b) Plugin incremental == full recompute (%s operators) ==\n",
+                operators.empty() ? "shared" : "mixed");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 24);
+    for (std::size_t l = 0; l < operators.size(); ++l) s.lines[l].operator_index = operators[l];
     ScoreCalculator::prepare(s);
 
     DecomposedCalculator calculator;
@@ -1104,6 +1107,7 @@ void verifyRepeatsAndOffsets() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifyIncremental({0, 0, 1, -1});  // two lines share an operator, two have their own
     verifyConstraintTotals();
     verifyOverrides();
     verifyFullAssertSolve();
