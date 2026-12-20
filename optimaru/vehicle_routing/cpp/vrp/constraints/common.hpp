@@ -18,9 +18,11 @@ namespace vrp {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The four core vehicle-routing constraints plus the optional route policies,
-// one small component each on the engine's DecomposedObjective -- an optional
-// assembly path NEXT TO ScoreCalculator::score, which stays the
-// default path for the four core constraints and vehicleMaxEndTimeCost.
+// one small component each on the engine's DecomposedObjective. Every solve
+// scores on such an assembly: Solver::solve(plan) on the default one
+// (vrp/constraints.hpp), the other overloads on the caller's.
+// ScoreCalculator::score stays only as a reference full recompute of the four
+// core constraints and vehicleMaxEndTimeCost, for the tests and the demo.
 //
 // Unit choice: with the sequence shape the calculator's unit is one list,
 // i.e. one vehicle; members are its visits IN ROUTE ORDER. Every rule but one
@@ -37,7 +39,10 @@ namespace vrp {
 // core components and vehicleMaxEndTimeCost also answer the engine's move
 // previews in O(pieces) from shared per-route prefix sums and time-window
 // segments (route_sums.hpp, vrp/model/time_segments.hpp); the other optional
-// policies answer 0 for a vehicle without their limit and are otherwise
+// policies answer 0 for a vehicle without their limit; maxStopsCost,
+// maxTravelTimeCost, maxRouteDurationCost, routeDurationCost and
+// vehicleFixedCost are route measures (RouteSumsContext::addMeasure,
+// detail::MeasuredUnitConstraint) priced in the same call, and the others are
 // previewed by writing the candidate route out and calling cost().
 //
 // Naming: one header per component, named after its struct

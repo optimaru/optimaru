@@ -54,7 +54,7 @@ using Matrix = std::vector<std::vector<std::int64_t>>;
 // which holds with an enormous margin at any instance size this solver is
 // used on. Feasibility stays hard-only.
 //
-// The fold is declared ONCE, here: toEngineScore below packs the monolithic
+// The fold is declared ONCE, here: toEngineScore below packs a three-level
 // Score with it, and the MediumFoldOf<VehicleRoutePlan> specialization at the
 // end of this header hands the same constant to the decomposed calculator,
 // which keeps a separate medium accumulator. A medium constraint's weight is
@@ -318,8 +318,8 @@ struct Vehicle {
     // of this vehicle's profile), or 0 for an open route. Callers charge it
     // only for a route with visits: an idle vehicle drives nothing, even when
     // its two depots differ. Every scoring path charges the closing leg
-    // through this one helper so the monolithic, incremental and plugin costs
-    // cannot drift.
+    // through this one helper so the reference full recompute and the
+    // constraint components cannot drift.
     std::int64_t endLeg(const Matrix& matrix, int lastLocation) const {
         return returnsToDepot() ? matrix[static_cast<std::size_t>(lastLocation)]
                                         [static_cast<std::size_t>(endLocationIndex)]
@@ -390,9 +390,8 @@ struct VehicleRoutePlan {
                                   entry->forbiddenVisitIndices.end(), visitIndex);
     }
     // Whether some vehicle names a profile entry with a visit in one of its
-    // lists. Such a plan is scored with the constraint assembly, which holds
-    // the two profile visit constraints; the core constraints do not read the
-    // lists.
+    // lists. The two profile visit constraints of the constraint assembly
+    // read them.
     bool hasProfileVisits() const { return hasForbiddenVisits() || hasPreferredVisits(); }
     // Whether some vehicle's entry forbids a visit / prefers one.
     bool hasForbiddenVisits() const {
@@ -437,10 +436,9 @@ struct VehicleRoutePlan {
         return total;
     }
 
-    // Whether some group (Visit::groupIndex) holds two visits or more. Such a
-    // plan is scored with the constraint assembly, which holds the two group
-    // rules; a visit alone in its group has nobody to be kept with, so groups
-    // of one change nothing.
+    // Whether some group (Visit::groupIndex) holds two visits or more. The
+    // constraint assembly holds the two group rules; a visit alone in its
+    // group has nobody to be kept with, so groups of one change nothing.
     bool hasVisitGroups() const {
         std::unordered_set<int> seen;
         for (const Visit& visit : visits) {
@@ -450,8 +448,8 @@ struct VehicleRoutePlan {
     }
 
     // Whether some visit has two windows or more / some vehicle breaks / some
-    // vehicle has an extra capacity dimension. Such a plan is scored with the
-    // constraint assembly: the four core constraints read none of them.
+    // vehicle has an extra capacity dimension. The four core constraints of
+    // the reference ScoreCalculator read none of them.
     bool hasTimeWindows() const {
         for (const Visit& visit : visits) {
             if (visit.timeWindows.size() > 1) return true;

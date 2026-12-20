@@ -51,12 +51,11 @@
 //       pickup-and-delivery visits left out), the checks that refuse a
 //       backhaul reload stop or pickup, and a ScoreChecks::Full solve(plan)
 //       of a rear-loaded fleet that ends with every backhaul last
-//   (t) the vehicle's own deadline (Vehicle::maxEndTime) on the core
-//       path: the default assembly, ScoreCalculator::score and the core
-//       calculator agree on random layouts of a plan without
-//       waiting, one with waiting (time-window segments) and one with two
-//       profiles, open routes and round trips, and a vehicle that is late
-//       even idle; the core calculator's previews equal the applied
+//   (t) the vehicle's own deadline (Vehicle::maxEndTime): the default
+//       assembly and ScoreCalculator::score agree on random layouts of a
+//       plan without waiting, one with waiting (time-window segments) and
+//       one with two profiles, open routes and round trips, and a vehicle
+//       that is late even idle; the assembly's previews equal the applied
 //       score; a ScoreChecks::Full solve(plan) ends on the assembly's score
 //   (u) alike vehicles, and the vehicles each per-vehicle constraint evaluates
 //   (v) marking near a change
@@ -90,7 +89,6 @@
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/model/nearby.hpp"
-#include "vrp/score/core_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -101,6 +99,8 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+
+ConstraintAssembly copyOf(const std::string& name);  // below
 
 Score scoreWith(DecomposedCalculator& calculator, VehicleRoutePlan& plan) {
     calculator.rebuild(plan);
@@ -337,8 +337,8 @@ void verifyFullAssertSolve() {
 // them generically (candidate contents re-costed per component), and the one
 // global in the default set answers through its preview contract. The demo
 // plan has morning/afternoon windows that open after departure, i.e. it is a
-// waiting plan: the core calculator times it from the time-window segments,
-// the assembly re-costs it, and both must match the applied score.
+// waiting plan: the assembly times it from the time-window segments, and
+// every preview must match the applied score.
 // -------------------------------------------------------------------------
 struct PreviewlessGlobal final : VrpGlobalConstraint {
     PreviewlessGlobal() : VrpGlobalConstraint("previewless", 1.0, optimaru::Level::Soft) {}
@@ -368,23 +368,57 @@ void verifyPreviews() {
     {
         // Every optional policy on, at a weight that makes it bite, so the
         // preview re-costs the full component set.
-        DecomposedCalculator calculator;
-        ConstraintAssembly assembly = defaultConstraints();
-        for (Vehicle& vehicle : plan.vehicles) {
-            vehicle.maxStops = 6;
-            vehicle.maxTravelTime = 3 * 3600;
-            vehicle.fixedCost = 1000;
-        }
-        assembly.into(calculator);
-        optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
-        const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
-                editor, calculator, /*seed=*/6, /*trials=*/2000);
-        check(parity.all_equal() && parity.previewed > 500 && parity.declined == 0,
-              "assembly with route policies: every preview equal to the applied score");
-        for (Vehicle& vehicle : plan.vehicles) {
-            vehicle.maxStops = 0;
-            vehicle.maxTravelTime = 0;
-            vehicle.fixedCost = 0;
+        // Run 1: a fixed cost with a fraction, which no route measure
+        // answers (vehicleFixedCost answers from the pieces on its own).
+        // Run 2: a break on every vehicle, so route ends are not read from
+        // the sums (the duration measures decline). Run 3: two more
+        // measured instances than the context has places for.
+        for (int run = 0; run < 4; ++run) {
+            DecomposedCalculator calculator;
+            ConstraintAssembly assembly = defaultConstraints();
+            assembly.weight("routeDurationCost", 0.01);
+            if (run == 3) {
+                assembly.add_instances(
+                        std::move(copyOf("maxStopsCost").weight("maxStopsCost", 2.0)));
+                assembly.add_instances(
+                        std::move(copyOf("maxTravelTimeCost").weight("maxTravelTimeCost", 3.0)));
+            }
+            for (Vehicle& vehicle : plan.vehicles) {
+                vehicle.maxStops = 6;
+                vehicle.maxTravelTime = 3 * 3600;
+                vehicle.maxRouteDuration = 5 * 3600;
+                vehicle.fixedCost = run == 1 ? 999.5 : 1000;
+                if (run == 2) {
+                    vehicle.breaks = {Break{vehicle.departureTime + 3600,
+                                            vehicle.departureTime + 4 * 3600, 1800}};
+                }
+            }
+            assembly.into(calculator);
+            optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
+            const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
+                    editor, calculator, /*seed=*/6 + run, /*trials=*/2000);
+            static const char* const kRuns[] = {
+                    "assembly with route policies", "route policies, a fixed cost with a fraction",
+                    "route policies and breaks", "route policies, seven measured instances"};
+            check(parity.all_equal() && parity.previewed > 500 && parity.declined == 0,
+                  std::string(kRuns[run]) + ": every preview equal to the applied score");
+            if (run == 3) {
+                int unplaced = 0;
+                for (const auto& c : calculator.unit_constraint_list()) {
+                    unplaced += c->preview_term() < 0 && (c->name == "maxStopsCost" ||
+                                                          c->name == "maxTravelTimeCost")
+                                        ? 1
+                                        : 0;
+                }
+                check(unplaced == 2, "past five measures, two instances answer on their own");
+            }
+            for (Vehicle& vehicle : plan.vehicles) {
+                vehicle.maxStops = 0;
+                vehicle.maxTravelTime = 0;
+                vehicle.maxRouteDuration = 0;
+                vehicle.fixedCost = 0;
+                vehicle.breaks.clear();
+            }
         }
     }
     {
@@ -519,10 +553,9 @@ void verifyPreviews() {
                         0.01, optimaru::Level::Soft);
             } else {
                 // In its place (four curves, all previewed from the sums):
-                const std::int64_t charge = std::int64_t{1}
-                                            << 47;  // one late visit is past the range
+                // One late visit is past the range: 2^47 at weight 64.
                 curved.emplace<LateCurveCost>(
-                        "hugeLateCharge", [charge](std::int64_t) { return charge; }, 64.0,
+                        "hugeLateCharge", [](std::int64_t) { return std::int64_t{1} << 47; }, 64.0,
                         optimaru::Level::Hard);
             }
             if (fifth) {
@@ -704,10 +737,40 @@ void verifyPiecewiseByHand() {
     // and no profile visits, so their answer is 0 for any candidate route. vehicleMaxEndTimeCost
     // and the five route policies with a limit: no vehicle sets one, so theirs is 0 too.
     // vehicleFixedCost: the fixed cost of a route that holds a visit.
-    check(compared == 14,
+    // routeDurationCost: departure to the route's end.
+    check(compared == 15,
           "the three summed unit components, visitOrderCost, backhaulOrderCost, the two profile "
-          "visit components, vehicleMaxEndTimeCost, the five limits and vehicleFixedCost "
-          "compared");
+          "visit components, vehicleMaxEndTimeCost, the five limits, vehicleFixedCost and "
+          "routeDurationCost compared");
+    {
+        // The limits the route measures answer (RouteSumsContext::addMeasure),
+        // set tight enough on vehicle 0 that each charges the candidate route.
+        VehicleRoutePlan limited = plan;
+        Vehicle& vehicle = limited.vehicles[0];
+        vehicle.maxStops = 4;
+        vehicle.maxTravelTime = 60;
+        vehicle.maxRouteDuration = 120;
+        vehicle.fixedCost = 25.0;
+        DecomposedCalculator limits;
+        addDefaultConstraints(limits);
+        limits.rebuild(limited);
+        int charged = 0;
+        for (const auto& c : limits.unit_constraint_list()) {
+            if (!c->supports_piecewise_preview()) continue;
+            double piecewise = -1.0;
+            const bool answered = c->piecewise_cost(limited, 0, pieces, 5, piecewise);
+            const double walked = c->cost(limited, 0, written);
+            check(answered && piecewise == walked,
+                  c->name +
+                          " with the limits set: piecewise answer equals cost() of the "
+                          "written-out route");
+            charged += walked > 0.0 ? 1 : 0;
+        }
+        // maxStops, maxTravelTime, maxRouteDuration, fixed cost, travel and
+        // routeDuration charge something (routeDuration is weighed at 0 but
+        // answers all the same).
+        check(charged >= 6, "the measured limits charge the candidate route");
+    }
     // The pool as a unit: every summed component costs it 0 from pieces too.
     for (const auto& c : constraints) {
         if (!c->supports_piecewise_preview()) continue;
@@ -1838,8 +1901,6 @@ void verifySchedulesAndLoads() {
                       timed.breakPositions == std::vector<int>{1},
               "the break starts at its earliest start, after visit 0");
         check(rawCosts(plan, "vehicleBreakCost")[0] == 0.0, "a break in its window costs 0");
-        check(needsConstraintAssembly(plan) && plan.hasBreaks(),
-              "a plan with breaks is scored on the assembly");
     }
     {
         // Visit 2 opens at 600 and is reached at 420: a 100 s break from 430
@@ -1877,15 +1938,12 @@ void verifySchedulesAndLoads() {
         const Timed timed = timedRoute(plan);
         check(timed.arrivals == std::vector<Seconds>{100, 260, 420, 660},
               "service waits for the next window");
-        check(plan.hasTimeWindows() && needsConstraintAssembly(plan),
-              "a plan with several windows is scored on the assembly");
         VehicleRoutePlan scored = plan;
         calculateScore(scored);
         check(scored.visits[2].minStartTime == 0 && scored.visits[2].maxEndTime == 1000,
               "the windows set min and max");
         VehicleRoutePlan one = handRouted();
         one.visits[2].timeWindows = {{0, 24 * 3600}};
-        check(!needsConstraintAssembly(one), "one window stays on the core constraints");
     }
     {
         VehicleRoutePlan plan = handRouted();
@@ -1959,8 +2017,6 @@ void verifyPickups() {
         plan.vehicles[0].capacity = 8;
         check(rawCosts(plan, "vehicleCapacityCost") == std::vector<double>{1.0, 0.0, 0.0},
               "the peak (9) and not the sum (12) is held against the capacity");
-        check(plan.hasPickups() && needsConstraintAssembly(plan),
-              "a plan with pickups is scored on the assembly");
         plan.vehicles[0].capacity = 9;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "a peak at the capacity costs 0");
         // Picked up at visit 0 instead: 9 from the depot (visits 0 1 2), then
@@ -2047,8 +2103,6 @@ void verifyReloads() {
         VehicleRoutePlan plan = handRouted();
         const int reload = addReload(plan);
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 2.0, "one trip holds the summed demand");
-        check(plan.hasReloads() && needsConstraintAssembly(plan),
-              "a plan with reload stops is scored on the assembly");
         // 0 1 r 2 3: 6, then 6.
         plan.vehicles[0].visitIndices = {0, 1, reload, 2, 3};
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "each trip holds its own load");
@@ -2094,7 +2148,12 @@ void verifyReloads() {
     {
         // Two reload stops at every depot, tight capacities.
         VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/29);
-        for (Vehicle& vehicle : plan.vehicles) vehicle.capacity = 12;
+        // A max_stops on every vehicle too: reload stops do not count, so
+        // maxStopsCost takes no route measure and walks the route.
+        for (Vehicle& vehicle : plan.vehicles) {
+            vehicle.capacity = 12;
+            vehicle.maxStops = 6;
+        }
         for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
             for (int k = 0; k < 2; ++k) {
                 Visit visit;
@@ -2136,8 +2195,6 @@ void verifyBackhauls() {
         VehicleRoutePlan plan = handRouted();
         plan.visits[2].backhaul = true;
         plan.visits[3].backhaul = true;
-        check(plan.hasBackhauls() && needsConstraintAssembly(plan),
-              "a plan with backhauls is scored on the assembly");
         plan.vehicles[0].capacity = 5;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "deliveries first: peak 6");
         // 2 0 3 1: leaves with 6, collects 3 (9), drops 3 (6), collects 3
@@ -2272,14 +2329,13 @@ VehicleRoutePlan deadlinePlan(int kind) {
 }
 
 void verifyVehicleDeadlineOnCorePath() {
-    std::printf("== (t) Vehicle::maxEndTime on the core path ==\n");
+    std::printf("== (t) Vehicle::maxEndTime ==\n");
     static const char* const kNames[] = {"no waiting", "waiting, time-window segments",
                                          "two profiles", "waiting, walked"};
     for (int kind = 0; kind < 4; ++kind) {
         VehicleRoutePlan plan = deadlinePlan(kind);
         DecomposedCalculator assembly;
         addDefaultConstraints(assembly);
-        CoreCalculator incremental;
         std::mt19937_64 rng(static_cast<std::uint64_t>(70 + kind));
         int mismatches = 0;
         bool bites = false;
@@ -2288,13 +2344,11 @@ void verifyVehicleDeadlineOnCorePath() {
             if (round % 10 == 0) plan.vehicles[2].visitIndices.clear();  // an idle deadline
             plan.rebuildUnassignedPool();
             const Score plugin = scoreWith(assembly, plan);
-            incremental.rebuild(plan);
-            const Score fast = currentScore(incremental);
             const Score full = ScoreCalculator::score(plan);
-            if (!(plugin == full) || !(fast == full)) {
+            if (!(plugin == full)) {
                 if (++mismatches <= 3) {
-                    std::printf("  MISMATCH @round %d: plugin=%s full=%s incremental=%s\n", round,
-                                plugin.str().c_str(), full.str().c_str(), fast.str().c_str());
+                    std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                                plugin.str().c_str(), full.str().c_str());
                 }
             }
             // The deadlines bite: the same layout without them scores higher.
@@ -2303,14 +2357,14 @@ void verifyVehicleDeadlineOnCorePath() {
             bites = bites || ScoreCalculator::score(none).hard > full.hard;
         }
         check(mismatches == 0,
-              std::string(kNames[kind]) +
-                      ": assembly == full recompute == incremental on 200 layouts");
+              std::string(kNames[kind]) + ": assembly == full recompute on 200 layouts");
         check(bites, std::string(kNames[kind]) + ": the vehicles' deadlines are charged");
 
         // Incremental == full along a random walk, and every preview == the
         // applied score.
         plan.rebuildUnassignedPool();
-        CoreCalculator walker;
+        DecomposedCalculator walker;
+        addDefaultConstraints(walker);
         optimaru::Editor<VehicleRoutePlan> editor(plan, walker);
         using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
         int walkMismatches = 0;
@@ -2430,8 +2484,6 @@ void verifyAlikeVehicles() {
     other.vehicles[3].breaks.push_back(Break{});
     check(!Descriptor::lists_alike(other, 0, 3), "a vehicle with breaks: not alike");
 
-    CoreCalculator monolith;
-    check(monolith.alike_lists_score_alike(), "the core path scores alike vehicles alike");
     DecomposedCalculator defaults;
     addDefaultConstraints(defaults);
     check(!defaults.alike_lists_score_alike(), "an assembly answers once reset");
@@ -2463,7 +2515,7 @@ void verifyAlikeVehicles() {
 
     // Two kinds of three vehicles (capacity 1000 and 500), all but the first empty: one empty
     // vehicle of each kind when grouped, every one when not; and moving a visit into any empty
-    // vehicle of one kind previews the same score, on the core path and on the assembly.
+    // vehicle of one kind previews the same score.
     VehicleRoutePlan mixed = buildRandomInstance(8, 6, /*seed=*/22);
     for (std::size_t v = 0; v < mixed.vehicles.size(); ++v) {
         const std::string id = mixed.vehicles[v].id;
@@ -2488,23 +2540,17 @@ void verifyAlikeVehicles() {
           "grouped: the next of a kind when one is skipped");
     check(visited(-1, false) == std::vector<int>{1, 2, 3, 4, 5},
           "not grouped: every empty vehicle");
-    CoreCalculator core;
-    core.rebuild(mixed);
     DecomposedCalculator assembly;
     addDefaultConstraints(assembly);
     assembly.rebuild(mixed);
     bool same = true;
     for (int p = 0; p < 4; ++p) {
-        for (optimaru::Objective<VehicleRoutePlan>* objective :
-             {static_cast<optimaru::Objective<VehicleRoutePlan>*>(&core),
-              static_cast<optimaru::Objective<VehicleRoutePlan>*>(&assembly)}) {
-            optimaru::Score a, b, c, d;
-            const bool served = objective->preview_segment_move(0, p, 1, 1, 0, a) &&
-                                objective->preview_segment_move(0, p, 1, 2, 0, b) &&
-                                objective->preview_segment_move(0, p, 1, 3, 0, c) &&
-                                objective->preview_segment_move(0, p, 1, 5, 0, d);
-            same = same && served && a == b && c == d;
-        }
+        optimaru::Score a, b, c, d;
+        const bool served = assembly.preview_segment_move(0, p, 1, 1, 0, a) &&
+                            assembly.preview_segment_move(0, p, 1, 2, 0, b) &&
+                            assembly.preview_segment_move(0, p, 1, 3, 0, c) &&
+                            assembly.preview_segment_move(0, p, 1, 5, 0, d);
+        same = same && served && a == b && c == d;
     }
     check(same, "a visit previews the same score in every empty vehicle of its kind");
 

@@ -655,8 +655,8 @@ void testGroupWithNoRoomWaits() {
     check(waitingCount(plan) == 3 && everyVisitOnce(plan), "and the four other visits are routed");
 
     // The same through solve(plan), which has no calculator to be told about:
-    // a plan with groups is scored with the default assembly there too. On the
-    // four core constraints the three visits would be routed apart and look fine.
+    // it scores on the default assembly too. On the four core constraints
+    // (ScoreCalculator) the three visits would be routed apart and look fine.
     VehicleRoutePlan core = buildRandomInstance(7, 2, /*seed=*/9);
     for (Vehicle& vehicle : core.vehicles) vehicle.maxStops = 2;
     for (int v : {0, 1, 2}) core.visits[static_cast<std::size_t>(v)].groupIndex = 0;
@@ -793,7 +793,8 @@ void testCalculateScore() {
     check(ScoreCalculator::score(onCoreRules).hard > split.hard,
           "which the four core constraints leave out (" + onCoreRules.score.str() + ")");
 
-    // Without a group of two or more, it is the core score.
+    // Without a group of two or more (and no vehicle limit), the default
+    // assembly scores as the four core constraints do.
     VehicleRoutePlan free = buildRandomInstance(24, 3, /*seed=*/13);
     Solver(stepLimited(1000)).solve(free);
     VehicleRoutePlan again = free;

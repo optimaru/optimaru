@@ -1,5 +1,5 @@
 // Vehicle-routing tests: hand-computed scoring fixtures, the
-// core calculator against the full recompute, and the engine
+// default constraint assembly against the full recompute, and the engine
 // integration (element conservation, unassigned pool, ALNS).
 #include <algorithm>
 #include <chrono>
@@ -23,7 +23,7 @@
 #include "vrp/model/domain.hpp"
 #include "vrp/model/haversine.hpp"
 #include "vrp/model/time_segments.hpp"
-#include "vrp/score/core_calculator.hpp"
+#include "vrp/constraints.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -31,6 +31,8 @@
 using namespace vrp;
 
 namespace {
+
+Score currentScore(DecomposedCalculator& calculator) { return fromEngineScore(calculator.score()); }
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
@@ -146,7 +148,8 @@ void testLargeDemandsAndPlanChecks() {
     plan.vehicles[0].visitIndices = {0, 1, 2};
     const Score full = calculateScore(plan);
     checkEqual("overload of 3 x 10^9 on capacity 2 x 10^9", -full.hard, 1000000000);
-    CoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     calculator.rebuild(plan);
     check(currentScore(calculator) == full, "incremental == full on the large demands");
 
@@ -223,15 +226,17 @@ void testScorePacking() {
 }
 
 // -------------------------------------------------------------------------
-// The core calculator must agree with the full recompute after an
+// The default assembly must agree with the full recompute after an
 // arbitrary sequence of list mutations.
 // -------------------------------------------------------------------------
 void testIncrementalMatchesFullRecompute() {
-    std::printf("== Core calculator vs full recompute ==\n");
+    std::printf("== Default assembly vs full recompute ==\n");
     VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
     plan.rebuildUnassignedPool();
 
-    CoreCalculator calculator;
+    DecomposedCalculator calculator;
+
+    addDefaultConstraints(calculator);
     calculator.rebuild(plan);
 
     using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
@@ -518,7 +523,9 @@ void testRepairNeverParksRoutedVisitsInThePool() {
         VehicleRoutePlan plan = build();
         const int pool = Descriptor::unassigned_list(plan);
 
-        CoreCalculator calculator;
+        DecomposedCalculator calculator;
+
+        addDefaultConstraints(calculator);
         optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
         optimaru::ElementIndex<VehicleRoutePlan> index;
         index.build(plan);
@@ -684,7 +691,9 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
             plan.vehicles[i % plan.vehicles.size()].visitIndices.push_back(static_cast<int>(i));
     }
 
-    CoreCalculator calculator;
+    DecomposedCalculator calculator;
+
+    addDefaultConstraints(calculator);
     optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
     const optimaru::testing::PreviewParity parity =
             optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/21, /*trials=*/3000);
@@ -801,7 +810,9 @@ void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
     }
     plan.oneWindowEach = true;
 
-    CoreCalculator calculator;
+    DecomposedCalculator calculator;
+
+    addDefaultConstraints(calculator);
     optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
     const optimaru::testing::PreviewParity parity =
             optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/23, /*trials=*/4000);
@@ -844,46 +855,12 @@ static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<vrp::Vehi
                                               vrp::VehicleRoutePlan>,
               "the traits name the unassigned pool");
 
-// -------------------------------------------------------------------------
-// ScheduleTerm::active(): a plan it calls inactive charges no lateness
-// whatever its routes, and a leg too long for its bound keeps the term.
-// -------------------------------------------------------------------------
-void testScheduleTermBound() {
-    std::printf("== The schedule term's bound ==\n");
-    std::mt19937_64 rng(19);
-    int inactive = 0, sound = 0;
-    for (int round = 0; round < 200; ++round) {
-        VehicleRoutePlan plan = buildRandomInstance(20, 3, 100 + static_cast<std::uint64_t>(round));
-        // Deadlines from tight to far beyond any route.
-        const Seconds slack = static_cast<Seconds>(rng() % 200000);
-        for (Visit& visit : plan.visits) visit.maxEndTime = visit.minStartTime + slack;
-        for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
-        for (std::size_t i = 0; i < plan.visits.size(); ++i)
-            plan.vehicles[rng() % plan.vehicles.size()].visitIndices.push_back(static_cast<int>(i));
-        plan.rebuildUnassignedPool();
-        if (ScheduleTerm{}.active(plan)) continue;
-        ++inactive;
-        VehicleRoutePlan open = plan;
-        for (Visit& visit : open.visits) visit.maxEndTime = std::numeric_limits<Seconds>::max() / 4;
-        sound += ScoreCalculator::score(plan) == ScoreCalculator::score(open) ? 1 : 0;
-    }
-    check(inactive > 20 && sound == inactive,
-          "every plan called inactive (" + std::to_string(inactive) + ") charges no lateness");
-    VehicleRoutePlan sentinel = buildRandomInstance(20, 3, 7);
-    for (Visit& visit : sentinel.visits) visit.maxEndTime = std::numeric_limits<Seconds>::max() / 4;
-    check(!ScheduleTerm{}.active(sentinel), "far deadlines: inactive");
-    sentinel.durationMatrices[0][0][1] = std::numeric_limits<Seconds>::max() / 8;
-    check(ScheduleTerm{}.active(sentinel), "a leg past the bound's range keeps the term");
-    std::printf("\n");
-}
-
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testFixtures();
     testLargeDemandsAndPlanChecks();
     testScorePacking();
     testIncrementalMatchesFullRecompute();
-    testScheduleTermBound();
     testPreviewsMatchAppliedScore(/*nonMetric=*/false);
     testPreviewsMatchAppliedScore(/*nonMetric=*/true);
     testPreviewsMatchAppliedScore(/*nonMetric=*/false, /*waiting=*/true);

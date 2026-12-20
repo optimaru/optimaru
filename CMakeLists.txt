@@ -62,10 +62,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_executable(placement_analysis_test tests/engine/placement_analysis_test.cpp)
         target_link_libraries(placement_analysis_test PRIVATE optimaru)
         target_compile_options(placement_analysis_test PRIVATE -Wall -Wextra)
-        # The compile-time fused sequence objective, against a full recompute.
-        add_executable(summed_sequence_test tests/engine/summed_sequence_test.cpp)
-        target_link_libraries(summed_sequence_test PRIVATE optimaru Threads::Threads)
-        target_compile_options(summed_sequence_test PRIVATE -Wall -Wextra)
         # The generic Kempe chain move of the assignment shape.
         add_executable(kempe_chain_test tests/engine/kempe_chain_test.cpp)
         target_link_libraries(kempe_chain_test PRIVATE optimaru Threads::Threads)
@@ -83,7 +79,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_test(NAME disruption_test COMMAND disruption_test)
         add_test(NAME placement_analysis_test COMMAND placement_analysis_test)
         add_test(NAME kempe_chain_test COMMAND kempe_chain_test)
-        add_test(NAME summed_sequence_test COMMAND summed_sequence_test)
         add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 

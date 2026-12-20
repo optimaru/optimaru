@@ -1,7 +1,7 @@
 #ifndef VRP_CONSTRAINTS_MAX_TRAVEL_TIME_COST_HPP
 #define VRP_CONSTRAINTS_MAX_TRAVEL_TIME_COST_HPP
 
-#include "vrp/constraints/common.hpp"
+#include "vrp/constraints/route_sums.hpp"
 
 namespace vrp {
 
@@ -10,7 +10,7 @@ namespace vrp {
 // cost per vehicle = max(0, driving seconds - maxTravelTime) while
 // maxTravelTime > 0; 0 = within the limit, or no limit set (the pool list
 // costs 0).
-struct MaxTravelTimeCost final : detail::PerVehicleConstraint {
+struct MaxTravelTimeCost final : detail::MeasuredUnitConstraint<MaxTravelTimeCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
 
@@ -18,7 +18,7 @@ struct MaxTravelTimeCost final : detail::PerVehicleConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxTravelTimeCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("maxTravelTimeCost", weight, kDefaultLevel) {}
+        : MeasuredUnitConstraint("maxTravelTimeCost", weight, kDefaultLevel) {}
 
 protected:
     bool costsNothingOn(const Vehicle& vehicle) const override {
@@ -26,14 +26,9 @@ protected:
     }
 
 public:
-    // A vehicle without the limit costs 0 whatever its route: a preview
-    // there needs no route written out. With the limit, cost() reads the
-    // written-out route.
-    bool supports_piecewise_preview() const override { return true; }
-    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
-                        int /*count*/, double& out) const override {
-        if (!detail::isPool(p, u) && !(p.vehicles[u].maxTravelTime <= 0)) return false;
-        out = 0.0;
+    bool measure(const detail::RouteSumsContext::Route& route, std::int64_t& out) const {
+        const Seconds limit = route.vehicle().maxTravelTime;
+        out = limit <= 0 ? 0 : std::max<std::int64_t>(0, route.travelSeconds() - limit);
         return true;
     }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {

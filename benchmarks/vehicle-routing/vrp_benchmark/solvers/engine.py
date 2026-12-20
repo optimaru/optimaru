@@ -108,9 +108,9 @@ def _vrptw_windows(instance: CvrpInstance) -> dict[int, tuple[int, int, int]]:
 
 
 def solve(instance: CvrpInstance, seconds: float, seed: int) -> SolverOutcome:
-    # Monolithic fast path: the default constraints are exactly the CVRP and
-    # VRPTW objective here (travel time is the distance), and monolith-vs-plugin
-    # score parity is a standing vrp_plugin_test gate.
+    # The default constraints are exactly the CVRP and VRPTW objective here
+    # (travel time is the distance); vrp_plugin_test holds them to the reference
+    # full recompute on such plans.
     solution = solve_request(make_request(instance, seconds=seconds, seed=seed))
     return SolverOutcome(
         routes=[[int(stop.visit_id) for stop in stops] for stops in solution.routes.values()],

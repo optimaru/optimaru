@@ -1,7 +1,7 @@
 #ifndef VRP_CONSTRAINTS_MAX_ROUTE_DURATION_COST_HPP
 #define VRP_CONSTRAINTS_MAX_ROUTE_DURATION_COST_HPP
 
-#include "vrp/constraints/common.hpp"
+#include "vrp/constraints/route_sums.hpp"
 
 namespace vrp {
 
@@ -10,7 +10,7 @@ namespace vrp {
 // above Vehicle::maxRouteDuration. Raw cost per vehicle = max(0, end time -
 // departure time - maxRouteDuration) seconds while maxRouteDuration > 0;
 // 0 = within the limit, or no limit set (the pool list costs 0).
-struct MaxRouteDurationCost final : detail::PerVehicleConstraint {
+struct MaxRouteDurationCost final : detail::MeasuredUnitConstraint<MaxRouteDurationCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
 
@@ -18,7 +18,7 @@ struct MaxRouteDurationCost final : detail::PerVehicleConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxRouteDurationCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("maxRouteDurationCost", weight, kDefaultLevel) {}
+        : MeasuredUnitConstraint("maxRouteDurationCost", weight, kDefaultLevel) {}
 
 protected:
     bool costsNothingOn(const Vehicle& vehicle) const override {
@@ -26,14 +26,13 @@ protected:
     }
 
 public:
-    // A vehicle without the limit costs 0 whatever its route: a preview
-    // there needs no route written out. With the limit, cost() reads the
-    // written-out route.
-    bool supports_piecewise_preview() const override { return true; }
-    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
-                        int /*count*/, double& out) const override {
-        if (!detail::isPool(p, u) && !(p.vehicles[u].maxRouteDuration <= 0)) return false;
-        out = 0.0;
+    bool measure(const detail::RouteSumsContext::Route& route, std::int64_t& out) const {
+        const Vehicle& vehicle = route.vehicle();
+        out = 0;
+        if (vehicle.maxRouteDuration <= 0 || route.empty()) return true;
+        Seconds end = 0;
+        if (!route.end(end)) return false;
+        out = std::max<Seconds>(0, end - vehicle.departureTime - vehicle.maxRouteDuration);
         return true;
     }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {

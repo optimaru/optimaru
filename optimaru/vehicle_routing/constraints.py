@@ -1,11 +1,10 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`Solver(cfg).solve(plan)`) enables the four core constraints and
-`vehicle_max_end_time_cost`; the per-vehicle route-policy constraints cost 0 while their
-parameter is 0, and the others are not scored there. The
+`Solver(cfg).solve(plan)` scores on the default constraints, the list `get_constraints()`
+returns; the per-vehicle route-policy constraints cost 0 while their parameter is 0. The
 travel distance, enclosing-circle radius, route duration and latency are opt-in
 objectives with default weight 0.
-This module is the alternative path next to it: pick constraints, change weights, change
+This module picks the constraints instead: pick constraints, change weights, change
 levels, shape the cost, and pass the list to `solve_with_constraints`.
 
 A constraint list reads one way: one class call per constraint::
@@ -69,10 +68,9 @@ mechanically, so there is no hand-maintained alias table — check them with
 `vrp.list_constraints()`. Module-level instance names use the same snake_case,
 so they match the strings `list_constraints()` prints.
 
-`parallel_solver_count` applies on the plugin path: every start scores on its own copy
-of the picks (in C++, only the `Solver::solve` overload that takes one caller-owned
-calculator stays a single start). The driving-time-guided selection does not apply there.
-Details are in the comments of `cpp/vrp/solver.hpp`.
+`parallel_solver_count` applies to every solve: every start scores on its own copy
+of the constraints (in C++, only the `Solver::solve` overload that takes one caller-owned
+calculator stays a single start). Details are in the comments of `cpp/vrp/solver.hpp`.
 """
 
 from dataclasses import dataclass

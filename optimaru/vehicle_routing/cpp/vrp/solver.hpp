@@ -40,8 +40,7 @@ namespace vrp {
 // construction runs and a group operator joins the move mix
 // (vrp/search/moves/group_moves.hpp), which carries a group between vehicles as one unit.
 // The two constraints are scored by visitGroupCost and visitOrderCost, which belong
-// to the constraint assembly, so solve(plan) hands a plan with groups to the
-// default assembly instead of scoring it on the four core constraints.
+// to the default constraint assembly that solve(plan) scores every plan on.
 //
 // Profile visits: a vehicle's ProfileVisits entry names the visits it may not
 // serve and those it is preferred for (profileForbiddenVisitCost,
@@ -67,8 +66,8 @@ public:
     //                     constant in wall-time as the per-step cost rises
     //                     (measured on CVRPLIB Set X; see solver.cpp)
     //   on_new_best       (steps, bestScore). bestScore has the same three
-    //                     levels as the final plan.score of the same solve: on
-    //                     the plugin path both are read off the calculator
+    //                     levels as the final plan.score of the same solve:
+    //                     both are read off the constraint assembly
     //                     before the medium fold, so a soft total of 10^9 or
     //                     more stays on soft in both.
     //   acceptance        the shared AcceptanceConfig: the rule (late
@@ -161,10 +160,10 @@ public:
         // descend (relocate / swap / 2-opt / 2-opt* / Or-opt / CROSS around
         // each visit's nearby neighbours) until the touched routes are locally
         // optimal, and let the acceptor judge the result. 0 disables it. It
-        // runs on move previews, which every VRP path serves: from the
-        // prefix sums and time-window segments of the core calculator
-        // (core_calculator.hpp), and a per-component re-cost of the
-        // candidate routes on the plugin path (DecomposedObjective).
+        // runs on move previews, which the constraint assembly serves
+        // (DecomposedObjective): from shared prefix sums and time-window
+        // segments (constraints/route_sums.hpp), and a per-component re-cost
+        // of the written-out candidate route for the components that need it.
         //
         // Defaults measured on CVRPLIB X-n289-k60 / X-n895-k37 (10s, seeds
         // 0-1, mean gap to BKS): off 12.5%; weight 0.05 with ruin 5-15 and
@@ -249,14 +248,8 @@ public:
 
     // Solves in place: mutates plan.vehicles[*].visitIndices and
     // plan.unassignedVisitIndices, and stores the best score found in
-    // plan.score. Scored on the four core constraints and the vehicles' own
-    // deadlines (vehicleMaxEndTimeCost on Vehicle::maxEndTime, scored as the
-    // default assembly scores it); the other vehicle limits (maxTravelTime,
-    // maxRouteDuration, maxStops, minLoadRatio, fixedCost,
-    // maxRouteRadiusMeters) are not scored here: pass an assembly (the
-    // overloads below) for a plan that sets one. Unless the plan has visit
-    // groups or profile visit lists (needsConstraintAssembly): then on the
-    // default constraint assembly (vrp/constraints.hpp), every start on an
+    // plan.score. Scored on the default constraint assembly
+    // (vrp/constraints.hpp, addDefaultConstraints), every start on an
     // assembly of its own (the factory overload below).
     void solve(VehicleRoutePlan& plan);
 
@@ -286,7 +279,7 @@ public:
     // is called once per start, on the calling thread and before any start
     // runs, so it may read state that is not thread-safe. on_new_best reports
     // the first start only, and a start that reaches the target stops the
-    // others, as on the core constraints. With one start this is the overload above
+    // others. With one start this is the overload above
     // on the one calculator the factory makes.
     void solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculator);
 
@@ -335,25 +328,8 @@ void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 // reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
-// Whether the four core constraints (and vehicleMaxEndTimeCost, which
-// ScoreCalculator and the core calculator score too) leave something of the plan unscored:
-// visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
-// visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
-// capacity dimensions (hasCapacityDimensions), loads picked up on the route
-// (hasPickups), backhauls (hasBackhauls) or reload stops (hasReloads).
-// solve(plan) and calculateScore score such a plan on the default assembly,
-// which also holds backhaulOrderCost for the vehicles that keep their
-// backhauls last.
-inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
-    return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
-           plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasLoadProfiles();
-}
-
 // The score of a plan as it stands, the way solve(plan) scores it: on the
-// four core constraints and vehicleMaxEndTimeCost (ScoreCalculator::score),
-// unless the plan has
-// something those constraints do not price (needsConstraintAssembly): then on
-// the default constraint assembly.
+// default constraint assembly.
 // Refreshes the derived fields and stores the score in plan.score. Throws
 // std::invalid_argument for the groups and orders solve() refuses.
 Score calculateScore(VehicleRoutePlan& plan);

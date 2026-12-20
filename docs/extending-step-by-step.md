@@ -367,7 +367,8 @@ A use case is the same code in fixed places. For a use case `<uc>` with the C++ 
 
 A constraint on by default also goes into the use case's hand-written default calculators
 (`score/score_calculator.cpp`, `score/incremental_calculator.cpp`), which `solve()` without picks
-uses; its plugin test checks that both agree. The full list is in
+uses; its plugin test checks that both agree. Vehicle routing has no such calculators: every
+solve scores on its constraint assembly, so a weight above 0 is the whole change. The full list is in
 [Extending a use case](extending.md), and `docs/use-cases/<slug>/extending.md` walks through these
 steps in one use case's real files, from a Python pick to the default path
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one).

@@ -14,8 +14,8 @@ namespace vrp {
 
 namespace {
 
-// The full recompute is the core of the default assembly, so it reads the
-// same constants the components carry. Integral, so every level is computed
+// The reference full recompute of the default assembly's core constraints,
+// so it reads the same constants the components carry. Integral, so every level is computed
 // in int64 (the medium weight is in medium units; toEngineScore folds it).
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
