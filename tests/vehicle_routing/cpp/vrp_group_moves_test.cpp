@@ -793,12 +793,13 @@ void testCalculateScore() {
     check(ScoreCalculator::score(onCoreRules).hard > split.hard,
           "which the four core constraints leave out (" + onCoreRules.score.str() + ")");
 
-    // Without a group of two or more, it is the core score.
+    // Without a group of two or more, and with no vehicle limit set, the default
+    // constraints score as the core five do.
     VehicleRoutePlan free = buildRandomInstance(24, 3, /*seed=*/13);
     Solver(stepLimited(1000)).solve(free);
     VehicleRoutePlan again = free;
     check(calculateScore(free) == ScoreCalculator::score(again),
-          "a plan without groups scores on the four core constraints");
+          "a plan without groups or limits scores as the core five do");
 
     // And it refuses what solve() refuses.
     VehicleRoutePlan stranger = buildRandomInstance(6, 2, /*seed=*/3);

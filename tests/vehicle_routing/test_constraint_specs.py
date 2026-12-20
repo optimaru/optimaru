@@ -69,6 +69,24 @@ def solve(constraints=None, seconds=0.4, seed=7):
     return plan
 
 
+def test_solve_without_constraints_scores_the_vehicle_limits():
+    """`Solver.solve(plan)` scores on the default constraints: a vehicle's `fixed_cost` and
+    `max_stops` are charged without asking for them (they were left out before)."""
+    cfg = vrp.SolverConfig()
+    cfg.stop.step_limit = 2000
+    plan = small_plan()
+    for vehicle in plan.vehicles:
+        vehicle.fixed_cost = 5000.0
+        vehicle.max_stops = 2
+    vrp.Solver(cfg).solve(plan)
+    costs = vrp.constraint_costs(plan)
+    assert sum(costs["vehicle_fixed_cost"]["costs"]) > 0
+    assert str(plan.score) == str(vrp.calculate_score(plan))
+    # Two stops a vehicle at most: the rest wait in the pool, priced on medium.
+    assert all(len(v.visit_indices) <= 2 for v in plan.vehicles)
+    assert sum(costs["max_stops_cost"]["costs"]) == 0
+
+
 def test_list_constraints_matches_the_spec_names():
     """Names carried by specs must be names the core actually knows."""
     # Unit constraints first, the two global constraints (visit_group_cost, unassigned_visits_cost) after.

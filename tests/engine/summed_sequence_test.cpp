@@ -6,7 +6,9 @@
 //       leg), with and without the segment term's deadlines binding
 //   (c) a segment term that says it is inactive is skipped
 //   (d) a solve under ScoreChecks::Full
+//   (e) a term with knobs (TermInstance), against weighted_cost
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -399,6 +401,120 @@ void verifyInactive() {
     std::printf("\n");
 }
 
+// A term with knobs: the load over capacity, priced by four instances (a whole
+// weight on hard, a fractional weight with an exponent, a literal offset that
+// charges a raw 0, a whole weight on soft), against weighted_cost per vehicle.
+struct KnobLoadTerm {
+    static constexpr int kSlots = 1;
+    std::vector<optimaru::TermInstance> instances[kSlots];
+    using Sum = std::int64_t;
+    static constexpr bool kElements = true;
+    static constexpr bool kLegs = false;
+    Sum element(const Plan& plan, int job) const {
+        return plan.jobs[static_cast<std::size_t>(job)].load;
+    }
+    template <typename Emit>
+    void costs(const Plan& plan, int list, Sum load, Emit&& emit) const {
+        if (isPool(plan, list)) return;
+        emit(0, std::max<std::int64_t>(
+                        0, load - plan.vehicles[static_cast<std::size_t>(list)].capacity));
+    }
+};
+using Knobbed = optimaru::SummedSequenceObjective<Domain, KnobLoadTerm, DriveTerm, PoolTerm>;
+
+const std::vector<optimaru::TermInstance> kKnobs = {
+        {"over", 3.0, optimaru::Level::Hard, 1.0, 0.0, true},
+        {"overSq", 0.37, optimaru::Level::Soft, 1.5, 0.0, true},
+        {"literal", 1.0, optimaru::Level::Soft, 1.0, 3.0, false},
+        {"whole", 2.0, optimaru::Level::Soft, 1.0, 0.0, true}};
+
+optimaru::Score recomputeKnobbed(const Plan& plan) {
+    std::int64_t hard = 0, medium = 0;
+    double soft = 0.0;
+    for (std::size_t l = 0; l < plan.lists.size(); ++l) {
+        if (isPool(plan, static_cast<int>(l))) {
+            for (int job : plan.lists[l])
+                medium += plan.jobs[static_cast<std::size_t>(job)].penalty;
+            continue;
+        }
+        const Vehicle& v = plan.vehicles[l];
+        std::int64_t load = 0, driving = 0;
+        int at = v.depot;
+        for (int job : plan.lists[l]) {
+            const Job& j = plan.jobs[static_cast<std::size_t>(job)];
+            driving += static_cast<std::int64_t>(std::abs(j.x - at)) * v.speed;
+            load += j.load;
+            at = j.x;
+        }
+        if (v.returns && !plan.lists[l].empty())
+            driving += static_cast<std::int64_t>(std::abs(v.depot - at)) * v.speed;
+        const auto raw = static_cast<double>(std::max<std::int64_t>(0, load - v.capacity));
+        for (const optimaru::TermInstance& k : kKnobs) {
+            const double value =
+                    optimaru::weighted_cost(k.weight, raw, k.exponent, k.offset, k.clip);
+            if (k.level == optimaru::Level::Hard) {
+                hard += std::llround(value);
+            } else {
+                soft += value;
+            }
+        }
+        soft += static_cast<double>(driving);
+    }
+    return Domain::score(hard, static_cast<double>(medium), soft);
+}
+
+void verifyKnobs() {
+    std::printf("== (e) a term with knobs ==\n");
+    Plan plan = randomPlan(40, 5, /*tight=*/false, 29);
+    Knobbed calculator;
+    std::get<0>(calculator.terms()).instances[0] = kKnobs;
+    calculator.rebuild(plan);
+    const optimaru::Score initial = calculator.score();
+    check(optimaru::scores_agree(initial, recomputeKnobbed(plan)),
+          "whole and fractional weights, an exponent and a literal offset: as weighted_cost");
+    // 2000 list edits, then each undone in reverse: the total returns to where it began.
+    using Traits = optimaru::SolutionTraits<Plan>;
+    std::mt19937_64 rng(31);
+    struct Edit {
+        int from, at, to, into;
+    };
+    std::vector<Edit> edits;
+    int wrong = 0;
+    for (int step = 0; step < 2000; ++step) {
+        const int from = optimaru::random_index(rng, Traits::list_count(plan));
+        if (Traits::list_size(plan, from) == 0) continue;
+        const int at = optimaru::random_index(rng, Traits::list_size(plan, from));
+        const int to = optimaru::random_index(rng, Traits::list_count(plan));
+        calculator.before_list_edit(from);
+        const int job = Traits::remove_element(plan, from, at);
+        calculator.after_list_edit(from);
+        const int into = optimaru::random_index(rng, Traits::list_size(plan, to) + 1);
+        calculator.before_list_edit(to);
+        Traits::insert_element(plan, to, into, job);
+        calculator.after_list_edit(to);
+        edits.push_back({from, at, to, into});
+        if (step % 50 == 0)
+            wrong += optimaru::scores_agree(calculator.score(), recomputeKnobbed(plan)) ? 0 : 1;
+    }
+    check(wrong == 0, "the knobbed score follows the edits");
+    for (auto e = edits.rbegin(); e != edits.rend(); ++e) {
+        calculator.before_list_edit(e->to);
+        const int job = Traits::remove_element(plan, e->to, e->into);
+        calculator.after_list_edit(e->to);
+        calculator.before_list_edit(e->from);
+        Traits::insert_element(plan, e->from, e->at, job);
+        calculator.after_list_edit(e->from);
+    }
+    const optimaru::Score back = calculator.score();
+    check(back.hard == initial.hard && std::fabs(back.soft - initial.soft) <= 1e-9,
+          "after the edits are undone the total is where it began");
+    optimaru::Editor<Plan> editor(plan, calculator);
+    const optimaru::testing::PreviewParity parity =
+            optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/6, /*trials=*/3000);
+    check(parity.all_equal() && parity.declined == 0, "its previews equal the applied score");
+    std::printf("\n");
+}
+
 void verifySolve() {
     std::printf("== (d) a solve under ScoreChecks::Full ==\n");
     Plan plan = randomPlan(30, 4, /*tight=*/true, 17);
@@ -428,6 +544,7 @@ int main() {
     verifyPreviews();
     verifyMiddleRuns();
     verifyInactive();
+    verifyKnobs();
     verifySolve();
     std::printf("%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures,
                 failures == 1 ? "" : "s");

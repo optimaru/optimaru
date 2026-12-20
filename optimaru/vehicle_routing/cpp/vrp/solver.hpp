@@ -40,8 +40,8 @@ namespace vrp {
 // construction runs and a group operator joins the move mix
 // (vrp/search/moves/group_moves.hpp), which carries a group between vehicles as one unit.
 // The two constraints are scored by visitGroupCost and visitOrderCost, which belong
-// to the constraint assembly, so solve(plan) hands a plan with groups to the
-// default assembly instead of scoring it on the four core constraints.
+// to the default constraint assembly that every solve scores on; the search
+// on such a plan runs on the assembly itself, not on fused terms.
 //
 // Profile visits: a vehicle's ProfileVisits entry names the visits it may not
 // serve and those it is preferred for (profileForbiddenVisitCost,

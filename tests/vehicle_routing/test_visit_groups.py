@@ -339,7 +339,7 @@ def test_to_plan_numbers_the_groups_in_input_order_and_resolves_after():
 @pytest.mark.parametrize("entry", ["solve", "Solver.solve"])
 def test_every_entry_point_scores_groups_on_a_plan_without_being_asked(entry):
     # No vehicle takes both visits of the group (one visit each), so it has to wait whole.
-    # Scored on the four core constraints alone, routing the two apart would look feasible and better.
+    # Without visit_group_cost, routing the two apart would look feasible and better.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g"), visit("b", "g")], vehicles))
     config = vrp.SolverConfig()

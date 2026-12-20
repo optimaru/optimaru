@@ -203,6 +203,10 @@ struct TermInstance {
 template <typename Domain, typename... Terms>
 class SummedSequenceObjective final : public Objective<typename Domain::Solution> {
     static_assert(sizeof...(Terms) > 0, "SummedSequenceObjective needs at least one term");
+    // The levels arrive as their totals: medium and soft as doubles, which a
+    // parameter of another type would truncate without a word.
+    static_assert(std::is_same_v<decltype(&Domain::score), Score (*)(std::int64_t, double, double)>,
+                  "Domain::score takes (std::int64_t hard, double medium, double soft)");
 
 public:
     using Solution = typename Domain::Solution;
@@ -248,6 +252,12 @@ public:
                     soft += static_cast<Real>(value);
                     break;
             }
+        }
+        // A whole weighted cost of a knobbed instance: on the level the double
+        // path below puts it, medium on soft for a domain without a medium fold.
+        void add_whole(Level level, std::int64_t value) {
+            constexpr MediumFold kFold = MediumFoldOf<Solution>::value;
+            add(level == Level::Medium && !kFold.has_medium() ? Level::Soft : level, value);
         }
         // A weighted cost of a knobbed instance: rounded and checked as the
         // decomposed objective accumulates it.
@@ -781,8 +791,8 @@ private:
                         const SlotPlan& plan = plans[slot];
                         if (plan.single_whole && raw < 2147483648 && raw > -2147483648) {
                             if (raw != 0 || !plan.zero_at_zero) {
-                                levels.add(plan.level,
-                                           plan.weight * static_cast<std::int64_t>(raw));
+                                levels.add_whole(plan.level,
+                                                 plan.weight * static_cast<std::int64_t>(raw));
                             }
                             return;
                         }
@@ -791,8 +801,8 @@ private:
                         if (raw == 0 && k.zero_at_zero) continue;
                         if constexpr (std::is_integral_v<decltype(raw)>) {
                             if (k.whole && raw < 2147483648 && raw > -2147483648) {
-                                levels.add(k.level,
-                                           k.whole_weight * static_cast<std::int64_t>(raw));
+                                levels.add_whole(k.level,
+                                                 k.whole_weight * static_cast<std::int64_t>(raw));
                                 continue;
                             }
                         }
