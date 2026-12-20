@@ -13,10 +13,8 @@ struct TeacherGapCost final : TeacherDayMaskConstraint {
     static constexpr double kDefaultWeight = 20.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
-    explicit TeacherGapCost(double weight = kDefaultWeight,
-                            std::shared_ptr<TeacherMaskHub> hub = nullptr)
-        : TeacherDayMaskConstraint("teacherGapCost", weight, kDefaultLevel, TeacherMaskHub::kGap,
-                                   std::move(hub)) {}
+    explicit TeacherGapCost(double weight = kDefaultWeight)
+        : TeacherDayMaskConstraint("teacherGapCost", weight, kDefaultLevel, TeacherMaskHub::kGap) {}
 };
 
 }  // namespace st::canon

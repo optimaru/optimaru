@@ -102,11 +102,6 @@ void ScheduleEvaluator::markChanged(int row) {
     markOnce(isPending_, pending_, row);
 }
 
-void ScheduleEvaluator::markAllChanged() {
-    if (dataMode_ || schedule_ == nullptr) return;
-    for (int r = 0; r < schedule_->rowCount(); ++r) markChanged(r);
-}
-
 void ScheduleEvaluator::applyPending() {
     const SemiconductorSchedule& schedule = *schedule_;
     for (int row : pending_) {

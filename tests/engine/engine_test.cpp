@@ -1949,6 +1949,175 @@ void testMemberChangeGlobalConstraint() {
     check(thrown, "on_unit_changed, which the objective never calls for it, throws");
 }
 
+// The squared loads again, kept by a shared context that hears every join
+// and leave itself; two globals read it and are sent no change.
+struct TaLoadContext final : optimaru::SharedConstraintContext {
+    std::vector<long> counts;
+    long squares = 0;
+    int heard = 0;
+    std::uint64_t built = ~std::uint64_t{0};
+    void build(const std::vector<std::vector<int>>& members_per_unit) {
+        if (built == generation) return;
+        built = generation;
+        counts.clear();
+        squares = 0;
+        for (const auto& m : members_per_unit) {
+            counts.push_back(static_cast<long>(m.size()));
+            squares += counts.back() * counts.back();
+        }
+    }
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int unit, int, bool joined) override {
+        ++heard;
+        const long before = counts[unit];
+        counts[unit] += joined ? 1 : -1;
+        squares += counts[unit] * counts[unit] - before * before;
+    }
+};
+
+struct TaContextBalance final : optimaru::GlobalConstraint<TaskAssignment> {
+    TaContextBalance(std::string name, bool through, const char* key = "ta.loads")
+        : GlobalConstraint(std::move(name), 1.0, optimaru::Level::Soft),
+          through(through),
+          key(key) {}
+    bool through;
+    const char* key;
+    TaLoadContext* context = nullptr;
+    int told = 0;
+    const char* shared_context_key() const override { return key; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<TaLoadContext>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& shared) override {
+        context = static_cast<TaLoadContext*>(&shared);
+    }
+    bool notified_through_context() const override { return through; }
+    void reset(const TaskAssignment&,
+               const std::vector<std::vector<int>>& members_per_unit) override {
+        context->build(members_per_unit);
+    }
+    void on_unit_changed(const TaskAssignment&, int, const std::vector<int>&) override { ++told; }
+    double cost() const override { return static_cast<double>(context->squares); }
+};
+
+// A plain context, which hears nothing itself.
+struct TaQuietContext final : optimaru::SharedConstraintContext {};
+struct TaQuietReader final : optimaru::GlobalConstraint<TaskAssignment> {
+    TaQuietReader() : GlobalConstraint("quiet", 1.0, optimaru::Level::Soft) {}
+    const char* shared_context_key() const override { return "ta.quiet"; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<TaQuietContext>();
+    }
+    bool notified_through_context() const override { return true; }
+    void reset(const TaskAssignment&, const std::vector<std::vector<int>>&) override {}
+    void on_unit_changed(const TaskAssignment&, int, const std::vector<int>&) override {}
+    double cost() const override { return 0.0; }
+};
+
+// Adds a TaContextBalance and hands back the instance the objective keeps.
+TaContextBalance& addBalance(optimaru::DecomposedObjective<TaskAssignment>& calc, std::string name,
+                             bool through) {
+    auto owned = std::make_unique<TaContextBalance>(std::move(name), through);
+    TaContextBalance& kept = *owned;
+    calc.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(std::move(owned)));
+    return kept;
+}
+
+void testContextHearsMemberChanges() {
+    std::printf("== SharedConstraintContext::hears_member_changes ==\n");
+    TaskAssignment s = buildTaskInstance();
+    for (int t = 0; t < 6; ++t) s.assignment[t] = t % 4;
+    optimaru::DecomposedObjective<TaskAssignment> calc;
+    TaContextBalance& first = addBalance(calc, "first", true);
+    TaContextBalance& second = addBalance(calc, "second", true);
+    calc.rebuild(s);
+    auto fresh = [&s] {
+        optimaru::DecomposedObjective<TaskAssignment> other;
+        other.emplace<TaJoinBalance>();
+        other.rebuild(s);
+        return other.score();
+    };
+    auto change = [&](int entity, int value) {
+        calc.before_assign(entity);
+        s.assignment[entity] = value;
+        calc.after_assign(entity);
+    };
+    check(first.context == second.context, "the two globals share one context");
+    std::mt19937_64 rng(11);
+    bool agrees = true;
+    int events = 0;
+    for (int step = 0; step < 500; ++step) {
+        const int task = static_cast<int>(rng() % 6);
+        const int worker = (rng() % 8 == 0) ? -1 : static_cast<int>(rng() % 4);
+        // The same value again is no change at all.
+        if (worker != s.assignment[task])
+            events += (s.assignment[task] >= 0 ? 1 : 0) + (worker >= 0 ? 1 : 0);
+        change(task, worker);
+        const Score once = fresh();
+        if (!(calc.score() == Score{0, 2.0 * once.soft})) agrees = false;
+    }
+    check(agrees, "both globals read the context's total, equal to a fresh reset, 500 moves");
+    check(first.context->heard == events,
+          "the context hears each join and leave once, not once per global");
+    check(first.told == 0 && second.told == 0, "the globals themselves are sent no change");
+
+    // A rolled-back batched move: the context hears the inverse writes too.
+    const Score before = calc.score();
+    calc.begin_trial();
+    calc.begin_batch();
+    change(0, (s.assignment[0] + 1) % 4);
+    change(1, (s.assignment[1] + 2) % 4);
+    calc.end_batch();
+    calc.begin_rollback();
+    calc.begin_batch();
+    change(1, (s.assignment[1] + 2) % 4);
+    change(0, (s.assignment[0] + 3) % 4);
+    calc.end_batch();
+    calc.end_trial(false);
+    check(calc.score() == before, "a rolled-back move restores the context's total");
+
+    // A global sent its changes as usual next to the context: told on every
+    // change, the context still hears each once.
+    optimaru::DecomposedObjective<TaskAssignment> mixed;
+    TaContextBalance& listening = addBalance(mixed, "listening", false);
+    TaContextBalance& through = addBalance(mixed, "through", true);
+    mixed.rebuild(s);
+    const int heardBefore = listening.context->heard;
+    const int task = 2;
+    const int target = (s.assignment[task] + 1) % 4;
+    const int moved = (s.assignment[task] >= 0 ? 1 : 0) + 1;
+    mixed.before_assign(task);
+    s.assignment[task] = target;
+    mixed.after_assign(task);
+    check(listening.context->heard - heardBefore == moved && listening.told == moved &&
+                  through.told == 0,
+          "a global that answers false is still told of each unit, the context hears each "
+          "change once");
+
+    std::string refusal;
+    try {
+        optimaru::DecomposedObjective<TaskAssignment> quiet;
+        quiet.emplace<TaQuietReader>();
+        quiet.rebuild(s);
+    } catch (const std::logic_error& error) {
+        refusal = error.what();
+    }
+    check(refusal.find("quiet: notified_through_context() needs a shared context") == 0,
+          "a global notified through a context that hears nothing is refused at reset");
+
+    refusal.clear();
+    try {
+        optimaru::DecomposedObjective<TaskAssignment> keyless;
+        auto owned = std::make_unique<TaContextBalance>("keyless", true, nullptr);
+        keyless.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(std::move(owned)));
+        keyless.rebuild(s);
+    } catch (const std::logic_error& error) {
+        refusal = error.what();
+    }
+    check(refusal.find("keyless: notified_through_context() needs a shared context") == 0,
+          "... and so is one with no shared context at all");
+}
+
 void testDecomposedDeltaCalculator() {
     std::printf("== DecomposedObjective (delta path vs fallback vs recompute) ==\n");
     TaskAssignment s = buildTaskInstance();
@@ -4357,6 +4526,7 @@ int main() {
     testExpandedMoves();
     testDecomposedDeltaCalculator();
     testMemberChangeGlobalConstraint();
+    testContextHearsMemberChanges();
     testWeightZeroIsLeftOutOfTheMoves();
     testDecomposedListPreviews();
     testDecomposedPiecewisePreviews();

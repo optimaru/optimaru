@@ -148,6 +148,18 @@ struct SharedConstraintContext {
     // first read is the cheaper design (see the VRP RouteSumsContext).
     virtual void on_list_changed(int /*list*/) {}
 
+    // assignment shape, optional: the same for one join or leave. A context
+    // that answers true here (sampled at reset) hears every one of them once,
+    // through on_member_changed, before the unit constraints and the globals
+    // do: inside a batch too, and the inverse writes of a rolled-back move,
+    // so an aggregate it folds from them must be exactly reversible. The
+    // place for a projection several components read (per-owner busy masks,
+    // say), kept up once per change however many components share it. Like
+    // on_list_changed, it reads the solution a constraint handed it in its
+    // reset.
+    virtual bool hears_member_changes() const { return false; }
+    virtual void on_member_changed(int /*unit*/, int /*entity*/, bool /*joined*/) {}
+
     // Non-zero while the objective prices one move preview (every candidate
     // unit's piecewise_cost(), then every global's piecewise_preview_cost()),
     // and a different number for every preview; 0 outside one. A unit has one
@@ -611,6 +623,16 @@ struct GlobalConstraint : ConstraintMetadata {
     // unit constraint at weight 0 out of its moves (compile_unit_dispatch).
     virtual bool idle_at_weight_zero() const { return false; }
 
+    // Optional: true when everything this global's cost() reads lives in its
+    // shared context (shared_context_key) and that context hears every change
+    // itself: SharedConstraintContext::hears_member_changes on an assignment,
+    // on_list_changed (which every context hears) on a sequence. The
+    // objective then sends this global no change at all; it still resets it
+    // and asks its cost(). Twenty globals that select their term out of one
+    // shared view cost one notification per change instead of twenty. A
+    // global that answers true without such a context is refused at reset.
+    virtual bool notified_through_context() const { return false; }
+
     // Whether the cost can differ between two lists that lists_alike (solution_traits.hpp) calls
     // alike, i.e. whether the constraint reads anything of a list beyond what lists_alike
     // compares (a list's id, a table keyed by it). The objective groups the alike empty lists
@@ -803,7 +825,10 @@ public:
         // metadata overrides take effect at reset, when the cached per-unit
         // contributions are rebuilt against them anyway.
         // A global that is idle at weight 0 (GlobalConstraint::
-        // idle_at_weight_zero) is in none of the three notification lists.
+        // idle_at_weight_zero) is in none of the three notification lists,
+        // nor is one notified through its context (notified_through_context).
+        // A context that hears member changes hears them whether or not its
+        // readers are idle.
         member_change_globals_.clear();
         unit_change_globals_.clear();
         notified_globals_.clear();
@@ -811,7 +836,9 @@ public:
         for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
             GlobalConstraint<Solution>* pointer = global_constraints_[g].get();
             const bool idle = pointer->weight == 0.0 && pointer->idle_at_weight_zero();
-            if (!idle) {
+            const bool through_context = pointer->notified_through_context();
+            if (through_context) require_listening_context(g);
+            if (!idle && !through_context) {
                 notified_globals_.push_back(pointer);
                 if (pointer->supports_member_change()) {
                     member_change_globals_.push_back(pointer);
@@ -823,6 +850,12 @@ public:
                                      pointer->level == Level::Hard, pointer->level == Level::Medium,
                                      pointer->supports_piecewise_preview(), pointer->offset,
                                      pointer->clip, idle});
+        }
+        member_change_contexts_.clear();
+        if constexpr (Traits::shape == Shape::Assignment) {
+            for (SharedConstraintContext* context : shared_context_list_) {
+                if (context->hears_member_changes()) member_change_contexts_.push_back(context);
+            }
         }
         globals_previewed_ = globals_serve_previews();
         globals_previewed_for_ = global_constraints_.size();
@@ -2112,6 +2145,9 @@ private:
     void touch_unit_member_changed(int unit, int entity, bool joined) {
         moved_since_reset_ = true;
         if (trial_active_ && !rollback_active_) save_unit_for_trial(unit);
+        for (SharedConstraintContext* context : member_change_contexts_) {
+            context->on_member_changed(unit, entity, joined);
+        }
         const std::vector<int>& m = members_[unit];
         const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
         for (UnitConstraintDeltaGroup<Solution>* group : delta_group_ptrs_) {
@@ -2527,6 +2563,21 @@ private:
         }
     }
 
+    // A global notified through its context (GlobalConstraint::
+    // notified_through_context) needs a context that hears every change.
+    void require_listening_context(std::size_t g) const {
+        const SharedConstraintContext* context = global_context_[g];
+        bool listens = context != nullptr;
+        if constexpr (Traits::shape == Shape::Assignment) {
+            listens = listens && context->hears_member_changes();
+        }
+        if (!listens) {
+            throw std::logic_error(global_constraints_[g]->name +
+                                   ": notified_through_context() needs a shared context that "
+                                   "hears every change");
+        }
+    }
+
     void save_unit_for_trial(int unit) {
         if (!trial_active_ || rollback_active_ || saved_units_[unit]) return;
         saved_units_[unit] = 1;
@@ -2601,7 +2652,10 @@ private:
     std::vector<GlobalConstraint<Solution>*> member_change_globals_;
     std::vector<GlobalConstraint<Solution>*> unit_change_globals_;
     std::vector<GlobalConstraint<Solution>*> notified_globals_;  // both, registration order
-    std::vector<GlobalScoreEntry> global_score_;                 // all globals, registration order
+    // assignment: the shared contexts that hear every join and leave
+    // (SharedConstraintContext::hears_member_changes), sampled at reset.
+    std::vector<SharedConstraintContext*> member_change_contexts_;
+    std::vector<GlobalScoreEntry> global_score_;  // all globals, registration order
     std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> delta_groups_;
     std::vector<UnitConstraintDeltaGroup<Solution>*> delta_group_ptrs_;  // dense view
     std::vector<UnitDispatchEntry> dispatch_;     // per unit: compiled entries, contiguous

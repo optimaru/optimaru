@@ -121,7 +121,7 @@ accident:
 | --- | --- | --- | --- |
 | `constraints/slot/` | `GroupableSlotConstraint` | the six per-slot constraints (conflicts, disallowed slots, room capacity, avoided and non-preferred periods) | one `SlotDeltaGroup` evaluates all six per member change |
 | `constraints/global/` | `MemberChangeGlobalConstraint` | per course, per block group, unassigned lessons, the two structural constraints | own totals, kept in `on_member_changed()` |
-| `constraints/teacher/` | `TeacherDayMaskConstraint` | the five per-(teacher, day) mask constraints | one `TeacherMaskHub` per assembly; each constraint reads one of its metrics |
+| `constraints/teacher/` | `TeacherDayMaskConstraint` | the five per-(teacher, day) mask constraints | one `TeacherMaskHub` per assembly, a shared context that hears each change once; each constraint reads one of its metrics |
 | `constraints/class_gap_cost.hpp` | `MemberChangeGlobalConstraint` | `classGapCost` | its own class-day masks |
 
 The example reads only the slot and the lessons on it, so it is a plain

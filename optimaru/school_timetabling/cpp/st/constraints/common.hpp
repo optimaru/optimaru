@@ -59,8 +59,9 @@ namespace st::canon {
 //   - the per-slot family carries a delta_group_key, so the calculator
 //     compiles every present member into ONE SlotDeltaGroup evaluate per
 //     member change (monolithic count maps instead of member re-scans);
-//   - the per-(teacher, day) mask family shares ONE TeacherMaskHub
-//     projection per assembly instead of five private copies.
+//   - the per-(teacher, day) mask family reads ONE TeacherMaskHub, a shared
+//     context of the calculator that hears each change once, instead of
+//     five private copies.
 // Both are transparent to partial assemblies and metadata overrides.
 //
 // The conventions every use case shares are described once: editing an

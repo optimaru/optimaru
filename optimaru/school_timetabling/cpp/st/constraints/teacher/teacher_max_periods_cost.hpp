@@ -15,10 +15,9 @@ struct TeacherMaxPeriodsCost final : TeacherDayMaskConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
-    explicit TeacherMaxPeriodsCost(double weight = kDefaultWeight,
-                                   std::shared_ptr<TeacherMaskHub> hub = nullptr)
+    explicit TeacherMaxPeriodsCost(double weight = kDefaultWeight)
         : TeacherDayMaskConstraint("teacherMaxPeriodsCost", weight, kDefaultLevel,
-                                   TeacherMaskHub::kMaxPeriods, std::move(hub)) {}
+                                   TeacherMaskHub::kMaxPeriods) {}
 };
 
 }  // namespace st::canon

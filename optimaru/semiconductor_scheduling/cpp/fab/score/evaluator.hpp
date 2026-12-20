@@ -38,7 +38,6 @@ public:
     // `row`'s decision value is changing (or has changed): before or after
     // the write, any number of times.
     void markChanged(int row);
-    void markAllChanged();
     const RawTotals& totals();
 
     // Steps decoded since reset (diagnostics: the incremental saving).

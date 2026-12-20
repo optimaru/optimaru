@@ -10,16 +10,14 @@ namespace st::canon {
 // (teacherMaxPeriodsCost, teacherMaxConsecutivePeriodsCost, teacherGapCost,
 // teacherWorkdayCost, teacherFreeDayCost):
 // ONE occupancy/busy-mask table with every family metric folded per flip —
-// exactly the monolithic setTeacherDayMask. Family members subscribing to
-// the same hub receive the identical join/leave stream from the calculator
-// (globals are all notified per member change), so the hub applies each
-// event once — on the first subscriber's call — and absorbs the remaining
-// subscriberCount-1 duplicate deliveries by counting. A component
-// constructed without a hub gets a private one (standalone components stay
-// correct; assemblies wire one hub across the family to erase the 5x
-// duplicated projection upkeep). A hub must only ever be shared by
-// constraints registered with the SAME calculator.
-class TeacherMaskHub {
+// exactly the monolithic setTeacherDayMask. It is the family's shared
+// context (key kTeacherMaskKey): the calculator owns one per assembly, every
+// family member of that calculator reads it, and it hears each join and
+// leave once itself (hears_member_changes), however many members — repeats
+// included — read it.
+inline constexpr const char* kTeacherMaskKey = "st.teacher-mask";
+
+class TeacherMaskHub final : public optimaru::SharedConstraintContext {
 public:
     enum Metric {
         kMaxPeriods = 0,             // teacherMaxPeriodsCost: daily + weekly
@@ -30,16 +28,10 @@ public:
         kMetricCount = 5
     };
 
-    void addSubscriber() { ++subscribers_; }
-    void removeSubscriber() { --subscribers_; }
-
+    // Rebuilt once per calculator reset, by the first member reset.
     void reset(const Timetable& table, const std::vector<std::vector<int>>& members_per_unit) {
-        if (skipResets_ > 0) {
-            --skipResets_;
-            return;
-        }
-        skipResets_ = subscribers_ - 1;
-        skipEvents_ = 0;
+        if (resetGeneration_ == generation) return;
+        resetGeneration_ = generation;
         masks_.reset(table.teacherCount, table.slotCount(), table.dayCount);
         week_.assign(table.teacherCount, 0);
         totals_.fill(0);
@@ -69,24 +61,19 @@ public:
         }
         for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
             for (int entity : members_per_unit[unit])
-                applyLesson(table, static_cast<int>(unit), entity,
-                            /*joined=*/true);
+                applyLesson(static_cast<int>(unit), entity, /*joined=*/true);
         }
     }
 
-    void on_member_changed(const Timetable& table, int unit, int entity, bool joined) {
-        if (skipEvents_ > 0) {
-            --skipEvents_;
-            return;
-        }
-        skipEvents_ = subscribers_ - 1;
-        applyLesson(table, unit, entity, joined);
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int unit, int entity, bool joined) override {
+        applyLesson(unit, entity, joined);
     }
 
     std::int64_t total(Metric metric) const { return totals_[metric]; }
 
 private:
-    void applyLesson(const Timetable& /*table*/, int slot, int entity, bool joined) {
+    void applyLesson(int slot, int entity, bool joined) {
         const int day = slotDay_[slot];
         const std::uint16_t bit = slotBit_[slot];
         for (int k = teacherOff_[entity]; k < teacherOff_[entity + 1]; ++k) {
@@ -139,58 +126,48 @@ private:
     std::vector<int> teacherOff_;
     std::vector<std::int32_t> teacherIds_;
     std::array<std::int64_t, kMetricCount> totals_{};
-    int subscribers_ = 0;
-    int skipResets_ = 0;
-    int skipEvents_ = 0;
+    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
-// Shared base of the mask family: a thin subscriber that forwards its
-// reset/event stream to the hub and reads back one metric total. The level
-// is the member's kDefaultLevel (the knobs re-state it per instance).
-struct TeacherDayMaskConstraint : MemberChangeGlobalConstraint {
+// Shared base of the mask family: reads one metric total of the hub, which
+// hears every change itself, so the calculator notifies the member of none
+// (notified_through_context). The level is the member's kDefaultLevel (the
+// knobs re-state it per instance).
+struct TeacherDayMaskConstraint : optimaru::GlobalConstraint<Timetable> {
     TeacherDayMaskConstraint(std::string constraint_name, double constraintWeight,
-                             optimaru::Level constraintLevel, TeacherMaskHub::Metric metric,
-                             std::shared_ptr<TeacherMaskHub> hub)
-        : MemberChangeGlobalConstraint(std::move(constraint_name), constraintWeight,
-                                       constraintLevel),
-          metric_(metric),
-          hub_(hub != nullptr ? std::move(hub) : std::make_shared<TeacherMaskHub>()) {
-        hub_->addSubscriber();
-    }
-    ~TeacherDayMaskConstraint() override { hub_->removeSubscriber(); }
+                             optimaru::Level constraintLevel, TeacherMaskHub::Metric metric)
+        : optimaru::GlobalConstraint<Timetable>(std::move(constraint_name), constraintWeight,
+                                                constraintLevel),
+          metric_(metric) {}
+    // A copy would read the hub of the calculator the original was added to.
     TeacherDayMaskConstraint(const TeacherDayMaskConstraint&) = delete;
     TeacherDayMaskConstraint& operator=(const TeacherDayMaskConstraint&) = delete;
+
+    const char* shared_context_key() const override { return kTeacherMaskKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<TeacherMaskHub>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        hub_ = static_cast<TeacherMaskHub*>(&context);
+    }
+    bool notified_through_context() const override { return true; }
 
     void reset(const Timetable& table,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(table);
         hub_->reset(table, members_per_unit);
     }
-    void on_member_changed(const Timetable& table, int unit, const std::vector<int>& /*members*/,
-                           int entity, bool joined) override {
-        hub_->on_member_changed(table, unit, entity, joined);
+    // Unreachable: the hub hears the changes (notified_through_context).
+    void on_unit_changed(const Timetable& /*table*/, int /*unit*/,
+                         const std::vector<int>& /*members*/) override {
+        throw std::logic_error(name + ": on_unit_changed is unreachable (the hub hears changes)");
     }
     double cost() const override { return static_cast<double>(hub_->total(metric_)); }
 
-    const std::shared_ptr<TeacherMaskHub>& maskHub() const { return hub_; }
-
 private:
     TeacherMaskHub::Metric metric_;
-    std::shared_ptr<TeacherMaskHub> hub_;
+    TeacherMaskHub* hub_ = nullptr;  // the calculator's, bound when added
 };
-
-// Finds a hub to share when adding a mask-family component to `calculator`:
-// the hub of an already-registered family member, or nullptr (the new
-// component then creates its own). Assembly helpers use this so every
-// family member of one calculator shares one projection.
-inline std::shared_ptr<TeacherMaskHub> sharedTeacherMaskHub(
-        const DecomposedCalculator& calculator) {
-    for (const auto& global : calculator.global_constraint_list()) {
-        const auto* member = dynamic_cast<const TeacherDayMaskConstraint*>(global.get());
-        if (member != nullptr) return member->maskHub();
-    }
-    return nullptr;
-}
 
 }  // namespace st::canon
 

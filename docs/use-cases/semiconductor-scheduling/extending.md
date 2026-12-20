@@ -96,8 +96,8 @@ by the engine.
 
 All twenty derive from `ScheduleViewConstraint` in
 [`constraints/common.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/constraints/common.hpp).
-The base binds the shared view, passes every value change to it and returns the view's total for the
-component's `Term` from `cost()`. A component therefore adds no virtual function. It names its
+The base binds the shared view, which hears every value change itself (`hears_member_changes`), and
+returns the view's total for the component's `Term` from `cost()`. A component therefore adds no virtual function. It names its
 `Term` and holds its formula as a static function over one unit; the evaluator and the full
 recompute call that function. Pick the unit by what the constraint reads:
 
