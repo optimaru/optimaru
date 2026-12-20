@@ -51,13 +51,19 @@
 //       pickup-and-delivery visits left out), the checks that refuse a
 //       backhaul reload stop or pickup, and a ScoreChecks::Full solve(plan)
 //       of a rear-loaded fleet that ends with every backhaul last
-//   (t) the vehicle's own deadline (Vehicle::maxEndTime) on the monolithic
-//       path: the default assembly, ScoreCalculator::score and the
-//       incremental calculator agree on random layouts of a plan without
+//   (t) the vehicle's own deadline (Vehicle::maxEndTime) on the core
+//       path: the default assembly, ScoreCalculator::score and the core
+//       calculator agree on random layouts of a plan without
 //       waiting, one with waiting (time-window segments) and one with two
 //       profiles, open routes and round trips, and a vehicle that is late
-//       even idle; the incremental calculator's previews equal the applied
+//       even idle; the core calculator's previews equal the applied
 //       score; a ScoreChecks::Full solve(plan) ends on the assembly's score
+//   (u) alike vehicles, and the vehicles each per-vehicle constraint evaluates
+//   (v) marking near a change
+//   (w) time windows in the nearby lists
+//   (x) the walk memo of RouteSumsContext: an answer with the earliest
+//       deadline serves a question without it, not the other way round, and
+//       a list change ends it
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -66,6 +72,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -80,10 +87,11 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "vrp/constraints.hpp"
+#include "vrp/constraints/route_sums.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/model/nearby.hpp"
-#include "vrp/score/incremental_calculator.hpp"
+#include "vrp/score/core_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -330,8 +338,8 @@ void verifyFullAssertSolve() {
 // them generically (candidate contents re-costed per component), and the one
 // global in the default set answers through its preview contract. The demo
 // plan has morning/afternoon windows that open after departure, i.e. it is a
-// waiting plan: the monolithic calculator walks it, the assembly re-costs it,
-// and both must match the applied score.
+// waiting plan: the core calculator times it from the time-window segments,
+// the assembly re-costs it, and both must match the applied score.
 // -------------------------------------------------------------------------
 struct PreviewlessGlobal final : VrpGlobalConstraint {
     PreviewlessGlobal() : VrpGlobalConstraint("previewless", 1.0, optimaru::Level::Soft) {}
@@ -2155,14 +2163,14 @@ VehicleRoutePlan deadlinePlan(int kind) {
 }
 
 void verifyVehicleDeadlineOnCorePath() {
-    std::printf("== (t) Vehicle::maxEndTime on the monolithic path ==\n");
+    std::printf("== (t) Vehicle::maxEndTime on the core path ==\n");
     static const char* const kNames[] = {"no waiting", "waiting, time-window segments",
                                          "two profiles", "waiting, walked"};
     for (int kind = 0; kind < 4; ++kind) {
         VehicleRoutePlan plan = deadlinePlan(kind);
         DecomposedCalculator assembly;
         addDefaultConstraints(assembly);
-        VehicleRoutingIncrementalScoreCalculator incremental;
+        CoreCalculator incremental;
         std::mt19937_64 rng(static_cast<std::uint64_t>(70 + kind));
         int mismatches = 0;
         bool bites = false;
@@ -2172,7 +2180,7 @@ void verifyVehicleDeadlineOnCorePath() {
             plan.rebuildUnassignedPool();
             const Score plugin = scoreWith(assembly, plan);
             incremental.rebuild(plan);
-            const Score fast = incremental.current_score();
+            const Score fast = currentScore(incremental);
             const Score full = ScoreCalculator::score(plan);
             if (!(plugin == full) || !(fast == full)) {
                 if (++mismatches <= 3) {
@@ -2193,7 +2201,7 @@ void verifyVehicleDeadlineOnCorePath() {
         // Incremental == full along a random walk, and every preview == the
         // applied score.
         plan.rebuildUnassignedPool();
-        VehicleRoutingIncrementalScoreCalculator walker;
+        CoreCalculator walker;
         optimaru::Editor<VehicleRoutePlan> editor(plan, walker);
         using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
         int walkMismatches = 0;
@@ -2313,7 +2321,7 @@ void verifyAlikeVehicles() {
     other.vehicles[3].breaks.push_back(Break{});
     check(!Descriptor::lists_alike(other, 0, 3), "a vehicle with breaks: not alike");
 
-    VehicleRoutingIncrementalScoreCalculator monolith;
+    CoreCalculator monolith;
     check(monolith.alike_lists_score_alike(), "the core path scores alike vehicles alike");
     DecomposedCalculator defaults;
     addDefaultConstraints(defaults);
@@ -2371,7 +2379,7 @@ void verifyAlikeVehicles() {
           "grouped: the next of a kind when one is skipped");
     check(visited(-1, false) == std::vector<int>{1, 2, 3, 4, 5},
           "not grouped: every empty vehicle");
-    VehicleRoutingIncrementalScoreCalculator core;
+    CoreCalculator core;
     core.rebuild(mixed);
     DecomposedCalculator assembly;
     addDefaultConstraints(assembly);
@@ -2470,6 +2478,34 @@ void verifyAlikeVehicles() {
               "a backhaul: backhaulOrderCost evaluates only the rear-loaded vehicle");
         mixed.visits[0].backhaul = false;
         mixed.vehicles[2].backhaulsLast = false;
+    }
+    for (const char* name : {"profileForbiddenVisitCost", "profilePreferredVisitCost"}) {
+        // The profile visit lists. No vehicle while no entry lists a visit. Once vehicle 0's
+        // entry lists one: only vehicle 0 for the forbidden visits (a vehicle whose entry
+        // forbids nothing costs nothing), every vehicle for the preferred ones (a vehicle
+        // without the preference pays for serving a visit another vehicle prefers).
+        const bool forbidden = std::string(name) == "profileForbiddenVisitCost";
+        DecomposedCalculator profiles;
+        ConstraintAssembly picked = defaultConstraints();
+        picked.only({name});
+        picked.into(profiles);
+        mixed.profileVisits = {ProfileVisits{}};
+        mixed.vehicles[0].profileVisitsIndex = 0;
+        profiles.rebuild(mixed);
+        const auto& constraint = *profiles.unit_constraint_list().front();
+        check(constraint.scoped_units()->empty(),
+              std::string("an entry that lists no visit: ") + name + " evaluates no vehicle");
+        (forbidden ? mixed.profileVisits[0].forbiddenVisitIndices
+                   : mixed.profileVisits[0].preferredVisitIndices) = {0};
+        profiles.rebuild(mixed);
+        const std::vector<int>* scope = constraint.scoped_units();
+        check(forbidden ? scope->size() == 1 && scope->front() == 0
+                        : scope->size() == mixed.vehicles.size(),
+              std::string(name) + (forbidden
+                                           ? " evaluates only the vehicle that forbids a visit"
+                                           : " evaluates every vehicle once a visit is preferred"));
+        mixed.profileVisits.clear();
+        mixed.vehicles[0].profileVisitsIndex = -1;
     }
     std::printf("\n");
 }
@@ -2594,6 +2630,53 @@ void verifyTimeWindowProximity() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (x) The walk memo. maxEndTimeCost (with the earliest deadline) and
+// travelTimeCost (without) ask RouteSumsContext::walk about the same
+// candidate route in turn; the last answer is kept until a list changes.
+// -------------------------------------------------------------------------
+void verifyWalkMemo() {
+    std::printf("== (x) The walk memo ==\n");
+    using Walk = detail::RouteSumsContext::PieceWalk;
+    VehicleRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/41);
+    plan.vehicles[0].visitIndices = {0, 1, 2, 3};
+    plan.vehicles[1].visitIndices = {4, 5, 6, 7};
+    plan.vehicles[2].visitIndices = {8, 9};
+    plan.rebuildUnassignedPool();
+    for (std::size_t i = 0; i < plan.visits.size(); ++i)
+        plan.visits[i].maxEndTime = hourMinute(12, 0) + static_cast<Seconds>(600 * i);
+    const optimaru::ListPiece pieces[] = {{0, 0, 2, false}, {1, 1, 4, true}, {-1, 10, 11, false}};
+    auto fresh = [&](bool withMinEnd) {
+        detail::RouteSumsContext context;
+        context.prepare(plan);
+        return context.walk(0, pieces, 3, withMinEnd);
+    };
+    auto same = [](const Walk& a, const Walk& b) {
+        return a.load == b.load && a.service == b.service && a.drive == b.drive &&
+               a.minEnd == b.minEnd && a.lastLocation == b.lastLocation && a.any == b.any;
+    };
+
+    detail::RouteSumsContext context;
+    context.prepare(plan);
+    const Walk without = context.walk(0, pieces, 3, /*withMinEnd=*/false);
+    check(without.minEnd == std::numeric_limits<Seconds>::max(),
+          "a walk without the deadline leaves it out");
+    const Walk with = context.walk(0, pieces, 3, /*withMinEnd=*/true);
+    check(same(with, fresh(true)) && with.minEnd == plan.visits[0].maxEndTime,
+          "the same pieces asked with the deadline are walked again, not served without it");
+    check(same(context.walk(0, pieces, 3, /*withMinEnd=*/false), with),
+          "an answer with the deadline serves a question without it");
+
+    // A list change between two identical questions: the memo ends with it.
+    plan.vehicles[0].visitIndices[1] = 11;
+    plan.unassignedVisitIndices = {1, 10};
+    context.on_list_changed(0);
+    const Walk changed = context.walk(0, pieces, 3, /*withMinEnd=*/true);
+    check(same(changed, fresh(true)) && !same(changed, with),
+          "after a list change the same pieces are walked on the new list");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2619,6 +2702,7 @@ int main() {
     verifyAlikeVehicles();
     verifyMarkChanged();
     verifyTimeWindowProximity();
+    verifyWalkMemo();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

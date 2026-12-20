@@ -161,10 +161,9 @@ public:
         // descend (relocate / swap / 2-opt / 2-opt* / Or-opt / CROSS around
         // each visit's nearby neighbours) until the touched routes are locally
         // optimal, and let the acceptor judge the result. 0 disables it. It
-        // runs on move previews, which every VRP path serves: O(1) from
-        // prefix sums on the monolithic path when no visit waits for its
-        // window, one walk of the candidate route when visits wait
-        // (incremental_calculator.hpp), and a per-component re-cost of the
+        // runs on move previews, which every VRP path serves: from the
+        // prefix sums and time-window segments of the core calculator
+        // (core_calculator.hpp), and a per-component re-cost of the
         // candidate routes on the plugin path (DecomposedObjective).
         //
         // Defaults measured on CVRPLIB X-n289-k60 / X-n895-k37 (10s, seeds
@@ -336,8 +335,8 @@ void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 // reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
-// Whether the four core constraints (and vehicleMaxEndTimeCost, which the
-// monolithic calculators score too) leave something of the plan unscored:
+// Whether the four core constraints (and vehicleMaxEndTimeCost, which
+// ScoreCalculator and the core calculator score too) leave something of the plan unscored:
 // visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
 // visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
 // capacity dimensions (hasCapacityDimensions), loads picked up on the route

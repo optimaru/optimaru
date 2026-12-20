@@ -361,6 +361,13 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   means no violation), structural constraints keep their level, and a domain
   with a medium level declares once how it folds into the hard/soft score
   (`MediumFold`).
+- **Fused sequence objectives**: `SummedSequenceObjective` builds a sequence
+  objective from a fixed list of terms at compile time: sums along a list
+  (per element and per leg, read off prefix sums) and segment summaries that
+  join runs in order (time-window segments, with a walk only where a run is
+  late). Every move preview is one loop over the pieces of the candidate
+  lists with each term's arithmetic inlined. Vehicle routing's default path
+  scores with it.
 - **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
   weighted total of each constraint, and `constraint_costs()` the raw per-unit
   costs, from which a caller re-prices an assembly without scoring again.
@@ -501,6 +508,8 @@ core/optimaru/
 │   │                             to and from the engine's Score
 │   ├── objective.hpp             Objective: the incremental scoring contract
 │   ├── decomposed_objective.hpp  per-unit and global constraint plugins
+│   ├── summed_sequence_objective.hpp  a sequence objective fused at compile
+│   │                             time from sum and segment terms
 │   └── constraint_assembly.hpp   default constraint set: weight / level /
 │                                 exponent / offset / clip / drop by name,
 │                                 repeated instances, info() catalog

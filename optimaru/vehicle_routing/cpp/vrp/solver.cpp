@@ -16,7 +16,7 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/nearby.hpp"
 #include "vrp/search/moves/group_moves.hpp"
-#include "vrp/score/incremental_calculator.hpp"
+#include "vrp/score/core_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/search/moves/visit_insertion.hpp"
 
@@ -553,7 +553,7 @@ void Solver::solve(VehicleRoutePlan& plan) {
     }
 
     optimaru::Settings engineConfig = buildEngineConfig(config_, plan);
-    VehicleRoutingIncrementalScoreCalculator calculator;
+    CoreCalculator calculator;
     optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
     engine.solve(plan, calculator);
