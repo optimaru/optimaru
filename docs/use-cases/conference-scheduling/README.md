@@ -9,7 +9,8 @@ one composite assignment variable `slotRoom = timeslotIndex * roomCount + roomIn
 
 - `optimaru/conference_scheduling/cpp/` — domain (`cs::ConferenceSchedule`), full-recompute
   `ScoreCalculator` (+ the C++ per-constraint `Breakdown`, one member per registry name),
-  O(delta) incremental calculator, ALNS solver wrapper, a demo
+  `ConferenceTallies` (every constraint's raw units kept up from the talk that moves, which
+  the incremental calculator and the constraint assembly both read), ALNS solver wrapper, a demo
   (`cs_demo`), tests (`cs_test`, `cs_plugin_test`).
   `optimaru/conference_scheduling/cpp/cs/constraints/` holds one component per constraint (`<subject>_cost.hpp`, plus
   `common.hpp`); `optimaru/conference_scheduling/cpp/cs/constraints.hpp` assembles the default set
@@ -97,8 +98,8 @@ needs a reference plan (it is not in minutes, so give it a weight in minutes).
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (timeslot, room) value: talks the reference plan put there that are now in another timeslot or room, or unscheduled (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
 
 `conference_scheduling.constraint_info()` reports exactly this table from the C++
-components (`kDefaultLevel` / `kDefaultWeight`), and the monolithic calculators read the
-same constants. The three `*_diversity_cost` rows are **rewards**: their raw cost is <= 0,
+components (`kDefaultLevel` / `kDefaultWeight`), and the default-weight totals
+(`Breakdown::hardTotal()` and the two soft ones) read the same constants. The three `*_diversity_cost` rows are **rewards**: their raw cost is <= 0,
 they are never hard (`level="hard"` raises `ValueError` on both solvers) and their level is
 not flippable (`level_flippable=False`). Every other constraint flips both ways
 (`level="hard"` / `level="soft"`). `audience_type_diversity_cost` rewards same-timeslot pairs
@@ -141,8 +142,8 @@ soft beyond ten minutes. This use case has no medium level: `level="medium"` rai
 the trajectory, the per-constraint breakdown and a moves/s estimate. It generates nothing:
 `benchmarks/conference-scheduling/dump_instances.py` writes the instances of the CP-SAT
 comparison (the demo conference and the generator's `days2` to `days5`), so a tuning run
-solves the problems the comparison solves. Engine figures use the monolithic incremental
-calculator (fast path), the same convention as school-timetabling.
+solves the problems the comparison solves. Engine figures use the incremental calculator
+(the default path), the same convention as school-timetabling.
 
 The defaults were tuned while the bench drew its own instances (up to 0.5.1): `scaled:N`
 below is a demo-like conference of N talks on a fixed 14 slots x 9 rooms = 126 cells (the
