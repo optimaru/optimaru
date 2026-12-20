@@ -3,7 +3,8 @@
 //   (a) every constraint verified in isolation against hand-computed
 //       breakdown units and spot-checked total scores
 //   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
+//       through the engine's Editor protocol (before/set/after), and every
+//       term of the tallies == the full recompute's, move by move
 //   (c) a random instance solved under ScoreChecks::ScoreChecks::Full
 //   (d) pinned talks keep their assignment through a solve; an easy instance
 //       reaches hard 0
@@ -15,9 +16,11 @@
 #include <string>
 #include <vector>
 
+#include "cs/constraints/common.hpp"
 #include "cs/model/domain.hpp"
 #include "cs/score/incremental_calculator.hpp"
 #include "cs/score/score_calculator.hpp"
+#include "cs/score/tallies.hpp"
 #include "cs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
@@ -604,6 +607,128 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
+// Every term of a breakdown, for comparing two of them member by member.
+#define CS_BREAKDOWN_TERMS(X)                \
+    X(talkTypeIncompatibilityCost)           \
+    X(roomUnavailabilityCost)                \
+    X(roomConflictCost)                      \
+    X(speakerUnavailabilityCost)             \
+    X(speakerConflictCost)                   \
+    X(talkPrerequisiteTalksCost)             \
+    X(talkMutuallyExclusiveTalksTagsCost)    \
+    X(consecutiveTalksPauseCost)             \
+    X(crowdControlRiskCost)                  \
+    X(speakerRequiredTimeslotTagsCost)       \
+    X(speakerProhibitedTimeslotTagsCost)     \
+    X(talkRequiredTimeslotTagsCost)          \
+    X(talkProhibitedTimeslotTagsCost)        \
+    X(speakerRequiredRoomTagsCost)           \
+    X(speakerProhibitedRoomTagsCost)         \
+    X(talkRequiredRoomTagsCost)              \
+    X(talkProhibitedRoomTagsCost)            \
+    X(themeTrackConflictCost)                \
+    X(themeTrackRoomChangeCost)              \
+    X(sectorConflictCost)                    \
+    X(audienceTypeThemeTrackConflictCost)    \
+    X(contentAudienceLevelFlowViolationCost) \
+    X(contentConflictCost)                   \
+    X(differentDayTalksCost)                 \
+    X(popularTalksRoomSizeCost)              \
+    X(speakerPreferredTimeslotTagsCost)      \
+    X(speakerUndesiredTimeslotTagsCost)      \
+    X(talkPreferredTimeslotTagsCost)         \
+    X(talkUndesiredTimeslotTagsCost)         \
+    X(speakerPreferredRoomTagsCost)          \
+    X(speakerUndesiredRoomTagsCost)          \
+    X(talkPreferredRoomTagsCost)             \
+    X(talkUndesiredRoomTagsCost)             \
+    X(speakerMakespanCost)                   \
+    X(audienceTypeDiversityCost)             \
+    X(audienceLevelDiversityCost)            \
+    X(languageDiversityCost)
+
+// The terms in which `actual` differs from `expected`, by name.
+std::string breakdownDifference(const Breakdown& actual, const Breakdown& expected) {
+    std::string differs;
+#define CS_COMPARE_TERM(term)                                                            \
+    if (actual.term != expected.term) {                                                  \
+        differs += std::string(differs.empty() ? "" : ", ") + #term + " " +              \
+                   std::to_string(actual.term) + " != " + std::to_string(expected.term); \
+    }
+    CS_BREAKDOWN_TERMS(CS_COMPARE_TERM)
+#undef CS_COMPARE_TERM
+    return differs;
+}
+
+// -------------------------------------------------------------------------
+// (b) Each term of the tallies == the full recompute's, across a random walk
+// of joins and leaves. The assembly's 37 components each read one term, so a
+// term that is wrong while the weighted total is right (two terms of one
+// default weight swapped) must fail here.
+// -------------------------------------------------------------------------
+void verifyTalliesPerTerm() {
+    std::printf("== (b) Verifying every tallies term == full recompute ==\n");
+    ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 11);
+    ScoreCalculator::prepare(c);
+    ConferenceTallies tallies;
+    tallies.reset(c);
+
+    std::mt19937_64 rng(321);
+    const int talkCount = c.talkCount();
+    const int valueCount = c.slotRoomCount();
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    const auto place = [&](int talk, int value) {
+        if (value < 0) {
+            tallies.retract(talk);
+        } else {
+            tallies.insert(talk, value);
+        }
+        c.talks[talk].slotRoom = value;
+    };
+
+    int mismatches = 0;
+    const int steps = 2000;
+    for (int step = 0; step < steps; ++step) {
+        if (unit(rng) < 0.75) {
+            const int talk = static_cast<int>(rng() % talkCount);
+            place(talk, unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % valueCount));
+        } else {
+            const int a = static_cast<int>(rng() % talkCount);
+            const int b = static_cast<int>(rng() % talkCount);
+            const int va = c.talks[a].slotRoom;
+            const int vb = c.talks[b].slotRoom;
+            place(a, vb);
+            place(b, va);
+        }
+        const std::string differs =
+                breakdownDifference(tallies.breakdown(), ScoreCalculator::breakdownOfPrepared(c));
+        if (!differs.empty() && ++mismatches <= 3) {
+            std::printf("  MISMATCH @step %d: %s\n", step, differs.c_str());
+        }
+    }
+    check(mismatches == 0, std::to_string(steps) + " random moves, every term == full recompute");
+
+    // The projection the components share counts a leave only while the talk
+    // still holds that value, so a move's join heard before its leave ends
+    // the same way.
+    BreakdownProjection projection;
+    projection.resetOnce(c);
+    int talk = 0;
+    while (talk < talkCount && c.talks[talk].slotRoom < 0) ++talk;
+    check(talk < talkCount, "the walk leaves a talk assigned");
+    if (talk < talkCount) {
+        const int from = c.talks[talk].slotRoom;
+        const int to = (from + 1) % valueCount;
+        projection.on_member_changed(to, talk, /*joined*/ true);
+        projection.on_member_changed(from, talk, /*joined*/ false);
+        c.talks[talk].slotRoom = to;
+        check(breakdownDifference(projection.breakdown(), ScoreCalculator::breakdownOfPrepared(c))
+                      .empty(),
+              "a join heard before the leave of the same move");
+    }
+    std::printf("\n");
+}
+
 // -------------------------------------------------------------------------
 // (c) ScoreChecks::Full solve: the engine cross-checks the incremental score
 // against a full reset + recompute after every single move and throws
@@ -675,6 +800,7 @@ void verifyPinnedSolve() {
 int main() {
     verifyConstraints();
     verifyIncremental();
+    verifyTalliesPerTerm();
     verifyFullAssertSolve();
     verifyPinnedSolve();
 

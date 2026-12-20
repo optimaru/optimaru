@@ -24,12 +24,12 @@ namespace cs {
 //
 // Decomposition strategy: BY PROJECTION, not by re-derivation.
 // -------------------------------------------------------------------------
-// Most of these 36 rules relate talks PAIRWISE — same room, same speaker,
+// Most of these 37 constraints relate talks PAIRWISE — same room, same speaker,
 // overlapping timeslots, shared tags, prerequisite chains, same-day grouping,
 // per-speaker makespans — so almost none of them decomposes per decision
 // value, and the pair semantics (which of `overlap`, `combined duration`,
-// `prevailing tags` a rule weighs, and over which join) are intricate enough
-// that re-deriving each one independently would be 36 chances to drift from
+// `prevailing tags` a constraint weighs, and over which join) are intricate enough
+// that re-deriving each one independently would be 37 chances to drift from
 // the reference.
 //
 // So every component here is a thin PROJECTION of one term out of
@@ -42,7 +42,7 @@ namespace cs {
 // is sent no change itself (notified_through_context).
 //
 // What that buys, which the default-weight calculator cannot offer:
-//   - assemble any SUBSET of the 36 rules;
+//   - assemble any SUBSET of the 37 constraints;
 //   - re-weight or re-level any of them per instance;
 //   - read exact per-constraint totals through constraint_totals().
 //
@@ -52,7 +52,7 @@ namespace cs {
 // no violation) in docs/extending.md. The monolithic calculators read the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. Each Breakdown member carries its component's
-// registry name. The three *DiversityCost rules are rewards: they return
+// registry name. The three *DiversityCost constraints are rewards: they return
 // negative costs and are marked `reward = true; level_flippable = false;`, so
 // hard() and any level change are refused.
 //
@@ -95,10 +95,12 @@ struct BreakdownProjection final : optimaru::SharedConstraintContext {
         tallies_.reset(schedule);
     }
     bool hears_member_changes() const override { return true; }
+    // A leave counts only while the talk still holds that value, so the
+    // order in which a move's join and leave arrive does not matter.
     void on_member_changed(int slotRoom, int talk, bool joined) override {
         if (joined) {
             tallies_.insert(talk, slotRoom);
-        } else {
+        } else if (tallies_.valueOf(talk) == slotRoom) {
             tallies_.retract(talk);
         }
     }
@@ -112,15 +114,17 @@ private:
 // ---------------------------------------------------------------------------
 // Breakdown-projection constraints
 // ---------------------------------------------------------------------------
-// Shared base of all 36 components: the subclass writes `select` only — which
+// Shared base of all 37 components: the subclass writes `select` only — which
 // term of the breakdown it owns — and everything else (the shared projection,
 // the level and the weight) comes from here.
 struct BreakdownConstraint : CsGlobalConstraint {
     using CsGlobalConstraint::CsGlobalConstraint;
+    // Not copyable: a copy would share the bound projection, whose tallies
+    // only the calculator that built it may move.
     BreakdownConstraint(const BreakdownConstraint&) = delete;
     BreakdownConstraint& operator=(const BreakdownConstraint&) = delete;
 
-    // This constraint's raw penalty units out of one breakdown. Reward rules
+    // This constraint's raw penalty units out of one breakdown. Reward constraints
     // return a NEGATIVE value (see the sign convention above).
     virtual std::int64_t select(const Breakdown& breakdown) const = 0;
 

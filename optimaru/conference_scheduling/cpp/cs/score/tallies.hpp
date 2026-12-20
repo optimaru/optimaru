@@ -48,8 +48,10 @@ public:
     // use; only its facts are read after this (the values come through
     // insert/retract).
     void reset(const ConferenceSchedule& schedule);
-    // `talk` joins `slotRoom` / leaves the value it holds (no-op when it holds
-    // none). The order of a move's leave and join does not matter.
+    // `talk` joins `slotRoom` (leaving first the value it holds) / leaves the
+    // value it holds (no-op when it holds none). retract does not check which
+    // value that is: a caller that hears a move's join before its leave
+    // checks valueOf first (BreakdownProjection does).
     void insert(int talk, int slotRoom);
     void retract(int talk);
 

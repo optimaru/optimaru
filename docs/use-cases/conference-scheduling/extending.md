@@ -18,9 +18,8 @@ The steps build one example: `roomOverflowCost`, for every talk the people who m
 favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk
 out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only compares
 talks with each other.) Every snippet below was compiled and run, and every figure measured, on
-optimaru 0.4.3, and the `idle_at_weight_zero()` override of step 4 on 0.5.1 (the quality-bench
-commands of step 6 are those of the development version after it); a later change to the
-solver moves the figures, not the steps.
+the development version after optimaru 0.19.1; a later change to the solver moves the figures,
+not the steps.
 
 ## How a schedule is scored
 
@@ -420,8 +419,9 @@ through these totals:
 ```
 
 That is all for a constraint of one talk; a constraint over pairs or counters did its
-harder part in step 2. The default path ran at 809 thousand steps per second with the 38th
-constraint in it on 0.4.3; five runs without it gave 814 to 833 thousand.
+harder part in step 2. The default path ran at 787 thousand steps per second with the 38th
+constraint in it, against 792 and 814 thousand without it in two sessions of five runs each
+(medians).
 
 **3. What else moves.** With the weight at 1 and the full recompute, the tallies and the weighted totals in agreement,
 two things still failed: the row of step 3 in `verifyPartialAssemblies()` and in
@@ -511,12 +511,12 @@ The last line prints the same score twice: same seed, same steps, same scoring. 
 the two differ after a change, the two paths no longer score alike. (With a step
 limit the default path makes one run from one start, like the assembly.)
 
-| Measured on that conference, median of three runs | Steps per second |
+| Measured on that conference | Steps per second |
 | --- | --- |
-| default path, 37 constraints | 809 thousand (median of five) |
-| assembly, 37 constraints | 630 thousand (median of five) |
-| assembly, 37 + the constraint at weight 1 (step 2, step 4) | 653 thousand, 638 thousand |
-| default path, 38 constraints (step 5, on 0.4.3) | 809 thousand |
+| default path, 37 constraints | 809 thousand (median of five runs) |
+| assembly, 37 constraints | 630 thousand (median of five runs) |
+| assembly, 37 + the constraint at weight 1 (step 2, step 4) | 653 thousand, 638 thousand (medians of three runs) |
+| default path, 38 constraints (step 5) | 787 thousand (median of five runs) |
 
 A step costs more on some schedules than on others (the ruin-and-recreate moves score many
 candidates in one step), and another objective visits other schedules. That is why the
