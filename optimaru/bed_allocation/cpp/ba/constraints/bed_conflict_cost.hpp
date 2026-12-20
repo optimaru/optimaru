@@ -11,7 +11,9 @@ namespace ba {
 // is never charged).
 //
 // A sum over the pairs INSIDE one unit, so the exact delta of one stay
-// joining or leaving is its overlap with the other occupants.
+// joining or leaving is its overlap with the other occupants: the nights the
+// shared NightOccupancy counts in the bed, O(nights) (the context hears the
+// change before the constraints).
 struct BedConflictCost final : BaUnitConstraint {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
@@ -21,6 +23,14 @@ struct BedConflictCost final : BaUnitConstraint {
     void on_reset(const BedPlan& plan) override {
         detail::requirePrepared(plan);
         beds_.reset(plan);
+        nights_->resetOnce(plan);
+    }
+    const char* shared_context_key() const override { return kNightOccupancyKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<NightOccupancy>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        nights_ = static_cast<NightOccupancy*>(&context);
     }
     // The real beds; the sentinel is no bed (detail::RealBeds).
     const std::vector<int>* scoped_units() const override { return beds_.units(); }
@@ -35,19 +45,15 @@ struct BedConflictCost final : BaUnitConstraint {
         return static_cast<double>(nights);
     }
     bool supports_delta() const override { return true; }
-    double delta_cost(const BedPlan& plan, int unit, const std::vector<int>& members,
+    double delta_cost(const BedPlan& plan, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
         if (!detail::isRealBed(plan, unit)) return 0.0;
-        const Stay& stay = plan.stays[entity];
-        std::int64_t nights = 0;
-        for (int other : members) {
-            if (other != entity) nights += stay.sameNightCount(plan.stays[other]);
-        }
-        return static_cast<double>(nights);
+        return static_cast<double>(nights_->othersInBed(unit, entity));
     }
 
 private:
     detail::RealBeds beds_;
+    NightOccupancy* nights_ = nullptr;
 };
 
 }  // namespace ba
