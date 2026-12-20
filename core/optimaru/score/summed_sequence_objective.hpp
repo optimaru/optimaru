@@ -139,6 +139,8 @@ struct PrefixKind<T, true> : std::integral_constant<int, 0> {};
 
 template <typename Domain, typename... Terms>
 class SummedSequenceObjective final : public Objective<typename Domain::Solution> {
+    static_assert(sizeof...(Terms) > 0, "SummedSequenceObjective needs at least one term");
+
 public:
     using Solution = typename Domain::Solution;
     using Route = typename Domain::Route;
@@ -499,6 +501,7 @@ private:
         }
         void insert_at(int index, const Piece& piece) {
             if (piece.end <= piece.begin) return;
+            assert(count + 2 <= kCapacity);  // a split adds two pieces
             int at = 0, offset = 0;
             while (at < count && offset + (pieces[at].end - pieces[at].begin) <= index) {
                 offset += pieces[at].end - pieces[at].begin;

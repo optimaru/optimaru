@@ -342,6 +342,48 @@ void verifyPreviews() {
     std::printf("\n");
 }
 
+// Runs of 3 to 6 jobs from the middle of one list, forward and reversed,
+// moved within it and into another: the sparse tables, not the arrays kept
+// for runs at either end of a list.
+void verifyMiddleRuns() {
+    std::printf("== (b) middle runs ==\n");
+    Plan plan = randomPlan(48, 3, /*tight=*/true, 23);
+    plan.lists.assign(4, {});
+    for (int i = 0; i < 48; ++i) plan.lists[static_cast<std::size_t>(i % 2)].push_back(i);
+    Calculator calculator;
+    optimaru::Editor<Plan> editor(plan, calculator);
+    int checked = 0, wrong = 0;
+    for (int begin = 2; begin < 14; ++begin) {
+        for (int length = 3; length <= 6; ++length) {
+            for (int to : {0, 1}) {
+                optimaru::Score preview;
+                const int at = to == 0 ? 0 : 7;
+                if (!calculator.preview_segment_move(0, begin, length, to, at, preview)) continue;
+                // Applied one job at a time through the editor's hooks.
+                std::vector<int> run;
+                for (int k = 0; k < length; ++k) run.push_back(editor.remove(0, begin));
+                for (int k = 0; k < length; ++k)
+                    editor.insert(to, at + k, run[static_cast<std::size_t>(k)]);
+                ++checked;
+                wrong += optimaru::scores_agree(preview, calculator.score()) ? 0 : 1;
+                for (int k = 0; k < length; ++k) editor.remove(to, at);
+                for (int k = 0; k < length; ++k)
+                    editor.insert(0, begin + k, run[static_cast<std::size_t>(k)]);
+            }
+            optimaru::Score reversed;
+            if (calculator.preview_reverse(0, begin, begin + length - 1, reversed)) {
+                editor.reverse(0, begin, begin + length - 1);
+                ++checked;
+                wrong += optimaru::scores_agree(reversed, calculator.score()) ? 0 : 1;
+                editor.reverse(0, begin, begin + length - 1);
+            }
+        }
+    }
+    check(checked == 144 && wrong == 0,
+          "144 moves and reversals of middle runs preview the applied score");
+    std::printf("\n");
+}
+
 void verifyInactive() {
     std::printf("== (c) an inactive segment term ==\n");
     Plan plan = randomPlan(30, 4, /*tight=*/true, 13);
@@ -385,6 +427,7 @@ void verifySolve() {
 int main() {
     verifyRecompute();
     verifyPreviews();
+    verifyMiddleRuns();
     verifyInactive();
     verifySolve();
     std::printf("%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures,
