@@ -82,6 +82,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     void prepare(const VehicleRoutePlan& plan) {
         if (plan_ == &plan && preparedGeneration_ == generation) return;
         plan_ = &plan;
+        vehicleCount_ = plan.vehicles.size();
         preparedGeneration_ = generation;
         needLateness_ = false;
         for (Slot& slot : slots_) slot.pass = 0;
@@ -189,7 +190,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         if (programs_.size() < dirty_.size()) programs_.resize(dirty_.size());
         UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         program = UnitProgram{};
-        const bool pool = static_cast<std::size_t>(unit) >= plan_->vehicles.size();
+        const bool pool = static_cast<std::size_t>(unit) >= vehicleCount_;
         std::uint8_t softs = 0, raws = 0;
         for (int i = 0; i < count; ++i) {
             const PreviewTerm& term = terms[i];
@@ -197,95 +198,88 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                                (!pool || term.term == kRoutedPenaltyTerm);
             // An id of another context's, a term of a vehicle asked of the
             // pool, or one term bound twice: the components answer themselves.
-            if (!known || program.emit[term.term].use != Emit::kAbsent) {
+            if (!known || program.uses(term.term)) {
                 program = UnitProgram{};
                 return false;
             }
-            Emit& emit = program.emit[term.term];
-            emit.hardWeight = term.hard_weight;
-            emit.limit = term.limit;
-            emit.softWeight = term.soft_weight;
+            const auto t = static_cast<std::size_t>(term.term);
+            program.used |= static_cast<std::uint8_t>(1u << term.term);
             switch (term.use) {
                 case TermUse::Hard:
-                    emit.use = Emit::kHard;
+                    program.hardWeight[t] = term.hard_weight;
+                    program.limit[t] = term.limit;
                     break;
                 case TermUse::Soft:
-                    emit.use = Emit::kSoft;
-                    emit.index = softs++;
+                    program.softWeight[t] = term.soft_weight;
+                    program.softIndex[t] = softs++;
                     break;
                 case TermUse::Raw:
-                    emit.use = Emit::kRaw;
-                    emit.index = raws++;
+                    program.rawIndex[t] = raws++;
                     break;
             }
         }
-        program.softCount = softs;
         return true;
     }
 
     bool preview_unit(int unit, const optimaru::ListPiece* pieces, int count,
                       UnitPreview& out) override {
         const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
-        out.hard = 0;
-        if (static_cast<std::size_t>(unit) >= plan_->vehicles.size()) {
-            out.soft_total = 0.0;
-            return emit(program.emit[kRoutedPenaltyTerm], 0, out);  // the pool routes nothing
+        std::int64_t raw[kTermCount] = {};
+        // The pool routes nothing: every term of it is 0.
+        if (static_cast<std::size_t>(unit) < vehicleCount_) {
+            Slot& slot = candidate(unit, pieces, count);
+            raw[kCapacityTerm] = capacityOver(unit, slot);
+            raw[kRoutedPenaltyTerm] = slot.walk.penalty;
+            if (program.uses(kTravelTerm)) raw[kTravelTerm] = travelSeconds(unit, slot);
+            if (program.uses(kLatenessTerm) &&
+                !lateMinutes(unit, pieces, count, slot, raw[kLatenessTerm])) {
+                return false;
+            }
+            if (program.uses(kVehicleEndTerm) &&
+                !vehicleEndOver(unit, pieces, count, slot, raw[kVehicleEndTerm])) {
+                return false;
+            }
         }
-        Slot& slot = candidate(unit, pieces, count);
-        std::int64_t late = 0;
-        std::int64_t endOver = 0;
-        if (program.emit[kLatenessTerm].use != Emit::kAbsent &&
-            !lateMinutes(unit, pieces, count, slot, late)) {
-            return false;
+        // Every term goes through every use: an unbound use has weight 0
+        // (and no limit), and writes its answer to a slot no term is given.
+        bool exact = true;
+        std::int64_t hard = 0;
+        double total = 0.0;
+        for (int t = 0; t < kTermCount; ++t) {
+            const std::int64_t value = raw[t];
+            // Beyond the limit the product leaves the exact range: decline.
+            if (value > program.limit[t] || value < -program.limit[t]) {
+                exact = false;
+            } else {
+                hard += program.hardWeight[t] * value;
+            }
+            const double soft = program.softWeight[t] * static_cast<double>(value);
+            out.soft[program.softIndex[t]] = soft;
+            total += soft;
+            out.raw[program.rawIndex[t]] = value;
         }
-        if (program.emit[kVehicleEndTerm].use != Emit::kAbsent &&
-            !vehicleEndOver(unit, pieces, count, slot, endOver)) {
-            return false;
-        }
-        const std::int64_t travel =
-                program.emit[kTravelTerm].use != Emit::kAbsent ? travelSeconds(unit, slot) : 0;
-        bool exact = emit(program.emit[kCapacityTerm], capacityOver(unit, slot), out);
-        exact = emit(program.emit[kLatenessTerm], late, out) && exact;
-        exact = emit(program.emit[kTravelTerm], travel, out) && exact;
-        exact = emit(program.emit[kVehicleEndTerm], endOver, out) && exact;
-        exact = emit(program.emit[kRoutedPenaltyTerm], slot.walk.penalty, out) && exact;
-        out.soft_total = 0.0;
-        for (std::uint8_t k = 0; k < program.softCount; ++k) out.soft_total += out.soft[k];
+        out.hard = hard;
+        out.soft_total = total;
         return exact;
     }
 
 private:
-    // How one term of a unit enters the score (PreviewTerm), and where.
-    struct Emit {
-        enum Use : std::uint8_t { kAbsent, kHard, kSoft, kRaw };
-        Use use = kAbsent;
-        std::uint8_t index = 0;  // among the unit's Soft or Raw terms
-        std::int64_t hardWeight = 0;
-        std::int64_t limit = 0;
-        double softWeight = 0.0;
-    };
+    // The terms bound to a unit (PreviewTerm), by term: a Hard term's weight
+    // and limit, a Soft term's weight and place among the Soft answers, a Raw
+    // term's place among the Raw answers. A use a term does not have keeps
+    // weight 0, no limit and the spare place.
+    static constexpr std::uint8_t kSpare = SharedConstraintContext::kMaxPreviewTerms - 1;
+    static constexpr std::int64_t kNoLimit = std::numeric_limits<std::int64_t>::max();
+    static_assert(kTermCount == 5, "UnitProgram lists one value per term");
     struct UnitProgram {
-        Emit emit[kTermCount];
-        std::uint8_t softCount = 0;
+        std::uint8_t used = 0;  // one bit per term
+        std::int64_t hardWeight[kTermCount] = {};
+        std::int64_t limit[kTermCount] = {kNoLimit, kNoLimit, kNoLimit, kNoLimit, kNoLimit};
+        double softWeight[kTermCount] = {};
+        std::uint8_t softIndex[kTermCount] = {kSpare, kSpare, kSpare, kSpare, kSpare};
+        std::uint8_t rawIndex[kTermCount] = {kSpare, kSpare, kSpare, kSpare, kSpare};
+        bool uses(int term) const { return (used & (1u << term)) != 0; }
     };
-    // False when a Hard term's product would leave the exact range.
-    static bool emit(const Emit& emit, std::int64_t raw, UnitPreview& out) {
-        switch (emit.use) {
-            case Emit::kAbsent:
-                return true;
-            case Emit::kHard:
-                if (raw > emit.limit || raw < -emit.limit) return false;
-                out.hard += emit.hardWeight * raw;
-                return true;
-            case Emit::kSoft:
-                out.soft[emit.index] = emit.softWeight * static_cast<double>(raw);
-                return true;
-            case Emit::kRaw:
-                out.raw[emit.index] = raw;
-                return true;
-        }
-        return true;
-    }
 
     // The lists as timeRoute() reads them.
     struct TimedLists {
@@ -510,12 +504,12 @@ private:
     }
     // The profile the sums of `list` are in: its vehicle's, the first for the pool.
     int profileOf(int list) const {
-        return static_cast<std::size_t>(list) >= plan_->vehicles.size()
+        return static_cast<std::size_t>(list) >= vehicleCount_
                        ? 0
                        : plan_->vehicles[static_cast<std::size_t>(list)].profileIndex;
     }
     const std::vector<int>& elementsOf(int list) const {
-        return static_cast<std::size_t>(list) >= plan_->vehicles.size()
+        return static_cast<std::size_t>(list) >= vehicleCount_
                        ? plan_->unassignedVisitIndices
                        : plan_->vehicles[static_cast<std::size_t>(list)].visitIndices;
     }
@@ -585,6 +579,7 @@ private:
     }
 
     const VehicleRoutePlan* plan_ = nullptr;
+    std::size_t vehicleCount_ = 0;  // plan_->vehicles.size(), read on every candidate
     std::uint64_t preparedGeneration_ = 0;
     // Written by const previews, like lists_: a context serves one search
     // thread, so previews never run on it concurrently.

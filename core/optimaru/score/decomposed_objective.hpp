@@ -1823,6 +1823,7 @@ private:
         int term = -1;
         double factor = 1.0;
         const std::int64_t* parts = nullptr;
+        bool linear_soft = false;  // soft, no exponent, no offset: weight * raw
     };
     static constexpr int kMaxPartGlobals = 4;
 
@@ -1913,8 +1914,12 @@ private:
             if (one_context && parts != nullptr && (everywhere == nullptr || everywhere == context) &&
                 part_globals_.size() < static_cast<std::size_t>(kMaxPartGlobals)) {
                 everywhere = context;
+                const bool linear_soft = !entry.is_hard &&
+                                         !(kMediumFold.has_medium() && entry.is_medium) &&
+                                         entry.exponent == 1.0 && entry.offset == 0.0;
                 part_globals_.push_back({static_cast<std::uint32_t>(g), term,
-                                         entry.constraint->preview_part_factor(), parts});
+                                         entry.constraint->preview_part_factor(), parts,
+                                         linear_soft});
             } else {
                 preview_globals_piecewise_ = preview_globals_piecewise_ && entry.piecewise;
             }
@@ -2340,15 +2345,6 @@ private:
     bool preview_plain(const PreviewRun* runs, int count, Score& out) const {
         if (preview_terms_.empty() || !preview_globals_piecewise_) return false;
         const std::size_t part_count = part_globals_.size();
-        for (int i = 0; i < count; ++i) {
-            const UnitPreviewTerms& group = preview_terms_[runs[i].unit];
-            if (!group.plain || (part_count != 0 && !group.parts)) return false;
-            // A unit with live entries its context does not serve: the general path.
-            if (group.context == nullptr && dispatch_live_end_[runs[i].unit] !=
-                                                    dispatch_start_[runs[i].unit]) {
-                return false;
-            }
-        }
         // A pass lets the contexts keep a candidate for the components and
         // globals asked one by one; the part globals and the units' own
         // terms are asked once each and need none.
@@ -2360,8 +2356,15 @@ private:
         std::int64_t part_delta[kMaxPartGlobals] = {0, 0, 0, 0};
         SharedConstraintContext::UnitPreview answer;
         for (int i = 0; i < count; ++i) {
-            const UnitPreviewTerms& group = preview_terms_[runs[i].unit];
-            if (group.context == nullptr) continue;
+            const int unit = runs[i].unit;
+            const UnitPreviewTerms& group = preview_terms_[unit];
+            // A unit its context does not add up whole: the general path
+            // (what was asked of the contexts so far is only their scratch).
+            if (!group.plain || (part_count != 0 && !group.parts)) return false;
+            if (group.context == nullptr) {
+                if (dispatch_live_end_[unit] != dispatch_start_[unit]) return false;
+                continue;
+            }
             if (!price_plain_unit(group, runs[i], hard, soft, answer)) return false;
             // The parts are the unit's only Raw terms, in part_globals_ order.
             for (std::size_t k = 0; k < part_count; ++k) {
@@ -2380,9 +2383,17 @@ private:
                 const GlobalScoreEntry& entry = global_score_[g];
                 double raw;
                 if (part < part_count && part_globals_[part].g == g) {
+                    const PartGlobal& part_global = part_globals_[part];
                     raw = entry.constraint->cost() +
-                          part_globals_[part].factor * static_cast<double>(part_delta[part]);
+                          part_global.factor * static_cast<double>(part_delta[part]);
                     ++part;
+                    if (part_global.linear_soft) {
+                        // global_contribution() and accumulate() for a soft
+                        // global without shaping: the same product, checked.
+                        soft += checked_soft_contribution(entry.weight * raw,
+                                                          entry.constraint->name);
+                        continue;
+                    }
                 } else if (!entry.constraint->piecewise_preview_cost(*solution_, changes, count,
                                                                      raw)) {
                     return false;
