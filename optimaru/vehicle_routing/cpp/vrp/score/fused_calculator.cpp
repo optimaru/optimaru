@@ -115,8 +115,8 @@ Fused::Fused(std::unique_ptr<FusedCalculator> full, bool deadlines) : full_(std:
     // deadline whenever one is set, so with deadlines vehicleMaxEndTimeCost must
     // be among the instances; without, its scope is empty and fuse() left it out.
     const auto atDefault = [](const std::vector<optimaru::TermInstance>& slot, double weight,
-                              optimaru::Level level, bool required) {
-        if (slot.empty()) return !required;
+                              optimaru::Level level, bool mustBePresent) {
+        if (slot.empty()) return !mustBePresent;
         const optimaru::TermInstance& k = slot.front();
         return slot.size() == 1 && k.weight == weight && k.level == level && k.exponent == 1.0 &&
                k.offset == 0.0;

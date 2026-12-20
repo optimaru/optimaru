@@ -48,6 +48,9 @@ struct VisitGroupCost final : VrpGlobalConstraint {
 
     double cost() const override { return static_cast<double>(placement_.apart()); }
 
+    // A plan with no group.
+    bool costs_nothing() const override { return placement_.empty(); }
+
     bool supports_preview() const override { return true; }
     double preview_cost(const VehicleRoutePlan& /*plan*/, const optimaru::PreviewedUnit* changes,
                         int count) const override {

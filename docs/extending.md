@@ -593,6 +593,18 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `tells_alike_lists_apart()`. That default is true, which is always safe. Return false only
   when the cost reads nothing of a list that `lists_alike` does not compare, such as its id or
   a table keyed by it.
+- **Shared previews (sequence shape, optional).** Unit constraints that read one
+  `SharedConstraintContext` (the per-list prefix sums behind their `piecewise_cost()`) can
+  be priced together. Each names its raw cost as a whole-number term
+  (`UnitConstraint::preview_term()`). The objective then binds every unit's terms with their
+  weights at each reset (`bind_preview_terms()`), and a move preview asks the context once per
+  candidate unit (`preview_unit()`) in place of once per component. A global whose cost is a
+  sum of per-unit parts names the part's term (`preview_part_term()`), and a global that is 0
+  on the whole solution until the next reset says so (`costs_nothing()`): neither is then
+  asked in a preview. The context may decline any call, and the components are asked as
+  before. The header comments in `score/decomposed_objective.hpp` give the contract;
+  [`vrp/constraints/route_sums.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp)
+  implements it.
 
 ### 3. Add it to the assembly
 

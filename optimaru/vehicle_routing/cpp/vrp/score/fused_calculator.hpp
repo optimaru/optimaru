@@ -356,6 +356,10 @@ struct LatencyTerm {
             return;
         }
         const Seconds departure = plan.vehicles[static_cast<std::size_t>(list)].departureTime;
+        // LatencyCost sums max(0, arrival - departure). Every arrival is at
+        // or after the vehicle's departure while drive times are not
+        // negative (the matrices are validated so), so the clamp never bites
+        // and the difference of the sums is exact.
         emit(0, exact() - whole.visits * departure);
     }
 };

@@ -61,12 +61,11 @@
 //   (u) alike vehicles, and the vehicles each per-vehicle constraint evaluates
 //   (v) marking near a change
 //   (w) time windows in the nearby lists
+//   (x) the candidate slots of RouteSumsContext: two routes kept within a
+//       preview, a third answered afresh, none served across a list change
 //   (y) the fused assembly: its score equals the assembly's under random
 //       knobs, its previews equal its applied score, and what it does not
 //       compute is not fused
-//   (x) the walk memo of RouteSumsContext: an answer with the earliest
-//       deadline serves a question without it, not the other way round, and
-//       a list change ends it
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -450,7 +449,7 @@ void verifyPreviews() {
         // close soon after, vehicle end times that bite, staggered
         // departures, round trips and a second profile. maxEndTimeCost and
         // vehicleMaxEndTimeCost time each candidate route from the segments
-        // of its pieces (RouteSumsContext::timedWalk), walking a late piece
+        // of its pieces (vrp::timeRoute), walking a late piece
         // only until it rejoins its own schedule, and the unset route
         // policies answer 0 without the route written out.
         VehicleRoutePlan timed = plan;
@@ -483,6 +482,116 @@ void verifyPreviews() {
         check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
               "time-window segments: every preview equal to the applied score");
         check(calculator.score().hard < 0, "time-window segments: the routes are late");
+
+        // Lateness curves on the same plan: the sum of squared late minutes
+        // (soft), a fixed charge per late visit (hard), cubes and an
+        // exponential. Every
+        // term of a vehicle is the shared sums', so each preview prices a
+        // vehicle in one call that adds the curves up in the timing pass of
+        // the candidate route. A fifth curve, past LateCurves::kMax, walks
+        // the written-out route instead and takes the other units' terms to
+        // the general path. The third run adds visit groups (a global that
+        // is not a unit's part, so a preview opens a pass and the candidate
+        // slots are used) and, in place of the exponential, a hard curve
+        // whose sums leave the exact range,
+        // so that a route declines its one-call price and is priced
+        // component by component. All must equal the applied score.
+        // The fourth run opens every window at midnight, so that no route
+        // waits: the sums settle a route on time (and the vehicles' deadlines)
+        // without timing it, and a late one is timed on demand. The fifth
+        // gives up one window per visit, so no route is timed from segments
+        // and every curve walks the written-out route.
+        for (const int run : {0, 1, 2, 3, 4}) {
+            const bool fifth = run == 1;
+            const bool grouped = run == 2;
+            VehicleRoutePlan curvedPlan = timed;
+            if (grouped) {
+                for (std::size_t v = 0; v < 24; ++v)
+                    curvedPlan.visits[v].groupIndex = static_cast<int>(v / 4);
+            }
+            if (run == 3) {
+                for (Visit& visit : curvedPlan.visits) visit.minStartTime = 0;
+            }
+            if (run == 4) curvedPlan.oneWindowEach = false;
+            ConstraintAssembly curved = defaultConstraints();
+            if (run == 0) {
+                // Switched off: takes no curve slot, so the four below are
+                // all previewed from the sums.
+                curved.emplace<LateCurveCost>(
+                        "switchedOffCurve", [](std::int64_t m) { return m; }, 0.0,
+                        optimaru::Level::Soft);
+            }
+            curved.emplace<LateCurveCost>(
+                    "squaredLateCost", [](std::int64_t m) { return m * m; }, 1.0,
+                    optimaru::Level::Soft);
+            curved.emplace<LateCurveCost>(
+                    "lateVisitCount", [](std::int64_t m) -> std::int64_t { return m > 0 ? 1 : 0; },
+                    30.0, optimaru::Level::Hard);
+            curved.emplace<LateCurveCost>(
+                    "cubedLateCost", [](std::int64_t m) { return m * m * m; }, 0.001,
+                    optimaru::Level::Soft);
+            if (!grouped) {
+                // An exponential, capped so that it stays in range.
+                curved.emplace<LateCurveCost>(
+                        "expLateCost",
+                        [](std::int64_t m) -> std::int64_t {
+                            const double capped =
+                                    static_cast<double>(std::min<std::int64_t>(m, 600));
+                            return std::llround(100.0 * (std::exp(capped / 60.0) - 1.0));
+                        },
+                        0.01, optimaru::Level::Soft);
+            } else {
+                // In its place (four curves, all previewed from the sums):
+                const std::int64_t charge = std::int64_t{1}
+                                            << 47;  // one late visit is past the range
+                curved.emplace<LateCurveCost>(
+                        "hugeLateCharge", [charge](std::int64_t) { return charge; }, 64.0,
+                        optimaru::Level::Hard);
+            }
+            if (fifth) {
+                curved.emplace<LateCurveCost>(
+                        "lateOverAnHour",
+                        [](std::int64_t m) -> std::int64_t { return m > 60 ? m - 60 : 0; }, 2.0,
+                        optimaru::Level::Soft);
+            }
+            DecomposedCalculator curvedCalculator;
+            curved.into(curvedCalculator);
+            optimaru::Editor<VehicleRoutePlan> curvedEditor(curvedPlan, curvedCalculator,
+                                                            optimaru::ScoreChecks::Full);
+            const optimaru::testing::PreviewParity curvedParity =
+                    optimaru::testing::run_preview_parity(curvedEditor, curvedCalculator,
+                                                          /*seed=*/18, /*trials=*/4000);
+            const char* const label[] = {"four", "five", "groups and a huge charge", "no waiting",
+                                         "not timed"};
+            std::printf("    lateness curves (%s): %d moves checked, %d previewed, %d declined\n",
+                        label[run], curvedParity.checked, curvedParity.previewed,
+                        curvedParity.declined);
+            check(curvedParity.all_equal() && curvedParity.previewed > 1000 &&
+                          curvedParity.declined == 0,
+                  run == 0   ? "four lateness curves: every preview equal to the applied score"
+                  : run == 1 ? "five lateness curves: every preview equal to the applied score"
+                  : run == 2 ? "lateness curves with groups and a charge past the exact range: "
+                               "every preview equal to the applied score"
+                  : run == 3 ? "lateness curves on a plan without waiting: every preview equal "
+                               "to the applied score"
+                             : "lateness curves on a plan not timed from segments: every preview "
+                               "equal to the applied score");
+            std::int64_t squares = 0;
+            for (std::size_t v = 0; v < curvedPlan.vehicles.size(); ++v) {
+                detail::walkRoute(
+                        curvedPlan, static_cast<int>(v), curvedPlan.vehicles[v].visitIndices,
+                        [&](int visitIndex, Seconds arrival) {
+                            const Seconds over = curvedPlan.visits[visitIndex].overrun(arrival);
+                            const std::int64_t m = over > 0 ? (over + 59) / 60 : 0;
+                            squares += m * m;
+                        });
+            }
+            double squaredTotal = -1.0;
+            for (const auto& total : curvedCalculator.constraint_totals())
+                if (total.name == "squaredLateCost") squaredTotal = total.cost;
+            check(squares > 0 && squaredTotal == static_cast<double>(squares),
+                  "lateness curves: squaredLateCost is the sum of squared late minutes");
+        }
     }
     {
         // Profile visits: three entries, one vehicle on none, forbidden and
@@ -2654,49 +2763,73 @@ void verifyTimeWindowProximity() {
 }
 
 // -------------------------------------------------------------------------
-// (x) The walk memo. maxEndTimeCost (with the earliest deadline) and
-// travelTimeCost (without) ask RouteSumsContext::walk about the same
-// candidate route in turn; the last answer is kept until a list changes.
+// (x) The candidate slots. Within a preview (preview_pass) RouteSumsContext
+// keeps the summary of two candidate routes, so that the components asking
+// about one route in turn walk it once; a third, or a question outside a
+// preview, is answered afresh. A slot is never served in another pass, so
+// a list change between passes is seen.
 // -------------------------------------------------------------------------
-void verifyWalkMemo() {
-    std::printf("== (x) The walk memo ==\n");
-    using Walk = detail::RouteSumsContext::PieceWalk;
+void verifyCandidateSlots() {
+    std::printf("== (x) The candidate slots ==\n");
     VehicleRoutePlan plan = buildRandomInstance(12, 3, /*seed=*/41);
     plan.vehicles[0].visitIndices = {0, 1, 2, 3};
     plan.vehicles[1].visitIndices = {4, 5, 6, 7};
     plan.vehicles[2].visitIndices = {8, 9};
     plan.rebuildUnassignedPool();
     for (std::size_t i = 0; i < plan.visits.size(); ++i)
-        plan.visits[i].maxEndTime = hourMinute(12, 0) + static_cast<Seconds>(600 * i);
-    const optimaru::ListPiece pieces[] = {{0, 0, 2, false}, {1, 1, 4, true}, {-1, 10, 11, false}};
-    auto fresh = [&](bool withMinEnd) {
+        plan.visits[i].maxEndTime = plan.vehicles[0].departureTime + static_cast<Seconds>(60 * i);
+    plan.oneWindowEach = true;  // timed from the segments
+    const optimaru::ListPiece first[] = {{0, 0, 2, false}, {1, 1, 4, true}, {-1, 10, 11, false}};
+    const optimaru::ListPiece second[] = {{1, 0, 1, false}, {0, 2, 4, false}};
+    const optimaru::ListPiece third[] = {{2, 0, 2, true}, {-1, 11, 12, false}};
+    struct Answer {
+        std::int64_t capacity = 0, travel = 0, penalty = 0, late = -1;
+        bool operator==(const Answer& o) const {
+            return capacity == o.capacity && travel == o.travel && penalty == o.penalty &&
+                   late == o.late;
+        }
+    };
+    auto ask = [](detail::RouteSumsContext& context, int vehicle, const optimaru::ListPiece* pieces,
+                  int count) {
+        Answer a;
+        a.capacity = context.capacityOver(vehicle, pieces, count);
+        a.travel = context.travelSeconds(vehicle, pieces, count);
+        a.penalty = context.routedPenalty(vehicle, pieces, count);
+        if (!context.lateMinutes(vehicle, pieces, count, a.late)) a.late = -1;
+        return a;
+    };
+    auto fresh = [&](int vehicle, const optimaru::ListPiece* pieces, int count) {
         detail::RouteSumsContext context;
         context.prepare(plan);
-        return context.walk(0, pieces, 3, withMinEnd);
-    };
-    auto same = [](const Walk& a, const Walk& b) {
-        return a.load == b.load && a.service == b.service && a.drive == b.drive &&
-               a.minEnd == b.minEnd && a.lastLocation == b.lastLocation && a.any == b.any;
+        context.requireLateness();
+        return ask(context, vehicle, pieces, count);
     };
 
     detail::RouteSumsContext context;
     context.prepare(plan);
-    const Walk without = context.walk(0, pieces, 3, /*withMinEnd=*/false);
-    check(without.minEnd == std::numeric_limits<Seconds>::max(),
-          "a walk without the deadline leaves it out");
-    const Walk with = context.walk(0, pieces, 3, /*withMinEnd=*/true);
-    check(same(with, fresh(true)) && with.minEnd == plan.visits[0].maxEndTime,
-          "the same pieces asked with the deadline are walked again, not served without it");
-    check(same(context.walk(0, pieces, 3, /*withMinEnd=*/false), with),
-          "an answer with the deadline serves a question without it");
+    context.requireLateness();
+    context.preview_pass = 1;
+    const Answer a0 = ask(context, 0, first, 3);
+    const Answer a1 = ask(context, 1, second, 2);
+    const Answer a2 = ask(context, 2, third, 2);  // past the two slots
+    check(a0 == fresh(0, first, 3) && a1 == fresh(1, second, 2) && a2 == fresh(2, third, 2),
+          "three candidate routes in one preview: each answered as on its own");
+    check(a0.late > 0 && a1.late > 0 && a2.late > 0, "the candidate routes are timed and late");
+    check(ask(context, 0, first, 3) == a0 && ask(context, 1, second, 2) == a1,
+          "the two kept routes are served from their slots");
 
-    // A list change between two identical questions: the memo ends with it.
+    // A list change before the next preview: the slots are not served again.
     plan.vehicles[0].visitIndices[1] = 11;
     plan.unassignedVisitIndices = {1, 10};
     context.on_list_changed(0);
-    const Walk changed = context.walk(0, pieces, 3, /*withMinEnd=*/true);
-    check(same(changed, fresh(true)) && !same(changed, with),
-          "after a list change the same pieces are walked on the new list");
+    context.on_list_changed(static_cast<int>(plan.vehicles.size()));
+    context.preview_pass = 2;
+    const Answer changed = ask(context, 0, first, 3);
+    check(changed == fresh(0, first, 3) && !(changed == a0),
+          "after a list change the same pieces are answered on the new list");
+    context.preview_pass = 0;
+    check(ask(context, 1, second, 2) == fresh(1, second, 2),
+          "outside a preview a route is answered afresh");
     std::printf("\n");
 }
 
@@ -3005,7 +3138,7 @@ int main() {
     verifyAlikeVehicles();
     verifyMarkChanged();
     verifyTimeWindowProximity();
-    verifyWalkMemo();
+    verifyCandidateSlots();
     verifyFusedAssembly();
 
     if (failures == 0) {

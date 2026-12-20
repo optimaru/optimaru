@@ -798,7 +798,9 @@ private:
                         }
                     }
                     for (const TermInstance& k : term.instances[slot]) {
-                        if (raw == 0 && k.zero_at_zero) continue;
+                        // A weight-0 instance costs exactly 0, as weighted_cost
+                        // gives it, even where weight * raw would be NaN or -0.
+                        if (k.weight == 0.0 || (raw == 0 && k.zero_at_zero)) continue;
                         if constexpr (std::is_integral_v<decltype(raw)>) {
                             if (k.whole && raw < 2147483648 && raw > -2147483648) {
                                 levels.add_whole(k.level,

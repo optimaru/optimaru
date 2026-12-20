@@ -25,7 +25,7 @@ of the docs is indexed again.
   2.5 to 4.9 times the steps per second of the assembly, measured on the calculator they replace;
   paired 30-second solves on four Gehring & Homberger instances (R1_4_1, R2_10_1, RC1_10_1,
   C2_10_10, three seeds) were shorter in all 12 pairs, mean gap to the best known 7.44% against
-  8.75%.
+  8.75% (at 10 seconds shorter in all 12 too, 8.73% against 10.94%).
 - **The search runs on fused terms.** The engine's new `SummedSequenceObjective`
   (`score/summed_sequence_objective.hpp`) is a sequence objective assembled at compile time from
   terms: sums along a list, read off prefix sums, and segment summaries that join runs in order
@@ -49,6 +49,20 @@ of the docs is indexed again.
   the calculator it replaces (0.84 to 0.91 on most instances); with a limit set on every vehicle
   (`max_stops`), which took the constraint assembly, it runs 1.7 to 2.2 times the steps per
   second.
+- **Faster previews on the constraint assembly.** A candidate route is summed up once per move
+  preview, in the same pass that times it, and the context those sums live in prices every
+  built-in term of the route in one call (`SharedConstraintContext::bind_preview_terms` and
+  `preview_unit`, new optional hooks of the engine's decomposed objective; a global can read a
+  unit's term as its part, `GlobalConstraint::preview_part_term`, and a global that costs nothing
+  until the next reset is left out of the previews, `GlobalConstraint::costs_nothing`). The
+  weights stay the components' own and every preview still equals the applied score under
+  `ScoreChecks::Full`. On the default constraints the assembly now runs 1.05x to 1.13x the cycles
+  per step of `CoreCalculator`, the fused terms the default constraints search on (R101, C101,
+  R1_10_1, RC2_10_1, 30,000 steps), where it ran 1.5x to 1.7x before.
+- **Lateness curves.** `LateCurveCost` (C++, `vrp/constraints/late_curve_cost.hpp`) sums a
+  function of each visit's late minutes over a route: their squares, an exponential, a charge
+  per late visit. Up to four curves are previewed from the timing pass of the candidate route,
+  as the late minutes are; more, or a plan the timing pass does not cover, walk the route.
 - **Moves into an empty vehicle try one vehicle of each kind.** The granular local search and
   the repair tried every empty vehicle for every visit; on a fleet of identical vehicles where
   few are used (Gehring & Homberger: 250 vehicles, 20 to 90 used) that was most of their

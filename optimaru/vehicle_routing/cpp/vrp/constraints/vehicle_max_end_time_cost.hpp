@@ -12,7 +12,7 @@ namespace vrp {
 // departure time; 0 = back in time, or no limit set (the pool list costs 0).
 // Previewed in O(pieces) on a plan without breaks whose visits have one
 // window each: the candidate route's end follows from the time-window
-// segments of its pieces (RouteSumsContext::timedWalk); otherwise the
+// segments of its pieces (vrp::timeRoute); otherwise the
 // written-out route is walked (cost()). The fused terms (TimesTerm,
 // fused_calculator.hpp) and ScoreCalculator::score, the tests' reference,
 // score the same rule.
@@ -28,15 +28,16 @@ struct VehicleMaxEndTimeCost final : detail::SummedUnitConstraint {
 
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
                         int count, double& out) const override {
-        if (detail::isPool(plan, unit) || plan.vehicles[unit].maxEndTime <= 0) {
+        if (detail::isPool(plan, unit)) {
             out = 0.0;
             return true;
         }
-        if (!sums_->timed()) return false;
-        const Seconds end = sums_->timedWalk(unit, pieces, count, /*withLateness=*/false).end;
-        out = static_cast<double>(std::max<Seconds>(0, end - plan.vehicles[unit].maxEndTime));
+        std::int64_t over = 0;
+        if (!sums_->vehicleEndOver(unit, pieces, count, over)) return false;
+        out = static_cast<double>(over);
         return true;
     }
+    int preview_term() const override { return detail::RouteSumsContext::kVehicleEndTerm; }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u) || p.vehicles[u].maxEndTime <= 0) return 0;
         return static_cast<double>(std::max<Seconds>(

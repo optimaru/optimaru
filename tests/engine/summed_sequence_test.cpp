@@ -427,8 +427,16 @@ const std::vector<optimaru::TermInstance> kKnobs = {
         {"overSq", 0.37, optimaru::Level::Soft, 1.5, 0.0, true},
         {"literal", 1.0, optimaru::Level::Soft, 1.0, 3.0, false},
         {"whole", 2.0, optimaru::Level::Soft, 1.0, 0.0, true}};
+// The same slot with a weight of 2^32 (past the integer path: weighed in
+// doubles) and a weight-0 instance with a literal offset (costs exactly 0).
+const std::vector<optimaru::TermInstance> kWideKnobs = {
+        {"over", 3.0, optimaru::Level::Hard, 1.0, 0.0, true},
+        {"wide", 4294967296.0, optimaru::Level::Soft, 1.0, 0.0, true},
+        {"off", 0.0, optimaru::Level::Soft, 2.0, 5.0, false},
+        {"whole", 2.0, optimaru::Level::Soft, 1.0, 0.0, true}};
 
-optimaru::Score recomputeKnobbed(const Plan& plan) {
+optimaru::Score recomputeKnobbed(const Plan& plan,
+                                 const std::vector<optimaru::TermInstance>& knobs) {
     std::int64_t hard = 0, medium = 0;
     double soft = 0.0;
     for (std::size_t l = 0; l < plan.lists.size(); ++l) {
@@ -449,7 +457,7 @@ optimaru::Score recomputeKnobbed(const Plan& plan) {
         if (v.returns && !plan.lists[l].empty())
             driving += static_cast<std::int64_t>(std::abs(v.depot - at)) * v.speed;
         const auto raw = static_cast<double>(std::max<std::int64_t>(0, load - v.capacity));
-        for (const optimaru::TermInstance& k : kKnobs) {
+        for (const optimaru::TermInstance& k : knobs) {
             const double value =
                     optimaru::weighted_cost(k.weight, raw, k.exponent, k.offset, k.clip);
             if (k.level == optimaru::Level::Hard) {
@@ -463,14 +471,14 @@ optimaru::Score recomputeKnobbed(const Plan& plan) {
     return Domain::score(hard, static_cast<double>(medium), soft);
 }
 
-void verifyKnobs() {
-    std::printf("== (e) a term with knobs ==\n");
+void verifyKnobs(const char* title, const std::vector<optimaru::TermInstance>& knobs) {
+    std::printf("== (e) a term with knobs: %s ==\n", title);
     Plan plan = randomPlan(40, 5, /*tight=*/false, 29);
     Knobbed calculator;
-    std::get<0>(calculator.terms()).instances[0] = kKnobs;
+    std::get<0>(calculator.terms()).instances[0] = knobs;
     calculator.rebuild(plan);
     const optimaru::Score initial = calculator.score();
-    check(optimaru::scores_agree(initial, recomputeKnobbed(plan)),
+    check(optimaru::scores_agree(initial, recomputeKnobbed(plan, knobs)),
           "whole and fractional weights, an exponent and a literal offset: as weighted_cost");
     // 2000 list edits, then each undone in reverse: the total returns to where it began.
     using Traits = optimaru::SolutionTraits<Plan>;
@@ -494,7 +502,8 @@ void verifyKnobs() {
         calculator.after_list_edit(to);
         edits.push_back({from, at, to, into});
         if (step % 50 == 0)
-            wrong += optimaru::scores_agree(calculator.score(), recomputeKnobbed(plan)) ? 0 : 1;
+            wrong += optimaru::scores_agree(calculator.score(), recomputeKnobbed(plan, knobs)) ? 0
+                                                                                               : 1;
     }
     check(wrong == 0, "the knobbed score follows the edits");
     for (auto e = edits.rbegin(); e != edits.rend(); ++e) {
@@ -506,7 +515,8 @@ void verifyKnobs() {
         calculator.after_list_edit(e->from);
     }
     const optimaru::Score back = calculator.score();
-    check(back.hard == initial.hard && std::fabs(back.soft - initial.soft) <= 1e-9,
+    check(back.hard == initial.hard && std::fabs(back.soft - initial.soft) <=
+                                               1e-9 * std::max(1.0, std::fabs(initial.soft)),
           "after the edits are undone the total is where it began");
     optimaru::Editor<Plan> editor(plan, calculator);
     const optimaru::testing::PreviewParity parity =
@@ -544,7 +554,8 @@ int main() {
     verifyPreviews();
     verifyMiddleRuns();
     verifyInactive();
-    verifyKnobs();
+    verifyKnobs("four instances in one slot", kKnobs);
+    verifyKnobs("a weight past the integer path, and a weight 0", kWideKnobs);
     verifySolve();
     std::printf("%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures,
                 failures == 1 ? "" : "s");
