@@ -269,8 +269,8 @@ every incremental score with a full recomputation.
   [`core/optimaru/score/objective.hpp`](../core/optimaru/score/objective.hpp), and
   `DecomposedObjective` with its per-unit and global constraints in
   [`score/decomposed_objective.hpp`](../core/optimaru/score/decomposed_objective.hpp);
-  vehicle routing's default path scores with `SummedSequenceObjective`, its
-  terms fused at compile time
+  vehicle routing's search runs on `SummedSequenceObjective`, terms of its
+  constraints fused at compile time
   ([`score/summed_sequence_objective.hpp`](../core/optimaru/score/summed_sequence_objective.hpp)).
   A use case's costs are in `optimaru/<uc>/cpp/<ns>/constraints/`.
 - Settings: `config.cost` where the use case has it; the constraints themselves are

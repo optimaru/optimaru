@@ -16,7 +16,7 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/nearby.hpp"
 #include "vrp/search/moves/group_moves.hpp"
-#include "vrp/score/core_calculator.hpp"
+#include "vrp/score/fused_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/search/moves/visit_insertion.hpp"
 
@@ -509,58 +509,21 @@ void Solver::solve(VehicleRoutePlan& plan) {
     checkProfileVisits(plan);
     checkSchedulesAndLoads(plan);
     optimaru::check_config(config_);
-    // The four core constraints do not price groups, profile visits, several
-    // windows on a visit, breaks or extra capacity dimensions, and on them a
-    // split group, a forbidden visit or a late break would end as a feasible
-    // plan. Such a plan is scored with the whole default assembly instead,
-    // every start on one of its own.
-    if (needsConstraintAssembly(plan)) {
-        plan.unassignedVisitIndices.clear();
-        solve(plan, [] {
-            auto calculator = std::make_unique<DecomposedCalculator>();
-            addDefaultConstraints(*calculator);
-            return calculator;
-        });
-        return;
-    }
-    // No group of two visits or more, no profile visit list, no visit with
-    // several windows, no break and no capacity dimension from here on, so
-    // nothing below places or moves a group or reads one of them.
     // Start with an empty pool so the construction heuristic sees every
     // unrouted visit as uninitialized and places it by cheapest insertion.
     // Leaving a visit unassigned costs medium, so the heuristic prefers the
     // pool when every route would violate a hard constraint. Clearing the
     // pool also lets the heuristic rebuild it from the supplied routes.
     plan.unassignedVisitIndices.clear();
-
-    if (plan.vehicles.empty() || plan.visits.empty()) {
-        ScoreCalculator::score(plan);
-        return;
-    }
-
-    // Multi-start: independent starts on copies of the plan, best final score
-    // wins. The engine has its own solve_multistart(), but it runs the threads
-    // with the built-in configuration only; going through Solver keeps every
-    // start on the exact config the caller asked for. Each start is this whole
-    // solve again, on its copy, with one start (so it takes the single-start
-    // path below).
-    if (config_.parallel_solver_count > 1) {
-        const auto solveOne = [](const Config& config, VehicleRoutePlan& candidate, int) {
-            Solver(config).solve(candidate);
-        };
-        optimaru::solve_parallel_starts(config_, plan, solveOne);
-        return;
-    }
-
-    optimaru::Settings engineConfig = buildEngineConfig(config_, plan);
-    CoreCalculator calculator;
-    optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
-    if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    engine.solve(plan, calculator);
-
-    // The authoritative final score: a full recompute on the best solution.
-    // Also refreshes the derived fields (vehicleIndex / arrivalTime).
-    plan.score = ScoreCalculator::score(plan);
+    // The default constraint assembly, every start on one of its own. The
+    // search runs on the fused calculator that holds them (fuse(), in the
+    // single-start solve below): CoreCalculator on a plan that sets no limit
+    // but the vehicles' max_end_time.
+    solve(plan, [] {
+        auto calculator = std::make_unique<DecomposedCalculator>();
+        addDefaultConstraints(*calculator);
+        return calculator;
+    });
 }
 
 void Solver::solve(VehicleRoutePlan& plan,
@@ -570,21 +533,33 @@ void Solver::solve(VehicleRoutePlan& plan,
     if (!plan.visits.empty() && !plan.vehicles.empty()) {
         constructGroups(plan, *groups);
         optimaru::Settings engineConfig = buildEngineConfig(config_, plan);
+        // When every constraint that can cost anything on this plan is a term
+        // of FusedCalculator, the search scores with it (the same knobs, the
+        // previews of the summed terms); the assembly scores the result below.
+        // The reset builds the scopes fuse() reads and checks the knobs.
+        calculator.rebuild(plan);
+        const std::unique_ptr<Fused> fused = fuse(calculator, plan);
         if (config_.on_new_best) {
             // Report the same three levels as the final plan.score below. The
             // engine calls on_new_best right after the working solution became
             // the new best, so the calculator's accumulators hold exactly that
             // solution; the folded engine score it passes is not decoded.
             auto callback = config_.on_new_best;
-            engineConfig.run.on_new_best = [callback, &calculator](std::int64_t step,
-                                                                   const optimaru::Score&) {
-                callback(step, levelScore(calculator));
+            const Fused* searching = fused.get();
+            engineConfig.run.on_new_best = [callback, &calculator, searching](
+                                                   std::int64_t step, const optimaru::Score&) {
+                callback(step,
+                         searching != nullptr ? searching->current() : levelScore(calculator));
             };
         }
         optimaru::Solver<VehicleRoutePlan> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, groups);
-        engine.solve(plan, calculator);
+        if (fused) {
+            engine.solve(plan, fused->objective());
+        } else {
+            engine.solve(plan, calculator);
+        }
     }
 
     // Refresh the derived fields (vehicleIndex / arrivalTime) on the best
@@ -633,9 +608,8 @@ Score calculateScore(VehicleRoutePlan& plan) {
     checkVisitGroups(plan);
     checkProfileVisits(plan);
     checkSchedulesAndLoads(plan);
-    if (!needsConstraintAssembly(plan)) return ScoreCalculator::score(plan);
-    // As solve(plan) ends on a plan the core constraints do not price: the derived fields, then the
-    // three levels of the default assembly.
+    // As solve(plan) ends: the derived fields, then the three levels of the
+    // default assembly.
     ScoreCalculator::updateShadowVariables(plan);
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

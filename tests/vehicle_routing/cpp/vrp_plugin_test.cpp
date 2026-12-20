@@ -61,6 +61,9 @@
 //   (u) alike vehicles, and the vehicles each per-vehicle constraint evaluates
 //   (v) marking near a change
 //   (w) time windows in the nearby lists
+//   (y) the fused assembly: its score equals the assembly's under random
+//       knobs, its previews equal its applied score, and what it does not
+//       compute is not fused
 //   (x) the walk memo of RouteSumsContext: an answer with the earliest
 //       deadline serves a question without it, not the other way round, and
 //       a list change ends it
@@ -92,6 +95,7 @@
 #include "vrp/model/domain.hpp"
 #include "vrp/model/nearby.hpp"
 #include "vrp/score/core_calculator.hpp"
+#include "vrp/score/fused_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -102,6 +106,24 @@ namespace {
 
 using optimaru::testing::check;
 using optimaru::testing::failures;
+
+// The five constraints ScoreCalculator::score computes, at their defaults: what the
+// checks against it compare, so that a constraint added to the defaults does not
+// change them.
+ConstraintAssembly coreFive() {
+    ConstraintAssembly picks = defaultConstraints();
+    picks.only({"vehicleCapacityCost", "maxEndTimeCost", "vehicleMaxEndTimeCost",
+                "unassignedVisitsCost", "travelTimeCost"});
+    return picks;
+}
+
+// Whether the default assembly's search on `plan` runs on a fused calculator.
+bool fusesDefault(VehicleRoutePlan plan) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(plan);
+    return fuse(calculator, plan) != nullptr;
+}
 
 Score scoreWith(DecomposedCalculator& calculator, VehicleRoutePlan& plan) {
     calculator.rebuild(plan);
@@ -126,14 +148,15 @@ void randomizeRoutes(VehicleRoutePlan& plan, std::mt19937_64& rng, double poolRa
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The core five as components == ScoreCalculator::score, the full
+// recompute the tests hold them to.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) The core five == ScoreCalculator::score ==\n");
     VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    coreFive().into(calculator);
 
     std::mt19937_64 rng(99);
     int mismatches = 0;
@@ -1729,8 +1752,8 @@ void verifySchedulesAndLoads() {
                       timed.breakPositions == std::vector<int>{1},
               "the break starts at its earliest start, after visit 0");
         check(rawCosts(plan, "vehicleBreakCost")[0] == 0.0, "a break in its window costs 0");
-        check(needsConstraintAssembly(plan) && plan.hasBreaks(),
-              "a plan with breaks is scored on the assembly");
+        check(plan.hasBreaks() && !fusesDefault(plan),
+              "a plan with breaks is searched on the assembly itself");
     }
     {
         // Visit 2 opens at 600 and is reached at 420: a 100 s break from 430
@@ -1768,15 +1791,15 @@ void verifySchedulesAndLoads() {
         const Timed timed = timedRoute(plan);
         check(timed.arrivals == std::vector<Seconds>{100, 260, 420, 660},
               "service waits for the next window");
-        check(plan.hasTimeWindows() && needsConstraintAssembly(plan),
-              "a plan with several windows is scored on the assembly");
+        check(plan.hasTimeWindows() && !fusesDefault(plan),
+              "a plan with several windows is searched on the assembly itself");
         VehicleRoutePlan scored = plan;
         calculateScore(scored);
         check(scored.visits[2].minStartTime == 0 && scored.visits[2].maxEndTime == 1000,
               "the windows set min and max");
         VehicleRoutePlan one = handRouted();
         one.visits[2].timeWindows = {{0, 24 * 3600}};
-        check(!needsConstraintAssembly(one), "one window stays on the core constraints");
+        check(fusesDefault(one), "one window: the search is fused");
     }
     {
         VehicleRoutePlan plan = handRouted();
@@ -1850,8 +1873,8 @@ void verifyPickups() {
         plan.vehicles[0].capacity = 8;
         check(rawCosts(plan, "vehicleCapacityCost") == std::vector<double>{1.0, 0.0, 0.0},
               "the peak (9) and not the sum (12) is held against the capacity");
-        check(plan.hasPickups() && needsConstraintAssembly(plan),
-              "a plan with pickups is scored on the assembly");
+        check(plan.hasPickups() && !fusesDefault(plan),
+              "a plan with pickups is searched on the assembly itself");
         plan.vehicles[0].capacity = 9;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "a peak at the capacity costs 0");
         // Picked up at visit 0 instead: 9 from the depot (visits 0 1 2), then
@@ -1938,8 +1961,8 @@ void verifyReloads() {
         VehicleRoutePlan plan = handRouted();
         const int reload = addReload(plan);
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 2.0, "one trip holds the summed demand");
-        check(plan.hasReloads() && needsConstraintAssembly(plan),
-              "a plan with reload stops is scored on the assembly");
+        check(plan.hasReloads() && !fusesDefault(plan),
+              "a plan with reload stops is searched on the assembly itself");
         // 0 1 r 2 3: 6, then 6.
         plan.vehicles[0].visitIndices = {0, 1, reload, 2, 3};
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 0.0, "each trip holds its own load");
@@ -2027,8 +2050,8 @@ void verifyBackhauls() {
         VehicleRoutePlan plan = handRouted();
         plan.visits[2].backhaul = true;
         plan.visits[3].backhaul = true;
-        check(plan.hasBackhauls() && needsConstraintAssembly(plan),
-              "a plan with backhauls is scored on the assembly");
+        check(plan.hasBackhauls() && !fusesDefault(plan),
+              "a plan with backhauls is searched on the assembly itself");
         plan.vehicles[0].capacity = 5;
         check(rawCosts(plan, "vehicleCapacityCost")[0] == 1.0, "deliveries first: peak 6");
         // 2 0 3 1: leaves with 6, collects 3 (9), drops 3 (6), collects 3
@@ -2163,13 +2186,13 @@ VehicleRoutePlan deadlinePlan(int kind) {
 }
 
 void verifyVehicleDeadlineOnCorePath() {
-    std::printf("== (t) Vehicle::maxEndTime on the core path ==\n");
+    std::printf("== (t) Vehicle::maxEndTime on CoreCalculator ==\n");
     static const char* const kNames[] = {"no waiting", "waiting, time-window segments",
                                          "two profiles", "waiting, walked"};
     for (int kind = 0; kind < 4; ++kind) {
         VehicleRoutePlan plan = deadlinePlan(kind);
         DecomposedCalculator assembly;
-        addDefaultConstraints(assembly);
+        coreFive().into(assembly);
         CoreCalculator incremental;
         std::mt19937_64 rng(static_cast<std::uint64_t>(70 + kind));
         int mismatches = 0;
@@ -2677,6 +2700,263 @@ void verifyWalkMemo() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (y) The fused assembly. A constraint assembly whose constraints are terms of
+// FusedCalculator (fused_calculator.hpp) searches with it: its score equals
+// the assembly's under random knobs (weights, levels, exponents, offsets,
+// clip, a repeated instance) and route layouts, its previews equal its
+// applied score, and an assembly with a constraint it does not compute, or a
+// plan it does not read, is not fused.
+// -------------------------------------------------------------------------
+VehicleRoutePlan fusedPlan(std::mt19937_64& rng, bool profiles) {
+    VehicleRoutePlan plan = buildRandomInstance(40, 6, /*seed=*/rng());
+    for (Visit& visit : plan.visits) {
+        visit.minStartTime = hourMinute(8, 0) + static_cast<Seconds>(rng() % (5 * 3600));
+        visit.maxEndTime =
+                visit.minStartTime + visit.serviceDuration + static_cast<Seconds>(rng() % 9000);
+        visit.demands = {static_cast<int>(rng() % 5), static_cast<int>(rng() % 3)};
+        visit.reload = false;
+    }
+    for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+        Vehicle& vehicle = plan.vehicles[v];
+        vehicle.departureTime = hourMinute(7, 0) + static_cast<Seconds>(600 * v);
+        vehicle.maxStops = v % 3 == 0 ? 0 : 3 + static_cast<int>(rng() % 5);
+        vehicle.maxTravelTime = v % 2 == 0 ? 0 : 1800 + static_cast<Seconds>(rng() % 3600);
+        vehicle.minLoadRatio = v % 4 == 1 ? 0.0 : 0.3;
+        vehicle.fixedCost = v % 2 == 0 ? 0.0 : 250.0;
+        vehicle.maxEndTime = v % 3 == 2 ? hourMinute(14, 0) : 0;
+        vehicle.unitDistanceCost = v % 2 == 0 ? 1.0 : 0.75;
+        vehicle.capacities = {12, 6};
+        vehicle.maxRouteDuration = v % 3 == 1 ? 4 * 3600 : 0;
+        vehicle.profileVisitsIndex = static_cast<int>(v % 3) - 1;  // -1, 0, 1
+        vehicle.endLocationIndex = v % 2 == 0 ? vehicle.startLocationIndex : -1;
+    }
+    plan.profileVisits = {ProfileVisits{{1, 4, 9}, {2, 3, 5, 7}},
+                          ProfileVisits{{2, 11}, {9, 12, 20}}};
+    if (profiles) {
+        Matrix slower = plan.durationMatrices.front();
+        for (auto& row : slower)
+            for (Seconds& cell : row) cell = cell * 3 / 2 + static_cast<Seconds>(rng() % 300);
+        plan.durationMatrices.push_back(std::move(slower));
+        plan.distanceMatrices.push_back(plan.distanceMatrices.front());
+        for (std::size_t v = 0; v < plan.vehicles.size(); v += 2) plan.vehicles[v].profileIndex = 1;
+    }
+    checkSchedulesAndLoads(plan);
+    return plan;
+}
+
+// Random knobs on every constraint FusedCalculator computes, and a second
+// instance of maxStopsCost.
+ConstraintAssembly knobbedAssembly(std::mt19937_64& rng) {
+    static const char* const kNames[] = {"vehicleCapacityCost",
+                                         "minCapacityUtilizationCost",
+                                         "maxStopsCost",
+                                         "vehicleFixedCost",
+                                         "travelTimeCost",
+                                         "maxTravelTimeCost",
+                                         "travelDistanceCost",
+                                         "vehicleCapacitiesCost",
+                                         "unassignedVisitsCost",
+                                         "maxEndTimeCost",
+                                         "vehicleMaxEndTimeCost",
+                                         "maxRouteDurationCost",
+                                         "routeDurationCost",
+                                         "latencyCost",
+                                         "profileForbiddenVisitCost",
+                                         "profilePreferredVisitCost"};
+    static const double kWeights[] = {0.0, 0.5, 1.0, 3.0};
+    static const double kExponents[] = {1.0, 1.0, 2.0, 0.5};
+    static const double kOffsets[] = {0.0, 0.0, 2.5, -1.0};
+    ConstraintAssembly assembly = defaultConstraints();
+    for (const char* name : kNames) {
+        assembly.weight(name, kWeights[rng() % 4]);
+        const auto level = static_cast<optimaru::Level>(rng() % 3);
+        assembly.level(name, level);
+        assembly.exponent(name, kExponents[rng() % 4]);
+        const double offset = kOffsets[rng() % 4];
+        // A literal offset is refused on the hard level.
+        const bool clip = level == optimaru::Level::Hard || rng() % 2 == 0;
+        assembly.offset(name, offset).clip(name, clip);
+    }
+    auto second = std::make_unique<MaxStopsCost>(2.0);
+    second->set_level(optimaru::Level::Soft);
+    second->set_exponent(2.0);
+    second->set_offset(1.0);
+    second->set_clip(false);
+    assembly.add_instance(std::move(second));
+    return assembly;
+}
+
+void verifyFusedAssembly() {
+    std::printf("== (y) The fused assembly ==\n");
+    std::mt19937_64 rng(61);
+    int layouts = 0, equal = 0, unfused = 0;
+    for (int round = 0; round < 30; ++round) {
+        VehicleRoutePlan plan = fusedPlan(rng, round % 2 == 1);
+        DecomposedCalculator assembly;
+        knobbedAssembly(rng).into(assembly);
+        for (int layout = 0; layout < 10; ++layout) {
+            randomizeRoutes(plan, rng, /*poolRate=*/0.15);
+            plan.rebuildUnassignedPool();
+            assembly.rebuild(plan);
+            const std::unique_ptr<Fused> fused = fuse(assembly, plan);
+            if (!fused) {
+                ++unfused;
+                continue;
+            }
+            fused->objective().rebuild(plan);
+            ++layouts;
+            if (optimaru::scores_agree(fused->objective().score(), assembly.score())) {
+                ++equal;
+            } else if (layouts - equal <= 3) {
+                std::printf("  MISMATCH: fused %s, assembly %s\n",
+                            fromEngineScore(fused->objective().score()).str().c_str(),
+                            fromEngineScore(assembly.score()).str().c_str());
+            }
+        }
+    }
+    check(unfused == 0 && layouts == 300 && equal == layouts,
+          "300 layouts under random knobs: the fused score equals the assembly's (" +
+                  std::to_string(equal) + "/" + std::to_string(layouts) + ")");
+
+    for (bool profiles : {false, true}) {
+        VehicleRoutePlan plan = fusedPlan(rng, profiles);
+        DecomposedCalculator assembly;
+        knobbedAssembly(rng).into(assembly);
+        randomizeRoutes(plan, rng, /*poolRate=*/0.15);
+        plan.rebuildUnassignedPool();
+        assembly.rebuild(plan);
+        const std::unique_ptr<Fused> fused = fuse(assembly, plan);
+        check(fused != nullptr, "a knobbed assembly is fused");
+        if (!fused) continue;
+        optimaru::Editor<VehicleRoutePlan> editor(plan, fused->objective());
+        const optimaru::testing::PreviewParity parity =
+                optimaru::testing::run_preview_parity(editor, fused->objective(), /*seed=*/9,
+                                                      /*trials=*/3000);
+        check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
+              std::string(profiles ? "two profiles" : "one profile") +
+                      ": every fused preview served and equal to the applied score");
+    }
+
+    // The default assembly on a plan whose vehicles set no limit but
+    // max_end_time and max_route_duration: the lean calculator, which scores
+    // and previews like the assembly too.
+    {
+        std::mt19937_64 local(12);
+        VehicleRoutePlan plan = fusedPlan(local, true);
+        plan.profileVisits.clear();
+        for (Vehicle& vehicle : plan.vehicles) {
+            vehicle.maxStops = 0;
+            vehicle.maxTravelTime = 0;
+            vehicle.minLoadRatio = 0.0;
+            vehicle.fixedCost = 0.0;
+            vehicle.capacities.clear();
+            vehicle.profileVisitsIndex = -1;
+        }
+        for (Visit& visit : plan.visits) visit.demands.clear();
+        DecomposedCalculator assembly;
+        addDefaultConstraints(assembly);
+        int equal = 0, lean = 0;
+        for (int layout = 0; layout < 50; ++layout) {
+            randomizeRoutes(plan, local, /*poolRate=*/0.15);
+            plan.rebuildUnassignedPool();
+            assembly.rebuild(plan);
+            const std::unique_ptr<Fused> fused = fuse(assembly, plan);
+            if (!fused) continue;
+            lean += fused->lean() ? 1 : 0;
+            fused->objective().rebuild(plan);
+            equal += optimaru::scores_agree(fused->objective().score(), assembly.score()) ? 1 : 0;
+        }
+        check(lean == 50 && equal == 50,
+              "the default assembly without vehicle limits: lean, and scores as the assembly");
+        assembly.rebuild(plan);
+        const std::unique_ptr<Fused> fused = fuse(assembly, plan);
+        optimaru::Editor<VehicleRoutePlan> editor(plan, fused->objective());
+        const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
+                editor, fused->objective(), /*seed=*/13, /*trials=*/3000);
+        check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
+              "lean: every preview served and equal to the applied score");
+
+        // Without the route durations: the core five at their defaults, CoreCalculator; a knob
+        // away from its default keeps the lean one.
+        for (Vehicle& vehicle : plan.vehicles) vehicle.maxRouteDuration = 0;
+        assembly.rebuild(plan);
+        check(fuse(assembly, plan)->core(), "the core five at their defaults: CoreCalculator");
+        DecomposedCalculator knobbed;
+        defaultConstraints().weight("travelTimeCost", 2.0).into(knobbed);
+        knobbed.rebuild(plan);
+        check(fuse(knobbed, plan)->lean(), "a weight away from its default: the lean calculator");
+    }
+
+    // Not fused: a constraint no term computes that can cost something, or a
+    // plan with what the terms do not read.
+    {
+        std::mt19937_64 local(5);
+        VehicleRoutePlan plan = fusedPlan(local, false);
+        auto fusedWith = [&](ConstraintAssembly assembly, const VehicleRoutePlan& p) {
+            DecomposedCalculator calculator;
+            assembly.into(calculator);
+            calculator.rebuild(const_cast<VehicleRoutePlan&>(p));
+            return fuse(calculator, p) != nullptr;
+        };
+        check(fusedWith(defaultConstraints(), plan), "the default assembly is fused");
+        check(!fusedWith(defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(1.0)),
+                         plan),
+              "a constraint of the caller's own: not fused");
+        check(fusedWith(defaultConstraints().add(std::make_unique<OnlyLastVehicleCost>(0.0)), plan),
+              "one at weight 0: fused");
+        VehicleRoutePlan limited = plan;
+        limited.vehicles[0].maxRouteRadiusMeters = 5000.0;
+        check(!fusedWith(defaultConstraints(), limited), "a route radius: not fused");
+        VehicleRoutePlan breaks = plan;
+        breaks.vehicles[0].breaks = {Break{hourMinute(11, 0), hourMinute(13, 0), 1800}};
+        check(!fusedWith(defaultConstraints(), breaks), "a break: not fused");
+    }
+
+    // ScoreChecks::Full solves with knobbed picks end on the assembly's score.
+    int clean = 0;
+    for (std::uint64_t seed : {8, 9, 10}) {
+        std::mt19937_64 local(seed);
+        VehicleRoutePlan plan = fusedPlan(local, seed % 2 == 0);
+        for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
+        plan.rebuildUnassignedPool();
+        DecomposedCalculator calculator;
+        knobbedAssembly(local).into(calculator);
+        Solver::Config config;
+        config.step_limit = 4000;
+        config.time_limit = std::chrono::seconds(30);
+        config.seed = static_cast<std::int64_t>(seed);
+        config.score_checks = optimaru::ScoreChecks::Full;
+        try {
+            Solver(config).solve(plan, calculator);
+        } catch (const optimaru::ScoreMismatchError& e) {
+            std::printf("  seed %d: %s\n", static_cast<int>(seed), e.what());
+            continue;
+        }
+        DecomposedCalculator fresh;
+        std::mt19937_64 third(seed);
+        (void)fusedPlan(third, seed % 2 == 0);
+        knobbedAssembly(third).into(fresh);
+        // Each level rounded on its own, as Solver::solve stores plan.score: a
+        // medium total that is not whole does not survive the fold and back.
+        fresh.rebuild(plan);
+        fresh.score();
+        const auto levels = fresh.level_scores();
+        const Score rescored{static_cast<std::int64_t>(levels.hard),
+                             optimaru::round_score_level(levels.medium, "medium"),
+                             optimaru::round_score_level(levels.soft, "soft")};
+        if (plan.score == rescored) {
+            ++clean;
+        } else {
+            std::printf("  seed %d: solve %s, assembly %s\n", static_cast<int>(seed),
+                        plan.score.str().c_str(), rescored.str().c_str());
+        }
+    }
+    check(clean == 3,
+          "3 ScoreChecks::Full solves on knobbed fused assemblies end on the assembly's score");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2703,6 +2983,7 @@ int main() {
     verifyMarkChanged();
     verifyTimeWindowProximity();
     verifyWalkMemo();
+    verifyFusedAssembly();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

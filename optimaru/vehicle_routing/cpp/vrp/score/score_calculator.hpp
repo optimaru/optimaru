@@ -15,13 +15,11 @@ namespace vrp {
 //                                 (folded into soft x 10^9 by toEngineScore)
 //   SOFT   travelTimeCost         total driving seconds
 //
-// each at its component's kDefaultWeight (vrp/constraints/*.hpp). The other
-// route-policy and opt-in components of the default assembly cost 0 on a
-// plan that sets none of their parameters, which is when the assembly and
-// this calculator agree bit for bit (a vehicle's maxEndTime may be set).
-//
-// This recomputes the full score from the current vehicle routes; the
-// search itself uses the core calculator (core_calculator.hpp).
+// each at its component's kDefaultWeight (vrp/constraints/*.hpp): the tests'
+// independent reference for those five components and for the fused terms
+// that compute them. Solves score on the constraint assembly
+// (calculateScore, solver.hpp); updateShadowVariables refreshes the derived
+// fields every solve reports.
 class ScoreCalculator {
 public:
     // Recomputes every visit's derived fields (vehicleIndex, arrivalTime)

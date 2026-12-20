@@ -20,10 +20,11 @@ namespace vrp {
 // ---------------------------------------------------------------------------
 // CoreCalculator
 // ---------------------------------------------------------------------------
-// The objective solve(plan) searches with on a plan that needs no constraint
-// assembly (needsConstraintAssembly, solver.hpp): the four core constraints
-// and the vehicle's own deadline, as terms of the engine's
-// SummedSequenceObjective (optimaru/score/summed_sequence_objective.hpp).
+// The search's calculator for an assembly that holds the core five at their
+// defaults and nothing else that costs anything on the plan (fuse() picks it,
+// fused_calculator.hpp): the four core constraints and the vehicle's own
+// deadline, as terms of the engine's SummedSequenceObjective
+// (optimaru/score/summed_sequence_objective.hpp).
 //
 //   hard   vehicleCapacityCost    CapacityTerm    a sum: the demand
 //   hard   maxEndTimeCost         ScheduleTerm    whole minutes, from the walk
@@ -33,9 +34,8 @@ namespace vrp {
 //
 // each at its component's kDefaultWeight and kDefaultLevel (vrp/constraints/*.hpp). The
 // full-recompute reference is ScoreCalculator::score, checked in the tests
-// and under ScoreChecks::Full. A new term is a struct here and its name in
-// the CoreCalculator list; the engine keeps the tables and serves the
-// previews.
+// and under ScoreChecks::Full. A constraint of its own goes into the
+// fused calculator (fused_calculator.hpp), not here.
 //
 // The calculator reads the route lists directly and never the derived fields
 // (vehicleIndex / arrivalTime), so it stays right while the engine edits
@@ -95,8 +95,8 @@ struct RouteLegs {
     static bool legs_fit(const VehicleRoutePlan& plan, const Route& route, int source) {
         return plan.durationMatrices.size() == 1 || route.profile == profile(plan, source);
     }
-    static optimaru::Score score(std::int64_t hard, std::int64_t medium, std::int64_t soft) {
-        return toEngineScore(Score{-hard, -medium, -soft});
+    static optimaru::Score score(std::int64_t hard, double medium, double soft) {
+        return kMediumFold.to_engine(-hard, -medium, -soft);
     }
     // The seconds a leg drives; 0 for no leg.
     static Seconds drive(const Junction& j) {
@@ -167,7 +167,7 @@ struct UnassignedTerm {
 // counted by a walk only when the segment says some visit is late. A visit's
 // one window is read off minStartTime / maxEndTime, as the schedule walk
 // does on a plan with no visit of several windows and no break: the only
-// plans this calculator scores.
+// plans fuse() (fused_calculator.cpp) hands to the fused terms.
 struct ScheduleTerm {
     using Seg = TimeSegment;
     using State = Seconds;  // the arrival at a visit
@@ -258,10 +258,13 @@ struct ScheduleTerm {
 using CoreCalculator = optimaru::SummedSequenceObjective<RouteLegs, CapacityTerm, TravelTimeTerm,
                                                          UnassignedTerm, ScheduleTerm>;
 
-// The hard / medium / soft view of the calculator's current state.
-inline Score currentScore(const CoreCalculator& calculator) {
-    const auto& levels = calculator.penalties();
-    return Score{-levels.hard, -levels.medium, -levels.soft};
+// The hard / medium / soft view of a calculator's current state (CoreCalculator,
+// FusedCalculator).
+template <typename Calculator>
+Score currentScore(const Calculator& calculator) {
+    const auto levels = calculator.penalties();
+    return Score{-levels.hard, optimaru::round_score_level(-levels.medium, "medium"),
+                 optimaru::round_score_level(-levels.soft, "soft")};
 }
 
 }  // namespace vrp

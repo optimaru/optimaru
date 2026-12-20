@@ -47,11 +47,11 @@ namespace vrp {
 // Standard assembly
 // ---------------------------------------------------------------------------
 // The full provider plus the route policies, each at its component's
-// kDefaultWeight / kDefaultLevel. This assembly scores bit-for-bit like
-// ScoreCalculator::score on a plan without route policies other than
-// Vehicle::maxEndTime (which ScoreCalculator scores too), without
-// visit groups and without profile visit lists (the policy, group and profile
-// components cost 0 there, the opt-in objectives weigh 0). Units come before the globals in
+// kDefaultWeight / kDefaultLevel: what Solver::solve(plan) and calculateScore
+// score on. On a plan without route policies other than Vehicle::maxEndTime,
+// without visit groups and without profile visit lists it scores bit-for-bit
+// like ScoreCalculator::score (the policy, group and profile components cost 0
+// there, the opt-in objectives weigh 0). Units come before the globals in
 // list_constraints() / constraint_info(), so visitGroupCost and unassignedVisitsCost are listed
 // last.
 //

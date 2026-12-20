@@ -263,10 +263,7 @@ class VehicleRoutePlan:
 def calculate_score(plan: VehicleRoutePlan) -> Score:
     """Recompute the derived fields and the score (also stores plan.score).
 
-    The score is the one solve(plan) stores: the four core constraints and
-    vehicle_max_end_time_cost, or the default
-    constraints when the plan has a group of two or more visits, a profile visit list, a
-    visit with several time windows, a break or an extra capacity dimension.
+    The score is the one solve(plan) stores: the default constraints'.
     """
 
 class SolverConfig:
@@ -488,15 +485,9 @@ class Solver:
     pool, the derived fields and plan.score."""
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, plan: VehicleRoutePlan) -> None:
-        """Solve on the four core constraints and the vehicles' own deadlines
-        (vehicle_max_end_time_cost, Vehicle.max_end_time), scored as the default constraints
-        score them. The other vehicle limits are not scored here: for a plan that sets one,
-        call solve_with_constraints. A plan with a group of two
-        visits or more (Visit.group_index), a profile visit list (profile_visits), a visit
-        with several time windows (Visit.time_windows), a break (Vehicle.breaks) or an
-        extra capacity dimension (Vehicle.capacities) is the exception: it is scored with
-        the default constraints, which price all of them, every parallel start on a set of
-        its own."""
+        """Solve on the default constraints (get_constraints()), every parallel start on a
+        set of its own. They price every vehicle limit, visit group, profile visit list,
+        time window, break and load the plan states; solve_with_constraints picks others."""
     def solve_with_constraints(self, plan: VehicleRoutePlan, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.vehicle_routing.constraints). The given list replaces the default set;

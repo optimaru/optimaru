@@ -366,8 +366,11 @@ instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
   (per element and per leg, read off prefix sums) and segment summaries that
   join runs in order (time-window segments, with a walk only where a run is
   late). Every move preview is one loop over the pieces of the candidate
-  lists with each term's arithmetic inlined. Vehicle routing's default path
-  scores with it.
+  lists with each term's arithmetic inlined. A term may carry the knobs of
+  its constraints' instances (`TermInstance`: weight, level, exponent,
+  offset, clip), applied as `DecomposedObjective` applies them. Vehicle
+  routing searches on it whenever every constraint of the solve is a term,
+  and scores the result on its constraint assembly.
 - **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
   weighted total of each constraint, and `constraint_costs()` the raw per-unit
   costs, from which a caller re-prices an assembly without scoring again.

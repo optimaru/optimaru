@@ -4,6 +4,7 @@
 add_library(vrp_core
     vrp/model/haversine.cpp
     vrp/score/score_calculator.cpp
+    vrp/score/fused_calculator.cpp
     vrp/solver.cpp
     vrp/model/demo_data.cpp
     vrp/search/moves/visit_insertion.cpp
@@ -24,9 +25,9 @@ add_executable(vrp_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_test.cpp)
 target_link_libraries(vrp_test PRIVATE vrp_core)
 target_compile_options(vrp_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (vrp/constraints.hpp): the same provider decomposed
-# into one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against ScoreCalculator::score.
+# The constraint assembly (vrp/constraints.hpp) and the fused terms the search
+# runs on (score/fused_calculator.hpp), checked against each other and against
+# ScoreCalculator::score.
 add_executable(vrp_plugin_test ${OPTIMARU_TESTS_DIR}/vehicle_routing/cpp/vrp_plugin_test.cpp)
 target_link_libraries(vrp_plugin_test PRIVATE vrp_core)
 target_compile_options(vrp_plugin_test PRIVATE -Wall -Wextra)

@@ -31,7 +31,7 @@ cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
 | `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` and every vehicle's break starts from the routes |
 | `Score`                                          | the hard / medium / soft levels (lexicographic compare): the engine's `optimaru::HardMediumSoftScore` |
 | `HaversineDrivingTimeCalculator` (`haversine.{hpp,cpp}`) | the straight-line fallback: haversine meters, and those meters at 50 km/h for the seconds; `fillMissingMatrices` fills every profile matrix left empty |
-| `ScoreCalculator` (reference) + `CoreCalculator` (live, `score/core_calculator.hpp`) | the four default constraints and `vehicleMaxEndTimeCost`: a full recompute, and the calculator the search calls, their terms in the engine's `SummedSequenceObjective` |
+| `ScoreCalculator` (test reference) + `fuse()` (`score/fused_calculator.hpp`) | a full recompute of the core five; and the fused terms the search runs on, in the engine's `SummedSequenceObjective` (see Scoring below) |
 | `Solver` (`solver.hpp`)                          | wraps `core/optimaru/`'s `optimaru::Solver`: construction heuristic + local search |
 | `Solver::Config::time_limit`                     | wall-clock budget (default 30 s)                 |
 | `Solver::Config::target_score`                   | stop early once the best score reaches it; `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may still leave visits unassigned |
@@ -130,14 +130,14 @@ comes out 0.09 points worse, so both are 0 by default.
    again). The descent then no longer ends in a local
    optimum over every changed route: a visit whose neighbour moved elsewhere is
    not looked at again. All of these
-   strategies score candidates through the calculator's move previews
-   (`score/core_calculator.hpp`): O(1) per piece of the candidate route from
-   per-route prefix sums, with the lateness and the vehicle's deadline taken
-   from the time-window segments of the pieces (`model/time_segments.hpp`; a
-   late piece is walked until its times rejoin its own route's). On a plan
-   where no deadline can bind (the capacitated benchmarks) the segments are
-   skipped. On the plugin path the engine's
-   decomposed calculator previews a move per component: the four default
+   strategies score candidates through the calculator's move previews. On the
+   fused terms (`score/fused_calculator.hpp`): O(1) per piece of the candidate
+   route from per-route prefix sums, with the lateness, the deadlines and the
+   route's duration taken from the time-window segments of the pieces
+   (`model/time_segments.hpp`; a late piece is walked until its times rejoin
+   its own route's). On a plan where no deadline can bind (the capacitated
+   benchmarks) the segments are skipped. When the search runs on the assembly
+   itself, the engine's decomposed calculator previews a move per component: the four default
    components and `vehicleMaxEndTimeCost` answer in O(pieces) from shared
    per-route prefix sums and the same segments (`constraints/route_sums.hpp`),
    the other optional policies by re-costing the written-out candidate route
@@ -173,21 +173,30 @@ optimum. This field states what dropping a visit actually costs, defaulting to
 `kUnassignedPenaltyAuto`, which applies the default rule. Real
 instances (see the benchmark) set it explicitly.
 
-## Scoring: two implementations, checked against each other
+## Scoring: one assembly, searched on fused terms
 
-- `ScoreCalculator::score` — the full recompute, and the readable
-  statement of the constraints. Authoritative: `Solver::solve` finishes with it.
-  `calculateScore(plan)` (`vrp/solver.hpp`) is this call for a plan without
-  visit groups and the default constraint assembly for a plan with them, which
-  is how `Solver::solve(plan)` scores each.
-- `CoreCalculator` (`score/core_calculator.hpp`) — what the engine actually
-  calls during search: one term per constraint (`CapacityTerm`,
-  `TravelTimeTerm`, `UnassignedTerm`, `ScheduleTerm`) of the engine's
-  `SummedSequenceObjective` (`core/optimaru/score/summed_sequence_objective.hpp`),
-  which keeps each term's prefix sums or time-window segments per route, so a
-  move costs a few operations per piece of a candidate route instead of a
-  walk of it.
+- The constraint assembly (`DecomposedCalculator`, `vrp/constraints.hpp`) —
+  what every solve scores on: `addDefaultConstraints` for `Solver::solve(plan)`
+  and `calculateScore(plan)`, the caller's for `Solver::solve(plan, calculator)`.
+  Authoritative: every solve finishes with it.
+- `fuse()` (`score/fused_calculator.hpp`) — what the search runs on when every
+  constraint of the assembly that can cost anything on the plan is a term of
+  the engine's `SummedSequenceObjective`
+  (`core/optimaru/score/summed_sequence_objective.hpp`), which keeps each
+  term's prefix sums or time-window segments per route, so a move costs a few
+  operations per piece of a candidate route instead of a walk of it. It picks
+  the smallest of three term lists that holds them:
+  - `CoreCalculator` (`score/core_calculator.hpp`): the core five at their
+    defaults (`CapacityTerm`, `TravelTimeTerm`, `UnassignedTerm`,
+    `ScheduleTerm`);
+  - `LeanCalculator`: those and the route's duration, with any knobs;
+  - `FusedCalculator`: every term, with the knobs of each instance.
+  On a plan with breaks, several windows on a visit, loads picked up on the
+  route or a constraint no term computes, the search runs on the assembly.
+- `ScoreCalculator::score` — a full recompute of the core five, kept as the
+  tests' independent reference.
 
-They must agree. `vrp_test` checks this directly over 400 random list moves,
-and `ScoreChecks::Full` re-verifies the calculator's score against a
-full recompute after *every* move (including the ruin & recreate path).
+They must agree. `vrp_test` and `vrp_plugin_test` check the fused terms against the
+assembly and `ScoreCalculator::score` on random layouts and knobs, and every preview
+against the applied score; `ScoreChecks::Full` re-verifies the search's score against
+a full recompute after *every* move (including the ruin & recreate path).

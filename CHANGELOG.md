@@ -2,32 +2,53 @@
 
 ## Unreleased
 
-Vehicle routing solves a request whose only vehicle limit is the end of the working day on its
-faster core path, with the score it had before; `calculate_score` and `solve(plan)` without
-constraints now price a vehicle's `max_end_time`. On a large fleet of alike vehicles the moves
-into an empty vehicle try one of each kind, and the per-vehicle limits ask only the vehicles that
-set them. The iterated local search re-examines only the visits next to a change by default,
-which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
-GitHub Pages copy of the docs is indexed again.
+Vehicle routing has one scoring path: `solve(plan)`, `solve_request` and `calculate_score` score
+every plan on the default constraints, and the search runs on fused terms of them (the engine's
+new `SummedSequenceObjective`) in place of the hand-written incremental calculator, with any
+constraint picks and knobs. On a large fleet of alike vehicles the moves into an empty vehicle
+try one of each kind, and the per-vehicle limits ask only the vehicles that set them. The
+iterated local search re-examines only the visits next to a change by default, which shortens
+the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The GitHub Pages copy
+of the docs is indexed again.
 
-- **A vehicle's `max_end_time` is scored on the core path.** The monolithic calculators
-  (`ScoreCalculator::score`, the incremental calculator and every move preview: the prefix sums
-  of a plan without waiting, the time-window segments, the walk) now score
-  `vehicleMaxEndTimeCost` as the constraint assembly does: hard, weight 1, the seconds the route
-  ends after `Vehicle::maxEndTime` (the departure from its last visit plus the leg to the end
-  depot, or its departure time when idle). So `solve_request` no longer sends a request whose
-  only vehicle limit is `max_end_time` (the closing time of the depot, as on every Solomon and
-  Gehring & Homberger instance) to the constraint assembly: it solves on the core path, which
-  runs about three times the steps per second there (2.5x to 4.9x on the instances below). Its
-  score, `constraint_costs()` and every report are the same as before, bit for bit; only the
-  search differs. Paired 30-second solves on four Gehring & Homberger instances (R1_4_1,
-  R2_10_1, RC1_10_1, C2_10_10, three seeds): shorter in all 12 pairs, mean gap to the best
-  known 7.44% against 8.75%; at 10 seconds shorter in all 12 too, 8.73% against 10.94%. Any
-  other vehicle limit (`max_travel_time`, `max_route_duration`, `max_stops`, `min_load_ratio`,
-  `fixed_cost`, `max_route_radius_meters`) still takes the assembly. A plan with a vehicle
-  deadline solved by `vrp.solve(plan)`, `Solver(config).solve(plan)` or the C++
-  `Solver::solve(plan)` without constraints, and `calculate_score`, now include
-  `vehicle_max_end_time_cost` in the score, where they left it out before.
+- **One scoring path in vehicle routing.** `vrp.solve(plan)`, `Solver(config).solve(plan)`, the
+  C++ `Solver::solve(plan)`, `solve_request` without constraints and `calculate_score` score every
+  plan on the default constraints. Before, a plan without visit groups, profile visit lists,
+  several windows on a visit, breaks, capacity dimensions or loads picked up on the route was
+  scored on the four core constraints alone, so `vrp.solve(plan)` left a vehicle's `max_stops`,
+  `max_travel_time`, `max_route_duration`, `min_load_ratio`, `fixed_cost` and
+  `max_route_radius_meters` unscored (`solve_request` sent such a plan to the constraint assembly
+  itself), and `calculate_score` and `solve(plan)` left out `vehicle_max_end_time_cost`. A plan
+  that sets none of them scores as before, bit for bit. A request whose only vehicle limit is
+  `max_end_time` (the closing time of the depot, as on every Solomon and Gehring & Homberger
+  instance), which 0.19.1 sent to the constraint assembly, is searched on the fused terms below:
+  2.5 to 4.9 times the steps per second of the assembly, measured on the calculator they replace;
+  paired 30-second solves on four Gehring & Homberger instances (R1_4_1, R2_10_1, RC1_10_1,
+  C2_10_10, three seeds) were shorter in all 12 pairs, mean gap to the best known 7.44% against
+  8.75%.
+- **The search runs on fused terms.** The engine's new `SummedSequenceObjective`
+  (`score/summed_sequence_objective.hpp`) is a sequence objective assembled at compile time from
+  terms: sums along a list, read off prefix sums, and segment summaries that join runs in order
+  (time-window segments), with a walk only where a run is late, stopped where its times rejoin
+  the list's own. Every move preview is one loop over the pieces of the candidate lists with each
+  term's arithmetic inlined. A term carries the knobs of each instance of its constraints
+  (`TermInstance`: weight, level, exponent, offset, clip), weighed and shaped as
+  `DecomposedObjective` does. Vehicle routing's search runs on such terms
+  (`score/fused_calculator.hpp`) whenever every constraint that can cost anything on the plan is
+  one of them: the core five, `max_stops_cost`, `max_travel_time_cost`,
+  `min_capacity_utilization_cost`, `vehicle_fixed_cost`, `travel_distance_cost`,
+  `vehicle_capacities_cost`, `max_route_duration_cost`, `route_duration_cost`, `latency_cost` and
+  the two profile visit constraints, on a plan without breaks, several windows on a visit or
+  loads picked up on the route. `fuse()` picks the smallest of three term lists that holds them
+  (`CoreCalculator` for the core five at their defaults). The constraint assembly scores the
+  result, so scores and `constraint_costs()` do not depend on it. The hand-written incremental
+  calculator (`incremental_calculator.hpp` and its two `.cpp` files, about 1,000 lines) and
+  `needsConstraintAssembly` are gone; `ScoreCalculator::score` stays as the tests' reference. On
+  the default constraints the search takes the paths it took before (the same final distance in
+  every paired run, 100,000 steps, seeds 0 and 1) at 0.77 to 1.02 times the steps per second of
+  the calculator it replaces (0.84 to 0.91 on most instances); with a limit set on every vehicle
+  (`max_stops`), which took the constraint assembly, it runs 1.7 to 2.2 times the steps per
+  second.
 - **Moves into an empty vehicle try one vehicle of each kind.** The granular local search and
   the repair tried every empty vehicle for every visit; on a fleet of identical vehicles where
   few are used (Gehring & Homberger: 250 vehicles, 20 to 90 used) that was most of their
@@ -64,18 +85,6 @@ GitHub Pages copy of the docs is indexed again.
   points on 60 instances not used to develop it, CVRPLIB Set X -0.28, Solomon unchanged. Seeded
   solves take other paths than before. The modeling layer does not bind it until it is measured
   there.
-- **Vehicle routing's default path scores with the engine's `SummedSequenceObjective`.** The
-  engine has a new sequence objective (`score/summed_sequence_objective.hpp`) assembled at
-  compile time from terms: sums along a list, read off prefix sums, and segment summaries that
-  join runs in order, with a walk only where a run is late. Every move preview is one loop over
-  the pieces of the candidate lists with each term's arithmetic inlined. Vehicle routing's
-  hand-written incremental calculator (`incremental_calculator.hpp` and its two `.cpp` files) is
-  replaced by `CoreCalculator` (`score/core_calculator.hpp`), four terms for the same five
-  constraints, so a constraint on the default path is now a struct and its name in a list
-  ([step 5 of the vehicle-routing extending guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/vehicle-routing/extending.md#5-put-it-on-the-default-path)).
-  Same scores, previews and seeded searches: 20 paired runs (100,000 steps, seeds 0 and 1)
-  end on the same distance. Steps per second against the old calculator: 0.86 to 0.99 on
-  Solomon, 0.90 to 1.02 on Gehring & Homberger, 0.81 to 1.00 on CVRPLIB Set X.
 - **Time windows in the nearby lists** (`selection.driving_time_nearby_wait_weight`,
   `selection.driving_time_nearby_late_weight`, both 0 by default): above 0, a visit's nearby
   visits are ranked by the driving time plus the weighted least wait and least lateness between

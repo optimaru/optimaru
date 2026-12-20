@@ -76,7 +76,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing: `core_calculator.hpp`) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing has none: `score/fused_calculator.hpp`) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -633,10 +633,11 @@ assembly. Add the same raw cost to both, multiplied by the component's
 `kDefaultWeight` (read the constant; don't copy the number).
 `<ns>_plugin_test` checks that the default assembly and the monolithic
 calculators agree bit for bit, so it fails until both sides match. Vehicle
-routing's search calculator is a list of terms of the engine's
+routing has no default path of its own: `solve()` scores on the default
+assembly, and the search runs on fused terms of the engine's
 `SummedSequenceObjective` (`core/optimaru/score/summed_sequence_objective.hpp`)
-instead: a cost there is a term, and its
-[guide](use-cases/vehicle-routing/extending.md#5-put-it-on-the-default-path)
+when every constraint is one. A cost there is a term, and its
+[guide](use-cases/vehicle-routing/extending.md#5-put-it-on-the-fused-terms)
 adds one.
 
 ### 5. The Python spec

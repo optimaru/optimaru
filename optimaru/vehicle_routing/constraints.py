@@ -1,12 +1,10 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`Solver(cfg).solve(plan)`) enables the four core constraints and
-`vehicle_max_end_time_cost`; the per-vehicle route-policy constraints cost 0 while their
-parameter is 0, and the others are not scored there. The
-travel distance, enclosing-circle radius, route duration and latency are opt-in
-objectives with default weight 0.
-This module is the alternative path next to it: pick constraints, change weights, change
-levels, shape the cost, and pass the list to `solve_with_constraints`.
+`Solver(cfg).solve(plan)` scores on the default constraints, `get_constraints()`: the
+per-vehicle route-policy constraints cost 0 while their parameter is 0, and the travel
+distance, enclosing-circle radius, route duration and latency are opt-in objectives with
+default weight 0. This module picks constraints, changes weights and levels and shapes the
+cost: pass the list to `solve_with_constraints`.
 
 A constraint list reads one way: one class call per constraint::
 

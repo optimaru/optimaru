@@ -184,9 +184,9 @@ def test_a_vehicle_deadline_is_scored_on_the_core_path_as_the_assembly_scores_it
     assert _folded(plan.score) == tuple(score(vrp.constraint_costs(plan)))
 
 
-def test_solve_request_takes_the_core_path_when_max_end_time_is_the_only_vehicle_limit(monkeypatch):
-    """A request whose vehicles set only `max_end_time` is solved by `Solver.solve`, and its score is
-    the default constraints' score of the routes it returns; another limit still takes the assembly."""
+def test_solve_request_without_constraints_scores_on_the_default_constraints(monkeypatch):
+    """A request without constraints is solved by `Solver.solve`, whatever limits its vehicles set,
+    and its score is the default constraints' score of the routes it returns."""
     from optimaru.vehicle_routing import models
 
     calls = []
@@ -239,8 +239,14 @@ def test_solve_request_takes_the_core_path_when_max_end_time_is_the_only_vehicle
     # No route can end by 8:00, when the windows open: the deadline keeps the visits out.
     assert solution.unassigned
     calls.clear()
-    models.solve_request(request(max_end_time=20 * 3600, max_stops=4))
-    assert calls == ["solve_with_constraints"]
+    limited = request(max_end_time=20 * 3600, max_stops=2)
+    solution = models.solve_request(limited)
+    assert calls == ["solve"]
+    plan = models.to_plan(models.with_initial_solution(limited, solution).model_input)
+    plan.rebuild_unassigned_pool()
+    assert solution.score == str(vrp.calculate_score(plan))
+    # Two stops a vehicle: max_stops is scored, so no route holds more.
+    assert all(len(stops) <= 2 for stops in solution.routes.values())
 
 
 def test_picking_a_subset_drops_the_other_terms():

@@ -380,10 +380,7 @@ PYBIND11_MODULE(_core, m) {
             py::arg("plan"),
             "Recompute the derived fields (vehicle_index, arrival_time) and the "
             "hard / medium / soft score (also stores plan.score). The score is the "
-            "one solve(plan) stores: the four core constraints and vehicle_max_end_time_cost, "
-            "or the default constraints "
-            "when the plan has a group of two or more visits, a profile visit list, a visit "
-            "with several time windows, a break or an extra capacity dimension.");
+            "one solve(plan) stores: the default constraints'.");
 
     // The acceptance criteria the engine offers.
     opy::bind_acceptor_type(m);
@@ -490,14 +487,9 @@ PYBIND11_MODULE(_core, m) {
                     "solve",
                     [](Solver& solver, VehicleRoutePlan& plan) {
                         solver.solve(plan);
-                        // A plan with groups or profile visits was scored with
-                        // the default constraints (Solver::solve); the core
-                        // score would leave their constraints out of plan.score.
-                        if (needsConstraintAssembly(plan)) {
-                            ScoreCalculator::updateShadowVariables(plan);
-                        } else {
-                            ScoreCalculator::score(plan);
-                        }
+                        // plan.score is the default assembly's; refresh the
+                        // derived fields only.
+                        ScoreCalculator::updateShadowVariables(plan);
                     },
                     py::arg("plan"),
                     // Released for the solve: with parallel_solver_count > 1 the
@@ -510,9 +502,9 @@ PYBIND11_MODULE(_core, m) {
             // own instance (a fresh copy of the default component) with its own
             // knobs.
             //
-            // updateShadowVariables, not score: the plugin solve already
-            // stored the score THIS calculator computed, and a full recompute
-            // would overwrite it with the monolithic default one.
+            // updateShadowVariables, not calculate_score: the solve already
+            // stored the score THESE constraints give, and a recompute on the
+            // default constraints would overwrite it.
             //
             // The picks go through withAlwaysOnConstraints: a plan with
             // forbidden visits is scored on profileForbiddenVisitCost whether

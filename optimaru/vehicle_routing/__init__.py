@@ -153,15 +153,9 @@ def solve(
         from optimaru.vehicle_routing.constraints import get_constraints
         vrp.solve(plan, constraints=get_constraints())
 
-    A plan with a group of two visits or more (`Visit.group_index`) is scored with the
-    default constraints even when ``constraints`` is None: `visit_group_cost` and
-    `visit_order_cost` are among them, and they are not among the four core constraints a
-    plan is otherwise scored on (with `vehicle_max_end_time_cost`, the one vehicle limit the
-    core path prices). That is the whole default set, so the vehicle limits of
-    such a plan are scored too. So is a plan whose profiles list visits
-    (`VehicleRoutePlan.profile_visits`), one with a visit with several time windows, a
-    break, an extra capacity dimension, a reload stop or a backhaul. ``parallel_solver_count`` applies there and with
-    ``constraints`` alike: every start scores on its own copy of the constraints.
+    The default constraints price every vehicle limit, visit group, profile visit list,
+    time window, break and load the plan states. ``parallel_solver_count`` applies with
+    ``constraints`` or without: every start scores on its own copy of the constraints.
 
     A list passed as ``constraints`` is used as it is, with one exception:
     `profile_forbidden_visit_cost` is scored on a plan with forbidden visits whether the list

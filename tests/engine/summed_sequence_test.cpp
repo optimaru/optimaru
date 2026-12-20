@@ -122,9 +122,8 @@ struct Domain {
     static bool legs_fit(const Plan& plan, const Route& route, int source) {
         return route.speed == Domain::route(plan, source).speed;
     }
-    static optimaru::Score score(std::int64_t hard, std::int64_t medium, std::int64_t soft) {
-        return optimaru::Score{-hard,
-                               static_cast<double>(-medium) * 1e6 - static_cast<double>(soft)};
+    static optimaru::Score score(std::int64_t hard, double medium, double soft) {
+        return optimaru::Score{-hard, -medium * 1e6 - soft};
     }
     static std::int64_t drive(const Junction& j) {
         return j.none ? 0 : static_cast<std::int64_t>(std::abs(j.to - j.from)) * j.speed;

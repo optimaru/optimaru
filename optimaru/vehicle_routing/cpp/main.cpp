@@ -21,7 +21,7 @@ void solveRandomInstance(int visitCount, int vehicleCount, int seconds, bool rui
     VehicleRoutePlan plan = buildRandomInstance(visitCount, vehicleCount, /*seed=*/2);
 
     plan.rebuildUnassignedPool();
-    const Score initial = ScoreCalculator::score(plan);
+    const Score initial = calculateScore(plan);
     std::printf("  initial (all unassigned): %s\n", initial.str().c_str());
 
     Solver::Config config;

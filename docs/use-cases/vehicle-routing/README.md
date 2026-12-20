@@ -75,17 +75,21 @@ but move no score until given a weight. The route-policy constraints cost 0 whil
 vehicle field is 0, and `vehicle_capacities_cost` and `vehicle_break_cost` while no vehicle
 lists `capacities` or `breaks`. Those two evaluate only the vehicles that list them (their
 `"units"` in `constraint_costs()`), so a literal offset (`clip=False`) charges only those
-vehicles, and on a plan without them the search never asks either. The four core constraints
-(`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
-`travel_time_cost`) are also the full recompute `ScoreCalculator` and the core
-calculator the search calls, which read the same constants. They score `vehicle_max_end_time_cost` too, so a
-plan whose only vehicle limit is `max_end_time` (the closing time of the depot, as on every
-Solomon and Gehring & Homberger instance) is solved on them by `solve_request`,
-`vrp.solve(plan)` and `Solver(config).solve(plan)`, with the score the default constraints
-give it. Any other vehicle limit (`max_travel_time`, `max_route_duration`, `max_stops`,
-`min_load_ratio`, `fixed_cost`, `max_route_radius_meters`) is scored by the constraint
-assembly only: `solve_request` takes it there by itself, and `vrp.solve(plan)` does with
-`constraints=get_constraints()`.
+vehicles, and on a plan without them the search never asks either.
+
+**One scoring path.** Every solve scores on a constraint assembly: the default constraints
+(`solve_request`, `vrp.solve(plan)` and `Solver(config).solve(plan)` without constraints) or the
+ones you pick, and `calculate_score(plan)` on the defaults. The search itself runs on fused
+terms of the same constraints when it can (`cpp/vrp/score/fused_calculator.hpp`): when every
+constraint that can cost anything on the plan is one of them and the plan has no break, no
+visit with several windows and no load picked up on the route. The fused terms cover
+`vehicle_capacity_cost`, `travel_time_cost`, `unassigned_visits_cost`, `max_end_time_cost`,
+`vehicle_max_end_time_cost`, `max_stops_cost`, `max_travel_time_cost`,
+`min_capacity_utilization_cost`, `vehicle_fixed_cost`, `travel_distance_cost`,
+`vehicle_capacities_cost`, `max_route_duration_cost`, `route_duration_cost`, `latency_cost` and
+the two profile visit constraints, with any knobs; a constraint at weight 0, or one that
+evaluates no vehicle on the plan (a limit no vehicle sets), does not count. The assembly scores
+the result either way, so the score and `constraint_costs()` do not depend on it.
 
 **The medium level.** `unassigned_visits_cost` is the domain's medium level. The
 domain declares its fold once (`kMediumFold = intoSoft(10^9)` in `domain.hpp`):
@@ -238,13 +242,11 @@ a 60 s solve ends within 2% of a 4 s one, while nine seeds end 3% and 6% apart
 single-start solve, so more starts cannot do worse, while under a time limit the
 starts share the machine's cores).
 
-Every entry point scores a grouped plan with the default constraints, since the
-four core constraints include neither of these two: `solve_request`, `vrp.solve(plan)`,
-`Solver(config).solve(plan)` and the C++ `Solver::solve(plan)`, whenever some
-group holds two visits or more (a visit alone in its group changes nothing). That is a solve on the
-constraint assembly, as when a vehicle limit other than `max_end_time` is set: the whole default set is
-scored. `parallel_solver_count` runs that many starts there as
-on the core constraints, each start on a set of its own.
+Every entry point scores a grouped plan with the default constraints, which hold these
+two: `solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and the C++
+`Solver::solve(plan)`. On a plan where some group holds two visits or more (a visit alone
+in its group changes nothing) the search runs on the constraint assembly itself, not on
+fused terms. `parallel_solver_count` runs that many starts, each start on a set of its own.
 `calculate_score(plan)` (C++ `calculateScore`) reads such a plan the same way,
 so it returns the score the solve stored and prices a split or reversed group
 on a plan built by hand. Both
@@ -295,10 +297,9 @@ profiles = {
   own travel; the profile that names it gives no `durations`, `distances` or
   `missing_value`. Profiles that drive alike share one matrix in the engine, and so
   do all profiles that give no travel at all (straight lines).
-- Every entry point scores a plan with such lists on the default constraints, as it
-  does a plan with visit groups (the four core constraints read neither). That is the
-  constraint assembly, which takes fewer steps per second than the core path: on a
-  120-visit plan, about a third as many. The group
+- Every entry point scores a plan with such lists on the default constraints, which
+  hold both profile visit constraints; the search runs on fused terms of them for up to
+  four entries (`profile_visits` lists). The group
   operators never place a visit on a vehicle whose profile forbids it; the engine's
   own moves are judged by the hard cost. On a plan without lists both constraints
   cost 0 and the search is the one it was before.
@@ -386,12 +387,12 @@ VehicleModel(id="truck-1", capacity=40, capacities=[1200, 18], start_depot="D") 
 VisitModel(id="shop", location=..., demand=2, demands=[350, 4])
 ```
 
-Each of the three is a plan the four core constraints do not price, so every entry point
-scores it with the default constraints, as it does a plan with visit groups:
-`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and `calculate_score(plan)`
-whenever some visit has two windows or more, some vehicle a break or a capacity dimension.
-That is the constraint assembly, which takes fewer steps per second than the core path; a
-plan without them is solved exactly as before. The group operators' insertion scan reads
+Every entry point scores these on the default constraints, as it does every plan:
+`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and `calculate_score(plan)`.
+A plan where some visit has two windows or more, or some vehicle a break, is searched on the
+constraint assembly itself, which takes fewer steps per second than fused terms; capacity
+dimensions (up to four) stay on the fused terms. A plan without them is solved exactly as
+before. The group operators' insertion scan reads
 only the first window's start and the last one's end, and neither breaks nor dimensions;
 the score judges what it proposes. `vehicle_capacities_cost` and `vehicle_break_cost` are
 engine-only: the CP-SAT reference has no plugin for them and reads none of the three

@@ -6,12 +6,15 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cmath>
 #include <cstdint>
+#include <string>
 #include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "optimaru/score/decomposed_objective.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
 
@@ -90,9 +93,30 @@ namespace optimaru {
 //     void costs(const Solution&, int list, const Acc& whole, Exact&& exact, Emit&& emit) const;
 //         exact(): the summed charge of the list (the walk, run on demand);
 //         emit(level, weighted cost) once per cost
+//     bool charged(const Solution&, const Seg& run, const State& entry,
+//                  std::int64_t& out) const;
+//         optional: the run's summed charge when entered in `entry`, read off
+//         its summary, into `out`; false: walk it
 //     bool active(const Solution&) const;
 //         optional. false: the term costs nothing on this solution whatever
 //         its lists hold, so it is skipped until the next rebuild()
+//
+// Knobs. A term may carry the knobs of the constraints it computes, as the
+// constraint assembly states them (weight, level, exponent, offset, clip;
+// DecomposedObjective, shape_cost): a member
+//     std::vector<TermInstance> instances[kSlots];   (static constexpr int kSlots)
+// one list per constraint (slot) the term computes, one entry per instance of
+// that constraint. Its cost function then emits raw costs by slot instead of
+// weighted ones: for a sum term
+//     template <class Emit>
+//     void costs(const Solution&, int list, const Sum&, Emit&& emit) const;
+// and a segment term's costs() the same with `exact` as above; emit(slot,
+// raw) once for every slot the list is a unit of, a raw 0 included (a literal
+// offset charges it). A whole raw cost is emitted as an integer: the engine
+// then weighs it in integers when its knobs allow. The engine adds weight * shape_cost(raw,
+// exponent, offset, clip) of every instance at its level, rounded and checked as the decomposed
+// objective does, so both objectives score alike. A term whose instances all have weight 0 is
+// skipped, as is one whose active() says so.
 //
 // The domain:
 //   using Solution; using Route; using Junction;
@@ -106,7 +130,7 @@ namespace optimaru {
 //   static bool legs_fit(const Solution&, const Route&, int source);
 //       the legs kept for list `source` are the ones `route` drives; when
 //       not, a piece of `source` is read leg by leg
-//   static Score score(std::int64_t hard, std::int64_t medium, std::int64_t soft);
+//   static Score score(std::int64_t hard, double medium, double soft);
 //       from the three levels' summed penalties
 //   static constexpr bool kAlikeListsScoreAlike;   see Objective
 
@@ -129,6 +153,26 @@ template <typename T, typename S>
 struct HasActive<T, S,
                  std::void_t<decltype(std::declval<const T&>().active(std::declval<const S&>()))>>
     : std::true_type {};
+template <typename T, typename S, typename = void>
+struct HasCharged : std::false_type {};
+template <typename T, typename S>
+struct HasCharged<
+        T, S,
+        std::void_t<decltype(std::declval<const T&>().charged(
+                std::declval<const S&>(), std::declval<const typename T::Seg&>(),
+                std::declval<const typename T::State&>(), std::declval<std::int64_t&>()))>>
+    : std::true_type {};
+template <typename T, typename = void>
+struct HasInstances : std::false_type {};
+template <typename T>
+struct HasInstances<T,
+                    std::void_t<decltype(T::kSlots), decltype(std::declval<const T&>().instances)>>
+    : std::true_type {};
+// Whether rebuild() can find the term inactive: the loops then ask at run
+// time; a term that is always on is never asked.
+template <typename T, typename S>
+inline constexpr bool kCanBeInactive =
+        IsSegment<T>::value || HasActive<T, S>::value || HasInstances<T>::value;
 // What a prefix row keeps of a term: 0 nothing (a segment term), 1 its
 // element sum, 2 its leg sums, 3 both.
 template <typename T, bool = IsSegment<T>::value>
@@ -136,6 +180,25 @@ struct PrefixKind : std::integral_constant<int, (T::kElements ? 1 : 0) + (T::kLe
 template <typename T>
 struct PrefixKind<T, true> : std::integral_constant<int, 0> {};
 }  // namespace summed_detail
+
+// One instance of a constraint a term computes, with its knobs (see
+// ConstraintBase in decomposed_objective.hpp).
+struct TermInstance {
+    std::string name;
+    double weight = 1.0;
+    Level level = Level::Soft;
+    double exponent = 1.0;
+    double offset = 0.0;
+    bool clip = true;
+    // Set by rebuild(): weight * raw is the whole contribution (no shaping),
+    // and a raw 0 contributes 0 (no literal offset).
+    bool plain = false;
+    bool zero_at_zero = false;
+    // plain, and the weight a whole number below 2^31: a whole raw cost below
+    // 2^31 is weighted in integers, exactly as the rounding would give it.
+    bool whole = false;
+    std::int64_t whole_weight = 0;
+};
 
 template <typename Domain, typename... Terms>
 class SummedSequenceObjective final : public Objective<typename Domain::Solution> {
@@ -150,9 +213,16 @@ public:
     SummedSequenceObjective() = default;
     explicit SummedSequenceObjective(Terms... terms) : terms_(std::move(terms)...) {}
 
+    // Whether some term carries knobs: its costs are then doubles.
+    static constexpr bool kKnobbed = (summed_detail::HasInstances<Terms>::value || ...);
+    // What medium and soft sum: doubles, as the decomposed objective's
+    // accumulators, once a term carries knobs; whole numbers otherwise.
+    using Real = std::conditional_t<kKnobbed, double, std::int64_t>;
+
     // The summed penalties of each level, weighted, as score() reads them.
     struct Levels {
-        std::int64_t hard = 0, medium = 0, soft = 0;
+        std::int64_t hard = 0;
+        Real medium = 0, soft = 0;
         Levels& operator+=(const Levels& o) {
             hard += o.hard;
             medium += o.medium;
@@ -165,41 +235,115 @@ public:
             soft -= o.soft;
             return *this;
         }
+        // A whole weighted cost.
         void add(Level level, std::int64_t value) {
             switch (level) {
                 case Level::Hard:
                     hard += value;
                     break;
                 case Level::Medium:
-                    medium += value;
+                    medium += static_cast<Real>(value);
                     break;
                 case Level::Soft:
-                    soft += value;
+                    soft += static_cast<Real>(value);
                     break;
+            }
+        }
+        // A weighted cost of a knobbed instance: rounded and checked as the
+        // decomposed objective accumulates it.
+        void add(Level level, double value, const std::string& name) {
+            constexpr MediumFold kFold = MediumFoldOf<Solution>::value;
+            if (level == Level::Hard) {
+                hard += round_hard_contribution(value, name);
+            } else if (level == Level::Medium && kFold.has_medium()) {
+                medium += kFold.rounds_medium()
+                                  ? static_cast<double>(round_hard_contribution(value, name))
+                                  : checked_soft_contribution(value, name);
+            } else {
+                soft += checked_soft_contribution(value, name);
             }
         }
     };
 
+    // The running total of the lists' costs. With knobs, medium and soft add with
+    // Neumaier's compensation: a list's cost leaves the total the way it came
+    // in, so a total that returns to a value it had (0 above all) returns to
+    // it without a residue. A residue would be scaled by the medium fold.
+    struct CompensatedTotal {
+        struct Sum {
+            double value = 0.0, error = 0.0;
+            void add(double x) {
+                const double t = value + x;
+                error += std::fabs(value) >= std::fabs(x) ? (value - t) + x : (x - t) + value;
+                value = t;
+            }
+            double get() const { return value + error; }
+        };
+        std::int64_t hard = 0;
+        Sum medium, soft;
+        CompensatedTotal& operator+=(const Levels& o) {
+            hard += o.hard;
+            medium.add(o.medium);
+            soft.add(o.soft);
+            return *this;
+        }
+        CompensatedTotal& operator-=(const Levels& o) {
+            hard -= o.hard;
+            medium.add(-o.medium);
+            soft.add(-o.soft);
+            return *this;
+        }
+        Levels levels() const { return {hard, medium.get(), soft.get()}; }
+    };
+    // Whole numbers add exactly.
+    struct PlainTotal : Levels {
+        Levels levels() const { return *this; }
+    };
+    using Total = std::conditional_t<kKnobbed, CompensatedTotal, PlainTotal>;
+
     // The terms, to set a weight or a level. Call rebuild() after a change:
     // the cached costs of the lists keep the old values until then.
     std::tuple<Terms...>& terms() { return terms_; }
-    const Levels& penalties() const { return total_; }
+    Levels penalties() const { return total_.levels(); }
 
     void rebuild(Solution& solution) override {
         solution_ = &solution;
         for_each_term([&](auto i, const auto& term) {
-            if constexpr (summed_detail::HasActive<term_t<i>, Solution>::value) {
-                active_[i] = term.active(solution);
-            } else {
-                active_[i] = true;
+            using T = term_t<i>;
+            bool on = true;
+            if constexpr (summed_detail::HasInstances<T>::value) {
+                on = false;
+                for (int slot = 0; slot < T::kSlots; ++slot) {
+                    for (TermInstance& instance : std::get<i>(terms_).instances[slot]) {
+                        on = on || instance.weight != 0.0;
+                        instance.plain = instance.exponent == 1.0 && instance.offset == 0.0;
+                        instance.zero_at_zero = instance.clip || instance.offset == 0.0;
+                        instance.whole = instance.plain &&
+                                         std::fabs(instance.weight) < 2147483648.0 &&
+                                         instance.weight == std::trunc(instance.weight);
+                        instance.whole_weight =
+                                instance.whole ? static_cast<std::int64_t>(instance.weight) : 0;
+                    }
+                    const auto& list = std::get<i>(terms_).instances[slot];
+                    SlotPlan& plan = std::get<i>(plans_).slot[slot];
+                    plan = SlotPlan{};
+                    if (list.size() == 1 && list.front().whole) {
+                        plan = {true, list.front().zero_at_zero, list.front().level,
+                                list.front().whole_weight};
+                    }
+                }
             }
+            if constexpr (summed_detail::HasActive<T, Solution>::value) {
+                on = on && term.active(solution);
+            }
+            active_[i] = on;
         });
         const int lists = Domain::list_count(solution);
         tables_.resize(static_cast<std::size_t>(lists));
         segments_.resize(static_cast<std::size_t>(lists));
         whole_.assign(static_cast<std::size_t>(lists), Sums{});
         cached_.assign(static_cast<std::size_t>(lists), Levels{});
-        total_ = Levels{};
+        total_ = Total{};
         for (int list = 0; list < lists; ++list) after_list_edit(list);
     }
 
@@ -208,7 +352,6 @@ public:
     void after_list_edit(int list) override {
         rebuild_table(list);
         const std::vector<int>& elements = Domain::elements(*solution_, list);
-        const Row& last = tables_[index(list)].back();
         const Route route = Domain::route(*solution_, list);
         Sums whole;
         const Junction into =
@@ -218,10 +361,11 @@ public:
         for_each_term([&](auto i, const auto& term) OPTIMARU_SUMMED_INLINE {
             using T = term_t<i>;
             auto& sum = std::get<i>(whole);
+            if (off<i>()) return;
             if constexpr (summed_detail::IsSegment<T>::value) {
                 sum = std::get<i>(segments_[index(list)]).whole;
             } else if (!elements.empty()) {
-                const auto& prefix = std::get<i>(last);
+                const auto& prefix = std::get<i>(tables_[index(list)].back());
                 if constexpr (T::kElements) sum = sum + prefix.element;
                 if constexpr (T::kLegs) {
                     sum = sum + prefix.forward + term.leg(*solution_, into) +
@@ -236,7 +380,10 @@ public:
         total_ += cached_[index(list)];
     }
 
-    Score score() override { return Domain::score(total_.hard, total_.medium, total_.soft); }
+    Score score() override {
+        const Levels levels = total_.levels();
+        return Domain::score(levels.hard, levels.medium, levels.soft);
+    }
 
     bool has_previews() const override { return solution_ != nullptr; }
     bool alike_lists_score_alike() const override { return Domain::kAlikeListsScoreAlike; }
@@ -341,6 +488,7 @@ public:
         for_each_term([&](auto i, const auto& term) OPTIMARU_SUMMED_INLINE {
             using T = term_t<i>;
             if constexpr (!summed_detail::IsSegment<T>::value) {
+                if (off<i>()) return;
                 auto& sum = std::get<i>(sums);
                 if constexpr (T::kElements) sum = sum + term.element(*solution_, element);
                 if constexpr (T::kLegs) {
@@ -363,18 +511,28 @@ public:
                 }
             });
         }
-        Levels total = total_;
+        Total total = total_;
         total -= cached_[index(list)];
         total += levels_of(list, sums, [&](auto i) {
             return exact_charge<decltype(i)::value>(run, route, notes);
         });
-        out = Domain::score(total.hard, total.medium, total.soft);
+        const Levels levels = total.levels();
+        out = Domain::score(levels.hard, levels.medium, levels.soft);
         return true;
     }
 
 private:
     template <std::size_t I>
     using term_t = std::tuple_element_t<I, std::tuple<Terms...>>;
+    // Term I was found inactive at rebuild(); never for a term that cannot be.
+    template <std::size_t I>
+    OPTIMARU_SUMMED_INLINE bool off() const {
+        if constexpr (summed_detail::kCanBeInactive<term_t<I>, Solution>) {
+            return !active_[I];
+        } else {
+            return false;
+        }
+    }
     bool any_segment_active() const {
         bool any = false;
         for_each_term([&](auto i, const auto&) {
@@ -551,6 +709,7 @@ private:
             for_each_term([&](auto i, const auto& term) OPTIMARU_SUMMED_INLINE {
                 using T = term_t<i>;
                 if constexpr (!summed_detail::IsSegment<T>::value) {
+                    if (off<i>()) return;
                     auto& to = std::get<i>(row);
                     const auto& from = std::get<i>(before);
                     if constexpr (T::kElements) {
@@ -611,8 +770,47 @@ private:
         Levels levels;
         for_each_term([&](auto i, const auto& term) OPTIMARU_SUMMED_INLINE {
             using T = term_t<i>;
-            if constexpr (summed_detail::IsSegment<T>::value) {
-                if (!active_[i]) return;
+            if (off<i>()) return;
+            if constexpr (summed_detail::HasInstances<T>::value) {
+                // Raw costs by slot, weighted and shaped per instance.
+                // A whole raw cost (an integer type) takes the integer path
+                // where the instance allows it; a double the shaping path.
+                const auto& plans = std::get<i>(plans_).slot;
+                const auto charge = [&](int slot, auto raw) OPTIMARU_SUMMED_INLINE {
+                    if constexpr (std::is_integral_v<decltype(raw)>) {
+                        const SlotPlan& plan = plans[slot];
+                        if (plan.single_whole && raw < 2147483648 && raw > -2147483648) {
+                            if (raw != 0 || !plan.zero_at_zero) {
+                                levels.add(plan.level,
+                                           plan.weight * static_cast<std::int64_t>(raw));
+                            }
+                            return;
+                        }
+                    }
+                    for (const TermInstance& k : term.instances[slot]) {
+                        if (raw == 0 && k.zero_at_zero) continue;
+                        if constexpr (std::is_integral_v<decltype(raw)>) {
+                            if (k.whole && raw < 2147483648 && raw > -2147483648) {
+                                levels.add(k.level,
+                                           k.whole_weight * static_cast<std::int64_t>(raw));
+                                continue;
+                            }
+                        }
+                        const auto x = static_cast<double>(raw);
+                        levels.add(
+                                k.level,
+                                k.plain ? k.weight * x
+                                        : weighted_cost(k.weight, x, k.exponent, k.offset, k.clip),
+                                k.name);
+                    }
+                };
+                if constexpr (summed_detail::IsSegment<T>::value) {
+                    term.costs(
+                            *solution_, list, std::get<i>(sums), [&] { return exact(i); }, charge);
+                } else {
+                    term.costs(*solution_, list, std::get<i>(sums), charge);
+                }
+            } else if constexpr (summed_detail::IsSegment<T>::value) {
                 term.costs(
                         *solution_, list, std::get<i>(sums), [&] { return exact(i); },
                         [&](Level level, std::int64_t value) { levels.add(level, value); });
@@ -694,8 +892,42 @@ private:
     struct PieceNotes<Term, true> {
         typename Term::State entry[Run::kCapacity];
         bool free[Run::kCapacity];
+        // The piece's charge, when its summary gives it (Term::charged()).
+        bool known[Run::kCapacity];
+        std::int64_t charge[Run::kCapacity];
     };
     using Notes = std::tuple<PieceNotes<Terms>...>;
+
+    // Per knobbed term and slot, read by the cost pass without reaching the
+    // instances: whether the slot holds exactly one instance that weighs a
+    // whole raw cost in integers, and that instance's level and weight.
+    struct SlotPlan {
+        bool single_whole = false;
+        bool zero_at_zero = false;
+        Level level = Level::Soft;
+        std::int64_t weight = 0;
+    };
+    template <typename Term, bool Knobbed = summed_detail::HasInstances<Term>::value>
+    struct SlotPlans {};
+    template <typename Term>
+    struct SlotPlans<Term, true> {
+        SlotPlan slot[Term::kSlots];
+    };
+    using Plans = std::tuple<SlotPlans<Terms>...>;
+
+    // A segment term's charge of a run entered in `entry`, read off its summary
+    // when the term says how (Term::charged()); false: walk it.
+    template <typename Term>
+    OPTIMARU_SUMMED_INLINE bool charged(const Term& term, const typename Term::Seg& seg,
+                                        const typename Term::State& entry,
+                                        std::int64_t& out) const {
+        if constexpr (summed_detail::HasCharged<Term, Solution>::value) {
+            return term.charged(*solution_, seg, entry, out);
+        } else {
+            (void)term, (void)seg, (void)entry, (void)out;
+            return false;
+        }
+    }
 
     // Segment term I's summed charge on a candidate list: a walk of its state
     // through the pieces its summary does not free, leaving a forward piece
@@ -708,6 +940,10 @@ private:
         for (int p = 0; p < run.count; ++p) {
             const Piece& piece = run.pieces[p];
             if (piece.end <= piece.begin || note.free[p]) continue;
+            if (note.known[p]) {
+                charge += note.charge[p];
+                continue;
+            }
             auto state = note.entry[p];
             if (piece.list < 0) {
                 charge += term.charge(*solution_, state, piece.begin);
@@ -765,8 +1001,11 @@ private:
                         auto& note = std::get<i>(notes);
                         note.entry[p] = term.enter(*solution_, sum, leg);
                         note.free[p] = term.free(*solution_, seg, note.entry[p]);
+                        note.known[p] =
+                                !note.free[p] && charged(term, seg, note.entry[p], note.charge[p]);
                         sum = term.pass(*solution_, sum, note.entry[p], seg, note.free[p]);
                     } else if constexpr (Which != kSegmentsOnly) {
+                        if (off<i>()) return;
                         if constexpr (T::kElements) sum = sum + term.element(*solution_, element);
                         if constexpr (T::kLegs) sum = sum + term.leg(*solution_, into);
                     }
@@ -775,9 +1014,9 @@ private:
                 continue;
             }
             const std::vector<int>& elements = Domain::elements(*solution_, piece.list);
-            const Row* table = tables_[index(piece.list)].data();
             const auto b = static_cast<std::size_t>(piece.begin);
             const auto e = static_cast<std::size_t>(piece.end);
+            const Row* table = tables_[index(piece.list)].data();
             const int first = elements[piece.reversed ? e - 1 : b];
             const int last = elements[piece.reversed ? b : e - 1];
             const Junction into = Domain::junction(*solution_, route, previous, first);
@@ -792,8 +1031,11 @@ private:
                     auto& note = std::get<i>(notes);
                     note.entry[p] = term.enter(*solution_, sum, leg);
                     note.free[p] = term.free(*solution_, seg, note.entry[p]);
+                    note.known[p] =
+                            !note.free[p] && charged(term, seg, note.entry[p], note.charge[p]);
                     sum = term.pass(*solution_, sum, note.entry[p], seg, note.free[p]);
                 } else if constexpr (Which != kSegmentsOnly) {
+                    if (off<i>()) return;
                     const auto& hi = std::get<i>(table[e]);
                     if constexpr (T::kElements) {
                         sum = sum + hi.element - std::get<i>(table[b]).element;
@@ -826,6 +1068,7 @@ private:
                     if (Which == kSumsOnly || !active_[i]) return;
                     sum = term.close(*solution_, sum, term.leg(*solution_, out));
                 } else if constexpr (T::kLegs && Which != kSegmentsOnly) {
+                    if (off<i>()) return;
                     sum = sum + term.leg(*solution_, out);
                 }
             });
@@ -835,7 +1078,7 @@ private:
 
     Score preview(const Run* runs, int count) const {
         const bool segments_on = any_segment_active();
-        Levels total = total_;
+        Total total = total_;
         for (int r = 0; r < count; ++r) {
             const Route route = Domain::route(*solution_, runs[r].list);
             total -= cached_[index(runs[r].list)];
@@ -846,7 +1089,8 @@ private:
                 return exact_charge<decltype(i)::value>(runs[r], route, notes);
             });
         }
-        return Domain::score(total.hard, total.medium, total.soft);
+        const Levels levels = total.levels();
+        return Domain::score(levels.hard, levels.medium, levels.soft);
     }
 
     std::tuple<Terms...> terms_;
@@ -856,7 +1100,8 @@ private:
     std::vector<Segments> segments_;        // per list
     std::vector<Sums> whole_;               // per list: the summaries of the list as it is
     std::vector<Levels> cached_;            // per list: its weighted costs
-    Levels total_;
+    Total total_;
+    Plans plans_;
 };
 
 }  // namespace optimaru
