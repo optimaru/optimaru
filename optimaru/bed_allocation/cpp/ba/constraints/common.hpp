@@ -256,9 +256,16 @@ public:
         }
     }
     bool hears_member_changes() const override { return true; }
+    // A join first takes the stay out of the bed it is counted in, and a
+    // leave counts only while the stay is counted in that bed, so the order
+    // in which a move's join and leave arrive does not matter.
     void on_member_changed(int unit, int stay, bool joined) override {
-        if (!detail::isRealBed(*plan_, unit)) return;
-        apply(unit, stay, joined ? +1 : -1);
+        if (!joined) {
+            if (bedOf_[stay] == unit) apply(unit, stay, -1);
+            return;
+        }
+        if (bedOf_[stay] >= 0) apply(bedOf_[stay], stay, -1);
+        if (detail::isRealBed(*plan_, unit)) apply(unit, stay, +1);
     }
 
     // The nights `stay` shares with the OTHER stays counted in `bed`.

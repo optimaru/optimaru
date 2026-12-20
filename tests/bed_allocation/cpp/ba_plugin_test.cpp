@@ -1157,6 +1157,40 @@ void verifyRepeatsAndOffsets() {
 
 }  // namespace
 
+// The night counts the pair constraints share end the same whether a move's
+// join or its leave is heard first.
+void verifyNightOccupancyOrder() {
+    std::printf("== NightOccupancy: join before leave ==\n");
+    BedPlan plan = makeBase();
+    const int sameGender = addRoom(plan, GenderLimitation::SAME_GENDER, 2);
+    const int b0 = addBed(plan, sameGender);
+    const int b1 = addBed(plan, sameGender);
+    const int b2 = addBed(plan, addRoom(plan));
+    addStay(plan, 0, 4, Gender::MALE, b0);
+    const int moving = addStay(plan, 2, 5, Gender::FEMALE, b1);
+    addStay(plan, 1, 3, Gender::MALE, b2);
+    ScoreCalculator::prepare(plan);
+
+    NightOccupancy heard;
+    heard.resetOnce(plan);
+    check(heard.mixedPairs() == 3, "three mixed nights before the move");
+    heard.on_member_changed(b2, moving, /*joined*/ true);
+    heard.on_member_changed(b1, moving, /*joined*/ false);
+    plan.stays[moving].bed = b2;
+
+    NightOccupancy rebuilt;
+    rebuilt.resetOnce(plan);
+    check(heard.mixedPairs() == rebuilt.mixedPairs() && heard.mixedPairs() == 0,
+          "mixed pairs after a join heard before its leave");
+    check(heard.othersInBed(b2, moving) == rebuilt.othersInBed(b2, moving) &&
+                  heard.othersInBed(b2, moving) == 2,
+          "shared nights in the joined bed");
+    check(heard.othersInBed(b1, moving) == rebuilt.othersInBed(b1, moving) &&
+                  heard.othersInBed(b1, moving) == 0,
+          "shared nights in the left bed");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1169,6 +1203,7 @@ int main() {
     verifyMediumLevel();
     verifyMediumIncremental();
     verifyRepeatsAndOffsets();
+    verifyNightOccupancyOrder();
 
     if (failures == 0) {
         std::printf("All bed-allocation plugin checks PASSED.\n");
