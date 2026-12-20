@@ -536,7 +536,9 @@ void Solver::solve(VehicleRoutePlan& plan,
         // When every constraint that can cost anything on this plan is a term
         // of FusedCalculator, the search scores with it (the same knobs, the
         // previews of the summed terms); the assembly scores the result below.
-        // The reset builds the scopes fuse() reads and checks the knobs.
+        // The reset builds the scopes fuse() reads and checks the knobs. When the
+        // search runs on the assembly, the engine resets it once more: one extra
+        // full scoring per start.
         calculator.rebuild(plan);
         const std::unique_ptr<Fused> fused = fuse(calculator, plan);
         if (config_.on_new_best) {

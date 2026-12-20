@@ -95,7 +95,7 @@ std::shared_ptr<const fused::ProfileFlags> profileFlags(const VehicleRoutePlan& 
 
 }  // namespace
 
-Fused::Fused(std::unique_ptr<FusedCalculator> full) : full_(std::move(full)) {
+Fused::Fused(std::unique_ptr<FusedCalculator> full, bool deadlines) : full_(std::move(full)) {
     auto& [load, drive, distance, dimensions, pool, times, latency, profiles] = full_->terms();
     // Whether the slots of `term` from `first` on hold no instance: a slot added
     // to a term later counts here without a line of its own.
@@ -111,7 +111,9 @@ Fused::Fused(std::unique_ptr<FusedCalculator> full) : full_(std::move(full)) {
         !emptyFrom(latency, 0) || !emptyFrom(profiles, 0))
         return;
     // CoreCalculator holds the five at their defaults: the first slot of each of
-    // DriveTerm and PoolTerm, the first two of TimesTerm.
+    // DriveTerm and PoolTerm, the first two of TimesTerm. It charges a vehicle's
+    // deadline whenever one is set, so with deadlines vehicleMaxEndTimeCost must
+    // be among the instances; without, its scope is empty and fuse() left it out.
     const auto atDefault = [](const std::vector<optimaru::TermInstance>& slot, double weight,
                               optimaru::Level level, bool required) {
         if (slot.empty()) return !required;
@@ -132,7 +134,7 @@ Fused::Fused(std::unique_ptr<FusedCalculator> full) : full_(std::move(full)) {
         atDefault(times.instances[TimesTerm::kLate], MaxEndTimeCost::kDefaultWeight,
                   MaxEndTimeCost::kDefaultLevel, true) &&
         atDefault(times.instances[TimesTerm::kVehicleLate], VehicleMaxEndTimeCost::kDefaultWeight,
-                  VehicleMaxEndTimeCost::kDefaultLevel, false) &&
+                  VehicleMaxEndTimeCost::kDefaultLevel, deadlines) &&
         emptyFrom(times, 2)) {
         core_ = std::make_unique<CoreCalculator>();
         full_.reset();
@@ -179,7 +181,9 @@ std::unique_ptr<Fused> fuse(const DecomposedCalculator& assembly, const VehicleR
     if (!profiles.instances[ProfileTerm::kForbidden].empty() ||
         !profiles.instances[ProfileTerm::kPreferred].empty())
         profiles.flags = profileFlags(plan);
-    return std::make_unique<Fused>(std::move(calculator));
+    bool deadlines = false;
+    for (const Vehicle& vehicle : plan.vehicles) deadlines = deadlines || vehicle.maxEndTime > 0;
+    return std::make_unique<Fused>(std::move(calculator), deadlines);
 }
 
 }  // namespace vrp

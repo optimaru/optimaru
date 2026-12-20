@@ -2886,6 +2886,29 @@ void verifyFusedAssembly() {
         defaultConstraints().weight("travelTimeCost", 2.0).into(knobbed);
         knobbed.rebuild(plan);
         check(fuse(knobbed, plan)->lean(), "a weight away from its default: the lean calculator");
+
+        // Vehicles with deadlines, and vehicleMaxEndTimeCost dropped or at weight 0: not
+        // CoreCalculator, which would charge the deadlines the assembly leaves out.
+        plan.vehicles[0].maxEndTime = hourMinute(12, 0);
+        for (bool dropped : {true, false}) {
+            DecomposedCalculator withoutDeadlines;
+            ConstraintAssembly picks = defaultConstraints();
+            if (dropped) {
+                picks.drop("vehicleMaxEndTimeCost");
+            } else {
+                picks.weight("vehicleMaxEndTimeCost", 0.0);
+            }
+            picks.into(withoutDeadlines);
+            withoutDeadlines.rebuild(plan);
+            const std::unique_ptr<Fused> fused = fuse(withoutDeadlines, plan);
+            fused->objective().rebuild(plan);
+            check(!fused->core() && optimaru::scores_agree(fused->objective().score(),
+                                                           withoutDeadlines.score()),
+                  std::string("deadlines, vehicleMaxEndTimeCost ") +
+                          (dropped ? "dropped" : "at weight 0") +
+                          ": not CoreCalculator, and the assembly's score");
+        }
+        plan.vehicles[0].maxEndTime = 0;
     }
 
     // Not fused: a constraint no term computes that can cost something, or a

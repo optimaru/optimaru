@@ -267,8 +267,8 @@ public:
 
     // The running total of the lists' costs. With knobs, medium and soft add with
     // Neumaier's compensation: a list's cost leaves the total the way it came
-    // in, so a total that returns to a value it had (0 above all) returns to
-    // it without a residue. A residue would be scaled by the medium fold.
+    // in, which keeps the residue of a total that returns to a value it had (0
+    // above all) far below what the medium fold, which scales it, would show.
     struct CompensatedTotal {
         struct Sum {
             double value = 0.0, error = 0.0;

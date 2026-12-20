@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -103,7 +104,8 @@ struct Load {
     }
 };
 
-// The demand per extra capacity dimension, up to kMaxDimensions.
+// The demand per extra capacity dimension, up to kMaxDimensions: fuse()
+// refuses a plan with more, so DimensionsTerm may drop the rest.
 constexpr std::size_t kMaxDimensions = 4;
 struct Dimensions {
     std::array<std::int64_t, kMaxDimensions> load{};
@@ -460,10 +462,14 @@ using LeanCalculator =
 // those and the route's duration, with any knobs; FusedCalculator otherwise.
 class Fused {
 public:
-    explicit Fused(std::unique_ptr<FusedCalculator> full);
+    // `deadlines`: some vehicle of the plan has a maxEndTime, which
+    // CoreCalculator charges whatever the assembly holds.
+    Fused(std::unique_ptr<FusedCalculator> full, bool deadlines);
+    // Exactly one of the three is set.
     optimaru::Objective<VehicleRoutePlan>& objective() {
         if (core_) return *core_;
         if (lean_) return *lean_;
+        assert(full_);
         return *full_;
     }
     bool core() const { return core_ != nullptr; }
