@@ -72,7 +72,7 @@ GitHub Pages copy of the docs is indexed again.
   hand-written incremental calculator (`incremental_calculator.hpp` and its two `.cpp` files) is
   replaced by `CoreCalculator` (`score/core_calculator.hpp`), four terms for the same five
   constraints, so a constraint on the default path is now a struct and its name in a list
-  ([extending.md](docs/use-cases/vehicle-routing/extending.md#5-put-it-on-the-default-path)).
+  ([step 5 of the vehicle-routing extending guide](https://github.com/optimaru/optimaru/blob/main/docs/use-cases/vehicle-routing/extending.md#5-put-it-on-the-default-path)).
   Same scores, previews and seeded searches: 20 paired runs (100,000 steps, seeds 0 and 1)
   end on the same distance. Steps per second against the old calculator: 0.86 to 0.99 on
   Solomon, 0.90 to 1.02 on Gehring & Homberger, 0.81 to 1.00 on CVRPLIB Set X.

@@ -487,7 +487,8 @@ off the component like `lateWeight`:
 ```cpp
         // waitingTimeCost: when the route ends, less its departure, driving and service.
         const Seconds departure = plan.vehicles[static_cast<std::size_t>(list)].departureTime;
-        emit(optimaru::Level::Soft, waitingWeight * (whole.departure - departure - whole.busy));
+        const Seconds waiting = whole.departure - departure - whole.busy;
+        if (waiting > 0) emit(optimaru::Level::Soft, waitingWeight * waiting);
 ```
 
 `ScheduleTerm::active()` tells the engine to skip the term on a plan where it costs nothing, so

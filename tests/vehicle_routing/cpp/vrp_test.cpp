@@ -844,12 +844,46 @@ static_assert(optimaru::has_unassigned_list_v<optimaru::SolutionTraits<vrp::Vehi
                                               vrp::VehicleRoutePlan>,
               "the traits name the unassigned pool");
 
+// -------------------------------------------------------------------------
+// ScheduleTerm::active(): a plan it calls inactive charges no lateness
+// whatever its routes, and a leg too long for its bound keeps the term.
+// -------------------------------------------------------------------------
+void testScheduleTermBound() {
+    std::printf("== The schedule term's bound ==\n");
+    std::mt19937_64 rng(19);
+    int inactive = 0, sound = 0;
+    for (int round = 0; round < 200; ++round) {
+        VehicleRoutePlan plan = buildRandomInstance(20, 3, 100 + static_cast<std::uint64_t>(round));
+        // Deadlines from tight to far beyond any route.
+        const Seconds slack = static_cast<Seconds>(rng() % 200000);
+        for (Visit& visit : plan.visits) visit.maxEndTime = visit.minStartTime + slack;
+        for (Vehicle& vehicle : plan.vehicles) vehicle.visitIndices.clear();
+        for (std::size_t i = 0; i < plan.visits.size(); ++i)
+            plan.vehicles[rng() % plan.vehicles.size()].visitIndices.push_back(static_cast<int>(i));
+        plan.rebuildUnassignedPool();
+        if (ScheduleTerm{}.active(plan)) continue;
+        ++inactive;
+        VehicleRoutePlan open = plan;
+        for (Visit& visit : open.visits) visit.maxEndTime = std::numeric_limits<Seconds>::max() / 4;
+        sound += ScoreCalculator::score(plan) == ScoreCalculator::score(open) ? 1 : 0;
+    }
+    check(inactive > 20 && sound == inactive,
+          "every plan called inactive (" + std::to_string(inactive) + ") charges no lateness");
+    VehicleRoutePlan sentinel = buildRandomInstance(20, 3, 7);
+    for (Visit& visit : sentinel.visits) visit.maxEndTime = std::numeric_limits<Seconds>::max() / 4;
+    check(!ScheduleTerm{}.active(sentinel), "far deadlines: inactive");
+    sentinel.durationMatrices[0][0][1] = std::numeric_limits<Seconds>::max() / 8;
+    check(ScheduleTerm{}.active(sentinel), "a leg past the bound's range keeps the term");
+    std::printf("\n");
+}
+
 int main() {
     verifyStopAtFirstFeasibleLimit();
     testFixtures();
     testLargeDemandsAndPlanChecks();
     testScorePacking();
     testIncrementalMatchesFullRecompute();
+    testScheduleTermBound();
     testPreviewsMatchAppliedScore(/*nonMetric=*/false);
     testPreviewsMatchAppliedScore(/*nonMetric=*/true);
     testPreviewsMatchAppliedScore(/*nonMetric=*/false, /*waiting=*/true);

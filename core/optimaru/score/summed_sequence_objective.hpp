@@ -35,6 +35,10 @@ namespace optimaru {
 // its own list holds, so the score is a sum over lists: a list's weighted
 // costs are cached and swapped on each edit.
 //
+// One objective serves one search thread: the previews are const but build
+// the segment tables on first use, so two threads must not preview through
+// the same objective at once (each parallel start makes its own).
+//
 // It is the counterpart of DecomposedObjective for a fixed set of costs that
 // a use case scores on every step (vehicle routing's core constraints): the
 // set is a template argument, so there is nothing to choose at run time,

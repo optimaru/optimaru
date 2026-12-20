@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "optimaru/score/summed_sequence_objective.hpp"
@@ -173,6 +174,8 @@ struct ScheduleTerm {
     using Leg = Seconds;
     std::int64_t lateWeight = coreWeight<MaxEndTimeCost>();
     std::int64_t vehicleLateWeight = coreWeight<VehicleMaxEndTimeCost>();
+    optimaru::Level lateLevel = MaxEndTimeCost::kDefaultLevel;
+    optimaru::Level vehicleLateLevel = VehicleMaxEndTimeCost::kDefaultLevel;
 
     Leg leg(const VehicleRoutePlan&, const RouteLegs::Junction& j) const {
         return RouteLegs::drive(j);
@@ -230,7 +233,12 @@ struct ScheduleTerm {
             start = std::max(start, visit.minStartTime);
             service += visit.serviceDuration;
         }
-        const Seconds latest = start + longest * static_cast<Seconds>(plan.visits.size()) + service;
+        // A bound past the range of Seconds (a sentinel leg for an unreachable
+        // pair) proves nothing: keep the term.
+        const auto visits = static_cast<Seconds>(plan.visits.size());
+        const Seconds room = std::numeric_limits<Seconds>::max() - start - service;
+        if (visits > 0 && longest > room / visits) return true;
+        const Seconds latest = start + longest * visits + service;
         for (const Visit& visit : plan.visits)
             if (visit.maxEndTime < latest) return true;
         return false;
@@ -239,12 +247,11 @@ struct ScheduleTerm {
     void costs(const VehicleRoutePlan& plan, int list, const Acc& whole, Exact&& exact,
                Emit&& emit) const {
         if (RouteLegs::isPool(plan, list)) return;
-        if (whole.late) emit(MaxEndTimeCost::kDefaultLevel, lateWeight * exact());
+        if (whole.late) emit(lateLevel, lateWeight * exact());
         const Seconds limit = plan.vehicles[static_cast<std::size_t>(list)].maxEndTime;
         // whole.departure: when the route ends (its departure when idle).
         if (limit > 0 && whole.departure > limit)
-            emit(VehicleMaxEndTimeCost::kDefaultLevel,
-                 vehicleLateWeight * (whole.departure - limit));
+            emit(vehicleLateLevel, vehicleLateWeight * (whole.departure - limit));
     }
 };
 
