@@ -131,6 +131,10 @@ struct UnusedRoomEquipmentCost final : PerStayRoomConstraint {
 #endif  // BA_CONSTRAINTS_UNUSED_ROOM_EQUIPMENT_COST_HPP
 ```
 
+`roomCost` reads only the problem's facts (the stay, the room), never where other
+stays are: it is read once per solve (step 4). The base's other cost functions are
+`final`, so a move and a full re-cost read the same numbers.
+
 The name passed to the base, `"unusedRoomEquipmentCost"`, is the struct name with a
 lower-case first letter. Python derives `unused_room_equipment_cost` from it.
 
@@ -271,7 +275,7 @@ and one for the bed it joins. What that call is depends on the constraint:
 | --- | --- | --- | --- |
 | a sum of per-stay terms | `PerStayConstraint` / `PerStayRoomConstraint` | one `stayCost` call | step 2 |
 | a sum over pairs of stays in one bed | `BaUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | what `delta_cost()` reads | [`bed_conflict_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/bed_conflict_cost.hpp): the nights the other stays already fill, from the shared counts below, so one read per night of the stay |
-| anything that spans beds (a room, a department, the whole plan) | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/mixed_gender_room_cost.hpp), which reads its total off the shared counts |
+| anything that spans beds (a room, a department, the whole plan) | a global: a `MemberChangeGlobalConstraint` that keeps its own totals in `on_member_changed()`, or one that reads counts a shared context keeps (`notified_through_context()`, below) | what the update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/mixed_gender_room_cost.hpp), the second kind: its total is kept by `NightOccupancy` |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole bed on every change, which for a constraint over pairs is quadratic in the stays of
@@ -297,7 +301,11 @@ counts the stays per night of every bed and, per gender, of every `SAME_GENDER`
 room. It hears each join and leave itself, before the constraints, so
 `bedConflictCost` reads how many nights a stay would share and
 `mixedGenderRoomCost` reads the mixed pairs it keeps. A new pair rule over beds or
-rooms can bind the same context.
+rooms binds the same context with three overrides, as `bed_conflict_cost.hpp` does:
+`shared_context_key()` returns `kNightOccupancyKey`, `create_shared_context()` makes a
+`NightOccupancy`, and `bind_shared_context()` keeps `&NightOccupancy::of(context)`; its
+reset calls `resetOnce(plan)`. A global whose whole cost is read off the context also
+returns `true` from `notified_through_context()`, and the engine then sends it no change.
 
 **Say which units the constraint can charge.** `scoped_units()` returns the units the constraint
 is ever non-zero for, and the engine skips it on the others.

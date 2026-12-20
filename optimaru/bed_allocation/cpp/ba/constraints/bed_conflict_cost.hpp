@@ -30,7 +30,7 @@ struct BedConflictCost final : BaUnitConstraint {
         return std::make_unique<NightOccupancy>();
     }
     void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        nights_ = static_cast<NightOccupancy*>(&context);
+        nights_ = &NightOccupancy::of(context);
     }
     // The real beds; the sentinel is no bed (detail::RealBeds).
     const std::vector<int>* scoped_units() const override { return beds_.units(); }

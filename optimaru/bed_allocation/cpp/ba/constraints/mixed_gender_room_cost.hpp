@@ -30,7 +30,7 @@ struct MixedGenderRoomCost final : optimaru::GlobalConstraint<BedPlan> {
         return std::make_unique<NightOccupancy>();
     }
     void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        nights_ = static_cast<NightOccupancy*>(&context);
+        nights_ = &NightOccupancy::of(context);
     }
     bool notified_through_context() const override { return true; }
 

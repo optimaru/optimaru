@@ -8,6 +8,7 @@
 #include <memory>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "ba/model/domain.hpp"
@@ -141,7 +142,9 @@ struct PerStayRoomConstraint : PerStayConstraint {
 
     // The penalty units stay `stayIndex` incurs in `room` (already resolved
     // from the bed), never called for the sentinel. A function of the
-    // problem's facts only: the group below reads it once per reset.
+    // problem's facts only: the group below reads it once per reset. Every
+    // other way to a cost is final, so a move and a full re-cost always read
+    // the same roomCost.
     virtual double roomCost(const BedPlan& plan, int roomIndex, int stayIndex) const = 0;
 
     // Two or more of these are compiled into one PerStayRoomGroup.
@@ -149,9 +152,16 @@ struct PerStayRoomConstraint : PerStayConstraint {
     std::unique_ptr<optimaru::UnitConstraintDeltaGroup<BedPlan>> create_delta_group()
             const override;
 
-    double stayCost(const BedPlan& plan, int unit, int stayIndex) const override {
+    double stayCost(const BedPlan& plan, int unit, int stayIndex) const final {
         if (!detail::isRealBed(plan, unit)) return 0.0;
         return roomCost(plan, plan.beds[unit].room, stayIndex);
+    }
+    double cost(const BedPlan& plan, int unit, const std::vector<int>& members) const final {
+        return PerStayConstraint::cost(plan, unit, members);
+    }
+    double delta_cost(const BedPlan& plan, int unit, const std::vector<int>& members,
+                      int entity) const final {
+        return PerStayConstraint::delta_cost(plan, unit, members, entity);
     }
 
 private:
@@ -232,6 +242,17 @@ inline constexpr const char* kNightOccupancyKey = "ba.nights";
 
 class NightOccupancy final : public optimaru::SharedConstraintContext {
 public:
+    // The context a component bound under kNightOccupancyKey; another type
+    // under that key is refused.
+    static NightOccupancy& of(optimaru::SharedConstraintContext& context) {
+        auto* nights = dynamic_cast<NightOccupancy*>(&context);
+        if (nights == nullptr) {
+            throw std::logic_error(std::string(kNightOccupancyKey) +
+                                   ": the shared context is not a NightOccupancy");
+        }
+        return *nights;
+    }
+
     // Rebuilt once per calculator reset, from the stays' current beds.
     void resetOnce(const BedPlan& plan) {
         if (resetGeneration_ == generation) return;
