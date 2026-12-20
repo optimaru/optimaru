@@ -17,8 +17,7 @@ the model and its twelve constraints are in the [guide](README.md).
 The steps build one example: `unusedRoomEquipmentCost`, the nights a stay spends in a room times the
 equipment of that room the patient neither requires nor prefers. It keeps equipped rooms free for
 the patients who need them. Every snippet below was compiled and run, and every figure measured, on
-optimaru 0.4.3, except the speeds with the constraint at weight 0 (step 2 and the row in
-step 6), measured on 0.5.1; a later change to the solver moves the figures, not the steps.
+the main branch after optimaru 0.19.1; a later change to the solver moves the figures, not the steps.
 
 ## How a plan is scored
 
@@ -33,7 +32,7 @@ There are two scoring paths, and they give the same score for the same plan
 | --- | --- | --- |
 | Scored by | the monolithic calculators, `cpp/ba/score/score_calculator.cpp` and `cpp/ba/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ba/constraints/` |
 | Constraints | the twelve, at their defaults | the ones you list, with your knobs |
-| Steps per second | 12.3 million | 1.6 million |
+| Steps per second | 13.8 million | 3.1 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
 The speeds are the demo instance (80 stays, 13 beds), 2 million steps, one thread
@@ -132,6 +131,10 @@ struct UnusedRoomEquipmentCost final : PerStayRoomConstraint {
 #endif  // BA_CONSTRAINTS_UNUSED_ROOM_EQUIPMENT_COST_HPP
 ```
 
+`roomCost` reads only the problem's facts (the stay, the room), never where other
+stays are: it is read once per solve (step 4). The base's other cost functions are
+`final`, so a move and a full re-cost read the same numbers.
+
 The name passed to the base, `"unusedRoomEquipmentCost"`, is the struct name with a
 lower-case first letter. Python derives `unused_room_equipment_cost` from it.
 
@@ -196,17 +199,20 @@ result = ba.solve(plan, config=config, constraints=picks)
 print(sum(ba.constraint_costs(result.to_core(), picks)["unused_room_equipment_cost"]["costs"]))
 ```
 
-On the demo instance that sum is 135. A default solve of the same length
-(`constraints=None`) leaves it at 148.
+On the demo instance that sum is 143. A default solve of the same length
+(`constraints=None`) leaves it at 150.
 
 What the base gave you: `cost()` of a bed is the sum of `roomCost` over its stays,
-and when a stay moves the engine calls `roomCost` once for the bed it leaves and
-once for the bed it joins. The constraint is already incremental.
+and when a stay moves the engine reads the stay's term for the bed it leaves and
+for the bed it joins. The constraint is already incremental, and already a table:
+the rules on this base form one group (`PerStayRoomGroup` in `common.hpp`) that
+calls every `roomCost` once per stay and room when a solve starts, so a move reads
+numbers instead of calling the components.
 
 A constraint at weight 0 costs a move nothing. The engine leaves it out of every move and
 computes it only when a solve starts and ends, and when `ba.constraint_costs()` reports it.
 `get_constraints()` now returns thirteen constraints, the new one at weight 0, and solving with
-that list runs as fast as with the twelve (1.60 against 1.62 million steps per second) and
+that list runs about as fast as with the twelve (3.07 against 3.14 million steps per second) and
 ends on the same score.
 
 ## 3. Check it
@@ -268,8 +274,8 @@ and one for the bed it joins. What that call is depends on the constraint:
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
 | a sum of per-stay terms | `PerStayConstraint` / `PerStayRoomConstraint` | one `stayCost` call | step 2 |
-| a sum over pairs of stays in one bed | `BaUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one pass over the bed's other stays | [`bed_conflict_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/bed_conflict_cost.hpp) |
-| anything that spans beds (a room, a department, the whole plan) | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/mixed_gender_room_cost.hpp) |
+| a sum over pairs of stays in one bed | `BaUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | what `delta_cost()` reads | [`bed_conflict_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/bed_conflict_cost.hpp): the nights the other stays already fill, from the shared counts below, so one read per night of the stay |
+| anything that spans beds (a room, a department, the whole plan) | a global: a `MemberChangeGlobalConstraint` that keeps its own totals in `on_member_changed()`, or one that reads counts a shared context keeps (`notified_through_context()`, below) | what the update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/mixed_gender_room_cost.hpp), the second kind: its total is kept by `NightOccupancy` |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole bed on every change, which for a constraint over pairs is quadratic in the stays of
@@ -280,51 +286,26 @@ that it does.
 Three more things cut the cost of a constraint that is already incremental.
 
 **Compute once per solve.** The facts never change during a solve, so a term that
-reads only facts can be a table. `on_reset()` runs when a solve starts and when it
-ends, not per move:
+reads only facts can be a table. A `PerStayRoomConstraint` already is one (step 2):
+a table of your own in it buys nothing. With the example's `roomCost` read from
+such a table, the assembly ran at 2.73 million steps per second, the same as
+without it. For a term on another base, build the table in `on_reset()`, which
+runs when a solve starts and when it ends, not per move. Under `full_assert` the
+engine rebuilds on every step, so `on_reset()` runs every step there; 20,000
+checked steps take 0.5 seconds on the demo instance.
 
-```cpp
-    // One table per solve: roomCost() below is then an array read.
-    void on_reset(const BedPlan& plan) override {
-        PerStayRoomConstraint::on_reset(plan);
-        stayCount_ = plan.stays.size();
-        table_.assign(plan.rooms.size() * stayCount_, 0.0);
-        for (std::size_t room = 0; room < plan.rooms.size(); ++room) {
-            for (std::size_t stay = 0; stay < stayCount_; ++stay) {
-                table_[room * stayCount_ + stay] =
-                        unusedNights(plan, static_cast<int>(room), static_cast<int>(stay));
-            }
-        }
-    }
-    double roomCost(const BedPlan& /*plan*/, int roomIndex, int stayIndex) const override {
-        return table_[static_cast<std::size_t>(roomIndex) * stayCount_ + stayIndex];
-    }
-
-private:
-    static double unusedNights(const BedPlan& plan, int roomIndex, int stayIndex) {
-        const Stay& stay = plan.stays[stayIndex];
-        const auto listed = [](const std::vector<int>& ids, int id) {
-            return std::find(ids.begin(), ids.end(), id) != ids.end();
-        };
-        std::int64_t unused = 0;
-        for (int id = 0; id < plan.equipmentTypeCount; ++id) {
-            if (!plan.roomHasEquipment(roomIndex, id)) continue;
-            if (!listed(stay.requiredEquipmentIds, id) && !listed(stay.preferredEquipmentIds, id))
-                ++unused;
-        }
-        return static_cast<double>(stay.nightCount() * unused);
-    }
-
-    std::size_t stayCount_ = 0;
-    std::vector<double> table_;  // rooms x stays
-```
-
-With the constraint at weight 5 the assembly went from 1.41 to 1.53 million steps per
-second, and the solve ended on the same score, as it must. That takes back most of
-what the constraint cost: the twelve alone run at 1.60. A term that walks a list or a map
-gains more. Under
-`full_assert` the engine rebuilds on every step, so `on_reset()` runs every step
-there; 20,000 checked steps still take 0.4 seconds on the demo instance.
+**Share counts between constraints.** When several rules read the same running
+counts, keep them once in a `SharedConstraintContext` (see
+[Extending a use case](../../extending.md)): `NightOccupancy` in `common.hpp`
+counts the stays per night of every bed and, per gender, of every `SAME_GENDER`
+room. It hears each join and leave itself, before the constraints, so
+`bedConflictCost` reads how many nights a stay would share and
+`mixedGenderRoomCost` reads the mixed pairs it keeps. A new pair rule over beds or
+rooms binds the same context with three overrides, as `bed_conflict_cost.hpp` does:
+`shared_context_key()` returns `kNightOccupancyKey`, `create_shared_context()` makes a
+`NightOccupancy`, and `bind_shared_context()` keeps `&NightOccupancy::of(context)`; its
+reset calls `resetOnce(plan)`. A global whose whole cost is read off the context also
+returns `true` from `notified_through_context()`, and the engine then sends it no change.
 
 **Say which units the constraint can charge.** `scoped_units()` returns the units the constraint
 is ever non-zero for, and the engine skips it on the others.
@@ -338,7 +319,7 @@ and a hard total is never rounded. Return `static_cast<double>` of an integer co
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
 `ba.solve(plan)` must score it, and `ba.solve(plan)` scores with the monolithic
-calculators: nearly 8 times the steps per second of the assembly, and the only path that
+calculators: about 4.5 times the steps per second of the assembly, and the only path that
 runs parallel starts.
 
 `ba_plugin_test` compares the default assembly with the monolithic calculators on
@@ -373,8 +354,8 @@ constexpr std::int64_t kUnusedEquipmentWeight = integralWeight<UnusedRoomEquipme
 
 That is all for a per-stay constraint. `incremental_calculator.cpp` builds a table of
 `singleStayImpact()` per stay and room when a solve starts and reads it on every
-move, so the new term costs nothing per step: the default path ran at 12.2 million
-steps per second with the thirteenth constraint in it, against 12.3 with twelve.
+move, so the new term costs nothing per step: the default path ran at 13.7 million
+steps per second with the thirteenth constraint in it, against 14.0 with twelve.
 
 A constraint over pairs is more work. `bedConflictCost` and `mixedGenderRoomCost` are kept
 from per-night occupancy counters in `incremental_calculator.cpp` (`insert()` and
@@ -424,16 +405,14 @@ differ after a change, the two paths no longer score alike.
 
 | Measured on the demo instance | Steps per second |
 | --- | --- |
-| default path, twelve constraints | 12.3 million |
-| assembly, twelve constraints | 1.60 million |
-| assembly, twelve + the constraint of step 2 at weight 5 | 1.41 million |
-| assembly, twelve + the constraint of step 2 at weight 0 (`get_constraints()`) | 1.60 million |
-| assembly, twelve + the constraint with the table of step 4 at weight 5 | 1.53 million |
-| default path, thirteen constraints (step 5) | 12.2 million |
-| assembly, thirteen constraints (step 5) | 1.52 million |
+| default path, twelve constraints | 14.0 million |
+| assembly, twelve constraints | 3.14 million |
+| assembly, twelve + the constraint of step 2 at weight 5 | 2.73 million |
+| assembly, twelve + the constraint of step 2 at weight 0 (`get_constraints()`) | 3.07 million |
+| default path, thirteen constraints (step 5) | 13.7 million |
+| assembly, thirteen constraints (step 5) | 2.68 million |
 
-Each figure is the median of five runs, all taken in one session (the weight-0 row: the
-median of three, in a later session that put the twelve at 1.62); a run moves by a few
+Each figure is the median of five runs, all taken in one session; a run moves by a few
 percent, and other work on the machine lowers every row together.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare

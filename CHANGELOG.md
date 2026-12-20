@@ -10,6 +10,11 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Bed allocation's constraint assembly takes about half the time per step.** The per-stay
+  rules that read the room are read from one table built when a solve starts, and the two
+  pair rules (`bed_conflict_cost`, `mixed_gender_room_cost`) read per-night occupancy counts
+  kept once for both, so a move no longer walks the other stays of a bed or room. The demo
+  instance runs 3.1 million steps per second on the assembly, up from 1.7, on the same scores.
 - **Faster previews on the constraint assembly.** A candidate route is summed up once per move
   preview, in the same pass that times it, and the context those sums live in prices every
   built-in term of the route in one call (`SharedConstraintContext::bind_preview_terms` and
