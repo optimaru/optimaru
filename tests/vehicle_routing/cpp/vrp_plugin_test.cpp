@@ -460,6 +460,70 @@ void verifyPreviews() {
         check(parity.all_equal() && parity.previewed > 1000 && parity.declined == 0,
               "time-window segments: every preview equal to the applied score");
         check(calculator.score().hard < 0, "time-window segments: the routes are late");
+
+        // Lateness curves on the same plan: the sum of squared late minutes
+        // (soft), a fixed charge per late visit (hard), cubes and an
+        // exponential. Every
+        // term of a vehicle is the shared sums', so each preview prices a
+        // vehicle in one call that adds the curves up in the timing pass of
+        // the candidate route. A fifth curve, past LateCurves::kMax, walks
+        // the written-out route instead and takes the other units' terms to
+        // the general path. Both must equal the applied score.
+        for (const bool fifth : {false, true}) {
+            ConstraintAssembly curved = defaultConstraints();
+            curved.emplace<LateCurveCost>("squaredLateCost",
+                                          [](std::int64_t m) { return m * m; }, 1.0,
+                                          optimaru::Level::Soft);
+            curved.emplace<LateCurveCost>(
+                    "lateVisitCount", [](std::int64_t m) -> std::int64_t { return m > 0 ? 1 : 0; },
+                    30.0, optimaru::Level::Hard);
+            curved.emplace<LateCurveCost>("cubedLateCost",
+                                          [](std::int64_t m) { return m * m * m; }, 0.001,
+                                          optimaru::Level::Soft);
+            // An exponential, capped so that it stays in range.
+            curved.emplace<LateCurveCost>(
+                    "expLateCost",
+                    [](std::int64_t m) -> std::int64_t {
+                        const double capped = static_cast<double>(std::min<std::int64_t>(m, 600));
+                        return std::llround(100.0 * (std::exp(capped / 60.0) - 1.0));
+                    },
+                    0.01, optimaru::Level::Soft);
+            if (fifth) {
+                curved.emplace<LateCurveCost>(
+                        "lateOverAnHour",
+                        [](std::int64_t m) -> std::int64_t { return m > 60 ? m - 60 : 0; }, 2.0,
+                        optimaru::Level::Soft);
+            }
+            DecomposedCalculator curvedCalculator;
+            curved.into(curvedCalculator);
+            optimaru::Editor<VehicleRoutePlan> curvedEditor(timed, curvedCalculator,
+                                                            optimaru::ScoreChecks::Full);
+            const optimaru::testing::PreviewParity curvedParity =
+                    optimaru::testing::run_preview_parity(curvedEditor, curvedCalculator,
+                                                          /*seed=*/18, /*trials=*/4000);
+            std::printf("    lateness curves (%s): %d moves checked, %d previewed, %d declined\n",
+                        fifth ? "five" : "four", curvedParity.checked, curvedParity.previewed,
+                        curvedParity.declined);
+            check(curvedParity.all_equal() && curvedParity.previewed > 1000 &&
+                          curvedParity.declined == 0,
+                  fifth ? "five lateness curves: every preview equal to the applied score"
+                        : "four lateness curves: every preview equal to the applied score");
+            std::int64_t squares = 0;
+            for (std::size_t v = 0; v < timed.vehicles.size(); ++v) {
+                detail::walkRoute(timed, static_cast<int>(v), timed.vehicles[v].visitIndices,
+                                  [&](int visitIndex, Seconds arrival) {
+                                      const Seconds over =
+                                              timed.visits[visitIndex].overrun(arrival);
+                                      const std::int64_t m = over > 0 ? (over + 59) / 60 : 0;
+                                      squares += m * m;
+                                  });
+            }
+            double squaredTotal = -1.0;
+            for (const auto& total : curvedCalculator.constraint_totals())
+                if (total.name == "squaredLateCost") squaredTotal = total.cost;
+            check(squares > 0 && squaredTotal == static_cast<double>(squares),
+                  "lateness curves: squaredLateCost is the sum of squared late minutes");
+        }
     }
     {
         // Profile visits: three entries, one vehicle on none, forbidden and

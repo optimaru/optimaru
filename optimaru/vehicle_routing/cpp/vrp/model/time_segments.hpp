@@ -176,18 +176,37 @@ inline std::int64_t lateMinutesAt(const Visit& visit, Seconds arrival) {
     return over > 0 ? (over + 59) / 60 : 0;
 }
 
+// Lateness curves: a cost per late visit that is a function of its late
+// minutes, f(lateMinutesAt), summed over a route next to the late minutes
+// themselves (the sum of squares, an exponential, a step: whatever f is).
+// f(0) must be 0: a visit on time adds nothing, so a run timed on time as a
+// whole (TimeSegment::onTime) adds nothing either. A curve is a function
+// and the data it reads (the component that defines it).
+struct LateCurves {
+    static constexpr int kMax = 4;
+    using Fn = std::int64_t (*)(std::int64_t lateMinutes, const void* data);
+    int count = 0;
+    Fn fn[kMax] = {};
+    const void* data[kMax] = {};
+    std::int64_t of(int curve, std::int64_t lateMinutes) const {
+        return fn[curve](lateMinutes, data[curve]);
+    }
+};
+
 // The time-window data of one list (a vehicle's route or the pool), for
 // timeRoute(): the segment tables of its runs forward and reversed, and for
 // a vehicle's list the schedule it drives now, the arrival at each position,
-// the departure from it (leave) and the late minutes before it (cumLate[k]
-// over the first k visits). Each
-// part is built on the first query that needs it after invalidate().
+// the departure from it (leave), the late minutes before it (cumLate[k]
+// over the first k visits) and, per lateness curve, the curve's sum over
+// the same visits (cumCurve[c * cumLate.size() + k]). Each part is built on the first query
+// that needs it after invalidate().
 struct ListTimes {
     TimeSegmentTable forward;
     TimeSegmentTable backward;
     std::vector<Seconds> arrival;
     std::vector<Seconds> leave;
     std::vector<std::int64_t> cumLate;
+    std::vector<std::int64_t> cumCurve;  // one row per curve, rows as long as cumLate
     bool scheduleValid = false;
 
     void invalidate() {
@@ -204,6 +223,16 @@ struct TimedRoute {
     std::int64_t lateMinutes = 0;
 };
 
+// timeRoute() for a caller that wants the schedule alone: no sums, no curves.
+struct NoRouteSums {
+    void visit(const Visit&, Seconds) const {}
+    template <typename Piece>
+    void run(const Piece&, std::size_t, std::size_t, Seconds, const Visit&, bool) const {}
+    const LateCurves* curves() const { return nullptr; }
+    void late(std::int64_t) const {}
+    void lateSpan(const ListTimes&, std::size_t, std::size_t) const {}
+};
+
 namespace detail {
 
 inline const Visit& visitOf(const VehicleRoutePlan& plan, int element) {
@@ -212,11 +241,11 @@ inline const Visit& visitOf(const VehicleRoutePlan& plan, int element) {
 
 // The visits of a run walked one by one from an arrival at its first visit
 // at `arrival`, on `drive`: the departure from its last one, and their late
-// minutes added to *late when given.
-template <typename Piece>
+// minutes added to *late when given (and told to `sums`, for its curves).
+template <typename Piece, typename Sums = NoRouteSums>
 inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& elements,
                        const Piece& piece, Seconds arrival, const Matrix& drive,
-                       std::int64_t* late) {
+                       std::int64_t* late, const Sums& sums = Sums{}) {
     Seconds departure = 0;
     int previousLocation = -1;
     for (int k = 0; k < piece.end - piece.begin; ++k) {
@@ -227,15 +256,36 @@ inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& ele
             arrival = departure + drive[static_cast<std::size_t>(previousLocation)]
                                        [static_cast<std::size_t>(visit.locationIndex)];
         }
-        if (late != nullptr) *late += lateMinutesAt(visit, arrival);
+        if (late != nullptr) {
+            const std::int64_t minutes = lateMinutesAt(visit, arrival);
+            *late += minutes;
+            sums.late(minutes);
+        }
         departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
         previousLocation = visit.locationIndex;
     }
     return departure;
 }
 
-// The schedule vehicle `vehicleIndex` drives on its list now, into `times`.
-inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTimes& times) {
+// The prefix sums of `curves` over a schedule just built: kept apart from
+// buildSchedule()'s loop, which a plan without curves runs as before.
+[[gnu::noinline]] inline void buildCurveSums(std::size_t visitCount, ListTimes& times,
+                                             const LateCurves& curves) {
+    const std::size_t row = visitCount + 1;
+    times.cumCurve.assign(row * static_cast<std::size_t>(curves.count), 0);
+    for (int c = 0; c < curves.count; ++c) {
+        std::int64_t* cum = times.cumCurve.data() + static_cast<std::size_t>(c) * row;
+        for (std::size_t k = 0; k < visitCount; ++k) {
+            const std::int64_t late = times.cumLate[k + 1] - times.cumLate[k];
+            cum[k + 1] = cum[k] + (late > 0 ? curves.of(c, late) : 0);
+        }
+    }
+}
+
+// The schedule vehicle `vehicleIndex` drives on its list now, into `times`,
+// with the prefix sums of `curves` when given.
+inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTimes& times,
+                          const LateCurves* curves = nullptr) {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     const Matrix& drive = plan.durationsOf(vehicle);
     const std::vector<int>& elements = vehicle.visitIndices;
@@ -254,6 +304,7 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
         times.leave[k] = departure;
         previousLocation = visit.locationIndex;
     }
+    if (curves != nullptr) buildCurveSums(elements.size(), times, *curves);
     times.scheduleValid = true;
 }
 
@@ -282,6 +333,11 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 // driving) does it in this one pass: visit(visit, leg) for a single visit,
 // run(piece, begin, end, leg, last, ownLegs) for a longer run (`last` its last
 // visit in driving order, `ownLegs` whether its list's legs are the vehicle's).
+// With lateness it is also told the late minutes as they are found:
+// late(minutes) for a visit timed one by one, lateSpan(times, from, to) for
+// the visits [from, to) of a list that keep the times its schedule has (the
+// own head, a late run once it rejoins), so that it adds up its lateness
+// curves (curves(), which the schedules are built with) on the same visits.
 template <typename Piece, typename Lists, typename Sums>
 [[gnu::always_inline]] inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
                             int count, bool withLateness, Lists& lists, Sums& sums) {
@@ -308,7 +364,11 @@ template <typename Piece, typename Lists, typename Sums>
                                     drive[static_cast<std::size_t>(previousLocation)]
                                          [static_cast<std::size_t>(visit.locationIndex)];
             sums.visit(visit, arrival - departure);
-            if (withLateness) route.lateMinutes += lateMinutesAt(visit, arrival);
+            if (withLateness) {
+                const std::int64_t late = lateMinutesAt(visit, arrival);
+                route.lateMinutes += late;
+                sums.late(late);
+            }
             departure = std::max(arrival, visit.minStartTime) + visit.serviceDuration;
             previousLocation = visit.locationIndex;
             continue;
@@ -327,14 +387,21 @@ template <typename Piece, typename Lists, typename Sums>
         sums.run(piece, b, e, arrival - departure, last, &legs == &drive);
         if (head && piece.list == vehicleIndex && b == 0 && !piece.reversed) {
             ListTimes& own = lists.times(piece.list);
-            if (!own.scheduleValid) detail::buildSchedule(plan, piece.list, own);
-            if (withLateness) route.lateMinutes += own.cumLate[e];
+            if (!own.scheduleValid) detail::buildSchedule(plan, piece.list, own, sums.curves());
+            if (withLateness) {
+                route.lateMinutes += own.cumLate[e];
+                sums.lateSpan(own, 0, e);
+            }
             departure = own.leave[e - 1];
             continue;
         }
         if (&legs != &drive) {
-            departure = detail::walkRun(plan, elements, piece, arrival, drive,
-                                        withLateness ? &route.lateMinutes : nullptr);
+            std::int64_t* const late = withLateness ? &route.lateMinutes : nullptr;
+            // Told to `sums` only when it has curves: the walk stays as lean
+            // as the schedule's own when it has none.
+            departure = sums.curves() != nullptr
+                                ? detail::walkRun(plan, elements, piece, arrival, drive, late, sums)
+                                : detail::walkRun(plan, elements, piece, arrival, drive, late);
             continue;
         }
         ListTimes& times = lists.times(piece.list);
@@ -348,9 +415,16 @@ template <typename Piece, typename Lists, typename Sums>
         }
         if (withLateness && !segment.onTime(arrival)) {
             if (piece.reversed || piece.list >= vehicleCount) {
-                detail::walkRun(plan, elements, piece, arrival, drive, &route.lateMinutes);
+                if (sums.curves() != nullptr) {
+                    detail::walkRun(plan, elements, piece, arrival, drive, &route.lateMinutes,
+                                    sums);
+                } else {
+                    detail::walkRun(plan, elements, piece, arrival, drive, &route.lateMinutes);
+                }
             } else {
-                if (!times.scheduleValid) detail::buildSchedule(plan, piece.list, times);
+                if (!times.scheduleValid) {
+                    detail::buildSchedule(plan, piece.list, times, sums.curves());
+                }
                 // Walk until the arrival meets the list's own.
                 Seconds at = arrival;
                 Seconds leave = 0;
@@ -363,9 +437,12 @@ template <typename Piece, typename Lists, typename Sums>
                     }
                     if (at == times.arrival[k]) {
                         route.lateMinutes += times.cumLate[e] - times.cumLate[k];
+                        sums.lateSpan(times, k, e);
                         break;
                     }
-                    route.lateMinutes += lateMinutesAt(visit, at);
+                    const std::int64_t late = lateMinutesAt(visit, at);
+                    route.lateMinutes += late;
+                    sums.late(late);
                     leave = std::max(at, visit.minStartTime) + visit.serviceDuration;
                     from = visit.locationIndex;
                 }
@@ -378,11 +455,6 @@ template <typename Piece, typename Lists, typename Sums>
 }
 
 // timeRoute() for a caller that wants the schedule alone.
-struct NoRouteSums {
-    void visit(const Visit&, Seconds) const {}
-    template <typename Piece>
-    void run(const Piece&, std::size_t, std::size_t, Seconds, const Visit&, bool) const {}
-};
 template <typename Piece, typename Lists>
 inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
                             int count, bool withLateness, Lists& lists) {

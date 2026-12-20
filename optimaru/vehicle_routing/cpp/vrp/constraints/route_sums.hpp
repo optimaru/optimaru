@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include "vrp/constraints/common.hpp"
@@ -85,6 +86,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         vehicleCount_ = plan.vehicles.size();
         preparedGeneration_ = generation;
         needLateness_ = false;
+        curves_ = LateCurves{};
         for (Slot& slot : slots_) slot.pass = 0;
         oneProfile_ = plan.durationMatrices.size() == 1;
         lists_.resize(plan.vehicles.size() + 1);  // keeps the vectors' capacity across resets
@@ -122,6 +124,21 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     // the earliest deadline that mostly settles them).
     void requireLateness() { needLateness_ = true; }
 
+    // A lateness curve (LateCurves: f of a visit's late minutes, f(0) = 0),
+    // asked for by a component in its on_reset(), after prepare(). Returns
+    // the term the curve's sum over a route is answered under (lateCurve(),
+    // preview_unit()), or -1 when LateCurves::kMax curves are taken already:
+    // the component then walks the route itself. The timing pass of a
+    // candidate adds the curves up on the visits it times and reads the rest
+    // from the lists' schedules, as it does the late minutes.
+    int addLateCurve(LateCurves::Fn fn, const void* data) {
+        if (curves_.count == LateCurves::kMax) return -1;
+        curves_.fn[curves_.count] = fn;
+        curves_.data[curves_.count] = data;
+        needLateness_ = true;
+        return kTermCount + curves_.count++;
+    }
+
     // Demand / unassigned penalty of one piece.
     std::int64_t loadOf(const optimaru::ListPiece& piece) const {
         if (piece.size() == 1) return visitOf(piece).demand;
@@ -150,8 +167,9 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         kTravelTerm,
         kVehicleEndTerm,
         kRoutedPenaltyTerm,  // unassignedVisitsCost's part of a vehicle; 0 for the pool
-        kTermCount
+        kTermCount           // then one term per lateness curve (addLateCurve)
     };
+    static constexpr int kTermCapacity = kTermCount + LateCurves::kMax;
 
     // vehicleCapacityCost on a plan without load profiles: the demand over the capacity.
     std::int64_t capacityOver(int vehicleIndex, const optimaru::ListPiece* pieces,
@@ -175,6 +193,13 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         return lateMinutes(vehicleIndex, pieces, count, candidate(vehicleIndex, pieces, count),
                            out);
     }
+    // A lateness curve's sum over the visits (`term` as addLateCurve gave
+    // it). False when the plan is not timed().
+    bool lateCurve(int vehicleIndex, const optimaru::ListPiece* pieces, int count, int term,
+                   std::int64_t& out) const {
+        return lateCurve(vehicleIndex, pieces, count, candidate(vehicleIndex, pieces, count), term,
+                         out);
+    }
     // vehicleMaxEndTimeCost: the seconds the route ends past the vehicle's
     // deadline. False when the plan is not timed().
     bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
@@ -194,7 +219,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         std::uint8_t softs = 0, raws = 0;
         for (int i = 0; i < count; ++i) {
             const PreviewTerm& term = terms[i];
-            const bool known = term.term >= 0 && term.term < kTermCount &&
+            const bool known = term.term >= 0 && term.term < kTermCount + curves_.count &&
                                (!pool || term.term == kRoutedPenaltyTerm);
             // An id of another context's, a term of a vehicle asked of the
             // pool, or one term bound twice: the components answer themselves.
@@ -203,7 +228,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                 return false;
             }
             const auto t = static_cast<std::size_t>(term.term);
-            program.used |= static_cast<std::uint8_t>(1u << term.term);
+            program.used |= static_cast<std::uint16_t>(1u << term.term);
             switch (term.use) {
                 case TermUse::Hard:
                     program.hardWeight[t] = term.hard_weight;
@@ -223,11 +248,19 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
 
     bool preview_unit(int unit, const optimaru::ListPiece* pieces, int count,
                       UnitPreview& out) override {
+        return curves_.count > 0 ? previewUnit<true>(unit, pieces, count, out)
+                                 : previewUnit<false>(unit, pieces, count, out);
+    }
+
+private:
+    template <bool kCurves>
+    [[gnu::always_inline]] bool previewUnit(int unit, const optimaru::ListPiece* pieces, int count,
+                                            UnitPreview& out) const {
         const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         std::int64_t raw[kTermCount] = {};
         // The pool routes nothing: every term of it is 0.
         if (static_cast<std::size_t>(unit) < vehicleCount_) {
-            Slot& slot = candidate(unit, pieces, count);
+            Slot& slot = candidateOf<kCurves>(unit, pieces, count);
             raw[kCapacityTerm] = capacityOver(unit, slot);
             raw[kRoutedPenaltyTerm] = slot.walk.penalty;
             if (program.uses(kTravelTerm)) raw[kTravelTerm] = travelSeconds(unit, slot);
@@ -258,28 +291,39 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
             total += soft;
             out.raw[program.rawIndex[t]] = value;
         }
+        if constexpr (kCurves) {
+            if (!priceCurves(program, unit, pieces, count, exact, hard, total, out)) return false;
+        }
         out.hard = hard;
         out.soft_total = total;
         return exact;
     }
 
-private:
     // The terms bound to a unit (PreviewTerm), by term: a Hard term's weight
     // and limit, a Soft term's weight and place among the Soft answers, a Raw
     // term's place among the Raw answers. A use a term does not have keeps
     // weight 0, no limit and the spare place.
     static constexpr std::uint8_t kSpare = SharedConstraintContext::kMaxPreviewTerms - 1;
     static constexpr std::int64_t kNoLimit = std::numeric_limits<std::int64_t>::max();
-    static_assert(kTermCount == 5, "UnitProgram lists one value per term");
     struct UnitProgram {
-        std::uint8_t used = 0;  // one bit per term
-        std::int64_t hardWeight[kTermCount] = {};
-        std::int64_t limit[kTermCount] = {kNoLimit, kNoLimit, kNoLimit, kNoLimit, kNoLimit};
-        double softWeight[kTermCount] = {};
-        std::uint8_t softIndex[kTermCount] = {kSpare, kSpare, kSpare, kSpare, kSpare};
-        std::uint8_t rawIndex[kTermCount] = {kSpare, kSpare, kSpare, kSpare, kSpare};
+        std::uint16_t used = 0;  // one bit per term
+        std::int64_t hardWeight[kTermCapacity];
+        std::int64_t limit[kTermCapacity];
+        double softWeight[kTermCapacity];
+        std::uint8_t softIndex[kTermCapacity];
+        std::uint8_t rawIndex[kTermCapacity];
+        UnitProgram() {
+            for (int t = 0; t < kTermCapacity; ++t) {
+                hardWeight[t] = 0;
+                limit[t] = kNoLimit;
+                softWeight[t] = 0.0;
+                softIndex[t] = kSpare;
+                rawIndex[t] = kSpare;
+            }
+        }
         bool uses(int term) const { return (used & (1u << term)) != 0; }
     };
+    static_assert(kTermCapacity <= 16 && kTermCapacity < kSpare, "a term's bit and its slot");
 
     // The lists as timeRoute() reads them.
     struct TimedLists {
@@ -291,13 +335,49 @@ private:
         }
     };
 
+    // The lateness curves of a candidate, added up as timeRoute() tells the
+    // late minutes (see there); null `lc`: no curve, nothing added. Also a
+    // timeRoute() sums of its own, for a timing that adds up the curves alone.
+    struct CurveTally {
+        const LateCurves* lc = nullptr;
+        mutable std::int64_t curve[LateCurves::kMax] = {};
+        const LateCurves* curves() const { return lc; }
+        void late(std::int64_t minutes) const {
+            if (lc == nullptr || minutes <= 0) return;
+            for (int c = 0; c < lc->count; ++c) curve[c] += lc->of(c, minutes);
+        }
+        void lateSpan(const ListTimes& times, std::size_t from, std::size_t to) const {
+            if (lc == nullptr) return;
+            const std::size_t row = times.cumLate.size();
+            const std::int64_t* cum = times.cumCurve.data();
+            for (int c = 0; c < lc->count; ++c, cum += row) curve[c] += cum[to] - cum[from];
+        }
+        void visit(const Visit&, Seconds) const {}
+        template <typename Piece>
+        void run(const Piece&, std::size_t, std::size_t, Seconds, const Visit&, bool) const {}
+    };
+    // The tally of a model without curves: nothing to add up.
+    struct NoCurveTally {
+        const LateCurves* curves() const { return nullptr; }
+        void late(std::int64_t) const {}
+        void lateSpan(const ListTimes&, std::size_t, std::size_t) const {}
+    };
+
     // walkPieces() as timeRoute() passes the pieces: the same sums, without
     // the service seconds and the earliest deadline (they settle a route's
-    // times only on a plan without waiting, which is not timed this way).
+    // times only on a plan without waiting, which is not timed this way),
+    // and the lateness curves.
+    template <typename Tally>
     struct FusedSums {
         const RouteSumsContext* self;
         mutable PieceWalk w;  // kept by value: the walk adds up in registers
         const Matrix* drive;
+        Tally tally;
+        const LateCurves* curves() const { return tally.curves(); }
+        void late(std::int64_t minutes) const { tally.late(minutes); }
+        void lateSpan(const ListTimes& times, std::size_t from, std::size_t to) const {
+            tally.lateSpan(times, from, to);
+        }
         void visit(const Visit& visit, Seconds leg) const {
             w.load += visit.demand;
             w.penalty += visit.unassignedPenalty();
@@ -336,12 +416,68 @@ private:
         bool timedWithLateness = false;
         PieceWalk walk;
         TimedRoute timed;
+        std::int64_t curve[LateCurves::kMax] = {};  // the curves' sums, with a timing with lateness
     };
 
+    // preview_unit() for the lateness curves' terms, after the fixed ones
+    // (`slot` the vehicle's candidate, null for the pool). Out of line, so
+    // that a plan without curves keeps the fixed terms' code as it is.
+    [[gnu::noinline]] bool priceCurves(const UnitProgram& program, int unit,
+                                       const optimaru::ListPiece* pieces, int count,
+                                       bool& exact, std::int64_t& hard, double& total,
+                                       UnitPreview& out) const {
+        // The pool routes nothing; a route's slot is the one candidate() keeps.
+        Slot* slot = static_cast<std::size_t>(unit) < vehicleCount_
+                             ? &candidateOf<true>(unit, pieces, count)
+                             : nullptr;
+        for (int t = kTermCount; t < kTermCount + curves_.count; ++t) {
+            std::int64_t value = 0;
+            if (slot != nullptr && program.uses(t) &&
+                !lateCurve(unit, pieces, count, *slot, t, value)) {
+                return false;
+            }
+            if (value > program.limit[t] || value < -program.limit[t]) {
+                exact = false;
+            } else {
+                hard += program.hardWeight[t] * value;
+            }
+            const double soft = program.softWeight[t] * static_cast<double>(value);
+            out.soft[program.softIndex[t]] = soft;
+            total += soft;
+            out.raw[program.rawIndex[t]] = value;
+        }
+        return true;
+    }
+
+    template <typename Tally>
+    [[gnu::always_inline]] void timeFused(Slot& slot, int vehicleIndex,
+                                          const optimaru::ListPiece* pieces, int count,
+                                          Tally tally) const {
+        const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
+        const FusedSums<Tally> sums{this, PieceWalk{}, &plan_->durationsOf(vehicle), tally};
+        sums.w.lastLocation = vehicle.startLocationIndex;
+        const TimedLists lists{this};
+        slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, needLateness_, lists, sums);
+        slot.walk = sums.w;
+        if constexpr (!std::is_same_v<Tally, NoCurveTally>) {
+            std::copy(sums.tally.curve, sums.tally.curve + curves_.count, slot.curve);
+        }
+    }
+    // Out of line: a model without curves keeps the hot path as it was.
+    [[gnu::noinline]] void timeWithCurves(Slot& slot, int vehicleIndex,
+                                          const optimaru::ListPiece* pieces, int count) const {
+        timeFused(slot, vehicleIndex, pieces, count, CurveTally{&curves_, {}});
+    }
     // The candidate route of `vehicleIndex`, added up on the first call of a
     // preview. Outside a preview (and for a third unit of one) nothing is
     // kept: the answer lives until the next call.
     Slot& candidate(int vehicleIndex, const optimaru::ListPiece* pieces, int count) const {
+        return curves_.count > 0 ? candidateOf<true>(vehicleIndex, pieces, count)
+                                 : candidateOf<false>(vehicleIndex, pieces, count);
+    }
+    template <bool kCurves>
+    [[gnu::always_inline]] Slot& candidateOf(int vehicleIndex, const optimaru::ListPiece* pieces,
+                                             int count) const {
         Slot* slot = &scratch_;
         if (preview_pass != 0) {
             if (slots_[0].pass == preview_pass && slots_[0].unit == vehicleIndex) return slots_[0];
@@ -359,12 +495,11 @@ private:
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
         if (timed_ && !noWaiting_ && (needLateness_ || vehicle.maxEndTime > 0)) {
             // The route has to be timed anyway: its sums come from that pass.
-            const FusedSums sums{this, PieceWalk{}, &plan_->durationsOf(vehicle)};
-            sums.w.lastLocation = vehicle.startLocationIndex;
-            const TimedLists lists{this};
-            slot->timed =
-                    timeRoute(*plan_, vehicleIndex, pieces, count, needLateness_, lists, sums);
-            slot->walk = sums.w;
+            if constexpr (kCurves) {
+                timeWithCurves(*slot, vehicleIndex, pieces, count);
+            } else {
+                timeFused(*slot, vehicleIndex, pieces, count, NoCurveTally{});
+            }
             slot->timedValid = true;
             slot->timedWithLateness = needLateness_;
         } else {
@@ -383,13 +518,25 @@ private:
     const TimedRoute& timed(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                             Slot& slot, bool withLateness) const {
         if (!slot.timedValid || (withLateness && !slot.timedWithLateness)) {
-            withLateness = withLateness || needLateness_;
-            const TimedLists lists{this};
-            slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
-            slot.timedValid = true;
-            slot.timedWithLateness = withLateness;
+            retime(vehicleIndex, pieces, count, slot, withLateness || needLateness_);
         }
         return slot.timed;
+    }
+    // Out of line: most candidates are timed by candidate() already, and the
+    // timing pass inlined here would weigh on every caller of timed(). With
+    // curves, every schedule is built with their prefix sums.
+    [[gnu::noinline]] void retime(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
+                                  Slot& slot, bool withLateness) const {
+        const TimedLists lists{this};
+        if (curves_.count > 0) {
+            const CurveTally tally{&curves_, {}};
+            slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists, tally);
+            std::copy(tally.curve, tally.curve + curves_.count, slot.curve);
+        } else {
+            slot.timed = timeRoute(*plan_, vehicleIndex, pieces, count, withLateness, lists);
+        }
+        slot.timedValid = true;
+        slot.timedWithLateness = withLateness;
     }
 
     std::int64_t capacityOver(int vehicleIndex, const Slot& slot) const {
@@ -419,6 +566,27 @@ private:
         out = timed(vehicleIndex, pieces, count, slot, /*withLateness=*/true).lateMinutes;
         return true;
     }
+    bool lateCurve(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
+                   int term, std::int64_t& out) const {
+        const int c = term - kTermCount;
+        if (c < 0 || c >= curves_.count) return false;
+        if (minEndSettles()) {
+            // As lateMinutes(): no visit late, so every curve is at f(0) = 0.
+            const PieceWalk& w = slot.walk;
+            const Seconds finish =
+                    plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].departureTime +
+                    w.drive + w.service;
+            if (!w.any || finish <= w.minEnd) {
+                out = 0;
+                return true;
+            }
+        }
+        if (!timed_) return false;
+        timed(vehicleIndex, pieces, count, slot, /*withLateness=*/true);
+        out = slot.curve[c];
+        return true;
+    }
+    const LateCurves* curvesOrNull() const { return curves_.count > 0 ? &curves_ : nullptr; }
     bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
                         std::int64_t& out) const {
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
@@ -587,6 +755,7 @@ private:
     mutable Slot scratch_;  // a candidate outside a preview
     std::vector<UnitProgram> programs_;  // per unit: the terms bound at the last reset
     bool needLateness_ = false;
+    LateCurves curves_;  // asked for at the last reset (addLateCurve)
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;
