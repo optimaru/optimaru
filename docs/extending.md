@@ -567,8 +567,17 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `hears_member_changes()` is told each join and leave once, before the
   constraints, and a global whose `cost()` reads only that context returns
   `true` from `notified_through_context()`, so it is sent no change itself (on
-  the sequence shape every context hears `on_list_changed()`). School
-  timetabling's five teacher-mask constraints read one such context
+  the sequence shape every context hears `on_list_changed()`). Such a global
+  derives from `optimaru::ContextGlobalConstraint<Solution, Context>`
+  ([`score/context_global.hpp`](../core/optimaru/score/context_global.hpp)),
+  which creates, binds and resets the context and writes the rest of that
+  wiring; the subclass writes `cost()` from `context()`. The context derives
+  from `optimaru::ResetOnceContext`, names its key in `kKey`, and rebuilds in
+  `resetOnce(solution)` (or `resetOnce(solution, members_per_unit)`) behind
+  `claimReset()`, so the first of its components to reset rebuilds it and the
+  others do not. A unit constraint that reads such a context binds it with
+  `optimaru::shared_context_as<Context>()`. School timetabling's five
+  teacher-mask constraints read one such context
   ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/constraints/teacher/teacher_mask_hub.hpp)).
   A rule that sums the overlap of every pair of members sharing a resource
   over time (a bed over nights, a room over time grains, a crew over days)

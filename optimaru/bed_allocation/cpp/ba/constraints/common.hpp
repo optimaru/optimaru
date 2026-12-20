@@ -14,6 +14,7 @@
 #include "ba/model/domain.hpp"
 #include "ba/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
+#include "optimaru/score/context_global.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 #include "optimaru/score/occupancy_grid.hpp"
 
@@ -239,25 +240,14 @@ PerStayRoomConstraint::create_delta_group() const {
 // its nights the occupants counted there, so a pair sum moves by O(nights)
 // instead of a walk over every occupant of the bed or room (which grows with
 // the horizon). It also keeps the mixed-gender pair total.
-inline constexpr const char* kNightOccupancyKey = "ba.nights";
-
-class NightOccupancy final : public optimaru::SharedConstraintContext {
+class NightOccupancy final : public optimaru::ResetOnceContext {
 public:
-    // The context a component bound under kNightOccupancyKey; another type
-    // under that key is refused.
-    static NightOccupancy& of(optimaru::SharedConstraintContext& context) {
-        auto* nights = dynamic_cast<NightOccupancy*>(&context);
-        if (nights == nullptr) {
-            throw std::logic_error(std::string(kNightOccupancyKey) +
-                                   ": the shared context is not a NightOccupancy");
-        }
-        return *nights;
-    }
+    static constexpr const char* kKey = "ba.nights";
 
     // Rebuilt once per calculator reset, from the stays' current beds.
     void resetOnce(const BedPlan& plan) {
-        if (resetGeneration_ == generation) return;
-        resetGeneration_ = generation;
+        if (!claimReset()) return;
+        detail::requirePrepared(plan);
         plan_ = &plan;
         int minDay = std::numeric_limits<int>::max();
         int maxDay = std::numeric_limits<int>::min();
@@ -335,7 +325,6 @@ private:
     optimaru::OccupancyGrid roomGenders_;  // (room, gender) x day, SAME_GENDER rooms
     std::vector<int> bedOf_;               // per stay, the real bed it is counted in, or -1
     std::int64_t mixedPairs_ = 0;
-    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
 // ---------------------------------------------------------------------------

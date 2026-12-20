@@ -3,6 +3,7 @@
 
 #include "st/model/bit_ops.hpp"
 #include "st/constraints/global/global_constraint.hpp"
+#include "optimaru/score/context_global.hpp"
 
 namespace st::canon {
 
@@ -17,8 +18,10 @@ namespace st::canon {
 // included — read it.
 inline constexpr const char* kTeacherMaskKey = "st.teacher-mask";
 
-class TeacherMaskHub final : public optimaru::SharedConstraintContext {
+class TeacherMaskHub final : public optimaru::ResetOnceContext {
 public:
+    static constexpr const char* kKey = kTeacherMaskKey;
+
     enum Metric {
         kMaxPeriods = 0,             // teacherMaxPeriodsCost: daily + weekly
         kMaxConsecutivePeriods = 1,  // teacherMaxConsecutivePeriodsCost
@@ -29,9 +32,9 @@ public:
     };
 
     // Rebuilt once per calculator reset, by the first member reset.
-    void reset(const Timetable& table, const std::vector<std::vector<int>>& members_per_unit) {
-        if (resetGeneration_ == generation) return;
-        resetGeneration_ = generation;
+    void resetOnce(const Timetable& table, const std::vector<std::vector<int>>& members_per_unit) {
+        if (!claimReset()) return;
+        detail::requirePrepared(table);
         masks_.reset(table.teacherCount, table.slotCount(), table.dayCount);
         week_.assign(table.teacherCount, 0);
         totals_.fill(0);
@@ -126,47 +129,22 @@ private:
     std::vector<int> teacherOff_;
     std::vector<std::int32_t> teacherIds_;
     std::array<std::int64_t, kMetricCount> totals_{};
-    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
 // Shared base of the mask family: reads one metric total of the hub, which
 // hears every change itself, so the calculator notifies the member of none
 // (notified_through_context). The level is the member's kDefaultLevel (the
 // knobs re-state it per instance).
-struct TeacherDayMaskConstraint : optimaru::GlobalConstraint<Timetable> {
+struct TeacherDayMaskConstraint : optimaru::ContextGlobalConstraint<Timetable, TeacherMaskHub> {
     TeacherDayMaskConstraint(std::string constraint_name, double constraintWeight,
                              optimaru::Level constraintLevel, TeacherMaskHub::Metric metric)
-        : optimaru::GlobalConstraint<Timetable>(std::move(constraint_name), constraintWeight,
-                                                constraintLevel),
+        : ContextGlobalConstraint(std::move(constraint_name), constraintWeight, constraintLevel),
           metric_(metric) {}
-    // A copy would read the hub of the calculator the original was added to.
-    TeacherDayMaskConstraint(const TeacherDayMaskConstraint&) = delete;
-    TeacherDayMaskConstraint& operator=(const TeacherDayMaskConstraint&) = delete;
 
-    const char* shared_context_key() const override { return kTeacherMaskKey; }
-    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
-        return std::make_unique<TeacherMaskHub>();
-    }
-    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        hub_ = static_cast<TeacherMaskHub*>(&context);
-    }
-    bool notified_through_context() const override { return true; }
-
-    void reset(const Timetable& table,
-               const std::vector<std::vector<int>>& members_per_unit) override {
-        detail::requirePrepared(table);
-        hub_->reset(table, members_per_unit);
-    }
-    // Unreachable: the hub hears the changes (notified_through_context).
-    void on_unit_changed(const Timetable& /*table*/, int /*unit*/,
-                         const std::vector<int>& /*members*/) override {
-        throw std::logic_error(name + ": on_unit_changed is unreachable (the hub hears changes)");
-    }
-    double cost() const override { return static_cast<double>(hub_->total(metric_)); }
+    double cost() const override { return static_cast<double>(context().total(metric_)); }
 
 private:
     TeacherMaskHub::Metric metric_;
-    TeacherMaskHub* hub_ = nullptr;  // the calculator's, bound when added
 };
 
 }  // namespace st::canon

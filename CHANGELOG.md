@@ -10,6 +10,13 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **One base for globals that read a shared context.** `optimaru::ContextGlobalConstraint<Solution,
+  Context>` and `optimaru::ResetOnceContext` (`score/context_global.hpp`) create, bind and reset
+  a shared context once per calculator reset and send its globals no change; a subclass writes
+  only `cost()`. `optimaru::shared_context_as<Context>()` binds one from a unit constraint. Bed
+  allocation's night counts, conference scheduling's tallies, school timetabling's teacher masks
+  and semiconductor scheduling's schedule view use it in place of their own copies of that
+  wiring, with the same scores and speed.
 - **Food packaging's cleaning-conflict constraint reprices only the lines a move changed.**
   `operator_cleaning_conflict_cost` on the constraint assembly keeps each line's cleaning
   windows and the overlap of each pair of lines that share an operator, and after a move
