@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
@@ -172,7 +174,8 @@ struct SharedConstraintContext {
     //         product would then leave the range the objective rounds
     //         exactly.
     //   Soft  soft_weight * raw goes to UnitPreview::soft, at the term's
-    //         place among the unit's Soft terms.
+    //         place among the unit's Soft terms, and is added to
+    //         UnitPreview::soft_total, in the order the terms were bound.
     //   Raw   the raw cost goes to UnitPreview::raw, at the term's place
     //         among the unit's Raw terms: the objective shapes it itself
     //         (an exponent, an offset, a level that rounds), or reads it as a
@@ -191,6 +194,7 @@ struct SharedConstraintContext {
     static constexpr int kMaxPreviewTerms = 16;
     struct UnitPreview {
         std::int64_t hard;
+        double soft_total;
         double soft[kMaxPreviewTerms];
         std::int64_t raw[kMaxPreviewTerms];
     };
@@ -829,6 +833,7 @@ public:
         medium_units_ = 0.0;
         soft_units_ = 0.0;
         unit_hard_.assign(unit_count_, HardTotal());
+        unit_soft_.assign(unit_count_, 0.0);
         penalized_.clear();
         penalized_pos_.assign(unit_count_, -1);
         batch_depth_ = 0;
@@ -842,6 +847,7 @@ public:
         saved_hard_.resize(cells);
         saved_soft_.resize(cells);
         saved_unit_hard_.resize(unit_count_);
+        saved_unit_soft_.resize(unit_count_);
         for (int u = 0; u < unit_count_; ++u) refresh_unit(u, dispatch_end(u));
         verify_share_classes();
         for (const auto& g : global_constraints_) g->reset(solution, members_);
@@ -933,6 +939,7 @@ public:
                     cache_soft_[idx] = saved_soft_[idx];
                 }
                 unit_hard_[unit] = saved_unit_hard_[unit];
+                unit_soft_[unit] = saved_unit_soft_[unit];
             }
             hard_units_ = saved_hard_units_total_;
             medium_units_ = saved_medium_units_total_;
@@ -2075,7 +2082,9 @@ private:
             medium_units_ += medium - cache_soft_[idx];
             cache_soft_[idx] = medium;
         } else {
-            soft_units_ += checked_soft_contribution(value, name) - cache_soft_[idx];
+            const double change = checked_soft_contribution(value, name) - cache_soft_[idx];
+            soft_units_ += change;
+            unit_soft_[unit] += change;
             cache_soft_[idx] = value;
         }
     }
@@ -2304,20 +2313,20 @@ private:
 
     // One plain unit of a preview (UnitPreviewTerms::plain, served by its
     // context): the contributions its context adds up for the candidate
-    // contents, in place of the cached ones. The sums the general path makes
-    // entry by entry: hard in integers, soft in dispatch order. False when the
-    // context declines the call; nothing is changed then.
+    // contents, in place of the unit's current totals (every live entry of a
+    // plain unit is one of its terms, so its totals are theirs). False when
+    // the context declines the call, or the unit's hard total does not fit an
+    // int64; nothing is changed then.
     bool price_plain_unit(const UnitPreviewTerms& group, const PreviewRun& run, HardTotal& hard,
                           double& soft, SharedConstraintContext::UnitPreview& answer) const {
-        if (!group.context->preview_unit(run.unit, run.pieces, run.count, answer)) return false;
-        const std::size_t base = static_cast<std::size_t>(run.unit) * unit_constraints_.size();
-        const std::uint32_t* cell = preview_cells_.data() + group.hard_start;
-        hard.add(answer.hard);
-        for (std::uint32_t k = 0; k < group.hard_count; ++k) hard.add(-cache_hard_[base + cell[k]]);
-        cell = preview_cells_.data() + group.soft_start;
-        for (std::uint32_t k = 0; k < group.soft_count; ++k) {
-            soft += answer.soft[k] - cache_soft_[base + cell[k]];
+        const HardTotal& current = unit_hard_[run.unit];
+        if (!current.fits() || current.low() == std::numeric_limits<std::int64_t>::min()) {
+            return false;
         }
+        if (!group.context->preview_unit(run.unit, run.pieces, run.count, answer)) return false;
+        hard.add(answer.hard);
+        hard.add(-current.low());
+        soft += answer.soft_total - unit_soft_[run.unit];
         return true;
     }
 
@@ -2340,7 +2349,11 @@ private:
                 return false;
             }
         }
-        const PreviewPass pass(shared_context_list_, ++preview_pass_);
+        // A pass lets the contexts keep a candidate for the components and
+        // globals asked one by one; the part globals and the units' own
+        // terms are asked once each and need none.
+        std::optional<PreviewPass> pass;
+        if (preview_globals_.size() != part_count) pass.emplace(shared_context_list_, ++preview_pass_);
         HardTotal hard = hard_units_;
         double medium = medium_units_;
         double soft = soft_units_;
@@ -2516,6 +2529,7 @@ private:
             saved_soft_[idx] = cache_soft_[idx];
         }
         saved_unit_hard_[unit] = unit_hard_[unit];
+        saved_unit_soft_[unit] = unit_soft_[unit];
     }
 
     // Score-time view of one global constraint (metadata sampled at reset).
@@ -2635,6 +2649,7 @@ private:
     double medium_units_ = 0.0;          // medium penalties, BEFORE the fold
     double soft_units_ = 0.0;
     std::vector<HardTotal> unit_hard_;  // per unit: weighted hard total (> 0 when penalizing)
+    std::vector<double> unit_soft_;     // per unit: weighted soft total (a plain preview reads it)
     std::vector<int> penalized_;        // units with unit_hard_ > 0 (unordered)
     std::vector<int> penalized_pos_;    // index in penalized_, or -1
     int batch_depth_ = 0;
@@ -2648,6 +2663,7 @@ private:
     std::vector<long long> saved_hard_;
     std::vector<double> saved_soft_;
     std::vector<HardTotal> saved_unit_hard_;
+    std::vector<double> saved_unit_soft_;
     HardTotal saved_hard_units_total_;
     double saved_medium_units_total_ = 0;
     double saved_soft_units_total_ = 0;

@@ -283,7 +283,7 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 // run(piece, begin, end, leg, last, ownLegs) for a longer run (`last` its last
 // visit in driving order, `ownLegs` whether its list's legs are the vehicle's).
 template <typename Piece, typename Lists, typename Sums>
-inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
+[[gnu::always_inline]] inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
                             int count, bool withLateness, Lists& lists, Sums& sums) {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     const Matrix& drive = plan.durationsOf(vehicle);

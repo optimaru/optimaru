@@ -219,6 +219,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                     break;
             }
         }
+        program.softCount = softs;
         return true;
     }
 
@@ -227,6 +228,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         out.hard = 0;
         if (static_cast<std::size_t>(unit) >= plan_->vehicles.size()) {
+            out.soft_total = 0.0;
             return emit(program.emit[kRoutedPenaltyTerm], 0, out);  // the pool routes nothing
         }
         Slot& slot = candidate(unit, pieces, count);
@@ -247,6 +249,8 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         exact = emit(program.emit[kTravelTerm], travel, out) && exact;
         exact = emit(program.emit[kVehicleEndTerm], endOver, out) && exact;
         exact = emit(program.emit[kRoutedPenaltyTerm], slot.walk.penalty, out) && exact;
+        out.soft_total = 0.0;
+        for (std::uint8_t k = 0; k < program.softCount; ++k) out.soft_total += out.soft[k];
         return exact;
     }
 
@@ -262,6 +266,7 @@ private:
     };
     struct UnitProgram {
         Emit emit[kTermCount];
+        std::uint8_t softCount = 0;
     };
     // False when a Hard term's product would leave the exact range.
     static bool emit(const Emit& emit, std::int64_t raw, UnitPreview& out) {
@@ -297,14 +302,14 @@ private:
     // times only on a plan without waiting, which is not timed this way).
     struct FusedSums {
         const RouteSumsContext* self;
-        PieceWalk* w;
+        mutable PieceWalk w;  // kept by value: the walk adds up in registers
         const Matrix* drive;
         void visit(const Visit& visit, Seconds leg) const {
-            w->load += visit.demand;
-            w->penalty += visit.unassignedPenalty();
-            w->drive += leg;
-            w->lastLocation = visit.locationIndex;
-            w->any = true;
+            w.load += visit.demand;
+            w.penalty += visit.unassignedPenalty();
+            w.drive += leg;
+            w.lastLocation = visit.locationIndex;
+            w.any = true;
         }
         [[gnu::always_inline]] void run(const optimaru::ListPiece& piece, std::size_t b,
                                         std::size_t e, Seconds leg, const Visit& last,
@@ -312,18 +317,18 @@ private:
             const Cum* const cum = self->sums(piece.list).cum.data();
             const Cum& from = cum[b];
             const Cum& to = cum[e];
-            w->load += to.load - from.load;
-            w->penalty += to.penalty - from.penalty;
-            w->drive += leg;
+            w.load += to.load - from.load;
+            w.penalty += to.penalty - from.penalty;
+            w.drive += leg;
             if (ownLegs) {
-                w->drive += piece.reversed ? to.revDist - cum[b + 1].revDist
+                w.drive += piece.reversed ? to.revDist - cum[b + 1].revDist
                                            : to.dist - cum[b + 1].dist;
             } else {
-                w->drive += self->plan_->runLegs(*drive, self->elementsOf(piece.list), b, e,
+                w.drive += self->plan_->runLegs(*drive, self->elementsOf(piece.list), b, e,
                                                  piece.reversed);
             }
-            w->lastLocation = last.locationIndex;
-            w->any = true;
+            w.lastLocation = last.locationIndex;
+            w.any = true;
         }
     };
 
@@ -360,12 +365,12 @@ private:
         const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
         if (timed_ && !noWaiting_ && (needLateness_ || vehicle.maxEndTime > 0)) {
             // The route has to be timed anyway: its sums come from that pass.
-            slot->walk = PieceWalk{};
-            slot->walk.lastLocation = vehicle.startLocationIndex;
-            const FusedSums sums{this, &slot->walk, &plan_->durationsOf(vehicle)};
+            const FusedSums sums{this, PieceWalk{}, &plan_->durationsOf(vehicle)};
+            sums.w.lastLocation = vehicle.startLocationIndex;
             const TimedLists lists{this};
             slot->timed =
                     timeRoute(*plan_, vehicleIndex, pieces, count, needLateness_, lists, sums);
+            slot->walk = sums.w;
             slot->timedValid = true;
             slot->timedWithLateness = needLateness_;
         } else {
