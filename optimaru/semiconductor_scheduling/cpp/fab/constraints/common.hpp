@@ -63,15 +63,19 @@ inline void requirePrepared(const SemiconductorSchedule& schedule) {
 }  // namespace detail
 
 // The shared per-calculator view: one ScheduleEvaluator, reset once per
-// calculator reset, told about every decision-value change, asked for the
-// raw totals at most once per score (it caches them until the next change).
+// calculator reset, told about every decision-value change once (it hears
+// them itself, hears_member_changes), asked for the raw totals at most once
+// per score (it caches them until the next change).
 struct ScheduleView final : optimaru::SharedConstraintContext {
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int /*unit*/, int row, bool /*joined*/) override {
+        evaluator_.markChanged(row);
+    }
     void resetOnce(const SemiconductorSchedule& schedule) {
         if (resetGeneration_ == generation) return;
         resetGeneration_ = generation;
         evaluator_.reset(schedule);
     }
-    void markChanged(int row) { evaluator_.markChanged(row); }
     void markAllChanged() { evaluator_.markAllChanged(); }
     std::int64_t total(Term term) { return evaluator_.totals()[termIndex(term)]; }
 
@@ -103,13 +107,9 @@ struct ScheduleViewConstraint : FabGlobalConstraint {
         detail::requirePrepared(schedule);
         view_->resetOnce(schedule);
     }
-    // A row's value moved: every component hears it; the view keeps one mark.
-    bool supports_member_change() const override { return true; }
-    void on_member_changed(const SemiconductorSchedule& /*schedule*/, int /*unit*/,
-                           const std::vector<int>& /*members*/, int row, bool /*joined*/) override {
-        view_->markChanged(row);
-    }
-    // Not called while supports_member_change() holds; a unit notification
+    // A row's value moved: the view hears it once, for all twenty.
+    bool notified_through_context() const override { return true; }
+    // Not called while notified_through_context() holds; a unit notification
     // cannot say who left, so it re-reads every row.
     void on_unit_changed(const SemiconductorSchedule& /*schedule*/, int /*unit*/,
                          const std::vector<int>& /*members*/) override {

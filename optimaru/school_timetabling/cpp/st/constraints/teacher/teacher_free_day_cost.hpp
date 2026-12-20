@@ -13,10 +13,9 @@ struct TeacherFreeDayCost final : TeacherDayMaskConstraint {
     static constexpr double kDefaultWeight = 30.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
-    explicit TeacherFreeDayCost(double weight = kDefaultWeight,
-                                std::shared_ptr<TeacherMaskHub> hub = nullptr)
+    explicit TeacherFreeDayCost(double weight = kDefaultWeight)
         : TeacherDayMaskConstraint("teacherFreeDayCost", weight, kDefaultLevel,
-                                   TeacherMaskHub::kFreeDay, std::move(hub)) {}
+                                   TeacherMaskHub::kFreeDay) {}
 };
 
 }  // namespace st::canon

@@ -561,7 +561,16 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   0 it is then sent no change, and it is reset before `constraint_costs()`
   reports its raw cost (assembly-line balancing's
   [`alb/constraints/workload_imbalance_cost.hpp`](../optimaru/assembly_line_balancing/cpp/alb/constraints/workload_imbalance_cost.hpp)
-  does). All of
+  does). Several globals that each select their total out of one projection
+  keep that projection in a `SharedConstraintContext` (`shared_context_key()`,
+  `bind_shared_context()`); a context that returns `true` from
+  `hears_member_changes()` is told each join and leave once, before the
+  constraints, and a global whose `cost()` reads only that context returns
+  `true` from `notified_through_context()`, so it is sent no change itself (on
+  the sequence shape every context hears `on_list_changed()`). School
+  timetabling's five teacher-mask constraints read one such context
+  ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/constraints/teacher/teacher_mask_hub.hpp)).
+  All of
   knapsack's constraints are globals, for example
   [`ks/constraints/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp).
   On the sequence shape, a rule that keeps the elements of a group in one list

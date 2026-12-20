@@ -111,9 +111,9 @@ ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
 }
 
 // The full set minus one component (by registry name; empty = all
-// seventeen), soft weights from `w`. Built component by component, without
-// a shared TeacherMaskHub, so the standalone (private-hub) path of the mask
-// family stays covered next to defaultConstraints()'s shared one.
+// seventeen), soft weights from `w`. Built component by component, so the
+// mask family's members find their one TeacherMaskHub through the
+// calculator, as defaultConstraints()'s do.
 void assembleExcept(DecomposedCalculator& calc, const ObjectiveWeights& w,
                     const std::string& skip) {
     auto keep = [&skip](const char* name) { return skip != name; };
@@ -1154,13 +1154,13 @@ void verifyCatalog() {
 
 // -------------------------------------------------------------------------
 // (j) Repeated components and offsets. A repeat is a fresh copy of a default
-// component (another defaultConstraints(hub), the one name kept, its knobs
+// component (another defaultConstraints(), the one name kept, its knobs
 // re-stated) appended with add_instances(), as the Python bindings build it
-// from a pick list — every copy built on the SAME hub, so the teacher-mask
-// instances (repeats included) subscribe to one projection.
+// from a pick list — the teacher-mask instances (repeats included) read the
+// calculator's one projection.
 // -------------------------------------------------------------------------
-ConstraintAssembly copyOf(const std::string& name, const std::shared_ptr<TeacherMaskHub>& hub) {
-    ConstraintAssembly copy = defaultConstraints(hub);
+ConstraintAssembly copyOf(const std::string& name) {
+    ConstraintAssembly copy = defaultConstraints();
     copy.only({name});
     return copy;
 }
@@ -1177,10 +1177,9 @@ Timetable repeatInstance() {
 }
 
 ConstraintAssembly repeatedAssembly() {
-    const auto hub = std::make_shared<TeacherMaskHub>();
-    ConstraintAssembly assembly = defaultConstraints(hub);
+    ConstraintAssembly assembly = defaultConstraints();
     assembly.offset("teacherGapCost", 1.0);
-    assembly.add_instances(copyOf("teacherGapCost", hub)
+    assembly.add_instances(copyOf("teacherGapCost")
                                    .weight("teacherGapCost", 0.5)
                                    .exponent("teacherGapCost", 2.0)
                                    .offset("teacherGapCost", 2.0)
@@ -1188,33 +1187,32 @@ ConstraintAssembly repeatedAssembly() {
     // The literal copies of hard components sit on soft: hard refuses the
     // literal formula with an offset (hard 0 must mean no violation). The
     // hard copies are thresholds.
-    assembly.add_instances(copyOf("teacherMaxPeriodsCost", hub)
+    assembly.add_instances(copyOf("teacherMaxPeriodsCost")
                                    .soft("teacherMaxPeriodsCost")
                                    .weight("teacherMaxPeriodsCost", 2.0)
                                    .offset("teacherMaxPeriodsCost", 1.0)
                                    .clip("teacherMaxPeriodsCost", false));
-    assembly.add_instances(copyOf("teacherMaxPeriodsCost", hub)
+    assembly.add_instances(copyOf("teacherMaxPeriodsCost")
                                    .weight("teacherMaxPeriodsCost", 2.0)
                                    .offset("teacherMaxPeriodsCost", 1.0));
-    assembly.add_instances(copyOf("teacherWorkdayCost", hub).offset("teacherWorkdayCost", -1.0));
+    assembly.add_instances(copyOf("teacherWorkdayCost").offset("teacherWorkdayCost", -1.0));
     assembly.add_instances(
-            copyOf("classGapCost", hub).offset("classGapCost", 1.0).clip("classGapCost", false));
-    assembly.add_instances(copyOf("avoidedPeriodCost", hub)
+            copyOf("classGapCost").offset("classGapCost", 1.0).clip("classGapCost", false));
+    assembly.add_instances(copyOf("avoidedPeriodCost")
                                    .weight("avoidedPeriodCost", 2.0)
                                    .offset("avoidedPeriodCost", 1.0)
                                    .clip("avoidedPeriodCost", false));
-    assembly.add_instances(copyOf("teacherConflictCost", hub)
+    assembly.add_instances(copyOf("teacherConflictCost")
                                    .soft("teacherConflictCost")
                                    .offset("teacherConflictCost", 0.5)
                                    .clip("teacherConflictCost", false));
-    assembly.add_instances(copyOf("teacherConflictCost", hub).offset("teacherConflictCost", 0.5));
-    assembly.add_instances(
-            copyOf("unassignedLessonsCost", hub).offset("unassignedLessonsCost", 1.0));
+    assembly.add_instances(copyOf("teacherConflictCost").offset("teacherConflictCost", 0.5));
+    assembly.add_instances(copyOf("unassignedLessonsCost").offset("unassignedLessonsCost", 1.0));
     // Repeats on another level than their default: a soft one hard, a hard
     // one soft, each shifted.
     assembly.add_instances(
-            copyOf("teacherGapCost", hub).hard("teacherGapCost").offset("teacherGapCost", 2.0));
-    assembly.add_instances(copyOf("classConflictCost", hub)
+            copyOf("teacherGapCost").hard("teacherGapCost").offset("teacherGapCost", 2.0));
+    assembly.add_instances(copyOf("classConflictCost")
                                    .soft("classConflictCost")
                                    .weight("classConflictCost", 5.0)
                                    .offset("classConflictCost", -1.0)
@@ -1233,9 +1231,8 @@ void verifyRepeatsAndOffsets() {
     std::printf("== (j) Repeated components, offset / clip ==\n");
     {
         Timetable t = repeatInstance();
-        const auto hub = std::make_shared<TeacherMaskHub>();
-        ConstraintAssembly assembly = copyOf("teacherGapCost", hub);
-        assembly.add_instances(copyOf("teacherGapCost", hub)
+        ConstraintAssembly assembly = copyOf("teacherGapCost");
+        assembly.add_instances(copyOf("teacherGapCost")
                                        .weight("teacherGapCost", 0.5)
                                        .exponent("teacherGapCost", 2.0));
         DecomposedCalculator calc;
@@ -1252,38 +1249,36 @@ void verifyRepeatsAndOffsets() {
     }
     {
         Timetable t = repeatInstance();
-        const auto hub = std::make_shared<TeacherMaskHub>();
         auto soft = [&](ConstraintAssembly assembly) {
             return scoreWithAssembly(std::move(assembly), t).soft;
         };
         auto hard = [&](ConstraintAssembly assembly) {
             return scoreWithAssembly(std::move(assembly), t).hard;
         };
-        check(soft(copyOf("teacherGapCost", hub).offset("teacherGapCost", 0.5)) == -20.0 * 0.5,
+        check(soft(copyOf("teacherGapCost").offset("teacherGapCost", 0.5)) == -20.0 * 0.5,
               "global threshold offset 0.5: 20 x (1 - 0.5)");
-        check(soft(copyOf("teacherGapCost", hub)
+        check(soft(copyOf("teacherGapCost")
                            .offset("teacherGapCost", 2.0)
                            .clip("teacherGapCost", false)) == 20.0,
               "global literal offset 2: 20 x (1 - 2), a reward");
-        check(soft(copyOf("avoidedPeriodCost", hub).offset("avoidedPeriodCost", 1.0)) == 0.0,
+        check(soft(copyOf("avoidedPeriodCost").offset("avoidedPeriodCost", 1.0)) == 0.0,
               "per-slot threshold offset 1 on four empty slots: 0");
-        check(soft(copyOf("avoidedPeriodCost", hub)
+        check(soft(copyOf("avoidedPeriodCost")
                            .offset("avoidedPeriodCost", 1.0)
                            .clip("avoidedPeriodCost", false)) == 5.0 * 4,
               "per-slot literal offset 1: every one of the 4 slots, 5 x 1 each");
-        check(soft(copyOf("teacherWorkdayCost", hub).offset("teacherWorkdayCost", -1.0)) ==
-                      -3.0 * 2,
+        check(soft(copyOf("teacherWorkdayCost").offset("teacherWorkdayCost", -1.0)) == -3.0 * 2,
               "global threshold offset -1: 3 x (1 + 1)");
         // A hard pick rounds its contribution: 3 x (1 - 0.5) = 1.5 -> 2.
         checkCount("hard threshold offset 0.5 at weight 3 on teacher gaps: llround(1.5)",
-                   hard(copyOf("teacherGapCost", hub)
+                   hard(copyOf("teacherGapCost")
                                 .hard("teacherGapCost")
                                 .weight("teacherGapCost", 3.0)
                                 .offset("teacherGapCost", 0.5)),
                    -2);
         // The literal teacher-conflict pick on soft charges every slot,
         // 3 x (0 - 0.5) = -1.5 in each of the 4, not rounded: +6 soft.
-        check(soft(copyOf("teacherConflictCost", hub)
+        check(soft(copyOf("teacherConflictCost")
                            .soft("teacherConflictCost")
                            .weight("teacherConflictCost", 3.0)
                            .offset("teacherConflictCost", 0.5)
@@ -1296,7 +1291,6 @@ void verifyRepeatsAndOffsets() {
         // order, a structural (non-flippable) constraint included: +0.5
         // would reward the 4 slots without a teacher conflict (+8 hard,
         // cancelling other hard violations), -0.5 would charge them.
-        const auto hub = std::make_shared<TeacherMaskHub>();
         auto resetRefusal = [](ConstraintAssembly assembly) {
             Timetable t = repeatInstance();
             try {
@@ -1312,43 +1306,42 @@ void verifyRepeatsAndOffsets() {
                    "that counts toward the hard score (hard 0 must mean no "
                    "violation)";
         };
-        check(resetRefusal(copyOf("teacherConflictCost", hub)
+        check(resetRefusal(copyOf("teacherConflictCost")
                                    .offset("teacherConflictCost", 0.5)
                                    .clip("teacherConflictCost", false)) ==
                               refusal("teacherConflictCost") &&
-                      resetRefusal(copyOf("teacherConflictCost", hub)
+                      resetRefusal(copyOf("teacherConflictCost")
                                            .clip("teacherConflictCost", false)
                                            .offset("teacherConflictCost", -0.5)) ==
                               refusal("teacherConflictCost"),
               "teacher-conflict literal offset +-0.5 on hard: refused at reset");
-        check(resetRefusal(copyOf("teacherGapCost", hub)
+        check(resetRefusal(copyOf("teacherGapCost")
                                    .offset("teacherGapCost", 2.0)
                                    .clip("teacherGapCost", false)
                                    .hard("teacherGapCost")) == refusal("teacherGapCost") &&
-                      resetRefusal(copyOf("fixedSlotsCost", hub)
+                      resetRefusal(copyOf("fixedSlotsCost")
                                            .offset("fixedSlotsCost", 1.0)
                                            .clip("fixedSlotsCost", false)) ==
                               refusal("fixedSlotsCost") &&
-                      resetRefusal(copyOf("parallelGroupsCost", hub)
+                      resetRefusal(copyOf("parallelGroupsCost")
                                            .clip("parallelGroupsCost", false)
                                            .offset("parallelGroupsCost", -1.0)) ==
                               refusal("parallelGroupsCost"),
               "a soft literal offset moved to hard, and the structural fixed "
               "slots / parallel groups: refused at reset");
-        ConstraintAssembly repeated = copyOf("teacherConflictCost", hub);
-        repeated.add_instances(copyOf("teacherConflictCost", hub)
+        ConstraintAssembly repeated = copyOf("teacherConflictCost");
+        repeated.add_instances(copyOf("teacherConflictCost")
                                        .offset("teacherConflictCost", 0.5)
                                        .clip("teacherConflictCost", false));
         check(resetRefusal(std::move(repeated)) == refusal("teacherConflictCost"),
               "a literal hard repeat next to the default: refused at reset");
-        check(resetRefusal(copyOf("teacherConflictCost", hub).offset("teacherConflictCost", 0.5))
+        check(resetRefusal(copyOf("teacherConflictCost").offset("teacherConflictCost", 0.5))
                               .empty() &&
-                      resetRefusal(
-                              copyOf("teacherConflictCost", hub).clip("teacherConflictCost", false))
+                      resetRefusal(copyOf("teacherConflictCost").clip("teacherConflictCost", false))
                               .empty() &&
-                      resetRefusal(copyOf("fixedSlotsCost", hub).offset("fixedSlotsCost", 1.0))
+                      resetRefusal(copyOf("fixedSlotsCost").offset("fixedSlotsCost", 1.0))
                               .empty() &&
-                      resetRefusal(copyOf("teacherConflictCost", hub)
+                      resetRefusal(copyOf("teacherConflictCost")
                                            .soft("teacherConflictCost")
                                            .offset("teacherConflictCost", 0.5)
                                            .clip("teacherConflictCost", false))

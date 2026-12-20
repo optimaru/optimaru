@@ -96,6 +96,16 @@ GitHub Pages copy of the docs is indexed again.
   Homberger instances, none of it below 600 visits) and Solomon comes out 0.09 points worse, so
   it stays off by default. Vehicle routing only: pickup and delivery keeps the driving time until
   it is measured there.
+- **A shared context can hear each join and leave once.** On the assignment shape a
+  `SharedConstraintContext` that returns `true` from `hears_member_changes()` is told every join
+  and leave once (`on_member_changed(unit, entity, joined)`), before the constraints, and a global
+  whose cost reads only its context returns `true` from
+  `GlobalConstraint::notified_through_context()`, so the objective sends it no change itself.
+  School timetabling's five teacher-mask constraints now read the calculator's one
+  `TeacherMaskHub` this way (it no longer counts its subscribers to drop the repeated
+  deliveries, and the teacher-mask constructors and `defaultConstraints()` take no hub), a step
+  on its constraint assembly costs about 10% fewer cycles, and semiconductor scheduling's
+  twenty schedule-view constraints share one notification too.
 - **A rejected ruin and recreate move is undone list by list.** On a sequence solution the
   move (the built-in `ruin_recreate_weight` and moves registered with
   `Solver::add_ruin_recreate_move`) put every list back and rebuilt the objective and the element

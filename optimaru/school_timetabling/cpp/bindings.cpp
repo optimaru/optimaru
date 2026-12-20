@@ -80,24 +80,17 @@ void bindSolverConfigCommon(py::class_<Config>& cls) {
 // ---------------------------------------------------------------------------
 // The Python names are python_name() of the components' registry names
 // (teacherGapCost -> teacher_gap_cost), resolved against the default
-// assembly by opy::apply_constraints — no name table of our own. The one
-// domain-specific piece is the TeacherMaskHub: the five teacher-mask
-// components of ONE calculator share one projection, so a pick added to a
-// calculator that already holds family members joins their hub
-// (cn::sharedTeacherMaskHub) — the factory is defaultConstraints(hub).
+// assembly by opy::apply_constraints — no name table of our own.
 //
 // A name may be picked several times: apply_constraints calls the factory
-// once more per repeat and appends that copy. Every call hands out the SAME
-// hub (the calculator's, or one made here for an empty calculator), so the
-// repeated teacher-mask instances subscribe to the projection the others
-// read — the hub counts its subscribers and applies each event once.
+// once more per repeat and appends that copy. The teacher-mask instances,
+// repeats included, read the calculator's one TeacherMaskHub (a shared
+// context the calculator owns).
 
 // The constraints `picks` names (None = the whole default set), with their
 // knobs applied, poured into `calc`.
 void addPicks(cn::DecomposedCalculator& calc, const py::object& picks) {
-    std::shared_ptr<cn::TeacherMaskHub> hub = cn::sharedTeacherMaskHub(calc);
-    if (hub == nullptr) hub = std::make_shared<cn::TeacherMaskHub>();
-    opy::apply_constraints([&] { return cn::defaultConstraints(hub); }, picks).into(calc);
+    opy::apply_constraints([] { return cn::defaultConstraints(); }, picks).into(calc);
 }
 
 // The catalog order (the default set's emplace order) as Python names.
