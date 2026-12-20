@@ -736,8 +736,9 @@ void verifyPiecewiseByHand() {
             const bool answered = c->piecewise_cost(limited, 0, pieces, 5, piecewise);
             const double walked = c->cost(limited, 0, written);
             check(answered && piecewise == walked,
-                  c->name + " with the limits set: piecewise answer equals cost() of the "
-                            "written-out route");
+                  c->name +
+                          " with the limits set: piecewise answer equals cost() of the "
+                          "written-out route");
             charged += walked > 0.0 ? 1 : 0;
         }
         // maxStops, maxTravelTime, maxRouteDuration, fixed cost, travel and
@@ -2326,8 +2327,7 @@ void verifyVehicleDeadlineOnCorePath() {
             bites = bites || ScoreCalculator::score(none).hard > full.hard;
         }
         check(mismatches == 0,
-              std::string(kNames[kind]) +
-                      ": assembly == full recompute on 200 layouts");
+              std::string(kNames[kind]) + ": assembly == full recompute on 200 layouts");
         check(bites, std::string(kNames[kind]) + ": the vehicles' deadlines are charged");
 
         // Incremental == full along a random walk, and every preview == the

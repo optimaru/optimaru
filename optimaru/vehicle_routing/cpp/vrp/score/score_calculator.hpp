@@ -20,8 +20,10 @@ namespace vrp {
 // plan that sets none of their parameters, which is when the assembly and
 // this calculator agree bit for bit (a vehicle's maxEndTime may be set).
 //
-// This recomputes the full score from the current vehicle routes; the
-// search itself uses the core calculator (core_calculator.hpp).
+// This recomputes the full score from the current vehicle routes. It is a
+// reference only, for the tests and the demo (main.cpp): the search and every
+// solve score on the constraint assembly (vrp/constraints.hpp).
+// updateShadowVariables is the one part every solve calls.
 class ScoreCalculator {
 public:
     // Recomputes every visit's derived fields (vehicleIndex, arrivalTime)

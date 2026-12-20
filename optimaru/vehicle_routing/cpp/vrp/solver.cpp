@@ -488,7 +488,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config, const Vehicle
     return engineConfig;
 }
 
-// The plugin path's Score: the calculator's three accumulators before the
+// A solve's Score: the calculator's three accumulators before the
 // medium fold, each level rounded on its own. Decoding the folded engine soft
 // instead would file a soft total of 10^9 or more under medium.
 Score levelScore(const optimaru::DecomposedObjective<VehicleRoutePlan>& calculator) {

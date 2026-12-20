@@ -32,9 +32,7 @@ using namespace vrp;
 
 namespace {
 
-Score currentScore(DecomposedCalculator& calculator) {
-    return fromEngineScore(calculator.score());
-}
+Score currentScore(DecomposedCalculator& calculator) { return fromEngineScore(calculator.score()); }
 
 using optimaru::testing::check;
 using optimaru::testing::failures;

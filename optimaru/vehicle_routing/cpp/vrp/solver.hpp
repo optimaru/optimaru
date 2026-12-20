@@ -40,8 +40,7 @@ namespace vrp {
 // construction runs and a group operator joins the move mix
 // (vrp/search/moves/group_moves.hpp), which carries a group between vehicles as one unit.
 // The two constraints are scored by visitGroupCost and visitOrderCost, which belong
-// to the constraint assembly, so solve(plan) hands a plan with groups to the
-// default assembly instead of scoring it on the four core constraints.
+// to the default constraint assembly that solve(plan) scores every plan on.
 //
 // Profile visits: a vehicle's ProfileVisits entry names the visits it may not
 // serve and those it is preferred for (profileForbiddenVisitCost,
@@ -67,8 +66,8 @@ public:
     //                     constant in wall-time as the per-step cost rises
     //                     (measured on CVRPLIB Set X; see solver.cpp)
     //   on_new_best       (steps, bestScore). bestScore has the same three
-    //                     levels as the final plan.score of the same solve: on
-    //                     the plugin path both are read off the calculator
+    //                     levels as the final plan.score of the same solve:
+    //                     both are read off the constraint assembly
     //                     before the medium fold, so a soft total of 10^9 or
     //                     more stays on soft in both.
     //   acceptance        the shared AcceptanceConfig: the rule (late
@@ -161,10 +160,10 @@ public:
         // descend (relocate / swap / 2-opt / 2-opt* / Or-opt / CROSS around
         // each visit's nearby neighbours) until the touched routes are locally
         // optimal, and let the acceptor judge the result. 0 disables it. It
-        // runs on move previews, which every VRP path serves: from the
-        // prefix sums and time-window segments of the core calculator
-        // (core_calculator.hpp), and a per-component re-cost of the
-        // candidate routes on the plugin path (DecomposedObjective).
+        // runs on move previews, which the constraint assembly serves
+        // (DecomposedObjective): from shared prefix sums and time-window
+        // segments (constraints/route_sums.hpp), and a per-component re-cost
+        // of the written-out candidate route for the components that need it.
         //
         // Defaults measured on CVRPLIB X-n289-k60 / X-n895-k37 (10s, seeds
         // 0-1, mean gap to BKS): off 12.5%; weight 0.05 with ruin 5-15 and

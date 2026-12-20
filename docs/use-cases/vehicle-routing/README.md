@@ -30,7 +30,7 @@ print(solved.score, solved.routes())            # 0hard/0medium/-38soft {'V1': [
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
-ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == monolith,
+ctest --test-dir build   # vrp_test, vrp_plugin_test (assembly == full recompute,
                                          # raw costs by hand, catalog, medium level),
                                          # vrp_group_moves_test (visit groups)
 ```
@@ -75,17 +75,15 @@ but move no score until given a weight. The route-policy constraints cost 0 whil
 vehicle field is 0, and `vehicle_capacities_cost` and `vehicle_break_cost` while no vehicle
 lists `capacities` or `breaks`. Those two evaluate only the vehicles that list them (their
 `"units"` in `constraint_costs()`), so a literal offset (`clip=False`) charges only those
-vehicles, and on a plan without them the search never asks either. The four core constraints
-(`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
-`travel_time_cost`) are also the full recompute `ScoreCalculator` and the core
-calculator the search calls, which read the same constants. They score `vehicle_max_end_time_cost` too, so a
-plan whose only vehicle limit is `max_end_time` (the closing time of the depot, as on every
-Solomon and Gehring & Homberger instance) is solved on them by `solve_request`,
-`vrp.solve(plan)` and `Solver(config).solve(plan)`, with the score the default constraints
-give it. Any other vehicle limit (`max_travel_time`, `max_route_duration`, `max_stops`,
-`min_load_ratio`, `fixed_cost`, `max_route_radius_meters`) is scored by the constraint
-assembly only: `solve_request` takes it there by itself, and `vrp.solve(plan)` does with
-`constraints=get_constraints()`.
+vehicles, and on a plan without them the search never asks either. Every entry point
+without `constraints` (`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)`,
+`calculate_score(plan)` and the C++ `Solver::solve(plan)`) scores on this whole default set,
+the vehicle limits (`max_end_time`, `max_travel_time`, `max_route_duration`, `max_stops`,
+`min_load_ratio`, `fixed_cost`, `max_route_radius_meters`) included. The four core
+constraints (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
+`travel_time_cost`) and `vehicle_max_end_time_cost` also have a reference full recompute,
+`ScoreCalculator`, which reads the same constants; the tests compare it with the default set
+on plans that set no other limit. The search does not use it.
 
 **The medium level.** `unassigned_visits_cost` is the domain's medium level. The
 domain declares its fold once (`kMediumFold = intoSoft(10^9)` in `domain.hpp`):
@@ -97,8 +95,8 @@ of the level in effect. Any other constraint may move onto medium the same way
 (`TravelTimeCost(level="medium")` charges one medium unit per driving second), and a
 repeated pick carries its own level. `constraint_costs()` carries
 `"medium_fold": {"kind": "into_soft", "unit": 1e9}` on every entry, so
-`optimaru.vehicle_routing.constraints.score()` folds exactly like the engine. A plugin-path
-solve (`constraints=`) reports `plan.score` and every `on_new_best` score from
+`optimaru.vehicle_routing.constraints.score()` folds exactly like the engine. A
+solve reports `plan.score` and every `on_new_best` score from
 the calculator's three levels (`levelScores()`), not by decoding the folded soft,
 so a soft total of 10^9 or more stays on soft in both.
 
@@ -238,13 +236,10 @@ a 60 s solve ends within 2% of a 4 s one, while nine seeds end 3% and 6% apart
 single-start solve, so more starts cannot do worse, while under a time limit the
 starts share the machine's cores).
 
-Every entry point scores a grouped plan with the default constraints, since the
-four core constraints include neither of these two: `solve_request`, `vrp.solve(plan)`,
-`Solver(config).solve(plan)` and the C++ `Solver::solve(plan)`, whenever some
-group holds two visits or more (a visit alone in its group changes nothing). That is a solve on the
-constraint assembly, as when a vehicle limit other than `max_end_time` is set: the whole default set is
-scored. `parallel_solver_count` runs that many starts there as
-on the core constraints, each start on a set of its own.
+Both constraints are in the default set, so every entry point scores a grouped plan on
+them: `solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and the C++
+`Solver::solve(plan)` (a visit alone in its group changes nothing).
+`parallel_solver_count` runs that many starts, each start on a set of its own.
 `calculate_score(plan)` (C++ `calculateScore`) reads such a plan the same way,
 so it returns the score the solve stored and prices a split or reversed group
 on a plan built by hand. Both
@@ -295,10 +290,8 @@ profiles = {
   own travel; the profile that names it gives no `durations`, `distances` or
   `missing_value`. Profiles that drive alike share one matrix in the engine, and so
   do all profiles that give no travel at all (straight lines).
-- Every entry point scores a plan with such lists on the default constraints, as it
-  does a plan with visit groups (the four core constraints read neither). That is the
-  constraint assembly, which takes fewer steps per second than the core path: on a
-  120-visit plan, about a third as many. The group
+- Every entry point scores a plan with such lists on the default constraints, which hold
+  both. The group
   operators never place a visit on a vehicle whose profile forbids it; the engine's
   own moves are judged by the hard cost. On a plan without lists both constraints
   cost 0 and the search is the one it was before.
@@ -386,12 +379,9 @@ VehicleModel(id="truck-1", capacity=40, capacities=[1200, 18], start_depot="D") 
 VisitModel(id="shop", location=..., demand=2, demands=[350, 4])
 ```
 
-Each of the three is a plan the four core constraints do not price, so every entry point
-scores it with the default constraints, as it does a plan with visit groups:
-`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and `calculate_score(plan)`
-whenever some visit has two windows or more, some vehicle a break or a capacity dimension.
-That is the constraint assembly, which takes fewer steps per second than the core path; a
-plan without them is solved exactly as before. The group operators' insertion scan reads
+Every entry point scores the three with the default constraints, as it does any plan:
+`solve_request`, `vrp.solve(plan)`, `Solver(config).solve(plan)` and `calculate_score(plan)`.
+A plan without them is solved exactly as before. The group operators' insertion scan reads
 only the first window's start and the last one's end, and neither breaks nor dimensions;
 the score judges what it proposes. `vehicle_capacities_cost` and `vehicle_break_cost` are
 engine-only: the CP-SAT reference has no plugin for them and reads none of the three
@@ -426,7 +416,7 @@ group) counts as loaded at the depot. Without pickups the peak is the summed dem
 demands of 0 or more), so nothing else changes. `picked_up_at` acts through the two
 capacity costs, so a request whose constraints leave out both is refused.
 
-A plan with pickups has groups, so every entry point scores it on the constraint assembly
+Every entry point scores a plan with pickups on the constraint assembly
 (the default constraints unless the request picks others). The capacity costs then preview
 a move by walking the candidate route instead of from prefix sums. The group operators'
 insertion scan holds the load on every leg against `capacity` the same way, so a pair goes
@@ -524,8 +514,7 @@ A backhaul visit is no reload stop and has no `picked_up_at`, and no visit names
 `picked_up_at` (refused otherwise); it may be in a group. `backhaul` acts through the
 capacity costs and `backhauls_last` through `backhaul_order_cost`, so a request whose
 constraints leave them out is refused. To let collections slip to another day before
-deliveries do, give them a lower `unassigned_penalty_minutes`. A plan with backhauls is scored
-on the constraint assembly; the group operators' insertion scan holds the collected load on
+deliveries do, give them a lower `unassigned_penalty_minutes`. The group operators' insertion scan holds the collected load on
 every leg up to the end of its trip and, on a rear-loaded vehicle, puts a backhaul only behind
 the deliveries of its trip. `min_capacity_utilization_cost` and `VehicleMetrics.load` stay the
 summed demand of the route's visits. The CP-SAT reference reads no `backhaul` or
@@ -600,7 +589,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

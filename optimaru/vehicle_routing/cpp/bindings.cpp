@@ -380,10 +380,7 @@ PYBIND11_MODULE(_core, m) {
             py::arg("plan"),
             "Recompute the derived fields (vehicle_index, arrival_time) and the "
             "hard / medium / soft score (also stores plan.score). The score is the "
-            "one solve(plan) stores: the four core constraints and vehicle_max_end_time_cost, "
-            "or the default constraints "
-            "when the plan has a group of two or more visits, a profile visit list, a visit "
-            "with several time windows, a break or an extra capacity dimension.");
+            "one solve(plan) stores: the default constraints (get_constraints()).");
 
     // The acceptance criteria the engine offers.
     opy::bind_acceptor_type(m);
@@ -504,9 +501,9 @@ PYBIND11_MODULE(_core, m) {
             // own instance (a fresh copy of the default component) with its own
             // knobs.
             //
-            // updateShadowVariables, not score: the plugin solve already
-            // stored the score THIS calculator computed, and a full recompute
-            // would overwrite it with the monolithic default one.
+            // updateShadowVariables, not score: the solve already stored the
+            // score THIS calculator computed, and the reference full recompute
+            // would overwrite it with the four core constraints' one.
             //
             // The picks go through withAlwaysOnConstraints: a plan with
             // forbidden visits is scored on profileForbiddenVisitCost whether
