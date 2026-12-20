@@ -15,6 +15,7 @@
 #include "ba/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/occupancy_grid.hpp"
 
 namespace ba {
 
@@ -267,8 +268,8 @@ public:
         }
         dayOffset_ = minDay > maxDay ? 0 : minDay;
         dayCount_ = minDay > maxDay ? 0 : maxDay - minDay + 1;
-        bedDay_.assign(plan.beds.size() * static_cast<std::size_t>(dayCount_), 0);
-        roomDay_.assign(plan.rooms.size() * 2 * static_cast<std::size_t>(dayCount_), 0);
+        beds_.reset(static_cast<int>(plan.beds.size()), dayCount_);
+        roomGenders_.reset(static_cast<int>(plan.rooms.size()) * 2, dayCount_);
         bedOf_.assign(plan.stays.size(), -1);
         mixedPairs_ = 0;
         for (int stay = 0; stay < static_cast<int>(plan.stays.size()); ++stay) {
@@ -293,10 +294,7 @@ public:
     std::int64_t othersInBed(int bed, int stay) const {
         const Stay& s = plan_->stays[stay];
         if (s.departureDay < s.arrivalDay) return 0;
-        const std::int32_t* days = bedDay_.data() + static_cast<std::size_t>(bed) * dayCount_;
-        std::int64_t nights = 0;
-        for (int day = s.arrivalDay - dayOffset_; day <= s.departureDay - dayOffset_; ++day)
-            nights += days[day];
+        const std::int64_t nights = beds_.sum(bed, firstOf(s), endOf(s));
         return bedOf_[stay] == bed ? nights - s.nightCount() : nights;
     }
     // The summed shared nights of every opposite-gender pair of stays in one
@@ -304,33 +302,38 @@ public:
     std::int64_t mixedPairs() const { return mixedPairs_; }
 
 private:
+    int firstOf(const Stay& s) const { return s.arrivalDay - dayOffset_; }
+    int endOf(const Stay& s) const { return s.departureDay - dayOffset_ + 1; }
+
     void apply(int bed, int stay, int sign) {
         bedOf_[stay] = sign > 0 ? bed : -1;
         const Stay& s = plan_->stays[stay];
         if (s.departureDay < s.arrivalDay) return;
-        const int first = s.arrivalDay - dayOffset_;
-        const int last = s.departureDay - dayOffset_;
-        std::int32_t* bedDays = bedDay_.data() + static_cast<std::size_t>(bed) * dayCount_;
-        for (int day = first; day <= last; ++day) bedDays[day] += sign;
+        const int first = firstOf(s);
+        const int end = endOf(s);
+        if (sign > 0) {
+            beds_.join(bed, first, end);
+        } else {
+            beds_.leave(bed, first, end);
+        }
         const int room = plan_->beds[bed].room;
         if (plan_->rooms[room].genderLimitation != GenderLimitation::SAME_GENDER) return;
-        const int own = s.patientGender == Gender::MALE ? 0 : 1;
-        std::int32_t* ownDays =
-                roomDay_.data() + (static_cast<std::size_t>(room) * 2 + own) * dayCount_;
-        const std::int32_t* otherDays =
-                roomDay_.data() + (static_cast<std::size_t>(room) * 2 + (1 - own)) * dayCount_;
-        for (int day = first; day <= last; ++day) {
-            mixedPairs_ += sign * otherDays[day];
-            ownDays[day] += sign;
+        const int own = room * 2 + (s.patientGender == Gender::MALE ? 0 : 1);
+        const int other = room * 2 + (s.patientGender == Gender::MALE ? 1 : 0);
+        mixedPairs_ += sign * roomGenders_.sum(other, first, end);
+        if (sign > 0) {
+            roomGenders_.join(own, first, end);
+        } else {
+            roomGenders_.leave(own, first, end);
         }
     }
 
     const BedPlan* plan_ = nullptr;
     int dayOffset_ = 0;
     int dayCount_ = 0;
-    std::vector<std::int32_t> bedDay_;   // bed x day
-    std::vector<std::int32_t> roomDay_;  // (room, gender) x day, SAME_GENDER rooms
-    std::vector<int> bedOf_;             // per stay, the real bed it is counted in, or -1
+    optimaru::OccupancyGrid beds_;         // bed x day
+    optimaru::OccupancyGrid roomGenders_;  // (room, gender) x day, SAME_GENDER rooms
+    std::vector<int> bedOf_;               // per stay, the real bed it is counted in, or -1
     std::int64_t mixedPairs_ = 0;
     std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };

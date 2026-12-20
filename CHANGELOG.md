@@ -10,6 +10,14 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **One occupancy grid for the scheduling pair rules.** `optimaru::OccupancyGrid`
+  (`score/occupancy_grid.hpp`) counts the members over each (resource, time cell) and returns the
+  pairs a member makes or breaks when it joins or leaves. Bed allocation's night counts and
+  maintenance scheduling's crew and tag day overlaps keep their counts there. Meeting
+  scheduling's `room_conflict_cost`, `meeting_overlap_cost` and `consecutive_meetings_cost` read
+  one shared context of grain counts. A move no longer compares the moved meeting with every
+  other meeting, so the meeting assembly runs 1.51 million steps per second on the demo, up from
+  0.96, on the same scores.
 - **Bed allocation's constraint assembly takes about half the time per step.** The per-stay
   rules that read the room are read from one table built when a solve starts, and the two
   pair rules (`bed_conflict_cost`, `mixed_gender_room_cost`) read per-night occupancy counts

@@ -10,6 +10,7 @@
 #include "mnt/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/occupancy_grid.hpp"
 
 namespace mnt {
 
@@ -105,8 +106,8 @@ struct PerJobConstraint : MntUnitConstraint {
 // Shared base of the two pairwise rules: a job joining or leaving a cell adds
 // or removes, per day it covers, exactly as many overlapping pairs as there
 // already are occupants of that (owner, day) — the telescoping identity the
-// monolithic calculator uses. `ownerCount` and the owners of one job are what
-// the subclass supplies.
+// monolithic calculator uses, kept by the engine's OccupancyGrid. `ownerCount` and the owners of
+// one job are what the subclass supplies.
 struct DayOverlapGlobalConstraint : optimaru::MemberChangeGlobalConstraint<MaintenanceSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;
 
@@ -120,8 +121,7 @@ struct DayOverlapGlobalConstraint : optimaru::MemberChangeGlobalConstraint<Maint
     void reset(const MaintenanceSchedule& schedule,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(schedule);
-        dayCount_ = schedule.dayCount;
-        occupancy_.assign(static_cast<std::size_t>(ownerCount(schedule)) * dayCount_, 0);
+        occupancy_.reset(ownerCount(schedule), schedule.dayCount);
         overlap_ = 0;
         for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
             for (int jobIndex : members_per_unit[unit])
@@ -137,9 +137,8 @@ struct DayOverlapGlobalConstraint : optimaru::MemberChangeGlobalConstraint<Maint
     double cost() const override { return static_cast<double>(overlap_); }
 
 private:
-    // On a join the pair count grows by the occupants already there and only
-    // then is the cell incremented; on a leave the cell is decremented first
-    // — the mirror image, so the aggregate is exactly reversible.
+    // A join adds the pairs the job forms with the jobs already counted on
+    // its days, a leave the pairs it formed with the jobs left there.
     void apply(const MaintenanceSchedule& schedule, int unit, int jobIndex, bool joined) {
         owners_.clear();
         ownersOf(schedule, unit, jobIndex, owners_);
@@ -147,26 +146,20 @@ private:
         std::int64_t startDate = 0;
         std::int64_t endDate = 0;
         detail::occupancyOf(schedule, unit, jobIndex, startDate, endDate);
-        for (std::int64_t day = startDate; day < endDate; ++day) {
-            const std::size_t offset = static_cast<std::size_t>(day - schedule.dayBase);
-            for (int owner : owners_) {
-                std::int64_t& count =
-                        occupancy_[static_cast<std::size_t>(owner) * dayCount_ + offset];
-                if (joined) {
-                    overlap_ += count;
-                    ++count;
-                } else {
-                    --count;
-                    overlap_ -= count;
-                }
+        const int first = static_cast<int>(startDate - schedule.dayBase);
+        const int end = static_cast<int>(endDate - schedule.dayBase);
+        for (int owner : owners_) {
+            if (joined) {
+                overlap_ += occupancy_.join(owner, first, end);
+            } else {
+                overlap_ -= occupancy_.leave(owner, first, end);
             }
         }
     }
 
-    int dayCount_ = 0;
-    std::vector<std::int64_t> occupancy_;  // (owner, day) -> jobs covering it
-    std::int64_t overlap_ = 0;             // summed pairwise overlap in days
-    std::vector<int> owners_;              // scratch, reused per apply
+    optimaru::OccupancyGrid occupancy_;  // (owner, day) -> jobs covering it
+    std::int64_t overlap_ = 0;           // summed pairwise overlap in days
+    std::vector<int> owners_;            // scratch, reused per apply
 };
 
 }  // namespace mnt

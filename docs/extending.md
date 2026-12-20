@@ -570,6 +570,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   the sequence shape every context hears `on_list_changed()`). School
   timetabling's five teacher-mask constraints read one such context
   ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/constraints/teacher/teacher_mask_hub.hpp)).
+  A rule that sums the overlap of every pair of members sharing a resource
+  over time (a bed over nights, a room over time grains, a crew over days)
+  counts the members per (resource, time cell) in an `optimaru::OccupancyGrid`
+  ([`score/occupancy_grid.hpp`](../core/optimaru/score/occupancy_grid.hpp)):
+  `join()` and `leave()` return the pairs a member makes or breaks in one pass
+  over its own cells. Bed allocation's `NightOccupancy`, meeting scheduling's
+  `GrainOccupancy` and maintenance scheduling's `DayOverlapGlobalConstraint`
+  keep their counts there.
   All of
   knapsack's constraints are globals, for example
   [`ks/constraints/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp).
