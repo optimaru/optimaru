@@ -76,7 +76,6 @@ struct ScheduleView final : optimaru::SharedConstraintContext {
         resetGeneration_ = generation;
         evaluator_.reset(schedule);
     }
-    void markAllChanged() { evaluator_.markAllChanged(); }
     std::int64_t total(Term term) { return evaluator_.totals()[termIndex(term)]; }
 
 private:
@@ -109,11 +108,10 @@ struct ScheduleViewConstraint : FabGlobalConstraint {
     }
     // A row's value moved: the view hears it once, for all twenty.
     bool notified_through_context() const override { return true; }
-    // Not called while notified_through_context() holds; a unit notification
-    // cannot say who left, so it re-reads every row.
+    // Unreachable: the view hears the changes (notified_through_context).
     void on_unit_changed(const SemiconductorSchedule& /*schedule*/, int /*unit*/,
                          const std::vector<int>& /*members*/) override {
-        view_->markAllChanged();
+        throw std::logic_error(name + ": on_unit_changed is unreachable (the view hears changes)");
     }
     double cost() const override { return static_cast<double>(view_->total(term_)); }
 

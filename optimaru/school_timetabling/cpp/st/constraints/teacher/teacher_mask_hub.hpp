@@ -139,6 +139,9 @@ struct TeacherDayMaskConstraint : optimaru::GlobalConstraint<Timetable> {
         : optimaru::GlobalConstraint<Timetable>(std::move(constraint_name), constraintWeight,
                                                 constraintLevel),
           metric_(metric) {}
+    // A copy would read the hub of the calculator the original was added to.
+    TeacherDayMaskConstraint(const TeacherDayMaskConstraint&) = delete;
+    TeacherDayMaskConstraint& operator=(const TeacherDayMaskConstraint&) = delete;
 
     const char* shared_context_key() const override { return kTeacherMaskKey; }
     std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {

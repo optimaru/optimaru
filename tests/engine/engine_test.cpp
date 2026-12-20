@@ -2080,7 +2080,7 @@ void testContextHearsMemberChanges() {
     // change, the context still hears each once.
     optimaru::DecomposedObjective<TaskAssignment> mixed;
     TaContextBalance& listening = addBalance(mixed, "listening", false);
-    addBalance(mixed, "through", true);
+    TaContextBalance& through = addBalance(mixed, "through", true);
     mixed.rebuild(s);
     const int heardBefore = listening.context->heard;
     const int task = 2;
@@ -2089,7 +2089,8 @@ void testContextHearsMemberChanges() {
     mixed.before_assign(task);
     s.assignment[task] = target;
     mixed.after_assign(task);
-    check(listening.context->heard - heardBefore == moved && listening.told == moved,
+    check(listening.context->heard - heardBefore == moved && listening.told == moved &&
+                  through.told == 0,
           "a global that answers false is still told of each unit, the context hears each "
           "change once");
 
@@ -2103,6 +2104,18 @@ void testContextHearsMemberChanges() {
     }
     check(refusal.find("quiet: notified_through_context() needs a shared context") == 0,
           "a global notified through a context that hears nothing is refused at reset");
+
+    refusal.clear();
+    try {
+        optimaru::DecomposedObjective<TaskAssignment> keyless;
+        auto owned = std::make_unique<TaContextBalance>("keyless", true, nullptr);
+        keyless.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(std::move(owned)));
+        keyless.rebuild(s);
+    } catch (const std::logic_error& error) {
+        refusal = error.what();
+    }
+    check(refusal.find("keyless: notified_through_context() needs a shared context") == 0,
+          "... and so is one with no shared context at all");
 }
 
 void testDecomposedDeltaCalculator() {

@@ -827,6 +827,8 @@ public:
         // A global that is idle at weight 0 (GlobalConstraint::
         // idle_at_weight_zero) is in none of the three notification lists,
         // nor is one notified through its context (notified_through_context).
+        // A context that hears member changes hears them whether or not its
+        // readers are idle.
         member_change_globals_.clear();
         unit_change_globals_.clear();
         notified_globals_.clear();
