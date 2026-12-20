@@ -336,8 +336,10 @@ preview costs:
 | anything that spans routes | `VrpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()`, and `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp) |
 
 A cost per late visit needs no class of its own. `LateCurveCost` takes a name, a function of
-the late minutes (it must give 0 for 0), a weight and a level, and sums the function over the
-visits of each route, counting late minutes as `maxEndTimeCost` does:
+the late minutes, a weight and a level (soft by default), and sums the function over the late
+visits of each route, counting late minutes as `maxEndTimeCost` does. The function may capture
+parameters; it must return the same value for the same minutes and keep a route's sum within
+`int64`, so cap one that grows fast (a cube, an exponential) at a delay that cannot occur:
 
 ```cpp
 assembly.emplace<LateCurveCost>(

@@ -69,7 +69,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         std::int64_t load = 0;
         std::int64_t service = 0;
         std::int64_t penalty = 0;  // unassigned penalty of the visits it holds
-        std::int64_t drive = 0;  // start depot -> first visit ... -> last visit
+        std::int64_t drive = 0;    // start depot -> first visit ... -> last visit
         Seconds minEnd = std::numeric_limits<Seconds>::max();
         int lastLocation = -1;
         bool any = false;
@@ -124,7 +124,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     // the earliest deadline that mostly settles them).
     void requireLateness() { needLateness_ = true; }
 
-    // A lateness curve (LateCurves: f of a visit's late minutes, f(0) = 0),
+    // A lateness curve (LateCurves: f of a late visit's minutes),
     // asked for by a component in its on_reset(), after prepare(). Returns
     // the term the curve's sum over a route is answered under (lateCurve(),
     // preview_unit()), or -1 when LateCurves::kMax curves are taken already:
@@ -204,8 +204,8 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
     // deadline. False when the plan is not timed().
     bool vehicleEndOver(int vehicleIndex, const optimaru::ListPiece* pieces, int count,
                         std::int64_t& out) const {
-        return vehicleEndOver(vehicleIndex, pieces, count,
-                              candidate(vehicleIndex, pieces, count), out);
+        return vehicleEndOver(vehicleIndex, pieces, count, candidate(vehicleIndex, pieces, count),
+                              out);
     }
 
     // The terms a preview will ask of `unit` and how each enters the score
@@ -258,9 +258,11 @@ private:
                                             UnitPreview& out) const {
         const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         std::int64_t raw[kTermCount] = {};
+        [[maybe_unused]] Slot* curveSlot = nullptr;  // the route's, for the curves
         // The pool routes nothing: every term of it is 0.
         if (static_cast<std::size_t>(unit) < vehicleCount_) {
             Slot& slot = candidateOf<kCurves>(unit, pieces, count);
+            if constexpr (kCurves) curveSlot = &slot;
             raw[kCapacityTerm] = capacityOver(unit, slot);
             raw[kRoutedPenaltyTerm] = slot.walk.penalty;
             if (program.uses(kTravelTerm)) raw[kTravelTerm] = travelSeconds(unit, slot);
@@ -292,7 +294,9 @@ private:
             out.raw[program.rawIndex[t]] = value;
         }
         if constexpr (kCurves) {
-            if (!priceCurves(program, unit, pieces, count, exact, hard, total, out)) return false;
+            if (!priceCurves(program, unit, pieces, count, curveSlot, exact, hard, total, out)) {
+                return false;
+            }
         }
         out.hard = hard;
         out.soft_total = total;
@@ -396,10 +400,10 @@ private:
             w.drive += leg;
             if (ownLegs) {
                 w.drive += piece.reversed ? to.revDist - cum[b + 1].revDist
-                                           : to.dist - cum[b + 1].dist;
+                                          : to.dist - cum[b + 1].dist;
             } else {
                 w.drive += self->plan_->runLegs(*drive, self->elementsOf(piece.list), b, e,
-                                                 piece.reversed);
+                                                piece.reversed);
             }
             w.lastLocation = last.locationIndex;
             w.any = true;
@@ -423,13 +427,9 @@ private:
     // (`slot` the vehicle's candidate, null for the pool). Out of line, so
     // that a plan without curves keeps the fixed terms' code as it is.
     [[gnu::noinline]] bool priceCurves(const UnitProgram& program, int unit,
-                                       const optimaru::ListPiece* pieces, int count,
+                                       const optimaru::ListPiece* pieces, int count, Slot* slot,
                                        bool& exact, std::int64_t& hard, double& total,
                                        UnitPreview& out) const {
-        // The pool routes nothing; a route's slot is the one candidate() keeps.
-        Slot* slot = static_cast<std::size_t>(unit) < vehicleCount_
-                             ? &candidateOf<true>(unit, pieces, count)
-                             : nullptr;
         for (int t = kTermCount; t < kTermCount + curves_.count; ++t) {
             std::int64_t value = 0;
             if (slot != nullptr && program.uses(t) &&
@@ -571,7 +571,7 @@ private:
         const int c = term - kTermCount;
         if (c < 0 || c >= curves_.count) return false;
         if (minEndSettles()) {
-            // As lateMinutes(): no visit late, so every curve is at f(0) = 0.
+            // As lateMinutes(): no visit late, so no curve adds anything.
             const PieceWalk& w = slot.walk;
             const Seconds finish =
                     plan_->vehicles[static_cast<std::size_t>(vehicleIndex)].departureTime +
@@ -752,7 +752,7 @@ private:
     // Written by const previews, like lists_: a context serves one search
     // thread, so previews never run on it concurrently.
     mutable Slot slots_[2];
-    mutable Slot scratch_;  // a candidate outside a preview
+    mutable Slot scratch_;               // a candidate outside a preview
     std::vector<UnitProgram> programs_;  // per unit: the terms bound at the last reset
     bool needLateness_ = false;
     LateCurves curves_;  // asked for at the last reset (addLateCurve)

@@ -467,26 +467,48 @@ void verifyPreviews() {
         // vehicle in one call that adds the curves up in the timing pass of
         // the candidate route. A fifth curve, past LateCurves::kMax, walks
         // the written-out route instead and takes the other units' terms to
-        // the general path. Both must equal the applied score.
-        for (const bool fifth : {false, true}) {
+        // the general path. The third run adds visit groups (a global that
+        // is not a unit's part, so a preview opens a pass and the candidate
+        // slots are used) and, in place of the exponential, a hard curve
+        // whose sums leave the exact range,
+        // so that a route declines its one-call price and is priced
+        // component by component. All must equal the applied score.
+        for (const int run : {0, 1, 2}) {
+            const bool fifth = run == 1;
+            const bool grouped = run == 2;
+            VehicleRoutePlan curvedPlan = timed;
+            if (grouped) {
+                for (std::size_t v = 0; v < 24; ++v)
+                    curvedPlan.visits[v].groupIndex = static_cast<int>(v / 4);
+            }
             ConstraintAssembly curved = defaultConstraints();
-            curved.emplace<LateCurveCost>("squaredLateCost",
-                                          [](std::int64_t m) { return m * m; }, 1.0,
-                                          optimaru::Level::Soft);
+            curved.emplace<LateCurveCost>(
+                    "squaredLateCost", [](std::int64_t m) { return m * m; }, 1.0,
+                    optimaru::Level::Soft);
             curved.emplace<LateCurveCost>(
                     "lateVisitCount", [](std::int64_t m) -> std::int64_t { return m > 0 ? 1 : 0; },
                     30.0, optimaru::Level::Hard);
-            curved.emplace<LateCurveCost>("cubedLateCost",
-                                          [](std::int64_t m) { return m * m * m; }, 0.001,
-                                          optimaru::Level::Soft);
-            // An exponential, capped so that it stays in range.
             curved.emplace<LateCurveCost>(
-                    "expLateCost",
-                    [](std::int64_t m) -> std::int64_t {
-                        const double capped = static_cast<double>(std::min<std::int64_t>(m, 600));
-                        return std::llround(100.0 * (std::exp(capped / 60.0) - 1.0));
-                    },
-                    0.01, optimaru::Level::Soft);
+                    "cubedLateCost", [](std::int64_t m) { return m * m * m; }, 0.001,
+                    optimaru::Level::Soft);
+            if (!grouped) {
+                // An exponential, capped so that it stays in range.
+                curved.emplace<LateCurveCost>(
+                        "expLateCost",
+                        [](std::int64_t m) -> std::int64_t {
+                            const double capped =
+                                    static_cast<double>(std::min<std::int64_t>(m, 600));
+                            return std::llround(100.0 * (std::exp(capped / 60.0) - 1.0));
+                        },
+                        0.01, optimaru::Level::Soft);
+            } else {
+                // In its place (four curves, all previewed from the sums):
+                const std::int64_t charge = std::int64_t{1}
+                                            << 47;  // one late visit is past the range
+                curved.emplace<LateCurveCost>(
+                        "hugeLateCharge", [charge](std::int64_t) { return charge; }, 64.0,
+                        optimaru::Level::Hard);
+            }
             if (fifth) {
                 curved.emplace<LateCurveCost>(
                         "lateOverAnHour",
@@ -495,27 +517,30 @@ void verifyPreviews() {
             }
             DecomposedCalculator curvedCalculator;
             curved.into(curvedCalculator);
-            optimaru::Editor<VehicleRoutePlan> curvedEditor(timed, curvedCalculator,
+            optimaru::Editor<VehicleRoutePlan> curvedEditor(curvedPlan, curvedCalculator,
                                                             optimaru::ScoreChecks::Full);
             const optimaru::testing::PreviewParity curvedParity =
                     optimaru::testing::run_preview_parity(curvedEditor, curvedCalculator,
                                                           /*seed=*/18, /*trials=*/4000);
+            const char* const label[] = {"four", "five", "groups and a huge charge"};
             std::printf("    lateness curves (%s): %d moves checked, %d previewed, %d declined\n",
-                        fifth ? "five" : "four", curvedParity.checked, curvedParity.previewed,
+                        label[run], curvedParity.checked, curvedParity.previewed,
                         curvedParity.declined);
             check(curvedParity.all_equal() && curvedParity.previewed > 1000 &&
                           curvedParity.declined == 0,
-                  fifth ? "five lateness curves: every preview equal to the applied score"
-                        : "four lateness curves: every preview equal to the applied score");
+                  run == 0   ? "four lateness curves: every preview equal to the applied score"
+                  : run == 1 ? "five lateness curves: every preview equal to the applied score"
+                             : "lateness curves with groups and a charge past the exact range: "
+                               "every preview equal to the applied score");
             std::int64_t squares = 0;
-            for (std::size_t v = 0; v < timed.vehicles.size(); ++v) {
-                detail::walkRoute(timed, static_cast<int>(v), timed.vehicles[v].visitIndices,
-                                  [&](int visitIndex, Seconds arrival) {
-                                      const Seconds over =
-                                              timed.visits[visitIndex].overrun(arrival);
-                                      const std::int64_t m = over > 0 ? (over + 59) / 60 : 0;
-                                      squares += m * m;
-                                  });
+            for (std::size_t v = 0; v < curvedPlan.vehicles.size(); ++v) {
+                detail::walkRoute(
+                        curvedPlan, static_cast<int>(v), curvedPlan.vehicles[v].visitIndices,
+                        [&](int visitIndex, Seconds arrival) {
+                            const Seconds over = curvedPlan.visits[visitIndex].overrun(arrival);
+                            const std::int64_t m = over > 0 ? (over + 59) / 60 : 0;
+                            squares += m * m;
+                        });
             }
             double squaredTotal = -1.0;
             for (const auto& total : curvedCalculator.constraint_totals())
@@ -2715,7 +2740,10 @@ void verifyCandidateSlots() {
     const optimaru::ListPiece third[] = {{2, 0, 2, true}, {-1, 11, 12, false}};
     struct Answer {
         std::int64_t capacity = 0, travel = 0, penalty = 0, late = -1;
-        bool operator==(const Answer&) const = default;
+        bool operator==(const Answer& o) const {
+            return capacity == o.capacity && travel == o.travel && penalty == o.penalty &&
+                   late == o.late;
+        }
     };
     auto ask = [](detail::RouteSumsContext& context, int vehicle, const optimaru::ListPiece* pieces,
                   int count) {

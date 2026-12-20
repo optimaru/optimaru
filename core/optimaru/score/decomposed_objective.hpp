@@ -833,7 +833,6 @@ public:
         medium_units_ = 0.0;
         soft_units_ = 0.0;
         unit_hard_.assign(unit_count_, HardTotal());
-        unit_soft_.assign(unit_count_, 0.0);
         penalized_.clear();
         penalized_pos_.assign(unit_count_, -1);
         batch_depth_ = 0;
@@ -847,7 +846,6 @@ public:
         saved_hard_.resize(cells);
         saved_soft_.resize(cells);
         saved_unit_hard_.resize(unit_count_);
-        saved_unit_soft_.resize(unit_count_);
         for (int u = 0; u < unit_count_; ++u) refresh_unit(u, dispatch_end(u));
         verify_share_classes();
         for (const auto& g : global_constraints_) g->reset(solution, members_);
@@ -939,7 +937,6 @@ public:
                     cache_soft_[idx] = saved_soft_[idx];
                 }
                 unit_hard_[unit] = saved_unit_hard_[unit];
-                unit_soft_[unit] = saved_unit_soft_[unit];
             }
             hard_units_ = saved_hard_units_total_;
             medium_units_ = saved_medium_units_total_;
@@ -1791,10 +1788,12 @@ private:
         // preview_unit() returns the unit's contributions and the parts of
         // the part globals. Otherwise the terms are bound Raw, entry by entry.
         bool plain = false;
-        bool parts = false;            // the answer carries every part global's part
-        std::uint32_t hard_start = 0;  // into preview_cells_: the cache cells of its Hard terms
-        std::uint32_t hard_count = 0;
-        std::uint32_t soft_start = 0;  // the cache cells of its Soft terms, in dispatch order
+        bool parts = false;  // the answer carries every part global's part
+        // Into preview_cells_: the cache cells of its Soft terms, in dispatch
+        // order. A preview subtracts their current values, read cell by cell
+        // as the applied path adds its changes, so no running total of the
+        // unit can drift away from them.
+        std::uint32_t soft_start = 0;
         std::uint32_t soft_count = 0;
     };
     // How a preview turns the term of one dispatch entry into its
@@ -1867,7 +1866,10 @@ private:
                 if (entry.exponent != 1.0 || entry.shifted || !std::isfinite(entry.weight)) {
                     // shaped: the general path
                 } else if (entry.is_hard) {
-                    if (std::trunc(entry.weight) == entry.weight && magnitude < 0x1p31) {
+                    // A live entry has a weight (dispatch_live_end_), so
+                    // magnitude >= 1 here; the test keeps the division safe.
+                    if (std::trunc(entry.weight) == entry.weight && magnitude >= 1.0 &&
+                        magnitude < 0x1p31) {
                         compiled.kind = kTermWholeHard;
                         compiled.whole_weight = static_cast<std::int64_t>(entry.weight);
                         compiled.limit = ((std::int64_t{1} << 53) - 1) /
@@ -1911,7 +1913,8 @@ private:
             SharedConstraintContext* context = global_context_[g];
             const int term = context == nullptr ? -1 : entry.constraint->preview_part_term();
             const std::int64_t* parts = term < 0 ? nullptr : entry.constraint->preview_unit_parts();
-            if (one_context && parts != nullptr && (everywhere == nullptr || everywhere == context) &&
+            if (one_context && parts != nullptr &&
+                (everywhere == nullptr || everywhere == context) &&
                 part_globals_.size() < static_cast<std::size_t>(kMaxPartGlobals)) {
                 everywhere = context;
                 const bool linear_soft = !entry.is_hard &&
@@ -1930,26 +1933,19 @@ private:
             UnitPreviewTerms& group = preview_terms_[u];
             group.context = preview_term_context_[u];
             group.parts = false;
-            group.hard_start = group.soft_start = static_cast<std::uint32_t>(preview_cells_.size());
-            group.hard_count = group.soft_count = 0;
+            group.soft_start = static_cast<std::uint32_t>(preview_cells_.size());
+            group.soft_count = 0;
             terms.clear();
             const std::size_t end = dispatch_live_end_[u];
             if (group.plain) {
-                // Hard cells first, then soft ones; each kind in dispatch order.
-                for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
-                    if (preview_term_entry_[e].kind != kTermWholeHard) continue;
-                    preview_cells_.push_back(dispatch_[e].c);
-                    ++group.hard_count;
-                }
-                group.soft_start = static_cast<std::uint32_t>(preview_cells_.size());
                 for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
                     const PreviewTermEntry& compiled = preview_term_entry_[e];
                     if (compiled.kind == kTermWholeHard) {
                         terms.push_back({compiled.term, SharedConstraintContext::TermUse::Hard,
                                          compiled.whole_weight, compiled.limit, 0.0});
                     } else {
-                        terms.push_back({compiled.term, SharedConstraintContext::TermUse::Soft, 0, 0,
-                                         dispatch_[e].weight});
+                        terms.push_back({compiled.term, SharedConstraintContext::TermUse::Soft, 0,
+                                         0, dispatch_[e].weight});
                         preview_cells_.push_back(dispatch_[e].c);
                         ++group.soft_count;
                     }
@@ -2089,7 +2085,6 @@ private:
         } else {
             const double change = checked_soft_contribution(value, name) - cache_soft_[idx];
             soft_units_ += change;
-            unit_soft_[unit] += change;
             cache_soft_[idx] = value;
         }
     }
@@ -2331,7 +2326,11 @@ private:
         if (!group.context->preview_unit(run.unit, run.pieces, run.count, answer)) return false;
         hard.add(answer.hard);
         hard.add(-current.low());
-        soft += answer.soft_total - unit_soft_[run.unit];
+        soft += answer.soft_total;
+        const double* cells =
+                cache_soft_.data() + static_cast<std::size_t>(run.unit) * unit_constraints_.size();
+        const std::uint32_t* soft_cells = preview_cells_.data() + group.soft_start;
+        for (std::uint32_t k = 0; k < group.soft_count; ++k) soft -= cells[soft_cells[k]];
         return true;
     }
 
@@ -2349,7 +2348,8 @@ private:
         // globals asked one by one; the part globals and the units' own
         // terms are asked once each and need none.
         std::optional<PreviewPass> pass;
-        if (preview_globals_.size() != part_count) pass.emplace(shared_context_list_, ++preview_pass_);
+        if (preview_globals_.size() != part_count)
+            pass.emplace(shared_context_list_, ++preview_pass_);
         HardTotal hard = hard_units_;
         double medium = medium_units_;
         double soft = soft_units_;
@@ -2540,7 +2540,6 @@ private:
             saved_soft_[idx] = cache_soft_[idx];
         }
         saved_unit_hard_[unit] = unit_hard_[unit];
-        saved_unit_soft_[unit] = unit_soft_[unit];
     }
 
     // Score-time view of one global constraint (metadata sampled at reset).
@@ -2631,12 +2630,12 @@ private:
     // globals_previewed_for_ of them (a global added since asks again).
     bool globals_previewed_ = false;
     std::size_t globals_previewed_for_ = static_cast<std::size_t>(-1);
-    std::vector<SharedConstraintContext*> unit_context_;  // per unit constraint; null = none
+    std::vector<SharedConstraintContext*> unit_context_;    // per unit constraint; null = none
     std::vector<SharedConstraintContext*> global_context_;  // per global constraint; null = none
     std::vector<UnitPreviewTerms> preview_terms_;  // per unit; empty = not a sequence shape
     std::vector<SharedConstraintContext*> preview_term_context_;  // per unit: its terms' context
     std::vector<PreviewTermEntry> preview_term_entry_;            // per dispatch entry
-    std::vector<std::uint32_t> preview_cells_;  // the plain units' cache cells (UnitPreviewTerms)
+    std::vector<std::uint32_t> preview_cells_;    // the plain units' cache cells (UnitPreviewTerms)
     std::vector<std::uint32_t> preview_globals_;  // into global_score_: the ones previews ask
     std::vector<PartGlobal> part_globals_;        // of those, the ones read from the units' parts
     bool preview_globals_piecewise_ = false;      // each of the others answers piecewise
@@ -2660,7 +2659,6 @@ private:
     double medium_units_ = 0.0;          // medium penalties, BEFORE the fold
     double soft_units_ = 0.0;
     std::vector<HardTotal> unit_hard_;  // per unit: weighted hard total (> 0 when penalizing)
-    std::vector<double> unit_soft_;     // per unit: weighted soft total (a plain preview reads it)
     std::vector<int> penalized_;        // units with unit_hard_ > 0 (unordered)
     std::vector<int> penalized_pos_;    // index in penalized_, or -1
     int batch_depth_ = 0;
@@ -2674,7 +2672,6 @@ private:
     std::vector<long long> saved_hard_;
     std::vector<double> saved_soft_;
     std::vector<HardTotal> saved_unit_hard_;
-    std::vector<double> saved_unit_soft_;
     HardTotal saved_hard_units_total_;
     double saved_medium_units_total_ = 0;
     double saved_soft_units_total_ = 0;

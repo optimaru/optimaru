@@ -2,6 +2,7 @@
 #define VRP_CONSTRAINTS_LATE_CURVE_COST_HPP
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -13,9 +14,13 @@ namespace vrp {
 // of curve(late minutes), the late minutes as maxEndTimeCost counts them
 // (lateMinutesAt). maxEndTimeCost is the curve f(m) = m; a curve weighs
 // lateness the way the problem does, f(m) = m * m for the sum of squares,
-// a scaled exponential, a fixed charge per late visit (f(m) = 1 for m > 0).
-// The curve must give 0 for 0 minutes; a component holds one curve, and a
-// name per curve keeps several apart in one assembly.
+// a scaled exponential, a fixed charge per late visit (f(m) = 1). The curve
+// is asked only for a late visit (m >= 1); a visit on time adds nothing. It
+// may capture parameters (a scale, free minutes, a cap). It must return the
+// same value for the same minutes, and keep a route's sum within int64: cap
+// a curve that grows fast (a cube, an exponential) at a delay that cannot
+// occur. A component holds one curve, and a name per curve keeps several
+// apart in one assembly.
 //
 // Not in the default set: an assembly adds it (ConstraintAssembly::emplace).
 // Previewed from the shared sums like maxEndTimeCost: the candidate route's
@@ -25,13 +30,13 @@ namespace vrp {
 // assembly are previewed so; past that, and on a plan with breaks or with
 // several windows on a visit, the written-out route is walked.
 struct LateCurveCost final : detail::SummedUnitConstraint {
-    using Curve = std::int64_t (*)(std::int64_t lateMinutes);
+    using Curve = std::function<std::int64_t(std::int64_t lateMinutes)>;
 
     bool tells_alike_lists_apart() const override { return false; }
 
     LateCurveCost(std::string name, Curve curve, double weight = 1.0,
-                  optimaru::Level level = optimaru::Level::Hard)
-        : SummedUnitConstraint(std::move(name), weight, level), curve_(curve) {}
+                  optimaru::Level level = optimaru::Level::Soft)
+        : SummedUnitConstraint(std::move(name), weight, level), curve_(std::move(curve)) {}
 
     void on_reset(const VehicleRoutePlan& plan) override {
         SummedUnitConstraint::on_reset(plan);

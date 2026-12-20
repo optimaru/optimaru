@@ -110,11 +110,13 @@ public:
         if (n > 0) {
             prefix_[0] = TimeSegment::of(*visits_[0]);
             for (std::size_t k = 1; k < n; ++k) {
-                prefix_[k] = TimeSegment::join(prefix_[k - 1], legs_[k], TimeSegment::of(*visits_[k]));
+                prefix_[k] =
+                        TimeSegment::join(prefix_[k - 1], legs_[k], TimeSegment::of(*visits_[k]));
             }
             suffix_[n - 1] = TimeSegment::of(*visits_[n - 1]);
             for (std::size_t k = n - 1; k-- > 0;) {
-                suffix_[k] = TimeSegment::join(TimeSegment::of(*visits_[k]), legs_[k + 1], suffix_[k + 1]);
+                suffix_[k] = TimeSegment::join(TimeSegment::of(*visits_[k]), legs_[k + 1],
+                                               suffix_[k + 1]);
             }
         }
         std::size_t levels = 1;
@@ -179,9 +181,10 @@ inline std::int64_t lateMinutesAt(const Visit& visit, Seconds arrival) {
 // Lateness curves: a cost per late visit that is a function of its late
 // minutes, f(lateMinutesAt), summed over a route next to the late minutes
 // themselves (the sum of squares, an exponential, a step: whatever f is).
-// f(0) must be 0: a visit on time adds nothing, so a run timed on time as a
-// whole (TimeSegment::onTime) adds nothing either. A curve is a function
-// and the data it reads (the component that defines it).
+// f is asked only for a late visit (late minutes >= 1): a visit on time adds
+// nothing, so a run timed on time as a whole (TimeSegment::onTime) adds
+// nothing either. A curve is a function and the data it reads (the
+// component that defines it).
 struct LateCurves {
     static constexpr int kMax = 4;
     using Fn = std::int64_t (*)(std::int64_t lateMinutes, const void* data);
@@ -244,8 +247,8 @@ inline const Visit& visitOf(const VehicleRoutePlan& plan, int element) {
 // minutes added to *late when given (and told to `sums`, for its curves).
 template <typename Piece, typename Sums = NoRouteSums>
 inline Seconds walkRun(const VehicleRoutePlan& plan, const std::vector<int>& elements,
-                       const Piece& piece, Seconds arrival, const Matrix& drive,
-                       std::int64_t* late, const Sums& sums = Sums{}) {
+                       const Piece& piece, Seconds arrival, const Matrix& drive, std::int64_t* late,
+                       const Sums& sums = Sums{}) {
     Seconds departure = 0;
     int previousLocation = -1;
     for (int k = 0; k < piece.end - piece.begin; ++k) {
@@ -339,8 +342,9 @@ inline void buildSchedule(const VehicleRoutePlan& plan, int vehicleIndex, ListTi
 // own head, a late run once it rejoins), so that it adds up its lateness
 // curves (curves(), which the schedules are built with) on the same visits.
 template <typename Piece, typename Lists, typename Sums>
-[[gnu::always_inline]] inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex, const Piece* pieces,
-                            int count, bool withLateness, Lists& lists, Sums& sums) {
+[[gnu::always_inline]] inline TimedRoute timeRoute(const VehicleRoutePlan& plan, int vehicleIndex,
+                                                   const Piece* pieces, int count,
+                                                   bool withLateness, Lists& lists, Sums& sums) {
     const Vehicle& vehicle = plan.vehicles[static_cast<std::size_t>(vehicleIndex)];
     const Matrix& drive = plan.durationsOf(vehicle);
     const int vehicleCount = static_cast<int>(plan.vehicles.size());
