@@ -1005,6 +1005,43 @@ void verifyRepeatsAndOffsets() {
 
 }  // namespace
 
+// The grain counts the three time-only pair constraints share end the same
+// whether a move's join or its leave is heard first.
+void verifyGrainOccupancyOrder() {
+    std::printf("== GrainOccupancy: join before leave ==\n");
+    MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 3);
+    ScoreCalculator::prepare(s);
+    const int cellCount = static_cast<int>(s.timeGrains.size()) * s.roomCount();
+    std::mt19937_64 rng(17);
+    for (MeetingAssignment& assignment : s.meetingAssignments)
+        assignment.grainRoom = static_cast<int>(rng() % cellCount);
+
+    GrainOccupancy heard;
+    heard.resetOnce(s);
+    int mismatches = 0;
+    bool sawPairs = false;
+    for (int step = 0; step < 300; ++step) {
+        const int index = static_cast<int>(rng() % s.meetingAssignments.size());
+        const int from = s.meetingAssignments[index].grainRoom;
+        // A move to another cell: the engine sends no event for the same value.
+        const int to = (from + 1 + static_cast<int>(rng() % (cellCount - 1))) % cellCount;
+        heard.on_member_changed(to, index, /*joined*/ true);
+        heard.on_member_changed(from, index, /*joined*/ false);
+        s.meetingAssignments[index].grainRoom = to;
+
+        GrainOccupancy rebuilt;
+        rebuilt.resetOnce(s);
+        if (heard.roomPairs() != rebuilt.roomPairs() ||
+            heard.calendarPairs() != rebuilt.calendarPairs() ||
+            heard.backToBack() != rebuilt.backToBack())
+            ++mismatches;
+        sawPairs = sawPairs || (rebuilt.roomPairs() > 0 && rebuilt.backToBack() > 0);
+    }
+    check(sawPairs, "the walk meets room overlaps and back-to-back pairs");
+    check(mismatches == 0, "300 moves heard join first keep every total");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1017,6 +1054,7 @@ int main() {
     verifyMediumLevel();
     verifyMediumIncremental();
     verifyRepeatsAndOffsets();
+    verifyGrainOccupancyOrder();
 
     if (failures == 0) {
         std::printf("All meeting-scheduling plugin checks PASSED.\n");

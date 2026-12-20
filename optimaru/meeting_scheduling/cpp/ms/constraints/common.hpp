@@ -2,13 +2,16 @@
 #define MS_CONSTRAINTS_COMMON_HPP
 
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "ms/model/domain.hpp"
 #include "ms/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/occupancy_grid.hpp"
 
 namespace ms {
 
@@ -27,11 +30,13 @@ namespace ms {
 //
 // Five rules judge one assignment against its own cell and derive from
 // PerAssignmentConstraint below, with an exact O(1) delta. The other seven
-// compare assignments that are generally in DIFFERENT cells — meetings
-// overlapping in time, sharing a room, running back to back, or sharing an
-// attendee — so they run as GlobalConstraints over AssignmentPairConstraint,
-// which tracks where each assignment currently sits and folds the marginal of
-// one placement against all the others.
+// compare assignments that are generally in DIFFERENT cells, so they run as
+// GlobalConstraints. Three compare by time alone — meetings overlapping in
+// time, sharing a room, running back to back — and read the counts of one
+// shared context (GrainOccupancy). Four compare meetings that share an
+// attendee and run over AssignmentPairConstraint, which tracks where each
+// assignment currently sits and folds the marginal of one placement against
+// the meetings it shares attendees with.
 //
 // The three attendance-conflict constraints fold their same-meeting "self" term
 // (a meeting whose attendee list lists someone twice conflicts with itself)
@@ -152,9 +157,156 @@ struct PerAssignmentConstraint : MsUnitConstraint {
 };
 
 // ---------------------------------------------------------------------------
+// Occupancy per grain
+// ---------------------------------------------------------------------------
+// The shared context of the three rules that compare meetings by time alone,
+// whatever their attendees (roomConflictCost, meetingOverlapCost,
+// consecutiveMeetingsCost): how many placed meetings cover each grain offset
+// of every room and of the calendar as a whole (the engine's OccupancyGrid),
+// and how many start and end at each offset, kept from the joins and leaves
+// the context hears itself, before the constraints. A placement moves each
+// pair total by one pass over its own grains, or two reads for the
+// back-to-back pairs, instead of a pass over every other assignment. The
+// totals are what the components report.
+inline constexpr const char* kGrainOccupancyKey = "ms.grains";
+
+class GrainOccupancy final : public optimaru::SharedConstraintContext {
+public:
+    // The context a component bound under kGrainOccupancyKey; another type
+    // under that key is refused.
+    static GrainOccupancy& of(optimaru::SharedConstraintContext& context) {
+        auto* grains = dynamic_cast<GrainOccupancy*>(&context);
+        if (grains == nullptr) {
+            throw std::logic_error(std::string(kGrainOccupancyKey) +
+                                   ": the shared context is not a GrainOccupancy");
+        }
+        return *grains;
+    }
+
+    // Rebuilt once per calculator reset, from the assignments' current cells.
+    void resetOnce(const MeetingSchedule& schedule) {
+        if (resetGeneration_ == generation) return;
+        resetGeneration_ = generation;
+        detail::requirePrepared(schedule);
+        schedule_ = &schedule;
+        rooms_.reset(schedule.roomCount(), schedule.occupancySpan);
+        calendar_.reset(1, schedule.occupancySpan);
+        starts_.assign(static_cast<std::size_t>(schedule.occupancySpan) + 1, 0);
+        ends_.assign(static_cast<std::size_t>(schedule.occupancySpan) + 1, 0);
+        placed_.assign(schedule.meetingAssignments.size(), -1);
+        roomPairs_ = 0;
+        calendarPairs_ = 0;
+        backToBack_ = 0;
+        for (int index = 0; index < static_cast<int>(schedule.meetingAssignments.size()); ++index) {
+            const int unit = schedule.meetingAssignments[index].grainRoom;
+            if (unit >= 0) join(unit, index);
+        }
+    }
+
+    bool hears_member_changes() const override { return true; }
+    // A join first takes the assignment out of the cell it is counted in,
+    // and a leave counts only while it is counted in that cell, so the order
+    // in which a move's join and leave arrive does not matter.
+    void on_member_changed(int unit, int assignmentIndex, bool joined) override {
+        if (!joined) {
+            if (placed_[assignmentIndex] == unit) leave(unit, assignmentIndex);
+            return;
+        }
+        if (placed_[assignmentIndex] >= 0) leave(placed_[assignmentIndex], assignmentIndex);
+        join(unit, assignmentIndex);
+    }
+
+    // Overlapping grains summed over the pairs of meetings in one room.
+    std::int64_t roomPairs() const { return roomPairs_; }
+    // Overlapping grains summed over every pair of meetings.
+    std::int64_t calendarPairs() const { return calendarPairs_; }
+    // The pairs of meetings where one ends at the grain the other starts.
+    std::int64_t backToBack() const { return backToBack_; }
+
+private:
+    void runOf(int unit, int assignmentIndex, int& first, int& end) const {
+        int start = 0;
+        detail::spanOf(*schedule_, unit, assignmentIndex, start, end);
+        first = start - schedule_->grainIndexBase;
+        end -= schedule_->grainIndexBase;
+    }
+    void join(int unit, int assignmentIndex) {
+        int first = 0;
+        int end = 0;
+        runOf(unit, assignmentIndex, first, end);
+        roomPairs_ += rooms_.join(schedule_->roomIndexOf(unit), first, end);
+        calendarPairs_ += calendar_.join(0, first, end);
+        backToBack_ += ends_[first] + starts_[end];
+        ++starts_[first];
+        ++ends_[end];
+        placed_[assignmentIndex] = unit;
+    }
+    void leave(int unit, int assignmentIndex) {
+        int first = 0;
+        int end = 0;
+        runOf(unit, assignmentIndex, first, end);
+        roomPairs_ -= rooms_.leave(schedule_->roomIndexOf(unit), first, end);
+        calendarPairs_ -= calendar_.leave(0, first, end);
+        --starts_[first];
+        --ends_[end];
+        backToBack_ -= ends_[first] + starts_[end];
+        placed_[assignmentIndex] = -1;
+    }
+
+    const MeetingSchedule* schedule_ = nullptr;
+    optimaru::OccupancyGrid rooms_;     // room x grain offset
+    optimaru::OccupancyGrid calendar_;  // one row x grain offset
+    std::vector<int> starts_;           // grain offset -> meetings starting there
+    std::vector<int> ends_;             // grain offset -> meetings ending there (exclusive end)
+    std::vector<int> placed_;           // assignment -> the cell it is counted in, or -1
+    std::int64_t roomPairs_ = 0;
+    std::int64_t calendarPairs_ = 0;
+    std::int64_t backToBack_ = 0;
+    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
+};
+
+// Shared base of the three rules whose whole cost is one GrainOccupancy total:
+// the subclass names the total. The context hears every change, so the
+// component is sent none (notified_through_context).
+struct GrainOccupancyConstraint : optimaru::GlobalConstraint<MeetingSchedule> {
+    using GlobalConstraint::GlobalConstraint;
+    // Not copyable: a copy would share the bound context, whose counts only
+    // the calculator that built it may move.
+    GrainOccupancyConstraint(const GrainOccupancyConstraint&) = delete;
+    GrainOccupancyConstraint& operator=(const GrainOccupancyConstraint&) = delete;
+
+    virtual std::int64_t total(const GrainOccupancy& grains) const = 0;
+
+    const char* shared_context_key() const override { return kGrainOccupancyKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<GrainOccupancy>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        grains_ = &GrainOccupancy::of(context);
+    }
+    bool notified_through_context() const override { return true; }
+
+    void reset(const MeetingSchedule& schedule,
+               const std::vector<std::vector<int>>& /*members*/) override {
+        grains_->resetOnce(schedule);
+    }
+    // Unreachable: the context hears the changes (notified_through_context).
+    void on_unit_changed(const MeetingSchedule& /*schedule*/, int /*unit*/,
+                         const std::vector<int>& /*members*/) override {
+        throw std::logic_error(name +
+                               ": on_unit_changed is unreachable (the context hears changes)");
+    }
+    double cost() const override { return static_cast<double>(total(*grains_)); }
+
+private:
+    GrainOccupancy* grains_ = nullptr;
+};
+
+// ---------------------------------------------------------------------------
 // Cross-cell pair constraints
 // ---------------------------------------------------------------------------
-// Shared base of the seven rules that compare two placed assignments. It
+// Shared base of the four rules that compare two placed assignments through
+// their attendees. It
 // tracks where each assignment currently sits — the solution's own variable
 // cannot be read for that, because on a leave notification it already holds
 // the NEW value — and asks the subclass for the marginal of one placement

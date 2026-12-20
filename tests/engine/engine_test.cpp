@@ -31,6 +31,7 @@
 #include "optimaru/score/hard_medium_soft_score.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
+#include "optimaru/score/occupancy_grid.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/move_table.hpp"
@@ -4491,6 +4492,63 @@ void testMoveTable() {
 
 }  // namespace
 
+// OccupancyGrid: the pair total kept from joins and leaves equals the overlap
+// summed over every pair of members in one row, and a run is clipped to the
+// grid.
+void testOccupancyGrid() {
+    std::printf("== OccupancyGrid ==\n");
+    struct Member {
+        int row = 0;
+        int first = 0;
+        int end = 0;
+        bool in = false;
+    };
+    optimaru::OccupancyGrid grid;
+    grid.reset(3, 12);
+    std::vector<Member> members(16);
+    std::mt19937_64 rng(5);
+    std::int64_t total = 0;
+    int mismatches = 0;
+    for (int step = 0; step < 4000; ++step) {
+        Member& m = members[rng() % members.size()];
+        if (m.in) {
+            total -= grid.leave(m.row, m.first, m.end);
+            m.in = false;
+        } else {
+            m.row = static_cast<int>(rng() % 3);
+            m.first = static_cast<int>(rng() % 12);
+            m.end = m.first + 1 + static_cast<int>(rng() % 4);
+            if (m.end > 12) m.end = 12;
+            total += grid.join(m.row, m.first, m.end);
+            m.in = true;
+        }
+        std::int64_t pairs = 0;
+        for (std::size_t a = 0; a < members.size(); ++a) {
+            for (std::size_t b = a + 1; b < members.size(); ++b) {
+                const Member& x = members[a];
+                const Member& y = members[b];
+                if (!x.in || !y.in || x.row != y.row) continue;
+                pairs += std::max(0, std::min(x.end, y.end) - std::max(x.first, y.first));
+            }
+        }
+        if (pairs != total) ++mismatches;
+    }
+    check(mismatches == 0, "4000 joins and leaves keep the pair total");
+
+    optimaru::OccupancyGrid clipped;
+    clipped.reset(1, 4);
+    check(clipped.join(0, -2, 2) == 0 && clipped.count(0, 0) == 1 && clipped.count(0, 1) == 1,
+          "a run starting before the grid covers its first cells");
+    check(clipped.join(0, 1, 9) == 1 && clipped.count(0, 3) == 1,
+          "a run ending past the grid covers its last cells");
+    check(clipped.sum(0, 0, 4) == 5 && clipped.leave(0, 1, 9) == 1 && clipped.sum(0, 0, 4) == 2,
+          "a leave mirrors its join");
+    check(clipped.join(0, 5, 9) == 0 && clipped.join(0, -6, 0) == 0 && clipped.sum(0, 0, 4) == 2 &&
+                  clipped.leave(0, 5, 9) == 0,
+          "a run wholly outside the grid covers nothing");
+    std::printf("\n");
+}
+
 int main() {
     const Score optimum = bruteForceOptimum(buildTaskInstance());
     const Score separableOptimum = bruteForceOptimum(buildSeparableInstance());
@@ -4527,6 +4585,7 @@ int main() {
     testDecomposedDeltaCalculator();
     testMemberChangeGlobalConstraint();
     testContextHearsMemberChanges();
+    testOccupancyGrid();
     testWeightZeroIsLeftOutOfTheMoves();
     testDecomposedListPreviews();
     testDecomposedPiecewisePreviews();
