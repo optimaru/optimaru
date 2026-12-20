@@ -2127,9 +2127,11 @@ struct TaResetOnceLoads final : optimaru::ResetOnceContext {
     std::vector<long> counts;
     long squares = 0;
     int builds = 0;
+    std::vector<std::vector<int>> receivedMembers;
     void resetOnce(const TaskAssignment&, const std::vector<std::vector<int>>& members_per_unit) {
         if (!claimReset()) return;
         ++builds;
+        receivedMembers = members_per_unit;
         counts.clear();
         squares = 0;
         for (const auto& m : members_per_unit) {
@@ -2151,6 +2153,22 @@ struct TaResetOnceBalance final
     const TaResetOnceLoads& loads() const { return context(); }
     double cost() const override { return static_cast<double>(context().squares); }
 };
+// A unit constraint that reads the same context, bound the checked way.
+struct TaLoadsReader final : optimaru::UnitConstraint<TaskAssignment> {
+    TaLoadsReader() : UnitConstraint("loads reader", 1.0, optimaru::Level::Soft) {}
+    const TaResetOnceLoads* loads = nullptr;
+    const char* shared_context_key() const override { return TaResetOnceLoads::kKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<TaResetOnceLoads>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        loads = &optimaru::shared_context_as<TaResetOnceLoads>(context);
+    }
+    double cost(const TaskAssignment&, int, const std::vector<int>& members) const override {
+        return static_cast<double>(members.size());
+    }
+};
+
 // A context that rebuilds from the solution alone, under the key of another type.
 struct TaSolutionOnly final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "ta.reset-once";
@@ -2181,6 +2199,12 @@ void testContextGlobalConstraint() {
     calc.rebuild(s);
     check(&a.loads() == &b.loads(), "the two globals share one context");
     check(a.loads().builds == 1, "the context is built once for both globals' resets");
+    bool sameMembers = a.loads().receivedMembers.size() == 4;
+    for (int t = 0; t < 6 && sameMembers; ++t) {
+        const auto& members = a.loads().receivedMembers[s.assignment[t]];
+        sameMembers = std::find(members.begin(), members.end(), t) != members.end();
+    }
+    check(sameMembers, "resetOnce(solution, members) receives the objective's members");
     calc.rebuild(s);
     check(a.loads().builds == 2, "... and once again on the next calculator reset");
 
@@ -2209,13 +2233,24 @@ void testContextGlobalConstraint() {
     plain.rebuild(s);
     check(kept.builds() == 1, "a context that resets from the solution alone is reset once");
 
+    optimaru::DecomposedObjective<TaskAssignment> mixed;
+    auto global = std::make_unique<TaResetOnceBalance>("global");
+    auto unit = std::make_unique<TaLoadsReader>();
+    const TaResetOnceBalance& keptGlobal = *global;
+    const TaLoadsReader& keptUnit = *unit;
+    mixed.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(std::move(global)));
+    mixed.add(std::unique_ptr<optimaru::UnitConstraint<TaskAssignment>>(std::move(unit)));
+    mixed.rebuild(s);
+    check(keptUnit.loads == &keptGlobal.loads(),
+          "a unit constraint bound by shared_context_as reads the global's context");
+
     std::string refusal;
+    optimaru::DecomposedObjective<TaskAssignment> clash;
+    clash.emplace<TaSolutionOnlyReader>();
     try {
-        optimaru::DecomposedObjective<TaskAssignment> clash;
-        clash.emplace<TaSolutionOnlyReader>();
+        // The second component binds when it is added, and is refused there.
         clash.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(
                 std::make_unique<TaResetOnceBalance>("clash")));
-        clash.rebuild(s);
     } catch (const std::logic_error& error) {
         refusal = error.what();
     }

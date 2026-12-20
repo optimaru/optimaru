@@ -246,8 +246,8 @@ public:
 
     // Rebuilt once per calculator reset, from the stays' current beds.
     void resetOnce(const BedPlan& plan) {
-        if (!claimReset()) return;
         detail::requirePrepared(plan);
+        if (!claimReset()) return;
         plan_ = &plan;
         int minDay = std::numeric_limits<int>::max();
         int maxDay = std::numeric_limits<int>::min();

@@ -12,15 +12,14 @@ namespace st::canon {
 // teacherWorkdayCost, teacherFreeDayCost):
 // ONE occupancy/busy-mask table with every family metric folded per flip —
 // exactly the monolithic setTeacherDayMask. It is the family's shared
-// context (key kTeacherMaskKey): the calculator owns one per assembly, every
+// context (key TeacherMaskHub::kKey): the calculator owns one per assembly, every
 // family member of that calculator reads it, and it hears each join and
 // leave once itself (hears_member_changes), however many members — repeats
 // included — read it.
-inline constexpr const char* kTeacherMaskKey = "st.teacher-mask";
 
 class TeacherMaskHub final : public optimaru::ResetOnceContext {
 public:
-    static constexpr const char* kKey = kTeacherMaskKey;
+    static constexpr const char* kKey = "st.teacher-mask";
 
     enum Metric {
         kMaxPeriods = 0,             // teacherMaxPeriodsCost: daily + weekly
@@ -33,8 +32,8 @@ public:
 
     // Rebuilt once per calculator reset, by the first member reset.
     void resetOnce(const Timetable& table, const std::vector<std::vector<int>>& members_per_unit) {
-        if (!claimReset()) return;
         detail::requirePrepared(table);
+        if (!claimReset()) return;
         masks_.reset(table.teacherCount, table.slotCount(), table.dayCount);
         week_.assign(table.teacherCount, 0);
         totals_.fill(0);

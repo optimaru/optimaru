@@ -1,6 +1,7 @@
 #ifndef OPTIMARU_SCORE_CONTEXT_GLOBAL_HPP
 #define OPTIMARU_SCORE_CONTEXT_GLOBAL_HPP
 
+#include <cassert>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -45,6 +46,13 @@ Context& shared_context_as(SharedConstraintContext& context) {
 namespace detail {
 template <typename Context, typename Solution, typename = void>
 struct ResetsFromMembers : std::false_type {};
+template <typename Context, typename Solution, typename = void>
+struct ResetsFromSolution : std::false_type {};
+template <typename Context, typename Solution>
+struct ResetsFromSolution<
+        Context, Solution,
+        std::void_t<decltype(std::declval<Context&>().resetOnce(std::declval<const Solution&>()))>>
+    : std::true_type {};
 template <typename Context, typename Solution>
 struct ResetsFromMembers<Context, Solution,
                          std::void_t<decltype(std::declval<Context&>().resetOnce(
@@ -83,6 +91,10 @@ struct ContextGlobalConstraint : GlobalConstraint<Solution> {
 
     void reset(const Solution& solution,
                const std::vector<std::vector<int>>& members_per_unit) override {
+        static_assert(detail::ResetsFromMembers<Context, Solution>::value !=
+                              detail::ResetsFromSolution<Context, Solution>::value,
+                      "the context needs exactly one of resetOnce(const Solution&) and "
+                      "resetOnce(const Solution&, const std::vector<std::vector<int>>&)");
         if constexpr (detail::ResetsFromMembers<Context, Solution>::value) {
             context_->resetOnce(solution, members_per_unit);
         } else {
@@ -98,7 +110,11 @@ struct ContextGlobalConstraint : GlobalConstraint<Solution> {
     }
 
 protected:
-    Context& context() const { return *context_; }
+    // The bound context; the component must have been added to an objective.
+    Context& context() const {
+        assert(context_ != nullptr);
+        return *context_;
+    }
 
 private:
     Context* context_ = nullptr;

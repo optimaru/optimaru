@@ -86,6 +86,18 @@ constexpr std::int64_t kHardWeight = monolithicWeight<Component, optimaru::Level
 template <typename Component>
 constexpr std::int64_t kSoftWeight = monolithicWeight<Component, optimaru::Level::Soft>();
 
+namespace detail {
+
+inline void requirePrepared(const ConferenceSchedule& schedule) {
+    if (!schedule.prepared) {
+        throw std::logic_error(
+                "cs constraints require "
+                "ScoreCalculator::prepare(schedule) first");
+    }
+}
+
+}  // namespace detail
+
 // The shared projection: the tallies of every constraint, kept up from the
 // joins and leaves the context hears itself, rebuilt once per calculator
 // reset.
@@ -93,12 +105,8 @@ struct BreakdownProjection final : optimaru::ResetOnceContext {
     static constexpr const char* kKey = "cs.breakdown";
 
     void resetOnce(const ConferenceSchedule& schedule) {
+        detail::requirePrepared(schedule);
         if (!claimReset()) return;
-        if (!schedule.prepared) {
-            throw std::logic_error(
-                    "cs constraints require "
-                    "ScoreCalculator::prepare(schedule) first");
-        }
         tallies_.reset(schedule);
     }
     bool hears_member_changes() const override { return true; }
