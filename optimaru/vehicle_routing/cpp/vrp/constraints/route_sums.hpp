@@ -88,6 +88,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         preparedGeneration_ = generation;
         needLateness_ = false;
         curves_ = LateCurves{};
+        measures_ = Measures{};
         for (Slot& slot : slots_) slot.pass = 0;
         oneProfile_ = plan.durationMatrices.size() == 1;
         lists_.resize(plan.vehicles.size() + 1);  // keeps the vectors' capacity across resets
@@ -170,7 +171,79 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         kRoutedPenaltyTerm,  // unassignedVisitsCost's part of a vehicle; 0 for the pool
         kTermCount           // then one term per lateness curve (addLateCurve)
     };
-    static constexpr int kTermCapacity = kTermCount + LateCurves::kMax;
+    // The route measures (addMeasure) come after the curves' places.
+    static constexpr int kMaxMeasures = 5;
+    static constexpr int kMeasureBase = kTermCount + LateCurves::kMax;
+    static constexpr int kTermCapacity = kMeasureBase + kMaxMeasures;
+    static constexpr std::uint16_t kMeasureBits =
+            static_cast<std::uint16_t>(((1u << kMaxMeasures) - 1u) << kMeasureBase);
+
+private:
+    struct Slot;  // a candidate route added up (below)
+
+public:
+    // A candidate route as a measure reads it (addMeasure): its vehicle, its
+    // pieces and the totals the context adds up for every candidate anyway.
+    // Valid for the call it is handed to.
+    class Route {
+    public:
+        const Vehicle& vehicle() const {
+            return self_->plan_->vehicles[static_cast<std::size_t>(unit_)];
+        }
+        const VehicleRoutePlan& plan() const { return *self_->plan_; }
+        const optimaru::ListPiece* pieces() const { return pieces_; }
+        int pieceCount() const { return count_; }
+        // The visits on the route, reload stops included.
+        std::int64_t visits() const {
+            std::int64_t n = 0;
+            for (int i = 0; i < count_; ++i) n += pieces_[i].size();
+            return n;
+        }
+        bool empty() const { return !slot_->walk.any; }
+        std::int64_t load() const { return slot_->walk.load; }  // summed demand
+        std::int64_t serviceSeconds() const { return slot_->walk.service; }
+        // The driving seconds, closing leg included (travelTimeCost's).
+        std::int64_t travelSeconds() const { return self_->travelSeconds(unit_, *slot_); }
+        // When the route ends: the last visit's departure, or the arrival at
+        // the end depot. False when the plan's schedules cannot be read from
+        // the sums (RouteSumsContext::timed()): the measure declines then.
+        bool end(Seconds& out) const {
+            return self_->routeEnd(unit_, pieces_, count_, *slot_, out);
+        }
+
+    private:
+        friend struct RouteSumsContext;
+        Route(const RouteSumsContext* self, int unit, const optimaru::ListPiece* pieces, int count,
+              Slot* slot)
+            : self_(self), unit_(unit), pieces_(pieces), count_(count), slot_(slot) {}
+        const RouteSumsContext* self_;
+        int unit_;
+        const optimaru::ListPiece* pieces_;
+        int count_;
+        Slot* slot_;
+    };
+    // A measure: the raw cost of a vehicle's candidate route, a whole
+    // number; false declines (the component then writes the route out).
+    using MeasureFn = bool (*)(const void* data, const Route& route, std::int64_t& out);
+
+    // A per-vehicle quantity of a candidate route, asked for by a component
+    // in its on_reset(), after prepare(). Returns the term it is answered
+    // under (measure(), preview_unit()), or -1 when kMaxMeasures are taken
+    // already: the component then walks the route itself. A preview prices
+    // it with the other terms of the unit, in the same call.
+    int addMeasure(MeasureFn fn, const void* data) {
+        if (measures_.count == kMaxMeasures) return -1;
+        measures_.fn[measures_.count] = fn;
+        measures_.data[measures_.count] = data;
+        return kMeasureBase + measures_.count++;
+    }
+    // A measure's value on a vehicle's candidate route, whether or not it
+    // has a term; false when it declines.
+    bool measure(int vehicleIndex, const optimaru::ListPiece* pieces, int count, MeasureFn fn,
+                 const void* data, std::int64_t& out) const {
+        Slot& slot = candidate(vehicleIndex, pieces, count);
+        return fn(data, Route(this, vehicleIndex, pieces, count, &slot), out);
+    }
 
     // vehicleCapacityCost on a plan without load profiles: the demand over the capacity.
     std::int64_t capacityOver(int vehicleIndex, const optimaru::ListPiece* pieces,
@@ -220,8 +293,10 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         std::uint8_t raws = 0;
         for (int i = 0; i < count; ++i) {
             const PreviewTerm& term = terms[i];
-            const bool known = term.term >= 0 && term.term < kTermCount + curves_.count &&
-                               (!pool || term.term == kRoutedPenaltyTerm);
+            const bool known =
+                    ((term.term >= 0 && term.term < kTermCount + curves_.count) ||
+                     (term.term >= kMeasureBase && term.term < kMeasureBase + measures_.count)) &&
+                    (!pool || term.term == kRoutedPenaltyTerm);
             // An id of another context's, a term of a vehicle asked of the
             // pool, or one term bound twice: the components answer themselves.
             if (!known || program.uses(term.term)) {
@@ -258,11 +333,11 @@ private:
                                             UnitPreview& out) const {
         const UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         std::int64_t raw[kTermCount] = {};
-        [[maybe_unused]] Slot* curveSlot = nullptr;  // the route's, for the curves
+        Slot* routeSlot = nullptr;  // the route's, for curves and measures
         // The pool routes nothing: every term of it is 0.
         if (static_cast<std::size_t>(unit) < vehicleCount_) {
             Slot& slot = candidateOf<kCurves>(unit, pieces, count);
-            if constexpr (kCurves) curveSlot = &slot;
+            routeSlot = &slot;
             raw[kCapacityTerm] = capacityOver(unit, slot);
             raw[kRoutedPenaltyTerm] = slot.walk.penalty;
             if (program.uses(kTravelTerm)) raw[kTravelTerm] = travelSeconds(unit, slot);
@@ -293,9 +368,15 @@ private:
             out.raw[program.rawIndex[t]] = value;
         }
         if constexpr (kCurves) {
-            if (!priceCurves(program, unit, pieces, count, curveSlot, exact, hard, total, out)) {
+            if (!priceCurves(program, unit, pieces, count, routeSlot, exact, hard, total, out)) {
                 return false;
             }
+        }
+        // Measures, priced out of line: only a unit whose program uses one
+        // has any (a limit no vehicle sets takes no place).
+        if ((program.used & kMeasureBits) != 0 &&
+            !priceMeasures(program, unit, pieces, count, routeSlot, exact, hard, total, out)) {
+            return false;
         }
         out.hard = hard;
         out.soft_total = total;
@@ -449,6 +530,31 @@ private:
         return true;
     }
 
+    // preview_unit() for the route measures' terms, as priceCurves() for
+    // the curves'.
+    [[gnu::noinline]] bool priceMeasures(const UnitProgram& program, int unit,
+                                         const optimaru::ListPiece* pieces, int count, Slot* slot,
+                                         bool& exact, std::int64_t& hard, double& total,
+                                         UnitPreview& out) const {
+        for (int m = 0; m < measures_.count; ++m) {
+            const int t = kMeasureBase + m;
+            std::int64_t value = 0;
+            if (slot != nullptr && program.uses(t) &&
+                !measures_.fn[m](measures_.data[m], Route(this, unit, pieces, count, slot),
+                                 value)) {
+                return false;
+            }
+            if (value > program.limit[t] || value < -program.limit[t]) {
+                exact = false;
+            } else {
+                hard += program.hardWeight[t] * value;
+            }
+            total += program.softWeight[t] * static_cast<double>(value);
+            out.raw[program.rawIndex[t]] = value;
+        }
+        return true;
+    }
+
     template <typename Tally>
     [[gnu::always_inline]] void timeFused(Slot& slot, int vehicleIndex,
                                           const optimaru::ListPiece* pieces, int count,
@@ -595,6 +701,15 @@ private:
             return true;
         }
         Seconds end;
+        if (!routeEnd(vehicleIndex, pieces, count, slot, end)) return false;
+        out = std::max<Seconds>(0, end - vehicle.maxEndTime);
+        return true;
+    }
+    // When the candidate route ends (TimedRoute::end); false when the plan
+    // is not timed() and has waiting.
+    bool routeEnd(int vehicleIndex, const optimaru::ListPiece* pieces, int count, Slot& slot,
+                  Seconds& end) const {
+        const Vehicle& vehicle = plan_->vehicles[static_cast<std::size_t>(vehicleIndex)];
         if (noWaiting_) {
             // No visit waits: the route ends at its finish plus the closing leg.
             const PieceWalk& w = slot.walk;
@@ -608,7 +723,6 @@ private:
         } else {
             return false;
         }
-        out = std::max<Seconds>(0, end - vehicle.maxEndTime);
         return true;
     }
 
@@ -756,6 +870,12 @@ private:
     std::vector<UnitProgram> programs_;  // per unit: the terms bound at the last reset
     bool needLateness_ = false;
     LateCurves curves_;  // asked for at the last reset (addLateCurve)
+    struct Measures {
+        int count = 0;
+        MeasureFn fn[kMaxMeasures] = {};
+        const void* data[kMaxMeasures] = {};
+    };
+    Measures measures_;  // asked for at the last reset (addMeasure)
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;
@@ -792,6 +912,47 @@ struct SummedUnitConstraint : WithRouteSums<PerVehicleConstraint> {
         this->sums_->prepare(plan);
     }
 };
+// A per-vehicle component whose raw cost is a measure of the route
+// (RouteSumsContext::addMeasure): `Derived` gives
+//     bool measure(const RouteSumsContext::Route& route, std::int64_t& out) const;
+// for a vehicle (never the pool, which costs 0), and its cost() on a
+// written-out route, which a preview falls back to when the measure declines.
+// Past RouteSumsContext::kMaxMeasures the component is asked on its own
+// (piecewise_cost) instead of with the unit's other terms.
+template <typename Derived>
+struct MeasuredUnitConstraint : SummedUnitConstraint {
+    using SummedUnitConstraint::SummedUnitConstraint;
+
+    void on_reset(const VehicleRoutePlan& plan) override {
+        SummedUnitConstraint::on_reset(plan);
+        // At weight 0, or with no vehicle in scope (a limit no vehicle sets),
+        // the component is never asked: it takes no place.
+        const std::vector<int>* scope = this->scoped_units();
+        term_ = this->weight != 0.0 && scope != nullptr && !scope->empty()
+                        ? this->sums_->addMeasure(&measureOf, this)
+                        : -1;
+    }
+    bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
+                        int count, double& out) const override {
+        if (isPool(plan, unit)) {
+            out = 0.0;
+            return true;
+        }
+        std::int64_t raw = 0;
+        if (!this->sums_->measure(unit, pieces, count, &measureOf, this, raw)) return false;
+        out = static_cast<double>(raw);
+        return true;
+    }
+    int preview_term() const override { return term_; }
+
+private:
+    static bool measureOf(const void* self, const RouteSumsContext::Route& route,
+                          std::int64_t& out) {
+        return static_cast<const Derived*>(self)->measure(route, out);
+    }
+    int term_ = -1;  // the context's term for the measure, -1 before a reset or past kMaxMeasures
+};
+
 struct SummedGlobalConstraint : WithRouteSums<VrpGlobalConstraint> {
     using WithRouteSums<VrpGlobalConstraint>::WithRouteSums;
     void reset(const VehicleRoutePlan& plan,

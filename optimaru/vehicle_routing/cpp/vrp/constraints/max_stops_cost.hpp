@@ -1,7 +1,7 @@
 #ifndef VRP_CONSTRAINTS_MAX_STOPS_COST_HPP
 #define VRP_CONSTRAINTS_MAX_STOPS_COST_HPP
 
-#include "vrp/constraints/common.hpp"
+#include "vrp/constraints/route_sums.hpp"
 
 namespace vrp {
 
@@ -9,7 +9,7 @@ namespace vrp {
 // Raw cost per vehicle = max(0, visits on the route - maxStops) while
 // maxStops > 0, reload stops (Visit::reload) not counted; 0 = within the
 // limit, or no limit set (the pool list costs 0).
-struct MaxStopsCost final : detail::PerVehicleConstraint {
+struct MaxStopsCost final : detail::MeasuredUnitConstraint<MaxStopsCost> {
     // Reads no more of a vehicle than lists_alike compares (domain.hpp).
     bool tells_alike_lists_apart() const override { return false; }
 
@@ -17,20 +17,27 @@ struct MaxStopsCost final : detail::PerVehicleConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxStopsCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("maxStopsCost", weight, kDefaultLevel) {}
+        : MeasuredUnitConstraint("maxStopsCost", weight, kDefaultLevel) {}
 
 protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxStops <= 0; }
 
 public:
-    // A vehicle without the limit costs 0 whatever its route: a preview
-    // there needs no route written out. With the limit, cost() reads the
-    // written-out route.
-    bool supports_piecewise_preview() const override { return true; }
-    bool piecewise_cost(const VehicleRoutePlan& p, int u, const optimaru::ListPiece* /*pieces*/,
-                        int /*count*/, double& out) const override {
-        if (!detail::isPool(p, u) && !(p.vehicles[u].maxStops <= 0)) return false;
-        out = 0.0;
+    void on_reset(const VehicleRoutePlan& plan) override {
+        MeasuredUnitConstraint::on_reset(plan);
+        reloads_ = plan.hasReloads();
+    }
+
+    // The visits of the candidate route, from its pieces. A plan with reload
+    // stops (which do not count) has the route written out.
+    bool measure(const detail::RouteSumsContext::Route& route, std::int64_t& out) const {
+        const int limit = route.vehicle().maxStops;
+        if (limit <= 0) {
+            out = 0;
+            return true;
+        }
+        if (reloads_) return false;
+        out = std::max<std::int64_t>(0, route.visits() - limit);
         return true;
     }
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
@@ -39,6 +46,9 @@ public:
         for (int i : m) stops += p.visits[static_cast<std::size_t>(i)].reload ? 0 : 1;
         return static_cast<double>(std::max(0, stops - p.vehicles[u].maxStops));
     }
+
+private:
+    bool reloads_ = false;  // the plan holds reload stops (VehicleRoutePlan::hasReloads)
 };
 
 }  // namespace vrp

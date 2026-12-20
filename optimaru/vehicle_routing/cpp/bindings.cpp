@@ -489,15 +489,9 @@ PYBIND11_MODULE(_core, m) {
             .def(
                     "solve",
                     [](Solver& solver, VehicleRoutePlan& plan) {
+                        // Scored on the default constraints (Solver::solve),
+                        // which also refreshes the derived fields.
                         solver.solve(plan);
-                        // A plan with groups or profile visits was scored with
-                        // the default constraints (Solver::solve); the core
-                        // score would leave their constraints out of plan.score.
-                        if (needsConstraintAssembly(plan)) {
-                            ScoreCalculator::updateShadowVariables(plan);
-                        } else {
-                            ScoreCalculator::score(plan);
-                        }
                     },
                     py::arg("plan"),
                     // Released for the solve: with parallel_solver_count > 1 the

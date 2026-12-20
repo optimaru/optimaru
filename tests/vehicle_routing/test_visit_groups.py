@@ -161,8 +161,8 @@ def test_a_group_whose_start_vehicle_has_no_room_for_the_rest_is_moved_whole():
 
 def test_groups_of_one_do_not_change_how_a_plan_is_scored():
     # Every visit names its own group, as input that carries a group on every order does. Nothing
-    # is kept together, so the solve stays on the four core constraints: the vehicles' `max_stops`,
-    # which only the constraint assembly scores, does not hold a visit back.
+    # is kept together: the solve ends as it does without groups, one visit per vehicle
+    # (`max_stops`) and the third one left out.
     vehicles = [vehicle("v", max_stops=1), vehicle("w", max_stops=1)]
     plan = to_plan(two_ends([visit("a", "g1"), visit("b", "g2"), visit("c", "g3")], vehicles))
     config = vrp.SolverConfig()
@@ -170,7 +170,10 @@ def test_groups_of_one_do_not_change_how_a_plan_is_scored():
 
     vrp.solve(plan, config=config)
 
-    assert plan.unassigned_visit_ids() == []
+    ungrouped = to_plan(two_ends([visit("a", None), visit("b", None), visit("c", None)], vehicles))
+    vrp.solve(ungrouped, config=config)
+    assert len(plan.unassigned_visit_ids()) == len(ungrouped.unassigned_visit_ids()) == 1
+    assert str(plan.score) == str(ungrouped.score)
     assert costs(two_ends([visit("a", "g1"), visit("b", "g2"), visit("c", "g3")], vehicles), "visit_group_cost") == 0
 
     # With a second visit in one of the groups the same call scores the default set: one visit

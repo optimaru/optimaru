@@ -249,14 +249,8 @@ public:
 
     // Solves in place: mutates plan.vehicles[*].visitIndices and
     // plan.unassignedVisitIndices, and stores the best score found in
-    // plan.score. Scored on the four core constraints and the vehicles' own
-    // deadlines (vehicleMaxEndTimeCost on Vehicle::maxEndTime, scored as the
-    // default assembly scores it); the other vehicle limits (maxTravelTime,
-    // maxRouteDuration, maxStops, minLoadRatio, fixedCost,
-    // maxRouteRadiusMeters) are not scored here: pass an assembly (the
-    // overloads below) for a plan that sets one. Unless the plan has visit
-    // groups or profile visit lists (needsConstraintAssembly): then on the
-    // default constraint assembly (vrp/constraints.hpp), every start on an
+    // plan.score. Scored on the default constraint assembly
+    // (vrp/constraints.hpp, addDefaultConstraints), every start on an
     // assembly of its own (the factory overload below).
     void solve(VehicleRoutePlan& plan);
 
@@ -286,7 +280,7 @@ public:
     // is called once per start, on the calling thread and before any start
     // runs, so it may read state that is not thread-safe. on_new_best reports
     // the first start only, and a start that reaches the target stops the
-    // others, as on the core constraints. With one start this is the overload above
+    // others. With one start this is the overload above
     // on the one calculator the factory makes.
     void solve(VehicleRoutePlan& plan, const CalculatorFactory& makeCalculator);
 
@@ -335,25 +329,8 @@ void checkIndicesAndQuantities(const VehicleRoutePlan& plan);
 // reads one window sees. Run where checkVisitGroups runs.
 void checkSchedulesAndLoads(VehicleRoutePlan& plan);
 
-// Whether the four core constraints (and vehicleMaxEndTimeCost, which
-// ScoreCalculator and the core calculator score too) leave something of the plan unscored:
-// visit groups (hasVisitGroups), profile visit lists (hasProfileVisits), a
-// visit with several windows (hasTimeWindows), breaks (hasBreaks), extra
-// capacity dimensions (hasCapacityDimensions), loads picked up on the route
-// (hasPickups), backhauls (hasBackhauls) or reload stops (hasReloads).
-// solve(plan) and calculateScore score such a plan on the default assembly,
-// which also holds backhaulOrderCost for the vehicles that keep their
-// backhauls last.
-inline bool needsConstraintAssembly(const VehicleRoutePlan& plan) {
-    return plan.hasVisitGroups() || plan.hasProfileVisits() || plan.hasTimeWindows() ||
-           plan.hasBreaks() || plan.hasCapacityDimensions() || plan.hasLoadProfiles();
-}
-
 // The score of a plan as it stands, the way solve(plan) scores it: on the
-// four core constraints and vehicleMaxEndTimeCost (ScoreCalculator::score),
-// unless the plan has
-// something those constraints do not price (needsConstraintAssembly): then on
-// the default constraint assembly.
+// default constraint assembly.
 // Refreshes the derived fields and stores the score in plan.score. Throws
 // std::invalid_argument for the groups and orders solve() refuses.
 Score calculateScore(VehicleRoutePlan& plan);
