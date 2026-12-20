@@ -10,6 +10,7 @@
 #include "fab/score/evaluator.hpp"
 #include "fab/score/score_terms.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
+#include "optimaru/score/context_global.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 
 namespace fab {
@@ -66,58 +67,38 @@ inline void requirePrepared(const SemiconductorSchedule& schedule) {
 // calculator reset, told about every decision-value change once (it hears
 // them itself, hears_member_changes), asked for the raw totals at most once
 // per score (it caches them until the next change).
-struct ScheduleView final : optimaru::SharedConstraintContext {
+struct ScheduleView final : optimaru::ResetOnceContext {
+    static constexpr const char* kKey = "fab.schedule";
+
     bool hears_member_changes() const override { return true; }
     void on_member_changed(int /*unit*/, int row, bool /*joined*/) override {
         evaluator_.markChanged(row);
     }
     void resetOnce(const SemiconductorSchedule& schedule) {
-        if (resetGeneration_ == generation) return;
-        resetGeneration_ = generation;
+        detail::requirePrepared(schedule);
+        if (!claimReset()) return;
         evaluator_.reset(schedule);
     }
     std::int64_t total(Term term) { return evaluator_.totals()[termIndex(term)]; }
 
 private:
     ScheduleEvaluator evaluator_;
-    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
 // Shared base of the 20 components: the subclass names its Term; the view
 // does the rest.
-struct ScheduleViewConstraint : FabGlobalConstraint {
+struct ScheduleViewConstraint
+    : optimaru::ContextGlobalConstraint<SemiconductorSchedule, ScheduleView> {
     ScheduleViewConstraint(std::string constraint_name, double constraintWeight,
                            optimaru::Level constraintLevel, Term term)
-        : FabGlobalConstraint(std::move(constraint_name), constraintWeight, constraintLevel),
+        : ContextGlobalConstraint(std::move(constraint_name), constraintWeight, constraintLevel),
           term_(term) {}
 
     Term term() const { return term_; }
-
-    const char* shared_context_key() const override { return "fab.schedule"; }
-    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
-        return std::make_unique<ScheduleView>();
-    }
-    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        view_ = static_cast<ScheduleView*>(&context);
-    }
-
-    void reset(const SemiconductorSchedule& schedule,
-               const std::vector<std::vector<int>>& /*members_per_unit*/) override {
-        detail::requirePrepared(schedule);
-        view_->resetOnce(schedule);
-    }
-    // A row's value moved: the view hears it once, for all twenty.
-    bool notified_through_context() const override { return true; }
-    // Unreachable: the view hears the changes (notified_through_context).
-    void on_unit_changed(const SemiconductorSchedule& /*schedule*/, int /*unit*/,
-                         const std::vector<int>& /*members*/) override {
-        throw std::logic_error(name + ": on_unit_changed is unreachable (the view hears changes)");
-    }
-    double cost() const override { return static_cast<double>(view_->total(term_)); }
+    double cost() const override { return static_cast<double>(context().total(term_)); }
 
 private:
     Term term_;
-    ScheduleView* view_ = nullptr;
 };
 
 }  // namespace fab

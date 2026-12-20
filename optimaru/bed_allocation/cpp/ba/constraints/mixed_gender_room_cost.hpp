@@ -16,38 +16,13 @@ namespace ba {
 // and a room holds several beds. The total lives in the shared NightOccupancy
 // (per-night counts of each gender in every SAME_GENDER room), which hears
 // every join and leave itself, so this component is sent no change.
-struct MixedGenderRoomCost final : optimaru::GlobalConstraint<BedPlan> {
+struct MixedGenderRoomCost final : optimaru::ContextGlobalConstraint<BedPlan, NightOccupancy> {
     static constexpr double kDefaultWeight = 1000.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MixedGenderRoomCost(double weight = kDefaultWeight)
-        : GlobalConstraint("mixedGenderRoomCost", weight, kDefaultLevel) {}
-    MixedGenderRoomCost(const MixedGenderRoomCost&) = delete;
-    MixedGenderRoomCost& operator=(const MixedGenderRoomCost&) = delete;
-
-    const char* shared_context_key() const override { return kNightOccupancyKey; }
-    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
-        return std::make_unique<NightOccupancy>();
-    }
-    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        nights_ = &NightOccupancy::of(context);
-    }
-    bool notified_through_context() const override { return true; }
-
-    void reset(const BedPlan& plan, const std::vector<std::vector<int>>& /*members*/) override {
-        detail::requirePrepared(plan);
-        nights_->resetOnce(plan);
-    }
-    // Unreachable: the context hears the changes (notified_through_context).
-    void on_unit_changed(const BedPlan& /*plan*/, int /*unit*/,
-                         const std::vector<int>& /*members*/) override {
-        throw std::logic_error(name +
-                               ": on_unit_changed is unreachable (the context hears changes)");
-    }
-    double cost() const override { return static_cast<double>(nights_->mixedPairs()); }
-
-private:
-    NightOccupancy* nights_ = nullptr;
+        : ContextGlobalConstraint("mixedGenderRoomCost", weight, kDefaultLevel) {}
+    double cost() const override { return static_cast<double>(context().mixedPairs()); }
 };
 
 }  // namespace ba

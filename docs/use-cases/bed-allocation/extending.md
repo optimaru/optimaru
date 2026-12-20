@@ -300,12 +300,13 @@ counts, keep them once in a `SharedConstraintContext` (see
 counts the stays per night of every bed and, per gender, of every `SAME_GENDER`
 room. It hears each join and leave itself, before the constraints, so
 `bedConflictCost` reads how many nights a stay would share and
-`mixedGenderRoomCost` reads the mixed pairs it keeps. A new pair rule over beds or
-rooms binds the same context with three overrides, as `bed_conflict_cost.hpp` does:
-`shared_context_key()` returns `kNightOccupancyKey`, `create_shared_context()` makes a
-`NightOccupancy`, and `bind_shared_context()` keeps `&NightOccupancy::of(context)`; its
-reset calls `resetOnce(plan)`. A global whose whole cost is read off the context also
-returns `true` from `notified_through_context()`, and the engine then sends it no change.
+`mixedGenderRoomCost` reads the mixed pairs it keeps. A new global whose whole cost is read off the
+context derives from `optimaru::ContextGlobalConstraint<BedPlan, NightOccupancy>` and writes
+only `cost()` from `context()`, as `mixed_gender_room_cost.hpp` does; the engine then sends
+it no change. A unit constraint binds the same context with three overrides, as
+`bed_conflict_cost.hpp` does: `shared_context_key()` returns `NightOccupancy::kKey`,
+`create_shared_context()` makes a `NightOccupancy`, and `bind_shared_context()` keeps
+`&optimaru::shared_context_as<NightOccupancy>(context)`; its reset calls `resetOnce(plan)`.
 
 **Say which units the constraint can charge.** `scoped_units()` returns the units the constraint
 is ever non-zero for, and the engine skips it on the others.
