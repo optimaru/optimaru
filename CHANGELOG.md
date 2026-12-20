@@ -106,6 +106,16 @@ GitHub Pages copy of the docs is indexed again.
   deliveries, and the teacher-mask constructors and `defaultConstraints()` take no hub), a step
   on its constraint assembly costs about 10% fewer cycles, and semiconductor scheduling's
   twenty schedule-view constraints share one notification too.
+- **Conference scheduling's constraint assembly keeps its terms up move by move.** The 37
+  components read `ConferenceTallies` (new, `cs/score/tallies.hpp`): every constraint's raw units
+  kept up from the talk that joins or leaves a cell, from counters per timeslot, instead of a full
+  recompute over every pair of talks per score. The incremental calculator folds the same tallies
+  with the default weights, so the two paths share one incremental definition of each term. A
+  step on the assembly costs about a third of the cycles it did on the demo conference, and on
+  a five-day conference of about 180 talks the assembly is within 17% of the default path, with
+  the same scores. A new constraint that projects the breakdown now adds its term to the tallies
+  as well as to the full recompute (the extending guide, step 2), and turning it on by default
+  takes only its weight.
 - **A rejected ruin and recreate move is undone list by list.** On a sequence solution the
   move (the built-in `ruin_recreate_weight` and moves registered with
   `Solver::add_ruin_recreate_move`) put every list back and rebuilt the objective and the element

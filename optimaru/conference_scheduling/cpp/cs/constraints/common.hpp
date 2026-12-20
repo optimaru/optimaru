@@ -8,6 +8,7 @@
 
 #include "cs/model/domain.hpp"
 #include "cs/score/score_calculator.hpp"
+#include "cs/score/tallies.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 
@@ -17,9 +18,9 @@ namespace cs {
 // Plugin-style constraint components (the school-timetabling pattern)
 // ---------------------------------------------------------------------------
 // The 37 conference-scheduling constraints (17 hard + 20 soft), one small
-// component each on the engine's DecomposedObjective — an optional assembly
-// path NEXT TO the monolithic ConferenceSchedulingIncrementalScoreCalculator, which stays
-// the tuned default fast path.
+// component each on the engine's DecomposedObjective, next to
+// ConferenceSchedulingIncrementalScoreCalculator, which folds the same
+// tallies at the default weights.
 //
 // Decomposition strategy: BY PROJECTION, not by re-derivation.
 // -------------------------------------------------------------------------
@@ -32,21 +33,18 @@ namespace cs {
 // the reference.
 //
 // So every component here is a thin PROJECTION of one term out of
-// ScoreCalculator::Breakdown — the very structure the full recompute and the
-// monolithic incremental calculator both produce. The components share ONE
-// BreakdownProjection (the engine's shared-context contract), which recomputes
-// the breakdown at most once per score and hands every component the same
-// snapshot; a component then selects its own field and applies its own weight
-// and level.
+// ScoreCalculator::Breakdown — the very structure the full recompute produces.
+// The components share ONE BreakdownProjection (the engine's shared-context
+// contract): ConferenceTallies, which hears every join and leave itself
+// (hears_member_changes) and keeps each term up from them, in
+// O(timeslots x tags) per change rather than a full O(talks^2) recompute. A
+// component selects its own field and applies its own weight and level, and
+// is sent no change itself (notified_through_context).
 //
-// What that buys, which the monolithic path cannot offer:
+// What that buys, which the default-weight calculator cannot offer:
 //   - assemble any SUBSET of the 36 rules;
 //   - re-weight or re-level any of them per instance;
 //   - read exact per-constraint totals through constraint_totals().
-// What it costs: a move on this path is one full O(talks^2) recompute instead
-// of an incremental update. That is the trade — this is the composability
-// path, not the throughput path. Reach for the monolithic calculator when you
-// want speed, and for this one when you want to change the cost function.
 //
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
@@ -87,32 +85,40 @@ constexpr std::int64_t kHardWeight = monolithicWeight<Component, optimaru::Level
 template <typename Component>
 constexpr std::int64_t kSoftWeight = monolithicWeight<Component, optimaru::Level::Soft>();
 
-// The shared per-score projection: one Breakdown, recomputed lazily and at
-// most once however many components read it. Any notification invalidates it;
-// the first cost() of the next score rebuilds it.
+// The shared projection: the tallies of every constraint, kept up from the
+// joins and leaves the context hears itself, rebuilt once per calculator
+// reset.
 struct BreakdownProjection final : optimaru::SharedConstraintContext {
-    const Breakdown& of(const ConferenceSchedule& schedule) const {
-        if (dirty_) {
-            breakdown_ = ScoreCalculator::breakdownOfPrepared(schedule);
-            dirty_ = false;
-        }
-        return breakdown_;
+    void resetOnce(const ConferenceSchedule& schedule) {
+        if (resetGeneration_ == generation) return;
+        resetGeneration_ = generation;
+        tallies_.reset(schedule);
     }
-    void invalidate() { dirty_ = true; }
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int slotRoom, int talk, bool joined) override {
+        if (joined) {
+            tallies_.insert(talk, slotRoom);
+        } else {
+            tallies_.retract(talk);
+        }
+    }
+    const Breakdown& breakdown() const { return tallies_.breakdown(); }
 
 private:
-    mutable Breakdown breakdown_;
-    mutable bool dirty_ = true;
+    ConferenceTallies tallies_;
+    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
 // ---------------------------------------------------------------------------
 // Breakdown-projection constraints
 // ---------------------------------------------------------------------------
 // Shared base of all 36 components: the subclass writes `select` only — which
-// term of the breakdown it owns — and everything else (invalidation, the
-// shared projection, the level and the weight) comes from here.
+// term of the breakdown it owns — and everything else (the shared projection,
+// the level and the weight) comes from here.
 struct BreakdownConstraint : CsGlobalConstraint {
     using CsGlobalConstraint::CsGlobalConstraint;
+    BreakdownConstraint(const BreakdownConstraint&) = delete;
+    BreakdownConstraint& operator=(const BreakdownConstraint&) = delete;
 
     // This constraint's raw penalty units out of one breakdown. Reward rules
     // return a NEGATIVE value (see the sign convention above).
@@ -125,6 +131,7 @@ struct BreakdownConstraint : CsGlobalConstraint {
     void bind_shared_context(optimaru::SharedConstraintContext& context) override {
         projection_ = static_cast<BreakdownProjection*>(&context);
     }
+    bool notified_through_context() const override { return true; }
 
     void reset(const ConferenceSchedule& schedule,
                const std::vector<std::vector<int>>& /*members_per_unit*/) override {
@@ -133,20 +140,17 @@ struct BreakdownConstraint : CsGlobalConstraint {
                     "cs constraints require "
                     "ScoreCalculator::prepare(schedule) first");
         }
-        schedule_ = &schedule;
-        projection_->invalidate();
+        projection_->resetOnce(schedule);
     }
-    void on_unit_changed(const ConferenceSchedule& schedule, int /*unit*/,
+    // Unreachable: the projection hears the changes (notified_through_context).
+    void on_unit_changed(const ConferenceSchedule& /*schedule*/, int /*unit*/,
                          const std::vector<int>& /*members*/) override {
-        schedule_ = &schedule;
-        projection_->invalidate();
+        throw std::logic_error(name +
+                               ": on_unit_changed is unreachable (the projection hears changes)");
     }
-    double cost() const override {
-        return static_cast<double>(select(projection_->of(*schedule_)));
-    }
+    double cost() const override { return static_cast<double>(select(projection_->breakdown())); }
 
 private:
-    const ConferenceSchedule* schedule_ = nullptr;
     BreakdownProjection* projection_ = nullptr;
 };
 

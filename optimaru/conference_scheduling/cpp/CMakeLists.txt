@@ -4,6 +4,7 @@
 add_library(cs_core
     cs/score/score_calculator.cpp
     cs/score/incremental_calculator.cpp
+    cs/score/tallies.cpp
     cs/solver.cpp
 )
 target_include_directories(cs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
