@@ -60,10 +60,6 @@ private:
     // reused across moves (after_list_edit runs millions of times per
     // second; a fresh vector per call showed up as allocator time).
     void deriveLine(int l, LineState& state) const;
-    // The overlapping minutes summed over every overlapping window pair of two
-    // lines (two-pointer over the sorted windows).
-    static std::int64_t pairOverlap(const std::vector<std::pair<Minutes, Minutes>>& a,
-                                    const std::vector<std::pair<Minutes, Minutes>>& b);
 
     PackagingSchedule* schedule_ = nullptr;
     std::vector<LineState> lineState_;

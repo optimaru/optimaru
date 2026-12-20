@@ -66,24 +66,6 @@ void FoodPackagingIncrementalScoreCalculator::deriveLine(int l, LineState& state
     }
 }
 
-std::int64_t FoodPackagingIncrementalScoreCalculator::pairOverlap(
-        const std::vector<std::pair<Minutes, Minutes>>& a,
-        const std::vector<std::pair<Minutes, Minutes>>& b) {
-    // Both window lists have non-decreasing starts AND ends (the chain is
-    // sequential), so a sliding lower bound over b stays correct.
-    std::int64_t total = 0;
-    std::size_t lo = 0;
-    for (const auto& [aStart, aEnd] : a) {
-        while (lo < b.size() && b[lo].second <= aStart) ++lo;
-        for (std::size_t i = lo; i < b.size() && b[i].first < aEnd; ++i) {
-            const Minutes start = std::max(aStart, b[i].first);
-            const Minutes end = std::min(aEnd, b[i].second);
-            if (start < end) total += end - start;
-        }
-    }
-    return total;
-}
-
 void FoodPackagingIncrementalScoreCalculator::rebuild(PackagingSchedule& solution) {
     schedule_ = &solution;
     const int lineCount = solution.lineCount();
@@ -92,13 +74,7 @@ void FoodPackagingIncrementalScoreCalculator::rebuild(PackagingSchedule& solutio
     // (fp::Solver re-optimizes it BETWEEN runs), so the same-operator line
     // groups can be precomputed here. Lines without an operator group
     // together.
-    sameOperatorLines_.assign(lineCount, {});
-    for (int l = 0; l < lineCount; ++l) {
-        for (int m = 0; m < lineCount; ++m) {
-            if (m != l && solution.lines[m].operator_index == solution.lines[l].operator_index)
-                sameOperatorLines_[l].push_back(m);
-        }
-    }
+    sameOperatorLines_ = detail::sameOperatorLines(solution);
 
     lineState_.assign(lineCount, {});
     pairOverlap_.assign(static_cast<std::size_t>(lineCount) * lineCount, 0);
@@ -120,7 +96,8 @@ void FoodPackagingIncrementalScoreCalculator::rebuild(PackagingSchedule& solutio
     for (int l = 0; l < lineCount; ++l) {
         for (const int m : sameOperatorLines_[l]) {
             if (m < l) continue;  // each unordered pair once
-            const std::int64_t overlap = pairOverlap(lineState_[l].windows, lineState_[m].windows);
+            const std::int64_t overlap =
+                    detail::windowOverlap(lineState_[l].windows, lineState_[m].windows);
             pairOverlap_[static_cast<std::size_t>(l) * lineCount + m] = overlap;
             pairOverlap_[static_cast<std::size_t>(m) * lineCount + l] = overlap;
             conflictTotal_ += overlap;
@@ -152,7 +129,7 @@ void FoodPackagingIncrementalScoreCalculator::after_list_edit(int listIndex) {
     assignedDuration_ += state.assignedDuration;
     const int lineCount = schedule_->lineCount();
     for (const int m : sameOperatorLines_[listIndex]) {
-        const std::int64_t overlap = pairOverlap(state.windows, lineState_[m].windows);
+        const std::int64_t overlap = detail::windowOverlap(state.windows, lineState_[m].windows);
         pairOverlap_[static_cast<std::size_t>(listIndex) * lineCount + m] = overlap;
         pairOverlap_[static_cast<std::size_t>(m) * lineCount + listIndex] = overlap;
         conflictTotal_ += overlap;

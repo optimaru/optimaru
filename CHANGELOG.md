@@ -10,6 +10,14 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Food packaging's cleaning-conflict rule reprices only the lines a move changed.**
+  `operator_cleaning_conflict_cost` on the constraint assembly keeps each line's cleaning
+  windows and the overlap of each pair of lines that share an operator, and after a move
+  recomputes only the changed lines' windows and pairs instead of every pair of jobs. The
+  monolithic calculator reads the same helpers (`detail::cleaningWindows`,
+  `detail::windowOverlap`). The assembly takes a seventh of the cycles per step it took, and runs
+  1.7 million steps per second on the demo plant and 1.3 million on 300 jobs and 10 lines, on
+  the same scores. The extending guide is measured again.
 - **One occupancy grid for the scheduling pair rules.** `optimaru::OccupancyGrid`
   (`score/occupancy_grid.hpp`) counts the members over each (resource, time cell) and returns the
   pairs a member makes or breaks when it joins or leaves. Bed allocation's night counts and

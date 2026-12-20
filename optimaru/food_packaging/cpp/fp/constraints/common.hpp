@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <numeric>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "fp/model/domain.hpp"
@@ -138,6 +139,50 @@ inline Minutes walkChain(const PackagingSchedule& schedule, int lineIndex,
         onJob(jobIndex, startCleaning, startProduction, previousEnd);
     }
     return previousEnd;
+}
+
+// The non-empty cleaning windows [startCleaning, startProduction) of one
+// line, in production order, written into `windows` (cleared first, so its
+// capacity is reused).
+inline void cleaningWindows(const PackagingSchedule& schedule, int lineIndex,
+                            std::vector<std::pair<Minutes, Minutes>>& windows) {
+    windows.clear();
+    walkChain(schedule, lineIndex, jobsOfUnit(schedule, lineIndex),
+              [&](int /*jobIndex*/, Minutes cleaning, Minutes production, Minutes /*end*/) {
+                  if (cleaning < production) windows.emplace_back(cleaning, production);
+              });
+}
+
+// The overlapping minutes summed over every pair of windows of two lines.
+// The windows of one line are sequential, so their starts and ends both
+// never decrease, and a sliding lower bound over `b` stays correct.
+inline std::int64_t windowOverlap(const std::vector<std::pair<Minutes, Minutes>>& a,
+                                  const std::vector<std::pair<Minutes, Minutes>>& b) {
+    std::int64_t total = 0;
+    std::size_t lo = 0;
+    for (const auto& [aStart, aEnd] : a) {
+        while (lo < b.size() && b[lo].second <= aStart) ++lo;
+        for (std::size_t i = lo; i < b.size() && b[i].first < aEnd; ++i) {
+            const Minutes start = std::max(aStart, b[i].first);
+            const Minutes end = std::min(aEnd, b[i].second);
+            if (start < end) total += end - start;
+        }
+    }
+    return total;
+}
+
+// Per line, the other lines served by the same operator (lines with no
+// operator count as sharing one).
+inline std::vector<std::vector<int>> sameOperatorLines(const PackagingSchedule& schedule) {
+    const int lineCount = schedule.lineCount();
+    std::vector<std::vector<int>> lines(lineCount);
+    for (int l = 0; l < lineCount; ++l) {
+        for (int m = 0; m < lineCount; ++m) {
+            if (m != l && schedule.lines[m].operator_index == schedule.lines[l].operator_index)
+                lines[l].push_back(m);
+        }
+    }
+    return lines;
 }
 
 }  // namespace detail
