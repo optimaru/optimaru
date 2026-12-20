@@ -175,7 +175,8 @@ struct SharedConstraintContext {
     //         exactly.
     //   Soft  soft_weight * raw goes to UnitPreview::soft, at the term's
     //         place among the unit's Soft terms, and is added to
-    //         UnitPreview::soft_total, in the order the terms were bound.
+    //         UnitPreview::soft_total (in any order: the objective needs
+    //         the total within the soft tolerance, not bit for bit).
     //   Raw   the raw cost goes to UnitPreview::raw, at the term's place
     //         among the unit's Raw terms: the objective shapes it itself
     //         (an exponent, an offset, a level that rounds), or reads it as a
@@ -2336,7 +2337,8 @@ private:
 
     // preview_score() for the common shape of a move: every touched unit is
     // plain and every global asked follows from the units' parts or answers
-    // piecewise. The same sums in the same order as the general path below,
+    // piecewise. The same terms as the general path below (equal to it
+    // within the soft tolerance, not necessarily bit for bit),
     // without its bookkeeping for the cases that cannot occur here (a
     // written-out list, a share class, a shaped term). False, with nothing
     // changed, when one does occur after all: the general path then prices

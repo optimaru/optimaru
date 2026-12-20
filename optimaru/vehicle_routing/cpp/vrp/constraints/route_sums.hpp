@@ -2,6 +2,7 @@
 #define VRP_CONSTRAINTS_ROUTE_SUMS_HPP
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -352,7 +353,11 @@ private:
         }
         void lateSpan(const ListTimes& times, std::size_t from, std::size_t to) const {
             if (lc == nullptr) return;
+            // Every schedule of the context's lists is built with the curves
+            // (candidate() and retime() pass them whenever there are any, and
+            // prepare() marks every list), so the rows are there.
             const std::size_t row = times.cumLate.size();
+            assert(times.cumCurve.size() == row * static_cast<std::size_t>(lc->count));
             const std::int64_t* cum = times.cumCurve.data();
             for (int c = 0; c < lc->count; ++c, cum += row) curve[c] += cum[to] - cum[from];
         }

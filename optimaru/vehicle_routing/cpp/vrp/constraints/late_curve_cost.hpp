@@ -40,7 +40,10 @@ struct LateCurveCost final : detail::SummedUnitConstraint {
 
     void on_reset(const VehicleRoutePlan& plan) override {
         SummedUnitConstraint::on_reset(plan);
-        term_ = sums_->addLateCurve(&apply, this);
+        // At weight 0 the component is never asked: it takes no curve slot
+        // and adds nothing to the timing pass. (A pick repeated at a weight
+        // then walks the route through cost(), as past LateCurves::kMax.)
+        term_ = weight != 0.0 ? sums_->addLateCurve(&apply, this) : -1;
     }
 
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,

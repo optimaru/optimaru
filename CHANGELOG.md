@@ -14,11 +14,12 @@ GitHub Pages copy of the docs is indexed again.
   preview, in the same pass that times it, and the context those sums live in prices every
   built-in term of the route in one call (`SharedConstraintContext::bind_preview_terms` and
   `preview_unit`, new optional hooks of the engine's decomposed objective; a global can read a
-  unit's term as its part, `GlobalConstraint::preview_part_term`). The weights stay the
-  components' own and every preview still equals the applied score under `ScoreChecks::Full`.
-  On the default constraints the assembly now runs 1.05x to 1.13x the cycles per step of the
-  default path's `CoreCalculator` (R101, C101, R1_10_1, RC2_10_1, 30,000 steps), where it ran
-  1.7x to 2.1x those of the calculator it replaced.
+  unit's term as its part, `GlobalConstraint::preview_part_term`, and a global that costs nothing
+  until the next reset is left out of the previews, `GlobalConstraint::costs_nothing`). The
+  weights stay the components' own and every preview still equals the applied score under
+  `ScoreChecks::Full`. On the default constraints the assembly now runs 1.05x to 1.13x the cycles
+  per step of the default path's `CoreCalculator` (R101, C101, R1_10_1, RC2_10_1, 30,000 steps),
+  where it ran 1.5x to 1.7x before.
 - **Lateness curves.** `LateCurveCost` (C++, `vrp/constraints/late_curve_cost.hpp`) sums a
   function of each visit's late minutes over a route: their squares, an exponential, a charge
   per late visit. Up to four curves are previewed from the timing pass of the candidate route,

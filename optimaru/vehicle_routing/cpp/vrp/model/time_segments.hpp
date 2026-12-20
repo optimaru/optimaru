@@ -209,7 +209,10 @@ struct ListTimes {
     std::vector<Seconds> arrival;
     std::vector<Seconds> leave;
     std::vector<std::int64_t> cumLate;
-    std::vector<std::int64_t> cumCurve;  // one row per curve, rows as long as cumLate
+    // One row per curve, rows as long as cumLate; filled only when the
+    // schedule is built with the curves, so a caller that reads it builds
+    // every schedule of these lists with them.
+    std::vector<std::int64_t> cumCurve;
     bool scheduleValid = false;
 
     void invalidate() {

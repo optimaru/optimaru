@@ -473,7 +473,12 @@ void verifyPreviews() {
         // whose sums leave the exact range,
         // so that a route declines its one-call price and is priced
         // component by component. All must equal the applied score.
-        for (const int run : {0, 1, 2}) {
+        // The fourth run opens every window at midnight, so that no route
+        // waits: the sums settle a route on time (and the vehicles' deadlines)
+        // without timing it, and a late one is timed on demand. The fifth
+        // gives up one window per visit, so no route is timed from segments
+        // and every curve walks the written-out route.
+        for (const int run : {0, 1, 2, 3, 4}) {
             const bool fifth = run == 1;
             const bool grouped = run == 2;
             VehicleRoutePlan curvedPlan = timed;
@@ -481,7 +486,18 @@ void verifyPreviews() {
                 for (std::size_t v = 0; v < 24; ++v)
                     curvedPlan.visits[v].groupIndex = static_cast<int>(v / 4);
             }
+            if (run == 3) {
+                for (Visit& visit : curvedPlan.visits) visit.minStartTime = 0;
+            }
+            if (run == 4) curvedPlan.oneWindowEach = false;
             ConstraintAssembly curved = defaultConstraints();
+            if (run == 0) {
+                // Switched off: takes no curve slot, so the four below are
+                // all previewed from the sums.
+                curved.emplace<LateCurveCost>(
+                        "switchedOffCurve", [](std::int64_t m) { return m; }, 0.0,
+                        optimaru::Level::Soft);
+            }
             curved.emplace<LateCurveCost>(
                     "squaredLateCost", [](std::int64_t m) { return m * m; }, 1.0,
                     optimaru::Level::Soft);
@@ -522,7 +538,8 @@ void verifyPreviews() {
             const optimaru::testing::PreviewParity curvedParity =
                     optimaru::testing::run_preview_parity(curvedEditor, curvedCalculator,
                                                           /*seed=*/18, /*trials=*/4000);
-            const char* const label[] = {"four", "five", "groups and a huge charge"};
+            const char* const label[] = {"four", "five", "groups and a huge charge", "no waiting",
+                                         "not timed"};
             std::printf("    lateness curves (%s): %d moves checked, %d previewed, %d declined\n",
                         label[run], curvedParity.checked, curvedParity.previewed,
                         curvedParity.declined);
@@ -530,8 +547,12 @@ void verifyPreviews() {
                           curvedParity.declined == 0,
                   run == 0   ? "four lateness curves: every preview equal to the applied score"
                   : run == 1 ? "five lateness curves: every preview equal to the applied score"
-                             : "lateness curves with groups and a charge past the exact range: "
-                               "every preview equal to the applied score");
+                  : run == 2 ? "lateness curves with groups and a charge past the exact range: "
+                               "every preview equal to the applied score"
+                  : run == 3 ? "lateness curves on a plan without waiting: every preview equal "
+                               "to the applied score"
+                             : "lateness curves on a plan not timed from segments: every preview "
+                               "equal to the applied score");
             std::int64_t squares = 0;
             for (std::size_t v = 0; v < curvedPlan.vehicles.size(); ++v) {
                 detail::walkRoute(
