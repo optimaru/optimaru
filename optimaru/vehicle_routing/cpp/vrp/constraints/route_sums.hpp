@@ -759,7 +759,7 @@ private:
     mutable std::vector<ListSums> lists_;
     mutable std::vector<char> dirty_;  // per list: changed since its sums were built
     bool noWaiting_ = false;
-    bool timed_ = false;      // no breaks, one window per visit: timedWalk() applies
+    bool timed_ = false;      // no breaks, one window per visit: timeRoute() applies
     bool oneProfile_ = true;  // every vehicle drives on one matrix
 };
 
