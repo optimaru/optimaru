@@ -63,10 +63,10 @@ struct OperatorCleaningConflictCost final : FpGlobalConstraint {
         for (int line : markedLines_) {
             for (int other : sameOperator_[line]) {
                 if (marked_[other] && other < line) continue;  // each marked pair once
-                std::int64_t& pair = pairs_[line * lineCount + other];
+                std::int64_t& pair = pairs_[static_cast<std::size_t>(line) * lineCount + other];
                 total_ -= pair;
                 pair = detail::windowOverlap(windows_[line], windows_[other]);
-                pairs_[other * lineCount + line] = pair;
+                pairs_[static_cast<std::size_t>(other) * lineCount + line] = pair;
                 total_ += pair;
             }
         }

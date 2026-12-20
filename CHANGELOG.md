@@ -10,7 +10,7 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
-- **Food packaging's cleaning-conflict rule reprices only the lines a move changed.**
+- **Food packaging's cleaning-conflict constraint reprices only the lines a move changed.**
   `operator_cleaning_conflict_cost` on the constraint assembly keeps each line's cleaning
   windows and the overlap of each pair of lines that share an operator, and after a move
   recomputes only the changed lines' windows and pairs instead of every pair of jobs. The

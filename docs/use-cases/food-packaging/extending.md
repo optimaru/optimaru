@@ -16,8 +16,9 @@ the model and its five constraints are in the [guide](README.md).
 
 The steps build one example: `beforeIdealEndTimeCost`, the minutes a job is done before its ideal
 end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it is
-due. Every snippet below was compiled and run, and every figure measured, on the development version after optimaru 0.19.1; a later
-change to the solver moves the figures, not the steps.
+due. Every snippet below was compiled and run, and every figure measured, on the
+development version after optimaru 0.19.1; a later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 

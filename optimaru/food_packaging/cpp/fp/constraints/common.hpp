@@ -154,8 +154,9 @@ inline void cleaningWindows(const PackagingSchedule& schedule, int lineIndex,
 }
 
 // The overlapping minutes summed over every pair of windows of two lines.
-// The windows of one line are sequential, so their starts and ends both
-// never decrease, and a sliding lower bound over `b` stays correct.
+// Both lists must be one line's windows (as cleaningWindows() gives them):
+// sequential, so their starts and ends never decrease, and a sliding lower
+// bound over `b` stays correct only because `a` is sorted too.
 inline std::int64_t windowOverlap(const std::vector<std::pair<Minutes, Minutes>>& a,
                                   const std::vector<std::pair<Minutes, Minutes>>& b) {
     std::int64_t total = 0;
