@@ -1,5 +1,5 @@
 // Vehicle-routing tests: hand-computed scoring fixtures, the
-// incremental calculator against the full recompute, and the engine
+// core calculator against the full recompute, and the engine
 // integration (element conservation, unassigned pool, ALNS).
 #include <algorithm>
 #include <chrono>
@@ -23,7 +23,7 @@
 #include "vrp/model/domain.hpp"
 #include "vrp/model/haversine.hpp"
 #include "vrp/model/time_segments.hpp"
-#include "vrp/score/incremental_calculator.hpp"
+#include "vrp/score/core_calculator.hpp"
 #include "vrp/score/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -146,9 +146,9 @@ void testLargeDemandsAndPlanChecks() {
     plan.vehicles[0].visitIndices = {0, 1, 2};
     const Score full = calculateScore(plan);
     checkEqual("overload of 3 x 10^9 on capacity 2 x 10^9", -full.hard, 1000000000);
-    VehicleRoutingIncrementalScoreCalculator calculator;
+    CoreCalculator calculator;
     calculator.rebuild(plan);
-    check(calculator.current_score() == full, "incremental == full on the large demands");
+    check(currentScore(calculator) == full, "incremental == full on the large demands");
 
     const VehicleRoutePlan good = plan;
     check(!refuses(good), "the plan itself is accepted");
@@ -223,15 +223,15 @@ void testScorePacking() {
 }
 
 // -------------------------------------------------------------------------
-// The incremental calculator must agree with the full recompute after an
+// The core calculator must agree with the full recompute after an
 // arbitrary sequence of list mutations.
 // -------------------------------------------------------------------------
 void testIncrementalMatchesFullRecompute() {
-    std::printf("== Incremental calculator vs full recompute ==\n");
+    std::printf("== Core calculator vs full recompute ==\n");
     VehicleRoutePlan plan = buildRandomInstance(40, 5, /*seed=*/11);
     plan.rebuildUnassignedPool();
 
-    VehicleRoutingIncrementalScoreCalculator calculator;
+    CoreCalculator calculator;
     calculator.rebuild(plan);
 
     using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
@@ -257,7 +257,7 @@ void testIncrementalMatchesFullRecompute() {
         Descriptor::insert_element(plan, to, insert_at, element);
         calculator.after_list_edit(to);
 
-        const Score incremental = calculator.current_score();
+        const Score incremental = currentScore(calculator);
         const Score full = ScoreCalculator::score(plan);
         if (!(incremental == full)) {
             ok = false;
@@ -518,7 +518,7 @@ void testRepairNeverParksRoutedVisitsInThePool() {
         VehicleRoutePlan plan = build();
         const int pool = Descriptor::unassigned_list(plan);
 
-        VehicleRoutingIncrementalScoreCalculator calculator;
+        CoreCalculator calculator;
         optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
         optimaru::ElementIndex<VehicleRoutePlan> index;
         index.build(plan);
@@ -684,7 +684,7 @@ void testPreviewsMatchAppliedScore(bool nonMetric, bool waiting = false, bool st
             plan.vehicles[i % plan.vehicles.size()].visitIndices.push_back(static_cast<int>(i));
     }
 
-    VehicleRoutingIncrementalScoreCalculator calculator;
+    CoreCalculator calculator;
     optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
     const optimaru::testing::PreviewParity parity =
             optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/21, /*trials=*/3000);
@@ -801,7 +801,7 @@ void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
     }
     plan.oneWindowEach = true;
 
-    VehicleRoutingIncrementalScoreCalculator calculator;
+    CoreCalculator calculator;
     optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
     const optimaru::testing::PreviewParity parity =
             optimaru::testing::run_preview_parity(editor, calculator, /*seed=*/23, /*trials=*/4000);
@@ -809,7 +809,7 @@ void testTimedPreviewsMatchAppliedScore(bool staggered, bool profiles) {
                 parity.previewed, parity.declined);
     check(parity.all_equal() && parity.previewed > 1000, "every preview equals the applied score");
     check(parity.declined == 0, "every preview is served");
-    check(calculator.current_score().hard < 0, "the routes are late (lateness is exercised)");
+    check(currentScore(calculator).hard < 0, "the routes are late (lateness is exercised)");
     std::printf("\n");
 }
 // -------------------------------------------------------------------------

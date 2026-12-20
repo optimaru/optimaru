@@ -51,7 +51,8 @@ GitHub Pages copy of the docs is indexed again.
   leaves the vehicles without a `max_end_time` out of its scope, and `visit_order_cost`,
   `backhaul_order_cost`, `profile_forbidden_visit_cost` and `profile_preferred_visit_cost`
   leave every vehicle out on a plan without visit orders, rear-loaded backhauls or profile visit
-  lists. The shared route sums answer `max_end_time_cost` and `travel_time_cost` from one walk
+  lists; `profile_forbidden_visit_cost` also leaves out each vehicle whose profile entry forbids
+  nothing. The shared route sums answer `max_end_time_cost` and `travel_time_cost` from one walk
   of the candidate route. Same scores and same seeded searches; the assembly's steps per second
   (100,000 steps, every default constraint) rise by 9 to 11% on Solomon, 9 to 12% on Gehring &
   Homberger and 27 to 43% on CVRPLIB X-n289-k60 and X-n895-k37.
@@ -63,6 +64,18 @@ GitHub Pages copy of the docs is indexed again.
   points on 60 instances not used to develop it, CVRPLIB Set X -0.28, Solomon unchanged. Seeded
   solves take other paths than before. The modeling layer does not bind it until it is measured
   there.
+- **Vehicle routing's default path scores with the engine's `SummedSequenceObjective`.** The
+  engine has a new sequence objective (`score/summed_sequence_objective.hpp`) assembled at
+  compile time from terms: sums along a list, read off prefix sums, and segment summaries that
+  join runs in order, with a walk only where a run is late. Every move preview is one loop over
+  the pieces of the candidate lists with each term's arithmetic inlined. Vehicle routing's
+  hand-written incremental calculator (`incremental_calculator.hpp` and its two `.cpp` files) is
+  replaced by `CoreCalculator` (`score/core_calculator.hpp`), four terms for the same five
+  constraints, so a constraint on the default path is now a struct and its name in a list
+  ([extending.md](docs/use-cases/vehicle-routing/extending.md#5-put-it-on-the-default-path)).
+  Same scores, previews and seeded searches: 20 paired runs (100,000 steps, seeds 0 and 1)
+  end on the same distance. Steps per second against the old calculator: 0.86 to 0.99 on
+  Solomon, 0.90 to 1.02 on Gehring & Homberger, 0.81 to 1.00 on CVRPLIB Set X.
 - **Time windows in the nearby lists** (`selection.driving_time_nearby_wait_weight`,
   `selection.driving_time_nearby_late_weight`, both 0 by default): above 0, a visit's nearby
   visits are ranked by the driving time plus the weighted least wait and least lateness between

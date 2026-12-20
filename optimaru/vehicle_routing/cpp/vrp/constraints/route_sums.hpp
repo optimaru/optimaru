@@ -20,8 +20,7 @@ namespace detail {
 // what it would cost. A component whose cost sums per-visit quantities along
 // the route (load, service, driving between neighbours) answers from these
 // prefix sums in O(pieces) instead of writing the route out and walking it;
-// see UnitConstraint::piecewise_cost. The sums are the same ones the
-// monolithic VehicleRoutingIncrementalScoreCalculator keeps, held once per
+// see UnitConstraint::piecewise_cost. The sums are held once per
 // assembly: the components share this context through the engine's
 // shared-context mechanism, and the calculator tells it once per list change
 // through on_list_changed(), however many components read it. A changed list is

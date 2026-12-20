@@ -21,7 +21,7 @@ namespace vrp {
 // this calculator agree bit for bit (a vehicle's maxEndTime may be set).
 //
 // This recomputes the full score from the current vehicle routes; the
-// search itself uses the incremental calculator.
+// search itself uses the core calculator (core_calculator.hpp).
 class ScoreCalculator {
 public:
     // Recomputes every visit's derived fields (vehicleIndex, arrivalTime)

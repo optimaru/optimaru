@@ -30,8 +30,9 @@ struct ProfileForbiddenVisitCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("profileForbiddenVisitCost", weight, kDefaultLevel) {}
 
     void on_reset(const VehicleRoutePlan& plan) override {
+        plan_ = &plan;
         table_.build(plan, detail::ProfileVisitTable::Kind::Forbidden);
-        PerVehicleConstraint::on_reset(plan);  // the scope reads table_
+        PerVehicleConstraint::on_reset(plan);  // the scope reads table_ and plan_
     }
 
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
@@ -47,10 +48,16 @@ struct ProfileForbiddenVisitCost final : detail::PerVehicleConstraint {
     }
 
 protected:
-    // A plan whose profiles list no visits costs 0 on every vehicle.
-    bool costsNothingOn(const Vehicle& /*vehicle*/) const override { return !table_.active(); }
+    // A vehicle whose entry forbids nothing (or that has no entry) costs 0,
+    // and so does every vehicle of a plan whose profiles forbid nothing.
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        if (!table_.active()) return true;
+        const ProfileVisits* entry = plan_->profileVisitsOf(vehicle);
+        return entry == nullptr || entry->forbiddenVisitIndices.empty();
+    }
 
 private:
+    const VehicleRoutePlan* plan_ = nullptr;
     detail::ProfileVisitTable table_;
 };
 

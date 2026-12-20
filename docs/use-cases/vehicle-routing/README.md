@@ -77,8 +77,8 @@ lists `capacities` or `breaks`. Those two evaluate only the vehicles that list t
 `"units"` in `constraint_costs()`), so a literal offset (`clip=False`) charges only those
 vehicles, and on a plan without them the search never asks either. The four core constraints
 (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
-`travel_time_cost`) are also the monolithic `ScoreCalculator` and the incremental
-calculator, which read the same constants. They score `vehicle_max_end_time_cost` too, so a
+`travel_time_cost`) are also the full recompute `ScoreCalculator` and the core
+calculator the search calls, which read the same constants. They score `vehicle_max_end_time_cost` too, so a
 plan whose only vehicle limit is `max_end_time` (the closing time of the depot, as on every
 Solomon and Gehring & Homberger instance) is solved on them by `solve_request`,
 `vrp.solve(plan)` and `Solver(config).solve(plan)`, with the score the default constraints

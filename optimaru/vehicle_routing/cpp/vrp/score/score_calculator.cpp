@@ -14,7 +14,7 @@ namespace vrp {
 
 namespace {
 
-// The monolithic score is the core of the default assembly, so it reads the
+// The full recompute is the core of the default assembly, so it reads the
 // same constants the components carry. Integral, so every level is computed
 // in int64 (the medium weight is in medium units; toEngineScore folds it).
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
@@ -27,13 +27,13 @@ static_assert(kCapacityWeight == VehicleCapacityCost::kDefaultWeight &&
                       kUnassignedWeight == UnassignedVisitsCost::kDefaultWeight &&
                       kTravelWeight == TravelTimeCost::kDefaultWeight &&
                       kVehicleEndWeight == VehicleMaxEndTimeCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
                       VehicleMaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
                       UnassignedVisitsCost::kDefaultLevel == optimaru::Level::Medium &&
                       TravelTimeCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes the components' levels");
+              "the full recompute assumes the components' levels");
 
 }  // namespace
 
