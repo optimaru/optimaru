@@ -331,8 +331,26 @@ preview costs:
 | --- | --- | --- | --- |
 | a function of the arrival times along the route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of the candidate route | step 2, [`latency_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/latency_cost.hpp) |
 | a function of the route's load, service or driving totals | `detail::SummedUnitConstraint` with `cost()` and `piecewise_cost()` on the shared sums of [`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp) | a few array reads per piece, no route written out | [`travel_time_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/travel_time_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/vehicle_capacity_cost.hpp) |
+| a function of each visit's late minutes (their squares, an exponential, a charge per late visit) | `LateCurveCost` with the function: no code of your own ([`late_curve_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/late_curve_cost.hpp)) | as `maxEndTimeCost`: added up in the candidate's timing pass, a few array reads per piece that keeps its times | the lateness curves in `verifyPreviews()` of `vrp_plugin_test.cpp` |
 | 0 on every route of some plans | the same two functions: answer 0 from a fact of the plan, decline otherwise | one test | [`visit_order_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/visit_order_cost.hpp), the example below |
 | anything that spans routes | `VrpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()`, and `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp) |
+
+A cost per late visit needs no class of its own. `LateCurveCost` takes a name, a function of
+the late minutes, a weight and a level (soft by default), and sums the function over the late
+visits of each route, counting late minutes as `maxEndTimeCost` does. The function may capture
+parameters; it must return the same value for the same minutes and keep a route's sum within
+`int64`, so cap one that grows fast (a cube, an exponential) at a delay that cannot occur:
+
+```cpp
+assembly.emplace<LateCurveCost>(
+        "squaredLateCost", [](std::int64_t m) { return m * m; }, 1.0, optimaru::Level::Soft);
+```
+
+Up to four such curves in an assembly are added up in the timing pass of each candidate route,
+next to the late minutes, and read from the routes' own schedules where a piece keeps its times,
+so their previews cost what `maxEndTimeCost`'s does. A fifth curve, or a plan with breaks or
+several windows on a visit, walks the written-out route instead. A plan without curves runs the
+same code as before.
 
 A global without `supports_preview()` is correct and expensive: it switches the
 previews off for the whole assembly. Every candidate is then applied, scored and
@@ -387,7 +405,12 @@ most one pass over the visits in `on_reset()` (`visit_order_cost.hpp` looks for 
 order), or one per profile entry (the two profile visit constraints fill a row of visit
 flags per entry, a memset's worth, and nothing on a plan whose profiles list no visits). What is kept per route goes into a shared context: `RouteSumsContext` marks
 a route in `on_list_changed()` and builds its sums on the first preview that reads
-them.
+them. The built-in components on these sums (capacity, travel time, the routed
+part of the unassigned penalty, lateness, the vehicle's deadline and the lateness curves) name
+their raw cost as a term (`preview_term()`), and the context prices all of a candidate route's
+terms in one call, from one summary of the route per preview (`bind_preview_terms()` and
+`preview_unit()` of `SharedConstraintContext`, in the engine's `decomposed_objective.hpp`). A
+component of your own answers through `piecewise_cost()` as above; it reads the same summary.
 
 **Scope and whole numbers.** `scoped_units()` returns the units a constraint is ever
 non-zero for, and the engine skips it on the others: `PerVehicleConstraint` returns

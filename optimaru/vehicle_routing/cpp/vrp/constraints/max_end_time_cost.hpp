@@ -19,7 +19,7 @@ namespace vrp {
 // previews at once (a plan with a break, or a visit with several windows,
 // counts as one with waiting). Otherwise, on a plan without breaks whose
 // visits have one window each, the candidate route is timed piece by piece
-// with the time-window segments of the pieces (RouteSumsContext::timedWalk):
+// with the time-window segments of the pieces (vrp::timeRoute):
 // O(1) per piece that is on time, and a late piece is walked only up to the
 // point where its arrival times rejoin the ones it has now. A plan with
 // breaks or several windows on a visit is previewed by walking the
@@ -34,26 +34,23 @@ struct MaxEndTimeCost final : detail::SummedUnitConstraint {
     explicit MaxEndTimeCost(double weight = kDefaultWeight)
         : SummedUnitConstraint("maxEndTimeCost", weight, kDefaultLevel) {}
 
+    void on_reset(const VehicleRoutePlan& plan) override {
+        SummedUnitConstraint::on_reset(plan);
+        sums_->requireLateness();
+    }
+
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
                         int count, double& out) const override {
         if (detail::isPool(plan, unit)) {
             out = 0.0;
             return true;
         }
-        if (sums_->noWaiting()) {
-            const detail::RouteSumsContext::PieceWalk walk =
-                    sums_->walk(unit, pieces, count, /*withMinEnd=*/true);
-            const Seconds finish = plan.vehicles[unit].departureTime + walk.drive + walk.service;
-            if (!walk.any || finish <= walk.minEnd) {
-                out = 0.0;
-                return true;
-            }
-        }
-        if (!sums_->timed()) return false;
-        out = static_cast<double>(
-                sums_->timedWalk(unit, pieces, count, /*withLateness=*/true).lateMinutes);
+        std::int64_t late = 0;
+        if (!sums_->lateMinutes(unit, pieces, count, late)) return false;
+        out = static_cast<double>(late);
         return true;
     }
+    int preview_term() const override { return detail::RouteSumsContext::kLatenessTerm; }
 
     double cost(const VehicleRoutePlan& plan, int unit,
                 const std::vector<int>& members) const override {

@@ -18,6 +18,7 @@
 #include "vrp/constraints/common.hpp"
 #include "vrp/constraints/enclosing_circle_radius_cost.hpp"
 #include "vrp/constraints/latency_cost.hpp"
+#include "vrp/constraints/late_curve_cost.hpp"
 #include "vrp/constraints/max_end_time_cost.hpp"
 #include "vrp/constraints/max_route_duration_cost.hpp"
 #include "vrp/constraints/max_route_radius_cost.hpp"
@@ -70,7 +71,7 @@ inline ConstraintAssembly defaultConstraints() {
     ConstraintAssembly assembly;
     assembly.emplace<VehicleCapacityCost>();
     assembly.emplace<VehicleCapacitiesCost>();
-    assembly.emplace<MaxEndTimeCost>();  // before TravelTimeCost: they share one walk
+    assembly.emplace<MaxEndTimeCost>();
     assembly.emplace<VehicleBreakCost>();
     assembly.emplace<VisitGroupCost>();
     assembly.emplace<UnassignedVisitsCost>();

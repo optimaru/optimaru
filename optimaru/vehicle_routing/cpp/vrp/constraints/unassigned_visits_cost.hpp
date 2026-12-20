@@ -57,6 +57,13 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
 
     double cost() const override { return static_cast<double>(totalPenalty_ - routedPenalty_); }
 
+    // The cost is the total penalty minus every vehicle's routed penalty, so a
+    // preview reads the candidate routes' routed penalties from the pass the
+    // shared sums make over them anyway (GlobalConstraint::preview_part_term).
+    int preview_part_term() const override { return detail::RouteSumsContext::kRoutedPenaltyTerm; }
+    double preview_part_factor() const override { return -1.0; }
+    const std::int64_t* preview_unit_parts() const override { return routedPerVehicle_.data(); }
+
     // Preview contract: the routed penalty with each previewed vehicle's
     // candidate members in place of its current ones. O(touched visits).
     bool supports_preview() const override { return true; }
@@ -77,10 +84,8 @@ struct UnassignedVisitsCost final : detail::SummedGlobalConstraint {
         std::int64_t routed = routedPenalty_;
         for (int i = 0; i < count; ++i) {
             if (detail::isPool(plan, changes[i].unit)) continue;
-            std::int64_t penalty = 0;
-            for (int p = 0; p < changes[i].piece_count; ++p) {
-                penalty += sums_->penaltyOf(changes[i].pieces[p]);
-            }
+            const std::int64_t penalty = sums_->routedPenalty(changes[i].unit, changes[i].pieces,
+                                                              changes[i].piece_count);
             routed += penalty - routedPerVehicle_[static_cast<std::size_t>(changes[i].unit)];
         }
         out = static_cast<double>(totalPenalty_ - routed);

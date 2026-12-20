@@ -27,17 +27,11 @@ struct TravelTimeCost final : detail::SummedUnitConstraint {
             out = 0.0;
             return true;
         }
-        const detail::RouteSumsContext::PieceWalk walk =
-                sums_->walk(unit, pieces, count, /*withMinEnd=*/false);
-        if (!walk.any) {
-            out = 0.0;
-            return true;
-        }
-        out = static_cast<double>(walk.drive +
-                                  plan.vehicles[unit].endLeg(plan.durationsOf(plan.vehicles[unit]),
-                                                             walk.lastLocation));
+        out = static_cast<double>(sums_->travelSeconds(unit, pieces, count));
         return true;
     }
+
+    int preview_term() const override { return detail::RouteSumsContext::kTravelTerm; }
 
     double cost(const VehicleRoutePlan& plan, int unit,
                 const std::vector<int>& members) const override {

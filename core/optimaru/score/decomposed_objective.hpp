@@ -9,7 +9,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
@@ -126,6 +128,8 @@ inline double weighted_cost(double weight, double cost, double exponent, double 
 // objective advances the generation once per rebuild(), letting
 // a domain rebuild a common projection exactly once without process-global or
 // thread-local caches.
+struct ListPiece;
+
 struct SharedConstraintContext {
     virtual ~SharedConstraintContext() = default;
     std::uint64_t generation = 0;
@@ -143,6 +147,67 @@ struct SharedConstraintContext {
     // pays a full rebuild per reset; marking the list and rebuilding on the
     // first read is the cheaper design (see the VRP RouteSumsContext).
     virtual void on_list_changed(int /*list*/) {}
+
+    // Non-zero while the objective prices one move preview (every candidate
+    // unit's piecewise_cost(), then every global's piecewise_preview_cost()),
+    // and a different number for every preview; 0 outside one. A unit has one
+    // candidate per preview, so what a context works out for a candidate unit
+    // (a walk over its pieces, say) may be kept under this number and handed
+    // to every component that asks about the same unit in the same preview,
+    // whatever their order. Outside a preview (cost(), a direct
+    // piecewise_cost() call) nothing kept may be reused.
+    std::uint64_t preview_pass = 0;
+
+    // sequence shape, optional: prices a candidate unit for several of this
+    // context's components in one call. A unit constraint that reads this
+    // context may name a term (UnitConstraint::preview_term): its raw cost on
+    // a unit, a whole number (a count, seconds, a load; a component whose raw
+    // cost may be fractional names none). At every reset the objective tells
+    // the context which terms a preview will ask of each unit and how each
+    // enters the score (bind_preview_terms); in a preview it then asks once
+    // per candidate unit (preview_unit) instead of once per component
+    // (piecewise_cost, which must share the term's definition).
+    //
+    // A term is bound in one of three uses:
+    //   Hard  hard_weight * raw is added to UnitPreview::hard. The context
+    //         declines the call (returns false) when |raw| > limit: the
+    //         product would then leave the range the objective rounds
+    //         exactly.
+    //   Soft  soft_weight * raw is added to UnitPreview::soft_total (in any
+    //         order: the objective needs the total within the soft
+    //         tolerance, not bit for bit).
+    //   Raw   the raw cost goes to UnitPreview::raw, at the term's place
+    //         among the unit's Raw terms: the objective shapes it itself
+    //         (an exponent, an offset, a level that rounds), or reads it as a
+    //         global's part (GlobalConstraint::preview_part_term).
+    // Hard and Soft are the unshaped contributions, weight times raw cost, so
+    // the context can add a unit up in one straight pass with its own
+    // integers; the weights stay the components' own, sampled at reset.
+    enum class TermUse : std::uint8_t { Raw, Hard, Soft };
+    struct PreviewTerm {
+        int term = -1;
+        TermUse use = TermUse::Raw;
+        std::int64_t hard_weight = 0;
+        std::int64_t limit = 0;
+        double soft_weight = 0.0;
+    };
+    static constexpr int kMaxPreviewTerms = 16;
+    struct UnitPreview {
+        std::int64_t hard;
+        double soft_total;
+        std::int64_t raw[kMaxPreviewTerms];
+    };
+    // The terms of `unit` until the next reset, in the order their answers
+    // are read. False: the context does not serve this unit (the default);
+    // the objective asks the components themselves.
+    virtual bool bind_preview_terms(int /*unit*/, const PreviewTerm* /*terms*/, int /*count*/) {
+        return false;
+    }
+    // The bound terms of `unit` holding `pieces`. False declines this call.
+    virtual bool preview_unit(int /*unit*/, const ListPiece* /*pieces*/, int /*count*/,
+                              UnitPreview& /*out*/) {
+        return false;
+    }
 };
 
 template <typename Solution>
@@ -473,6 +538,12 @@ struct UnitConstraint : ConstraintMetadata {
         return nullptr;
     }
     virtual void bind_shared_context(SharedConstraintContext& /*context*/) {}
+
+    // sequence shape, optional: the id under which this component's shared
+    // context answers its piecewise cost together with its other components
+    // (SharedConstraintContext::preview_unit), or -1 (the default): the
+    // objective asks piecewise_cost(). Sampled at reset, after on_reset().
+    virtual int preview_term() const { return -1; }
 };
 
 // One list of a previewed move: the unit, its candidate contents as pieces of
@@ -564,6 +635,24 @@ struct GlobalConstraint : ConstraintMetadata {
                                 int /*count*/) const {
         return cost();
     }
+    // Optional: true when, on the solution reset() was given, cost() is 0 and
+    // stays 0 whatever the units come to hold, until the next reset (a rule
+    // over groups on a plan that has no group). Sampled after reset(); a move
+    // preview then leaves the constraint out while its shaping gives 0 for a
+    // raw 0.
+    virtual bool costs_nothing() const { return false; }
+    // sequence shape, optional: a cost that is a sum over the units,
+    //   cost() == constant + preview_part_factor() * (sum of every unit's part),
+    // where a unit's part is a term of the constraint's shared context
+    // (preview_part_term(), -1 = not such a cost) and preview_unit_parts()
+    // holds every unit's part as it stands (kept current by the constraint;
+    // the array is read again after each reset). A preview then reads the
+    // candidate units' parts from the shared context's one pass over them
+    // (SharedConstraintContext::preview_unit) and does not ask this
+    // constraint at all. Sampled after reset().
+    virtual int preview_part_term() const { return -1; }
+    virtual double preview_part_factor() const { return 1.0; }
+    virtual const std::int64_t* preview_unit_parts() const { return nullptr; }
     // The piecewise form of the same answer (see UnitConstraint::
     // piecewise_cost): read `changes[i].pieces` instead of `*changes[i].members`,
     // which is null until some constraint needs it. Return false to fall back
@@ -632,13 +721,13 @@ public:
     static constexpr MediumFold kMediumFold = MediumFoldOf<Solution>::value;
 
     DecomposedObjective& add(std::unique_ptr<UnitConstraint<Solution>> constraint) {
-        bind_shared_context(*constraint);
+        unit_context_.push_back(bind_shared_context(*constraint));
         unit_constraints_.push_back(std::move(constraint));
         delta_groups_dirty_ = true;
         return *this;
     }
     DecomposedObjective& add(std::unique_ptr<GlobalConstraint<Solution>> constraint) {
-        bind_shared_context(*constraint);
+        global_context_.push_back(bind_shared_context(*constraint));
         global_constraints_.push_back(std::move(constraint));
         return *this;
     }
@@ -735,6 +824,8 @@ public:
                                      pointer->supports_piecewise_preview(), pointer->offset,
                                      pointer->clip, idle});
         }
+        globals_previewed_ = globals_serve_previews();
+        globals_previewed_for_ = global_constraints_.size();
         delta_group_ptrs_.clear();
         for (const auto& group : delta_groups_) delta_group_ptrs_.push_back(group.get());
         hard_units_ = HardTotal();
@@ -757,6 +848,7 @@ public:
         for (int u = 0; u < unit_count_; ++u) refresh_unit(u, dispatch_end(u));
         verify_share_classes();
         for (const auto& g : global_constraints_) g->reset(solution, members_);
+        compile_preview_globals();
         moved_since_reset_ = false;
         // Every constraint, unit and global, has seen the solution: the shared
         // contexts may now build whatever they keep per list.
@@ -1367,9 +1459,9 @@ private:
     // Shared by both add() overloads, so a unit and a global constraint asking
     // for the same key get the very same instance.
     template <typename Constraint>
-    void bind_shared_context(Constraint& constraint) {
+    SharedConstraintContext* bind_shared_context(Constraint& constraint) {
         const char* context_key = constraint.shared_context_key();
-        if (context_key == nullptr || *context_key == '\0') return;
+        if (context_key == nullptr || *context_key == '\0') return nullptr;
         auto [it, inserted] = shared_contexts_.try_emplace(context_key);
         if (inserted) it->second = constraint.create_shared_context();
         if (!it->second) {
@@ -1378,6 +1470,7 @@ private:
         }
         if (inserted) shared_context_list_.push_back(it->second.get());
         constraint.bind_shared_context(*it->second);
+        return it->second.get();
     }
 
     // How one (unit, constraint) pair is handled on the member-change hot
@@ -1675,6 +1768,210 @@ private:
                 for (int u = 0; u < unit_count_; ++u) dispatch_live_end_[u] = cursor[u];
             }
         }
+        compile_preview_terms();
+    }
+
+    // --- Preview terms ------------------------------------------------------
+    // Components that name a term of their shared context (UnitConstraint::
+    // preview_term) are priced together in a preview: one
+    // SharedConstraintContext::preview_unit() call per candidate unit instead
+    // of one piecewise_cost() call per component. A unit's terms are the live
+    // entries of one context (the first that has a term there), in dispatch
+    // order. An instance of a share class or one without the piecewise preview
+    // keeps its own path.
+    struct UnitPreviewTerms {
+        // The context that serves the unit (bind_preview_terms said so), or null.
+        SharedConstraintContext* context = nullptr;
+        // Every live entry of the unit is a plain term (none, on a unit no
+        // constraint with a weight applies to): bound with its weight, so
+        // preview_unit() returns the unit's contributions and the parts of
+        // the part globals. Otherwise the terms are bound Raw, entry by entry.
+        bool plain = false;
+        bool parts = false;  // the answer carries every part global's part
+        // Into preview_cells_: the cache cells of its Soft terms, in dispatch
+        // order. A preview subtracts their current values, read cell by cell
+        // as the applied path adds its changes, so no running total of the
+        // unit can drift away from them.
+        std::uint32_t soft_start = 0;
+        std::uint32_t soft_count = 0;
+    };
+    // How a preview turns the term of one dispatch entry into its
+    // contribution. Two plain cases are worked out without the general path
+    // (unit_contribution and the level's rounding), with the very arithmetic
+    // it comes to for them.
+    enum PreviewTermKind : std::uint8_t {
+        kTermGeneral = 0,
+        // Hard, no exponent, no offset, a whole weight: weight * raw in
+        // integers, exact while |raw| <= limit keeps it below 2^53.
+        kTermWholeHard = 1,
+        // Soft, no exponent, no offset: weight * raw, finite for any term.
+        kTermPlainSoft = 2,
+    };
+    struct PreviewTermEntry {
+        std::int64_t whole_weight = 0;
+        std::int64_t limit = 0;
+        int term = -1;          // the component's preview_term(), or -1
+        std::int8_t slot = -1;  // the entry's place among its unit's terms, or -1
+        std::uint8_t kind = kTermGeneral;
+    };
+    // A global whose preview cost follows from the candidate units' parts
+    // (GlobalConstraint::preview_part_term).
+    struct PartGlobal {
+        std::uint32_t g = 0;  // into global_score_
+        int term = -1;
+        double factor = 1.0;
+        const std::int64_t* parts = nullptr;
+        bool linear_soft = false;  // soft, no exponent, no offset: weight * raw
+    };
+    static constexpr int kMaxPartGlobals = 4;
+
+    // Classifies the dispatch entries (after every unit constraint's on_reset()).
+    void compile_preview_terms() {
+        preview_terms_.clear();
+        preview_term_entry_.clear();
+        preview_term_context_.clear();
+        if constexpr (Traits::shape != Shape::Sequence) {
+            return;
+        }
+        const std::size_t C = unit_constraints_.size();
+        std::vector<int> term(C, -1);
+        for (std::size_t c = 0; c < C; ++c) {
+            if (unit_context_[c] == nullptr || !piecewise_[c]) continue;
+            term[c] = unit_constraints_[c]->preview_term();
+        }
+        preview_terms_.assign(static_cast<std::size_t>(unit_count_), UnitPreviewTerms{});
+        preview_term_entry_.assign(dispatch_.size(), PreviewTermEntry{});
+        preview_term_context_.assign(static_cast<std::size_t>(unit_count_), nullptr);
+        for (int u = 0; u < unit_count_; ++u) {
+            UnitPreviewTerms& group = preview_terms_[u];
+            SharedConstraintContext*& unit_context = preview_term_context_[u];
+            int slots = 0;
+            const std::size_t end = dispatch_live_end_[u];
+            group.plain = true;
+            for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
+                const UnitDispatchEntry& entry = dispatch_[e];
+                SharedConstraintContext* context = unit_context_[entry.c];
+                PreviewTermEntry& compiled = preview_term_entry_[e];
+                if (term[entry.c] < 0 || is_shared(entry.kind) ||
+                    (unit_context != nullptr && unit_context != context) ||
+                    slots >= SharedConstraintContext::kMaxPreviewTerms - kMaxPartGlobals) {
+                    group.plain = false;
+                    continue;
+                }
+                unit_context = context;
+                compiled.term = term[entry.c];
+                compiled.slot = static_cast<std::int8_t>(slots++);
+                const double magnitude = std::fabs(entry.weight);
+                if (entry.exponent != 1.0 || entry.shifted || !std::isfinite(entry.weight)) {
+                    // shaped: the general path
+                } else if (entry.is_hard) {
+                    // A live entry has a weight (dispatch_live_end_), so
+                    // magnitude >= 1 here; the test keeps the division safe.
+                    if (std::trunc(entry.weight) == entry.weight && magnitude >= 1.0 &&
+                        magnitude < 0x1p31) {
+                        compiled.kind = kTermWholeHard;
+                        compiled.whole_weight = static_cast<std::int64_t>(entry.weight);
+                        compiled.limit = ((std::int64_t{1} << 53) - 1) /
+                                         static_cast<std::int64_t>(magnitude);
+                    }
+                } else if (!(kMediumFold.has_medium() && entry.is_medium) && magnitude < 0x1p500) {
+                    compiled.kind = kTermPlainSoft;
+                }
+                group.plain = group.plain && compiled.kind != kTermGeneral;
+            }
+        }
+    }
+
+    // After every global's reset(): the globals a preview asks (the ones with
+    // a weight that do not say they cost nothing on this solution), which of
+    // them follow from the units' parts, and the terms each unit's shared
+    // context is to answer (SharedConstraintContext::bind_preview_terms).
+    void compile_preview_globals() {
+        preview_globals_.clear();
+        part_globals_.clear();
+        preview_cells_.clear();
+        preview_globals_piecewise_ = true;
+        const bool sequence = !preview_terms_.empty();
+        // The one context every unit with terms reads, if there is such a one:
+        // only its globals can be part globals (a unit has one answer).
+        SharedConstraintContext* everywhere = nullptr;
+        bool one_context = sequence;
+        for (int u = 0; sequence && u < unit_count_ && one_context; ++u) {
+            SharedConstraintContext* context = preview_term_context_[u];
+            if (context == nullptr) continue;
+            one_context = everywhere == nullptr || everywhere == context;
+            everywhere = context;
+        }
+        for (std::size_t g = 0; g < global_score_.size(); ++g) {
+            const GlobalScoreEntry& entry = global_score_[g];
+            if (entry.weight == 0.0) continue;
+            if (entry.constraint->costs_nothing() && global_contribution(entry, 0.0) == 0.0) {
+                continue;
+            }
+            preview_globals_.push_back(static_cast<std::uint32_t>(g));
+            SharedConstraintContext* context = global_context_[g];
+            const int term = context == nullptr ? -1 : entry.constraint->preview_part_term();
+            const std::int64_t* parts = term < 0 ? nullptr : entry.constraint->preview_unit_parts();
+            if (one_context && parts != nullptr &&
+                (everywhere == nullptr || everywhere == context) &&
+                part_globals_.size() < static_cast<std::size_t>(kMaxPartGlobals)) {
+                everywhere = context;
+                const bool linear_soft = !entry.is_hard &&
+                                         !(kMediumFold.has_medium() && entry.is_medium) &&
+                                         entry.exponent == 1.0 && entry.offset == 0.0;
+                part_globals_.push_back({static_cast<std::uint32_t>(g), term,
+                                         entry.constraint->preview_part_factor(), parts,
+                                         linear_soft});
+            } else {
+                preview_globals_piecewise_ = preview_globals_piecewise_ && entry.piecewise;
+            }
+        }
+        if (!sequence) return;
+        std::vector<SharedConstraintContext::PreviewTerm> terms;
+        for (int u = 0; u < unit_count_; ++u) {
+            UnitPreviewTerms& group = preview_terms_[u];
+            group.context = preview_term_context_[u];
+            group.parts = false;
+            group.soft_start = static_cast<std::uint32_t>(preview_cells_.size());
+            group.soft_count = 0;
+            terms.clear();
+            const std::size_t end = dispatch_live_end_[u];
+            if (group.plain) {
+                for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
+                    const PreviewTermEntry& compiled = preview_term_entry_[e];
+                    if (compiled.kind == kTermWholeHard) {
+                        terms.push_back({compiled.term, SharedConstraintContext::TermUse::Hard,
+                                         compiled.whole_weight, compiled.limit, 0.0});
+                    } else {
+                        terms.push_back({compiled.term, SharedConstraintContext::TermUse::Soft, 0,
+                                         0, dispatch_[e].weight});
+                        preview_cells_.push_back(dispatch_[e].c);
+                        ++group.soft_count;
+                    }
+                }
+                if (!part_globals_.empty()) {
+                    if (group.context == nullptr) group.context = everywhere;
+                    for (const PartGlobal& part : part_globals_) {
+                        terms.push_back(
+                                {part.term, SharedConstraintContext::TermUse::Raw, 0, 0, 0.0});
+                    }
+                    group.parts = true;
+                }
+            } else {
+                for (std::size_t e = dispatch_start_[u]; e < end; ++e) {
+                    const PreviewTermEntry& compiled = preview_term_entry_[e];
+                    if (compiled.slot < 0) continue;
+                    terms.push_back(
+                            {compiled.term, SharedConstraintContext::TermUse::Raw, 0, 0, 0.0});
+                }
+            }
+            if (terms.empty() || group.context == nullptr ||
+                !group.context->bind_preview_terms(u, terms.data(),
+                                                   static_cast<int>(terms.size()))) {
+                group.context = nullptr;
+                group.parts = false;
+            }
+        }
     }
 
     void reset_delta_groups(const Solution& solution) {
@@ -1785,7 +2082,8 @@ private:
             medium_units_ += medium - cache_soft_[idx];
             cache_soft_[idx] = medium;
         } else {
-            soft_units_ += checked_soft_contribution(value, name) - cache_soft_[idx];
+            const double change = checked_soft_contribution(value, name) - cache_soft_[idx];
+            soft_units_ += change;
             cache_soft_[idx] = value;
         }
     }
@@ -1913,6 +2211,11 @@ private:
     // they may only use what both shapes have (members_, no list Traits calls).
     bool previews_served() const {
         if (Traits::shape != Shape::Sequence || solution_ == nullptr) return false;
+        // Sampled at the last reset while no global was added since.
+        if (globals_previewed_for_ == global_constraints_.size()) return globals_previewed_;
+        return globals_serve_previews();
+    }
+    bool globals_serve_previews() const {
         for (std::size_t g = 0; g < global_constraints_.size(); ++g) {
             // A global at weight 0 is never asked (see preview_score): the
             // weight sampled at the last reset, the one the score uses.
@@ -1994,7 +2297,118 @@ private:
     // rounding apply_raw() uses. Piecewise constraints answer from their sums;
     // a candidate list is written out the first time a constraint needs it,
     // and only that list.
+    // Opens a preview pass on every shared context (SharedConstraintContext::
+    // preview_pass) and closes it on the way out.
+    struct PreviewPass {
+        const std::vector<SharedConstraintContext*>& contexts;
+        PreviewPass(const std::vector<SharedConstraintContext*>& list, std::uint64_t pass)
+            : contexts(list) {
+            for (SharedConstraintContext* context : contexts) context->preview_pass = pass;
+        }
+        ~PreviewPass() {
+            for (SharedConstraintContext* context : contexts) context->preview_pass = 0;
+        }
+    };
+
+    // One plain unit of a preview (UnitPreviewTerms::plain, served by its
+    // context): the contributions its context adds up for the candidate
+    // contents, in place of the unit's current totals (every live entry of a
+    // plain unit is one of its terms, so its totals are theirs). False when
+    // the context declines the call, or the unit's hard total does not fit an
+    // int64; nothing is changed then.
+    bool price_plain_unit(const UnitPreviewTerms& group, const PreviewRun& run, HardTotal& hard,
+                          double& soft, SharedConstraintContext::UnitPreview& answer) const {
+        const HardTotal& current = unit_hard_[run.unit];
+        if (!current.fits() || current.low() == std::numeric_limits<std::int64_t>::min()) {
+            return false;
+        }
+        if (!group.context->preview_unit(run.unit, run.pieces, run.count, answer)) return false;
+        hard.add(answer.hard);
+        hard.add(-current.low());
+        soft += answer.soft_total;
+        const double* cells =
+                cache_soft_.data() + static_cast<std::size_t>(run.unit) * unit_constraints_.size();
+        const std::uint32_t* soft_cells = preview_cells_.data() + group.soft_start;
+        for (std::uint32_t k = 0; k < group.soft_count; ++k) soft -= cells[soft_cells[k]];
+        return true;
+    }
+
+    // preview_score() for the common shape of a move: every touched unit is
+    // plain and every global asked follows from the units' parts or answers
+    // piecewise. The same terms as the general path below (equal to it
+    // within the soft tolerance, not necessarily bit for bit),
+    // without its bookkeeping for the cases that cannot occur here (a
+    // written-out list, a share class, a shaped term). False, with nothing
+    // changed, when one does occur after all: the general path then prices
+    // the move.
+    bool preview_plain(const PreviewRun* runs, int count, Score& out) const {
+        if (preview_terms_.empty() || !preview_globals_piecewise_) return false;
+        const std::size_t part_count = part_globals_.size();
+        // A pass lets the contexts keep a candidate for the components and
+        // globals asked one by one; the part globals and the units' own
+        // terms are asked once each and need none.
+        std::optional<PreviewPass> pass;
+        if (preview_globals_.size() != part_count)
+            pass.emplace(shared_context_list_, ++preview_pass_);
+        HardTotal hard = hard_units_;
+        double medium = medium_units_;
+        double soft = soft_units_;
+        std::int64_t part_delta[kMaxPartGlobals] = {0, 0, 0, 0};
+        SharedConstraintContext::UnitPreview answer;
+        for (int i = 0; i < count; ++i) {
+            const int unit = runs[i].unit;
+            const UnitPreviewTerms& group = preview_terms_[unit];
+            // A unit its context does not add up whole: the general path
+            // (what was asked of the contexts so far is only their scratch).
+            if (!group.plain || (part_count != 0 && !group.parts)) return false;
+            if (group.context == nullptr) {
+                if (dispatch_live_end_[unit] != dispatch_start_[unit]) return false;
+                continue;
+            }
+            if (!price_plain_unit(group, runs[i], hard, soft, answer)) return false;
+            // The parts are the unit's only Raw terms, in part_globals_ order.
+            for (std::size_t k = 0; k < part_count; ++k) {
+                part_delta[k] += answer.raw[k] - part_globals_[k].parts[runs[i].unit];
+            }
+        }
+        if (!preview_globals_.empty()) {
+            PreviewedUnit changes[2];
+            if (preview_globals_.size() != part_count) {
+                for (int i = 0; i < count; ++i) {
+                    changes[i] = {runs[i].unit, nullptr, runs[i].pieces, runs[i].count};
+                }
+            }
+            std::size_t part = 0;
+            for (const std::uint32_t g : preview_globals_) {
+                const GlobalScoreEntry& entry = global_score_[g];
+                double raw;
+                if (part < part_count && part_globals_[part].g == g) {
+                    const PartGlobal& part_global = part_globals_[part];
+                    raw = entry.constraint->cost() +
+                          part_global.factor * static_cast<double>(part_delta[part]);
+                    ++part;
+                    if (part_global.linear_soft) {
+                        // global_contribution() and accumulate() for a soft
+                        // global without shaping: the same product, checked.
+                        soft += checked_soft_contribution(entry.weight * raw,
+                                                          entry.constraint->name);
+                        continue;
+                    }
+                } else if (!entry.constraint->piecewise_preview_cost(*solution_, changes, count,
+                                                                     raw)) {
+                    return false;
+                }
+                accumulate(entry, global_contribution(entry, raw), hard, medium, soft);
+            }
+        }
+        out = fold_score(hard, medium, soft);
+        return true;
+    }
+
     Score preview_score(const PreviewRun* runs, int count) const {
+        Score plain;
+        if (preview_plain(runs, count, plain)) return plain;
+        const PreviewPass pass(shared_context_list_, ++preview_pass_);
         PreviewedUnit changes[2];
         auto materialize_run = [&](int i) {
             if (changes[i].members != nullptr) return;
@@ -2010,14 +2424,31 @@ private:
         HardTotal hard = hard_units_;
         double medium = medium_units_;
         double soft = soft_units_;
+        SharedConstraintContext::UnitPreview answer;
         for (int i = 0; i < count; ++i) {
             const int unit = changes[i].unit;
             const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
             // A constraint at weight 0 contributes nothing and is not asked.
             const UnitDispatchEntry* const end = dispatch_live_end(unit);
-            // The candidate raw cost of one entry: its piecewise answer, or
-            // cost() on the written-out list.
+            // What the unit's shared context answers in one call: all of a
+            // plain unit, or the raw costs of the entries that name a term.
+            const PreviewTermEntry* term_entry = nullptr;
+            if (!preview_terms_.empty() && preview_terms_[unit].context != nullptr) {
+                const UnitPreviewTerms& group = preview_terms_[unit];
+                if (group.plain) {
+                    if (price_plain_unit(group, runs[i], hard, soft, answer)) continue;
+                } else if (group.context->preview_unit(unit, runs[i].pieces, runs[i].count,
+                                                       answer)) {
+                    term_entry = preview_term_entry_.data();
+                }
+            }
+            // The candidate raw cost of one entry: its term, its piecewise
+            // answer, or cost() on the written-out list.
             auto candidate_raw = [&](const UnitDispatchEntry& entry) {
+                if (term_entry != nullptr) {
+                    const int slot = term_entry[&entry - dispatch_.data()].slot;
+                    if (slot >= 0) return static_cast<double>(answer.raw[slot]);
+                }
                 double raw;
                 if (!piecewise_[entry.c] ||
                     !entry.constraint->piecewise_cost(*solution_, unit, runs[i].pieces,
@@ -2027,26 +2458,48 @@ private:
                 }
                 return raw;
             };
-            begin_share_pass();
-            for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
-                const std::size_t idx = base + entry->c;
+            auto add_entry = [&](const UnitDispatchEntry& entry) {
+                const std::size_t idx = base + entry.c;
                 const double raw =
-                        is_shared(entry->kind)
-                                ? shared_value(*entry, [&] { return candidate_raw(*entry); })
-                                : candidate_raw(*entry);
-                const double value = unit_contribution(*entry, raw);
-                const std::string& name = entry->constraint->name;
-                if (entry->is_hard) {
+                        is_shared(entry.kind)
+                                ? shared_value(entry, [&] { return candidate_raw(entry); })
+                                : candidate_raw(entry);
+                const double value = unit_contribution(entry, raw);
+                const std::string& name = entry.constraint->name;
+                if (entry.is_hard) {
                     hard.add(round_hard_contribution(value, name) - cache_hard_[idx]);
-                } else if (kMediumFold.has_medium() && entry->is_medium) {
+                } else if (kMediumFold.has_medium() && entry.is_medium) {
                     medium += medium_contribution(value, name) - cache_soft_[idx];
                 } else {
                     soft += checked_soft_contribution(value, name) - cache_soft_[idx];
                 }
+            };
+            begin_share_pass();
+            const UnitDispatchEntry* entry = dispatch_begin(unit);
+            if (term_entry == nullptr) {
+                for (; entry != end; ++entry) add_entry(*entry);
+                continue;
+            }
+            // In dispatch order as always: the soft total is a sum of doubles.
+            for (const PreviewTermEntry* compiled = term_entry + (entry - dispatch_.data());
+                 entry != end; ++entry, ++compiled) {
+                if (compiled->kind != kTermGeneral) {
+                    const std::int64_t raw = answer.raw[compiled->slot];
+                    if (compiled->kind == kTermPlainSoft) {
+                        const double value = entry->weight * static_cast<double>(raw);
+                        soft += value - cache_soft_[base + entry->c];
+                        continue;
+                    }
+                    if (raw <= compiled->limit && raw >= -compiled->limit) {
+                        hard.add(compiled->whole_weight * raw - cache_hard_[base + entry->c]);
+                        continue;
+                    }
+                }
+                add_entry(*entry);
             }
         }
-        for (const GlobalScoreEntry& entry : global_score_) {
-            if (entry.weight == 0.0) continue;
+        for (const std::uint32_t g : preview_globals_) {
+            const GlobalScoreEntry& entry = global_score_[g];
             double raw;
             if (!entry.piecewise ||
                 !entry.constraint->piecewise_preview_cost(*solution_, changes, count, raw)) {
@@ -2173,6 +2626,21 @@ private:
     mutable std::vector<std::uint64_t> share_stamp_;
     mutable std::vector<double> share_value_;
     mutable std::uint64_t share_pass_ = 0;
+    // previews_served()'s answer about the globals, sampled at reset for
+    // globals_previewed_for_ of them (a global added since asks again).
+    bool globals_previewed_ = false;
+    std::size_t globals_previewed_for_ = static_cast<std::size_t>(-1);
+    std::vector<SharedConstraintContext*> unit_context_;    // per unit constraint; null = none
+    std::vector<SharedConstraintContext*> global_context_;  // per global constraint; null = none
+    std::vector<UnitPreviewTerms> preview_terms_;  // per unit; empty = not a sequence shape
+    std::vector<SharedConstraintContext*> preview_term_context_;  // per unit: its terms' context
+    std::vector<PreviewTermEntry> preview_term_entry_;            // per dispatch entry
+    std::vector<std::uint32_t> preview_cells_;    // the plain units' cache cells (UnitPreviewTerms)
+    std::vector<std::uint32_t> preview_globals_;  // into global_score_: the ones previews ask
+    std::vector<PartGlobal> part_globals_;        // of those, the ones read from the units' parts
+    bool preview_globals_piecewise_ = false;      // each of the others answers piecewise
+    // The last preview pass handed to the shared contexts (preview_score).
+    mutable std::uint64_t preview_pass_ = 0;
 
     Solution* solution_ = nullptr;
     // A move was applied since the last reset: what the moves leave out (unit
