@@ -336,6 +336,9 @@ on an idle machine at `--jobs 4` can differ. They were measured on 0.19.1, which
 with a vehicle's `max_end_time` (every VRPTW instance's depot closing time) on the constraint
 assembly. A newer engine solves every plan on the default constraint assembly, at 4.6 to 7.9
 times the steps per second of 0.19.1 on four of these instances (R101, C101, R1_10_1, RC2_10_1).
+That engine's default solve takes 0.97 to 1.18 times the cycles per step of the separate default
+calculator it replaced; in 30-second solves on eight Gehring & Homberger instances, two seeds
+each, the mean distance was 0.06% longer, with the largest losses on 800 and 1000 customers.
 
 <!-- vrptw:start -->
 ## Results: VRPTW

@@ -24,6 +24,18 @@ protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.fixedCost == 0; }
 
 public:
+    // No measure when some fixed cost is no whole number (below 2^53): such
+    // a plan prices the routes from the pieces alone (piecewise_cost()).
+    bool measurable(const VehicleRoutePlan& plan) const {
+        for (const Vehicle& vehicle : plan.vehicles) {
+            if (!wholeCost(vehicle.fixedCost)) return false;
+        }
+        return true;
+    }
+    static bool wholeCost(double fixed) {
+        return std::trunc(fixed) == fixed && std::fabs(fixed) < 0x1p53;
+    }
+
     // A route's cost is its vehicle's fixed cost when it holds a visit,
     // which the pieces of a preview tell without writing it out. A fixed
     // cost with a fraction is no whole raw cost: the measure declines, and
@@ -34,7 +46,7 @@ public:
             out = 0;
             return true;
         }
-        if (std::trunc(fixed) != fixed || std::fabs(fixed) >= 0x1p53) return false;
+        if (!wholeCost(fixed)) return false;
         out = static_cast<std::int64_t>(fixed);
         return true;
     }

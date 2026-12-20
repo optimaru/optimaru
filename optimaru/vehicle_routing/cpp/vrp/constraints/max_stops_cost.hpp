@@ -23,10 +23,14 @@ protected:
     bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxStops <= 0; }
 
 public:
+    // Reload stops do not count, and the route's visit count holds them: no
+    // measure on such a plan (cost() reads the written-out route). Set before
+    // the base registers the measure, which asks measurable().
     void on_reset(const VehicleRoutePlan& plan) override {
-        MeasuredUnitConstraint::on_reset(plan);
         reloads_ = plan.hasReloads();
+        MeasuredUnitConstraint::on_reset(plan);
     }
+    bool measurable(const VehicleRoutePlan& /*plan*/) const { return !reloads_; }
 
     // The visits of the candidate route, from its pieces. A plan with reload
     // stops (which do not count) has the route written out.

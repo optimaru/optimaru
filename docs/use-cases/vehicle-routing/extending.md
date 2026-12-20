@@ -379,7 +379,10 @@ when the route ends, which returns false where the sums cannot time the route. `
 never asked for the pool. Return false to decline: the engine then writes the route out and calls
 `cost()`. The base registers the measure in `on_reset()` (`RouteSumsContext::addMeasure`), but
 only when the component has a weight and some vehicle is in its scope (`costsNothingOn()`), so
-a limit no vehicle sets takes no place. Up to `RouteSumsContext::kMaxMeasures` (5) measures in a
+a limit no vehicle sets takes no place. A measure that would decline on every route of a plan
+says so in `measurable(plan)` and takes no place either: a declined measure sends the whole
+preview of that vehicle to the general path (`maxStopsCost` on a plan with reload stops,
+`vehicleFixedCost` when a fixed cost has a fraction). Up to `RouteSumsContext::kMaxMeasures` (5) measures in a
 plan are priced in the same call as the built-in terms (`preview_unit()`); past that a component
 answers its own previews (`piecewise_cost()`) from the same totals. `max_travel_time_cost`,
 `max_route_duration_cost`, `route_duration_cost` and `vehicle_fixed_cost` are measures too; a

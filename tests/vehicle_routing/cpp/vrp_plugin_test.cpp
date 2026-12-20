@@ -100,6 +100,8 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
+ConstraintAssembly copyOf(const std::string& name);  // below
+
 Score scoreWith(DecomposedCalculator& calculator, VehicleRoutePlan& plan) {
     calculator.rebuild(plan);
     return fromEngineScore(calculator.score());
@@ -368,30 +370,54 @@ void verifyPreviews() {
         // preview re-costs the full component set.
         // Run 1: a fixed cost with a fraction, which no route measure
         // answers (vehicleFixedCost answers from the pieces on its own).
-        for (int run = 0; run < 2; ++run) {
+        // Run 2: a break on every vehicle, so route ends are not read from
+        // the sums (the duration measures decline). Run 3: two more
+        // measured instances than the context has places for.
+        for (int run = 0; run < 4; ++run) {
             DecomposedCalculator calculator;
             ConstraintAssembly assembly = defaultConstraints();
             assembly.weight("routeDurationCost", 0.01);
+            if (run == 3) {
+                assembly.add_instances(
+                        std::move(copyOf("maxStopsCost").weight("maxStopsCost", 2.0)));
+                assembly.add_instances(
+                        std::move(copyOf("maxTravelTimeCost").weight("maxTravelTimeCost", 3.0)));
+            }
             for (Vehicle& vehicle : plan.vehicles) {
                 vehicle.maxStops = 6;
                 vehicle.maxTravelTime = 3 * 3600;
                 vehicle.maxRouteDuration = 5 * 3600;
-                vehicle.fixedCost = run == 0 ? 1000 : 999.5;
+                vehicle.fixedCost = run == 1 ? 999.5 : 1000;
+                if (run == 2) {
+                    vehicle.breaks = {Break{vehicle.departureTime + 3600,
+                                            vehicle.departureTime + 4 * 3600, 1800}};
+                }
             }
             assembly.into(calculator);
             optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
             const optimaru::testing::PreviewParity parity = optimaru::testing::run_preview_parity(
                     editor, calculator, /*seed=*/6 + run, /*trials=*/2000);
+            static const char* const kRuns[] = {
+                    "assembly with route policies", "route policies, a fixed cost with a fraction",
+                    "route policies and breaks", "route policies, seven measured instances"};
             check(parity.all_equal() && parity.previewed > 500 && parity.declined == 0,
-                  run == 0 ? "assembly with route policies: every preview equal to the applied "
-                             "score"
-                           : "route policies, a fixed cost with a fraction: every preview equal "
-                             "to the applied score");
+                  std::string(kRuns[run]) + ": every preview equal to the applied score");
+            if (run == 3) {
+                int unplaced = 0;
+                for (const auto& c : calculator.unit_constraint_list()) {
+                    unplaced += c->preview_term() < 0 && (c->name == "maxStopsCost" ||
+                                                          c->name == "maxTravelTimeCost")
+                                        ? 1
+                                        : 0;
+                }
+                check(unplaced == 2, "past five measures, two instances answer on their own");
+            }
             for (Vehicle& vehicle : plan.vehicles) {
                 vehicle.maxStops = 0;
                 vehicle.maxTravelTime = 0;
                 vehicle.maxRouteDuration = 0;
                 vehicle.fixedCost = 0;
+                vehicle.breaks.clear();
             }
         }
     }
@@ -527,10 +553,9 @@ void verifyPreviews() {
                         0.01, optimaru::Level::Soft);
             } else {
                 // In its place (four curves, all previewed from the sums):
-                const std::int64_t charge = std::int64_t{1}
-                                            << 47;  // one late visit is past the range
+                // One late visit is past the range: 2^47 at weight 64.
                 curved.emplace<LateCurveCost>(
-                        "hugeLateCharge", [charge](std::int64_t) { return charge; }, 64.0,
+                        "hugeLateCharge", [](std::int64_t) { return std::int64_t{1} << 47; }, 64.0,
                         optimaru::Level::Hard);
             }
             if (fifth) {
@@ -2123,7 +2148,12 @@ void verifyReloads() {
     {
         // Two reload stops at every depot, tight capacities.
         VehicleRoutePlan plan = buildRandomInstance(30, 4, /*seed=*/29);
-        for (Vehicle& vehicle : plan.vehicles) vehicle.capacity = 12;
+        // A max_stops on every vehicle too: reload stops do not count, so
+        // maxStopsCost takes no route measure and walks the route.
+        for (Vehicle& vehicle : plan.vehicles) {
+            vehicle.capacity = 12;
+            vehicle.maxStops = 6;
+        }
         for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
             for (int k = 0; k < 2; ++k) {
                 Visit visit;

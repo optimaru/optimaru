@@ -193,7 +193,9 @@ public:
         const VehicleRoutePlan& plan() const { return *self_->plan_; }
         const optimaru::ListPiece* pieces() const { return pieces_; }
         int pieceCount() const { return count_; }
-        // The visits on the route, reload stops included.
+        // The visits on the route, reload stops included: a measure that
+        // counts stops leaves out the reload stops itself (maxStopsCost
+        // takes no measure on a plan that has any).
         std::int64_t visits() const {
             std::int64_t n = 0;
             for (int i = 0; i < count_; ++i) n += pieces_[i].size();
@@ -917,6 +919,8 @@ struct SummedUnitConstraint : WithRouteSums<PerVehicleConstraint> {
 //     bool measure(const RouteSumsContext::Route& route, std::int64_t& out) const;
 // for a vehicle (never the pool, which costs 0), and its cost() on a
 // written-out route, which a preview falls back to when the measure declines.
+// `Derived` may hide measurable(plan) to take no measure on a plan where its
+// measure would decline.
 // Past RouteSumsContext::kMaxMeasures the component is asked on its own
 // (piecewise_cost) instead of with the unit's other terms.
 template <typename Derived>
@@ -927,8 +931,12 @@ struct MeasuredUnitConstraint : SummedUnitConstraint {
         SummedUnitConstraint::on_reset(plan);
         // At weight 0, or with no vehicle in scope (a limit no vehicle sets),
         // the component is never asked: it takes no place.
+        // A measure that would decline on every route of the plan takes no
+        // place either (Derived::measurable): a declined measure sends the
+        // unit's whole preview to the general path.
         const std::vector<int>* scope = this->scoped_units();
-        term_ = this->weight != 0.0 && scope != nullptr && !scope->empty()
+        term_ = this->weight != 0.0 && scope != nullptr && !scope->empty() &&
+                                static_cast<const Derived*>(this)->measurable(plan)
                         ? this->sums_->addMeasure(&measureOf, this)
                         : -1;
     }
@@ -944,6 +952,10 @@ struct MeasuredUnitConstraint : SummedUnitConstraint {
         return true;
     }
     int preview_term() const override { return term_; }
+
+    // Whether measure() can answer on this plan at all; a component whose
+    // measure declines on some plans says so here (on_reset, after the scope).
+    bool measurable(const VehicleRoutePlan& /*plan*/) const { return true; }
 
 private:
     static bool measureOf(const void* self, const RouteSumsContext::Route& route,
