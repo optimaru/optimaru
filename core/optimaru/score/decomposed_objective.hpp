@@ -173,10 +173,9 @@ struct SharedConstraintContext {
     //         declines the call (returns false) when |raw| > limit: the
     //         product would then leave the range the objective rounds
     //         exactly.
-    //   Soft  soft_weight * raw goes to UnitPreview::soft, at the term's
-    //         place among the unit's Soft terms, and is added to
-    //         UnitPreview::soft_total (in any order: the objective needs
-    //         the total within the soft tolerance, not bit for bit).
+    //   Soft  soft_weight * raw is added to UnitPreview::soft_total (in any
+    //         order: the objective needs the total within the soft
+    //         tolerance, not bit for bit).
     //   Raw   the raw cost goes to UnitPreview::raw, at the term's place
     //         among the unit's Raw terms: the objective shapes it itself
     //         (an exponent, an offset, a level that rounds), or reads it as a
@@ -196,7 +195,6 @@ struct SharedConstraintContext {
     struct UnitPreview {
         std::int64_t hard;
         double soft_total;
-        double soft[kMaxPreviewTerms];
         std::int64_t raw[kMaxPreviewTerms];
     };
     // The terms of `unit` until the next reset, in the order their answers

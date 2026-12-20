@@ -217,7 +217,7 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
         UnitProgram& program = programs_[static_cast<std::size_t>(unit)];
         program = UnitProgram{};
         const bool pool = static_cast<std::size_t>(unit) >= vehicleCount_;
-        std::uint8_t softs = 0, raws = 0;
+        std::uint8_t raws = 0;
         for (int i = 0; i < count; ++i) {
             const PreviewTerm& term = terms[i];
             const bool known = term.term >= 0 && term.term < kTermCount + curves_.count &&
@@ -237,7 +237,6 @@ struct RouteSumsContext final : optimaru::SharedConstraintContext {
                     break;
                 case TermUse::Soft:
                     program.softWeight[t] = term.soft_weight;
-                    program.softIndex[t] = softs++;
                     break;
                 case TermUse::Raw:
                     program.rawIndex[t] = raws++;
@@ -290,7 +289,6 @@ private:
                 hard += program.hardWeight[t] * value;
             }
             const double soft = program.softWeight[t] * static_cast<double>(value);
-            out.soft[program.softIndex[t]] = soft;
             total += soft;
             out.raw[program.rawIndex[t]] = value;
         }
@@ -305,7 +303,7 @@ private:
     }
 
     // The terms bound to a unit (PreviewTerm), by term: a Hard term's weight
-    // and limit, a Soft term's weight and place among the Soft answers, a Raw
+    // and limit, a Soft term's weight, a Raw
     // term's place among the Raw answers. A use a term does not have keeps
     // weight 0, no limit and the spare place.
     static constexpr std::uint8_t kSpare = SharedConstraintContext::kMaxPreviewTerms - 1;
@@ -315,14 +313,12 @@ private:
         std::int64_t hardWeight[kTermCapacity];
         std::int64_t limit[kTermCapacity];
         double softWeight[kTermCapacity];
-        std::uint8_t softIndex[kTermCapacity];
         std::uint8_t rawIndex[kTermCapacity];
         UnitProgram() {
             for (int t = 0; t < kTermCapacity; ++t) {
                 hardWeight[t] = 0;
                 limit[t] = kNoLimit;
                 softWeight[t] = 0.0;
-                softIndex[t] = kSpare;
                 rawIndex[t] = kSpare;
             }
         }
@@ -447,7 +443,6 @@ private:
                 hard += program.hardWeight[t] * value;
             }
             const double soft = program.softWeight[t] * static_cast<double>(value);
-            out.soft[program.softIndex[t]] = soft;
             total += soft;
             out.raw[program.rawIndex[t]] = value;
         }

@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -36,7 +37,9 @@ struct LateCurveCost final : detail::SummedUnitConstraint {
 
     LateCurveCost(std::string name, Curve curve, double weight = 1.0,
                   optimaru::Level level = optimaru::Level::Soft)
-        : SummedUnitConstraint(std::move(name), weight, level), curve_(std::move(curve)) {}
+        : SummedUnitConstraint(std::move(name), weight, level), curve_(std::move(curve)) {
+        if (!curve_) throw std::invalid_argument("LateCurveCost '" + this->name + "' has no curve");
+    }
 
     void on_reset(const VehicleRoutePlan& plan) override {
         SummedUnitConstraint::on_reset(plan);
