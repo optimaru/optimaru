@@ -1,10 +1,10 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`bs.solve(problem)`) scores the five default constraints at their default
-weights (the other three, `board_area_cost`, `shipping_cost` and `box_type_cost`, are opt-in:
-weight 0). This module is the alternative
-path next to it: pick constraints, change weights, change levels, shape the cost, and pass
-the list to `solve(problem, constraints=...)`.
+The default path (`bs.solve(problem)`) searches on the default assembly: the five default
+constraints at their default weights (the other three, `board_area_cost`, `shipping_cost`
+and `box_type_cost`, are opt-in: weight 0). This module is the alternative path next to it:
+pick constraints, change weights, change levels, shape the cost, and pass the list to
+`solve(problem, constraints=...)`.
 
 A constraint list reads one way: one class call per constraint::
 

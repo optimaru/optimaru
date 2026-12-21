@@ -224,11 +224,11 @@ board of a box can be larger than its volume (up to six times, for a box 1 unit 
 has no bound of its own: on an instance whose shipped board passes 2^53, a weight on
 `board_area_cost` is added up to the double's precision, like a fractional `cost`.
 
-The default path adds the soft level up exactly, also with a fractional `cost`. A solve
-with a constraint selection keeps one running soft total, as every use case does: a
-fractional `cost` next to a void of 10^12 is then kept to about 10^-4, which the result
-does not notice (the final score is a full recompute) but `full_assert`, which compares to
-10^-6, can report. Whole costs, or a coarser length unit, avoid it.
+The search keeps one running soft total, as every use case does: a fractional `cost` next
+to a void of 10^12 is then kept to about 10^-4, which the result does not notice (the final
+score is a full recompute, and the full recompute of a default solve adds the soft level up
+exactly, also with a fractional `cost`) but `full_assert`, which compares to 10^-6, can
+report. Whole costs, or a coarser length unit, avoid it.
 
 ## C++
 
@@ -238,8 +238,8 @@ does not notice (the final score is a full recompute) but `full_assert`, which c
   `box_weight_cost.hpp`, `void_volume_cost.hpp`, `box_cost.hpp`, `board_area_cost.hpp`,
   `shipping_cost.hpp`, `box_type_limit_cost.hpp`, `box_type_cost.hpp` (+ `common.hpp`); `optimaru/box_sizing/cpp/bs/constraints.hpp` assembles
   the default set (`defaultConstraints()`)
-- `score/score_calculator`: full recompute (the reference), and the checks of the facts
-- `score/incremental_calculator`: before/after hooks, O(1) per change
+- `score/score_calculator`: full recompute (the reference the default assembly is checked
+  against, and the final score of a default solve), and the checks of the facts
 - `construct/construction`: the greedy over the sizes
 - `search/moves/`: `CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove` (and their base, `open_set_move.hpp`)
 - `accept/reheating_late_acceptance.hpp`: late acceptance that starts over just below its best
@@ -250,7 +250,7 @@ does not notice (the final score is a full recompute) but `full_assert`, which c
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=box_sizing
 cmake --build build -j4
 ./build/box_sizing/bs_test         # per-constraint hand checks, refusals, the construction, the moves, the acceptor, optima of small instances (also priced by board and shipping)
-./build/box_sizing/bs_plugin_test  # plugin assembly == monolith, raw costs by hand, catalog, overrides, box_type_cost
+./build/box_sizing/bs_plugin_test  # default assembly == full recompute, raw costs by hand, catalog, overrides, box_type_cost
 ./build/box_sizing/bs_demo 2       # 2 s solve; prints the sizes to stock (exit 0 when feasible)
 ```
 
@@ -357,10 +357,11 @@ ruin-and-recreate kicks switched on, 19 instances end on the same result and one
 largest moves by 0.05%, a third of what its three seeds differ by.
 
 **Speed.** The construction takes 0.1 ms on the demo instance and 35 ms on 8,000 parcel
-sizes against 300 candidates. The search makes 1.9 million steps per second on the demo
-instance, 250 thousand on 1,000 parcel sizes and 25 thousand on 8,000: a step on the set of
-sizes reads every parcel once (parcels that the same boxes take are placed together), so a
-step costs what the instance holds.
+sizes against 300 candidates. The search makes 0.88 million steps per second on the demo
+instance, 127 thousand on 1,000 parcel sizes and 16 thousand on 8,000 (one thread of an
+Apple M4 Max, on the release after 0.19.1, the first with one scoring path): a step on the
+set of sizes reads every parcel once (parcels that the same boxes take are placed together),
+so a step costs what the instance holds.
 
 **With the board and the shipping cost.** The same 20 instances, billed: every box at
 divisor 5000, the parcels in three zones (one in three each), a rate table of ten breaks up
@@ -439,7 +440,7 @@ unassigned, which is nothing.
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 
