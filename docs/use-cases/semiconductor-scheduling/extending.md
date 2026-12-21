@@ -535,8 +535,10 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 | default solve, twenty-one constraints (step 5) | 94.9 thousand |
 | `get_constraints()`, twenty-one constraints (step 5) | 94.1 thousand |
 
-Each state of the tree is its own build of the extension, and the builds took turns so
-that the load of the machine fell on all of them alike. The differences between rows are
+The default solve and an explicit list run the same kind of assembly; they differ only in
+how it is asked for (`constraints=None` against a list), so the rows at weight 0 measure
+the same work. Each state of the tree is its own build of the extension, and the builds
+took turns so that the load of the machine fell on all of them alike. The differences between rows are
 within the spread of the runs (up to 6 thousand steps per second between runs of one row):
 the constraint costs nothing measurable. The old hand-written calculator, gone in the release
 after 0.19.1, ran the same 500,000 steps at 96.6 thousand in the same session, on the same

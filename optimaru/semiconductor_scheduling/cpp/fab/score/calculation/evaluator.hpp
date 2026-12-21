@@ -33,6 +33,11 @@ namespace fab {
 // reads changed. The tests check it on random move sequences.
 class ScheduleEvaluator {
 public:
+    ScheduleEvaluator() = default;
+    // Not copyable: current_ points into this object's own totals.
+    ScheduleEvaluator(const ScheduleEvaluator&) = delete;
+    ScheduleEvaluator& operator=(const ScheduleEvaluator&) = delete;
+
     void reset(const SemiconductorSchedule& schedule);
     // `row`'s decision value is changing (or has changed): before or after
     // the write, any number of times.

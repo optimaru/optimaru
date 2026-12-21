@@ -480,6 +480,14 @@ void testSuffixDecode() {
     evaluator.totals();
     const std::int64_t after = evaluator.decodedSteps();
     check(after - full < full, "a late change re-decodes fewer steps than a full decode");
+    // The totals are cached until the next change: asking again decodes
+    // nothing, and a change is seen at the next ask.
+    evaluator.totals();
+    check(evaluator.decodedSteps() == after, "a second ask without a change decodes nothing");
+    row.value = s.valueOf(0, s.slotOf(row.value));
+    evaluator.markChanged(last);
+    check(evaluator.totals() == ScoreCalculator::searchStateRawCosts(s),
+          "after a change the cached totals are those of the new values");
 }
 
 // --------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // fab_plugin_test — the plugin assembly (fab/constraints.hpp):
-//   (a) the default assembly == the monolithic score bit-for-bit, in data
+//   (a) the default assembly == the full recompute bit-for-bit, in data
 //       mode and in search mode, on 300 random states
 //   (b) plugin incremental == full recompute, per constraint, on random
 //       Editor walks in which every constraint becomes non-zero
@@ -82,7 +82,7 @@ void verifyAssemblyParity() {
         if (!(scoreWith(calculator, s) == ScoreCalculator::searchStateScore(s))) ++mismatches;
     }
     check(mismatches == 0,
-          "(a) default assembly == monolith on 300 random states (data + search mode)");
+          "(a) default assembly == full recompute on 300 random states (data + search mode)");
 }
 
 // (b)

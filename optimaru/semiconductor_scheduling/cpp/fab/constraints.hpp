@@ -65,9 +65,9 @@ namespace fab {
 //
 // This assembly is what solve(schedule) scores with, and it scores
 // bit-for-bit like ScoreCalculator (both read the same kDefaultWeight
-// constants). It is
-// also the domain's constraint catalog: constraint_info() reads the defaults
-// off it, so they live in the component constructors and nowhere else.
+// constants). It is also the domain's constraint catalog: constraint_info()
+// reads the defaults off it, so they live in the component constructors and
+// nowhere else.
 //
 //     DecomposedCalculator calc;
 //     defaultConstraints()

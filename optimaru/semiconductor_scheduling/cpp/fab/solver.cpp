@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include "fab/model/decoder.hpp"
 #include "fab/constraints.hpp"
+#include "fab/model/decoder.hpp"
 #include "fab/move/custom/priority_swap.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
