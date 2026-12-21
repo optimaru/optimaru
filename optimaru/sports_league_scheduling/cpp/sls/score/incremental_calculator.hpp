@@ -8,6 +8,7 @@
 
 #include "sls/model/domain.hpp"
 #include "optimaru/score/objective.hpp"
+#include "optimaru/score/run_rows.hpp"
 
 namespace sls {
 
@@ -69,9 +70,9 @@ private:
     std::vector<int> posInRound_;
 
     // Occupancy counters (same shapes as the full recompute's locals).
-    std::vector<int> homeCnt_;  // team x roundIndex
-    std::vector<int> awayCnt_;  // team x roundIndex
-    std::vector<int> pairCnt_;  // orderedPairId x roundIndex
+    optimaru::RunRows homeRuns_;  // team x roundIndex
+    optimaru::RunRows awayRuns_;  // team x roundIndex
+    std::vector<int> pairCnt_;    // orderedPairId x roundIndex
 
     // Raw running totals (all counted positive; weights and signs applied in
     // score).
@@ -96,10 +97,6 @@ private:
 
     void insert(int matchIndex, int round);
     void retract(int matchIndex, int round);
-
-    // Applies `delta` (+1/-1) to cnt[team][roundIndex] and updates
-    // consecutive_ by re-pricing the maximal run around roundIndex.
-    void bumpRun(std::vector<int>& cnt, int team, int roundIndex, int delta);
 
     std::size_t pairRoundOffset(int pairId, int roundIndex) const {
         return static_cast<std::size_t>(pairId) * indexCount_ + roundIndex;

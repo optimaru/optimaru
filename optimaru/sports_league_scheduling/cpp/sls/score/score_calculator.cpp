@@ -111,16 +111,17 @@ void ScoreCalculator::requireRoundsInRange(const LeagueSchedule& schedule) {
 
 std::int64_t ScoreCalculator::runPenalty(const std::vector<int>& cnt) {
     std::int64_t penalty = 0;
-    std::int64_t length = 0;
-    for (int c : cnt) {
-        if (c > 0) {
+    const int size = static_cast<int>(cnt.size());
+    int length = 0;
+    for (int i = 0; i < size; ++i) {
+        if (cnt[i] > 0) {
             ++length;
-        } else {
-            if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
+        } else if (length > 0) {
+            penalty += runCost(i - length, length);
             length = 0;
         }
     }
-    if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
+    if (length > 0) penalty += runCost(size - length, length);
     return penalty;
 }
 

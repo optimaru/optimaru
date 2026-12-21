@@ -297,7 +297,7 @@ and one for the round it joins. What that call is depends on the constraint:
 | --- | --- | --- | --- |
 | a sum of per-match terms | `PerMatchConstraint` | one `matchCost` call | step 2 |
 | a sum over pairs of matches on the same or the next round index | `RoundIndexPairConstraint`: the base keeps the matches of every round index, you write `marginal()` | one pass over the matches of the round indices the match can pair with | [`team_conflict_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/constraints/team_conflict_cost.hpp), [`home_to_away_hop_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/constraints/home_to_away_hop_cost.hpp) |
-| a run of round indices per team | `TeamSideRunConstraint` | one pass over that team's round indices | [`consecutive_home_matches_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/constraints/consecutive_home_matches_cost.hpp) |
+| a run of round indices per team | `TeamSideRunConstraint` | a walk over the run through the round index that turned occupied or empty (`optimaru::RunRows`); nothing when it stays occupied | [`consecutive_home_matches_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/constraints/consecutive_home_matches_cost.hpp) |
 | anything else across rounds | `optimaru::MemberChangeGlobalConstraint<LeagueSchedule>`: keep your own counters in `on_member_changed()` | what your update costs | [`repeat_match_on_next_day_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/constraints/repeat_match_on_next_day_cost.hpp) |
 
 A global's update must be exactly reversible: the engine undoes a rejected move by

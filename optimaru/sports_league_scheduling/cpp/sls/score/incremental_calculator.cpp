@@ -28,27 +28,6 @@ constexpr std::int64_t kEndHopWeight = kSoftWeight<AwayToEndHopCost>;
 // 1000-per-match penalty, workdayClassicMatchesCost's default).
 constexpr std::int64_t kClassicWeight = kSoftWeight<WorkdayClassicMatchesCost>;
 
-// Penalty of the count row segment [l, r] (both inclusive): sum of the
-// lengths of every maximal consecutive run covering >= MAX_CONSECUTIVE
-// distinct indices. Only presence matters (several matches on one round
-// index count once — see ScoreCalculator's runPenalty). The segment
-// boundaries always sit on zeros (or the row ends), so runs never extend
-// past them.
-std::int64_t regionPenalty(const std::vector<int>& cnt, std::size_t base, int l, int r) {
-    std::int64_t penalty = 0;
-    std::int64_t length = 0;
-    for (int i = l; i <= r; ++i) {
-        if (cnt[base + i] > 0) {
-            ++length;
-        } else {
-            if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
-            length = 0;
-        }
-    }
-    if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
-    return penalty;
-}
-
 }  // namespace
 
 void SportsLeagueIncrementalScoreCalculator::rebuild(LeagueSchedule& solution) {
@@ -58,8 +37,8 @@ void SportsLeagueIncrementalScoreCalculator::rebuild(LeagueSchedule& solution) {
 
     roundMatches_.assign(indexCount_, {});
     posInRound_.assign(solution.matches.size(), -1);
-    homeCnt_.assign(static_cast<std::size_t>(solution.teamCount()) * indexCount_, 0);
-    awayCnt_.assign(static_cast<std::size_t>(solution.teamCount()) * indexCount_, 0);
+    homeRuns_.reset(solution.teamCount(), indexCount_);
+    awayRuns_.reset(solution.teamCount(), indexCount_);
     pairCnt_.assign(static_cast<std::size_t>(solution.pairCount) * indexCount_, 0);
 
     teamConflict_ = 0;
@@ -80,22 +59,6 @@ void SportsLeagueIncrementalScoreCalculator::rebuild(LeagueSchedule& solution) {
         assign_[m] = round;
         if (round >= 0) insert(m, round);
     }
-}
-
-// Applies delta to cnt[team][roundIndex] and re-prices the maximal run around
-// roundIndex. The window [l, r] is bounded by zeros at positions != roundIndex
-// (or the row ends), which the delta cannot change — so pricing the same
-// window before and after the write captures the exact run merge/split/grow.
-void SportsLeagueIncrementalScoreCalculator::bumpRun(std::vector<int>& cnt, int team,
-                                                     int roundIndex, int delta) {
-    const std::size_t base = static_cast<std::size_t>(team) * indexCount_;
-    int l = roundIndex;
-    while (l > 0 && cnt[base + l - 1] > 0) --l;
-    int r = roundIndex;
-    while (r + 1 < indexCount_ && cnt[base + r + 1] > 0) ++r;
-    const std::int64_t before = regionPenalty(cnt, base, l, r);
-    cnt[base + roundIndex] += delta;
-    consecutive_ += regionPenalty(cnt, base, l, r) - before;
 }
 
 // Adds match `matchIndex` at round position `round`, accumulating the deltas
@@ -197,8 +160,8 @@ void SportsLeagueIncrementalScoreCalculator::insert(int matchIndex, int round) {
     }
 
     // hard 2 + 3: consecutive home/away runs.
-    bumpRun(homeCnt_, match.homeTeam, ri, +1);
-    bumpRun(awayCnt_, match.awayTeam, ri, +1);
+    consecutive_ += homeRuns_.change(match.homeTeam, ri, +1, ScoreCalculator::runCost) +
+                    awayRuns_.change(match.awayTeam, ri, +1, ScoreCalculator::runCost);
 
     posInRound_[matchIndex] = static_cast<int>(roundMatches_[ri].size());
     roundMatches_[ri].push_back(matchIndex);
@@ -217,8 +180,8 @@ void SportsLeagueIncrementalScoreCalculator::retract(int matchIndex, int round) 
     bucket.pop_back();
     posInRound_[matchIndex] = -1;
 
-    bumpRun(homeCnt_, match.homeTeam, ri, -1);
-    bumpRun(awayCnt_, match.awayTeam, ri, -1);
+    consecutive_ += homeRuns_.change(match.homeTeam, ri, -1, ScoreCalculator::runCost) +
+                    awayRuns_.change(match.awayTeam, ri, -1, ScoreCalculator::runCost);
 
     if (match.classicMatch && !schedule_->rounds[round].weekendOrHoliday) {
         --classic_;

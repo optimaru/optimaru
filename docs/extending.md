@@ -594,6 +594,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   the summed squared deviations rounded to six significant figures, so a
   running total and a recompute report the same score; see
   [`es/constraints/shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/constraints/shift_count_imbalance_cost.hpp).
+  A rule that charges runs of consecutive occupied positions (home games on
+  four rounds in a row, working days in a row) keeps the members per (row,
+  position) in an `optimaru::RunRows`
+  ([`score/run_rows.hpp`](../core/optimaru/score/run_rows.hpp)): `change()`
+  reprices only the run through a position that turned occupied or empty, with
+  the rule's own cost of one run; see sports league scheduling's
+  `TeamSideRunConstraint` in
+  [`sls/constraints/common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/constraints/common.hpp).
   All of
   knapsack's constraints are globals, for example
   [`ks/constraints/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp).
