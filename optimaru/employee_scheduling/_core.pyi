@@ -13,9 +13,9 @@ Cost plugin system
 ------------------
 Two ways to define the cost function:
 
-1. Built-in (hand-tuned): ``Solver(cfg).solve(schedule)`` — the eight default
-   constraints at weight 1, scored by a hand-written marginal-delta
-   incremental calculator (the fastest path).
+1. Default: ``Solver(cfg).solve(schedule)`` — the eight default constraints
+   at weight 1, searched on their default assembly (the components below),
+   one per parallel start.
 
 2. Assembled (plugin): build a :class:`DecomposedCalculator` from constraint
    specs (``optimaru.employee_scheduling.constraints``, one class per constraint) or by name
@@ -24,8 +24,7 @@ Two ways to define the cost function:
    constraint carries its own incremental (marginal-delta) evaluation and
    precomputes lookup tables at reset, so any assembly — custom weights,
    level overrides, shaped ``exponent != 1`` included — searches
-   incrementally out of the box, at ~0.9x the built-in step rate (effectively
-   parity).
+   incrementally out of the box, as the default does.
 
 The defaults (level, weight, reward) live in the C++ components and are
 reported by :func:`constraint_info`; the constraint factory accepts the 30 names of

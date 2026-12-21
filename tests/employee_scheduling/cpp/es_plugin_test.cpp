@@ -4,7 +4,7 @@
 //       catalog_info(defaultConstraints(), catalogConstraints()) == each
 //       component's kDefaultWeight / kDefaultLevel, reward and flippability;
 //       registry names are camelCase and map to the Python names
-//   (b) the default assembly reproduces the monolithic score bit-for-bit on
+//   (b) the default assembly reproduces the full recompute bit-for-bit on
 //       random assignments (including unassigned and pinned shifts); a pinned
 //       shift by hand (the four per-shift terms skip it, the pair terms and the
 //       imbalance count it); a ScoreChecks::Full solve on each path with
@@ -50,7 +50,6 @@
 
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
-#include "es/score/incremental_calculator.hpp"
 #include "es/score/score_calculator.hpp"
 #include "es/search/moves/eligible_employees.hpp"
 #include "es/search/moves/window_swap.hpp"
@@ -266,10 +265,10 @@ void verifyCatalog() {
 }
 
 // ---------------------------------------------------------------------------
-// (b) default assembly == monolith
+// (b) default assembly == full recompute
 // ---------------------------------------------------------------------------
-void verifyDefaultAssemblyEqualsMonolith() {
-    std::printf("== (b) default assembly == monolithic score ==\n");
+void verifyDefaultAssemblyEqualsFull() {
+    std::printf("== (b) default assembly == full recompute ==\n");
     EmployeeSchedule s = buildRoster(3);
     std::mt19937_64 rng(17);
     int mismatches = 0;
@@ -282,23 +281,24 @@ void verifyDefaultAssemblyEqualsMonolith() {
             s.shifts[i].pinned = round >= 100 && i % 5 == static_cast<std::size_t>(round % 5) &&
                                  s.shifts[i].employeeIndex >= 0;
         EmployeeSchedule copy = s;
-        const Score monolithic = ScoreCalculator::score(copy);
+        const Score full = ScoreCalculator::score(copy);
         DecomposedCalculator calc;
         addDefaultConstraints(calc);
         const Score plugin = score(calc, s);
-        if (!(monolithic.hard == plugin.hard && monolithic.soft == plugin.soft)) {
+        if (!(full.hard == plugin.hard && full.soft == plugin.soft)) {
             if (++mismatches <= 3)
-                std::printf("    round %d: monolith %s plugin %s\n", round, str(monolithic).c_str(),
+                std::printf("    round %d: full %s plugin %s\n", round, str(full).c_str(),
                             str(plugin).c_str());
         }
     }
     check(mismatches == 0,
           "300 random assignments (200 with pinned shifts): the default assembly equals the "
-          "monolith bit-for-bit");
+          "full recompute bit-for-bit");
 }
 
 // A pinned shift is settled: the four per-shift terms (required skill,
-// unavailability, undesired and desired day) skip it on both paths, the pair
+// unavailability, undesired and desired day) skip it in the full recompute and
+// the default assembly alike, the pair
 // terms and the shift-count imbalance count it. Worker 1 lacks Skill A, is
 // unavailable on day 1, avoids day 2 and wants day 3; Worker 2 has Skill A.
 EmployeeSchedule pinnedInstance() {
@@ -326,20 +326,21 @@ EmployeeSchedule pinnedInstance() {
 }
 
 void verifyPinnedShifts() {
-    std::printf("== (b2) pinned shifts on both paths ==\n");
+    std::printf(
+            "== (b2) pinned shifts: the full recompute, the assembly, both solve() overloads ==\n");
     // Hard: the movable missing skill (1) + the pinned overlap (240) + one shift
     // per day (1). Soft: imbalance over (7, 0), sqrt(49 - 49 / 2) = 4.94975.
     const Score expected{-242, -4.94975};
     {
-        EmployeeSchedule mono = pinnedInstance();
-        const Score monolithic = ScoreCalculator::score(mono);
+        EmployeeSchedule recomputed = pinnedInstance();
+        const Score full = ScoreCalculator::score(recomputed);
         EmployeeSchedule plug = pinnedInstance();
         DecomposedCalculator calc;
         addDefaultConstraints(calc);
         const Score plugin = score(calc, plug);
-        std::printf("    monolith %s plugin %s\n", str(monolithic).c_str(), str(plugin).c_str());
-        check(sameScore(monolithic, expected),
-              "monolith: pinned per-shift terms skipped, -242hard");
+        std::printf("    full %s plugin %s\n", str(full).c_str(), str(plugin).c_str());
+        check(sameScore(full, expected),
+              "full recompute: pinned per-shift terms skipped, -242hard");
         check(sameScore(plugin, expected), "default assembly: the same score");
     }
     // A solve on each path under ScoreChecks::Full: no move picks a pinned shift,
@@ -369,12 +370,12 @@ void verifyPinnedShifts() {
             std::printf("  ScoreCorruptionError: %s\n", e.what());
         }
         EmployeeSchedule copy = s;
-        const Score monolithic = ScoreCalculator::score(copy);
-        const std::string path = plugin ? "default assembly" : "monolithic";
-        check(!corrupted && sameScore(s.score, monolithic),
+        const Score full = ScoreCalculator::score(copy);
+        const std::string path = plugin ? "solve(schedule, calc)" : "solve(schedule)";
+        check(!corrupted && sameScore(s.score, full),
               "20000-step FULL_ASSERT " + path +
-                      " solve with every third shift pinned: "
-                      "the reported score == a monolithic recompute");
+                      " with every third shift pinned: "
+                      "the reported score == the full recompute");
     }
 }
 
@@ -460,6 +461,48 @@ void verifyIncrementalEqualsFull() {
     }
     check(mismatches == 0 && anyHard && anySoft,
           std::to_string(steps) + " random moves: incremental matched the full recompute");
+}
+
+// The default assembly without the table of shift pairs, as on a roster too
+// large for it (EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes): every
+// delta walks the employee's shifts.
+void verifyWithoutPairTable() {
+    std::printf("== (c2) the default assembly without the pair table == full recompute ==\n");
+    const std::size_t budget = EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes;
+    EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = 0;
+    EmployeeSchedule s = buildRoster(5);
+    std::mt19937_64 rng(456);
+    randomAssignment(s, rng, /*allowUnassigned=*/true);
+    ScoreCalculator::prepare(s);
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    optimaru::Editor<EmployeeSchedule> editor(s, calc);
+    const int employees = static_cast<int>(s.employees.size());
+    const int shifts = static_cast<int>(s.shifts.size());
+    int mismatches = 0;
+    bool anyHard = false;
+    const int steps = 5000;
+    for (int step = 0; step < steps; ++step) {
+        const int shift = static_cast<int>(rng() % shifts);
+        if (rng() % 4 == 0) {
+            const int other = static_cast<int>(rng() % shifts);
+            const int a = s.shifts[shift].employeeIndex, b = s.shifts[other].employeeIndex;
+            editor.assign(shift, b);
+            editor.assign(other, a);
+        } else {
+            editor.assign(shift, static_cast<int>(rng() % (employees + 1)) - 1);
+        }
+        EmployeeSchedule shadow = s;
+        const Score full = ScoreCalculator::score(shadow);
+        anyHard = anyHard || full.hard != 0;
+        if (!sameScore(editor.score(), full) && ++mismatches <= 3)
+            std::printf("    step %d: assembly %s full %s\n", step, str(editor.score()).c_str(),
+                        str(full).c_str());
+    }
+    EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = budget;
+    check(mismatches == 0 && anyHard && calc.delta_group_count() == 1,
+          std::to_string(steps) + " random moves, the delta group without its pair table: " +
+                  "the default assembly == the full recompute");
 }
 
 // ---------------------------------------------------------------------------
@@ -886,7 +929,7 @@ void verifyWindowPartnerOptions() {
     check(base.employee_window_partners == 1 && !base.employee_window_eligible_partners,
           "the options default to one partner drawn among all employees");
     for (const bool plugin : {false, true}) {
-        const std::string path = plugin ? "default assembly" : "monolithic";
+        const std::string path = plugin ? "solve(schedule, calc)" : "solve(schedule)";
         Solver::Config explicitDefaults = base;
         explicitDefaults.employee_window_partners = 1;
         explicitDefaults.employee_window_eligible_partners = false;
@@ -951,7 +994,8 @@ void verifyWindowSwapFromHeader() {
         std::mt19937_64 rng(17);
         randomAssignment(s, rng, /*allowUnassigned=*/false);
         for (std::size_t i = 0; i < s.shifts.size(); i += 5) s.shifts[i].pinned = true;
-        EmployeeSchedulingIncrementalScoreCalculator calc;
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
         optimaru::Editor<EmployeeSchedule> editor(s, calc, optimaru::ScoreChecks::Full);
         optimaru::Neighborhoods nearby;
         std::vector<int> noLists;
@@ -1004,9 +1048,10 @@ void verifyWindowSwapFromHeader() {
 
 int main() {
     verifyCatalog();
-    verifyDefaultAssemblyEqualsMonolith();
+    verifyDefaultAssemblyEqualsFull();
     verifyPinnedShifts();
     verifyIncrementalEqualsFull();
+    verifyWithoutPairTable();
     verifyScopedUnit();
     verifyLabels();
     verifyParallelFailureStopsWorkers();

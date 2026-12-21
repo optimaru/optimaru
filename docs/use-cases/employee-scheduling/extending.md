@@ -1,6 +1,6 @@
 # Employee scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path. Each step is
+Six steps, from a change that needs no build to a constraint on by default. Each step is
 complete by itself, so stop at the first one that does what you need. The engine contracts
 behind the steps are in [Extending a use case](../../extending.md); the model and its 30
 constraints are in the [guide](README.md) and in [python.md](python.md#the-constraints).
@@ -11,15 +11,14 @@ constraints are in the [guide](README.md) and in [python.md](python.md#the-const
 | [2](#2-a-new-constraint-from-one-function) | Add an opt-in constraint | one header, three lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | one Python test case, one line in the C++ walk, the catalog in the tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the compiled delta group |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | one line of C++, one of Python, the monolithic calculator |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | one line of C++, one of Python, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `unusedSkillCost`, for each assigned shift the skills its employee
 holds that some shift requires and this one does not. It keeps multi-skilled workers free for the
 shifts only they can take. Every snippet below was compiled and run, and every figure measured, on
-optimaru 0.4.3 (the step-5 `shiftSoftDelta()` snippet compiled and run again on 0.5.1, when the
-monolith began to skip pinned shifts); a later change to the solver moves the figures, not the
-steps. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
+the release after 0.19.1, the first with one scoring path; a later change to the solver moves the
+figures, not the steps. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
 
 ## How a schedule is scored
 
@@ -35,25 +34,25 @@ pick them. Python builds every pick through the **constraint factory**, `factory
 [`cpp/bindings.cpp`](../../../optimaru/employee_scheduling/cpp/bindings.cpp): one entry per
 Python name, which builds the component and reads its parameters.
 
-There are two scoring paths, and they give the same score for the same schedule
-(`es_plugin_test` checks it on 300 random assignments, some with unassigned shifts):
+Every solve searches on an assembly of components, one per pick, in `cpp/es/constraints/`:
 
 | | `es.solve(schedule)` | `es.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/es/score/score_calculator.cpp` and `cpp/es/score/incremental_calculator.cpp` | the assembly: one component per pick, `cpp/es/constraints/` |
+| Assembly | the default one, `defaultConstraints()` | the ones you list, defaults and opt-in alike, with your knobs and parameters |
 | C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` |
-| Constraints | the eight defaults | the ones you list, defaults and opt-in alike, with your knobs and parameters |
-| Steps per second | 3.42 million | 2.46 million |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/es/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 2.89 million | 2.87 million with the eight defaults |
 | Parallel starts | `parallel_solver_count` | one start |
 
-The JSON layer, `models.solve_request()`, and so the CP-SAT benchmark, always search on the
-assembly of `model_input.constraints`; only `es.solve(schedule)` without `constraints` and the C++
-`Solver::solve(schedule)` reach the monolithic calculators.
+The full recompute is the eight defaults written out by hand. `es_plugin_test` checks that it and
+the default assembly give the same score on 300 random assignments, some with unassigned shifts,
+and `es.calculate_score()` returns it. The JSON layer, `models.solve_request()`, and so the CP-SAT
+benchmark, search on the assembly of `model_input.constraints`.
 
 The speeds are the demo generator at the size of the benchmark's medium instance
 (`generate_demo_data(workers=24, days=28)`: 336 shifts, 24 workers), 2 million steps, one thread
-of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work on the assembly.
-Step 5 moves a constraint to the monolithic calculators.
+of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 add a constraint to the
+catalog; step 5 adds it to the default assembly and to the full recompute.
 
 ## 1. Change a constraint that exists
 
@@ -163,7 +162,7 @@ weight, each with a neutral default (so `catalogConstraints()` can build it), an
 tell its instances apart (`DayPatternCost`).
 
 The defaults live in these two constants and nowhere else: Python reads them through
-`es.constraint_info()`, and the monolithic calculator checks those of the defaults with
+`es.constraint_info()`, and the full recompute checks those of the defaults with
 `static_assert`s. `kDefaultLevel` is `Hard` or `Soft`. A hard constraint returns whole numbers,
 because a hard contribution is rounded per employee.
 
@@ -365,8 +364,8 @@ private:
 ```
 
 `cost()` sums the same row over the members, skipping pinned shifts. With the eight defaults and the
-constraint picked, the assembly went from 1.76 to 1.99 million steps per second. `on_reset()` ran
-three times per solve, for 200,000 steps as for 2 million. Under `full_assert` it runs at every
+constraint picked, the assembly went from 2.02 to 2.39 million steps per second. `on_reset()` ran
+twice per solve, for 200,000 steps as for 2 million. Under `full_assert` it runs at every
 check; 20,000 checked steps on the demo instance took about half a second.
 
 **Join the compiled delta group.** This is the fast path of this use case. The eight assignment
@@ -400,33 +399,33 @@ and fill its delta in `evaluate()`, next to the other per-shift terms:
             deltas[unusedSkillIndex_] = unusedSkill_->memberDelta(schedule, unit, entity);
 ```
 
-That took the assembly to 2.04 million steps per second, against 2.46 for the eight defaults
+That took the assembly to 2.46 million steps per second, against 2.87 for the eight defaults
 alone. The group declares `has_integral_raw_deltas()`, so every member's delta must be a whole
 number; a count is.
 
 Do both halves or neither. A `GroupableAssignmentConstraint` the group does not know marks it
 unsupported, and then no group is formed at all: `delta_group_count` of the calculator fell from 1
-to 0, and the assembly dropped to 1.45 million steps per second, slower than the constraint with no
+to 0, and the assembly dropped to 1.67 million steps per second, slower than the constraint with no
 delta. Picking a member twice switches the group off in the same way (`delta_group_count` 0). A
 scoped pick (`ScopedUnit`) stays out of the group and runs on its own `delta_cost()`; the group
 still forms for the others.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve. Then `es.solve(schedule)` must score it,
-and `es.solve(schedule)` scores with the monolithic calculators: 1.4 times the steps per second of
-the assembly, and the only path that runs parallel starts. A request that leaves out `constraints` gets
-`models.default_constraints()`, which is built from `get_constraints()`, so it picks up the constraint as
-well.
+Do this when the constraint should be on in every solve. `es.solve(schedule)` searches on the
+default assembly, so the constraint has to be in it, and reports the full recompute's score, so the
+recompute has to add it too. A request that leaves out `constraints` gets
+`models.default_constraints()`, which is built from `get_constraints()`, so it picks up the
+constraint as well.
 
-`es_plugin_test` compares the default assembly with the monolithic calculators on random
-assignments, so it fails from the moment the constraint is a default until both sides agree.
+`es_plugin_test` compares the default assembly with the full recompute on random assignments, so
+it fails from the moment the constraint is a default until both sides agree.
 
 **1. The default set.** Add `assembly.emplace<UnusedSkillCost>();` to `defaultConstraints()`,
 before `ShiftCountImbalanceCost` (the default rows list unit constraints before globals), and keep
 its line in `catalogConstraints()`: `catalog_info()` checks that both declare it alike and throws if
 not. In `constraints.py`, put `unused_skill_cost` in `_DEFAULTS` at the same place. The weight stays
-1: the monolithic calculator adds every default at weight 1 in `int64`.
+1: the full recompute adds every default at weight 1 in `int64`.
 
 **2. The term**, in `cpp/es/score/score_calculator.cpp`. Include the header and `<bitset>`, add the
 weight and the level to the two `static_assert`s, and add the term to
@@ -443,22 +442,19 @@ std::int64_t ScoreCalculator::shiftSoftDelta(const Employee& emp, const Shift& s
 }
 ```
 
-That is all for a term per (employee, shift). `incremental_calculator.cpp` builds a table of
-`shiftHardPenalty()` and `shiftSoftDelta()` per employee and shift in `rebuild()` and reads it
-on every move, so the new term costs nothing per step: the default path ran at 3.53 million
-steps per second with the ninth constraint, against 3.42 without. With the term left out, the parity
-check failed on its first round (monolith `-2881.39697soft`, assembly `-2968.39697soft`); with
-it, `es_plugin_test` passes.
+With the constraint in `defaultConstraints()` and the term left out, the parity check failed on its
+first round (full recompute `-2881.39697soft`, assembly `-2968.39697soft`); with the term, it passes.
+The search does not read the recompute: the default solve ran at 2.40 million steps per second with
+the ninth constraint, as the picks of step 4 did, and ended on the same score, since it is the same
+assembly.
 
 `shiftSoftDelta()` and `shiftHardPenalty()` return 0 for a pinned shift before any term, so the
 new term skips pinned shifts as its component does, and as the other per-shift terms do on both
 paths. The parity check pins shifts in 200 of its 300 rounds.
 
-A hard pair constraint goes into `ScoreCalculator::pairHardPenalty()`, which the incremental
-calculator caches per pair of shifts (within a memory budget). A constraint about runs, weeks or
-several employees has no place in these tables: it needs its own state in
-`incremental_calculator.cpp` (`before_assign()`, `after_assign()`, `score()`), as
-`shiftCountImbalanceCost` has (`balSum_`, `balSumSq_`).
+A hard pair constraint goes into `ScoreCalculator::pairHardPenalty()`. A constraint about runs,
+weeks or several employees adds its own sum to `ScoreCalculator::score()`, as
+`shiftCountImbalanceCost` does.
 
 **3. What else moves.** A ninth default changes the default set and every default score:
 
@@ -508,31 +504,29 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
     config.run.parallel_solver_count = 1
-    # config.custom_moves.guided = False    # makes both paths take the same steps: a check
     start = time.perf_counter()
     es.solve(schedule, config=config, constraints=picked)
     seconds = time.perf_counter() - start
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-Each path repeats itself exactly, but the two do not take the same steps: guided moves pick from
-the list of employees with a hard violation, which the monolith and the assembly keep in
-different orders. Both ended on `0hard/23040soft` here, but not at 200,000 steps (23039 and
-23040). With `config.custom_moves.guided = False` they took the same steps and ended on the same score,
-before step 2 and after step 5 alike; if they differ then, the two paths no longer score alike.
+With the eight defaults both lines search on the same assembly, so they take the same steps and end
+on the same score, `0hard/23040soft`; with the constraint of step 2 picked as well, the second
+ended on `0hard/22652.2641soft`.
 
 | Measured at the medium size, median of three runs | Steps per second |
 | --- | --- |
-| default path, eight constraints | 3.42 million |
-| assembly, eight constraints | 2.46 million |
-| assembly, eight + the constraint of step 2 (`cost()` alone) | 1.76 million |
-| assembly, eight + the constraint with the table and delta of step 4 | 1.99 million |
-| assembly, eight + the constraint as a group member the group does not know | 1.45 million |
-| assembly, eight + the constraint in the delta group (step 4) | 2.04 million |
-| default path, nine constraints (step 5) | 3.53 million |
+| default path, eight constraints | 2.89 million |
+| assembly, eight constraints | 2.87 million |
+| assembly, eight + the constraint of step 2 (`cost()` alone) | 2.02 million |
+| assembly, eight + the constraint with the table and delta of step 4 | 2.39 million |
+| assembly, eight + the constraint as a group member the group does not know | 1.67 million |
+| assembly, eight + the constraint in the delta group (step 4) | 2.46 million |
+| default path, nine constraints (step 5) | 2.40 million |
 
-The builds ran in turn, one run each per round, while other jobs shared the machine. The runs of
-a row differed by up to 3%, so the two default path rows are one figure.
+The rows come from six builds, one for each state of the example, measured one after the other.
+The runs of a row differed by up to 3%, and the eight-constraint figures of the builds by up to 5%,
+so the first two rows are one figure.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare scores at
 the same budget over several seeds, before and after:
@@ -545,7 +539,7 @@ for seed in range(1, 6):
 ```
 
 There is no quality bench binary. `./build/employee_scheduling/es_demo 14 5 10` checks the
-monolith's hand cases, then solves a generated roster (14 days, 5 shifts a day) for 10 seconds
+full recompute's hand cases, then solves a generated roster (14 days, 5 shifts a day) for 10 seconds
 on the default path. Against CP-SAT:
 `uv run employee-scheduling-compare --seconds 10 --workers 8` in
 `benchmarks/employee-scheduling/cpsat`

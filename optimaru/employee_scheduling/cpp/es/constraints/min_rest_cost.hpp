@@ -9,7 +9,7 @@ namespace es {
 // minutes below `minGapMinutes` (default 600 = 10 hours), summed over every
 // pair of its non-overlapping shifts (a zero gap counts), so 0 = every two
 // shifts are at least `minGapMinutes` apart. The default threshold matches
-// the monolithic score calculator bit-for-bit.
+// the full recompute (ScoreCalculator) bit-for-bit.
 struct MinRestCost final : GroupableAssignmentConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;

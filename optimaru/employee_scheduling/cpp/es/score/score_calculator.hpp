@@ -8,10 +8,10 @@
 
 namespace es {
 
-// score does a full recompute. The per-constraint building blocks are
-// exposed as static helpers so the incremental evaluator (IncrementalScore) and
-// the full recompute share exactly the same logic -- the incremental score is
-// then correct by construction.
+// score does a full recompute: the reference the default constraint assembly
+// is checked against, and the final score of Solver::solve(schedule). The
+// per-constraint building blocks are exposed as static helpers so the
+// constraint components and the full recompute share exactly the same logic.
 class ScoreCalculator {
 public:
     static constexpr Minutes MIN_REST_MINUTES = 10 * 60;  // "at least 10 hours"
