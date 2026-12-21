@@ -1,16 +1,20 @@
 // Shared test fixtures for mc_test and mc_plugin_test: the check() harness,
-// the hand-calculated instances and a seeded random instance generator.
+// the catalog names and unit costs of the default assembly, the
+// hand-calculated instances and a seeded random instance generator.
 #ifndef MC_TEST_FIXTURES_HPP
 #define MC_TEST_FIXTURES_HPP
 
 #include <cmath>
 #include <cstdint>
+#include <cstddef>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <random>
 #include <string>
 #include <vector>
 
+#include "mc/constraints.hpp"
 #include "mc/model/domain.hpp"
 #include "mc/score/score_calculator.hpp"
 #include "optimaru/testing/check.hpp"
@@ -24,6 +28,35 @@ using optimaru::testing::failures;
 
 inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && a.soft == b.soft;
+}
+
+// The catalog order, which is the default assembly's.
+inline const char* const kConstraintNames[] = {
+        "fixedPartitionCost",      "samePartitionPairsCost", "differentPartitionPairsCost",
+        "partitionSizeBoundsCost", "partitionImbalanceCost", "cutWeightCost"};
+inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
+
+// Each component's unit costs, in the assembly's order.
+inline std::vector<std::vector<double>> unitCosts(const DecomposedCalculator& calculator) {
+    std::vector<std::vector<double>> costs;
+    for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
+    return costs;
+}
+
+// The unit costs the default assembly must report for `raw` (the full
+// recompute), in catalog order: [side 0, side 1] for the four unit
+// constraints, one total for the imbalance and the cut reward (-cut). A
+// constraint missing here makes the list differ from unitCosts() in length.
+inline std::vector<std::vector<double>> expectedUnitCosts(const RawCosts& raw) {
+    auto sides = [](const std::int64_t (&costs)[kSideCount]) {
+        return std::vector<double>{static_cast<double>(costs[0]), static_cast<double>(costs[1])};
+    };
+    return {sides(raw.fixed),
+            sides(raw.same),
+            sides(raw.different),
+            sides(raw.size),
+            {static_cast<double>(raw.imbalance)},
+            {-static_cast<double>(raw.cut)}};
 }
 
 inline MaxCutProblem graph(std::vector<std::string> ids, std::vector<Edge> edges) {

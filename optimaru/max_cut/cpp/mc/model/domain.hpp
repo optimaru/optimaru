@@ -56,7 +56,7 @@ struct VertexPair {
 // MaxCutProblem  (solution; the vertices are the entities)
 // ---------------------------------------------------------------------------
 // Unassigned vertices (side == -1) follow one rule everywhere — the
-// monolithic calculators, the plugin components and Python's raw _core
+// full recompute, the constraint components and Python's raw _core
 // functions (the package-level calculate_score / constraint_costs refuse a
 // partial partition instead):
 //   * it is in no side: it adds nothing to the cut, the sizes, the imbalance,
@@ -99,8 +99,7 @@ struct MaxCutProblem {
     // --- derived data, rebuilt by ScoreCalculator::prepare ----------------
     // Every entry point (solve, score, the Python constraint_costs)
     // re-runs prepare, so a problem edited after a solve is never scored
-    // against stale indexes. The incremental calculator and the components
-    // read these.
+    // against stale indexes. The constraint components read these.
     bool prepared = false;
     // CSR adjacency without self-loops (each parallel edge once per
     // endpoint): neighbours of v are adjVertex[adjStart[v] .. adjStart[v+1]).

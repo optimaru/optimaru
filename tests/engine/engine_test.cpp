@@ -1953,6 +1953,111 @@ void testMemberChangeGlobalConstraint() {
     check(thrown, "on_unit_changed, which the objective never calls for it, throws");
 }
 
+// The squared loads again, with a move between two workers taken as one
+// on_member_moved call; it counts the calls of both kinds.
+struct TaMovedBalance final : optimaru::MemberChangeGlobalConstraint<TaskAssignment> {
+    TaMovedBalance() : MemberChangeGlobalConstraint("movedBalance", 1.0, optimaru::Level::Soft) {}
+    std::vector<long> counts;
+    long squares = 0;
+    int changed = 0;
+    int moved = 0;
+    void reset(const TaskAssignment&,
+               const std::vector<std::vector<int>>& members_per_unit) override {
+        counts.clear();
+        squares = 0;
+        for (const auto& m : members_per_unit) {
+            counts.push_back(static_cast<long>(m.size()));
+            squares += counts.back() * counts.back();
+        }
+    }
+    void step(int unit, long by) {
+        const long before = counts[unit];
+        counts[unit] += by;
+        squares += counts[unit] * counts[unit] - before * before;
+    }
+    void on_member_changed(const TaskAssignment&, int unit, const std::vector<int>&, int,
+                           bool joined) override {
+        ++changed;
+        step(unit, joined ? 1 : -1);
+    }
+    void on_member_moved(const TaskAssignment&, int, int from_unit,
+                         const std::vector<int>& from_members, int to_unit,
+                         const std::vector<int>& to_members) override {
+        ++moved;
+        // Both units' members are up to date when the call comes.
+        if (static_cast<long>(from_members.size()) != counts[from_unit] - 1 ||
+            static_cast<long>(to_members.size()) != counts[to_unit] + 1) {
+            ++stale;
+        }
+        step(from_unit, -1);
+        step(to_unit, 1);
+    }
+    double cost() const override { return static_cast<double>(squares); }
+    int stale = 0;
+};
+
+void testMemberMovedHook() {
+    std::printf("== MemberChangeGlobalConstraint::on_member_moved ==\n");
+    TaskAssignment s = buildTaskInstance();
+    for (int t = 0; t < 6; ++t) s.assignment[t] = t % 4;
+    auto calc = std::make_unique<optimaru::DecomposedObjective<TaskAssignment>>();
+    auto owned = std::make_unique<TaMovedBalance>();
+    TaMovedBalance& global = *owned;
+    calc->add(std::move(owned));
+    // The default on_member_moved: a leave, then a join.
+    auto plain = std::make_unique<optimaru::DecomposedObjective<TaskAssignment>>();
+    plain->emplace<TaJoinBalance>();
+    calc->rebuild(s);
+    plain->rebuild(s);
+    auto change = [&](int entity, int value) {
+        calc->before_assign(entity);
+        plain->before_assign(entity);
+        s.assignment[entity] = value;
+        calc->after_assign(entity);
+        plain->after_assign(entity);
+    };
+    std::mt19937_64 rng(11);
+    bool agrees = true;
+    int moves = 0;
+    int lone = 0;
+    for (int step = 0; step < 2000; ++step) {
+        const int task = static_cast<int>(rng() % 6);
+        const int worker = (rng() % 8 == 0) ? -1 : static_cast<int>(rng() % 4);
+        const int from = s.assignment[task];
+        if (from == worker) continue;
+        (from >= 0 && worker >= 0 ? moves : lone) += 1;
+        change(task, worker);
+        if (!(calc->score() == plain->score())) agrees = false;
+    }
+    check(agrees && moves > 0 && lone > 0,
+          "an override and the default (a leave, then a join) score alike, 2000 changes");
+    check(global.moved == moves && global.changed == lone,
+          "a move between two units is one on_member_moved; a lone leave or join is one "
+          "on_member_changed");
+    check(global.stale == 0, "on_member_moved sees both units' members updated");
+
+    // A batched swap of two tasks between workers 1 and 2, rolled back by the
+    // inverse writes: four moves, and the aggregate is back where it was.
+    change(0, 1);
+    change(1, 2);
+    const Score before = calc->score();
+    const int movedBefore = global.moved;
+    calc->begin_trial();
+    calc->begin_batch();
+    change(0, 2);
+    change(1, 1);
+    calc->end_batch();
+    const bool moveAgrees = calc->score() == plain->score();
+    calc->begin_rollback();
+    calc->begin_batch();
+    change(1, 2);
+    change(0, 1);
+    calc->end_batch();
+    calc->end_trial(false);
+    check(moveAgrees && global.moved == movedBefore + 4 && calc->score() == before,
+          "... inside a batch too, and a rolled-back swap restores it");
+}
+
 // The squared loads again, kept by a shared context that hears every join
 // and leave itself; two globals read it and are sent no change.
 struct TaLoadContext final : optimaru::SharedConstraintContext {
@@ -4829,6 +4934,7 @@ int main() {
     testExpandedMoves();
     testDecomposedDeltaCalculator();
     testMemberChangeGlobalConstraint();
+    testMemberMovedHook();
     testContextHearsMemberChanges();
     testContextGlobalConstraint();
     testOccupancyGrid();

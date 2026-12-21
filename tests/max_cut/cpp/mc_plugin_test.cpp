@@ -1,8 +1,8 @@
 // Plugin-assembly tests (mc/constraints.hpp), engine test/ style.
-//   (a) monolith vs plugin: the default assembly == ScoreCalculator bit for
+//   (a) the default assembly == ScoreCalculator (the full recompute) bit for
 //       bit on random assignments (-1 sides included), the score and every
 //       unit cost (== ScoreCalculator::rawCosts)
-//   (b) plugin incremental == full recompute: random moves through the
+//   (b) assembly incremental == full recompute: random moves through the
 //       engine's Editor protocol, with the defaults and with the
 //       opt-in imbalance switched on; after each move the score and every
 //       unit cost equal the full recompute's, and every constraint is
@@ -52,36 +52,11 @@ Score scoreWith(DecomposedCalculator& calculator, MaxCutProblem& problem) {
     return calculator.score();
 }
 
-std::vector<std::vector<double>> rawTotals(const DecomposedCalculator& calculator) {
-    std::vector<std::vector<double>> totals;
-    for (const auto& entry : calculator.constraint_costs()) totals.push_back(entry.unit_costs);
-    return totals;
-}
-
-// The unit costs the default assembly must report for `raw` (the monolith's
-// full recompute), in catalog order: [side 0, side 1] for the four unit
-// constraints, one total for the imbalance and the cut reward (-cut).
-std::vector<std::vector<double>> expectedUnitCosts(const RawCosts& raw) {
-    auto sides = [](const std::int64_t (&costs)[kSideCount]) {
-        return std::vector<double>{static_cast<double>(costs[0]), static_cast<double>(costs[1])};
-    };
-    return {sides(raw.fixed),
-            sides(raw.same),
-            sides(raw.different),
-            sides(raw.size),
-            {static_cast<double>(raw.imbalance)},
-            {-static_cast<double>(raw.cut)}};
-}
-
-const char* const kCatalogNames[] = {"fixedPartitionCost",          "samePartitionPairsCost",
-                                     "differentPartitionPairsCost", "partitionSizeBoundsCost",
-                                     "partitionImbalanceCost",      "cutWeightCost"};
-
 // -------------------------------------------------------------------------
-// (a) Monolith vs plugin.
+// (a) The default assembly vs the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
     int costMismatches = 0;
     const int assignments = 500;
@@ -91,17 +66,17 @@ void verifyAssemblyParity() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score plugin = scoreWith(calculator, p);
-        const Score monolith = ScoreCalculator::score(p);
-        if (!sameScore(plugin, monolith) && ++mismatches <= 3) {
-            std::printf("  MISMATCH #%d: plugin=%s monolith=%s\n", k, plugin.str().c_str(),
-                        monolith.str().c_str());
+        const Score full = ScoreCalculator::score(p);
+        if (!sameScore(plugin, full) && ++mismatches <= 3) {
+            std::printf("  MISMATCH #%d: plugin=%s full=%s\n", k, plugin.str().c_str(),
+                        full.str().c_str());
         }
-        if (rawTotals(calculator) != expectedUnitCosts(ScoreCalculator::rawCosts(p)) &&
+        if (unitCosts(calculator) != expectedUnitCosts(ScoreCalculator::rawCosts(p)) &&
             ++costMismatches <= 3)
             std::printf("  RAW COST MISMATCH #%d\n", k);
     }
-    check(mismatches == 0,
-          std::to_string(assignments) + " random assignments (-1 included): plugin == monolith");
+    check(mismatches == 0, std::to_string(assignments) +
+                                   " random assignments (-1 included): plugin == full recompute");
     check(costMismatches == 0,
           std::to_string(assignments) +
                   " random assignments: every unit cost == ScoreCalculator::rawCosts");
@@ -109,16 +84,16 @@ void verifyAssemblyParity() {
 }
 
 // -------------------------------------------------------------------------
-// (b) Plugin incremental == full recompute, per constraint.
+// (b) Assembly incremental == full recompute, per constraint.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute, per constraint ==\n");
-    // Two assemblies: the defaults (compared with the monolith's score) and
+    std::printf("== (b) Assembly incremental == full recompute, per constraint ==\n");
+    // Two assemblies: the defaults (compared with the full recompute) and
     // the opt-in imbalance switched on at weight 1, so its incremental term
     // also reaches the score: hard -(fixed + same + different + size), soft
     // cut - imbalance.
     for (const bool imbalanceOn : {false, true}) {
-        int nonZero[6] = {0, 0, 0, 0, 0, 0};
+        int nonZero[kConstraintCount] = {};
         int mismatches = 0;
         int costMismatches = 0;
         int moves = 0;
@@ -163,12 +138,12 @@ void verifyIncremental() {
                                 static_cast<unsigned long long>(seed), step,
                                 incremental.str().c_str(), full.str().c_str());
                 }
-                const std::vector<std::vector<double>> costs = rawTotals(calculator);
+                const std::vector<std::vector<double>> costs = unitCosts(calculator);
                 if (costs != expectedUnitCosts(raw) && ++costMismatches <= 3) {
                     std::printf("  RAW COST MISMATCH seed %llu step %d\n",
                                 static_cast<unsigned long long>(seed), step);
                 }
-                for (std::size_t c = 0; c < costs.size() && c < 6; ++c) {
+                for (std::size_t c = 0; c < costs.size() && c < kConstraintCount; ++c) {
                     bool any = false;
                     for (const double cost : costs[c]) any = any || cost != 0.0;
                     nonZero[c] += any ? 1 : 0;
@@ -182,8 +157,8 @@ void verifyIncremental() {
         check(costMismatches == 0,
               std::to_string(moves) +
                       " random moves, every unit cost == ScoreCalculator::rawCosts" + assembly);
-        for (int c = 0; c < 6; ++c) {
-            check(nonZero[c] > 0, std::string(kCatalogNames[c]) + " non-zero on " +
+        for (std::size_t c = 0; c < kConstraintCount; ++c) {
+            check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
                                           std::to_string(nonZero[c]) + "/" + std::to_string(moves) +
                                           " moves" + assembly);
         }
@@ -353,7 +328,7 @@ void verifyFullAssertSolve() {
                             "FULL_ASSERT plugin solve (flips, swaps, ALNS kicks)")) {
             MaxCutProblem rescored = p;
             check(sameScore(p.score, ScoreCalculator::score(rescored)),
-                  "plugin-reported score == monolithic full recompute");
+                  "plugin-reported score == the full recompute");
         }
     }
     {
@@ -407,7 +382,7 @@ void verifyAssemblyBuilder() {
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, p), ScoreCalculator::score(p)),
-          "defaultConstraints() alone == the monolithic score");
+          "defaultConstraints() alone == the full recompute");
     bool threw = false;
     try {
         defaultConstraints().weight("cutWeightCosts", 4);
@@ -482,7 +457,7 @@ void verifyRawCostsByHand() {
               "a different self-pair: [0, 1]");
     }
     {
-        // The -1 rules, the same as the monolith's (mc/model/domain.hpp).
+        // The -1 rules, the same as the full recompute's (mc/model/domain.hpp).
         MaxCutProblem p = graph({"A", "B", "C"}, {{0, 1, 4}, {1, 2, 5}});
         p.fixedSide[2] = 1;
         p.samePartitionPairs = {{0, 1}, {1, 0}};

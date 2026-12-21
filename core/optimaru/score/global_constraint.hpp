@@ -62,6 +62,19 @@ struct GlobalConstraint : ConstraintMetadata {
                                    bool /*joined*/) {
         on_unit_changed(solution, unit, members);
     }
+    // With supports_member_change(): an entity that moves from one unit to
+    // another (both >= 0) comes as this one call, made once both units'
+    // members are updated, instead of a leave and a join. The default makes
+    // those two calls, the leave first, but both after the join is applied:
+    // the entity is already in to_members, and the shared contexts have heard
+    // the join too. A global whose update for the two is one pass (the
+    // entity's neighbours, say) overrides it to make that pass once.
+    virtual void on_member_moved(const Solution& solution, int entity, int from_unit,
+                                 const std::vector<int>& from_members, int to_unit,
+                                 const std::vector<int>& to_members) {
+        on_member_changed(solution, from_unit, from_members, entity, /*joined=*/false);
+        on_member_changed(solution, to_unit, to_members, entity, /*joined=*/true);
+    }
     virtual double cost() const = 0;
 
     // Optional weight-0 contract. A global left at weight 0 (an opt-in

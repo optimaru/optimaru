@@ -9,8 +9,8 @@ namespace mc {
 
 // The raw cost of every default constraint on the current partition, before
 // weight / exponent / level (the unit-constraint costs per side, the globals
-// as one total). Read straight from the facts: the reference the incremental
-// calculator, the plugin components and the tests are checked against.
+// as one total). Read straight from the facts: the reference the constraint
+// components and the tests are checked against.
 struct RawCosts {
     std::int64_t fixed[kSideCount] = {0, 0};      // fixedPartitionCost
     std::int64_t same[kSideCount] = {0, 0};       // samePartitionPairsCost
@@ -25,11 +25,11 @@ struct RawCosts {
     std::int64_t sizeTotal() const { return size[0] + size[1]; }
 };
 
-// The max-cut score, monolithic.
+// The max-cut score, recomputed in full.
 //
 // score does a full recompute straight from the facts (it reads none
-// of the derived indexes) — the reference the incremental calculator and the
-// plugin assembly are checked against, in the tests and under ScoreChecks::Full.
+// of the derived indexes) — the reference the constraint assembly is checked
+// against in the tests, and the score solve() reports.
 //
 // Constraints (Score), the default assembly of mc/constraints.hpp at
 // the components' kDefaultWeight:

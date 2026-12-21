@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "mc/score/incremental_calculator.hpp"
+#include "mc/constraints.hpp"
 #include "mc/score/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -77,11 +77,12 @@ bool searchable(const MaxCutProblem& problem) {
     return !problem.exactSize() || problem.movableCount() >= 2;
 }
 
-// One start, scored by the monolithic incremental calculator. It leaves the
+// One start, scored by the default constraint assembly. It leaves the
 // engine's best score in problem.score: the parallel starts are compared by
 // it, and solve() stores the full recompute over it afterwards.
 void searchOneStart(const Solver::Config& config, MaxCutProblem& problem, bool seeded) {
-    MaxCutIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     optimaru::Solver<MaxCutProblem> engine(engineConfigOf(config, problem, seeded));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     problem.score = engine.solve(problem, calculator);
