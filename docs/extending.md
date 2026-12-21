@@ -558,7 +558,8 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   from `optimaru::MemberChangeGlobalConstraint<Solution>` and writes the O(1)
   `on_member_changed()` instead. An entity that moves from one unit to another
   reaches it as one `on_member_moved()` call, once both units' members are
-  updated; the default makes the leave and the join calls, and a global whose
+  updated; the default makes the leave and the join calls (both after the join
+  is applied, so the entity is already a member of the unit it joins), and a global whose
   update for the two is one pass overrides it (max-cut's
   [`mc/constraints/cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp)
   walks the vertex's edges once for a flip). A global at weight 0 is still sent every

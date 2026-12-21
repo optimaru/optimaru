@@ -214,7 +214,7 @@ solves (ALNS kicks and exact size), the exact-size contract, pinning under
 multi-start, a worker exception rethrown instead of terminating the process, the
 zero budget, an empty graph, brute-force optima, determinism and validation.
 `mc_plugin_test`: default assembly == full recompute bit for bit (score and unit costs),
-plugin incremental == full recompute per constraint (with the opt-in imbalance
+assembly incremental == full recompute per constraint (with the opt-in imbalance
 switched on too), partial assemblies, overrides (exponent per side, per-side hard
 rounding), `constraint_totals()`, ScoreChecks::Full plugin solves, the builder, raw costs
 by hand, the catalog and the reward guards, and repeated / shifted components (a

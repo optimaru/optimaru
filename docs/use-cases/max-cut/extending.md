@@ -414,6 +414,9 @@ the picks has `cost()` alone and a weight above 0, the engine copies the cached 
 every side a move touches before it tries the move, so that it can put them back when
 the move is rejected. With deltas everywhere the reverse moves put them back, and that
 copy goes. This is why `partitionSizeBoundsCost`, whose `cost()` is O(1), has a delta.
+Its delta needs the side's size with and without the vertex, and reads whether the vertex
+is still a member off `problem.side`: the engine calls `delta_cost()` after the new side is
+written, so the vertex is a member right after a join and no longer one after a leave.
 
 ## 5. Put it on the default path
 
