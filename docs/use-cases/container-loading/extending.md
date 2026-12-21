@@ -394,7 +394,7 @@ int gravityPerMille(const ContainerLoadingProblem& problem, int container, const
 with `cost()` reduced to
 `return static_cast<double>(gravityPerMille(problem, unit, packing(problem, unit, members)));`.
 A fact that a kept cost reads and the decode does not (here none: the weights are already
-among them) also goes into `factsOf()` in `packing.cpp`, which decides whether kept
+among them) also goes into `factsOf()` in `packing_cache.cpp`, which decides whether kept
 decodes are still valid for the problem.
 
 `cost()` returns what it returned before, and the solves end on the same scores. Steps per

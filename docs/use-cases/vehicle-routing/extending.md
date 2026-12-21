@@ -449,7 +449,7 @@ them. The built-in components on these sums (capacity, travel time, the routed
 part of the unassigned penalty, lateness, the vehicle's deadline, the lateness curves and the
 route measures) name their raw cost as a term (`preview_term()`), and the context prices all of a candidate route's
 terms in one call, from one summary of the route per preview (`bind_preview_terms()` and
-`preview_unit()` of `SharedConstraintContext`, in the engine's `decomposed_objective.hpp`). A
+`preview_unit()` of `SharedConstraintContext`, in the engine's `shared_constraint_context.hpp`). A
 component of your own answers through `piecewise_cost()` as above; it reads the same summary.
 
 **Scope and whole numbers.** `scoped_units()` returns the units a constraint is ever

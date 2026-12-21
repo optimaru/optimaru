@@ -356,7 +356,7 @@ at weight 0 only when a solve starts and when `fl.constraint_costs()` reports it
 `get_constraints()` now returns four constraints, and a solve with them ran at
 1.69 million steps per second where the three ran at 1.68 million. A global at
 weight 0 is still sent every change, unless it declares `idle_at_weight_zero()` (see
-[`decomposed_objective.hpp`](../../../core/optimaru/score/decomposed_objective.hpp));
+[`global_constraint.hpp`](../../../core/optimaru/score/global_constraint.hpp));
 the example is a unit constraint and needs nothing. `fl.solve(problem)` is not affected.
 
 **Keep raw costs whole numbers.** Demand, capacity, setup cost and meters are
