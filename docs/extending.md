@@ -680,9 +680,9 @@ that variant.)
 
 ### 4. Default fast path (on-by-default costs only)
 
-`solve()` without picks scores with the hand-written monolithic calculators,
-`score_calculator.cpp` and `incremental_calculator.cpp`, not with the plugin
-assembly. Add the same raw cost to both, multiplied by the component's
+In a use case that still has an incremental calculator, `solve()` without picks
+scores with the hand-written monolithic calculators, `score_calculator.cpp` and
+`incremental_calculator.cpp`, not with the plugin assembly. Add the same raw cost to both, multiplied by the component's
 `kDefaultWeight` (read the constant; don't copy the number).
 `<ns>_plugin_test` checks that the default assembly and the monolithic
 calculators agree bit for bit, so it fails until both sides match. Vehicle

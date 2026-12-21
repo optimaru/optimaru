@@ -779,7 +779,6 @@ void verifyMacroMovesByHand() {
             p.items = tradeCase.items;
             ScoreCalculator::prepare(p);
             const std::vector<int> before = binsOf(p);
-            ScoreCalculator::prepare(p);
             DecomposedCalculator calc;
             addDefaultConstraints(calc);
             optimaru::Editor<BinPackingProblem> editor(p, calc);
