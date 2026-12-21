@@ -206,8 +206,8 @@ void registerMoves(optimaru::Solver<AssemblyLineBalancingProblem>& engine,
 // Shared engine wiring for both solve() overloads: late-acceptance local
 // search (+ ALNS kicks), plus the domain's macro move and value recommender,
 // driven by the constraint assembly: the default one or the caller's. The
-// engine's construction heuristic
-// finds nothing left to place: the domain construction assigned every task.
+// engine's construction heuristic finds nothing left to place: the domain
+// construction assigned every task.
 void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                const std::shared_ptr<const std::vector<int>>& rank,
                optimaru::Objective<AssemblyLineBalancingProblem>& calculator, bool built) {

@@ -36,7 +36,6 @@ inline const std::vector<std::string> kNames = {
         "workloadImbalanceCost",
 };
 
-// The ten raw totals by registry name (the keys of constraint_costs()).
 // Each component's unit costs summed, by constraint name: what
 // namedTotals(ScoreCalculator::rawCosts()) gives for the default assembly.
 inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalculator& calculator) {
@@ -49,6 +48,7 @@ inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalcula
     return totals;
 }
 
+// The ten raw totals by registry name (the keys of constraint_costs()).
 inline std::map<std::string, double> namedTotals(const RawCosts& raw) {
     return {
             {"stationCapacityCost", static_cast<double>(raw.stationCapacityCost)},

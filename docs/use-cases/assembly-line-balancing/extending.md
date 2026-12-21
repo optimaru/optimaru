@@ -287,8 +287,9 @@ uv run pytest -q tests/assembly_line_balancing tests/test_constraints_contract.p
 ```
 
 **The counts.** After step 2 alone, an eleventh constraint fails one check of `alb_test`
-(its walk compares the totals by name), three of `alb_plugin_test` and 142 Python tests: 7 that count or list the catalog, and 135 of
-`test_reference_parity.py` (the reference scorer, below). Update them:
+(its walk compares the totals by name), three of `alb_plugin_test` and 142 Python tests:
+7 that count or list the catalog, and 135 of `test_reference_parity.py` (the reference
+scorer, below). Update them:
 
 - `alb_fixtures.hpp`: `kNames` (in catalog order) and `namedTotals()`, the names and the
   `RawCosts` fields the two C++ tests compare by;
@@ -372,10 +373,10 @@ weight 0.01 (the weight of the solve of step 2) or at weight 0:
 The second and third line make the same moves and end on the same score (-175.22 soft); so
 do the two at 2^-7, a weight that every sum holds exactly (1.99 million with the delta, 2.06
 million with `cost()` alone, both on -136.90625). A station holds six tasks here, so the
-pass of `cost()` is short, and on this line the delta buys nothing. The fourth line is what a global with a costly update
-does to every move: that constraint erases and inserts in an ordered set per change. The
-last two lines are the speed of the nine: at weight 0 neither constraint is asked on a
-move. Three more things cut the cost of a constraint.
+pass of `cost()` is short, and on this line the delta buys nothing. The fourth line is what
+a global with a costly update does to every move: that constraint erases and inserts in an
+ordered set per change. The last two lines are the speed of the nine: at weight 0 neither
+constraint is asked on a move. Three more things cut the cost of a constraint.
 
 **A constraint at weight 0 costs a move nothing.** The assembly asks a unit constraint
 at weight 0 only when a solve starts and when `constraint_costs()` reports it, so

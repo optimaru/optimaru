@@ -343,7 +343,7 @@ int randomWalk(AssemblyLineBalancingProblem& p, DecomposedCalculator& calculator
         AssemblyLineBalancingProblem shadow = p;
         const Score full = ScoreCalculator::score(shadow);
         const Score incremental = editor.score();
-        if ((full.hard != incremental.hard || full.soft != incremental.soft) && ++mismatches <= 3) {
+        if (!(full == incremental) && ++mismatches <= 3) {
             std::printf("  MISMATCH @step %d: assembly=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }

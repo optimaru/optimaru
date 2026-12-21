@@ -87,7 +87,7 @@ void verifyAssemblyParity() {
         const Score plugin = calculator.score();
         AssemblyLineBalancingProblem shadow = p;
         const Score full = ScoreCalculator::score(shadow);
-        if ((plugin.hard != full.hard || plugin.soft != full.soft) && ++scoreMismatches <= 3)
+        if (!(plugin == full) && ++scoreMismatches <= 3)
             std::printf("  SCORE MISMATCH round %d: plugin=%s full=%s\n", round,
                         plugin.str().c_str(), full.str().c_str());
         if (assemblyTotals(calculator) != recomputedTotals(shadow) && ++totalMismatches <= 3)
@@ -162,7 +162,7 @@ void verifyIncremental() {
                     .into(fresh);
             fresh.rebuild(shadow);
             const Score full = fresh.score();
-            if (!sameScore(incremental, full) && ++mismatches <= 3)
+            if (!(incremental == full) && ++mismatches <= 3)
                 std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
                             static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
                             full.str().c_str());

@@ -371,10 +371,10 @@ uses; its plugin test checks that both agree. Vehicle routing, task assigning, e
 scheduling, knapsack, box sizing, bin packing and assembly line balancing have no incremental
 calculator: every solve scores on the constraint assembly, so a weight above 0 turns the
 constraint on (those with a full recompute also add it there, the reference their plugin test
-compares with). The full list is in
-[Extending a use case](extending.md), and `docs/use-cases/<slug>/extending.md` walks through these
-steps in one use case's real files, from a Python pick to the default path
-([bed allocation's](use-cases/bed-allocation/extending.md), for one).
+compares with). The full list is in [Extending a use case](extending.md), and
+`docs/use-cases/<slug>/extending.md` walks through these steps in one use case's real files, from
+a Python pick to the default path ([bed allocation's](use-cases/bed-allocation/extending.md), for
+one).
 
 ## Measured
 
