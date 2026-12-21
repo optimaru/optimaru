@@ -145,8 +145,8 @@ full recompute. The CP-SAT reference takes integral offsets.
   against, and the final score of a default solve) and `prepare()` (fact checks, colour
   classes, resolved conflict pairs)
 - `construction` — best-fit decreasing around a seed, compaction
-- `optimaru/bin_packing/cpp/bp/search/moves/moves.hpp` — the domain's macro moves, `EmptyBinMove`, `RepackMove`
-  and `TradeMove` (header-only, so the tests drive them directly)
+- `optimaru/bin_packing/cpp/bp/search/moves/` — the domain's macro moves, `EmptyBinMove`, `RepackMove`
+  and `TradeMove`, one header each (`moves.hpp` includes the three; header-only, so the tests drive them directly)
 - `optimaru/bin_packing/cpp/bp/accept/fill_late_acceptance.hpp` — late acceptance with the rule for a
   step that keeps the score (`acceptance.fill_tie_break`)
 - `solver` — engine wrapper (construction + Late Acceptance + the macro moves + adaptive
@@ -295,7 +295,7 @@ engine is `optimaru/bin_packing/cpp/bp/solver.hpp` + `optimaru/bin_packing/cpp/b
 use). `EmptyBinMove` (moves every item of a light bin into the other bins in one step),
 `RepackMove` (re-places the items of a few light bins without a clash) and `TradeMove`
 (trades items between two bins so that one gets fuller) are defined
-in `optimaru/bin_packing/cpp/bp/search/moves/moves.hpp` and registered in `optimaru/bin_packing/cpp/bp/solver.cpp` (`runEngine`) —
+in `optimaru/bin_packing/cpp/bp/search/moves/` (one header each) and registered in `optimaru/bin_packing/cpp/bp/solver.cpp` (`runEngine`) —
 use them as the template, and give a new move a walk in `bp_test` (j). A new move is an `optimaru::MoveOperator<…>` registered with
 `engine.add_move_operator(...)` next to the engine construction in `optimaru/bin_packing/cpp/bp/solver.cpp`;
 a ruin for LNS is a `RuinOperator` registered with `engine.add_ruin_operator(...)`.

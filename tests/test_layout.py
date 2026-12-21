@@ -81,7 +81,7 @@ def test_a_use_case_keeps_only_its_sources_under_cpp():
     core/optimaru/: the entry points (solver, constraints.hpp) at the top, model/ (the
     domain and its data: the use case's own folder, read by the engine through
     SolutionTraits in its solution/), score/ (the monolithic calculators), constraints/ (one component per
-    file), and, where the use case has its own, construct/, search/ (its moves/, as in the
+    file), and, where the use case has its own, construct/, search/ (its moves/ and ruin/, as in the
     engine's search/) and accept/."""
     tracked = subprocess.run(["git", "ls-files", "optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
@@ -99,7 +99,7 @@ def test_a_use_case_keeps_only_its_sources_under_cpp():
     # solver and constraint assembly.
     canonical = {"canonical_solver.hpp", "canonical_solver.cpp", "canonical_constraints.hpp"}
     roles = {"model", "score", "constraints", "construct", "search", "accept"}
-    search_roles = {"moves"}
+    search_roles = {"moves", "ruin"}
     for name in sorted(USE_CASES):
         extra = entries[name] - {"CMakeLists.txt", "bindings.cpp", "main.cpp"}
         assert len(extra) == 1, (name, extra)

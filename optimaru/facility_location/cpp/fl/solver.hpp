@@ -132,7 +132,7 @@ public:
         // the last four.
         bool swap_facility_moves = true;
 
-        // OpenFacilityMove (search/moves/facility_plan.hpp): open a closed
+        // OpenFacilityMove (search/moves/open_facility_move.hpp): open a closed
         // facility and let it take the consumers nearer to it than to their
         // facility, while it has room, then the facilities that gave consumers
         // away take theirs (two rounds), the pull step of SwapFacilityMove on

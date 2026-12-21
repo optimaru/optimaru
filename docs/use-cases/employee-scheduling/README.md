@@ -129,7 +129,8 @@ a smart change move, a window swap between two employees (two opt-in options: tr
 `custom_moves.employee_window_eligible_partners`, draw them among the employees eligible for
 the seed shift, which is the only shift checked, not the window's others; at their defaults, 1
 and off, the move is what it was), a hot-employee ruin
-and an optional unassign move, all registered next to the engine construction in
+and an optional unassign move, one header each in `optimaru/employee_scheduling/cpp/es/search/moves/`
+(the ruin in `search/ruin/`), all registered next to the engine construction in
 `optimaru/employee_scheduling/cpp/es/solver.cpp`. Who may work a shift
 (`buildEligibleEmployees`: the skill, not on leave) is in
 `optimaru/employee_scheduling/cpp/es/search/moves/eligible_employees.hpp`, for a move of a build's own

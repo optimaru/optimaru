@@ -260,6 +260,16 @@ Documentation site:
   The classes keep `optimaru.<use case>.constraints` as their `__module__`, so pickles, `repr` and
   tracebacks name the public module.
   The extending guides say where the file goes.
+- **One move class per header.** The use cases' own moves that shared a file now have a header
+  each in `<ns>/search/moves/`, and their ruins one in `<ns>/search/ruin/`: bin packing's
+  `EmptyBinMove`, `RepackMove` and `TradeMove` (`moves.hpp` includes the three), pickup and
+  delivery's `PairRelocateMove`, `PairExchangeMove` and `PairRuin`, employee scheduling's
+  `SmartChangeMove`, `UnassignMove` and `EmployeeHotRuinOperator`, facility location's
+  `CloseFacilityMove`, `SwapFacilityMove` and `OpenFacilityMove` (moved out of `solver.cpp` and
+  `facility_plan.hpp`), and the engine's `PairedRuinRecreateMove`
+  (`search/strategies/paired_ruin_recreate_move.hpp`, with the step both destroy-repair moves
+  share in `ruin_recreate_step.hpp`). Only the layout changed: seeded solves end on the same
+  scores, and every header that was included before still is.
 
 ## 0.19.1
 
