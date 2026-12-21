@@ -2,6 +2,7 @@
 #define TA_CONSTRAINTS_COMMON_HPP
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -32,8 +33,9 @@ namespace ta {
 //
 // A component never reads the derived Task fields (employee, startTime):
 // detail::TaskChains below re-derives the start/end chain from the unit's own
-// member order, which is what makes each cost a pure function of (solution,
-// unit, members) as the engine's contract requires. The sequence path re-costs
+// member order, which is what makes each cost a function of (solution, unit,
+// members) as the engine's contract requires; the data TaskChains builds at
+// reset comes from the problem, not from the lists. The sequence path re-costs
 // a touched list whole, so no delta contract is needed.
 //
 // Score levels: this use case scores four score levels (1 hard, 3 soft).
@@ -124,6 +126,8 @@ struct TaskChains final : optimaru::ResetOnceContext {
                                               : kMinorTerm;
     }
 
+    const TaskAssigningSolution* boundSolution() const { return solution_; }
+
     void prepare(const TaskAssigningSolution& solution) {
         if (!claimReset()) return;
         solution_ = &solution;
@@ -132,10 +136,8 @@ struct TaskChains final : optimaru::ResetOnceContext {
         missing_.assign(static_cast<std::size_t>(employeeCount) * typeCount_, 0);
         for (int e = 0; e < employeeCount; ++e) {
             for (int t = 0; t < typeCount_; ++t) {
-                Task probe;  // any task of type t misses the same skills
-                probe.taskType = t;
                 missing_[static_cast<std::size_t>(e) * typeCount_ + t] =
-                        solution.missingSkillCount(probe, e);
+                        solution.missingSkillCount(t, e);
             }
         }
         programs_.assign(static_cast<std::size_t>(employeeCount), Program{});
@@ -191,6 +193,7 @@ struct TaskChains final : optimaru::ResetOnceContext {
     bool bind_preview_terms(int unit, const PreviewTerm* terms, int count) override {
         Program& program = programs_[static_cast<std::size_t>(unit)];
         program = Program{};
+        if (count == 0) return false;  // nothing to answer for this unit
         int raws = 0;
         for (int i = 0; i < count; ++i) {
             const PreviewTerm& term = terms[i];
@@ -309,8 +312,13 @@ struct ChainTermConstraint : TaUnitConstraint {
     }
     void on_reset(const TaskAssigningSolution& solution) override { chains_->prepare(solution); }
 
-    double cost(const TaskAssigningSolution& /*solution*/, int unit,
+    // Reads the solution bound at reset, which the engine always passes; what
+    // it reads from it (tasks, employees, the skill table) does not change
+    // between resets.
+    double cost(const TaskAssigningSolution& solution, int unit,
                 const std::vector<int>& members) const override {
+        assert(chains_ != nullptr && &solution == chains_->boundSolution());
+        (void)solution;
         return static_cast<double>(chains_->walk(unit, members).raw[term_]);
     }
 

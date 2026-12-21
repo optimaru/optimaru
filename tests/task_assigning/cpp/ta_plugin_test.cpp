@@ -1203,6 +1203,61 @@ void verifyPreviews() {
               std::string(c.label) + ": " + std::to_string(asked) +
                       " previews of every kind == the move applied and scored afresh");
     }
+
+    // TaskChains itself, on the branches no assembly reaches: a hard term
+    // past its limit (whole weights below 2^31 leave limits above 2^22), and
+    // a third employee in one preview, which has no kept slot.
+    {
+        TaskAssigningSolution solution =
+                buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 17);
+        for (int t = 0; t < static_cast<int>(solution.tasks.size()); ++t)
+            solution.employees[t % solution.employees.size()].tasks.push_back(t);
+        detail::TaskChains chains;
+        chains.begin_reset();
+        chains.prepare(solution);
+        using PreviewTerm = detail::TaskChains::PreviewTerm;
+        using TermUse = detail::TaskChains::TermUse;
+        auto bind = [&](int unit, std::int64_t limit) {
+            PreviewTerm terms[2];
+            terms[0].term = detail::TaskChains::kMissingTerm;
+            terms[0].use = TermUse::Hard;
+            terms[0].hard_weight = 1;
+            terms[0].limit = limit;
+            terms[1].term = detail::TaskChains::kMakespanTerm;
+            terms[1].use = TermUse::Raw;
+            return chains.bind_preview_terms(unit, terms, 2);
+        };
+        check(!chains.bind_preview_terms(0, nullptr, 0), "TaskChains: no terms, no binding");
+        const int employees = static_cast<int>(solution.employees.size());
+        bool served = true;
+        bool asWalked = true;
+        int missing = 0;
+        int declined = 0;
+        chains.preview_pass = 7;
+        for (int e = 0; e < employees; ++e) {
+            const std::vector<int>& tasks = solution.employees[e].tasks;
+            const detail::TaskChains::Chain walked = chains.walk(e, tasks);
+            const optimaru::ListPiece piece{e, 0, static_cast<int>(tasks.size()), false};
+            detail::TaskChains::UnitPreview out{};
+            served = served && bind(e, 1'000'000);
+            if (!chains.preview_unit(e, &piece, 1, out)) {
+                served = false;
+                continue;
+            }
+            asWalked = asWalked && out.hard == walked.raw[detail::TaskChains::kMissingTerm] &&
+                       out.raw[0] == walked.raw[detail::TaskChains::kMakespanTerm];
+            if (walked.raw[detail::TaskChains::kMissingTerm] > 0) {
+                ++missing;
+                bind(e, walked.raw[detail::TaskChains::kMissingTerm] - 1);
+                if (!chains.preview_unit(e, &piece, 1, out)) ++declined;
+            }
+        }
+        chains.preview_pass = 0;
+        check(served && asWalked,
+              "TaskChains: every employee of one preview (past the two kept slots) == its walk");
+        check(missing > 0 && declined == missing,
+              "TaskChains: a hard term past its limit declines the preview");
+    }
     std::printf("\n");
 }
 

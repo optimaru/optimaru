@@ -242,12 +242,16 @@ struct TaskAssigningSolution {
     }
 
     // Missing skill count: required skills of the task's type that the
-    // employee does not have.
+    // employee does not have. It depends on the type alone.
     int missingSkillCount(const Task& task, int employeeIndex) const {
+        return missingSkillCount(task.taskType, employeeIndex);
+    }
+
+    int missingSkillCount(int taskType, int employeeIndex) const {
         if (employeeIndex < 0) return 0;
         const Employee& employee = employees[employeeIndex];
         int count = 0;
-        for (const std::string& skill : taskTypes[task.taskType].requiredSkills) {
+        for (const std::string& skill : taskTypes[taskType].requiredSkills) {
             bool found = false;
             for (const std::string& owned : employee.skills) {
                 if (owned == skill) {

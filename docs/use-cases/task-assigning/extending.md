@@ -215,7 +215,8 @@ calls `cost()` on the whole candidate list and replaces what that employee contr
 `members` is the list in execution order, so a constraint can read neighbours, as this one
 does. It must read nothing but `(solution, unit, members)`: `Task::employee` and
 `Task::startTime` are filled in only when a solve ends, so a constraint that needs times
-takes them from `detail::walkChain()`.
+takes them from `detail::walkChain()`. Data built once from the problem (tasks, employees, a
+table made in `on_reset()`) is fine to read: it does not change between resets.
 
 ## 3. Check it
 
