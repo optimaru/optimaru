@@ -215,10 +215,11 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
   base); `optimaru/quadratic_assignment/cpp/qap/constraints.hpp` assembles the default set
   (`defaultConstraints()`, also the catalog order)
 - `score_calculator` — `prepare()` (validation + flat matrices, the deduplicated
-  forbidden mask, the pin lookups) and the full recompute (the reference)
-- `incremental_calculator` — O(n) per moved facility (the flow term), O(1) for the rest
+  forbidden mask, the pin lookups) and the full recompute (the reference the default
+  assembly is checked against, and the final score of a default solve)
 - `solver` — engine wrapper (identity or warm-start permutation + Late Acceptance over
-  swap moves; multi-start through the engine; the bijection asserted after every solve)
+  swap moves, scored on the default constraint assembly; multi-start through the engine;
+  the bijection asserted after every solve)
 - `optimaru/quadratic_assignment/cpp/main.cpp` — the web demo's plant layout and a random 25-facility instance
 
 ```bash
@@ -231,11 +232,11 @@ ctest --test-dir build --output-on-failure --no-tests=error
 `qap_test`: hand-calculated scores, a positive and a zero case
 per constraint plus the edge cases (diagonal flow, repeated forbidden rows, a
 facility pinned twice, missing demand / capacity, negative costs, an empty pinned
-location), `prepare()` validation, incremental == full recompute (score and every
-constraint's raw total, each constraint non-zero on some step) over random swap /
-unassign / change sequences, and the solver (zero budget keeps the start, warm-start
+location), `prepare()` validation, the default assembly == the full recompute (score
+and every constraint's raw total, each constraint non-zero on some step) over random
+swap / unassign / change sequences, and the solver (zero budget keeps the start, warm-start
 rules, n = 0 / 1, single / parallel / ScoreChecks::Full solves stay bijections, brute-force
-optima, determinism). `qap_plugin_test`: default assembly == monolith bit for bit,
+optima, determinism). `qap_plugin_test`: default assembly == full recompute bit for bit,
 plugin incremental == full recompute with accepted and undone moves (per-constraint
 raw costs, each constraint non-zero on some step), partial assemblies, overrides
 (unit exponent per location, global exponent on the total, per-location hard

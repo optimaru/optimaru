@@ -8,10 +8,10 @@
 
 namespace qap {
 
-// The quadratic-assignment cost function as one monolithic full recompute —
-// the reference the incremental calculator is checked against (in the tests
-// and under ScoreChecks::Full), and the score the default assembly of
-// qap/constraints.hpp reproduces bit-for-bit.
+// The quadratic-assignment cost function as one full recompute: the reference
+// the default assembly of qap/constraints.hpp is checked against (in the tests
+// and under ScoreChecks::Full), which it reproduces bit-for-bit, and the final
+// score of a default solve.
 //
 // Constraints (Score), at the components' kDefaultWeight (all 1):
 //   hard 1. pinnedAssignmentsCost      fixed locations not holding their

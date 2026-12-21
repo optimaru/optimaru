@@ -1,7 +1,7 @@
 // Plugin-assembly (qap/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute bit-for-bit on 500 random
 //       permutations and on partial / doubly-occupied assignments
 //   (b) incremental score == full recompute across 3000 random moves driven
 //       through the engine's Editor protocol (delta units and the
@@ -85,12 +85,6 @@ std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::str
     return entry ? entry->unit_costs : std::vector<double>{};
 }
 
-double total(const std::vector<double>& costs) {
-    double sum = 0.0;
-    for (double cost : costs) sum += cost;
-    return sum;
-}
-
 // The shaped assembly variant (b) and (f) also run.
 ConstraintAssembly shapedAssembly() {
     return defaultConstraints()
@@ -101,10 +95,10 @@ ConstraintAssembly shapedAssembly() {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
     int rawMismatches = 0;
     const int rounds = 500;
@@ -122,21 +116,13 @@ void verifyAssemblyParity() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score plugin = scoreWith(calculator, p);
-        const Score monolithic = ScoreCalculator::score(p);
-        if (!(plugin == monolithic) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                        plugin.str().c_str(), monolithic.str().c_str());
+        const Score recomputed = ScoreCalculator::score(p);
+        if (!(plugin == recomputed) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
+                        plugin.str().c_str(), recomputed.str().c_str());
         }
-        const ScoreCalculator::RawCosts raw = ScoreCalculator::rawCosts(p);
-        const Costs entries = calculator.constraint_costs();
-        const std::vector<double> expected{static_cast<double>(raw.pinnedAssignmentsCost),
-                                           static_cast<double>(raw.forbiddenAssignmentsCost),
-                                           static_cast<double>(raw.locationCapacityCost),
-                                           static_cast<double>(raw.assignmentCost),
-                                           static_cast<double>(raw.flowDistanceCost)};
-        for (std::size_t c = 0; c < entries.size(); ++c) {
-            if (total(entries[c].unit_costs) != expected[c]) ++rawMismatches;
-        }
+        if (assemblyTotals(calculator) != perConstraint(ScoreCalculator::rawCosts(p)))
+            ++rawMismatches;
     }
     check(mismatches == 0,
           std::to_string(rounds) + " random instances score identically (bit for bit)");

@@ -1,14 +1,16 @@
-// Monolithic-path tests (ScoreCalculator, the incremental calculator and the
-// Solver), engine test/ style: check() + a non-zero exit on any failure.
+// Tests of the full recompute (ScoreCalculator), the default assembly a solve
+// searches on, and the Solver, engine test/ style: check() + a non-zero exit on
+// any failure.
 //   (a) hand-calculated scores: the 2x2 / side-constraint / 3x3 cases
 //   (b) each constraint's raw total, hand-calculated: a positive and a zero
 //       case per constraint (raw 0 = no violation), plus the edge cases
 //       (diagonal flow, repeated forbidden rows, one facility pinned twice,
 //       missing demand / capacity, negative costs, an empty pinned location)
 //   (c) prepare() validation
-//   (d) incremental == full recompute, score and per-constraint raw totals,
-//       across random swaps and unassign / reassign sequences driven through
-//       the engine's Editor; every constraint is non-zero on some step
+//   (d) the default assembly == the full recompute, score and per-constraint
+//       raw totals, across random swaps and unassign / reassign sequences
+//       driven through the engine's Editor; every constraint is non-zero on
+//       some step
 //   (e) the solver: zero budget keeps the start (identity or seed), warm
 //       start rules, n = 0 / 1, bijection after single / parallel / ScoreChecks::Full
 //       solves, brute-force optimum on small instances
@@ -26,7 +28,7 @@
 
 #include "optimaru/solution/editor.hpp"
 #include "qap/model/domain.hpp"
-#include "qap/score/incremental_calculator.hpp"
+#include "qap/constraints.hpp"
 #include "qap/score/score_calculator.hpp"
 #include "qap/solver.hpp"
 #include "qap_fixtures.hpp"
@@ -44,16 +46,6 @@ bool rawIs(const Raw& raw, std::int64_t pinned, std::int64_t forbidden, std::int
            raw.locationCapacityCost == capacity && raw.assignmentCost == direct &&
            raw.flowDistanceCost == flow;
 }
-
-// The five raw totals in catalog order.
-std::vector<std::int64_t> perConstraint(const Raw& raw) {
-    return {raw.pinnedAssignmentsCost, raw.forbiddenAssignmentsCost, raw.locationCapacityCost,
-            raw.assignmentCost, raw.flowDistanceCost};
-}
-
-const char* const kConstraintNames[] = {"pinnedAssignmentsCost", "forbiddenAssignmentsCost",
-                                        "locationCapacityCost", "assignmentCost",
-                                        "flowDistanceCost"};
 
 // -------------------------------------------------------------------------
 // (a) Hand-calculated scores.
@@ -254,22 +246,24 @@ void verifyValidation() {
 }
 
 // -------------------------------------------------------------------------
-// (d) Incremental == full recompute through the Editor.
+// (d) The default assembly == the full recompute through the Editor.
 // -------------------------------------------------------------------------
-void verifyIncremental() {
-    std::printf("== (d) Incremental == full recompute ==\n");
+void verifyAssemblyWalk() {
+    std::printf("== (d) Default assembly == full recompute ==\n");
     int mismatches = 0;
     int rawMismatches = 0;
     int checks = 0;
     // Steps on which each constraint's raw total was non-zero: every
-    // constraint must take part in the walk, or its incremental path goes
+    // constraint must take part in the walk, or its kept total goes
     // unchecked.
-    std::vector<int> nonZero(5, 0);
+    std::vector<int> nonZero(kConstraintCount, 0);
     for (int round = 0; round < 4; ++round) {
         QuadraticAssignmentProblem p = randomInstance(12, 31 + round);
         std::mt19937_64 rng(100 + round);
         place(p, randomPermutation(12, rng));
-        QuadraticAssignmentIncrementalScoreCalculator calculator;
+        ScoreCalculator::prepare(p);
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<QuadraticAssignmentProblem> editor(p, calculator);
         std::uniform_int_distribution<int> facility(0, 11);
         std::uniform_int_distribution<int> kind(0, 9);
@@ -295,17 +289,22 @@ void verifyIncremental() {
             const Score incremental = editor.score();
             QuadraticAssignmentProblem copy = p;
             const Score full = ScoreCalculator::score(copy);
-            const std::vector<std::int64_t> live = perConstraint(calculator.rawCosts());
+            const std::vector<std::int64_t> live = assemblyTotals(calculator);
             const std::vector<std::int64_t> reset = perConstraint(ScoreCalculator::rawCosts(copy));
             ++checks;
-            if (!sameScore(incremental, full) && ++mismatches <= 3) {
-                std::printf("  MISMATCH round %d step %d: incremental=%s full=%s\n", round, step,
+            if (!(incremental == full) && ++mismatches <= 3) {
+                std::printf("  MISMATCH round %d step %d: assembly=%s full=%s\n", round, step,
                             incremental.str().c_str(), full.str().c_str());
             }
+            if (live.size() != reset.size() && ++rawMismatches <= 3) {
+                std::printf("  RAW MISMATCH: %zu assembly totals, %zu recomputed\n", live.size(),
+                            reset.size());
+            }
             for (std::size_t c = 0; c < reset.size(); ++c) {
-                if (live[c] != reset[c] && ++rawMismatches <= 3) {
-                    std::printf("  RAW MISMATCH round %d step %d %s: incremental=%lld full=%lld\n",
-                                round, step, kConstraintNames[c], static_cast<long long>(live[c]),
+                if ((c >= live.size() || live[c] != reset[c]) && ++rawMismatches <= 3) {
+                    std::printf("  RAW MISMATCH round %d step %d %s: assembly=%lld full=%lld\n",
+                                round, step, kConstraintNames[c],
+                                c < live.size() ? static_cast<long long>(live[c]) : -1LL,
                                 static_cast<long long>(reset[c]));
                 }
                 if (reset[c] != 0) ++nonZero[c];
@@ -313,8 +312,8 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0,
-          std::to_string(checks) + " random swaps / unassigns / changes: incremental == full");
-    check(rawMismatches == 0, "per-constraint raw totals after every move: incremental == full");
+          std::to_string(checks) + " random swaps / unassigns / changes: assembly == full");
+    check(rawMismatches == 0, "per-constraint raw totals after every move: assembly == full");
     for (std::size_t c = 0; c < nonZero.size(); ++c) {
         check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
                                       std::to_string(nonZero[c]) + " walk steps");
@@ -489,7 +488,7 @@ int main() {
     verifyHandScores();
     verifyConstraintsByHand();
     verifyValidation();
-    verifyIncremental();
+    verifyAssemblyWalk();
     verifySolver();
     if (failures != 0) {
         std::printf("%d check(s) FAILED\n", failures);

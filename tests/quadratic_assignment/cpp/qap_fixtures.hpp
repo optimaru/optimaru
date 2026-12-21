@@ -4,6 +4,7 @@
 #define QAP_TEST_FIXTURES_HPP
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -13,7 +14,9 @@
 #include <string>
 #include <vector>
 
+#include "qap/constraints.hpp"
 #include "qap/model/domain.hpp"
+#include "qap/score/score_calculator.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace qap_test {
@@ -25,6 +28,33 @@ using optimaru::testing::failures;
 
 inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
+}
+
+// The five constraints in catalog order: the order of perConstraint() and of
+// assemblyTotals(), which the tests compare by.
+inline constexpr std::array<const char*, 5> kConstraintNames = {
+        "pinnedAssignmentsCost", "forbiddenAssignmentsCost", "locationCapacityCost",
+        "assignmentCost", "flowDistanceCost"};
+inline constexpr std::size_t kConstraintCount = kConstraintNames.size();
+
+// The full recompute's raw totals in catalog order.
+inline std::vector<std::int64_t> perConstraint(const ScoreCalculator::RawCosts& raw) {
+    return {raw.pinnedAssignmentsCost, raw.forbiddenAssignmentsCost, raw.locationCapacityCost,
+            raw.assignmentCost, raw.flowDistanceCost};
+}
+
+// Each component's unit costs summed, in the assembly's order: what
+// perConstraint(ScoreCalculator::rawCosts()) gives for the default assembly,
+// whose order is the catalog's. A constraint missing from kConstraintNames and
+// RawCosts makes the two lists differ in length.
+inline std::vector<std::int64_t> assemblyTotals(const DecomposedCalculator& calculator) {
+    std::vector<std::int64_t> totals;
+    for (const auto& entry : calculator.constraint_costs()) {
+        double sum = 0.0;
+        for (double cost : entry.unit_costs) sum += cost;
+        totals.push_back(static_cast<std::int64_t>(sum));
+    }
+    return totals;
 }
 
 // n facilities F1..Fn and locations L1..Ln, no side data, nothing placed.

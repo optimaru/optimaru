@@ -31,9 +31,9 @@ namespace qap {
 //   assignmentCost             soft, weight 1   (global)
 //   flowDistanceCost           soft, weight 1   (global)
 //
-// This assembly scores bit-for-bit like ScoreCalculator::score and
-// the monolithic incremental calculator (all read the same kDefaultWeight
-// constants). It is also the domain's constraint catalog: constraint_info()
+// This assembly scores bit-for-bit like ScoreCalculator::score, the full
+// recompute (both read the same kDefaultWeight constants). A solve without
+// picks searches on it. It is also the domain's constraint catalog: constraint_info()
 // reads the defaults off it, so they live in the component constructors and
 // nowhere else. It needs no problem to build.
 //
