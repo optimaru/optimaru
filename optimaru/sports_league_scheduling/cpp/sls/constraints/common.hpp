@@ -223,10 +223,11 @@ struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSche
         for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
             const int index = schedule.roundIndexOf(static_cast<int>(unit));
             for (int matchIndex : members_per_unit[unit]) {
-                const int team = teamOf(schedule.matches[matchIndex]);
-                total_ += runs_.change(team, index, +1, ScoreCalculator::runCost);
+                runs_.add(teamOf(schedule.matches[matchIndex]), index, +1);
             }
         }
+        for (int team = 0; team < schedule.teamCount(); ++team)
+            total_ += runs_.rowCost(team, ScoreCalculator::runCost);
     }
 
     void on_member_changed(const LeagueSchedule& schedule, int unit,

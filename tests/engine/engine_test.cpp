@@ -4726,6 +4726,14 @@ void testRunRows() {
     }
     check(flips > 500, "the walk turns positions occupied and empty");
     check(mismatches == 0, "3000 changes keep the total of every row priced from scratch");
+    optimaru::RunRows filled;
+    filled.reset(4, 12);
+    for (int r = 0; r < 4; ++r)
+        for (int position = 0; position < 12; ++position)
+            filled.add(r, position, runs.count(r, position));
+    std::int64_t refilled = 0;
+    for (int r = 0; r < 4; ++r) refilled += filled.rowCost(r, cost);
+    check(refilled == total, "rows filled with add() price like the walk's total");
     std::printf("\n");
 }
 

@@ -4,6 +4,7 @@
 #ifndef OPTIMARU_SCORE_RUN_ROWS_HPP
 #define OPTIMARU_SCORE_RUN_ROWS_HPP
 
+#include <cassert>
 #include <cstddef>
 #include <vector>
 
@@ -41,6 +42,14 @@ public:
     int positions() const { return positions_; }
     int count(int row, int position) const { return counts_[at(row, position)]; }
 
+    // Adds `delta` to the count at (row, position) without pricing anything:
+    // for filling the rows before pricing them with rowCost().
+    void add(int row, int position, int delta) {
+        int& slot = counts_[at(row, position)];
+        slot += delta;
+        assert(slot >= 0 && "RunRows: more leaves than joins at a position");
+    }
+
     // Adds `delta` to the count at (row, position) and returns the change in
     // the summed cost of the row's runs.
     template <typename RunCost>
@@ -50,6 +59,7 @@ public:
         int& slot = counts_[base + static_cast<std::size_t>(position)];
         const bool wasOccupied = slot > 0;
         slot += delta;
+        assert(slot >= 0 && "RunRows: more leaves than joins at a position");
         const bool isOccupied = slot > 0;
         if (wasOccupied == isOccupied) return Cost{};
         int first = position;
