@@ -13,10 +13,9 @@ namespace fab {
 // ---------------------------------------------------------------------------
 // ScheduleEvaluator — the incremental raw costs of a schedule
 // ---------------------------------------------------------------------------
-// The engine behind both incremental paths (the monolithic
-// SemiconductorIncrementalScoreCalculator and the shared schedule view of the
-// plugin assembly). Data mode: the raw costs of `assignments`, computed once
-// per reset. Search mode (schedule.searching):
+// The engine behind the shared schedule view of the constraint assembly
+// (fab/score/constraint/common.hpp). Data mode: the raw costs of
+// `assignments`, computed once per reset. Search mode (schedule.searching):
 //
 //   1. a decision-value change only records the row (markChanged);
 //   2. totals() re-decodes lazily, once, from the earliest readyStep of the
@@ -34,16 +33,22 @@ namespace fab {
 // reads changed. The tests check it on random move sequences.
 class ScheduleEvaluator {
 public:
+    ScheduleEvaluator() = default;
+    // Not copyable: current_ points into this object's own totals.
+    ScheduleEvaluator(const ScheduleEvaluator&) = delete;
+    ScheduleEvaluator& operator=(const ScheduleEvaluator&) = delete;
+
     void reset(const SemiconductorSchedule& schedule);
     // `row`'s decision value is changing (or has changed): before or after
     // the write, any number of times.
     void markChanged(int row);
-    const RawTotals& totals();
+    const RawTotals& totals() { return current_ != nullptr ? *current_ : refresh(); }
 
     // Steps decoded since reset (diagnostics: the incremental saving).
     std::int64_t decodedSteps() const { return decodedSteps_; }
 
 private:
+    const RawTotals& refresh();
     void applyPending();
     void redecode(int fromStep);
     void updatePlacement(int row);
@@ -68,6 +73,10 @@ private:
     std::vector<char> matchesSeed_;
     int seedMismatches_ = 0;
     std::int64_t decodedSteps_ = 0;
+    // The totals of the values as last marked (data mode: of `assignments`),
+    // until the next markChanged() or reset(): the twenty components each ask
+    // once per score, and only the first call decodes and re-costs.
+    const RawTotals* current_ = nullptr;
 
     // scoring view of the decoded schedule
     std::vector<ScorePlacement> place_;

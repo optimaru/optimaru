@@ -21,9 +21,11 @@ void markOnce(std::vector<char>& flag, std::vector<T>& list, int index) {
 void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     schedule_ = &schedule;
     dataMode_ = !schedule.searching;
+    current_ = nullptr;
     totals_.fill(0);
     if (dataMode_) {
         dataTotals_ = rawCostsOf(schedule, schedule.assignments);
+        current_ = &dataTotals_;
         return;
     }
     const std::size_t n = schedule.rows.size();
@@ -99,6 +101,7 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
 
 void ScheduleEvaluator::markChanged(int row) {
     if (dataMode_) return;
+    current_ = nullptr;
     markOnce(isPending_, pending_, row);
 }
 
@@ -125,16 +128,19 @@ void ScheduleEvaluator::applyPending() {
     pending_.clear();
 }
 
-const RawTotals& ScheduleEvaluator::totals() {
-    if (dataMode_) return dataTotals_;
+const RawTotals& ScheduleEvaluator::refresh() {
     applyPending();
-    if (schedule_->seedComplete && seedMismatches_ == 0) return seedTotals_;
-    if (decodeFrom_ != Decoder::kNever) {
-        redecode(decodeFrom_);
-        decodeFrom_ = Decoder::kNever;
+    if (schedule_->seedComplete && seedMismatches_ == 0) {
+        current_ = &seedTotals_;
+    } else {
+        if (decodeFrom_ != Decoder::kNever) {
+            redecode(decodeFrom_);
+            decodeFrom_ = Decoder::kNever;
+        }
+        recost();
+        current_ = &totals_;
     }
-    recost();
-    return totals_;
+    return *current_;
 }
 
 void ScheduleEvaluator::redecode(int fromStep) {

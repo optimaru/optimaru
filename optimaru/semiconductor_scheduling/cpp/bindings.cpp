@@ -319,7 +319,7 @@ PYBIND11_MODULE(_core, m) {
             "calculate_score",
             [](SemiconductorSchedule& schedule, const py::object& constraints) {
                 ScoreCalculator::prepare(schedule);
-                // The monolith knows the default picks only; a list (repeats and
+                // The full recompute knows the default picks only; a list (repeats and
                 // offsets included) takes the assembly path.
                 if (constraints.is_none()) return ScoreCalculator::score(schedule);
                 DecomposedCalculator calculator;

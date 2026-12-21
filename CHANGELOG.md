@@ -108,6 +108,20 @@ GitHub Pages copy of the docs is indexed again.
   recompute after each move. The extending guide is measured again: step 3 adds the raw costs to
   the full recompute, step 4 says why every constraint that scores should have a delta, and step 5
   weighs the costs.
+- **Semiconductor scheduling has one scoring path.** `solve(problem)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against,
+  and gives the final score). The schedule evaluator now keeps its totals until the next change, so
+  the twenty components that read it decode and re-cost once per score, not twenty times. On the
+  same steps the default solve ends on the same score as before on all 17 instances measured (the
+  benchmark's lots12 to lots48 with their extra seeds, lots72 and lots96, and the web demo), at a
+  median of 1.00 times the old speed (0.96 on the 32-row web demo, 1.02 to 1.06 on 96 lots). At a
+  fixed time, two seeds each, the default solve before and after is better in 13 and worse in 14 of
+  34 runs at 2 seconds, and better in 19 and worse in 13 at 10 seconds; a run of the old solver
+  against itself at 2 seconds gives 18 and 10, so these are the spread of time-limited runs, not a
+  change in the search. The C++ random walk of `fab_test` now compares every raw total of the
+  default assembly with the full recompute after each move. The extending guide is measured again
+  for one scoring path.
 - **A move between two units reaches a global constraint as one call.** On the assignment shape,
   an entity that moves from one unit to another used to reach each `MemberChangeGlobalConstraint`
   as a leave and then a join. It now comes as `on_member_moved(solution, entity, from_unit,

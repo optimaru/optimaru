@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "fab/constraints.hpp"
 #include "fab/model/domain.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "fab/score/calculation/score_terms.hpp"
@@ -170,6 +171,20 @@ inline const char* const kTermNames[kTermCount] = {
         "cycleTimeCost",
         "makespanCost",
 };
+
+// The raw cost of every constraint of `calculator` (one global each), in
+// Term order; a constraint the assembly lacks reads -1.
+inline RawTotals rawOfAssembly(const DecomposedCalculator& calculator) {
+    RawTotals out;
+    out.fill(-1);
+    for (const auto& entry : calculator.constraint_costs()) {
+        for (int t = 0; t < kTermCount; ++t) {
+            if (entry.name == kTermNames[t] && entry.unit_costs.size() == 1)
+                out[static_cast<std::size_t>(t)] = static_cast<std::int64_t>(entry.unit_costs[0]);
+        }
+    }
+    return out;
+}
 
 // True while every row holds the values of a complete warm-start seed: the
 // score is then that of the supplied assignments, not of a decode.

@@ -1,5 +1,5 @@
 // fab_plugin_test — the plugin assembly (fab/constraints.hpp):
-//   (a) the default assembly == the monolithic score bit-for-bit, in data
+//   (a) the default assembly == the full recompute bit-for-bit, in data
 //       mode and in search mode, on 300 random states
 //   (b) plugin incremental == full recompute, per constraint, on random
 //       Editor walks in which every constraint becomes non-zero
@@ -82,21 +82,7 @@ void verifyAssemblyParity() {
         if (!(scoreWith(calculator, s) == ScoreCalculator::searchStateScore(s))) ++mismatches;
     }
     check(mismatches == 0,
-          "(a) default assembly == monolith on 300 random states (data + search mode)");
-}
-
-// The raw cost of every constraint of `calculator` (one global each), in
-// Term order; a constraint the assembly lacks reads -1.
-RawTotals rawOfAssembly(const DecomposedCalculator& calculator) {
-    RawTotals out;
-    out.fill(-1);
-    for (const auto& entry : calculator.constraint_costs()) {
-        for (int t = 0; t < kTermCount; ++t) {
-            if (entry.name == kTermNames[t] && entry.unit_costs.size() == 1)
-                out[static_cast<std::size_t>(t)] = static_cast<std::int64_t>(entry.unit_costs[0]);
-        }
-    }
-    return out;
+          "(a) default assembly == full recompute on 300 random states (data + search mode)");
 }
 
 // (b)
