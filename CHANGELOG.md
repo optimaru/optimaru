@@ -63,6 +63,17 @@ GitHub Pages copy of the docs is indexed again.
   instances of that class tie at 5 and 10 seconds on three other seeds. The comparisons of raw totals in the
   tests read one list of constraint names. The extending guide is measured again: step 3 adds
   the raw total to the full recompute, and step 5 weighs it.
+- **Assembly line balancing has one scoring path.** `solve(line)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own
+  incremental calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is
+  checked against, and gives `calculate_score` and the final score). The old calculator took
+  about 1.7 times the steps per second (3.68 against 2.11 million on the 100-task line of the
+  benchmark, in CPU time on a busy machine), on the same search and the same final score. The
+  default solve before and after uses the same number of stations on 27 instances of the public
+  archive's large class at 2 and 10 seconds and 11 of its very large class at 10 and 30 seconds.
+  The random walk of `alb_test` now compares every raw total of the assembly with the full
+  recompute after each move. The extending guide is measured again: step 3 adds the raw total
+  to the full recompute only, and step 5 weighs it.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

@@ -368,9 +368,10 @@ A use case is the same code in fixed places. For a use case `<uc>` with the C++ 
 A constraint on by default also goes into the use case's hand-written default calculators
 (`score/score_calculator.cpp`, `score/incremental_calculator.cpp`), which `solve()` without picks
 uses; its plugin test checks that both agree. Vehicle routing, task assigning, employee
-scheduling, knapsack, box sizing and bin packing have no incremental calculator: every solve
-scores on the constraint assembly, so a weight above 0 turns the constraint on (those with a full
-recompute also add it there, the reference their plugin test compares with). The full list is in
+scheduling, knapsack, box sizing, bin packing and assembly line balancing have no incremental
+calculator: every solve scores on the constraint assembly, so a weight above 0 turns the
+constraint on (those with a full recompute also add it there, the reference their plugin test
+compares with). The full list is in
 [Extending a use case](extending.md), and `docs/use-cases/<slug>/extending.md` walks through these
 steps in one use case's real files, from a Python pick to the default path
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one).

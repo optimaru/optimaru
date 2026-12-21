@@ -605,8 +605,9 @@ optimaru/<use case>/
         │                            tuned incremental score (default path;
         │                            vehicle routing, task assigning,
         │                            employee scheduling, knapsack, box
-        │                            sizing and bin packing have none: they
-        │                            score on the constraint assembly)
+        │                            sizing, bin packing and assembly line
+        │                            balancing have none: they score on
+        │                            the constraint assembly)
         ├── constraints/*_cost.hpp   one plugin component per constraint
         └── construct/, search/      only where the use case has its own
             (moves/), accept/        construction, moves or acceptor
