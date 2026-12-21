@@ -26,19 +26,19 @@
 
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/context_global.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/context_global.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 #include "optimaru/score/hard_medium_soft_score.hpp"
 #include "optimaru/score/levels.hpp"
-#include "optimaru/score/objective.hpp"
-#include "optimaru/score/occupancy_grid.hpp"
-#include "optimaru/score/run_rows.hpp"
+#include "optimaru/score/calculation/objective.hpp"
+#include "optimaru/score/constraint/occupancy_grid.hpp"
+#include "optimaru/score/constraint/run_rows.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/search/move_extension.hpp"
-#include "optimaru/search/move_table.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/move_extension.hpp"
+#include "optimaru/move/move_table.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/construct/construction_extension.hpp"
@@ -1154,7 +1154,7 @@ void testCustomMoveProbability() {
     check(run(1.0) > 0, "share 1 lets the selector draw them on every step");
 }
 
-// A build's move extension (search/move_extension.hpp): every engine of the
+// A build's move extension (move/custom/move_extension.hpp): every engine of the
 // solution type adds its moves once, before its first solve, also each start
 // of a multi-start run; with none registered the search is what it was.
 std::atomic<int> extensionCalls{0};

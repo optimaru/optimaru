@@ -1,4 +1,4 @@
-// optimaru placement analysis (insert/placement_analysis.hpp), against brute
+// optimaru placement analysis (analysis/placement_analysis.hpp), against brute
 // force on two toy domains:
 //   (a) assignment shape: six tasks on four workers. recommend_values and
 //       explain_values against every value scored on a fresh objective.
@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "optimaru/insert/placement_analysis.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/analysis/placement_analysis.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/testing/check.hpp"
 
 using optimaru::Level;

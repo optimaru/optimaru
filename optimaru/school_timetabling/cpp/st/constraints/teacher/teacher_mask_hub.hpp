@@ -3,7 +3,7 @@
 
 #include "st/model/bit_ops.hpp"
 #include "st/constraints/global/global_constraint.hpp"
-#include "optimaru/score/context_global.hpp"
+#include "optimaru/score/constraint/context_global.hpp"
 
 namespace st::canon {
 

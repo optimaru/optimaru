@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 #include "ts/model/domain.hpp"
 
 namespace ts {

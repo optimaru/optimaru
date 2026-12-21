@@ -2,7 +2,7 @@
 #define ES_CONSTRAINTS_LOCATION_IMBALANCE_COST_HPP
 
 #include "es/constraints/common.hpp"
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 
 namespace es {
 

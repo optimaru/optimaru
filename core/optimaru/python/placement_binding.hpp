@@ -8,7 +8,7 @@
 // Python placement analysis binding
 // ---------------------------------------------------------------------------
 // `<pkg>._core.recommend_placements()` and `<pkg>._core.explain_placements()`,
-// the pybind11 side of insert/placement_analysis.hpp. Like constraint_costs()
+// the pybind11 side of analysis/placement_analysis.hpp. Like constraint_costs()
 // they score locally, on the objective of the default constraints or of the
 // picks, and change nothing: the solution leaves as it came in.
 //
@@ -46,7 +46,7 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/insert/placement_analysis.hpp"
+#include "optimaru/analysis/placement_analysis.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/names.hpp"
 #include "optimaru/score/hard_medium_soft_score.hpp"

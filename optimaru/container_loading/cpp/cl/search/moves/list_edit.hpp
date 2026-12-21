@@ -8,7 +8,7 @@
 
 #include "cl/construct/construction.hpp"
 #include "cl/model/domain.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace cl {

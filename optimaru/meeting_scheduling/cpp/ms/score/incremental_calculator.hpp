@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "ms/model/domain.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace ms {
 

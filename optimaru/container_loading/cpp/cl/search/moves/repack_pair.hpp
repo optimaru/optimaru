@@ -11,7 +11,7 @@
 #include "cl/model/domain.hpp"
 #include "cl/score/packing.hpp"
 #include "cl/search/moves/list_edit.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace cl {

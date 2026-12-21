@@ -89,8 +89,8 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
 #include "optimaru/testing/preview_parity.hpp"

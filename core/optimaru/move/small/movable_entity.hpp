@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+// Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
+
+#ifndef OPTIMARU_MOVE_SMALL_MOVABLE_ENTITY_HPP
+#define OPTIMARU_MOVE_SMALL_MOVABLE_ENTITY_HPP
+
+#include <random>
+
+#include "optimaru/solution/solution_traits.hpp"
+#include "optimaru/utils/random.hpp"
+
+namespace optimaru {
+
+// Return a non-pinned entity: keep `e` if movable, otherwise resample (then
+// scan) for one. The solver has checked that one exists (Solver::run), so the fallback
+// to `e` is only a guard.
+template <typename Solution>
+int movable_entity(const Solution& sol, int e, std::mt19937_64& rng) {
+    using Traits = SolutionTraits<Solution>;
+    if (!entity_is_pinned<Traits>(sol, e)) return e;
+    const int n = Traits::entity_count(sol);
+    for (int t = 0; t < 8; ++t) {
+        const int c = random_index(rng, n);
+        if (!entity_is_pinned<Traits>(sol, c)) return c;
+    }
+    for (int c = 0; c < n; ++c)
+        if (!entity_is_pinned<Traits>(sol, c)) return c;
+    return e;
+}
+
+}  // namespace optimaru
+
+#endif  // OPTIMARU_MOVE_SMALL_MOVABLE_ENTITY_HPP

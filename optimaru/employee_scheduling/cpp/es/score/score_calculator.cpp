@@ -15,7 +15,7 @@
 #include "es/constraints/shift_count_imbalance_cost.hpp"
 #include "es/constraints/shift_overlap_cost.hpp"
 #include "es/constraints/undesired_day_cost.hpp"
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 
 namespace es {
 

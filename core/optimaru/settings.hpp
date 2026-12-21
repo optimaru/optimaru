@@ -12,11 +12,11 @@
 #include <vector>
 
 #include "optimaru/score/score.hpp"
-// Only the plugin point, never the schemes umbrella: select/schemes.hpp
+// Only the plugin point, never the schemes umbrella: move/select/schemes.hpp
 // includes this header back, so including it here would be a cycle. Which
 // side of it wins depends on include order, so it built for some translation
 // units and left SelectionScheme undefined for others.
-#include "optimaru/select/scheme.hpp"
+#include "optimaru/move/select/scheme.hpp"
 
 // Extension point: a build may put `optimaru/ext/run.hpp` on the include path.
 // It defines optimaru::ext::RunExtension, settings of the build's own that
@@ -40,7 +40,7 @@ namespace optimaru {
 //   construction   the first solution
 //   stop           when the search stops
 //   perturbation   when a stalled search is kicked, and the kick
-//   strategies     a step's move (one draw, search/move_table.hpp): each strategy, by its share
+//   strategies     a step's move (one draw, move/move_table.hpp): each strategy, by its share
 //   custom_moves   a step's move: each of the caller's operators, by its part of their share
 //   moves          a step's move: each small move, by its weight on the steps left
 //   selection      what a small move moves: nearby candidates, entity/value hints
@@ -124,7 +124,7 @@ struct ConstructionSettings {
 };
 
 // The small moves: each is an entry of the step's move table
-// (search/move_table.hpp), with its weight's part of the steps the built-in
+// (move/move_table.hpp), with its weight's part of the steps the built-in
 // strategies and the use case's moves leave.
 // Weights need not sum to 1; a weight of 0 disables the move. A move the
 // solution can never make (e.g. tail swap with a single list) has no share,
@@ -262,7 +262,7 @@ struct AcceptanceSettings {
 };
 
 // The perturbation: when the search counts as stalled and the kick it takes
-// then (search/perturbation/stagnation_kick.hpp). After
+// then (perturbation/stagnation_kick.hpp). After
 // unimproved_step_trigger steps without a new best, one kick runs: an
 // adaptively selected ruin operator (RuinRecreateSettings) removes a fraction
 // of the solution, the repair rebuilds it, polish_steps hill-climbing moves
@@ -287,7 +287,7 @@ struct PerturbationSettings {
 struct RuinRecreateSettings {
     // Operator adaptation. RouletteWheel is w = decay*w + (1-decay)*reward,
     // rewards indexed by MoveOutcome (NewBest / Better / Accepted / Rejected);
-    // see select/ for the other three schemes.
+    // see move/select/ for the other three schemes.
     SelectionScheme selection_type = SelectionScheme::RouletteWheel;
     double operator_decay = 0.8;
     std::vector<double> rewards{33.0, 9.0, 3.0, 0.0};
@@ -331,7 +331,7 @@ struct SelectionSettings {
 };
 
 // The caller's MoveOperators (Solver::add_move_operator): their entries in
-// the step's move table (search/move_table.hpp), beside the small moves and
+// the step's move table (move/move_table.hpp), beside the small moves and
 // the built-in strategies.
 struct CustomMoveSettings {
     // How much of the steps the strategies leave the caller's MoveOperators
@@ -343,7 +343,7 @@ struct CustomMoveSettings {
     double share = 1.0;
 };
 
-// How the step's move table (search/move_table.hpp) chooses among its
+// How the step's move table (move/move_table.hpp) chooses among its
 // entries: every small move, every built-in strategy and every move of the
 // use case.
 struct MoveSelectionSettings {
@@ -370,7 +370,7 @@ struct MoveSelectionSettings {
 };
 
 // The built-in strategies: each an entry of the step's move table
-// (search/move_table.hpp, one draw per step), with its weight as its share
+// (move/move_table.hpp, one draw per step), with its weight as its share
 // of all steps. Weights that add up to 1 or more leave no step for the small
 // moves or the use case's own moves (they then share every step in
 // proportion), so keep their sum well below 1.
@@ -378,7 +378,7 @@ struct StrategySettings {
     // Destroy-and-repair as an ORDINARY move, in addition to the stagnation
     // kick (PerturbationSettings): a small ruin is applied, repaired, scored, and UNDONE if the
     // acceptor rejects it. Implemented as a move operator plugin
-    // (search/strategies/ruin_recreate_move.hpp) drawn on this share of steps.
+    // (move/strategies/ruin_recreate/ruin_recreate_move.hpp) drawn on this share of steps.
     // The candidate is judged by the normal acceptance criterion. The kick
     // is the opposite — rare and unconditional.
     // 0 disables it, which is the default.
@@ -392,7 +392,7 @@ struct StrategySettings {
     // Built-in search strategies
     // ---------------------------------------------------------------------
     // Neighbourhoods too expensive to fire every step, and too useful to leave
-    // out. Each is a MoveOperator in search/strategies/, one file per strategy, implementing the
+    // out. Each is a MoveOperator in move/strategies/, one file per strategy, implementing the
     // same interface a caller gets from Solver::add_move_operator(); these weights are the
     // share of all steps that draws that plugin.
     //
@@ -421,7 +421,7 @@ struct StrategySettings {
     // is locally optimal. The neighbourhood is per shape — sequence: two
     // geometrically nearby routes, every relocation between them, both
     // directions; assignment: a nearby entity pair, every value of each entity plus
-    // the swap of the two. See search/strategies/descent.hpp.
+    // the swap of the two. See move/strategies/descent.hpp.
     //
     // What the right weight is depends entirely on how big that neighbourhood
     // is, and for assignment that is the size of the VALUE RANGE — one sweep costs
@@ -448,7 +448,7 @@ struct StrategySettings {
     // route_elimination: empty the smallest list into the others in one atomic
     // move, so the acceptor sees the net effect of losing its depot legs
     // rather than the uphill intermediates that relocating one element at a
-    // time creates. See search/strategies/route_elimination.hpp.
+    // time creates. See move/strategies/route_elimination.hpp.
     double route_elimination_weight = 0.0;
     // Do not attempt lists longer than this — beyond a certain size the
     // reinsertion is both expensive and hopeless.
@@ -459,7 +459,7 @@ struct StrategySettings {
     // then apply strictly hard-improving relocations and swaps until the hard
     // score is back, and let the acceptor judge the whole chain. This reaches
     // the slack shifts a tightly packed instance needs, every one of which is
-    // uphill alone. See search/strategies/ejection_chain.hpp.
+    // uphill alone. See move/strategies/ejection_chain.hpp.
     double ejection_chain_weight = 0.0;
     // Give up (and undo) after this many repair operations.
     int ejection_chain_max_steps = 24;
@@ -481,7 +481,7 @@ struct StrategySettings {
     // iteration only descends, so the construction result is a local optimum
     // before anything is perturbed. Needs nearby selection and a calculator
     // that serves previews; it declines every draw otherwise. See
-    // search/strategies/iterated_local_search.hpp and granular_local_search.hpp.
+    // move/strategies/iterated_local_search.hpp and granular_local_search.hpp.
     double iterated_local_search_weight = 0.0;
     // Elements ruined per iteration, uniform in [min, max].
     int iterated_local_search_min_ruin = 5;

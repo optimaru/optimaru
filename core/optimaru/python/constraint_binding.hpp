@@ -51,8 +51,8 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/disruption_cost.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/disruption_cost.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
@@ -372,7 +372,7 @@ inline void apply_knobs(ConstraintMetadata& constraint, const py::handle& item,
 }
 
 // ---------------------------------------------------------------------------
-// The disruption constraint (score/disruption_cost.hpp), built from its pick
+// The disruption constraint (score/constraint/disruption_cost.hpp), built from its pick
 // ---------------------------------------------------------------------------
 // `disruption_cost` is the one constraint every use case can score that no
 // default assembly holds: it needs a reference plan, which the pick carries

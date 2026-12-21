@@ -79,7 +79,7 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/search/strategies/granular_local_search.hpp"
+#include "optimaru/move/strategies/granular_local_search.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/solution/neighborhoods.hpp"

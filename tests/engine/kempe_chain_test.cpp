@@ -26,10 +26,10 @@
 #include <string>
 #include <vector>
 
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/search/moves/kempe_chain.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/small/kempe_chain.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/solution_traits.hpp"

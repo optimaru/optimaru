@@ -360,13 +360,13 @@ cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + 
 - **Score explanation**: `DecomposedObjective::constraint_totals()` gives the
   weighted total of each constraint, and `constraint_costs()` the raw per-unit
   costs, from which a caller re-prices an assembly without scoring again.
-- **Minimal-disruption replanning**: `DisruptionCost` (`score/disruption_cost.hpp`)
+- **Minimal-disruption replanning**: `DisruptionCost` (`score/constraint/disruption_cost.hpp`)
   charges, per value or list, the entities a reference plan placed there that are
   now elsewhere (plus an optional `predecessor_weight` per element whose
   predecessor changed); it works on any assignment or sequence solution and is
   in no default assembly. Every use case takes it with its earlier plan as the
   reference and reports the changes with `disruption()`.
-- **Recommend and explain placements** (`insert/placement_analysis.hpp`):
+- **Recommend and explain placements** (`analysis/placement_analysis.hpp`):
   read-only questions about a solution, solved or partial. `recommend_places()`
   / `recommend_values()` score every place of one element (or an ordered pair,
   such as a pickup and its dropoff) or every value of one entity and keep the
@@ -389,7 +389,7 @@ cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + 
   score; the first one reached ends the solve.
 - **Moves**: change / swap (assignment); relocate / swap / 2-opt / Or-opt /
   2-opt\* tail swap / CROSS-exchange (sequence), mixed by weight in `MoveMix`.
-- **One move per step** (`search/move_table.hpp`): each step draws one entry of
+- **One move per step** (`move/move_table.hpp`): each step draws one entry of
   the move table, and every move is an entry: each built-in strategy (descent,
   ejection chain, iterated local search, route elimination, ruin and recreate as
   a move) on its weight, each of the use case's own moves on its part of
@@ -406,7 +406,7 @@ cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + 
   `solve_multistart()` (N independent starts, best wins); `request_stop()`
   ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
-  (`search/operators.hpp`) or `RepairOperator` (`insert/repair_pool.hpp`) and register them
+  (`move/custom/operators.hpp`) or `RepairOperator` (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
   with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`, or pair one
   ruin with one repair as a move with `add_ruin_recreate_move`;
   `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
@@ -484,101 +484,116 @@ core/optimaru/
 │                                 RuinRecreateSettings, RunSettings, ...
 ├── solver_config.hpp             what every use case's Solver::Config shares:
 │                                 its bases, their Settings, parallel starts
-├── solution/                     the solution as the engine sees it
+├── construct/                    1. construction, one file per heuristic:
+│                                 first_fit (decreasing), cheapest_insertion
+│                                 (both place with placement.hpp, one element
+│                                 at its best place by a full scan, which
+│                                 recreate builds on too); construction, which
+│                                 picks by shape and is replaced by
+│                                 Solver::set_construction;
+│                                 construction_extension, the constructions
+│                                 a use case or plugin registers and the
+│                                 portfolio that tries them
+├── solution/                     2. the current and best solution as the
+│   │                             engine sees it
 │   ├── solution_traits.hpp       SolutionTraits, Shape (Assignment | Sequence),
 │   │                             pinning
 │   ├── editor.hpp                every write, bracketed by the objective's hooks
 │   ├── element_index.hpp         element -> (list, position)
 │   ├── snapshot.hpp              whole and list-wise restore
 │   └── neighborhoods.hpp         k-nearest-neighbour lists
-├── score/                        scoring
-│   ├── score.hpp                 Score, ScoreChecks, ScoreMismatchError
-│   ├── levels.hpp                Level (hard / medium / soft), MediumFold
-│   ├── hard_medium_soft_score.hpp  a use case's three-level Score,
-│   │                             to and from the engine's Score
-│   ├── objective.hpp             Objective: the incremental scoring contract
-│   ├── decomposed_objective.hpp  DecomposedObjective: scores an assembly of
-│   │                             constraint plugins, unit by unit
-│   ├── unit_constraint.hpp       UnitConstraint: a cost summed over units
-│   ├── global_constraint.hpp     GlobalConstraint: a cost over the whole solution
-│   ├── member_change_global_constraint.hpp  a global kept from joins and leaves
-│   ├── constraint_metadata.hpp   name, weight, level and shaping of a plugin
-│   ├── cost_shaping.hpp          shape_cost, weighted_cost: exponent, offset, clip
-│   ├── shared_constraint_context.hpp  state several constraints share
-│   ├── preview_pieces.hpp        ListPiece, PreviewedUnit: a move's candidate lists
-│   ├── context_global.hpp        base of globals that read one shared context
-│   ├── occupancy_grid.hpp        members per (resource, time cell): the pairs a
-│   │                             join or leave makes or breaks
-│   ├── run_rows.hpp              runs of occupied positions, repriced one run
-│   │                             at a time
-│   ├── fairness.hpp              unfairness of a load from its running sums
-│   └── constraint_assembly.hpp   default constraint set: weight / level /
-│                                 exponent / offset / clip / drop by name,
-│                                 repeated instances, info() catalog
-├── insert/                       placing elements, shared by building and
-│   │                             rebuilding a solution
-│   ├── placement.hpp             one element at its best place by a full
-│   │                             scan (best value / cheapest insertion)
-│   ├── placement_analysis.hpp    recommend and explain placements, read-only:
-│   │                             the best N places of an element or entity,
-│   │                             the cost of each placed one
-│   ├── repair.hpp                GreedyRepair: ruin a set and put it back
-│   │                             (cheapest insertion over nearby candidates,
-│   │                             or regret-k)
-│   └── repair_pool.hpp           RepairOperator: a caller's repair, drawn
-│                                 beside the greedy one in every ruin and
-│                                 recreate (RepairPool)
-├── construct/                    the initial solution, one file per heuristic:
-│                                 first_fit (decreasing), cheapest_insertion
-│                                 (both place with insert/placement.hpp);
-│                                 construction, which picks by shape and is
-│                                 replaced by Solver::set_construction;
-│                                 construction_extension, the constructions
-│                                 a use case or plugin registers and the
-│                                 portfolio that tries them
-├── stop/                         when a solve ends, one file per criterion:
+├── stop/                         3. when a solve ends, one file per criterion:
 │                                 max_runtime, no_improvement_time, max_steps,
 │                                 no_improvement_steps, target_score,
 │                                 stop_requested; StopCondition, which assembles
 │                                 them from the settings and any StopCriterion a
 │                                 use case adds; the throttle long-running moves
 │                                 consult it through
-├── search/                       the operators the solver's step loop
-│   │                             (Solver::run) draws; it holds no loop of its own
-│   ├── operators.hpp             the plugin points for custom operators
-│   │                             (MoveOperator / RuinOperator)
-│   ├── move_extension.hpp        moves a build adds to a use case's search
+├── perturbation/                 5. stagnation_kick: when the search stalls
+│                                 (4.), a large ruin and repair taken whatever
+│                                 it scores
+├── move/                         6. the step's move, drawn from one table
 │   ├── move_table.hpp            the step's one draw among every move: each
 │   │                             strategy, use-case move and small move
-│   ├── moves/                    the ordinary small moves, one file each:
+│   ├── strategies/               the built-in strategies, large moves with a
+│   │   │                         fixed share of steps: strategies.hpp (their
+│   │   │                         move table entries), descent, ejection chain,
+│   │   │                         iterated local search (with
+│   │   │                         granular_local_search, its descent), route
+│   │   │                         elimination
+│   │   └── ruin_recreate/        ruin_recreate_move, paired_ruin_recreate_move
+│   │       │                     and the step they share (ruin_recreate_step)
+│   │       ├── ruin/             the ruin operators (random, related, worst,
+│   │       │                     SISR, route) and pool, the adaptive selection
+│   │       │                     over them; count, how many a ruin removes
+│   │       └── recreate/         repair.hpp, GreedyRepair: put a ruined set
+│   │                             back (cheapest insertion over nearby
+│   │                             candidates, or regret-k); repair_pool.hpp,
+│   │                             RepairOperator: a caller's repair, drawn
+│   │                             beside the greedy one (RepairPool)
+│   ├── custom/                   the use case's own moves: operators.hpp, the
+│   │                             plugin points (MoveOperator / RuinOperator),
+│   │                             and move_extension.hpp, moves a build adds
+│   ├── small/                    the ordinary small moves, one file each:
 │   │                             change, swap, relocate, element swap, 2-opt,
 │   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the
 │   │                             sequence moves' preview / apply / undo;
-│   │                             kempe_chain, the Kempe chain move a use
-│   │                             case registers (never drawn by default)
-│   ├── move_mix/                 move_mix, the weighted draw among the small
-│   │                             moves, and move_draw, where they draw from
-│   ├── strategies/               the built-in strategies, large moves with a
-│   │                             fixed share of steps: strategies.hpp (their
-│   │                             move table entries), descent, ejection chain, iterated
-│   │                             local search (with granular_local_search, its
-│   │                             descent), route elimination, ruin_recreate_move
-│   ├── ruin/                     the ruin operators (random, related, worst,
-│   │                             SISR, route) and pool, the adaptive selection
-│   │                             over them; count, how many a ruin removes
-│   └── perturbation/             stagnation_kick: when the search stalls, a
-│                                 large ruin and repair taken whatever it scores
-├── accept/                       whether the step loop keeps a move: Acceptor
-│                                 and one file per rule: hill climbing, late
-│                                 acceptance, entity tabu, simulated annealing,
-│                                 great deluge, step counting, record-to-record
-│                                 travel; the factory (make_acceptor);
-│                                 history_stages, late acceptance in stages of
-│                                 growing history
-├── select/                       adaptive operator selection, which operator
-│                                 the step loop draws next: MoveOutcome,
-│                                 roulette wheel, segmented roulette, alpha-UCB,
-│                                 uniform
+│   │                             kempe_chain, the Kempe chain move a use case
+│   │                             registers (never drawn by default); move_mix,
+│   │                             the weighted draw among them, and move_draw,
+│   │                             where they draw from
+│   └── select/                   adaptive operator selection among ruins and
+│                                 repairs: MoveOutcome, roulette wheel,
+│                                 segmented roulette, alpha-UCB, uniform
+├── score/                        7. the incremental score
+│   ├── score.hpp                 Score, ScoreChecks, ScoreMismatchError
+│   ├── levels.hpp                Level (hard / medium / soft), MediumFold
+│   ├── hard_medium_soft_score.hpp  a use case's three-level Score,
+│   │                             to and from the engine's Score
+│   ├── calculation/              what computes it, move by move
+│   │   ├── objective.hpp         Objective: the incremental scoring contract
+│   │   └── decomposed_objective.hpp  DecomposedObjective: scores an assembly
+│   │                             of constraint plugins, unit by unit
+│   └── constraint/               the constraints it sums, each at the level
+│       │                         its settings give it
+│       ├── unit_constraint.hpp   UnitConstraint: a cost summed over units
+│       ├── global_constraint.hpp GlobalConstraint: a cost over the whole
+│       │                         solution
+│       ├── member_change_global_constraint.hpp  a global kept from joins and
+│       │                         leaves
+│       ├── constraint_metadata.hpp  name, weight, level and shaping of a plugin
+│       ├── cost_shaping.hpp      shape_cost, weighted_cost: exponent, offset,
+│       │                         clip
+│       ├── shared_constraint_context.hpp  state several constraints share
+│       ├── context_global.hpp    base of globals that read one shared context
+│       ├── preview_pieces.hpp    ListPiece, PreviewedUnit: a move's candidate
+│       │                         lists
+│       ├── occupancy_grid.hpp    members per (resource, time cell): the pairs
+│       │                         a join or leave makes or breaks
+│       ├── run_rows.hpp          runs of occupied positions, repriced one run
+│       │                         at a time
+│       ├── fairness.hpp          unfairness of a load from its running sums
+│       ├── group_placement.hpp   GroupPlacement: elements kept together
+│       ├── disruption_cost.hpp   DisruptionCost: changes from a reference plan
+│       └── constraint_assembly.hpp  default constraint set: weight / level /
+│                                 exponent / offset / clip / drop by name,
+│                                 repeated instances, info() catalog
+├── accept/                       8. whether the step loop keeps a move:
+│                                 Acceptor and one file per rule: hill
+│                                 climbing, late acceptance, entity tabu,
+│                                 simulated annealing, great deluge, step
+│                                 counting, record-to-record travel; the
+│                                 factory (make_acceptor); history_stages, late
+│                                 acceptance in stages of growing history
+├── analysis/                     outside the loop: placement_analysis.hpp,
+│                                 recommend and explain placements, read-only
+│                                 (the best N places of an element or entity,
+│                                 the cost of each placed one)
+├── insert/, search/              forwarding headers at moved headers' old
+│                                 paths (and the old score/*.hpp of the
+│                                 headers now in score/calculation/ and
+│                                 score/constraint/), kept one release for
+│                                 extensions
 ├── utils/                        what the folders above share
 │   ├── random.hpp                random_index, and seeded draws that match on
 │   │                             every standard library

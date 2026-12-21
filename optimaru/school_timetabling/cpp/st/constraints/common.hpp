@@ -12,8 +12,8 @@
 
 #include "st/model/canonical_domain.hpp"
 #include "st/score/canonical_score_calculator.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace st::canon {
 
@@ -65,7 +65,7 @@ namespace st::canon {
 // Both are transparent to partial assemblies and metadata overrides.
 //
 // The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
+// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md.
 //

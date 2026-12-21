@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "st/model/canonical_domain.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace st::canon {
@@ -23,7 +23,7 @@ namespace st::canon {
 // editor, and apply the best one. Same-class swaps keep the class occupancy
 // multiset untouched (class-conflict-neutral on dense instances), so this
 // concentrates search effort on the moves that can actually improve. It is an
-// entry of the step's move table (core/optimaru/search/move_table.hpp), drawn
+// entry of the step's move table (core/optimaru/move/move_table.hpp), drawn
 // on its share of steps beside change and swap.
 //
 // HotSource abstracts where the violation guidance lives — the monolithic

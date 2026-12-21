@@ -4,7 +4,7 @@
 
 #include "ts/constraints.hpp"
 #include "ts/score/score_calculator.hpp"
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 
 namespace ts {
 

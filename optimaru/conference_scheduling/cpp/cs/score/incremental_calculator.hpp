@@ -3,7 +3,7 @@
 
 #include "cs/model/domain.hpp"
 #include "cs/score/tallies.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace cs {
 

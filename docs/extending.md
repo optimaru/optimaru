@@ -58,7 +58,7 @@ A cost that should be **on by default** adds one more step, the fast path
 Each of a use case's moves is an entry of the step's move table, beside the built-in
 strategies and the small moves, with an equal part of the use case's share of steps
 (`config.custom_moves.share`; `MoveTable` in
-[`move_table.hpp`](../core/optimaru/search/move_table.hpp)), so a move needs no weight
+[`move_table.hpp`](../core/optimaru/move/move_table.hpp)), so a move needs no weight
 unless it should run more or less often than the others.
 Python then switches it: `config.custom_moves.my = False`.
 
@@ -149,7 +149,7 @@ station" (assembly-line balancing).
 ### 1. Write the operator
 
 A move is an `optimaru::MoveOperator<Solution>`
-([`search/operators.hpp`](../core/optimaru/search/operators.hpp)). Put it in
+([`move/custom/operators.hpp`](../core/optimaru/move/custom/operators.hpp)). Put it in
 the use case's `search/moves/` folder, one move per header named after it, for example
 `optimaru/<uc>/cpp/<ns>/search/moves/my_move.hpp` (bin packing's three are
 [`bp/search/moves/empty_bin_move.hpp`](../optimaru/bin_packing/cpp/bp/search/moves/empty_bin_move.hpp)
@@ -159,7 +159,7 @@ and its two neighbours, which `bp/search/moves/moves.hpp` includes):
 #include <random>
 #include <vector>
 
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "<ns>/domain.hpp"
 
 namespace <ns> {
@@ -299,7 +299,7 @@ binding.
 A use case whose entities conflict pairwise when they hold the same value (lessons in one
 timeslot, matches in one round, patients in one bed, nodes of one colour) can register the
 engine's Kempe chain move instead of writing one:
-[`optimaru::KempeChainMove<Solution, Relation>`](../core/optimaru/search/moves/kempe_chain.hpp).
+[`optimaru::KempeChainMove<Solution, Relation>`](../core/optimaru/move/small/kempe_chain.hpp).
 It draws a movable entity `e` holding value `a` and a second value `b`, collects the
 connected component of `e` among the entities holding `a` or `b`, two of them joined when
 they conflict, and swaps `a` and `b` on the whole component in one editor batch. No member
@@ -310,7 +310,7 @@ The use case writes only the conflict relation, a small type (no virtual calls, 
 search inlines it):
 
 ```cpp
-#include "optimaru/search/moves/kempe_chain.hpp"
+#include "optimaru/move/small/kempe_chain.hpp"
 
 struct SameClassOrTeacher : optimaru::KempeRelation<Timetable> {
     const std::vector<std::vector<int>>* clashes;  // [lesson] -> lessons it clashes with
@@ -394,7 +394,7 @@ example.
 The engine puts a ruined set back with its greedy repair (cheapest insertion, or regret-k). A
 use case or a build whose problem has a better way to rebuild implements
 `optimaru::RepairOperator<Solution>`
-([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)): `recreate(ctx, ruined,
+([`move/strategies/ruin_recreate/recreate/repair_pool.hpp`](../core/optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp)): `recreate(ctx, ruined,
 rng)` gets the elements or entities a ruin has just unassigned and puts every one back. On a
 sequence solution it writes through `ctx.index` (`insert_at`, ...), which keeps the engine's
 element index in step; `ctx.greedy` is the engine's repair, for the list an element must not go
@@ -545,7 +545,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
 - **The base class.** Each use case's `constraints/common.hpp` has its own base
   for unit constraints (`detail::PerVehicleConstraint` here). In general it is an
   `optimaru::UnitConstraint<Solution>`
-  ([`score/unit_constraint.hpp`](../core/optimaru/score/unit_constraint.hpp)).
+  ([`score/constraint/unit_constraint.hpp`](../core/optimaru/score/constraint/unit_constraint.hpp)).
 - **What `cost()` may read.** Only `(solution, unit, members)`: no derived
   values, because move previews evaluate candidate members before the move. To
   precompute lookup tables, override `on_reset(solution)`. For assignment-shape
@@ -577,7 +577,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `true` from `notified_through_context()`, so it is sent no change itself (on
   the sequence shape every context hears `on_list_changed()`). Such a global
   derives from `optimaru::ContextGlobalConstraint<Solution, Context>`
-  ([`score/context_global.hpp`](../core/optimaru/score/context_global.hpp)),
+  ([`score/constraint/context_global.hpp`](../core/optimaru/score/constraint/context_global.hpp)),
   which creates, binds and resets the context and writes the rest of that
   wiring; the subclass writes `cost()` from `context()`. The context derives
   from `optimaru::ResetOnceContext`, names its key in `kKey`, and rebuilds in
@@ -590,7 +590,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   A rule that sums the overlap of every pair of members sharing a resource
   over time (a bed over nights, a room over time grains, a crew over days)
   counts the members per (resource, time cell) in an `optimaru::OccupancyGrid`
-  ([`score/occupancy_grid.hpp`](../core/optimaru/score/occupancy_grid.hpp)):
+  ([`score/constraint/occupancy_grid.hpp`](../core/optimaru/score/constraint/occupancy_grid.hpp)):
   `join()` and `leave()` return the pairs a member makes or breaks in one pass
   over its own cells. Bed allocation's `NightOccupancy`, meeting scheduling's
   `GrainOccupancy` and maintenance scheduling's `DayOverlapGlobalConstraint`
@@ -598,14 +598,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   (shifts per employee, games per team) keeps the sum and the sum of squares
   of the loads as members join and leave and prices them with
   `optimaru::unfairnessFromAggregates`
-  ([`score/fairness.hpp`](../core/optimaru/score/fairness.hpp)), the root of
+  ([`score/constraint/fairness.hpp`](../core/optimaru/score/constraint/fairness.hpp)), the root of
   the summed squared deviations rounded to six significant figures, so a
   running total and a recompute report the same score; see
   [`es/constraints/shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/constraints/shift_count_imbalance_cost.hpp).
   A rule that charges runs of consecutive occupied positions (home games on
   four rounds in a row, working days in a row) keeps the members per (row,
   position) in an `optimaru::RunRows`
-  ([`score/run_rows.hpp`](../core/optimaru/score/run_rows.hpp)): `change()`
+  ([`score/constraint/run_rows.hpp`](../core/optimaru/score/constraint/run_rows.hpp)): `change()`
   reprices only the run through a position that turned occupied or empty, with
   the rule's own cost of one run; see sports league scheduling's
   `TeamSideRunConstraint` in
@@ -616,12 +616,12 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   On the sequence shape, a rule that keeps the elements of a group in one list
   (the visits or requests of one job on one vehicle) forwards to
   `optimaru::GroupPlacement`
-  ([`score/group_placement.hpp`](../core/optimaru/score/group_placement.hpp)),
+  ([`score/constraint/group_placement.hpp`](../core/optimaru/score/constraint/group_placement.hpp)),
   which also answers the move previews; see
   [`vrp/constraints/visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp).
   A rule that needs nothing of the domain but the solution's shape can be
   written once for every use case, as
-  [`score/disruption_cost.hpp`](../core/optimaru/score/disruption_cost.hpp)
+  [`score/constraint/disruption_cost.hpp`](../core/optimaru/score/constraint/disruption_cost.hpp)
   (`DisruptionCost`, distance from a reference plan) is; such a constraint is
   built from its pick by the shared binding, not added to a use case's
   assembly.
@@ -651,7 +651,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   sum of per-unit parts names the part's term (`preview_part_term()`), and a global that is 0
   on the whole solution until the next reset says so (`costs_nothing()`): neither is then
   asked in a preview. The context may decline any call, and the components are asked as
-  before. The header comments in `score/shared_constraint_context.hpp` give the contract;
+  before. The header comments in `score/constraint/shared_constraint_context.hpp` give the contract;
   [`vrp/constraints/route_sums.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp)
   implements it.
 
@@ -815,9 +815,9 @@ below `m`. The pools' own limits (`ruin_recreate.max_ruin_count` and the like) d
 pair: its size is its own. Neither operator joins the pools, so the built-in ruin and recreate
 draw exactly as they would without the pair, and the pair learns nothing from its outcomes. The
 two moves share their ruin, recreate and undo (`RuinRecreateStep` in
-[`search/strategies/ruin_recreate_step.hpp`](../core/optimaru/search/strategies/ruin_recreate_step.hpp));
+[`move/strategies/ruin_recreate/ruin_recreate_step.hpp`](../core/optimaru/move/strategies/ruin_recreate/ruin_recreate_step.hpp));
 the paired one is `PairedRuinRecreateMove` in
-[`paired_ruin_recreate_move.hpp`](../core/optimaru/search/strategies/paired_ruin_recreate_move.hpp). Register it from a [move
+[`paired_ruin_recreate_move.hpp`](../core/optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp). Register it from a [move
 extension](#a-builds-own-moves), which every start's solver calls: like `add_move_operator`, a
 pair registered on one solver is that solver's own, and the starts of a multi-start run do not use
 it.
@@ -826,7 +826,7 @@ it.
 
 A build of the engine may add moves of its own to any use case's search without changing an
 engine file. The engine holds what is common: the interface
-[`optimaru::MoveExtension<Solution>`](../core/optimaru/search/move_extension.hpp), a list of
+[`optimaru::MoveExtension<Solution>`](../core/optimaru/move/custom/move_extension.hpp), a list of
 them per solution type, and the call in `Solver::solve` that hands every engine to every
 extension of its type once, just before its first solve. A build implements only the moves.
 It puts `<ns>/ext/moves.hpp` on the include path; every use case's solver file (in

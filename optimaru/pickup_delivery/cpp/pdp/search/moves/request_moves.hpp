@@ -6,7 +6,7 @@
 
 #include "pdp/model/domain.hpp"
 #include "pdp/search/moves/request_insertion.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 
 namespace pdp {
 

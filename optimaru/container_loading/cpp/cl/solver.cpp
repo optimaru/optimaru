@@ -14,7 +14,7 @@
 #include "cl/search/moves/repack_pair.hpp"
 #include "cl/search/moves/stop_order.hpp"
 #include "cl/search/moves/switch_container.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
 
@@ -31,7 +31,7 @@ namespace {
 
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
-// (core/optimaru/search/move_table.hpp). To add a move:
+// (core/optimaru/move/move_table.hpp). To add a move:
 // write it in search/moves/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solver::Config& config,
                    const ContainerLoadingProblem& problem) {

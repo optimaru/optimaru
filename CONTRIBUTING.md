@@ -37,7 +37,7 @@ You need a C++17 compiler, CMake and uv.
 
 | You want to change | Look in |
 | --- | --- |
-| The search itself (step loop, acceptors, built-in moves, ruin and recreate) | `core/optimaru/solver.hpp` (the step loop, `Solver::run`) and its parts: `core/optimaru/search/` (moves, ruin and recreate), `core/optimaru/accept/`, `core/optimaru/select/`; header-only engine, no domain code |
+| The search itself (step loop, acceptors, built-in moves, ruin and recreate) | `core/optimaru/solver.hpp` (the step loop, `Solver::run`) and its parts: `core/optimaru/move/` (the move table, strategies with ruin and recreate, small moves, custom-move plugin points, adaptive selection), `core/optimaru/perturbation/`, `core/optimaru/accept/`; header-only engine, no domain code |
 | One use case's model, constraints, moves | `optimaru/<uc>/cpp/<ns>/` (`model/`, `constraints/`, `search/moves/`; each header next to its source) |
 | What Python sees | `optimaru/<uc>/cpp/bindings.cpp`, `_core.pyi`, `constraints.py` (with one spec class per file in `_constraints/`), `models.py` |
 | Tests | `tests/<uc>/` (pytest), `tests/<uc>/cpp/` (C++), `tests/engine/` |
@@ -113,7 +113,7 @@ them correct and as fast as before.
 - A refactor must not change what a seeded solve does: the same seed and step
   limit give the same score before and after. Say in the PR how you checked,
   and include timings for a change on the step loop or in
-  `score/decomposed_objective.hpp`.
+  `score/calculation/decomposed_objective.hpp`.
 - Engine code is snake_case functions and PascalCase types, in the flat
   `optimaru::` namespace. Use-case code keeps its own style (camelCase).
 

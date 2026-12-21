@@ -2,7 +2,7 @@
 #define TS_CONSTRAINTS_CONFRONTATION_COUNT_IMBALANCE_COST_HPP
 
 #include "ts/constraints/common.hpp"
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 
 namespace ts {
 

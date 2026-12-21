@@ -336,7 +336,7 @@ four of this search are moves on the set of sizes, which move hundreds of parcel
 batch. A constraint with `cost()` alone is asked once per touched box when the batch ends,
 and when the move is turned down the engine puts back the costs it saved and asks nothing.
 A delta is asked for every parcel that moves, and again for each on the way back (see
-[`decomposed_objective.hpp`](../../../core/optimaru/score/decomposed_objective.hpp)). The
+[`decomposed_objective.hpp`](../../../core/optimaru/score/calculation/decomposed_objective.hpp)). The
 same holds for the constraints that exist: with a delta on the four per-box constraints,
 the default assembly ran at 151 thousand steps per second at best where it ran at 163
 thousand without (measured on the checkout that added this use case). Where steps move one

@@ -4,7 +4,7 @@
 #include <memory>
 #include <vector>
 
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/search/moves/visit_insertion.hpp"
 

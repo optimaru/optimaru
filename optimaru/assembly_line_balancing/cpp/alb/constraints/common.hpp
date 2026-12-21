@@ -6,8 +6,8 @@
 
 #include "alb/model/domain.hpp"
 #include "alb/score/score_calculator.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace alb {
 
@@ -31,7 +31,7 @@ namespace alb {
 //     on_member_changed fast path: the exponent shapes their single total.
 //
 // The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
+// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores bit for bit like

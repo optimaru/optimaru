@@ -8,8 +8,8 @@
 
 #include "pdp/model/domain.hpp"
 #include "pdp/score/score_calculator.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace pdp {
 
@@ -67,7 +67,7 @@ namespace pdp {
 // squaredOrderAgeCost) default to weight 0.
 //
 // The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
+// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md. The default assembly scores bit-for-bit
 // like ScoreCalculator::score on a plan without route policies.

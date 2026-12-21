@@ -5,7 +5,7 @@
 
 #include "bs/model/domain.hpp"
 #include "optimaru/solution/editor.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver_config.hpp"
 
 namespace bs {

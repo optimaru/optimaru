@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "optimaru/construct/construction.hpp"
-#include "optimaru/insert/repair.hpp"
-#include "optimaru/insert/repair_pool.hpp"
+#include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
+#include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solution/editor.hpp"

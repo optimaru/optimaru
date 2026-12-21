@@ -80,7 +80,7 @@ model.constraint(lambda values: ..., name="balance", scope="global", level="soft
 | `"global"` | `fn(solution) -> cost`: the value of every entity (None = unassigned), or every list | after every change: for what does not split per unit, such as a balance between units |
 
 The engine keeps a unit constraint's cost per unit and re-asks only the units a move
-changed (the decomposed objective of `core/optimaru/score/decomposed_objective.hpp`), so
+changed (the decomposed objective of `core/optimaru/score/calculation/decomposed_objective.hpp`), so
 its cost per step does not grow with the size of the problem. Write a constraint per
 unit whenever it can be written that way.
 

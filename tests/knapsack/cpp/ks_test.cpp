@@ -37,7 +37,7 @@
 #include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 
 using namespace ks;
 using namespace ks_test;

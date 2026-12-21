@@ -1,5 +1,5 @@
 // The constraint components of a Python model: each one an engine component
-// (score/decomposed_objective.hpp) whose cost is a Python callable.
+// (score/calculation/decomposed_objective.hpp) whose cost is a Python callable.
 //
 //   PyUnitConstraint      fn(unit, members) -> cost, per unit: the objective
 //                         re-costs only the units a move touched
@@ -32,7 +32,7 @@
 
 #include "modeling/model.hpp"
 #include "modeling/risk.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace modeling {
 
