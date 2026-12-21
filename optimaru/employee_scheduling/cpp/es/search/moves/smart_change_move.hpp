@@ -15,7 +15,8 @@
 
 namespace es {
 
-inline void addCandidate(std::vector<int>& candidates, int employee, int oldEmployee, int limit) {
+inline void addSmartChangeCandidate(std::vector<int>& candidates, int employee, int oldEmployee,
+                                    int limit) {
     if (employee == oldEmployee || employee < 0 || static_cast<int>(candidates.size()) >= limit) {
         return;
     }
@@ -51,22 +52,25 @@ public:
         if (shift < static_cast<int>(eligible_.size()) && !eligible_[shift].empty()) {
             const std::vector<int>& pool = eligible_[shift];
             if (static_cast<int>(pool.size()) <= limit) {
-                for (int employee : pool) addCandidate(candidates_, employee, oldEmployee, limit);
+                for (int employee : pool)
+                    addSmartChangeCandidate(candidates_, employee, oldEmployee, limit);
             } else {
                 const int maxAttempts = std::max(12, limit * 6);
                 for (int attempt = 0;
                      attempt < maxAttempts && static_cast<int>(candidates_.size()) < limit;
                      ++attempt) {
-                    addCandidate(candidates_, pool[rng() % pool.size()], oldEmployee, limit);
+                    addSmartChangeCandidate(candidates_, pool[rng() % pool.size()], oldEmployee,
+                                            limit);
                 }
             }
         }
         for (int attempt = 0;
              static_cast<int>(candidates_.size()) < limit && attempt < employeeCount * 2;
              ++attempt) {
-            addCandidate(candidates_,
-                         static_cast<int>(rng() % static_cast<std::uint64_t>(employeeCount)),
-                         oldEmployee, limit);
+            addSmartChangeCandidate(
+                    candidates_,
+                    static_cast<int>(rng() % static_cast<std::uint64_t>(employeeCount)),
+                    oldEmployee, limit);
         }
         if (candidates_.empty()) return false;
 
