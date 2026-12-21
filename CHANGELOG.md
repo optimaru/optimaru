@@ -21,6 +21,13 @@ GitHub Pages copy of the docs is indexed again.
   score. The assembly runs 1.73 million steps per second on the demo, up from 1.42, and 0.65 on
   the benchmark's `medium` instance, up from 0.54, on the same scores (main and this change
   measured side by side). The extending guide is measured again, in a session of its own.
+- **Runs of consecutive positions in the engine.** `optimaru::RunRows` (`score/run_rows.hpp`)
+  keeps member counts per (row, position) and, when a position turns occupied or empty, reprices
+  only the run through it with the caller's cost of one run. Sports league scheduling's
+  consecutive home and away constraints used to re-score the whole team row on every change; both
+  its assembly and its own calculator now use `RunRows`. A step of the assembly takes 2,322 cycles
+  on the demo, down from 2,901, and the default path 1,379, down from 1,444 (same steps, same
+  scores).
 - **Meeting scheduling walks the attendance arcs once per move.** The four attendance
   constraints of the assembly (required and preferred attendance conflicts, both together, room
   changes) each walked the moved meeting's attendee arcs; they now read one shared context,
