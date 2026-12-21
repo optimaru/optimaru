@@ -103,7 +103,7 @@ move or a cost: both plug in from the use case.
 
 ### Moved headers
 
-Since 0.19.1 the engine's folders and every use case's follow the steps of a solve
+After 0.19.1 the engine's folders and every use case's follow the steps of a solve
 ([How a solve runs, in the code](how-it-solves.md)). The old paths have no forwarding
 headers: an extension written against 0.19.1 or earlier changes its includes as below.
 

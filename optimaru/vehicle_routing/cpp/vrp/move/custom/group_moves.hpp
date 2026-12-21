@@ -64,4 +64,4 @@ void constructGroups(VehicleRoutePlan& plan, const VisitGroups& groups);
 
 }  // namespace vrp
 
-#endif  // VRP_GROUP_MOVES_HPP
+#endif  // VRP_MOVE_CUSTOM_GROUP_MOVES_HPP

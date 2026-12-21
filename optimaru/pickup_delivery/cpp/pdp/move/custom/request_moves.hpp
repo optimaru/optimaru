@@ -78,4 +78,4 @@ std::vector<std::unique_ptr<optimaru::MoveOperator<PdpRoutePlan>>> makeRequestMo
 
 }  // namespace pdp
 
-#endif  // PDP_REQUEST_MOVES_HPP
+#endif  // PDP_MOVE_CUSTOM_REQUEST_MOVES_HPP
