@@ -77,7 +77,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing and quadratic assignment have no incremental calculator: every solve scores on the constraint assembly) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -556,7 +556,12 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `reset()` / `on_unit_changed()`, and `cost()` returns the total. On the
   assignment shape, one that can keep them from joins and leaves alone derives
   from `optimaru::MemberChangeGlobalConstraint<Solution>` and writes the O(1)
-  `on_member_changed()` instead. A global at weight 0 is still sent every
+  `on_member_changed()` instead. An entity that moves from one unit to another
+  reaches it as one `on_member_moved()` call, once both units' members are
+  updated; the default makes the leave and the join calls, and a global whose
+  update for the two is one pass overrides it (max-cut's
+  [`mc/constraints/cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp)
+  walks the vertex's edges once for a flip). A global at weight 0 is still sent every
   change, since what it keeps may serve more than its own cost. One whose
   aggregates nothing but its own `cost()` reads, and whose `reset()` rebuilds
   all of them, can override `idle_at_weight_zero()` to return `true`: at weight
@@ -689,8 +694,8 @@ scores with the hand-written monolithic calculators, `score_calculator.cpp` and
 `<ns>_plugin_test` checks that the default assembly and the monolithic
 calculators agree bit for bit, so it fails until both sides match. Vehicle
 routing, task assigning, employee scheduling, knapsack, box sizing, bin
-packing, assembly line balancing and quadratic assignment have no incremental
-calculator: every solve scores on the default assembly, so a cost there is on
+packing, assembly line balancing, quadratic assignment and max-cut have no
+incremental calculator: every solve scores on the default assembly, so a cost there is on
 by default once it is in `defaultConstraints()` with `kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
 `score_calculator.cpp`, as the reference the default assembly is checked
 against, so add the cost there too. The guides of
@@ -700,8 +705,9 @@ against, so add the cost there too. The guides of
 [knapsack](use-cases/knapsack/extending.md#5-put-it-on-the-default-path),
 [box sizing](use-cases/box-sizing/extending.md#5-put-it-on-the-default-path),
 [bin packing](use-cases/bin-packing/extending.md#5-put-it-on-the-default-path),
-[assembly line balancing](use-cases/assembly-line-balancing/extending.md#5-put-it-on-the-default-path)
-and [quadratic assignment](use-cases/quadratic-assignment/extending.md#5-put-it-on-the-default-path)
+[assembly line balancing](use-cases/assembly-line-balancing/extending.md#5-put-it-on-the-default-path),
+[quadratic assignment](use-cases/quadratic-assignment/extending.md#5-put-it-on-the-default-path)
+and [max-cut](use-cases/max-cut/extending.md#5-put-it-on-the-default-path)
 say what else that changes.
 
 ### 5. The Python spec
@@ -1010,7 +1016,7 @@ Adding a cost:
 
 - [ ] `constraints/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing and quadratic assignment have the full recompute only)
+- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have the full recompute only)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

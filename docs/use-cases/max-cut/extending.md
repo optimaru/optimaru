@@ -9,17 +9,16 @@ the model and its six constraints are in the [guide](README.md).
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, the catalog in the tests, the Python reference scorer |
+| [3](#3-check-it) | Prove it right | the raw total in the full recompute, C++ test cases, the catalog in the tests, the Python reference scorer |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `uncutEdgesCost`, the number of edges a side keeps inside, whatever
 their weight. The cut weight values the heavy edges; this constraint counts every edge that is left
-uncut the same. Every snippet below was compiled and run, and every figure measured, on optimaru
-0.4.3, except the rows with the constraint at weight 0, the five constraints they are compared
-with and the call counts of step 4, on 0.5.1; a later change to the solver moves the figures, not
-the steps.
+uncut the same. Every snippet below was compiled and run on optimaru 0.4.3, and again, with every
+figure measured, on the release after 0.19.1, the first with one scoring path. A later change to the
+solver moves the figures, not the steps.
 
 ## How a partition is scored
 
@@ -29,19 +28,24 @@ sides they leave and join are scored again. Four of the six constraints are a su
 term per side. The other two, the imbalance and the cut, are one number for the
 whole partition: they are **global** components that keep their own totals.
 
-There are two scoring paths, and they give the same score for the same partition
-(`mc_plugin_test` checks it on 500 random partitions):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/mc/constraints/`:
 
 | | `max_cut.solve(problem)` | `max_cut.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/mc/score/score_calculator.cpp` and `cpp/mc/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/mc/constraints/` |
-| Constraints | the six, at their defaults (`partition_imbalance_cost` at weight 0) | the ones you list, with your knobs |
-| Steps per second | 6.8 million | 4.1 million |
+| Assembly | the default one, `defaultConstraints()`: the six, at their defaults (`partition_imbalance_cost` at weight 0) | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/mc/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 6.84 million | 6.69 million with the six defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the six written out by hand. `mc_plugin_test` checks that it and the
+default assembly give the same score and every constraint the same raw costs on 500 random
+partitions.
+
 The speeds are g400 of the benchmark (400 vertices, 2,392 edges), 10 million steps,
-one thread of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4
-work on the assembly. Step 5 moves a constraint to the monolithic calculators.
+one thread of an Apple M4 Max, in CPU time on a machine busy with other work, which lowers
+every figure alike; [step 6](#6-measure) has the script. Step 5 also adds a constraint to
+the full recompute, which gives the final score of a default solve.
 
 ## 1. Change a constraint that exists
 
@@ -166,7 +170,7 @@ select defaults by name, not by position, so the new entry displaces none of the
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes.
 `partitionImbalanceCost` is such a constraint already.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/max_cut/_constraints/uncut_edges_cost.py`:
@@ -210,15 +214,15 @@ from optimaru.max_cut.constraints import UncutEdgesCost
 others = [spec for spec in get_constraints() if spec.name != "uncut_edges_cost"]
 picks = [*others, UncutEdgesCost(weight=2)]
 config = max_cut.SolverConfig()
-config.stop.step_limit = 500_000
+config.stop.step_limit = 2_000_000
 config.run.random_seed = 1
 result = max_cut.solve(problem, config=config, constraints=picks)
 print(max_cut.constraint_costs(result, picks)["uncut_edges_cost"]["costs"], result.cut_weight)
 ```
 
-On g400 that prints `[377.0, 366.0] 9652`: 743 edges uncut. A default solve of the
-same length (`constraints=None`) leaves `[395.0, 370.0]`, 765 edges, at a cut weight
-of 9,603.
+On g400 that prints `[383.0, 330.0] 9619`: 713 edges uncut. A default solve of the
+same length (`constraints=None`) leaves `[353.0, 413.0]`, 766 edges, at a cut weight
+of 9,627.
 
 What the base gave you: the engine calls `cost()` for a side whenever a vertex joins
 or leaves it, and keeps the result. That is correct, and slow: the function walks
@@ -228,12 +232,41 @@ call it on a move at all: it costs the constraint when the solve starts, and aga
 
 ## 3. Check it
 
-**A case worked out by hand**, in `tests/max_cut/cpp/mc_plugin_test.cpp`, with the
+**The raw total in the full recompute.** `RawCosts` in `cpp/mc/score/score_calculator.hpp`
+holds the raw costs of every constraint of the catalog, on or off, per side for the unit
+constraints, and both C++ tests compare the assembly with them: `mc_plugin_test` on 500
+random partitions and after each of 3,000 random moves, twice, and `mc_test` after every
+move of a random walk. So an opt-in constraint gets its costs there too, unweighted: a field
+after `size`, and `uncutTotal()` for the sum of the two sides,
+
+```cpp
+    std::int64_t uncut[kSideCount] = {0, 0};      // uncutEdgesCost
+```
+
+and, in `ScoreCalculator::rawCosts()` in `cpp/mc/score/score_calculator.cpp`, the count
+before the imbalance:
+
+```cpp
+    // uncutEdgesCost: an edge between two different vertices of one side.
+    for (const Edge& edge : problem.edges) {
+        const int a = problem.sideOf(edge.source);
+        if (edge.source != edge.target && a >= 0 && problem.sideOf(edge.target) == a)
+            ++raw.uncut[a];
+    }
+```
+
+The two tests compare the unit costs in catalog order: add the name after
+`"partitionSizeBoundsCost"` in `kConstraintNames` and `sides(raw.uncut)` in the same place
+in `expectedUnitCosts()`, both in `tests/max_cut/cpp/mc_fixtures.hpp`. The walks then check
+the constraint after every move, and that it is above 0 somewhere on the way.
+
+**Cases worked out by hand.** In `tests/max_cut/cpp/mc_plugin_test.cpp`, with the
 other components' cases in `verifyRawCostsByHand()`: a positive cost and the score it
 gives at a weight, then a zero case and the edge cases (a self-loop never counts,
 parallel edges count once each, an unassigned endpoint puts an edge inside no side).
 
 ```cpp
+    {
         // uncutEdgesCost: the edges inside each side, counted. It is opt-in,
         // so it scores at a weight.
         MaxCutProblem p = fixtureH();
@@ -244,35 +277,42 @@ parallel edges count once each, an unassigned endpoint puts an edge inside no si
         defaultConstraints().weight("uncutEdgesCost", 3).into(calculator);
         check(sameScore(scoreWith(calculator, p), Score{-5, 2.0 - 6.0}),
               "uncutEdgesCost at weight 3: 3 x 2 soft off the cut 2");
+        p.side = {0, 1, 0, 1};  // every edge cut
+        check(rawCosts(p, "uncutEdgesCost") == Costs({0.0, 0.0}), "uncutEdgesCost: zero");
+        MaxCutProblem q = graph({"A", "B", "C"}, {{0, 0, 5}, {0, 1, 1}, {1, 0, 2}, {1, 2, 3}});
+        q.side = {1, 1, kUnassigned};  // a self-loop, A-B twice, B-C to nowhere
+        check(rawCosts(q, "uncutEdgesCost") == Costs({0.0, 2.0}),
+              "uncutEdgesCost: [0, 2] (no self-loop, both parallel edges, no -1 endpoint)");
+    }
 ```
+
+`mc_test.cpp` checks the full recompute by hand, a positive and a zero case per
+constraint in `verifyHandCalculated()`; add the pair next to `partitionImbalanceCost`'s, on
+fixture H: `[0, 2]` on the partition 0, 1, 1, 1 and `[1, 1]` on 1, 1, 0, 0.
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=max_cut && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-**The catalog.** A seventh constraint fails six checks of `mc_plugin_test` and eight
-Python tests, and they list more than a count. Update them:
+**The catalog.** After step 2 alone, a seventh constraint fails one check of `mc_test` (its
+walk has one constraint more than the recompute), six of `mc_plugin_test` and 441 Python
+tests: six that list the catalog and 435 of `test_reference_parity.py`, which checks that
+the reference scorer (below) knows every constraint. Update them:
 
-- `mc_plugin_test.cpp`, `expectedUnitCosts()` and `kCatalogNames` with the loops over
-  them. The test compares every unit cost of the default assembly with the
-  monolith's `RawCosts`, on 500 random partitions and after each of 3,000 random
-  moves, twice. The monolith has no cost for an opt-in constraint, so compute one in the
-  test from the facts (for every edge between two different vertices, add 1 to the
-  side both are on) at the constraint's place in `expectedUnitCosts()`. The walk then
-  checks the constraint after every move, and that it is above 0 somewhere on the way.
 - `mc_plugin_test.cpp`, the names in `verifyConstraintTotals()`, and
   `rows.size() == 6`, the rows and `names()` in `verifyCatalog()`. Add the row after
-  `partitionSizeBoundsCost`.
+  `partitionSizeBoundsCost`, and move the index of the check that the imbalance is opt-in
+  (`rows[4]`) to 5.
 - `tests/max_cut/test_constraint_specs.py`, six tests: `NAMES`, the instances and the
   `constraint_info()` rows list the catalog,
   `test_constraint_costs_match_the_hand_calculation` lists every raw cost of its
   fixture, and `test_weight_none_means_the_component_default` names the one constraint it
   expected at weight 0 (read the default weights from `constraint_info()` there).
 - `tests/max_cut/reference_max_cut.py`, the independent scorer in plain Python that
-  two tests of `test_reference_parity.py` compare the engine with, per constraint.
-  Add the constraint's name to `REFERENCE_NAMES` and `ENGINE_NAME`, its default to
-  `REFERENCE_DEFAULTS`, and its terms to `constraint_costs()`, one per edge:
+  `test_reference_parity.py` compares the engine with, per constraint.
+  Add the constraint's name to `REFERENCE_NAMES` and `ENGINE_NAME`, its default
+  `(False, 0.0)` to `REFERENCE_DEFAULTS`, and its terms to `constraint_costs()`, one per edge:
 
   ```python
           "uncut_edges": [
@@ -281,19 +321,19 @@ Python tests, and they list more than a count. Update them:
           ],
   ```
 
-Then add cases that pick the constraint, at a weight and on the hard level
-(`test_levels_by_hand_on_both_paths` in `test_constraint_specs.py`).
+With these every test passes again. Then add cases that pick the constraint, at a weight
+and on the hard level (`test_levels_by_hand_on_both_paths` in `test_constraint_specs.py`).
 
-**Incremental against full.** Solve with every score checked against a full recompute. It raises
-`RuntimeError` ("Score corruption: ...", the engine's `ScoreMismatchError`) if a move leaves the
-score stale:
+**Moves against a full recompute.** Solve with every score checked against a full
+recompute. It raises `RuntimeError` ("Score corruption: ...", the engine's
+`ScoreMismatchError`) if a move leaves the score stale:
 
 ```python
 max_cut.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
 Give the constraint a weight for this: at weight 0 the engine does not ask it on a move,
-so there is nothing to check. The walk of `mc_plugin_test` compares raw costs, so it does
+so there is nothing to check. The walks of the C++ tests compare raw costs, so they do
 not depend on the weight.
 
 **The tables and the CP-SAT model.** The constraint table in [README.md](README.md)
@@ -316,8 +356,8 @@ vertex leaves and one for the side it joins. What that call is depends on the co
 | --- | --- | --- | --- |
 | a sum of one term per vertex of the side | `McUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup | [`fixed_partition_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/fixed_partition_cost.hpp) |
 | a sum over pairs or edges inside a side | the same, with `delta_cost()` over the vertex's list | the vertex's pairs or edges | this step |
-| a function of the side's size | `McUnitConstraint` with `cost()` alone | `members.size()` | [`partition_size_bounds_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/partition_size_bounds_cost.hpp) |
-| one number across both sides | `detail::MemberChangeConstraint`: keep your own totals in `on_member_changed()` | what your update costs | [`cut_weight_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp) |
+| a function of the side's size | `McUnitConstraint` with `cost()` and a `delta_cost()` that compares the size with and without the vertex | two evaluations of the function | [`partition_size_bounds_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/partition_size_bounds_cost.hpp) |
+| one number across both sides | `detail::MemberChangeConstraint`: keep your own totals in `on_member_changed()`, and a flip in one `on_member_moved()` when the leave and the join share a pass | what your update costs | [`cut_weight_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp) |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole side on every change. For the example that is a pass over all 2,392 edges for
@@ -341,18 +381,14 @@ and must equal `cost(with the vertex) - cost(without it)` exactly. `full_assert`
     }
 ```
 
-With the constraint at weight 2 the assembly went from 0.24 to 3.42 million steps per
+With the constraint at weight 2 the assembly went from 0.24 to 5.20 million steps per
 second, and the solve of step 2 printed the same line as before, as it must.
 At weight 0 the constraint costs a move nothing, with `delta_cost()` or without: the
 engine leaves a unit constraint at weight 0 out of the moves. With it at weight 0 the
-assembly ran at 3.76 million in the build of step 2 and 3.76 in the build of step 4,
-where the five that score by default ran at 3.71 and 3.73. So a solve with
+assembly ran at 6.89 million in the build of step 2 and 6.81 in the build of step 4,
+where the five that score by default ran at 6.69 and 6.80. So a solve with
 `get_constraints()`, which lists the opt-in constraints at weight 0, pays nothing for
-them: it ran at 3.76 in the build of step 4. On a random 200-vertex instance of the test
-fixtures (`randomInstance(200, 1)`, 4,321 edges), 1 million steps with the constraint at
-weight 2 called `cost()` 2.1 million times without the delta, and `delta_cost()` 4.7
-million times with it; at weight 0 it is called only at the resets (`cost()` 4 times,
-both ways).
+them: it ran at 6.78 in the build of step 4.
 
 Three things made the delta short, and they hold for any constraint here.
 
@@ -373,70 +409,45 @@ members and reads nothing else of the partition.
 **Keep raw costs whole numbers.** Every constraint here counts vertices, pairs or edges,
 so the sums stay exact. Return `static_cast<double>` of a count, or add `1.0`.
 
+**Give every constraint that scores a delta, even a cheap one.** While one constraint in
+the picks has `cost()` alone and a weight above 0, the engine copies the cached costs of
+every side a move touches before it tries the move, so that it can put them back when
+the move is rejected. With deltas everywhere the reverse moves put them back, and that
+copy goes. This is why `partitionSizeBoundsCost`, whose `cost()` is O(1), has a delta.
+
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`max_cut.solve(problem)` must score it, and it scores with the monolithic
-calculators: 1.7 times the steps per second of the assembly, and the only path that
-runs parallel starts. `mc_plugin_test` compares the default assembly with them on
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`max_cut.solve(problem)` searches on the default assembly, where the constraint already is,
+so the weight turns it on; it reports the full recompute's score, so the recompute has to
+weigh it too. `mc_plugin_test` compares the default assembly with the full recompute on
 random partitions, so it fails from the moment the weight is not 0 until both sides
 agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`. The comment
+above the struct and the Python spec (its docstring and the last sentence of both
+descriptions) say weight 0; change them with it.
 
-**2. The term**, in four files. `RawCosts` in `cpp/mc/score/score_calculator.hpp`
-holds the raw cost of every constraint from the full recompute. Add the field, and
-`uncutTotal()` for the sum of the two sides:
-
-```cpp
-    std::int64_t uncut[kSideCount] = {0, 0};      // uncutEdgesCost
-```
-
-In `cpp/mc/score/score_calculator.cpp` include the header, read the weight off the
-component (`kUncutWeight`), and add it to the first `static_assert` and its level to
-the second. Then the cost in `rawCosts()` and the term in `scoreOf()`:
-
-```cpp
-    // uncutEdgesCost: an edge between two different vertices of one side.
-    for (const Edge& edge : problem.edges) {
-        const int a = problem.sideOf(edge.source);
-        if (edge.source != edge.target && a >= 0 && problem.sideOf(edge.target) == a)
-            ++raw.uncut[a];
-    }
-```
+**2. The term**, in `cpp/mc/score/score_calculator.cpp`. The raw costs are there since
+step 3: include the header, read the weight off the component (`kUncutWeight`), add it to
+the first `static_assert` and its level to the second, and weigh the total in `scoreOf()`:
 
 ```cpp
     score.soft = static_cast<double>(kCutWeight * raw.cut - kImbalanceWeight * raw.imbalance -
                                      kUncutWeight * raw.uncutTotal());
 ```
 
-The incremental calculator keeps one running total per constraint. Add `uncut` to its
-`Totals` and the member `uncut_` in `cpp/mc/score/incremental_calculator.hpp`. In
-`cpp/mc/score/incremental_calculator.cpp`: the same include, weight and `static_assert`,
-`uncut_` set to 0 in `rebuild()` and copied in `totals()`, the same term in
-`score()`, and the count in `apply()`, in the loop that already walks the vertex's
-edges for the cut:
+The search does not read the recompute: the default solve ran at 5.22 million steps per
+second with the seventh constraint on, against 6.84 with six, and with the constraint on it
+makes other moves.
 
-```cpp
-    for (int k = p.adjStart[v]; k < p.adjStart[v + 1]; ++k) {
-        const int w = side_[p.adjVertex[k]];
-        if (w < 0) continue;
-        if (w != s)
-            cut_ += sign * p.adjWeight[k];
-        else
-            uncut_ += sign;
-    }
-```
-
-**3. The parity checks.** `expectedUnitCosts()` in `mc_plugin_test.cpp` now reads
-`raw.uncut`, its walk with the imbalance on subtracts `raw.uncutTotal()` from the
-soft score it expects, and the row in `verifyCatalog()` has the weight 1.
-`sameTotals()`, the names and the counts of `verifyIncrementalWalk()` in
-`tests/max_cut/cpp/mc_test.cpp` get the seventh entry: that walk compares the
-incremental calculator with the full recompute, total by total. The Python reference
-gets the weight in `REFERENCE_DEFAULTS`, and
-`test_constraint_info_reports_the_cpp_defaults` the row.
+**3. The parity checks.** The walk of `mc_plugin_test` with the imbalance on works out the
+soft score it expects from the raw costs; it now subtracts `raw.uncutTotal()` too. The row in
+`verifyCatalog()` gets the weight 1. The Python reference gets the weight in
+`REFERENCE_DEFAULTS`, `(False, 1.0)`; left at 0, its default score differs from the
+engine's and 300 tests of `test_reference_parity.py` fail instead of one.
+`test_constraint_info_reports_the_cpp_defaults` gets the row.
 
 **4. What else moves.** With that done the parity checks pass on both sides, and
 every check that states a score at the defaults fails:
@@ -470,30 +481,31 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    start = time.perf_counter()
+    start = time.process_time()  # CPU time: one thread, so other work on the machine counts less
     max_cut.solve(core, config=config, constraints=picked)
-    seconds = time.perf_counter() - start
+    seconds = time.process_time() - start
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {core.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines end on the same score: same seed, same steps, same assembly. If they
+differ after a change, the default assembly and `get_constraints()` no longer agree.
 
-| Measured on g400, median of three runs | Steps per second |
+| Measured on g400, median of five runs | Steps per second |
 | --- | --- |
-| default path, six constraints | 6.8 million |
-| assembly, the five constraints that score by default | 4.06 million |
-| assembly, those + the constraint of step 2 at weight 0 (those, 3.71) | 3.76 million |
+| default path, six constraints | 6.84 million |
+| assembly, `get_constraints()` (the six) | 6.69 million |
+| assembly, the five that score by default + the constraint of step 2 at weight 0 (the five, 6.69) | 6.89 million |
 | assembly, those + the constraint of step 2 at weight 2 | 0.24 million |
-| assembly, those + the constraint with `delta_cost()` (step 4) at weight 0 (those, 3.73) | 3.76 million |
-| assembly, those + the constraint with `delta_cost()` at weight 2 | 3.42 million |
-| default path, seven constraints (step 5) | 8.35 million |
-| assembly, the six constraints that score by default (step 5) | 3.75 million |
+| assembly, those + the constraint with `delta_cost()` (step 4) at weight 0 (the five, 6.80) | 6.81 million |
+| assembly, those + the constraint with `delta_cost()` at weight 2 | 5.20 million |
+| default path, seven constraints (step 5) | 5.22 million |
+| assembly, `get_constraints()` (the seven, step 5) | 5.21 million |
 
-The two default-path rows are not the same work: with the constraint on, the solve makes
-other moves. The two rows at weight 0 were taken on 0.5.1, each next to the five alone in
-the same build (in brackets): at weight 0 the constraint costs a move nothing, so they are
-the speed of the assembly without it.
+Each state of the tree is its own build of the extension, and the builds took turns so
+that the load of the shared machine fell on all of them alike. The two default-path rows
+are not the same work: with the constraint on, the solve makes other moves. The rows at
+weight 0 are each next to the five alone in the same build (in brackets): at weight 0 the
+constraint costs a move nothing, so they are the speed of the assembly without it.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results
 at the same budget over several seeds, with and without it:
@@ -501,7 +513,7 @@ at the same budget over several seeds, with and without it:
 ```python
 for seed in range(1, 6):
     config = max_cut.SolverConfig()
-    config.stop.step_limit = 500_000
+    config.stop.step_limit = 2_000_000
     config.run.random_seed = seed
     for picked in (others, picks):
         result = max_cut.solve(problem, config=config, constraints=picked)
@@ -511,8 +523,8 @@ for seed in range(1, 6):
 
 Each line is the cut weight and the number of uncut edges, without the constraint and
 then with it at weight 2. On g400 the constraint leaves fewer edges uncut on all five
-seeds (765, 739, 752, 742 and 756 without it; 743, 738, 714, 731 and 748 with it),
-and the cut weight moves both ways, from 46 less to 52 more.
+seeds (766, 749, 755, 753 and 737 without it; 713, 705, 716, 710 and 726 with it),
+and the cut weight moves both ways, from 59 less to 20 more.
 
 Against CP-SAT at a fixed time: `uv run max-cut-compare --seconds 10 --workers 8` in
 `benchmarks/max-cut/cpsat` ([README](../../../benchmarks/max-cut/README.md)). It
@@ -525,14 +537,14 @@ constraint in the CP-SAT model.
 | --- | --- | --- | --- | --- |
 | `cpp/mc/constraints/<subject>_cost.hpp` | new | | `on_reset`, delta | weight |
 | `cpp/mc/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/uncut_edges_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/max_cut/cpp/mc_plugin_test.cpp` | | case, costs, counts | | costs, row |
+| `_constraints/uncut_edges_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the spec's text, counts |
+| `cpp/mc/score/score_calculator.hpp`, `score_calculator.cpp` | | the field, the raw costs | | the weight, the term |
+| `tests/max_cut/cpp/mc_fixtures.hpp` | | names, unit costs | | |
+| `tests/max_cut/cpp/mc_plugin_test.cpp` | | case, names, catalog | | walk, row, expected scores |
+| `tests/max_cut/cpp/mc_test.cpp` | | a case by hand | | expected scores |
 | `tests/max_cut/test_constraint_specs.py` | | lists, cases | | row, expected scores |
-| `tests/max_cut/reference_max_cut.py` | | the constraint | | weight |
+| `tests/max_cut/reference_max_cut.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/max-cut/README.md`, `python.md` | | table row | | defaults |
-| `cpp/mc/score/score_calculator.hpp`, `incremental_calculator.hpp` | | | | the fields |
-| `cpp/mc/score/score_calculator.cpp`, `incremental_calculator.cpp` | | | | the term |
-| `tests/max_cut/cpp/mc_test.cpp` | | | | totals, expected scores |
 | external-solver, `benchmarks/max-cut` | | the same constraint | | results |
 
 Moves and the construction heuristic are a different subject: see

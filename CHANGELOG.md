@@ -85,6 +85,32 @@ GitHub Pages copy of the docs is indexed again.
   The random walk of `alb_test` now compares every raw total of the assembly with the full
   recompute after each move. The extending guide is measured again: step 3 adds the raw total
   to the full recompute only, and step 5 weighs it.
+- **Max-cut has one scoring path.** `solve(problem)` without constraints now searches on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator is
+  gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
+  `calculate_score` and the final score). Two changes made the assembly as fast as the old
+  calculator: `partitionSizeBoundsCost` has an exact delta, so no constraint of the default
+  assembly is re-costed from scratch and the engine stops copying the touched sides before every
+  move it tries, and the cut is kept in one walk of the vertex's edges per flip instead of two
+  (below). On the same steps the default solve ends on the same score as before, at about the same
+  speed (6.87 against 6.84 million steps per second on g400 of the benchmark, in CPU time on a
+  busy machine). At a fixed time, on 30 random graphs of 200 to 3,000 vertices (plain, with fixed
+  vertices, with same- and different-side pairs, with size bounds, with exact sizes, and all of
+  them together), two seeds each, the default solve before and after ends on the same cut in 35 of
+  60 runs at 2 seconds, 46 at 10 seconds and 49 at 30 seconds; it is better in 23, 12 and 9 (by up
+  to 2.1 percent at 2 seconds, on the largest graphs) and worse in 2, 2 and 2 (by up to 0.77
+  percent). The comparisons of unit costs in the C++ tests read one list of constraint names, and
+  the random walk of `mc_test` now compares every unit cost of the assembly with the full
+  recompute after each move. The extending guide is measured again: step 3 adds the raw costs to
+  the full recompute, step 4 says why every constraint that scores should have a delta, and step 5
+  weighs the costs.
+- **A move between two units reaches a global constraint as one call.** On the assignment shape,
+  an entity that moves from one unit to another used to reach each `MemberChangeGlobalConstraint`
+  as a leave and then a join. It now comes as `on_member_moved(solution, entity, from_unit,
+  from_members, to_unit, to_members)`, made once both units' members are updated; the default
+  makes the same two `on_member_changed` calls, so a global that does not override it scores as
+  before. One whose update for the two is one pass overrides it: max-cut's cut weight walks a
+  flipped vertex's edges once.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and
