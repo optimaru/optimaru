@@ -167,7 +167,7 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   (a tardiness product, an overload area, a sum) that leaves int64 raises `OverflowError`
   instead of wrapping. A solve that fails (an
   overflow, or the decoder giving up after 10 000 passes) leaves the schedule as it was:
-  both scoring paths score its assignment list again.
+  a solve with or without picks scores its assignment list again.
 
 ## C++
 
@@ -186,8 +186,8 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   `weighted_tardiness_cost.hpp`, `cycle_time_cost.hpp`, `makespan_cost.hpp`
   (+ `common.hpp`: the shared `ScheduleView` and the global base);
   `optimaru/semiconductor_scheduling/cpp/fab/constraints.hpp` assembles the default set (`defaultConstraints()`)
-- `score_calculator` — the monolithic full recompute (`rawCostsOf`)
-- `evaluator` + `incremental_calculator` — lazy suffix re-decode from the earliest
+- `score_calculator` — the full recompute (`rawCostsOf`), which gives the final score
+- `evaluator` — the shared view every solve scores through: lazy suffix re-decode from the earliest
   `readyStep` of the changed rows, re-costing only the rows, lots, machines, groups,
   resources and pins whose placements moved
 - `move/custom/priority_swap.hpp`, `solver` — the engine wrapper (simulated annealing, the
@@ -201,11 +201,11 @@ ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
 `fab_test`: decoder fixtures, a hand-calculated positive and zero case per constraint,
-incremental == full recompute of every constraint's raw cost on 300 random instances x
-1000 moves (each constraint non-zero in some decoded state; the random instances cluster
+the default assembly == full recompute of every constraint's raw cost on 300 random
+instances x 1000 moves (each constraint non-zero in some decoded state; the random instances cluster
 pins so that pin overlaps reach the capacity and family-conflict terms), solver contracts
 (zero budget, seeds never lost, multi-start, ScoreChecks::Full, a failed solve), int64 overflow.
-`fab_plugin_test`: default assembly == monolith (data and search mode), plugin incremental
+`fab_plugin_test`: default assembly == full recompute (data and search mode), plugin incremental
 == full per constraint, components alone, overrides, `constraint_totals()`, raw costs by
 hand, the catalog, and repeated / shifted components (a hand-calculated repeat, threshold
 and literal offsets by hand, the literal formula refused on hard at reset and kept on soft,
@@ -252,7 +252,7 @@ assign.
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

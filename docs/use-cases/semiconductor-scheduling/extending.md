@@ -1,6 +1,6 @@
 # Semiconductor fab scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its twenty constraints are in the [guide](README.md).
@@ -17,8 +17,9 @@ the model and its twenty constraints are in the [guide](README.md).
 The steps build one example: `lateLotsCost`, the number of lots that complete after their due time,
 whatever the delay and the priority. `weightedTardinessCost` charges how late the lots are; this
 constraint charges how many are late, the on-time delivery count a fab reports. Every snippet below
-was compiled and run, and every figure measured, on optimaru 0.4.3; a later change to the solver
-moves the figures, not the steps.
+was compiled and run, and every speed and result measured in one session, on the release after
+0.19.1, the first with one scoring path; the counts of failing tests in steps 3 and 5 were taken
+on 0.4.3. A later change to the solver moves the figures, not the steps.
 
 ## How a schedule is scored
 
@@ -38,21 +39,26 @@ and new machines, those machines' groups, the resources they use and their pins.
 unit is re-costed by a static function of the constraint's own component, so each formula is
 written once, in its header.
 
-There are two scoring paths, and they give the same score for the same values
-(`fab_plugin_test` checks it on 300 random states, in data and in search mode):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/fab/score/constraint/`, each reading the same evaluator:
 
 | | `fab.solve(problem)` | `fab.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | `SemiconductorIncrementalScoreCalculator` (`cpp/fab/score/calculation/incremental_calculator.cpp`): the evaluator's totals at the default weights of `ScoreCalculator::scoreOf` | the assembly: one component per constraint, `cpp/fab/score/constraint/`, each reading the same evaluator |
-| Constraints | the twenty, at their defaults | the ones you list, with your knobs |
-| Steps per second | 93.6 thousand | 91.1 thousand |
+| Assembly | the default one, `defaultConstraints()`: the twenty, at their defaults | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fab/score/calculation/score_calculator.cpp` | your assembly's |
+| Steps per second | @BASE_DEFAULT thousand | @BASE_GET thousand with the twenty defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the twenty written out by hand, over the same unit formulas.
+`fab_plugin_test` checks that it and the default assembly give the same score on 300 random
+states, in data and in search mode, and `fab_test` that every constraint has the same raw
+total after each of 300,000 random moves.
+
 The speeds are lots24 of the benchmark (24 lots of four steps, 6 machines), 500,000
-steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script. The two
-paths run at the same speed because both pay for the same thing, the decode. Unlike
-most use cases here, a constraint added in step 2 is computed on both paths from then on,
-whatever its weight; step 5 only decides whether the default score counts it.
+steps, one thread of an Apple M4 Max, in CPU time; [step 6](#6-measure) has the script.
+Both columns pay for the same thing, the decode. A constraint added in step 2 is
+computed from then on, whatever its weight; step 5 only decides whether the default
+score counts it.
 
 ## 1. Change a constraint that exists
 
@@ -402,11 +408,11 @@ in integers. Times and products can be large; `checked::add`, `sub` and `mul` in
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`fab.solve(problem)` must count it, and it is the only path that runs parallel
-starts. The default path already computes the term since step 2; what is missing is
-its weight in `ScoreCalculator::scoreOf`. `fab_plugin_test` (a) compares the default
-assembly with the monolithic score on random states, so it fails from the moment the
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The
+default assembly takes the weight from the component, so `fab.solve(problem)` counts it
+from then on. What is missing is its weight in `ScoreCalculator::scoreOf`, the full
+recompute that gives the final score. `fab_plugin_test` (a) compares the default
+assembly with the full recompute on random states, so it fails from the moment the
 weight is not 0 until both agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 50.0;`.
@@ -427,9 +433,8 @@ between cycle time and makespan:
 ```
 
 The order matters: the assembly adds its soft totals in catalog order, and the two
-scores are compared bit for bit. `SemiconductorIncrementalScoreCalculator::score()`
-calls `scoreOf()`, so the incremental path needs no change. The Python reference gets
-the weight too: `"late_lots": (False, 50.0)` in `DEFAULTS`.
+scores are compared bit for bit. The Python reference gets the weight too:
+`"late_lots": (False, 50.0)` in `DEFAULTS`.
 
 With that, both C++ parity checks and `test_reference_parity.py` pass. A constraint that is
 hard by default is more work: `scoreOf()` adds the first `kHardTermCount` terms
@@ -454,13 +459,14 @@ These failed with the example at weight 50, and are expectations to update, not 
   [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling)
   no longer compares one objective. Its published results and `CHANGELOG.md` follow.
 
-The default path ran at 94.7 thousand steps per second with the constraint in, as before.
-Its seed-1 solve of step 6 ended on soft -2465, the score of the assembly with the
-constraint picked at weight 50 in step 2: the same scoring, reached by the other path.
+The default solve ran at @S5_DEFAULT thousand steps per second with the constraint in.
+Its seed-1 solve of step 6 ended on soft @S5_SOFT, the score of the solve with the
+constraint picked at weight 50 in step 2: the same scoring, reached through the defaults.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed, on
+**Steps per second.** The same number of steps for the default solve and for
+`get_constraints()`, with one seed, on
 lots24 of the benchmark (`_build(24, seed=3)` in
 `benchmarks/semiconductor-scheduling/cpsat/semiconductor_scheduling_cpsat/benchmark.py`):
 
@@ -505,32 +511,32 @@ def lots24() -> SemiconductorScheduleModel:
 
 problem = lots24()
 steps = 500_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("get_constraints", get_constraints())):
     config = fab.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    start = time.perf_counter()
+    start = time.process_time()
     result = fab.solve(problem, config=config, constraints=picked)
-    seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e3:6.1f} k steps/s  {result.score_hard} hard {result.score_soft} soft")
+    seconds = time.process_time() - start
+    print(f"{label:16s} {steps / seconds / 1e3:6.1f} k steps/s  {result.score_hard} hard {result.score_soft} soft")
 ```
 
 Both lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+differ after a change, the default assembly and `get_constraints()` no longer agree.
 
-| Measured on lots24, 500,000 steps, median of three runs | Steps per second |
+| Measured on lots24, 500,000 steps, median of five runs | Steps per second |
 | --- | --- |
-| default path, twenty constraints | 93.6 thousand |
-| assembly, twenty constraints | 91.1 thousand |
-| default path, the constraint of step 2 computed at weight 0 | 94.4 thousand |
-| assembly, twenty + the constraint of step 2 at weight 0 | 89.7 thousand |
-| assembly, twenty + the constraint of step 2 at weight 50 | 91.8 thousand |
-| default path, twenty-one constraints (step 5) | 94.7 thousand |
-| assembly, twenty-one constraints (step 5) | 91.0 thousand |
+| default solve, twenty constraints | @BASE_DEFAULT thousand |
+| `get_constraints()`, twenty constraints | @BASE_GET thousand |
+| default solve, the constraint of step 2 computed at weight 0 | @S2_DEFAULT thousand |
+| twenty + the constraint of step 2 at weight 0 | @S2_W0 thousand |
+| twenty + the constraint of step 2 at weight 50 | @S2_W50 thousand |
+| default solve, twenty-one constraints (step 5) | @S5_DEFAULT thousand |
+| `get_constraints()`, twenty-one constraints (step 5) | @S5_GET thousand |
 
-The differences between rows are within the spread of the runs (up to 3 thousand
-steps per second between runs of one row): the constraint costs nothing measurable.
+Each state of the tree is its own build of the extension, and the builds took turns so
+that the load of the machine fell on all of them alike. @SPREAD
 
 **What it buys.** A constraint changes what the search can reach, so compare the results at
 the same budget over several seeds, with and without it:
@@ -554,8 +560,8 @@ are wait longer.
 
 Against CP-SAT at a fixed time: `uv run semiconductor-scheduling-compare --seconds 10
 --workers 8` in `benchmarks/semiconductor-scheduling/cpsat`
-([README](../../../benchmarks/semiconductor-scheduling/README.md)). It solves on the
-default path only, so it measures a constraint after step 5 and with the constraint in the CP-SAT
+([README](../../../benchmarks/semiconductor-scheduling/README.md)). It solves with the
+defaults only, so it measures a constraint after step 5 and with the constraint in the CP-SAT
 model.
 
 ## What each step touched
