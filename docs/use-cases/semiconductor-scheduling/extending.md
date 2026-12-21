@@ -46,7 +46,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the twenty, at their defaults | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fab/score/calculation/score_calculator.cpp` | your assembly's |
-| Steps per second | @BASE_DEFAULT thousand | @BASE_GET thousand with the twenty defaults (the same assembly) |
+| Steps per second | 94.0 thousand | 93.2 thousand with the twenty defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
 The full recompute is the twenty written out by hand, over the same unit formulas.
@@ -257,7 +257,7 @@ print(fab.constraint_costs(result, picks)["late_lots_cost"]["costs"], result.tot
 ```
 
 That prints `[4.0] 96`: four late lots. A default solve of the same length
-(`constraints=None`) leaves 10 lots late at a weighted tardiness of 81. Keep the
+(`constraints=None`) leaves 8 lots late at a weighted tardiness of 88. Keep the
 time limit generous: the temperature follows the step fraction only while it leads
 the time fraction, and only then does a seeded, step-limited solve repeat.
 
@@ -459,8 +459,8 @@ These failed with the example at weight 50, and are expectations to update, not 
   [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling)
   no longer compares one objective. Its published results and `CHANGELOG.md` follow.
 
-The default solve ran at @S5_DEFAULT thousand steps per second with the constraint in.
-Its seed-1 solve of step 6 ended on soft @S5_SOFT, the score of the solve with the
+The default solve ran at 94.9 thousand steps per second with the constraint in.
+Its seed-1 solve of step 6 ended on soft -2517, the score of the solve with the
 constraint picked at weight 50 in step 2: the same scoring, reached through the defaults.
 
 ## 6. Measure
@@ -527,16 +527,20 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 
 | Measured on lots24, 500,000 steps, median of five runs | Steps per second |
 | --- | --- |
-| default solve, twenty constraints | @BASE_DEFAULT thousand |
-| `get_constraints()`, twenty constraints | @BASE_GET thousand |
-| default solve, the constraint of step 2 computed at weight 0 | @S2_DEFAULT thousand |
-| twenty + the constraint of step 2 at weight 0 | @S2_W0 thousand |
-| twenty + the constraint of step 2 at weight 50 | @S2_W50 thousand |
-| default solve, twenty-one constraints (step 5) | @S5_DEFAULT thousand |
-| `get_constraints()`, twenty-one constraints (step 5) | @S5_GET thousand |
+| default solve, twenty constraints | 94.0 thousand |
+| `get_constraints()`, twenty constraints | 93.2 thousand |
+| default solve, the constraint of step 2 computed at weight 0 | 94.0 thousand |
+| twenty + the constraint of step 2 at weight 0 | 93.5 thousand |
+| twenty + the constraint of step 2 at weight 50 | 93.9 thousand |
+| default solve, twenty-one constraints (step 5) | 94.9 thousand |
+| `get_constraints()`, twenty-one constraints (step 5) | 94.1 thousand |
 
 Each state of the tree is its own build of the extension, and the builds took turns so
-that the load of the machine fell on all of them alike. @SPREAD
+that the load of the machine fell on all of them alike. The differences between rows are
+within the spread of the runs (up to 6 thousand steps per second between runs of one row):
+the constraint costs nothing measurable. The old hand-written calculator, gone in the release
+after 0.19.1, ran the same 500,000 steps at 96.6 thousand in the same session, on the same
+final score.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results at
 the same budget over several seeds, with and without it:
@@ -553,10 +557,10 @@ for seed in range(1, 6):
         print(seed, late, result.total_weighted_tardiness, result.makespan)
 ```
 
-`others` and `picks` are those of step 2. Without the constraint the five solves leave 10,
-9, 9, 8 and 5 lots late; with it at weight 50, 4, 5, 4, 5 and 4, at a weighted
-tardiness of 96 to 113 instead of 81 to 100. Fewer lots are late, and the ones that
-are wait longer.
+`others` and `picks` are those of step 2. Without the constraint the five solves leave 8,
+6, 8, 8 and 6 lots late; with it at weight 50, 4 each time, at a weighted tardiness of
+93 to 111 instead of 82 to 105. Fewer lots are late, and the ones that are wait
+longer.
 
 Against CP-SAT at a fixed time: `uv run semiconductor-scheduling-compare --seconds 10
 --workers 8` in `benchmarks/semiconductor-scheduling/cpsat`
