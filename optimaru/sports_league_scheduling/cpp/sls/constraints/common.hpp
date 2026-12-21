@@ -11,6 +11,7 @@
 #include "sls/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/run_rows.hpp"
 
 namespace sls {
 
@@ -42,8 +43,8 @@ namespace sls {
 //                             match left, which makes the aggregate exactly
 //                             reversible.
 //   TeamSideRunConstraint     the consecutive home/away run penalties: a
-//                             per-(team, index) presence table whose one
-//                             touched team row is re-scored in O(indexCount).
+//                             per-(team, index) optimaru::RunRows that
+//                             reprices only the run a move touches.
 //   (repeat_match_on_next_day_cost.hpp carries its own state: its cost is a
 //    clamped per-match indicator, not a pair sum.)
 //
@@ -205,10 +206,9 @@ private:
 // ---------------------------------------------------------------------------
 // Consecutive home/away run constraints
 // ---------------------------------------------------------------------------
-// Shared base of the two run penalties: a per-(team, round index) presence
-// count, with the one touched team's row re-scored through
-// ScoreCalculator::runPenalty. O(indexCount) per move, and exact by
-// construction rather than by an incremental run-splicing argument.
+// Shared base of the two run penalties: a per-(team, round index) count in
+// an optimaru::RunRows, which reprices only the run through the round index
+// that turned occupied or empty (ScoreCalculator::runCost per run).
 struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSchedule> {
     using MemberChangeGlobalConstraint::MemberChangeGlobalConstraint;
 
@@ -218,44 +218,28 @@ struct TeamSideRunConstraint : optimaru::MemberChangeGlobalConstraint<LeagueSche
     void reset(const LeagueSchedule& schedule,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(schedule);
-        indexCount_ = schedule.maxRoundIndex + 1;
-        counts_.assign(static_cast<std::size_t>(schedule.teamCount()) * indexCount_, 0);
-        row_.assign(indexCount_, 0);
-        penaltyPerTeam_.assign(schedule.teamCount(), 0);
+        runs_.reset(schedule.teamCount(), schedule.maxRoundIndex + 1);
         total_ = 0;
         for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
             const int index = schedule.roundIndexOf(static_cast<int>(unit));
             for (int matchIndex : members_per_unit[unit]) {
                 const int team = teamOf(schedule.matches[matchIndex]);
-                ++counts_[static_cast<std::size_t>(team) * indexCount_ + index];
+                total_ += runs_.change(team, index, +1, ScoreCalculator::runCost);
             }
         }
-        for (int team = 0; team < schedule.teamCount(); ++team) rescore(team);
     }
 
     void on_member_changed(const LeagueSchedule& schedule, int unit,
                            const std::vector<int>& /*members*/, int entity, bool joined) override {
         const int index = schedule.roundIndexOf(unit);
         const int team = teamOf(schedule.matches[entity]);
-        counts_[static_cast<std::size_t>(team) * indexCount_ + index] += joined ? 1 : -1;
-        rescore(team);
+        total_ += runs_.change(team, index, joined ? 1 : -1, ScoreCalculator::runCost);
     }
 
     double cost() const override { return static_cast<double>(total_); }
 
 private:
-    void rescore(int team) {
-        const std::size_t base = static_cast<std::size_t>(team) * indexCount_;
-        for (int i = 0; i < indexCount_; ++i) row_[i] = counts_[base + i];
-        const std::int64_t penalty = ScoreCalculator::runPenalty(row_);
-        total_ += penalty - penaltyPerTeam_[team];
-        penaltyPerTeam_[team] = penalty;
-    }
-
-    int indexCount_ = 0;
-    std::vector<int> counts_;  // (team, round index) -> matches on that side
-    std::vector<std::int64_t> penaltyPerTeam_;
-    mutable std::vector<int> row_;  // scratch row handed to runPenalty
+    optimaru::RunRows runs_;  // (team, round index) -> matches on that side
     std::int64_t total_ = 0;
 };
 

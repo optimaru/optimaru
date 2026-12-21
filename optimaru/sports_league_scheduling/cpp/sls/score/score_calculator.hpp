@@ -71,6 +71,12 @@ public:
     // A run of >= MAX_CONSECUTIVE consecutive home (or away) round indices
     // is penalized by its length.
     static constexpr int MAX_CONSECUTIVE = 4;
+    // The penalty of one run of `length` consecutive home (or away) round
+    // indexes: its length once it reaches MAX_CONSECUTIVE. The shape
+    // optimaru::RunRows prices (the start does not matter here).
+    static std::int64_t runCost(int /*start*/, int length) {
+        return length >= MAX_CONSECUTIVE ? length : 0;
+    }
 
     static Score score(LeagueSchedule& schedule);
     static Breakdown computeBreakdown(LeagueSchedule& schedule);

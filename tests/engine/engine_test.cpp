@@ -34,6 +34,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
 #include "optimaru/score/occupancy_grid.hpp"
+#include "optimaru/score/run_rows.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/search/move_extension.hpp"
 #include "optimaru/search/move_table.hpp"
@@ -4678,6 +4679,56 @@ void testFairness() {
     check(same, "500 running updates match a recompute");
 }
 
+// RunRows: the run cost kept from change() equals every row priced from
+// scratch, a count that stays above 0 costs nothing, and the start a run
+// cost receives is the run's first position.
+void testRunRows() {
+    std::printf("== RunRows ==\n");
+    optimaru::RunRows runs;
+    runs.reset(3, 10);
+    // Length 4 or more charged by its length; a run reaching the last
+    // position charged double, so a wrong start shows.
+    const auto cost = [&](int start, int length) -> std::int64_t {
+        const std::int64_t base = length >= 4 ? length : 0;
+        return start + length == runs.positions() ? 2 * base : base;
+    };
+    std::int64_t total = 0;
+    total += runs.change(0, 2, +1, cost);
+    total += runs.change(0, 3, +1, cost);
+    total += runs.change(0, 5, +1, cost);
+    check(total == 0, "three scattered positions cost nothing");
+    total += runs.change(0, 4, +1, cost);
+    check(total == 4, "filling the gap merges 2..5 into one run of 4");
+    check(runs.change(0, 4, +1, cost) == 0,
+          "a second member on an occupied position costs nothing");
+    total += runs.change(0, 4, -1, cost);
+    total += runs.change(0, 4, -1, cost);
+    check(total == 0, "emptying it splits the run again");
+    for (int position = 6; position < 10; ++position) total += runs.change(0, position, +1, cost);
+    check(total == 10, "the run 5..9 reaches the last position and is charged double");
+
+    std::mt19937_64 rng(13);
+    runs.reset(4, 12);
+    total = 0;
+    int mismatches = 0;
+    int flips = 0;
+    for (int step = 0; step < 3000; ++step) {
+        const int row = static_cast<int>(rng() % 4);
+        const int position = static_cast<int>(rng() % 12);
+        const int delta = runs.count(row, position) > 0 && rng() % 5 < 3 ? -1 : +1;
+        const bool flips_now =
+                (runs.count(row, position) > 0) != (runs.count(row, position) + delta > 0);
+        flips += flips_now ? 1 : 0;
+        total += runs.change(row, position, delta, cost);
+        std::int64_t fresh = 0;
+        for (int r = 0; r < 4; ++r) fresh += runs.rowCost(r, cost);
+        if (fresh != total) ++mismatches;
+    }
+    check(flips > 500, "the walk turns positions occupied and empty");
+    check(mismatches == 0, "3000 changes keep the total of every row priced from scratch");
+    std::printf("\n");
+}
+
 // OccupancyGrid: the pair total kept from joins and leaves equals the overlap
 // summed over every pair of members in one row, and a run is clipped to the
 // grid.
@@ -4773,6 +4824,7 @@ int main() {
     testContextHearsMemberChanges();
     testContextGlobalConstraint();
     testOccupancyGrid();
+    testRunRows();
     testFairness();
     testWeightZeroIsLeftOutOfTheMoves();
     testDecomposedListPreviews();

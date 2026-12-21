@@ -116,11 +116,11 @@ std::int64_t ScoreCalculator::runPenalty(const std::vector<int>& cnt) {
         if (c > 0) {
             ++length;
         } else {
-            if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
+            penalty += runCost(0, static_cast<int>(length));
             length = 0;
         }
     }
-    if (length >= ScoreCalculator::MAX_CONSECUTIVE) penalty += length;
+    penalty += runCost(0, static_cast<int>(length));
     return penalty;
 }
 
