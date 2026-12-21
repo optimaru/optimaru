@@ -849,7 +849,9 @@ read only where a container has no `items` yet.
 - `optimaru/container_loading/cpp/cl/score/packing.hpp`: the decoder (`decode`), the
   costs of one decoded container (`unplacedCost`, `optionalCost`, `stackingExcess`,
   `stackingViolations`, `unloadingBlocks`, `balancePerMille`, `balanceExcess`,
-  `segregationPairs`, `axleExcess`, and the stages, `axleStages`) and `PackingCache`
+  `segregationPairs`, `axleExcess`, and the stages, `axleStages`)
+- `optimaru/container_loading/cpp/cl/score/packing_cache.hpp`/`.cpp`: `PackingCache`, the
+  cache of decoded containers
 - `optimaru/container_loading/cpp/cl/score/score_calculator.hpp`: `prepare()` (the fact
   checks, the orientations in the decoder's order, the groups and the stack groups the
   rules name), `updateDerived()` and the full recompute

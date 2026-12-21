@@ -287,7 +287,9 @@ std::int64_t balanceExcess(const ContainerLoadingProblem& problem, int container
 
 }  // namespace cl
 
-// PackingCache, which every user of the decoder keeps, has a header of its own.
+// PackingCache, which every user of the decoder keeps, has a header of its own. It includes this
+// header back, so this include must stay below every declaration above: a file that includes
+// packing_cache.hpp first needs Packing and ContainerLoadingProblem complete by this point.
 #include "cl/score/packing_cache.hpp"
 
 #endif  // CL_SCORE_PACKING_HPP
