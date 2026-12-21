@@ -39,6 +39,32 @@ struct UnassignedTasksCost final : TaGlobalConstraint {
     }
     double cost() const override { return static_cast<double>(taskCount_ - assigned_); }
 
+    // A move preview: the candidate lists' sizes in place of their current
+    // ones.
+    bool supports_preview() const override { return true; }
+    double preview_cost(const TaskAssigningSolution& /*solution*/,
+                        const optimaru::PreviewedUnit* changes, int count) const override {
+        std::int64_t assigned = assigned_;
+        for (int i = 0; i < count; ++i) {
+            assigned +=
+                    static_cast<std::int64_t>(changes[i].members->size()) - sizes_[changes[i].unit];
+        }
+        return static_cast<double>(taskCount_ - assigned);
+    }
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_preview_cost(const TaskAssigningSolution& /*solution*/,
+                                const optimaru::PreviewedUnit* changes, int count,
+                                double& out) const override {
+        std::int64_t assigned = assigned_;
+        for (int i = 0; i < count; ++i) {
+            std::int64_t size = 0;
+            for (int p = 0; p < changes[i].piece_count; ++p) size += changes[i].pieces[p].size();
+            assigned += size - sizes_[changes[i].unit];
+        }
+        out = static_cast<double>(taskCount_ - assigned);
+        return true;
+    }
+
 private:
     std::int64_t taskCount_ = 0;
     std::int64_t assigned_ = 0;

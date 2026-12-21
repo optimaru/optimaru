@@ -7,18 +7,18 @@
 namespace ta {
 
 namespace {
-// The monolith scores every level at the components' default weights: the
+// The full recompute scores every level at the components' default weights: the
 // priority factors come from priorityWeight() (constraints.hpp), the hard,
 // medium and soft[1] levels count one unit per raw unit, and the Score
 // adapter (toEngineScore) applies the medium fold and the soft[1] packing.
 static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
                       UnassignedTasksCost::kDefaultWeight == 1.0 &&
                       SquaredMakespanCost::kDefaultWeight == static_cast<double>(kMakespanUnit),
-              "the monolithic calculators assume the component defaults");
+              "the full recompute assumes the component defaults");
 static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
                       UnassignedTasksCost::kDefaultLevel == optimaru::Level::Medium &&
                       SquaredMakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculators assume the component levels");
+              "the full recompute assumes the component levels");
 }  // namespace
 
 void ScoreCalculator::updateShadowVariables(TaskAssigningSolution& solution) {

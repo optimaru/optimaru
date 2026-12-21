@@ -1,6 +1,6 @@
 # Task assigning: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint that is on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its six constraints are in the [guide](README.md).
@@ -10,15 +10,15 @@ the model and its six constraints are in the [guide](README.md).
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, six checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the one global constraint, one C++ test case |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | both monolithic calculators |
+| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the default weight, the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `customerSwitchCost`, the times an employee goes from a task of one
 customer to a task of another. It keeps an employee's work for one customer together. Every snippet
-below was compiled and run, and every figure measured, on optimaru 0.4.3, except the calls at
-weight 0 in step 4 and the row at weight 0 in step 6, measured on 0.5.1; a later change to the
-solver moves the figures, not the steps.
+below was compiled and run on optimaru 0.4.3, and those of steps 2 and 5 again, with every figure
+of steps 2, 4, 5 and 6, on the release after 0.19.1, the first with one scoring path; a later
+change to the solver moves the figures, not the steps.
 
 ## How a solution is scored
 
@@ -27,19 +27,25 @@ unassigned. The score is kept per **unit**: one employee, with the tasks on its 
 its **members**, in execution order. A move changes one or two lists, and only those
 are scored again, each as a whole.
 
-There are two scoring paths, and they give the same score for the same solution
-(`ta_plugin_test` checks it on 300 random list layouts):
+There is one scoring path: every solve scores on a constraint assembly, one component per
+constraint in `cpp/ta/constraints/`.
 
 | | `ta.solve(solution)` | `ta.solve(solution, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ta/score/score_calculator.cpp` and `cpp/ta/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ta/constraints/` |
+| Scored by | the default assembly, `addDefaultConstraints` in `cpp/ta/constraints.hpp` | an assembly of your picks |
 | Constraints | the six, at their defaults | the ones you list, with your knobs |
-| Steps per second | 7.8 million | 2.1 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count`, each start on an assembly of its own | one start |
 
-The speeds are the demo instance (28 tasks, 8 employees), 2 million steps, one thread
-of an Apple M4 Max; [step 6](#6-measure) has the script and a larger instance. Steps 1
-to 4 work on the assembly. Step 5 moves a constraint to the monolithic calculators.
+A constraint costs the same per move whether it is on by default or picked: on the demo
+instance (28 tasks, 8 employees), 2 million steps, one thread of an Apple M4 Max,
+`ta.solve(solution)` runs at 8.3 million steps per second; [step 6](#6-measure) has the
+script and a larger instance.
+
+`cpp/ta/score/score_calculator.cpp` stays as a reference: a full recompute of the six
+constraints at their default weights, which also fills in each task's employee and start
+time. `ta_plugin_test` compares it with the default assembly on 300 random list layouts,
+and `calculate_score` and the final score of `ta.solve(solution)` come from it; the search
+never calls it. Steps 1 to 4 work on any assembly. Step 5 turns a constraint on by default.
 
 ## 1. Change a constraint that exists
 
@@ -87,7 +93,7 @@ has no base that asks for less than the engine's own. A constraint over one empl
 | The constraint | Build on | You write | Example to copy |
 | --- | --- | --- | --- |
 | reads the tasks of one employee, in order | `TaUnitConstraint` | `cost()` | [`required_skill_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/required_skill_cost.hpp) |
-| needs start or end times | the same, and `detail::walkChain()` | `cost()` with a callback per task end | [`squared_makespan_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/squared_makespan_cost.hpp) |
+| needs start or end times | the same, and `detail::walkChain()` | `cost()` with a callback per task end | `walkChain()` itself, in [`common.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/common.hpp) |
 | sums the end times of one priority | `PriorityTaskEndTimeCostBase` | a constructor that names the priority | [`critical_priority_task_end_time_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/critical_priority_task_end_time_cost.hpp) |
 | spans employees, or counts the tasks on no list | `TaGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()`, and `preview_cost()` ([step 4](#4-make-it-cheaper-per-move)) | [`unassigned_tasks_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/unassigned_tasks_cost.hpp) |
 
@@ -156,7 +162,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default score changes: the engine asks a constraint at weight 0 on no move.
 
 **3. The Python spec**, `optimaru/task_assigning/constraints.py`:
 
@@ -201,15 +207,16 @@ result = ta.solve(solution, config=config, constraints=picks)
 print(sum(ta.constraint_costs(result.to_core(), picks)["customer_switch_cost"]["costs"]))
 ```
 
-On the demo instance that sum is 7. A default solve of the same length
+On the demo instance that sum is 8. A default solve of the same length
 (`constraints=None`) leaves it at 12.
 
-What the engine does with the one function: when a move changes an employee's list, it
-calls `cost()` on the whole new list and replaces what that employee contributed.
+What the engine does with the one function: when a move would change an employee's list, it
+calls `cost()` on the whole candidate list and replaces what that employee contributed.
 `members` is the list in execution order, so a constraint can read neighbours, as this one
 does. It must read nothing but `(solution, unit, members)`: `Task::employee` and
 `Task::startTime` are filled in only when a solve ends, so a constraint that needs times
-takes them from `detail::walkChain()`.
+takes them from `detail::walkChain()`. Data built once from the problem (tasks, employees, a
+table made in `on_reset()`) is fine to read: it does not change between resets.
 
 ## 3. Check it
 
@@ -276,89 +283,71 @@ say nothing about its value.
 
 ## 4. Make it cheaper per move
 
-On the assembly a constraint with a weight pays one `cost()` call, over the whole list, each
-time the engine edits a list. A move is several edits, and a rejected move is undone with as
-many again: in 2 million steps on the demo instance the example's `cost()` at weight 200
-ran 8.8 million times, 4.4 times a step. Two things cut that: what one call does, and how many
-calls a move needs.
+The engine previews a move before it makes one: it describes each list the move would
+change as pieces of the lists as they are, asks every constraint what it would cost on
+them, and applies only the move it takes. A constraint that answers from `cost()` alone gets
+the candidate list written out and `cost()` called on it. In 2 million steps on the demo
+instance the example's `cost()` at weight 200 ran 1.95 times a step (2.7 on `xlarge`, the
+largest instance of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning)). Two
+things cut that: what one call does, and whether a preview needs the list written out.
 
 **What one call does.** Lists are short, so one plain pass over `members` is the right
-shape for `cost()`, and a global constraint keeps its own totals per list in
-`on_unit_changed()`; the table of step 2 names a file to copy for each kind of constraint.
-The example compares one integer per task and has nothing left to cut. A term behind
-strings or a lookup, such as the missing skills of an employee for a task type, belongs
-in a table built in `on_reset()`. That is cheap here: `on_reset()` ran 3 times in the
-2 million steps (at the start, when the best solution is put back at the end, and for
-the final score). The engine also rebuilds after every rejected compound move, but this
-use case switches none of them on. Under `full_assert` it rebuilds on every step.
+shape for `cost()`. The example compares one integer per task and has nothing left to
+cut. A term behind strings or a lookup, such as the missing skills of an employee for a
+task type, belongs in a table built in `on_reset()`, as `detail::TaskChains` builds its
+own. The engine resets the assembly at the start, when the best solution is put back at
+the end, for the final score and after every rejected compound move (this use case
+switches none of them on); under `full_assert` it resets on every step.
 
-**Let the assembly preview moves.** The engine can ask an assembly what a move would
-score without applying it: it writes the candidate list out, calls `cost()` on it
-once, and undoes nothing. It does so only when every global constraint that carries a
-weight answers previews too. On `main` the one global here, `UnassignedTasksCost`,
-does not, so the assembly applies, scores and undoes every move. These lines in
-`cpp/ta/constraints/unassigned_tasks_cost.hpp` switch previews on for the
-whole assembly:
+**Answer a preview without the written-out list.** The six constraints of the use case do.
+The five that sum along an employee's chain share one context, `detail::TaskChains` in
+[`common.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/common.hpp): it walks a
+candidate list once per preview and hands each of them its term, so a preview costs one
+walk of each changed list however many of the five carry a weight
+(`supports_piecewise_preview()`, `piecewise_cost()` and the context's `preview_unit()`).
+`UnassignedTasksCost` answers from the sizes of the candidate lists. A constraint that sums
+along the chain can join that walk: a term of its own in `TaskChains` (its id in `Term`,
+its sum in `Walker::step()`) and a component derived from `detail::ChainTermConstraint`
+with that id, as `squared_makespan_cost.hpp` is.
 
-```cpp
-    // Preview contract: the count if each previewed list held its candidate
-    // members. Without it the whole assembly would apply, score and undo
-    // every move instead of previewing it.
-    bool supports_preview() const override { return true; }
-    double preview_cost(const TaskAssigningSolution& /*solution*/,
-                        const optimaru::PreviewedUnit* changes, int count) const override {
-        std::int64_t assigned = assigned_;
-        for (int i = 0; i < count; ++i) {
-            const std::int64_t size = static_cast<std::int64_t>(changes[i].members->size());
-            assigned += size - sizes_[changes[i].unit];
-        }
-        return static_cast<double>(taskCount_ - assigned);
-    }
-```
-
-With the constraint at weight 200 the assembly went from 2.0 to 3.9 million steps per second
-and the example's `cost()` from 4.4 to 1.9 calls a step; the solve ended on the same
-score, as it must. A constraint left at weight 0 is asked on no move at all, previewed or
-applied: in the 2 million steps its `cost()` ran 24 times, once per employee in each of the
-three rebuilds, with or without the previews. This is done once for the use case, not
-once per constraint. From then on `cost()` is called on lists that do not exist yet, which is
-why it may read only `(solution, unit, members)`. A new case `verifyPreviews()` of
-`ta_plugin_test.cpp` checks that with the engine's parity harness,
-`optimaru::testing::run_preview_parity()`: 3,000 random moves on the default assembly
-with the constraint at a weight, each preview against the score of the applied move.
-`full_assert` (step 3) makes the same comparison during a solve. A new global
-constraint must implement `supports_preview()` and `preview_cost()` too, or it
-switches previews off again for every constraint.
-
-**Answer a preview from sums.** A constraint can skip the written-out list and answer from
-prefix sums it keeps per list (`supports_piecewise_preview()`, `piecewise_cost()`), as
-vehicle routing does in
-[`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp).
-That pays on long lists. The demo instance has 3.5 tasks per employee, and no constraint
-here does it.
+A new global constraint must answer previews too, with `supports_preview()` and
+`preview_cost()` (see `unassigned_tasks_cost.hpp`): one that does not switches them off for
+the whole assembly, which then applies, scores and undoes every move. With the example on by
+default (step 5) that took the demo instance from 6.7 to 2.4 million steps per second, and
+the example's `cost()` from 1.95 to 4.4 calls a step; the solve ended on the same score.
+`verifyPreviews()` in `ta_plugin_test.cpp` checks every kind of preview against the score of
+the applied move, on the default assembly and with shaped and repeated picks; `full_assert`
+(step 3) makes the same comparison during a solve. From the first preview on, `cost()` is
+called on lists that do not exist yet, which is why it may read only `(solution, unit,
+members)`.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`ta.solve(solution)` must score it, and `ta.solve(solution)` scores with the monolithic
-calculators: 3.7 times the steps per second of the assembly on the demo instance (2
-times after step 4), and the only path that runs parallel starts.
-
-`ta_plugin_test` compares the default assembly with the monolithic calculators on
-random layouts and random moves, so it fails from the moment the weight is not 0 until
-both sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`ta.solve(solution)` scores on the default assembly, where the constraint already is, so
+the weight turns it on. `ta_plugin_test` compares the default assembly with the full
+recompute, `ScoreCalculator::score()`, on 300 random layouts, so it fails from the moment
+the weight is not 0 until the recompute scores the constraint too.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 200.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
-**2. Where the calculators read it.** They never copy the number. Add
-`customerSwitchWeight()` to `cpp/ta/constraints.hpp`, next to `priorityWeight()`
-and written like it: it returns `CustomerSwitchCost::kDefaultWeight` as an `int64` and
-has a `static_assert` that the weight is whole and the level soft.
+**2. Where the recompute reads it.** It never copies the number. Add
+`customerSwitchWeight()` to `cpp/ta/constraints.hpp`, after `priorityWeight()`:
 
-**3. The term, twice.** `ScoreCalculator::score()` in `cpp/ta/score/score_calculator.cpp` is
-the full recompute. In its loop over an employee's tasks, with
-`const Task* previous = nullptr;` declared before the loop:
+```cpp
+inline std::int64_t customerSwitchWeight() {
+    constexpr auto kWeight = static_cast<std::int64_t>(CustomerSwitchCost::kDefaultWeight);
+    static_assert(kWeight == CustomerSwitchCost::kDefaultWeight &&
+                          CustomerSwitchCost::kDefaultLevel == optimaru::Level::Soft,
+                  "the full recompute adds a whole soft weight");
+    return kWeight;
+}
+```
+
+**3. The term.** In the loop over an employee's tasks of `ScoreCalculator::score()` in
+`cpp/ta/score/score_calculator.cpp`, with `const Task* previous = nullptr;` declared before
+the loop:
 
 ```cpp
             // customerSwitchCost: a task for another customer than the one
@@ -368,33 +357,21 @@ the full recompute. In its loop over an employee's tasks, with
             previous = &task;
 ```
 
-`insertList()` in `cpp/ta/score/incremental_calculator.cpp` is what a move pays: it walks a
-list once after every edit and keeps that list's totals. In that walk, with
-`int previousCustomer = -1;` declared before the loop and `first = false;` moved to
-its end:
-
-```cpp
-        // customerSwitchCost joins the list's soft[2] aggregate.
-        if (!first && task.customer != previousCustomer) weightedEnd += customerSwitchWeight();
-        previousCustomer = task.customer;
-```
-
 The level decides which total a term joins: `Score` has four fields, and a hard term
 adds to `missingSkillTotal`, a medium one to `unassignedTotal` and a soft one to
-`weightedEndTimeTotal`, which must stay below 10^7. A term behind strings gets a table
-in `rebuild()` of the incremental calculator, next to `missingByEmployeeType_`.
+`weightedEndTimeTotal`, which must stay below 10^7.
 
-The default path ran at 7.7 million steps per second with the seventh constraint in it (7.8
-with six) and ended on the score the assembly gave at weight 200.
+The default solve then ran at 6.7 million steps per second, as the picks of step 2 at
+weight 200 did, and ended on the same score: it is the same assembly.
 
 **4. What else moves.** A constraint that is on by default changes every default score:
 
 - three checks failed here: the catalog row of step 3 in `ta_plugin_test.cpp` and
   `test_constraint_info_reports_the_cpp_defaults` (both say weight 0, off by default),
   and `test_weight_none_means_the_component_default`, whose list of explicit default
-  weights has six constraints. `ta_test`, the hand-computed scores of the monolithic
-  calculators, still passed: no case of it checks soft[2] on a list that mixes
-  customers. Add a violating and a clean case there;
+  weights has six constraints. `ta_test`, the hand-computed scores of the full recompute,
+  still passed: no case of it checks soft[2] on a list that mixes customers. Add a
+  violating and a clean case there;
 - the tables and the "six" in [README.md](README.md), [python.md](python.md),
   `constraints.py`, `__init__.py`, `_core.pyi`, `common.hpp` and `score_calculator.hpp`,
   and what `domain.hpp` says soft[2] holds;
@@ -408,7 +385,7 @@ with six) and ended on the score the assembly gave at weight 200.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps, with one seed, without and with picks:
 
 ```python
 import time
@@ -419,7 +396,7 @@ from optimaru.task_assigning.demo import generate_demo_data
 
 solution = generate_demo_data()
 steps = 2_000_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("picks", get_constraints())):
     config = ta.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
@@ -427,25 +404,24 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     start = time.perf_counter()
     result = ta.solve(solution, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  soft {result.score_soft1} / {result.score_soft2}")
+    print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  soft {result.score_soft1} / {result.score_soft2}")
 ```
 
-Both lines end on the same soft levels: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines end on the same soft levels: the picks are the defaults, so both solves run the
+same assembly with the same seed. If they differ after a change, a pick no longer means
+what the default does.
 
 | Million steps per second | Demo: 28 tasks, 8 employees | `xlarge`: 240 tasks, 32 employees |
 | --- | --- | --- |
-| default path, six constraints | 7.8 | 4.5 |
-| assembly, six constraints | 2.1 | 0.84 |
-| assembly, six + the constraint of step 2 at weight 0 | 2.0 | 0.82 |
-| assembly, six + the constraint at weight 200 | 2.0 | 0.79 |
-| assembly, six + the constraint at weight 200, with the previews of step 4 | 3.9 | 1.4 |
-| default path, seven constraints (step 5) | 7.7 | 4.5 |
+| six constraints | 8.3 | 5.3 |
+| six + the constraint of step 2 at weight 0 | 8.5 | 5.7 |
+| six + the constraint at weight 200 | 6.7 | 4.1 |
+| seven constraints, on by default (step 5) | 6.7 | 4.2 |
+| seven, with a global that answers no previews (step 4) | 2.4 | 1.3 |
 
-Each is the median of three runs of 2 million steps. `xlarge` is the largest instance
-of [`benchmarks/task-assigning`](../../../benchmarks/task-assigning), 12 customers. The row
-at weight 0 is the speed of the six alone, since the engine asks that constraint on no move;
-it was measured on 0.5.1, in a session that put the six at 2.0 and 0.82.
+Each is the median of three runs of 2 million steps, all in one session; `xlarge` has 12
+customers. The row at weight 0 is the speed of the six alone, since the engine asks that
+constraint on no move: it differs from the first row by the noise between builds.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:
@@ -456,8 +432,8 @@ for seed in range(1, 6):
     print(seed, result.score_hard, result.score_soft0, result.score_soft1, result.score_soft2)
 ```
 
-This use case has no C++ quality bench. Pass `constraints=None` to compare the default
-path after step 5, from two checkouts, each with its own build. Against CP-SAT:
+This use case has no C++ quality bench. To compare the default before and after step 5,
+solve with `constraints=None` from two checkouts, each with its own build. Against CP-SAT:
 `uv run task-assigning-compare --seconds 10 --workers 8` in
 `benchmarks/task-assigning/cpsat`
 ([README](../../../benchmarks/task-assigning/README.md)).
@@ -466,14 +442,14 @@ path after step 5, from two checkouts, each with its own build. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ta/constraints/<subject>_cost.hpp` | new | | | weight |
-| `cpp/ta/constraints.hpp` | include, `emplace` | | | the weight for the calculators |
+| `cpp/ta/constraints/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
+| `cpp/ta/constraints.hpp` | include, `emplace` | | | the weight for the full recompute |
 | `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
-| `tests/task_assigning/cpp/ta_plugin_test.cpp` | | cases, counts | preview case | catalog row |
+| `tests/task_assigning/cpp/ta_plugin_test.cpp` | | cases, counts | | catalog row |
 | `tests/task_assigning/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/task-assigning/README.md`, `python.md` | | table row | | defaults |
-| `cpp/ta/constraints/unassigned_tasks_cost.hpp` | | | previews, once | |
-| `cpp/ta/score/score_calculator.cpp`, `cpp/ta/score/incremental_calculator.cpp` | | | | the term |
+| `cpp/ta/constraints/common.hpp` | | | a term of `TaskChains`, if it joins | |
+| `cpp/ta/score/score_calculator.cpp` | | | | the term |
 | `tests/task_assigning/cpp/ta_test.cpp` | | | | new cases |
 | external-solver, `benchmarks/task-assigning` | | | | the same constraint, results |
 

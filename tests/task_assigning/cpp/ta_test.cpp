@@ -2,9 +2,9 @@
 // failure):
 //   (a) every constraint verified in isolation against hand-computed scores
 //       (expectations use consistent chained start times)
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/mutate/after),
-//       including unassigned tasks
+//   (b) the default assembly's incremental score == full recompute across a
+//       long random walk driven through the engine's Editor protocol
+//       (before/mutate/after), including unassigned tasks
 //   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
 //   (d) the demo instance solves to hard 0 with every task assigned
 #include <algorithm>
@@ -21,7 +21,7 @@
 
 #include "ta/model/demo_data.hpp"
 #include "ta/model/domain.hpp"
-#include "ta/score/incremental_calculator.hpp"
+#include "ta/constraints.hpp"
 #include "ta/score/score_calculator.hpp"
 #include "ta/solver.hpp"
 #include "optimaru/construct/construction_extension.hpp"
@@ -265,7 +265,9 @@ void verifyIncremental() {
     const int taskCount = static_cast<int>(solution.tasks.size());
     const int employeeCount = static_cast<int>(solution.employees.size());
 
-    TaskAssigningIncrementalScoreCalculator calculator;
+    // The default assembly, which Solver::solve(solution) scores on.
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     optimaru::Editor<TaskAssigningSolution> editor(solution, calculator);
 
     std::mt19937_64 rng(2024);
@@ -328,7 +330,7 @@ void verifyIncremental() {
 
         const optimaru::Score incremental = editor.score();
         // Full recompute on the same lists (only rewrites derived fields the
-        // incremental calculator never reads).
+        // assembly never reads).
         const optimaru::Score full = ScoreCalculator::calculateEngineScore(solution);
         if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
             if (++mismatches <= 3) {

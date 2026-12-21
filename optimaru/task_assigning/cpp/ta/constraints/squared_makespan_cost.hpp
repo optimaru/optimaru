@@ -13,20 +13,16 @@ namespace ta {
 // weight 10^7 carries it above the priority end times (soft[2]) on the one
 // soft level, the packing the Score adapter decodes (domain.hpp).
 //
-// The squaring lives in cost() rather than in `exponent` on purpose: the
+// The squaring lives in the raw cost rather than in `exponent` on purpose: the
 // exponent shapes each unit's raw cost before the weight; here the square is
 // the constraint's own definition, so a caller can still shape it further.
-struct SquaredMakespanCost final : TaUnitConstraint {
+struct SquaredMakespanCost final : detail::ChainTermConstraint {
     static constexpr double kDefaultWeight = static_cast<double>(kMakespanUnit);
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit SquaredMakespanCost(double weight = kDefaultWeight)
-        : TaUnitConstraint("squaredMakespanCost", weight, kDefaultLevel) {}
-    double cost(const TaskAssigningSolution& solution, int unit,
-                const std::vector<int>& members) const override {
-        const Minutes endTime = detail::walkChain(solution, unit, members, [](int, Minutes) {});
-        return static_cast<double>(endTime * endTime);
-    }
+        : ChainTermConstraint("squaredMakespanCost", weight, kDefaultLevel,
+                              detail::TaskChains::kMakespanTerm) {}
 };
 
 }  // namespace ta
