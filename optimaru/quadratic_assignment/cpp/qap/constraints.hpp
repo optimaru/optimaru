@@ -4,19 +4,19 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (PinnedAssignmentsCost -> constraints/pinned_assignments_cost.hpp);
+// One component per file under score/constraint/, named after its struct
+// (PinnedAssignmentsCost -> score/constraint/pinned_assignments_cost.hpp);
 // common.hpp holds what all of them need (the calculator aliases, the
 // "prepare() has run" guard, the member-change global base) and carries the
 // pattern's documentation. Adding a component is a file plus a line here (and
 // a line in defaultConstraints below when it belongs to the default assembly).
 
-#include "qap/constraints/assignment_cost.hpp"
-#include "qap/constraints/common.hpp"
-#include "qap/constraints/flow_distance_cost.hpp"
-#include "qap/constraints/forbidden_assignments_cost.hpp"
-#include "qap/constraints/location_capacity_cost.hpp"
-#include "qap/constraints/pinned_assignments_cost.hpp"
+#include "qap/score/constraint/assignment_cost.hpp"
+#include "qap/score/constraint/common.hpp"
+#include "qap/score/constraint/flow_distance_cost.hpp"
+#include "qap/score/constraint/forbidden_assignments_cost.hpp"
+#include "qap/score/constraint/location_capacity_cost.hpp"
+#include "qap/score/constraint/pinned_assignments_cost.hpp"
 
 namespace qap {
 

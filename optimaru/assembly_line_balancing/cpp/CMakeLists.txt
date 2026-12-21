@@ -2,7 +2,7 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(alb_core
-    alb/score/score_calculator.cpp
+    alb/score/calculation/score_calculator.cpp
     alb/construct/construction.cpp
     alb/solver.cpp
 )

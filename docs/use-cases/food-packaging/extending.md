@@ -32,7 +32,7 @@ There are two scoring paths, and they give the same score for the same schedule
 
 | | `fp.solve(schedule)` | `fp.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/fp/score/score_calculator.cpp` and `cpp/fp/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fp/constraints/` |
+| Scored by | the monolithic calculators, `cpp/fp/score/calculation/score_calculator.cpp` and `cpp/fp/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fp/score/constraint/` |
 | Constraints | the five, at their defaults | the ones you list, with your knobs |
 | Steps per second | 2.8 million | 1.7 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -79,24 +79,24 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/common.hpp)
 has a base for the constraints of one line and a walk that derives the job times. Pick by
 what the constraint reads:
 
 | The constraint | Build on | You write | Example to copy |
 | --- | --- | --- | --- |
-| reads the jobs of one line and their times | `detail::PerLineConstraint` (a `UnitConstraint` of the engine) and `detail::walkChain()` | `cost()` with a callback per job | [`after_ideal_end_time_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/after_ideal_end_time_cost.hpp) |
-| spans lines, or counts the jobs on no line | `FpGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()` | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/unassigned_jobs_cost.hpp) |
+| reads the jobs of one line and their times | `detail::PerLineConstraint` (a `UnitConstraint` of the engine) and `detail::walkChain()` | `cost()` with a callback per job | [`after_ideal_end_time_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/after_ideal_end_time_cost.hpp) |
+| spans lines, or counts the jobs on no line | `FpGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()` | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
 
 The example reads one line, so it is one function. Four edits:
 
-**1. The component**, `optimaru/food_packaging/cpp/fp/constraints/before_ideal_end_time_cost.hpp`:
+**1. The component**, `optimaru/food_packaging/cpp/fp/score/constraint/before_ideal_end_time_cost.hpp`:
 
 ```cpp
-#ifndef FP_CONSTRAINTS_BEFORE_IDEAL_END_TIME_COST_HPP
-#define FP_CONSTRAINTS_BEFORE_IDEAL_END_TIME_COST_HPP
+#ifndef FP_SCORE_CONSTRAINT_BEFORE_IDEAL_END_TIME_COST_HPP
+#define FP_SCORE_CONSTRAINT_BEFORE_IDEAL_END_TIME_COST_HPP
 
-#include "fp/constraints/common.hpp"
+#include "fp/score/constraint/common.hpp"
 
 namespace fp {
 
@@ -127,7 +127,7 @@ struct BeforeIdealEndTimeCost final : detail::PerLineConstraint {
 
 }  // namespace fp
 
-#endif  // FP_CONSTRAINTS_BEFORE_IDEAL_END_TIME_COST_HPP
+#endif  // FP_SCORE_CONSTRAINT_BEFORE_IDEAL_END_TIME_COST_HPP
 ```
 
 The name passed to the base, `"beforeIdealEndTimeCost"`, is the struct name with a
@@ -304,8 +304,8 @@ What each kind of constraint costs:
 | The constraint is | Use | Per edit of a list | Example to copy |
 | --- | --- | --- | --- |
 | a sum over one line's jobs | `PerLineConstraint` and `walkChain()` | one walk of that line | step 2 |
-| a total over the lines | `FpGlobalConstraint` that keeps one number per line in `on_unit_changed()` | one pass over that line | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/unassigned_jobs_cost.hpp) |
-| about pairs of jobs on different lines | `FpGlobalConstraint` that keeps per-line state, marks the lines a move changed in `on_unit_changed()` and reprices only their pairs in `cost()` | the changed lines' jobs, and their pairs with the lines they meet, at every score | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/constraints/operator_cleaning_conflict_cost.hpp) |
+| a total over the lines | `FpGlobalConstraint` that keeps one number per line in `on_unit_changed()` | one pass over that line | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
+| about pairs of jobs on different lines | `FpGlobalConstraint` that keeps per-line state, marks the lines a move changed in `on_unit_changed()` and reprices only their pairs in `cost()` | the changed lines' jobs, and their pairs with the lines they meet, at every score | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/operator_cleaning_conflict_cost.hpp) |
 
 **Leave out a constraint that cannot fire.** `operatorCleaningConflictCost` is the third
 kind, and the dearest of the five. It is 0 by construction when every line has an
@@ -313,7 +313,7 @@ operator of its own, which is the demo plant: 5 lines, 5 operators. Picks withou
 at 2.3 million steps per second instead of 1.7, and ended on the same score. A new
 constraint over pairs should do as this one does: keep per-line state and compare only
 the lines a move changed (`detail::cleaningWindows()` and `detail::windowOverlap()` in
-`constraints/common.hpp`, which `incremental_calculator.cpp` uses too).
+`score/constraint/common.hpp`, which `incremental_calculator.cpp` uses too).
 
 **Compute once per solve.** A term that reads only facts can be a table built in
 `on_reset()`. Call `PerLineConstraint::on_reset()` first: it builds the scope.
@@ -346,7 +346,7 @@ both sides agree.
 It must be a whole number, because the monolithic calculators add in `int64`, and it
 must keep the soft total below 10^10, where the medium level starts (`domain.hpp`).
 
-**2. The full recompute**, `cpp/fp/score/score_calculator.cpp` and its header. Include the
+**2. The full recompute**, `cpp/fp/score/calculation/score_calculator.cpp` and its header. Include the
 component, read its weight next to the others (`kBeforeIdealEndWeight`), add it and
 its level to the two `static_assert`s, give `ConstraintBreakdown` a member named after
 the constraint, add `kBeforeIdealEndWeight * beforeIdealEndTimeCost` to the soft level in
@@ -358,7 +358,7 @@ the constraint, add `kBeforeIdealEndWeight * beforeIdealEndTimeCost` to the soft
             breakdown.beforeIdealEndTimeCost += job.idealEndTime - job.endDateTime;
 ```
 
-**3. The incremental calculator**, `cpp/fp/score/incremental_calculator.cpp` and its
+**3. The incremental calculator**, `cpp/fp/score/calculation/incremental_calculator.cpp` and its
 header. It keeps one `LineState` per line and re-derives it with one walk
 (`deriveLine()`) after every edit. A per-line term is a field of `LineState`
 (`softEarly`) and a running total (`totalSoftEarly_`), in five functions: set to 0 and
@@ -458,14 +458,14 @@ path after step 5, from two checkouts, each with its own build. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/fp/constraints/<subject>_cost.hpp` | new | | | weight |
+| `cpp/fp/score/constraint/<subject>_cost.hpp` | new | | | weight |
 | `cpp/fp/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/before_ideal_end_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/food_packaging/cpp/fp_plugin_test.cpp` | | cases, counts | | breakdown check, catalog row |
 | `tests/food_packaging/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/food-packaging/README.md`, `python.md`, `cpp.md` | | table row | | defaults |
-| `cpp/fp/score/score_calculator.cpp`, `cpp/fp/score/score_calculator.hpp` | | | | the term |
-| `cpp/fp/score/incremental_calculator.cpp`, `cpp/fp/score/incremental_calculator.hpp` | | | | the term |
+| `cpp/fp/score/calculation/score_calculator.cpp`, `cpp/fp/score/calculation/score_calculator.hpp` | | | | the term |
+| `cpp/fp/score/calculation/incremental_calculator.cpp`, `cpp/fp/score/calculation/incremental_calculator.hpp` | | | | the term |
 | `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py` | | | | expected scores |
 | external-solver, `benchmarks/food-packaging` | | | | the same constraint, results |
 

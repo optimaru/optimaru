@@ -4,7 +4,7 @@
 find_package(Threads REQUIRED)
 
 add_library(bp_core
-    bp/score/score_calculator.cpp
+    bp/score/calculation/score_calculator.cpp
     bp/construct/construction.cpp
     bp/solver.cpp
 )

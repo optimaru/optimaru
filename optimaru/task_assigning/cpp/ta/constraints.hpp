@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/; common.hpp holds what all of them
+// One component per file under score/constraint/; common.hpp holds what all of them
 // need (the calculator aliases, the chain walk and the priority-family base)
 // and carries the pattern's documentation.
 //
@@ -14,13 +14,13 @@
 
 #include <cstdint>
 
-#include "ta/constraints/common.hpp"
-#include "ta/constraints/critical_priority_task_end_time_cost.hpp"
-#include "ta/constraints/major_priority_task_end_time_cost.hpp"
-#include "ta/constraints/minor_priority_task_end_time_cost.hpp"
-#include "ta/constraints/required_skill_cost.hpp"
-#include "ta/constraints/squared_makespan_cost.hpp"
-#include "ta/constraints/unassigned_tasks_cost.hpp"
+#include "ta/score/constraint/common.hpp"
+#include "ta/score/constraint/critical_priority_task_end_time_cost.hpp"
+#include "ta/score/constraint/major_priority_task_end_time_cost.hpp"
+#include "ta/score/constraint/minor_priority_task_end_time_cost.hpp"
+#include "ta/score/constraint/required_skill_cost.hpp"
+#include "ta/score/constraint/squared_makespan_cost.hpp"
+#include "ta/score/constraint/unassigned_tasks_cost.hpp"
 
 namespace ta {
 

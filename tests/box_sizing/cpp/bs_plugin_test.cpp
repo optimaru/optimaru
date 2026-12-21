@@ -27,7 +27,7 @@
 
 #include "bs/constraints.hpp"
 #include "bs/model/domain.hpp"
-#include "bs/score/score_calculator.hpp"
+#include "bs/score/calculation/score_calculator.hpp"
 #include "bs/solver.hpp"
 #include "bs_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"

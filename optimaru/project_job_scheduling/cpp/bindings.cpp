@@ -17,7 +17,7 @@
 
 #include "pjs/constraints.hpp"
 #include "pjs/model/domain.hpp"
-#include "pjs/score/score_calculator.hpp"
+#include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

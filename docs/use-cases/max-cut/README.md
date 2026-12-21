@@ -181,7 +181,7 @@ offsets; it rejects an exponent other than 1).
 
 - `optimaru/max_cut/cpp/mc/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
   (with `is_pinned` for fixed vertices) and the `-1` rules
-- `optimaru/max_cut/cpp/mc/constraints/` — one component per constraint:
+- `optimaru/max_cut/cpp/mc/score/constraint/` — one component per constraint:
   `fixed_partition_cost.hpp`, `same_partition_pairs_cost.hpp`,
   `different_partition_pairs_cost.hpp`, `partition_size_bounds_cost.hpp`,
   `partition_imbalance_cost.hpp`, `cut_weight_cost.hpp` (+ `common.hpp`: the

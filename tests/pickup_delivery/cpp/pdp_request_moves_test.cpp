@@ -18,8 +18,8 @@
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/model/haversine.hpp"
-#include "pdp/search/moves/request_insertion.hpp"
-#include "pdp/score/score_calculator.hpp"
+#include "pdp/move/custom/request_insertion.hpp"
+#include "pdp/score/calculation/score_calculator.hpp"
 #include "pdp/solver.hpp"
 #include "optimaru/testing/check.hpp"
 

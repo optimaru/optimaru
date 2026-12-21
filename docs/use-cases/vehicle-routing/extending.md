@@ -28,7 +28,7 @@ route sit in one more list, the unassigned pool, which the per-vehicle constrain
 evaluate. A move changes one or two routes, so only those are scored again.
 
 There is one scoring path: every solve scores on a constraint assembly, one component per
-constraint in `cpp/vrp/constraints/`.
+constraint in `cpp/vrp/score/constraint/`.
 
 | | `vrp.solve(plan)` | `vrp.solve(plan, constraints=[...])` |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ generated plan of step 1 (100 visits, 10 vehicles), 100,000 steps, one thread of
 Max, `vrp.solve(plan)` runs at 116 thousand steps per second; [step 6](#6-measure) has
 the script.
 
-`cpp/vrp/score/score_calculator.cpp` stays as a reference: a full recompute of the four core
+`cpp/vrp/score/calculation/score_calculator.cpp` stays as a reference: a full recompute of the four core
 constraints (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
 `travel_time_cost`) and the vehicle's own deadline, `vehicle_max_end_time_cost`. The tests
 compare it with the default assembly on plans that set no other limit (`vrp_plugin_test` on 300
@@ -118,7 +118,7 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 Twenty of the twenty-two constraints are a sum of one term per vehicle, and
-[`constraints/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/common.hpp)
 has the base for that, `detail::PerVehicleConstraint`. You write one function,
 `cost(plan, unit, members)`: the raw cost of vehicle `unit` driving the visits
 `members` in that order. It reads the plan's facts and its arguments, and never
@@ -134,13 +134,13 @@ A constraint that belongs to no single route (the unassigned visits, a group spr
 vehicles) is a `VrpGlobalConstraint`; [step 4](#4-make-it-cheaper-per-move) says what
 that takes. The example reads arrival times, so it is one function. Four edits:
 
-**1. The component**, `optimaru/vehicle_routing/cpp/vrp/constraints/waiting_time_cost.hpp`:
+**1. The component**, `optimaru/vehicle_routing/cpp/vrp/score/constraint/waiting_time_cost.hpp`:
 
 ```cpp
-#ifndef VRP_CONSTRAINTS_WAITING_TIME_COST_HPP
-#define VRP_CONSTRAINTS_WAITING_TIME_COST_HPP
+#ifndef VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
+#define VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
 
-#include "vrp/constraints/common.hpp"
+#include "vrp/score/constraint/common.hpp"
 
 namespace vrp {
 
@@ -168,7 +168,7 @@ struct WaitingTimeCost final : detail::PerVehicleConstraint {
 
 }  // namespace vrp
 
-#endif  // VRP_CONSTRAINTS_WAITING_TIME_COST_HPP
+#endif  // VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
 ```
 
 The name passed to the base, `"waitingTimeCost"`, is the struct name with a
@@ -326,12 +326,12 @@ preview costs:
 
 | The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
-| a function of the arrival times along the route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of the candidate route | step 2, [`latency_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/latency_cost.hpp) |
-| a whole number from the vehicle and the route's visit count, load, service, driving or end time | `detail::MeasuredUnitConstraint` with `measure()` and `cost()`: a route measure | priced with the built-in terms, in the one call per candidate route | [`max_stops_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/max_stops_cost.hpp), the example below |
-| a function of the route's load, service or driving totals | `detail::SummedUnitConstraint` with `cost()` and `piecewise_cost()` on the shared sums of [`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp) | a few array reads per piece, no route written out | [`travel_time_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/travel_time_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/vehicle_capacity_cost.hpp) |
-| a function of each visit's late minutes (their squares, an exponential, a charge per late visit) | `LateCurveCost` with the function: no code of your own ([`late_curve_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/late_curve_cost.hpp)) | as `maxEndTimeCost`: added up in the candidate's timing pass, a few array reads per piece that keeps its times | the lateness curves in `verifyPreviews()` of `vrp_plugin_test.cpp` |
-| 0 on every route of some plans | the same two functions: answer 0 from a fact of the plan, decline otherwise | one test | [`visit_order_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/visit_order_cost.hpp), the example below |
-| anything that spans routes | `VrpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()`, and `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp) |
+| a function of the arrival times along the route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of the candidate route | step 2, [`latency_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp) |
+| a whole number from the vehicle and the route's visit count, load, service, driving or end time | `detail::MeasuredUnitConstraint` with `measure()` and `cost()`: a route measure | priced with the built-in terms, in the one call per candidate route | [`max_stops_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_stops_cost.hpp), the example below |
+| a function of the route's load, service or driving totals | `detail::SummedUnitConstraint` with `cost()` and `piecewise_cost()` on the shared sums of [`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp) | a few array reads per piece, no route written out | [`travel_time_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/travel_time_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/vehicle_capacity_cost.hpp) |
+| a function of each visit's late minutes (their squares, an exponential, a charge per late visit) | `LateCurveCost` with the function: no code of your own ([`late_curve_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/late_curve_cost.hpp)) | as `maxEndTimeCost`: added up in the candidate's timing pass, a few array reads per piece that keeps its times | the lateness curves in `verifyPreviews()` of `vrp_plugin_test.cpp` |
+| 0 on every route of some plans | the same two functions: answer 0 from a fact of the plan, decline otherwise | one test | [`visit_order_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_order_cost.hpp), the example below |
+| anything that spans routes | `VrpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()`, and `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
 
 A cost per late visit needs no class of its own. `LateCurveCost` takes a name, a function of
 the late minutes, a weight and a level (soft by default), and sums the function over the late
@@ -353,7 +353,7 @@ same code as before.
 **Route measures.** A per-vehicle constraint whose raw cost is a whole number that follows from
 the vehicle and a few totals of the route can be a route measure. Derive from
 `detail::MeasuredUnitConstraint<Derived>` (in
-[`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp)) and
+[`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp)) and
 write two functions: `measure()`, the raw cost of a candidate route, and `cost()`, the raw cost
 of a written-out route, as before. `maxStopsCost` is one:
 
@@ -405,7 +405,7 @@ opens after a vehicle leaves, so that no route can wait. (`maxEndTimeCost` and
 segments of its pieces, [`time_segments.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/model/time_segments.hpp),
 and a route's waiting is its end minus its departure, driving and service; the example keeps
 to the simple case.) Derive from `detail::SummedUnitConstraint` instead
-(include `vrp/constraints/route_sums.hpp`, pass the name to that base) and add:
+(include `vrp/score/constraint/route_sums.hpp`, pass the name to that base) and add:
 
 ```cpp
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit,
@@ -584,7 +584,7 @@ its instances run on the default constraints and have no time windows.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/vrp/constraints/<subject>_cost.hpp` | new | | base, `piecewise_cost` (or `measure()`) | weight |
+| `cpp/vrp/score/constraint/<subject>_cost.hpp` | new | | base, `piecewise_cost` (or `measure()`) | weight |
 | `cpp/vrp/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/waiting_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/vehicle_routing/cpp/vrp_plugin_test.cpp` | | case, catalog row | piecewise count | catalog row, the checks against `ScoreCalculator::score` |

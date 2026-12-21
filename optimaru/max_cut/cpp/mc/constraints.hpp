@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (FixedPartitionCost -> constraints/fixed_partition_cost.hpp); common.hpp
+// One component per file under score/constraint/, named after its struct
+// (FixedPartitionCost -> score/constraint/fixed_partition_cost.hpp); common.hpp
 // holds what all of them need (the calculator aliases, the "prepare() has
 // run" guard, the member-change base of the globals) and carries the
 // pattern's documentation.
@@ -13,13 +13,13 @@
 // Adding a component is a file plus a line here (and a line in
 // defaultConstraints below when it belongs to the default assembly).
 
-#include "mc/constraints/common.hpp"
-#include "mc/constraints/cut_weight_cost.hpp"
-#include "mc/constraints/different_partition_pairs_cost.hpp"
-#include "mc/constraints/fixed_partition_cost.hpp"
-#include "mc/constraints/partition_imbalance_cost.hpp"
-#include "mc/constraints/partition_size_bounds_cost.hpp"
-#include "mc/constraints/same_partition_pairs_cost.hpp"
+#include "mc/score/constraint/common.hpp"
+#include "mc/score/constraint/cut_weight_cost.hpp"
+#include "mc/score/constraint/different_partition_pairs_cost.hpp"
+#include "mc/score/constraint/fixed_partition_cost.hpp"
+#include "mc/score/constraint/partition_imbalance_cost.hpp"
+#include "mc/score/constraint/partition_size_bounds_cost.hpp"
+#include "mc/score/constraint/same_partition_pairs_cost.hpp"
 
 namespace mc {
 

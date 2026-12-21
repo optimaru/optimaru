@@ -35,7 +35,7 @@
 #include "cl/constraints.hpp"
 #include "cl/model/demo_data.hpp"
 #include "cl/model/domain.hpp"
-#include "cl/score/score_calculator.hpp"
+#include "cl/score/calculation/score_calculator.hpp"
 #include "cl/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

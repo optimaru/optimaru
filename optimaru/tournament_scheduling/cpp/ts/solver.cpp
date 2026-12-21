@@ -11,9 +11,9 @@
 
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
-#include "ts/score/incremental_calculator.hpp"
-#include "ts/score/score_calculator.hpp"
-#include "ts/search/moves/team_count_targets.hpp"
+#include "ts/score/calculation/incremental_calculator.hpp"
+#include "ts/score/calculation/score_calculator.hpp"
+#include "ts/move/custom/team_count_targets.hpp"
 #include "optimaru/utils/random.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
@@ -178,7 +178,7 @@ public:
 
         // Targets worth trying: loaded-team counts whose theoretical optimum
         // beats the current count's, drawn best-first
-        // (search/moves/team_count_targets.hpp).
+        // (move/custom/team_count_targets.hpp).
         const int target =
                 drawTeamCountTarget(targetOrder_, idealPenalty_, loaded, rng, candidates_);
         if (target < 0) return applyRandomChange(ctx, rng, entities);
@@ -560,7 +560,7 @@ std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSche
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 // `makeCounts` gives the team counts the macro move reads (made only when it runs).
 template <typename MakeCounts>
 void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::Config& config,

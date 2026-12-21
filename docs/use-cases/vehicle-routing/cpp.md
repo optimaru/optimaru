@@ -31,8 +31,8 @@ cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
 | `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` and every vehicle's break starts from the routes |
 | `Score`                                          | the hard / medium / soft levels (lexicographic compare): the engine's `optimaru::HardMediumSoftScore` |
 | `HaversineDrivingTimeCalculator` (`haversine.{hpp,cpp}`) | the straight-line fallback: haversine meters, and those meters at 50 km/h for the seconds; `fillMissingMatrices` fills every profile matrix left empty |
-| `ScoreCalculator` (`score/score_calculator.hpp`) | the reference full recompute of the four core constraints and `vehicleMaxEndTimeCost`, for the tests and the demo; the search never calls it |
-| `addDefaultConstraints` / `defaultConstraints()` (`constraints.hpp`) | the default constraint assembly, one component per constraint (`constraints/`): what `Solver::solve(plan)` and `calculateScore` score on |
+| `ScoreCalculator` (`score/calculation/score_calculator.hpp`) | the reference full recompute of the four core constraints and `vehicleMaxEndTimeCost`, for the tests and the demo; the search never calls it |
+| `addDefaultConstraints` / `defaultConstraints()` (`constraints.hpp`) | the default constraint assembly, one component per constraint (`score/constraint/`): what `Solver::solve(plan)` and `calculateScore` score on |
 | `Solver` (`solver.hpp`)                          | wraps `core/optimaru/`'s `optimaru::Solver`: construction heuristic + local search |
 | `Solver::Config::time_limit`                     | wall-clock budget (default 30 s)                 |
 | `Solver::Config::target_score`                   | stop early once the best score reaches it; `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may still leave visits unassigned |
@@ -40,7 +40,7 @@ cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
 ### The four constraints
 
 The four default constraints, under their
-component names (`vrp/constraints/<subject>_cost.hpp`; the
+component names (`vrp/score/constraint/<subject>_cost.hpp`; the
 registry name is the struct name with a lower-case first letter):
 
 - **Hard** `VehicleCapacityCost` (`vehicleCapacityCost`) — penalize
@@ -134,7 +134,7 @@ comes out 0.09 points worse, so both are 0 by default.
    strategies score candidates through the move previews of the engine's
    decomposed calculator, which holds the constraint assembly. The four core
    components and `vehicleMaxEndTimeCost` answer in O(pieces) from shared
-   per-route prefix sums (`constraints/route_sums.hpp`), with the lateness and
+   per-route prefix sums (`score/constraint/route_sums.hpp`), with the lateness and
    the vehicle's deadline taken from the time-window segments of the pieces
    (`model/time_segments.hpp`; a late piece is walked until its times rejoin
    its own route's). On a plan where no deadline can bind (the capacitated
@@ -180,7 +180,7 @@ instances (see the benchmark) set it explicitly.
   is what every solve scores on: `Solver::solve(plan)` on the default
   assembly, every parallel start on its own, and `calculateScore(plan)`
   (`vrp/solver.hpp`) on the same set. The search previews a move from the
-  shared per-route sums of `constraints/route_sums.hpp`, a few operations per
+  shared per-route sums of `score/constraint/route_sums.hpp`, a few operations per
   piece of a candidate route instead of a walk of it.
 - `ScoreCalculator::score` is the reference full recompute of the four core
   constraints and `vehicleMaxEndTimeCost`, and the readable statement of them.

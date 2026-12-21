@@ -85,11 +85,11 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "vrp/constraints.hpp"
-#include "vrp/constraints/route_sums.hpp"
+#include "vrp/score/constraint/route_sums.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/model/nearby.hpp"
-#include "vrp/score/score_calculator.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
 

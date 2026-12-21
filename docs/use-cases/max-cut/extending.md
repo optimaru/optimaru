@@ -29,12 +29,12 @@ term per side. The other two, the imbalance and the cut, are one number for the
 whole partition: they are **global** components that keep their own totals.
 
 Every solve searches on an assembly of components, one per constraint, in
-`cpp/mc/constraints/`:
+`cpp/mc/score/constraint/`:
 
 | | `max_cut.solve(problem)` | `max_cut.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the six, at their defaults (`partition_imbalance_cost` at weight 0) | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/mc/score/score_calculator.cpp` | your assembly's |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/mc/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 6.84 million | 6.69 million with the six defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
@@ -96,7 +96,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/max_cut/cpp/mc/score/constraint/common.hpp)
 names two bases. Pick the base by what the cost is:
 
 | The cost is | Base | You write |
@@ -106,15 +106,15 @@ names two bases. Pick the base by what the cost is:
 
 The example counts the edges inside one side, so it is one function. Four edits:
 
-**1. The component**, `optimaru/max_cut/cpp/mc/constraints/uncut_edges_cost.hpp`:
+**1. The component**, `optimaru/max_cut/cpp/mc/score/constraint/uncut_edges_cost.hpp`:
 
 ```cpp
-#ifndef MC_CONSTRAINTS_UNCUT_EDGES_COST_HPP
-#define MC_CONSTRAINTS_UNCUT_EDGES_COST_HPP
+#ifndef MC_SCORE_CONSTRAINT_UNCUT_EDGES_COST_HPP
+#define MC_SCORE_CONSTRAINT_UNCUT_EDGES_COST_HPP
 
 #include <vector>
 
-#include "mc/constraints/common.hpp"
+#include "mc/score/constraint/common.hpp"
 
 namespace mc {
 
@@ -144,7 +144,7 @@ struct UncutEdgesCost final : McUnitConstraint {
 
 }  // namespace mc
 
-#endif  // MC_CONSTRAINTS_UNCUT_EDGES_COST_HPP
+#endif  // MC_SCORE_CONSTRAINT_UNCUT_EDGES_COST_HPP
 ```
 
 The name passed to the base, `"uncutEdgesCost"`, is the struct name with a
@@ -232,7 +232,7 @@ call it on a move at all: it costs the constraint when the solve starts, and aga
 
 ## 3. Check it
 
-**The raw total in the full recompute.** `RawCosts` in `cpp/mc/score/score_calculator.hpp`
+**The raw total in the full recompute.** `RawCosts` in `cpp/mc/score/calculation/score_calculator.hpp`
 holds the raw costs of every constraint of the catalog, on or off, per side for the unit
 constraints, and both C++ tests compare the assembly with them: `mc_plugin_test` on 500
 random partitions and after each of 3,000 random moves, twice, and `mc_test` after every
@@ -243,7 +243,7 @@ after `size`, and `uncutTotal()` for the sum of the two sides,
     std::int64_t uncut[kSideCount] = {0, 0};      // uncutEdgesCost
 ```
 
-and, in `ScoreCalculator::rawCosts()` in `cpp/mc/score/score_calculator.cpp`, the count
+and, in `ScoreCalculator::rawCosts()` in `cpp/mc/score/calculation/score_calculator.cpp`, the count
 before the imbalance:
 
 ```cpp
@@ -354,10 +354,10 @@ vertex leaves and one for the side it joins. What that call is depends on the co
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a sum of one term per vertex of the side | `McUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup | [`fixed_partition_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/fixed_partition_cost.hpp) |
+| a sum of one term per vertex of the side | `McUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup | [`fixed_partition_cost.hpp`](../../../optimaru/max_cut/cpp/mc/score/constraint/fixed_partition_cost.hpp) |
 | a sum over pairs or edges inside a side | the same, with `delta_cost()` over the vertex's list | the vertex's pairs or edges | this step |
-| a function of the side's size | `McUnitConstraint` with `cost()` and a `delta_cost()` that compares the size with and without the vertex | two evaluations of the function | [`partition_size_bounds_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/partition_size_bounds_cost.hpp) |
-| one number across both sides | `detail::MemberChangeConstraint`: keep your own totals in `on_member_changed()`, and a flip in one `on_member_moved()` when the leave and the join share a pass | what your update costs | [`cut_weight_cost.hpp`](../../../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp) |
+| a function of the side's size | `McUnitConstraint` with `cost()` and a `delta_cost()` that compares the size with and without the vertex | two evaluations of the function | [`partition_size_bounds_cost.hpp`](../../../optimaru/max_cut/cpp/mc/score/constraint/partition_size_bounds_cost.hpp) |
+| one number across both sides | `detail::MemberChangeConstraint`: keep your own totals in `on_member_changed()`, and a flip in one `on_member_moved()` when the leave and the join share a pass | what your update costs | [`cut_weight_cost.hpp`](../../../optimaru/max_cut/cpp/mc/score/constraint/cut_weight_cost.hpp) |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole side on every change. For the example that is a pass over all 2,392 edges for
@@ -432,7 +432,7 @@ It must be a whole number, because the full recompute adds in `int64`. The comme
 above the struct and the Python spec (its docstring and the last sentence of both
 descriptions) say weight 0; change them with it.
 
-**2. The term**, in `cpp/mc/score/score_calculator.cpp`. The raw costs are there since
+**2. The term**, in `cpp/mc/score/calculation/score_calculator.cpp`. The raw costs are there since
 step 3: include the header, read the weight off the component (`kUncutWeight`), add it to
 the first `static_assert` and its level to the second, and weigh the total in `scoreOf()`:
 
@@ -538,10 +538,10 @@ constraint in the CP-SAT model.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/mc/constraints/<subject>_cost.hpp` | new | | `on_reset`, delta | weight |
+| `cpp/mc/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, delta | weight |
 | `cpp/mc/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/uncut_edges_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the spec's text, counts |
-| `cpp/mc/score/score_calculator.hpp`, `score_calculator.cpp` | | the field, the raw costs | | the weight, the term |
+| `cpp/mc/score/calculation/score_calculator.hpp`, `score_calculator.cpp` | | the field, the raw costs | | the weight, the term |
 | `tests/max_cut/cpp/mc_fixtures.hpp` | | names, unit costs | | |
 | `tests/max_cut/cpp/mc_plugin_test.cpp` | | case, names, catalog | | walk, row, expected scores |
 | `tests/max_cut/cpp/mc_test.cpp` | | a case by hand | | expected scores |

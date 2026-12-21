@@ -33,11 +33,11 @@ two lists, so only those are scored again.
 
 What sets this use case apart is that most costs are not functions of the list as such.
 They cost where the items **stand**, and that is derived: the decoder
-([`cl/score/packing.hpp`](../../../optimaru/container_loading/cpp/cl/score/packing.hpp))
+([`cl/score/calculation/packing.hpp`](../../../optimaru/container_loading/cpp/cl/score/calculation/packing.hpp))
 places the list's items one after the other and returns a `Packing`, the placed boxes
 with their positions. All fourteen unit constraints read a `Packing`; they share
 one decode per container and list through `PackingContext`
-([`constraints/common.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/common.hpp)),
+([`score/constraint/common.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/common.hpp)),
 so a move that touches a container decodes its candidate list once however many of them
 are in the assembly (`container_weight_cost` only when some item is optional). The three
 global constraints span containers: `group_split_cost`, and `incomplete_group_cost` and
@@ -50,7 +50,7 @@ the same loading (`cl_plugin_test` checks the assembly against a full recompute,
 
 | | `cl.solve(problem)` | `cl.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the assembly: one component per constraint, `cpp/cl/constraints/` | the same |
+| Scored by | the assembly: one component per constraint, `cpp/cl/score/constraint/` | the same |
 | Constraints | the seventeen, at their defaults (three of them at weight 0) | the ones you list, with your knobs |
 | Steps per second | 39.4 thousand | 41.8 thousand with the defaults listed (one search: the difference is noise) |
 | Moves | the built-in list moves, `EmptyContainerMove`, `RepackPairMove`, `SwitchContainerMove`, `StopOrderMove` | the same |
@@ -106,7 +106,7 @@ number that is positive for a violation and 0 for none. Weight and level are app
 the engine.
 
 There are two bases in
-[`constraints/common.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/common.hpp),
+[`score/constraint/common.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/common.hpp),
 and you write one function, `cost(problem, unit, members)`: the raw cost of container
 `unit` holding `members` in that order.
 
@@ -127,15 +127,15 @@ constraint that does not decompose per container is a `ClGlobalConstraint`;
 The example reads one decode, so it is one function. Four edits:
 
 **1. The component**,
-`optimaru/container_loading/cpp/cl/constraints/gravity_height_cost.hpp`:
+`optimaru/container_loading/cpp/cl/score/constraint/gravity_height_cost.hpp`:
 
 ```cpp
-#ifndef CL_CONSTRAINTS_GRAVITY_HEIGHT_COST_HPP
-#define CL_CONSTRAINTS_GRAVITY_HEIGHT_COST_HPP
+#ifndef CL_SCORE_CONSTRAINT_GRAVITY_HEIGHT_COST_HPP
+#define CL_SCORE_CONSTRAINT_GRAVITY_HEIGHT_COST_HPP
 
 #include <cmath>
 
-#include "cl/constraints/common.hpp"
+#include "cl/score/constraint/common.hpp"
 
 namespace cl {
 
@@ -171,7 +171,7 @@ struct GravityHeightCost final : detail::PackedConstraint {
 
 }  // namespace cl
 
-#endif  // CL_CONSTRAINTS_GRAVITY_HEIGHT_COST_HPP
+#endif  // CL_SCORE_CONSTRAINT_GRAVITY_HEIGHT_COST_HPP
 ```
 
 The name passed to the base, `"gravityHeightCost"`, is the struct name with a lower-case
@@ -347,10 +347,10 @@ shared:
 
 | The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
-| a function of the list alone (weights, counts) | `ClUnitConstraint` with `cost()` over `members` | one pass over each changed list, no decode | `excess()` in [`container_weight_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/container_weight_cost.hpp) |
-| a function of where the items stand | `detail::PackedConstraint`, `packing()` in `cost()` | the decode, once for all such constraints, plus your pass over the boxes | [`used_length_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/used_length_cost.hpp), the example |
-| the same, and not linear in the boxes (pairs, loads passed down) | a function next to `decode()` that keeps its result with the `Packing` | the decode, plus your function once per decode | [`stacking_load_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/stacking_load_cost.hpp) with `stackingExcess()` in `packing.cpp` |
-| anything across containers | `ClGlobalConstraint` with `supports_preview()` and `preview_cost()` | what your preview costs | [`group_split_cost.hpp`](../../../optimaru/container_loading/cpp/cl/constraints/group_split_cost.hpp) |
+| a function of the list alone (weights, counts) | `ClUnitConstraint` with `cost()` over `members` | one pass over each changed list, no decode | `excess()` in [`container_weight_cost.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/container_weight_cost.hpp) |
+| a function of where the items stand | `detail::PackedConstraint`, `packing()` in `cost()` | the decode, once for all such constraints, plus your pass over the boxes | [`used_length_cost.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/used_length_cost.hpp), the example |
+| the same, and not linear in the boxes (pairs, loads passed down) | a function next to `decode()` that keeps its result with the `Packing` | the decode, plus your function once per decode | [`stacking_load_cost.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/stacking_load_cost.hpp) with `stackingExcess()` in `packing.cpp` |
+| anything across containers | `ClGlobalConstraint` with `supports_preview()` and `preview_cost()` | what your preview costs | [`group_split_cost.hpp`](../../../optimaru/container_loading/cpp/cl/score/constraint/group_split_cost.hpp) |
 
 **What the decode costs, and who pays.** The first `PackedConstraint` asked about a list
 pays for its decode; every other one finds it in the cache. In the default set
@@ -431,8 +431,8 @@ default score.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 0.01;`.
 
-**2. The full recompute**, `cpp/cl/score/score_calculator.hpp` and
-`cpp/cl/score/score_calculator.cpp`. `ScoreCalculator::score` is what scores the loading a
+**2. The full recompute**, `cpp/cl/score/calculation/score_calculator.hpp` and
+`cpp/cl/score/calculation/score_calculator.cpp`. `ScoreCalculator::score` is what scores the loading a
 default solve returns, and what `cl_plugin_test` holds the assembly to on random loadings
 (`verifyAssemblyParity()`) and over random list moves (`verifyIncremental()`), so both
 fail from the moment the weight is not 0 until the two agree. A member `gravityHeightCost`
@@ -552,15 +552,15 @@ solves the demo for 5 s.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/cl/constraints/<subject>_cost.hpp` | new | | `cost()` calls the kept function | weight |
+| `cpp/cl/score/constraint/<subject>_cost.hpp` | new | | `cost()` calls the kept function | weight |
 | `cpp/cl/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/gravity_height_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
-| `cpp/cl/score/packing.hpp`, `cpp/cl/score/packing.cpp` | | | the field, its reset, the function | |
+| `cpp/cl/score/calculation/packing.hpp`, `cpp/cl/score/calculation/packing.cpp` | | | the field, its reset, the function | |
 | `tests/container_loading/cpp/cl_plugin_test.cpp` | | case, catalog row, counts | | catalog row |
 | `tests/container_loading/test_constraint_specs.py` | | lists | | catalog list, hand scores |
 | `tests/container_loading/reference_container_loading.py`, `benchmarks/container-loading/cpsat/container_loading_cpsat/evaluator` | | the cost, from the positions | | |
 | `docs/use-cases/container-loading/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
-| `cpp/cl/score/score_calculator.hpp`, `cpp/cl/score/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
+| `cpp/cl/score/calculation/score_calculator.hpp`, `cpp/cl/score/calculation/score_calculator.cpp` | | | | `ConstraintTotals` member, the term |
 | `benchmarks/container-loading` | | | | the model's objective, results |
 
 Moves, the construction and the placement rule are a different subject: see

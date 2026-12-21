@@ -38,7 +38,7 @@ incremental calculator with it over 3,000 random moves.
 
 | | `ts.solve(schedule)` | `ts.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ts/score/score_calculator.cpp` and `cpp/ts/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ts/constraints/` |
+| Scored by | the monolithic calculators, `cpp/ts/score/calculation/score_calculator.cpp` and `cpp/ts/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ts/score/constraint/` |
 | Constraints | the four, at their defaults | the ones you list, with your knobs |
 | Moves | change, swap, ruin and recreate, and `TeamCountMove` | the same |
 | Steps per second | 2.33 million (3.12 million without `TeamCountMove`) | 1.20 million (1.72 million without) |
@@ -99,7 +99,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/common.hpp)
 has no base of its own for a constraint; it names the engine's two. Pick one by what the constraint
 is:
 
@@ -111,13 +111,13 @@ is:
 The example counts pairs inside one team, so it is a unit constraint and one
 function. Four edits:
 
-**1. The component**, `optimaru/tournament_scheduling/cpp/ts/constraints/consecutive_days_cost.hpp`:
+**1. The component**, `optimaru/tournament_scheduling/cpp/ts/score/constraint/consecutive_days_cost.hpp`:
 
 ```cpp
-#ifndef TS_CONSTRAINTS_CONSECUTIVE_DAYS_COST_HPP
-#define TS_CONSTRAINTS_CONSECUTIVE_DAYS_COST_HPP
+#ifndef TS_SCORE_CONSTRAINT_CONSECUTIVE_DAYS_COST_HPP
+#define TS_SCORE_CONSTRAINT_CONSECUTIVE_DAYS_COST_HPP
 
-#include "ts/constraints/common.hpp"
+#include "ts/score/constraint/common.hpp"
 
 namespace ts {
 
@@ -152,7 +152,7 @@ private:
 
 }  // namespace ts
 
-#endif  // TS_CONSTRAINTS_CONSECUTIVE_DAYS_COST_HPP
+#endif  // TS_SCORE_CONSTRAINT_CONSECUTIVE_DAYS_COST_HPP
 ```
 
 A slot's `day` is a position in `days`; time is `Day::dateIndex`. The constraint compares
@@ -324,9 +324,9 @@ that call is depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a sum per team that is not a sum of per-slot terms (a clamp, a "at least one") | `cost()` alone, `scoped_units()` if only some teams can be charged | `cost()` over the team | [`team_unavailability_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/constraints/team_unavailability_cost.hpp) |
-| a sum over pairs of one team's slots | `cost()`, `supports_delta()` and `delta_cost()` | one pass over the team's other slots | [`team_conflict_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/constraints/team_conflict_cost.hpp) |
-| a statistic across teams or team pairs | `MemberChangeGlobalConstraint`: keep your own aggregates in `on_member_changed()` | what your update costs | [`assignment_count_imbalance_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/constraints/assignment_count_imbalance_cost.hpp), [`confrontation_count_imbalance_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/constraints/confrontation_count_imbalance_cost.hpp) |
+| a sum per team that is not a sum of per-slot terms (a clamp, a "at least one") | `cost()` alone, `scoped_units()` if only some teams can be charged | `cost()` over the team | [`team_unavailability_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/team_unavailability_cost.hpp) |
+| a sum over pairs of one team's slots | `cost()`, `supports_delta()` and `delta_cost()` | one pass over the team's other slots | [`team_conflict_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/team_conflict_cost.hpp) |
+| a statistic across teams or team pairs | `MemberChangeGlobalConstraint`: keep your own aggregates in `on_member_changed()` | what your update costs | [`assignment_count_imbalance_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/assignment_count_imbalance_cost.hpp), [`confrontation_count_imbalance_cost.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/confrontation_count_imbalance_cost.hpp) |
 
 The example is a sum over pairs, and with `cost()` alone the engine compares every
 pair of a touched team on every move: 780 pairs for a team of 40 slots, twice per
@@ -434,7 +434,7 @@ function, after `delta_cost()`:
     }
 ```
 
-**3. The full recompute**, `cpp/ts/score/score_calculator.cpp`, in `ScoreCalculator::score()`
+**3. The full recompute**, `cpp/ts/score/calculation/score_calculator.cpp`, in `ScoreCalculator::score()`
 after the confrontation unfairness, from the per-(team, day) counts `cellCnt`; then
 add the weighted total to the soft penalty:
 
@@ -464,8 +464,8 @@ add the weighted total to the soft penalty:
 
 **4. The incremental calculator.** Declare the table
 `std::vector<std::vector<int>> neighbourDays_` and the running total
-`std::int64_t consecutivePairs_ = 0` in `cpp/ts/score/incremental_calculator.hpp`. In
-`cpp/ts/score/incremental_calculator.cpp`, `rebuild()` builds the table
+`std::int64_t consecutivePairs_ = 0` in `cpp/ts/score/calculation/incremental_calculator.hpp`. In
+`cpp/ts/score/calculation/incremental_calculator.cpp`, `rebuild()` builds the table
 (`neighbourDays_ = ConsecutiveDaysCost::neighbourDays(solution);`) and zeroes the
 total. `insert()` adds, and `retract()` subtracts, the team's slots on the days next
 to this one, after the hard terms of each:
@@ -506,7 +506,7 @@ these still failed:
   `ts_plugin_test.cpp`: 72 slots on 18 days are best spread over four teams that play every
   day, which this constraint now charges. Both solves load six teams and end at -46.05 soft
   instead of 0. `TeamCountMove` picks its target team
-  counts from the two imbalance constraints alone (`idealPenaltyFor()` in `search/moves/team_count_targets.hpp`), so
+  counts from the two imbalance constraints alone (`idealPenaltyFor()` in `move/custom/team_count_targets.hpp`), so
   a default constraint that pulls against them is worth teaching it.
 
 Beyond the tests: the tables and the counts ("four", "2 hard + 1 medium + 1 soft") in
@@ -606,13 +606,13 @@ two builds.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ts/constraints/<subject>_cost.hpp` | new | | table, delta | weight, `neighbourDays()` |
+| `cpp/ts/score/constraint/<subject>_cost.hpp` | new | | table, delta | weight, `neighbourDays()` |
 | `cpp/ts/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/consecutive_days_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/tournament_scheduling/cpp/ts_plugin_test.cpp` | | two cases, counts | | the row, medium fixtures, team-count instance |
 | `tests/tournament_scheduling/test_constraint_specs.py` | | lists | | the row, the weights |
 | `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
-| `cpp/ts/score/score_calculator.cpp`, `cpp/ts/score/incremental_calculator.cpp`, `incremental_calculator.hpp` | | | | the term |
+| `cpp/ts/score/calculation/score_calculator.cpp`, `cpp/ts/score/calculation/incremental_calculator.cpp`, `incremental_calculator.hpp` | | | | the term |
 | `tests/tournament_scheduling/cpp/ts_test.cpp`, `test_constraints.py` | | | | expected scores, team-count instance |
 | external-solver, `benchmarks/tournament-scheduling` | | the plugin | | results |
 

@@ -4,10 +4,10 @@
 #include <cstdlib>
 #include <vector>
 
-#include "op/constraints/order_split_by_trolley_cost.hpp"
+#include "op/score/constraint/order_split_by_trolley_cost.hpp"
 #include "op/model/demo_data.hpp"
 #include "op/model/domain.hpp"
-#include "op/score/score_calculator.hpp"
+#include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
 
 using namespace op;

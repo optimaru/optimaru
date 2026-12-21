@@ -16,17 +16,17 @@ Only the domain and constraints are implemented here, on top of the generic engi
   warehouse; a named location is an index, and carries the tag of its warehouse when it was made with one: `WarehouseLocation::named(index, &warehouse)`) and `ActiveDistances`, the table of
   location-to-location distances a solve reads instead of computing (`Warehouse::active`; both kinds
   of layout, a grid up to 2048 distinct locations in use; parallel starts share one).
-- `op/score/score_calculator.hpp` — full recompute + derived values
+- `op/score/calculation/score_calculator.hpp` — full recompute + derived values
   (`trolleyIndex`/`previousPickTask`/`nextPickTask`) recalculation + per-constraint totals
   (`ConstraintTotals`, members named after the registry names, at the components'
   `kDefaultWeight`).
-- `op/constraints/` — one component per constraint: `trolley_capacity_cost.hpp`
+- `op/score/constraint/` — one component per constraint: `trolley_capacity_cost.hpp`
   (`TrolleyCapacityCost`, hard 1), `distance_from_previous_pick_task_cost.hpp`
   (`DistanceFromPreviousPickTaskCost`, soft 1), `distance_from_last_pick_task_to_path_origin_cost.hpp`
   (`DistanceFromLastPickTaskToPathOriginCost`, soft 1), `order_split_by_trolley_cost.hpp`
   (`OrderSplitByTrolleyCost`, soft 1000) (+ `common.hpp`); `op/constraints.hpp`
   assembles the default set (`defaultConstraints()`, also the `constraint_info()` catalog).
-- `op/score/incremental_calculator.hpp` — before/after_list_edit hooks for
+- `op/score/calculation/incremental_calculator.hpp` — before/after_list_edit hooks for
   per-trolley O(list) incremental scoring (checked against full recompute under ScoreChecks::Full).
 - `op/solver.hpp` — engine wrapper (sequence move mix + ALNS + warehouse-distance nearby).
 - `op/model/demo_data.cpp` — the demo warehouse, drawn

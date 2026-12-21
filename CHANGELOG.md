@@ -327,16 +327,32 @@ Documentation site:
   `score/constraint/` the constraint bases, their helpers, `cost_shaping.hpp`,
   `disruption_cost.hpp` and the assembly. `placement_analysis.hpp` is
   `analysis/placement_analysis.hpp`. Class names and behaviour do not change (seeded solves end
-  on the same scores along the same trajectories). The old paths that the Enterprise edition
-  includes or `docs/extending.md` named (everything in `insert/`, the moved `score/*.hpp`,
-  `search/operators.hpp`, `search/move_extension.hpp`, `search/move_table.hpp`,
-  `search/move_mix/*.hpp`, `search/moves/kempe_chain.hpp`, `search/ruin/sisr.hpp`,
-  `search/strategies/ruin_recreate_step.hpp` and `paired_ruin_recreate_move.hpp`) are forwarding
-  headers for one release; include the new paths. The other old `search/` and `select/` paths
-  moved without one: `search/moves/` is `move/small/`, `search/ruin/` is
-  `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is `move/strategies/` (the
-  ruin-and-recreate moves in its `ruin_recreate/`), `search/perturbation/` is `perturbation/` and
-  `select/` is `move/select/`.
+  on the same scores along the same trajectories). The old paths keep no forwarding headers:
+  include the new ones. By folder, `insert/placement.hpp` is `construct/placement.hpp`,
+  `insert/placement_analysis.hpp` is `analysis/placement_analysis.hpp`, `insert/repair*.hpp` are
+  in `move/strategies/ruin_recreate/recreate/`, `search/operators.hpp` and
+  `search/move_extension.hpp` are in `move/custom/`, `search/move_table.hpp` is
+  `move/move_table.hpp`, `search/move_mix/*.hpp` and `search/moves/` are `move/small/`,
+  `search/ruin/` is `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is
+  `move/strategies/` (the ruin-and-recreate moves, `ruin_recreate_step.hpp` and
+  `paired_ruin_recreate_move.hpp` in its `ruin_recreate/`), `search/perturbation/` is
+  `perturbation/`, `select/` is `move/select/`, `score/objective.hpp` and
+  `score/decomposed_objective.hpp` are in `score/calculation/`, and the other moved
+  `score/*.hpp` (the constraint bases, their helpers, `cost_shaping.hpp`, `disruption_cost.hpp`,
+  `constraint_assembly.hpp`, `constraint_metadata.hpp`) are in `score/constraint/`.
+  `docs/extending.md` ("Moved headers") lists every old and new path.
+- **Use cases are laid out like the engine.** Each use case's `<ns>/` now uses the engine's
+  folder names for the same roles: its constraints moved from `<ns>/constraints/` to
+  `<ns>/score/constraint/`, its calculators and what only they read from `<ns>/score/` to
+  `<ns>/score/calculation/`, its moves from `<ns>/search/moves/` to `<ns>/move/custom/` (every
+  one is a `MoveOperator` registered with `add_move_operator`, the engine's `move/custom/` plug-in
+  point) and its ruins from `<ns>/search/ruin/` to `<ns>/move/strategies/ruin_recreate/ruin/`.
+  `constraints.hpp`, `solver.*`, `model/`, `construct/` and `accept/` stay where they were.
+  File and class names do not change, include guards follow the paths, and seeded step-limited
+  solves of all 24 use cases end on the same scores along the same trajectories. No old path
+  keeps a forwarding header (nor do the engine's, above): a build that includes a use-case header
+  changes its include (`docs/extending.md`, "Moved headers"). `tests/test_layout.py` checks the
+  new folders.
 
 ## 0.19.1
 

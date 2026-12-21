@@ -36,7 +36,7 @@ inline DayIndex dayOf(Minutes m) {
 // directly; there is no medium level (no optimaru::MediumFoldOf
 // specialization). The default weights
 // (100 / 10 / 1 / 10 hard, 1000 / 1000 soft) are the components'
-// kDefaultWeight (fcs/constraints/*_cost.hpp), declared there once; the
+// kDefaultWeight (fcs/score/constraint/*_cost.hpp), declared there once; the
 // monolithic calculators read the same constants.
 using Score = optimaru::Score;
 

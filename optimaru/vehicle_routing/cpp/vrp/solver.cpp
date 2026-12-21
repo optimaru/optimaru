@@ -15,9 +15,9 @@
 #include "optimaru/settings.hpp"
 #include "vrp/constraints.hpp"
 #include "vrp/model/nearby.hpp"
-#include "vrp/search/moves/group_moves.hpp"
-#include "vrp/score/score_calculator.hpp"
-#include "vrp/search/moves/visit_insertion.hpp"
+#include "vrp/move/custom/group_moves.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
+#include "vrp/move/custom/visit_insertion.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
 // registers a MoveExtension for this use case's solution type, which every engine
@@ -315,7 +315,7 @@ std::shared_ptr<const VisitGroups> visitGroupsOf(VehicleRoutePlan& plan) {
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 // Here: the group operators of a solve on a constraint assembly (none for a plan
 // without groups). They read the plan, never the calculator, so a caller's
 // assembly keeps them.

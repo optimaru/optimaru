@@ -12,8 +12,8 @@
 #include "bp/constraints.hpp"
 #include "bp/construct/construction.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
-#include "bp/search/moves/moves.hpp"
-#include "bp/score/score_calculator.hpp"
+#include "bp/move/custom/moves.hpp"
+#include "bp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
@@ -55,7 +55,7 @@ void prepareSolve(BinPackingProblem& problem) {
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Config& config,
                    const BinPackingProblem& problem) {
     if (config.empty_bin_moves && problem.itemCount() >= 2)
@@ -69,7 +69,7 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
 }
 
 // Shared engine wiring for both solve() overloads: late-acceptance local
-// search (+ ALNS kicks), plus the domain's macro moves (bp/search/moves/moves.hpp), its
+// search (+ ALNS kicks), plus the domain's macro moves (bp/move/custom/moves.hpp), its
 // rule for steps that keep the score (bp/accept/fill_late_acceptance.hpp) and
 // value recommender, driven by the constraint assembly: the default one or the
 // caller's. The engine's construction heuristic

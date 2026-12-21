@@ -525,7 +525,7 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   come only from constraint selections; the defaults are the components'.
 - **One scoring path.** A solve without `constraints` scores with the default assembly,
   the same components a selection picks from; there is no hand-written incremental
-  calculator beside it. `ScoreCalculator` (`cpp/cl/score/score_calculator.hpp`) is the
+  calculator beside it. `ScoreCalculator` (`cpp/cl/score/calculation/score_calculator.hpp`) is the
   full recompute the assembly is checked against, and what scores the solution a default
   solve returns. So `solve(problem)` and `solve(problem, constraints=get_constraints())`
   run the same search and return the same loading.
@@ -608,7 +608,7 @@ cl.solve(problem, constraints=[
 First fit decreasing by decode builds the start; late acceptance then works on the
 loading orders with the engine's sequence moves (relocate, swap, Or-opt, 2-opt), its
 adaptive ruin-and-recreate kicks, and four moves of the domain
-(`optimaru/container_loading/cpp/cl/search/moves/`).
+(`optimaru/container_loading/cpp/cl/move/custom/`).
 
 - **Construction** (`construction.first_fit_decreasing`,
   `cpp/cl/construct/construction.hpp`). The items no list holds go in this order: with
@@ -679,7 +679,7 @@ adaptive ruin-and-recreate kicks, and four moves of the domain
 - **The decode is the cost of a step.** A move changes one or two lists, and each is
   decoded again from the place it changes: item k's place depends on items 0 .. k - 1
   only, so a decode keeps what it needs to go on from any position
-  (`cpp/cl/score/packing.hpp`). The constraints share one decode per container and list
+  (`cpp/cl/score/calculation/packing.hpp`). The constraints share one decode per container and list
   (`PackingCache`), so fourteen constraints cost one decode, not fourteen.
 
 ### How good, how fast
@@ -846,22 +846,22 @@ read only where a container has no `items` yet.
 
 - `optimaru/container_loading/cpp/cl/model/domain.hpp`: the domain and the
   `optimaru::SolutionTraits` specialization; `model/demo_data.cpp`: the demo
-- `optimaru/container_loading/cpp/cl/score/packing.hpp`: the decoder (`decode`), the
+- `optimaru/container_loading/cpp/cl/score/calculation/packing.hpp`: the decoder (`decode`), the
   costs of one decoded container (`unplacedCost`, `optionalCost`, `stackingExcess`,
   `stackingViolations`, `unloadingBlocks`, `balancePerMille`, `balanceExcess`,
   `segregationPairs`, `axleExcess`, and the stages, `axleStages`)
-- `optimaru/container_loading/cpp/cl/score/packing_cache.hpp`/`.cpp`: `PackingCache`, the
+- `optimaru/container_loading/cpp/cl/score/calculation/packing_cache.hpp`/`.cpp`: `PackingCache`, the
   cache of decoded containers
-- `optimaru/container_loading/cpp/cl/score/score_calculator.hpp`: `prepare()` (the fact
+- `optimaru/container_loading/cpp/cl/score/calculation/score_calculator.hpp`: `prepare()` (the fact
   checks, the orientations in the decoder's order, the groups and the stack groups the
   rules name), `updateDerived()` and the full recompute
-- `optimaru/container_loading/cpp/cl/constraints/`: one component per constraint
+- `optimaru/container_loading/cpp/cl/score/constraint/`: one component per constraint
   (+ `common.hpp`, which holds the decode the components share);
   `optimaru/container_loading/cpp/cl/constraints.hpp` assembles the default set
   (`defaultConstraints()`)
 - `optimaru/container_loading/cpp/cl/construct/construction.hpp`: first fit decreasing by
   decode
-- `optimaru/container_loading/cpp/cl/search/moves/`: `empty_container.hpp`,
+- `optimaru/container_loading/cpp/cl/move/custom/`: `empty_container.hpp`,
   `repack_pair.hpp`, `switch_container.hpp`, `stop_order.hpp` (header-only, so the tests
   drive them directly) and what they share, `list_edit.hpp`
 - `optimaru/container_loading/cpp/cl/solver.hpp`: the engine wrapper (construction, late
@@ -902,7 +902,7 @@ The solution has the **sequence** shape; the domain solver that configures the e
 
 **Adding a move.** The engine already mixes relocate / swap / 2-opt / Or-opt moves
 (weights in `Solver::Config`). `EmptyContainerMove`, `RepackPairMove`,
-`SwitchContainerMove` and `StopOrderMove` are defined in `optimaru/container_loading/cpp/cl/search/moves/` and
+`SwitchContainerMove` and `StopOrderMove` are defined in `optimaru/container_loading/cpp/cl/move/custom/` and
 registered in `registerMoves()` of `solver.cpp`: use them as the template, and give a new
 move a case in `cl_test` (g). A move that needs to know whether an item still finds a
 place asks a `PackingCache` of its own, as the first three do.
@@ -913,7 +913,7 @@ list, so a different heuristic is a different order or rule there.
 `construction.first_fit_decreasing = False` leaves it to the engine's cheapest insertion.
 
 **Changing the placement rule.** The decoder is `decode()` in
-`cpp/cl/score/packing.cpp`. Whatever it does, it has to stay a function of the problem's
+`cpp/cl/score/calculation/packing.cpp`. Whatever it does, it has to stay a function of the problem's
 facts, the container and the list alone, and of the list's prefix (item k's place may
 depend on items 0 .. k - 1 only): `cl_test` (b) checks both on random lists.
 

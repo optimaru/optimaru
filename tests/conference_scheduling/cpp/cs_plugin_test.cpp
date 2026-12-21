@@ -38,7 +38,7 @@
 
 #include "cs/constraints.hpp"
 #include "cs/model/domain.hpp"
-#include "cs/score/score_calculator.hpp"
+#include "cs/score/calculation/score_calculator.hpp"
 #include "cs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

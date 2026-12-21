@@ -12,8 +12,8 @@
 
 #include "fab/constraints.hpp"
 #include "fab/model/decoder.hpp"
-#include "fab/score/incremental_calculator.hpp"
-#include "fab/score/score_calculator.hpp"
+#include "fab/score/calculation/incremental_calculator.hpp"
+#include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
 #include "fab_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"

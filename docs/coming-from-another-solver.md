@@ -87,7 +87,7 @@ when a move touches that unit.
   already incremental) to `delta_cost()` (the cost of one member joining or leaving) and to a
   constraint across units (`GlobalConstraint`), checking each step with `ScoreChecks::Full`.
 - Then [Extending a use case](extending.md#adding-a-cost): the component in
-  `optimaru/<use case>/cpp/<ns>/constraints/`, its line in the default assembly, its Python spec in
+  `optimaru/<use case>/cpp/<ns>/score/constraint/`, its line in the default assembly, its Python spec in
   a file of its own in `_constraints/`, listed by `constraints.py`, its tests and docs.
 - Every use case has a worked example of the same steps in its own code,
   `docs/use-cases/<slug>/extending.md` ([knapsack's](use-cases/knapsack/extending.md), for one).

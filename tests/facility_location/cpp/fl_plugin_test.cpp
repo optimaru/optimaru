@@ -34,7 +34,7 @@
 
 #include "fl/constraints.hpp"
 #include "fl/model/domain.hpp"
-#include "fl/score/score_calculator.hpp"
+#include "fl/score/calculation/score_calculator.hpp"
 #include "fl/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

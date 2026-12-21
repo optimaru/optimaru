@@ -2,9 +2,9 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(cl_core
-    cl/score/packing.cpp
-    cl/score/packing_cache.cpp
-    cl/score/score_calculator.cpp
+    cl/score/calculation/packing.cpp
+    cl/score/calculation/packing_cache.cpp
+    cl/score/calculation/score_calculator.cpp
     cl/construct/construction.cpp
     cl/solver.cpp
     cl/model/demo_data.cpp

@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(pjs_core
-    pjs/score/score_calculator.cpp
-    pjs/score/incremental_calculator.cpp
+    pjs/score/calculation/score_calculator.cpp
+    pjs/score/calculation/incremental_calculator.cpp
     pjs/solver.cpp
 )
 target_include_directories(pjs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

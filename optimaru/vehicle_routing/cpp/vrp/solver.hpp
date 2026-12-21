@@ -38,7 +38,7 @@ namespace vrp {
 // together or all wait, in an order that respects Visit::afterVisitIndices.
 // When a plan has groups, they are placed whole before the engine's
 // construction runs and a group operator joins the move mix
-// (vrp/search/moves/group_moves.hpp), which carries a group between vehicles as one unit.
+// (vrp/move/custom/group_moves.hpp), which carries a group between vehicles as one unit.
 // The two constraints are scored by visitGroupCost and visitOrderCost, which belong
 // to the default constraint assembly that solve(plan) scores every plan on.
 //
@@ -163,7 +163,7 @@ public:
         // optimal, and let the acceptor judge the result. 0 disables it. It
         // runs on move previews, which the constraint assembly serves
         // (DecomposedObjective): from shared prefix sums and time-window
-        // segments (constraints/route_sums.hpp), and a per-component re-cost
+        // segments (score/constraint/route_sums.hpp), and a per-component re-cost
         // of the written-out candidate route for the components that need it.
         //
         // Defaults measured on CVRPLIB X-n289-k60 / X-n895-k37 (10s, seeds
@@ -184,7 +184,7 @@ public:
         // unchanged (+0.08, 35 better, 36 worse).
         bool iterated_local_search_near = true;
 
-        // --- visit groups (vrp/search/moves/group_moves.hpp) -----------------------------
+        // --- visit groups (vrp/move/custom/group_moves.hpp) -----------------------------
         // groupRuinRecreate: take a group out, alone or with up to
         // group_ruin_max_visits more visits (the groups and single visits of
         // nearby stops, or other groups), and put each unit back whole at its

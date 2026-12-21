@@ -224,7 +224,7 @@ part of the use case's share.
 - Code: `Solver::add_move_operator` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp);
   the interface, `MoveOperator`, in
   [`core/optimaru/move/custom/operators.hpp`](../core/optimaru/move/custom/operators.hpp).
-  A use case's own moves are in `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in
+  A use case's own moves are in `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in
   its `registerMoves()` in `solver.cpp`. The engine's one ready-made move of this kind,
   the Kempe chain of the assignment shape
   ([`kempe_chain.hpp`](../core/optimaru/move/small/kempe_chain.hpp)), is drawn only where
@@ -275,7 +275,7 @@ every incremental score with a full recomputation.
   [`score/calculation/decomposed_objective.hpp`](../core/optimaru/score/calculation/decomposed_objective.hpp), with its
   per-unit and global constraints in `score/constraint/unit_constraint.hpp` and `score/constraint/global_constraint.hpp`;
   vehicle routing scores every solve with it, on its default constraint assembly.
-  A use case's costs are in `optimaru/<uc>/cpp/<ns>/constraints/`.
+  A use case's costs are in `optimaru/<uc>/cpp/<ns>/score/constraint/`.
 - Settings: `config.cost` where the use case has it; the constraints themselves are
   picked and weighted per solve (`constraints=`).
 - To add a cost: [Adding a cost](extending.md#adding-a-cost), and the worked

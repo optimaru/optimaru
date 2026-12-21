@@ -38,7 +38,7 @@ You need a C++17 compiler, CMake and uv.
 | You want to change | Look in |
 | --- | --- |
 | The search itself (step loop, acceptors, built-in moves, ruin and recreate) | `core/optimaru/solver.hpp` (the step loop, `Solver::run`) and its parts: `core/optimaru/move/` (the move table, strategies with ruin and recreate, small moves, custom-move plugin points, adaptive selection), `core/optimaru/perturbation/`, `core/optimaru/accept/`; header-only engine, no domain code |
-| One use case's model, constraints, moves | `optimaru/<uc>/cpp/<ns>/` (`model/`, `constraints/`, `search/moves/`; each header next to its source) |
+| One use case's model, constraints, moves | `optimaru/<uc>/cpp/<ns>/` (`model/`, `score/constraint/`, `move/custom/`; each header next to its source) |
 | What Python sees | `optimaru/<uc>/cpp/bindings.cpp`, `_core.pyi`, `constraints.py` (with one spec class per file in `_constraints/`), `models.py` |
 | Tests | `tests/<uc>/` (pytest), `tests/<uc>/cpp/` (C++), `tests/engine/` |
 | Guides | `docs/use-cases/<slug>/`, `docs/extending.md` |
@@ -56,7 +56,7 @@ To propose a move or a constraint before writing it, open an issue with the
 A constraint is one named cost component. Callers pick it, reweight it and move
 it between hard, medium and soft per solve.
 
-1. **Write the component**: `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`,
+1. **Write the component**: `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`,
    a struct `<Subject>Cost` with `kDefaultWeight`, `kDefaultLevel` and a
    `cost(solution, unit, members)` that returns the raw cost of one unit
    (a route, an employee, a bin), computed from scratch. `0` means no violation.

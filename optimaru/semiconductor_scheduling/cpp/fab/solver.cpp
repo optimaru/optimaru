@@ -10,9 +10,9 @@
 #include <vector>
 
 #include "fab/model/decoder.hpp"
-#include "fab/score/incremental_calculator.hpp"
-#include "fab/search/moves/priority_swap.hpp"
-#include "fab/score/score_calculator.hpp"
+#include "fab/score/calculation/incremental_calculator.hpp"
+#include "fab/move/custom/priority_swap.hpp"
+#include "fab/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/accept/acceptors.hpp"
@@ -122,7 +122,7 @@ std::function<int(std::mt19937_64&, int)> value_hint(const SemiconductorSchedule
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 static void registerMoves(optimaru::Solver<SemiconductorSchedule>& engine,
                           const Solver::Config& config) {
     if (config.priority_swap_moves) engine.add_move_operator(std::make_unique<PrioritySwapMove>());

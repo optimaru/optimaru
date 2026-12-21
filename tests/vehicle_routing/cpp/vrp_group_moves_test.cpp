@@ -18,10 +18,10 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
-#include "vrp/search/moves/group_moves.hpp"
-#include "vrp/score/score_calculator.hpp"
+#include "vrp/move/custom/group_moves.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
-#include "vrp/search/moves/visit_insertion.hpp"
+#include "vrp/move/custom/visit_insertion.hpp"
 
 using namespace vrp;
 

@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (VehicleCapacityCost -> constraints/vehicle_capacity_cost.hpp); common.hpp
+// One component per file under score/constraint/, named after its struct
+// (VehicleCapacityCost -> score/constraint/vehicle_capacity_cost.hpp); common.hpp
 // holds what all of them need (the calculator aliases, the route chain walk
 // and the request-coupling global base) and carries the pattern's
 // documentation, and route_geometry.hpp the enclosing-circle helpers.
@@ -15,32 +15,32 @@
 
 #include <stdexcept>
 
-#include "pdp/constraints/common.hpp"
-#include "pdp/constraints/enclosing_circle_radius_cost.hpp"
-#include "pdp/constraints/latency_cost.hpp"
-#include "pdp/constraints/max_end_time_cost.hpp"
-#include "pdp/constraints/max_route_duration_cost.hpp"
-#include "pdp/constraints/max_route_radius_cost.hpp"
-#include "pdp/constraints/max_stops_cost.hpp"
-#include "pdp/constraints/max_travel_time_cost.hpp"
-#include "pdp/constraints/min_capacity_utilization_cost.hpp"
-#include "pdp/constraints/paired_request_cost.hpp"
-#include "pdp/constraints/pickup_before_dropoff_cost.hpp"
-#include "pdp/constraints/pinned_stops_cost.hpp"
-#include "pdp/constraints/request_group_cost.hpp"
-#include "pdp/constraints/profile_forbidden_request_cost.hpp"
-#include "pdp/constraints/profile_preferred_request_cost.hpp"
-#include "pdp/constraints/profile_request_table.hpp"
-#include "pdp/constraints/required_vehicle_cost.hpp"
-#include "pdp/constraints/route_duration_cost.hpp"
-#include "pdp/constraints/same_vehicle_cost.hpp"
-#include "pdp/constraints/squared_order_age_cost.hpp"
-#include "pdp/constraints/travel_distance_cost.hpp"
-#include "pdp/constraints/travel_time_cost.hpp"
-#include "pdp/constraints/unassigned_requests_cost.hpp"
-#include "pdp/constraints/vehicle_capacity_cost.hpp"
-#include "pdp/constraints/vehicle_fixed_cost.hpp"
-#include "pdp/constraints/vehicle_max_end_time_cost.hpp"
+#include "pdp/score/constraint/common.hpp"
+#include "pdp/score/constraint/enclosing_circle_radius_cost.hpp"
+#include "pdp/score/constraint/latency_cost.hpp"
+#include "pdp/score/constraint/max_end_time_cost.hpp"
+#include "pdp/score/constraint/max_route_duration_cost.hpp"
+#include "pdp/score/constraint/max_route_radius_cost.hpp"
+#include "pdp/score/constraint/max_stops_cost.hpp"
+#include "pdp/score/constraint/max_travel_time_cost.hpp"
+#include "pdp/score/constraint/min_capacity_utilization_cost.hpp"
+#include "pdp/score/constraint/paired_request_cost.hpp"
+#include "pdp/score/constraint/pickup_before_dropoff_cost.hpp"
+#include "pdp/score/constraint/pinned_stops_cost.hpp"
+#include "pdp/score/constraint/request_group_cost.hpp"
+#include "pdp/score/constraint/profile_forbidden_request_cost.hpp"
+#include "pdp/score/constraint/profile_preferred_request_cost.hpp"
+#include "pdp/score/constraint/profile_request_table.hpp"
+#include "pdp/score/constraint/required_vehicle_cost.hpp"
+#include "pdp/score/constraint/route_duration_cost.hpp"
+#include "pdp/score/constraint/same_vehicle_cost.hpp"
+#include "pdp/score/constraint/squared_order_age_cost.hpp"
+#include "pdp/score/constraint/travel_distance_cost.hpp"
+#include "pdp/score/constraint/travel_time_cost.hpp"
+#include "pdp/score/constraint/unassigned_requests_cost.hpp"
+#include "pdp/score/constraint/vehicle_capacity_cost.hpp"
+#include "pdp/score/constraint/vehicle_fixed_cost.hpp"
+#include "pdp/score/constraint/vehicle_max_end_time_cost.hpp"
 
 namespace pdp {
 

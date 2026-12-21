@@ -303,7 +303,7 @@ Then, in a real use case:
 
 | To add | You write | Guide |
 | --- | --- | --- |
-| A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/constraints/`, a line in `defaultConstraints()`, a spec class in a file of its own in `_constraints/`, listed in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
+| A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/score/constraint/`, a line in `defaultConstraints()`, a spec class in a file of its own in `_constraints/`, listed in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
 | A move | one `MoveOperator` with `apply()` and `undo_last()`, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
 | A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
 | A ruin operator or a construction heuristic | a `RuinOperator` (alone, or paired with one repair as a move by `add_ruin_recreate_move()`), or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [A ruin and a repair as one move](docs/extending.md#a-ruin-and-a-repair-as-one-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
@@ -442,7 +442,8 @@ optimaru/                          the Python package (pip install optimaru)
     └── cpp/
         ├── bindings.cpp           the pybind11 module optimaru.<use case>._core
         ├── <ns>/                  the core library, headers and sources side by side:
-        │                          solver, model/, score/, constraints/, search/
+        │                          solver, model/, score/ (calculation/,
+        │                          constraint/), move/ (custom/, strategies/)
         ├── main.cpp               the demo
         └── CMakeLists.txt         core library, demo and C++ tests
 tests/                             mirrors the package
@@ -589,11 +590,6 @@ core/optimaru/
 │                                 recommend and explain placements, read-only
 │                                 (the best N places of an element or entity,
 │                                 the cost of each placed one)
-├── insert/, search/              forwarding headers at moved headers' old
-│                                 paths (and the old score/*.hpp of the
-│                                 headers now in score/calculation/ and
-│                                 score/constraint/), kept one release for
-│                                 extensions
 ├── utils/                        what the folders above share
 │   ├── random.hpp                random_index, and seeded draws that match on
 │   │                             every standard library

@@ -20,7 +20,7 @@ namespace mnt {
 // soft weights are:
 // beforeIdealEndDateCost x1, tagConflictCost x1'000, afterIdealEndDateCost
 // x1'000'000 per day — the components' kDefaultWeight
-// (mnt/constraints/*_cost.hpp). All contributions are integral, so the
+// (mnt/score/constraint/*_cost.hpp). All contributions are integral, so the
 // double soft field stays exact.
 using Score = optimaru::Score;
 

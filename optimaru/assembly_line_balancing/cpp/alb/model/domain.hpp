@@ -18,7 +18,7 @@ namespace alb {
 // Simple assembly-line balancing (SALBP-1 with zoning and station domains)
 // scores with Score, exactly the engine's score type, so the mapping
 // is the identity and there is no medium level (no optimaru::MediumFoldOf
-// specialization). At the components' default weights (alb/constraints/*.hpp):
+// specialization). At the components' default weights (alb/score/constraint/*.hpp):
 //   hard = -(station capacity overflow + reversed precedence arcs
 //            + stations beyond max_stations + station-domain distance
 //            + missed fixed stations + forbidden stations hit

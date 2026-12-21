@@ -5,7 +5,7 @@
 
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
-#include "pdp/score/score_calculator.hpp"
+#include "pdp/score/calculation/score_calculator.hpp"
 #include "pdp/solver.hpp"
 
 using namespace pdp;

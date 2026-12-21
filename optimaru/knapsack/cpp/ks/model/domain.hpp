@@ -18,7 +18,7 @@ namespace ks {
 // ---------------------------------------------------------------------------
 // The engine's Score, so the mapping is the identity and there is no
 // medium level (no optimaru::MediumFoldOf specialization). At the default
-// weights (the components' kDefaultWeight, ks/constraints/*.hpp):
+// weights (the components' kDefaultWeight, ks/score/constraint/*.hpp):
 //   hard = -(weight overflow + resource overflows + unselected mandatory
 //            entries + selected forbidden entries + selection-group
 //            shortfalls/excesses + unmet item dependencies)

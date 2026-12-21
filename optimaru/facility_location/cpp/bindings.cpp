@@ -14,7 +14,7 @@
 
 #include "fl/constraints.hpp"
 #include "fl/model/domain.hpp"
-#include "fl/score/score_calculator.hpp"
+#include "fl/score/calculation/score_calculator.hpp"
 #include "fl/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
@@ -209,7 +209,7 @@ PYBIND11_MODULE(_core, m) {
             // serves its surroundings in one step (see cpp/fl/solver.cpp).
             .def_readwrite("swap_facility_moves", &Solver::Config::swap_facility_moves)
             // OpenFacilityMove: open a closed facility and pull the consumers
-            // nearer to it (see cpp/fl/search/moves/open_facility_move.hpp). Off by default.
+            // nearer to it (see cpp/fl/move/custom/open_facility_move.hpp). Off by default.
             .def_readwrite("open_facility_moves", &Solver::Config::open_facility_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())

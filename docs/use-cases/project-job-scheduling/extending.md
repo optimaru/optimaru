@@ -38,7 +38,7 @@ There are two scoring paths, and they give the same score for the same schedule
 
 | | `pj.solve(schedule)` | `pj.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/pjs/score/score_calculator.cpp` and `cpp/pjs/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/pjs/constraints/` |
+| Scored by | the monolithic calculators, `cpp/pjs/score/calculation/score_calculator.cpp` and `cpp/pjs/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/pjs/score/constraint/` |
 | Constraints | the four, at their defaults | the ones you list, with your knobs |
 | Steps per second | 3.4 million | 1.7 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -98,7 +98,7 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 All four constraints derive from the one base in
-[`constraints/common.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/constraints/common.hpp),
+[`score/constraint/common.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/common.hpp),
 and it asks for one function:
 
 | The constraint reads | Base | You write |
@@ -112,13 +112,13 @@ allocation (`modeDelay == -1`) uses no resource and has delay 0 and duration 0.
 
 The example reads only the modes. Four edits:
 
-**1. The component**, `optimaru/project_job_scheduling/cpp/pjs/constraints/non_renewable_resource_usage_cost.hpp`:
+**1. The component**, `optimaru/project_job_scheduling/cpp/pjs/score/constraint/non_renewable_resource_usage_cost.hpp`:
 
 ```cpp
-#ifndef PJS_CONSTRAINTS_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
-#define PJS_CONSTRAINTS_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
+#ifndef PJS_SCORE_CONSTRAINT_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
+#define PJS_SCORE_CONSTRAINT_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
 
-#include "pjs/constraints/common.hpp"
+#include "pjs/score/constraint/common.hpp"
 
 namespace pjs {
 
@@ -152,7 +152,7 @@ struct NonRenewableResourceUsageCost final : ScheduleAggregateConstraint {
 
 }  // namespace pjs
 
-#endif  // PJS_CONSTRAINTS_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
+#endif  // PJS_SCORE_CONSTRAINT_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
 ```
 
 The name passed to the base, `"nonRenewableResourceUsageCost"`, is the struct name with
@@ -311,9 +311,9 @@ constraint does then:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a total that needs the dates (a resource profile, a project end) | `ScheduleAggregateConstraint` | `evaluate()` over the whole schedule, and the shared date chain once per score for all of them | [`renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/constraints/renewable_resource_capacity_cost.hpp) |
-| a total of the assigned modes alone | the same, with `needsDates()` returning false | `evaluate()` over the whole schedule | [`non_renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/constraints/non_renewable_resource_capacity_cost.hpp) |
-| a sum of one term per allocation, each from its own mode and delay | `optimaru::MemberChangeGlobalConstraint`: keep the total in `on_member_changed()` | two updates | below; assembly-line balancing's [`used_stations_cost.hpp`](../../../optimaru/assembly_line_balancing/cpp/alb/constraints/used_stations_cost.hpp) |
+| a total that needs the dates (a resource profile, a project end) | `ScheduleAggregateConstraint` | `evaluate()` over the whole schedule, and the shared date chain once per score for all of them | [`renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/renewable_resource_capacity_cost.hpp) |
+| a total of the assigned modes alone | the same, with `needsDates()` returning false | `evaluate()` over the whole schedule | [`non_renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/non_renewable_resource_capacity_cost.hpp) |
+| a sum of one term per allocation, each from its own mode and delay | `optimaru::MemberChangeGlobalConstraint`: keep the total in `on_member_changed()` | two updates | below; assembly-line balancing's [`used_stations_cost.hpp`](../../../optimaru/assembly_line_balancing/cpp/alb/score/constraint/used_stations_cost.hpp) |
 
 The first two rows are why the assembly falls behind as the instance grows: each of
 the four constraints walks every allocation on every score, and the date chain they share
@@ -420,7 +420,7 @@ agree.
 It must be a whole number on every level, because the monolithic calculators add in
 `int64`.
 
-**2. The term**, in `cpp/pjs/score/score_calculator.cpp`. Include the header, read the weight
+**2. The term**, in `cpp/pjs/score/calculation/score_calculator.cpp`. Include the header, read the weight
 off the component, add it and the level to the two `static_assert`s, sum the term into a
 new local `std::int64_t nonRenewableTotal` in the loop of `ScoreCalculator::score()` that
 fills `nonRenewableUsage`, and add it to the soft level:
@@ -439,7 +439,7 @@ constexpr auto kNonRenewableUsageWeight =
                   -(kMakespanWeight * makespan + kNonRenewableUsageWeight * nonRenewableTotal)};
 ```
 
-**3. The same in `cpp/pjs/score/incremental_calculator.cpp`**, which has its own copy of the
+**3. The same in `cpp/pjs/score/calculation/incremental_calculator.cpp`**, which has its own copy of the
 weight constants. It keeps the usage per resource in `applyNonRenewable()`; one line
 there keeps the total as well (a member declared in `incremental_calculator.hpp` and
 set to 0 in `rebuild()`), and `score()` adds it to the soft level:
@@ -552,14 +552,14 @@ default path, so they show a constraint after step 5.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/pjs/constraints/<subject>_cost.hpp` | new | | member-change total, `idle_at_weight_zero()` | weight |
+| `cpp/pjs/score/constraint/<subject>_cost.hpp` | new | | member-change total, `idle_at_weight_zero()` | weight |
 | `cpp/pjs/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/non_renewable_resource_usage_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp` | | cases, counts | | the row, expected scores |
 | `tests/project_job_scheduling/test_constraint_specs.py`, `test_constraints.py` | | lists | | the row, expected scores |
 | `docs/use-cases/project-job-scheduling/README.md`, `python.md` | | table row | | defaults |
-| `cpp/pjs/score/score_calculator.cpp`, `cpp/pjs/score/score_calculator.hpp` | | | | the term, the list in the comment |
-| `cpp/pjs/score/incremental_calculator.cpp`, `cpp/pjs/score/incremental_calculator.hpp` | | | | the total |
+| `cpp/pjs/score/calculation/score_calculator.cpp`, `cpp/pjs/score/calculation/score_calculator.hpp` | | | | the term, the list in the comment |
+| `cpp/pjs/score/calculation/incremental_calculator.cpp`, `cpp/pjs/score/calculation/incremental_calculator.hpp` | | | | the total |
 | `tests/project_job_scheduling/cpp/pjs_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/project-job-scheduling` | | | | the same constraint, results |
 

@@ -16,7 +16,7 @@
 
 #include "mc/constraints.hpp"
 #include "mc/model/domain.hpp"
-#include "mc/score/score_calculator.hpp"
+#include "mc/score/calculation/score_calculator.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace mc_test {

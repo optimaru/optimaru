@@ -4,23 +4,23 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins: umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (ParcelFitCost -> constraints/parcel_fit_cost.hpp); common.hpp holds what
+// One component per file under score/constraint/, named after its struct
+// (ParcelFitCost -> score/constraint/parcel_fit_cost.hpp); common.hpp holds what
 // all of them need (the calculator aliases, the two bases and the "prepare()
 // has run" guard) and carries the pattern's documentation.
 //
 // Adding a component is a file plus a line here (and a line in
 // defaultConstraints below when it belongs to the default assembly).
 
-#include "bs/constraints/board_area_cost.hpp"
-#include "bs/constraints/box_cost.hpp"
-#include "bs/constraints/box_type_cost.hpp"
-#include "bs/constraints/box_type_limit_cost.hpp"
-#include "bs/constraints/box_weight_cost.hpp"
-#include "bs/constraints/common.hpp"
-#include "bs/constraints/parcel_fit_cost.hpp"
-#include "bs/constraints/shipping_cost.hpp"
-#include "bs/constraints/void_volume_cost.hpp"
+#include "bs/score/constraint/board_area_cost.hpp"
+#include "bs/score/constraint/box_cost.hpp"
+#include "bs/score/constraint/box_type_cost.hpp"
+#include "bs/score/constraint/box_type_limit_cost.hpp"
+#include "bs/score/constraint/box_weight_cost.hpp"
+#include "bs/score/constraint/common.hpp"
+#include "bs/score/constraint/parcel_fit_cost.hpp"
+#include "bs/score/constraint/shipping_cost.hpp"
+#include "bs/score/constraint/void_volume_cost.hpp"
 
 namespace bs {
 

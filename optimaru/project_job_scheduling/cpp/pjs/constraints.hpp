@@ -4,18 +4,18 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/; common.hpp holds what all of them
+// One component per file under score/constraint/; common.hpp holds what all of them
 // need (the calculator aliases, the date-chain derivation and the
 // whole-schedule global base) and carries the pattern's documentation.
 //
 // Adding a component is a file plus an include here (and an `emplace` in
 // defaultConstraints() below when it belongs to the default assembly).
 
-#include "pjs/constraints/common.hpp"
-#include "pjs/constraints/makespan_cost.hpp"
-#include "pjs/constraints/non_renewable_resource_capacity_cost.hpp"
-#include "pjs/constraints/project_delay_cost.hpp"
-#include "pjs/constraints/renewable_resource_capacity_cost.hpp"
+#include "pjs/score/constraint/common.hpp"
+#include "pjs/score/constraint/makespan_cost.hpp"
+#include "pjs/score/constraint/non_renewable_resource_capacity_cost.hpp"
+#include "pjs/score/constraint/project_delay_cost.hpp"
+#include "pjs/score/constraint/renewable_resource_capacity_cost.hpp"
 
 namespace pjs {
 

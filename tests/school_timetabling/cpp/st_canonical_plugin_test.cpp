@@ -45,8 +45,8 @@
 
 #include "st/canonical_constraints.hpp"
 #include "st/model/canonical_domain.hpp"
-#include "st/score/canonical_incremental_calculator.hpp"
-#include "st/score/canonical_score_calculator.hpp"
+#include "st/score/calculation/canonical_incremental_calculator.hpp"
+#include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/canonical_solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

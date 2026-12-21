@@ -39,7 +39,7 @@
 #include <vector>
 
 #include "st/model/domain.hpp"
-#include "st/score/score_calculator.hpp"
+#include "st/score/calculation/score_calculator.hpp"
 #include "st/solver.hpp"
 
 using namespace st;

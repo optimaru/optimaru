@@ -15,7 +15,7 @@
 
 #include "bs/constraints.hpp"
 #include "bs/model/domain.hpp"
-#include "bs/score/score_calculator.hpp"
+#include "bs/score/calculation/score_calculator.hpp"
 #include "bs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
@@ -243,7 +243,7 @@ PYBIND11_MODULE(_core, m) {
             // the set of sizes: each has one part in four of it, and change and swap share the
             // fourth. 1 = every step the built-in strategies leave.
             .def_readwrite("custom_move_probability", &Solver::Config::custom_move_probability)
-            // The moves on the set of sizes (see cpp/bs/search/moves/).
+            // The moves on the set of sizes (see cpp/bs/move/custom/).
             .def_readwrite("close_box_moves", &Solver::Config::close_box_moves)
             .def_readwrite("open_box_moves", &Solver::Config::open_box_moves)
             .def_readwrite("swap_box_moves", &Solver::Config::swap_box_moves)

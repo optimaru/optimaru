@@ -99,7 +99,7 @@ public:
     // segmented restarts. Both need a calculator per start / per segment, and
     // a caller-owned assembly cannot be cloned; the plugin path runs one
     // segment, one start. Note also that this path re-costs the whole
-    // schedule once per score (see cs/constraints/common.hpp) — it is the
+    // schedule once per score (see cs/score/constraint/common.hpp) — it is the
     // composability path, not the throughput path.
     void solve(ConferenceSchedule& schedule,
                optimaru::DecomposedObjective<ConferenceSchedule>& calculator);

@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(ba_core
-    ba/score/score_calculator.cpp
-    ba/score/incremental_calculator.cpp
+    ba/score/calculation/score_calculator.cpp
+    ba/score/calculation/incremental_calculator.cpp
     ba/solver.cpp
 )
 target_include_directories(ba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

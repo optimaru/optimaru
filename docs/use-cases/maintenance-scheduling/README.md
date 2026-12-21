@@ -53,7 +53,7 @@ crewDate = startDateIndex * crewCount + crewIndex     # -1 == unassigned
 ## C++
 
 - `optimaru/maintenance_scheduling/cpp/mnt/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
-- `optimaru/maintenance_scheduling/cpp/mnt/constraints/` — one component per constraint: `min_start_date_cost.hpp`,
+- `optimaru/maintenance_scheduling/cpp/mnt/score/constraint/` — one component per constraint: `min_start_date_cost.hpp`,
   `max_end_date_cost.hpp`, `before_ideal_end_date_cost.hpp`, `after_ideal_end_date_cost.hpp`,
   `crew_conflict_cost.hpp`, `tag_conflict_cost.hpp` (+ `common.hpp`: the per-job and
   day-overlap bases); `optimaru/maintenance_scheduling/cpp/mnt/constraints.hpp` assembles the default set

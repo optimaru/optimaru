@@ -4,8 +4,8 @@
 #include <random>
 #include <utility>
 
-#include "sls/score/incremental_calculator.hpp"
-#include "sls/score/score_calculator.hpp"
+#include "sls/score/calculation/incremental_calculator.hpp"
+#include "sls/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 

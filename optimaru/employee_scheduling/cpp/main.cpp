@@ -7,7 +7,7 @@
 
 #include "es/model/domain.hpp"
 #include "es/constraints.hpp"
-#include "es/score/score_calculator.hpp"
+#include "es/score/calculation/score_calculator.hpp"
 #include "es/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/utils/random.hpp"

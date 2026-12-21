@@ -13,7 +13,7 @@
 
 #include "fcs/constraints.hpp"
 #include "fcs/model/domain.hpp"
-#include "fcs/score/score_calculator.hpp"
+#include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

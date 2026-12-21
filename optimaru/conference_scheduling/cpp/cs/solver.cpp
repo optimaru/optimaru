@@ -7,8 +7,8 @@
 #include <utility>
 #include <vector>
 
-#include "cs/score/incremental_calculator.hpp"
-#include "cs/score/score_calculator.hpp"
+#include "cs/score/calculation/incremental_calculator.hpp"
+#include "cs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"

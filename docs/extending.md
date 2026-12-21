@@ -27,7 +27,7 @@ touches the engine in `core/`.
 
 **Only a cost** (an opt-in one, weight 0 until a caller picks it):
 
-1. `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`: the component, its raw
+1. `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`: the component, its raw
    `cost()` and the deltas ([details](#2-the-component)).
 2. `optimaru/<uc>/cpp/<ns>/constraints.hpp`: include it, and one line in
    `defaultConstraints()`: `assembly.emplace<MyRuleCost>();`.
@@ -45,7 +45,7 @@ A cost that should be **on by default** adds one more step, the fast path
 
 **Only a move:**
 
-1. `optimaru/<uc>/cpp/<ns>/search/moves/<name>.hpp`: an `optimaru::MoveOperator<Solution>`
+1. `optimaru/<uc>/cpp/<ns>/move/custom/<name>.hpp`: an `optimaru::MoveOperator<Solution>`
    (`apply()` and `undo_last()`; [details](#1-write-the-operator)).
 2. `optimaru/<uc>/cpp/<ns>/solver.cpp`: one line in the use case's `registerMoves()`,
    `if (config.my_moves) engine.add_move_operator(std::make_unique<MyMove>(...));`.
@@ -75,9 +75,9 @@ C++ namespace `<ns>` (such as `vrp`):
 | --- | --- |
 | Problem facts, decision variable, `SolutionTraits`, and the `Score` it reports: the engine's `optimaru::Score`, or `optimaru::HardMediumSoftScore` with a `MediumFold` where there is a medium level (`score/hard_medium_soft_score.hpp`) | `optimaru/<uc>/cpp/<ns>/model/domain.hpp` |
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
-| One file per constraint | `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp` |
+| One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have no incremental calculator: every solve scores on the constraint assembly) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -90,7 +90,7 @@ Where a use case differs from the table:
 
 - School timetabling keeps `defaultConstraints()` in
   `st/canonical_constraints.hpp`, its constraints in subdirectories of
-  `st/constraints/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
+  `st/score/constraint/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
 - Employee scheduling has `es_plugin_test.cpp` only, and a second catalog of
   opt-in constraints (see [step 3](#3-add-it-to-the-assembly) of adding a cost).
 - Employee scheduling and school timetabling have no
@@ -100,6 +100,92 @@ Where a use case differs from the table:
 
 The engine is header-only, in `core/optimaru/`. You never edit it to add a
 move or a cost: both plug in from the use case.
+
+### Moved headers
+
+After 0.19.1 the engine's folders and every use case's follow the steps of a solve
+([How a solve runs, in the code](how-it-solves.md)). The old paths have no forwarding
+headers: an extension written against 0.19.1 or earlier changes its includes as below.
+
+In a use case, `<ns>/` keeps `solver.*`, `constraints.hpp`, `model/`, `construct/` and
+`accept/`; the rest moved by folder, file names unchanged:
+
+| Before | Now |
+| --- | --- |
+| `<ns>/constraints/` (and its subfolders) | `<ns>/score/constraint/` |
+| `<ns>/score/` | `<ns>/score/calculation/` |
+| `<ns>/search/moves/` | `<ns>/move/custom/` |
+| `<ns>/search/ruin/` | `<ns>/move/strategies/ruin_recreate/ruin/` |
+
+A use case's moves are `MoveOperator`s it registers with `add_move_operator`, the engine's
+`move/custom/` plug-in point, so they sit in `move/custom/`; the engine's built-in small
+moves are in its own `move/small/`. Include guards follow the new paths
+(`VRP_SCORE_CONSTRAINT_COMMON_HPP`).
+
+In the engine (`core/`):
+
+| Before | Now |
+| --- | --- |
+| `optimaru/insert/placement.hpp` | `optimaru/construct/placement.hpp` |
+| `optimaru/insert/placement_analysis.hpp` | `optimaru/analysis/placement_analysis.hpp` |
+| `optimaru/insert/repair.hpp` | `optimaru/move/strategies/ruin_recreate/recreate/repair.hpp` |
+| `optimaru/insert/repair_pool.hpp` | `optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp` |
+| `optimaru/score/constraint_assembly.hpp` | `optimaru/score/constraint/constraint_assembly.hpp` |
+| `optimaru/score/constraint_metadata.hpp` | `optimaru/score/constraint/constraint_metadata.hpp` |
+| `optimaru/score/context_global.hpp` | `optimaru/score/constraint/context_global.hpp` |
+| `optimaru/score/cost_shaping.hpp` | `optimaru/score/constraint/cost_shaping.hpp` |
+| `optimaru/score/decomposed_objective.hpp` | `optimaru/score/calculation/decomposed_objective.hpp` |
+| `optimaru/score/disruption_cost.hpp` | `optimaru/score/constraint/disruption_cost.hpp` |
+| `optimaru/score/fairness.hpp` | `optimaru/score/constraint/fairness.hpp` |
+| `optimaru/score/global_constraint.hpp` | `optimaru/score/constraint/global_constraint.hpp` |
+| `optimaru/score/group_placement.hpp` | `optimaru/score/constraint/group_placement.hpp` |
+| `optimaru/score/member_change_global_constraint.hpp` | `optimaru/score/constraint/member_change_global_constraint.hpp` |
+| `optimaru/score/objective.hpp` | `optimaru/score/calculation/objective.hpp` |
+| `optimaru/score/occupancy_grid.hpp` | `optimaru/score/constraint/occupancy_grid.hpp` |
+| `optimaru/score/preview_pieces.hpp` | `optimaru/score/constraint/preview_pieces.hpp` |
+| `optimaru/score/run_rows.hpp` | `optimaru/score/constraint/run_rows.hpp` |
+| `optimaru/score/shared_constraint_context.hpp` | `optimaru/score/constraint/shared_constraint_context.hpp` |
+| `optimaru/score/unit_constraint.hpp` | `optimaru/score/constraint/unit_constraint.hpp` |
+| `optimaru/search/move_extension.hpp` | `optimaru/move/custom/move_extension.hpp` |
+| `optimaru/search/move_mix/move_draw.hpp` | `optimaru/move/small/move_draw.hpp` |
+| `optimaru/search/move_mix/move_mix.hpp` | `optimaru/move/small/move_mix.hpp` |
+| `optimaru/search/move_table.hpp` | `optimaru/move/move_table.hpp` |
+| `optimaru/search/moves/change.hpp` | `optimaru/move/small/change.hpp` |
+| `optimaru/search/moves/cross_exchange.hpp` | `optimaru/move/small/cross_exchange.hpp` |
+| `optimaru/search/moves/element_swap.hpp` | `optimaru/move/small/element_swap.hpp` |
+| `optimaru/search/moves/kempe_chain.hpp` | `optimaru/move/small/kempe_chain.hpp` |
+| `optimaru/search/moves/list_move.hpp` | `optimaru/move/small/list_move.hpp` |
+| `optimaru/search/moves/movable_entity.hpp` | `optimaru/move/small/movable_entity.hpp` |
+| `optimaru/search/moves/or_opt.hpp` | `optimaru/move/small/or_opt.hpp` |
+| `optimaru/search/moves/relocate.hpp` | `optimaru/move/small/relocate.hpp` |
+| `optimaru/search/moves/swap.hpp` | `optimaru/move/small/swap.hpp` |
+| `optimaru/search/moves/two_opt.hpp` | `optimaru/move/small/two_opt.hpp` |
+| `optimaru/search/moves/two_opt_star.hpp` | `optimaru/move/small/two_opt_star.hpp` |
+| `optimaru/search/operators.hpp` | `optimaru/move/custom/operators.hpp` |
+| `optimaru/search/perturbation/stagnation_kick.hpp` | `optimaru/perturbation/stagnation_kick.hpp` |
+| `optimaru/search/ruin/count.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/count.hpp` |
+| `optimaru/search/ruin/pool.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/pool.hpp` |
+| `optimaru/search/ruin/random.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/random.hpp` |
+| `optimaru/search/ruin/related.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/related.hpp` |
+| `optimaru/search/ruin/removal_gain.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp` |
+| `optimaru/search/ruin/route.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/route.hpp` |
+| `optimaru/search/ruin/sisr.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/sisr.hpp` |
+| `optimaru/search/ruin/worst.hpp` | `optimaru/move/strategies/ruin_recreate/ruin/worst.hpp` |
+| `optimaru/search/strategies/descent.hpp` | `optimaru/move/strategies/descent.hpp` |
+| `optimaru/search/strategies/ejection_chain.hpp` | `optimaru/move/strategies/ejection_chain.hpp` |
+| `optimaru/search/strategies/granular_local_search.hpp` | `optimaru/move/strategies/granular_local_search.hpp` |
+| `optimaru/search/strategies/iterated_local_search.hpp` | `optimaru/move/strategies/iterated_local_search.hpp` |
+| `optimaru/search/strategies/paired_ruin_recreate_move.hpp` | `optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp` |
+| `optimaru/search/strategies/route_elimination.hpp` | `optimaru/move/strategies/route_elimination.hpp` |
+| `optimaru/search/strategies/ruin_recreate_move.hpp` | `optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp` |
+| `optimaru/search/strategies/ruin_recreate_step.hpp` | `optimaru/move/strategies/ruin_recreate/ruin_recreate_step.hpp` |
+| `optimaru/search/strategies/strategies.hpp` | `optimaru/move/strategies/strategies.hpp` |
+| `optimaru/select/alpha_ucb.hpp` | `optimaru/move/select/alpha_ucb.hpp` |
+| `optimaru/select/roulette_wheel.hpp` | `optimaru/move/select/roulette_wheel.hpp` |
+| `optimaru/select/scheme.hpp` | `optimaru/move/select/scheme.hpp` |
+| `optimaru/select/schemes.hpp` | `optimaru/move/select/schemes.hpp` |
+| `optimaru/select/segmented_roulette_wheel.hpp` | `optimaru/move/select/segmented_roulette_wheel.hpp` |
+| `optimaru/select/uniform.hpp` | `optimaru/move/select/uniform.hpp` |
 
 ## The edit, build, test loop
 
@@ -150,10 +236,10 @@ station" (assembly-line balancing).
 
 A move is an `optimaru::MoveOperator<Solution>`
 ([`move/custom/operators.hpp`](../core/optimaru/move/custom/operators.hpp)). Put it in
-the use case's `search/moves/` folder, one move per header named after it, for example
-`optimaru/<uc>/cpp/<ns>/search/moves/my_move.hpp` (bin packing's three are
-[`bp/search/moves/empty_bin_move.hpp`](../optimaru/bin_packing/cpp/bp/search/moves/empty_bin_move.hpp)
-and its two neighbours, which `bp/search/moves/moves.hpp` includes):
+the use case's `move/custom/` folder, one move per header named after it, for example
+`optimaru/<uc>/cpp/<ns>/move/custom/my_move.hpp` (bin packing's three are
+[`bp/move/custom/empty_bin_move.hpp`](../optimaru/bin_packing/cpp/bp/move/custom/empty_bin_move.hpp)
+and its two neighbours, which `bp/move/custom/moves.hpp` includes):
 
 ```cpp
 #include <random>
@@ -491,7 +577,7 @@ The raw cost is positive for a penalty and `0` for no violation. A reward (a
 quantity to maximize) has a raw cost `<= 0`.
 
 The steps below add a vehicle-routing cost, following
-[`vrp/constraints/latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/latency_cost.hpp).
+[`vrp/score/constraint/latency_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp).
 
 ### 1. Facts (only if the cost needs new input)
 
@@ -502,7 +588,7 @@ they come from the constraint picks and the solver config.
 
 ### 2. The component
 
-Add `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`. Most costs
+Add `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`. Most costs
 are a **unit constraint**: a pure function of one unit and its members.
 
 | Shape | Unit | Members |
@@ -511,10 +597,10 @@ are a **unit constraint**: a pure function of one unit and its members.
 | assignment | one value, e.g. an employee or a bin | the entities assigned to it (order not meaningful) |
 
 ```cpp
-#ifndef VRP_CONSTRAINTS_MY_RULE_COST_HPP
-#define VRP_CONSTRAINTS_MY_RULE_COST_HPP
+#ifndef VRP_SCORE_CONSTRAINT_MY_RULE_COST_HPP
+#define VRP_SCORE_CONSTRAINT_MY_RULE_COST_HPP
 
-#include "vrp/constraints/common.hpp"
+#include "vrp/score/constraint/common.hpp"
 
 namespace vrp {
 
@@ -542,7 +628,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `my_rule_cost` from it. Nobody maintains an alias table.
 - **Defaults.** Declare them only as `kDefaultWeight` / `kDefaultLevel`. Python
   reads them through `constraint_info()`.
-- **The base class.** Each use case's `constraints/common.hpp` has its own base
+- **The base class.** Each use case's `score/constraint/common.hpp` has its own base
   for unit constraints (`detail::PerVehicleConstraint` here). In general it is an
   `optimaru::UnitConstraint<Solution>`
   ([`score/constraint/unit_constraint.hpp`](../core/optimaru/score/constraint/unit_constraint.hpp)).
@@ -561,14 +647,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   updated; the default makes the leave and the join calls (both after the join
   is applied, so the entity is already a member of the unit it joins), and a global whose
   update for the two is one pass overrides it (max-cut's
-  [`mc/constraints/cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/constraints/cut_weight_cost.hpp)
+  [`mc/score/constraint/cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/score/constraint/cut_weight_cost.hpp)
   walks the vertex's edges once for a flip). A global at weight 0 is still sent every
   change, since what it keeps may serve more than its own cost. One whose
   aggregates nothing but its own `cost()` reads, and whose `reset()` rebuilds
   all of them, can override `idle_at_weight_zero()` to return `true`: at weight
   0 it is then sent no change, and it is reset before `constraint_costs()`
   reports its raw cost (assembly-line balancing's
-  [`alb/constraints/workload_imbalance_cost.hpp`](../optimaru/assembly_line_balancing/cpp/alb/constraints/workload_imbalance_cost.hpp)
+  [`alb/score/constraint/workload_imbalance_cost.hpp`](../optimaru/assembly_line_balancing/cpp/alb/score/constraint/workload_imbalance_cost.hpp)
   does). Several globals that each select their total out of one projection
   keep that projection in a `SharedConstraintContext` (`shared_context_key()`,
   `bind_shared_context()`); a context that returns `true` from
@@ -586,7 +672,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   others do not. A unit constraint that reads such a context binds it with
   `optimaru::shared_context_as<Context>()`. School timetabling's five
   teacher-mask constraints read one such context
-  ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/constraints/teacher/teacher_mask_hub.hpp)).
+  ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_mask_hub.hpp)).
   A rule that sums the overlap of every pair of members sharing a resource
   over time (a bed over nights, a room over time grains, a crew over days)
   counts the members per (resource, time cell) in an `optimaru::OccupancyGrid`
@@ -601,7 +687,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   ([`score/constraint/fairness.hpp`](../core/optimaru/score/constraint/fairness.hpp)), the root of
   the summed squared deviations rounded to six significant figures, so a
   running total and a recompute report the same score; see
-  [`es/constraints/shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/constraints/shift_count_imbalance_cost.hpp).
+  [`es/score/constraint/shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/shift_count_imbalance_cost.hpp).
   A rule that charges runs of consecutive occupied positions (home games on
   four rounds in a row, working days in a row) keeps the members per (row,
   position) in an `optimaru::RunRows`
@@ -609,16 +695,16 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   reprices only the run through a position that turned occupied or empty, with
   the rule's own cost of one run; see sports league scheduling's
   `TeamSideRunConstraint` in
-  [`sls/constraints/common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/constraints/common.hpp).
+  [`sls/score/constraint/common.hpp`](../optimaru/sports_league_scheduling/cpp/sls/score/constraint/common.hpp).
   All of
   knapsack's constraints are globals, for example
-  [`ks/constraints/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp).
+  [`ks/score/constraint/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/score/constraint/mandatory_items_cost.hpp).
   On the sequence shape, a rule that keeps the elements of a group in one list
   (the visits or requests of one job on one vehicle) forwards to
   `optimaru::GroupPlacement`
   ([`score/constraint/group_placement.hpp`](../core/optimaru/score/constraint/group_placement.hpp)),
   which also answers the move previews; see
-  [`vrp/constraints/visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/visit_group_cost.hpp).
+  [`vrp/score/constraint/visit_group_cost.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp).
   A rule that needs nothing of the domain but the solution's shape can be
   written once for every use case, as
   [`score/constraint/disruption_cost.hpp`](../core/optimaru/score/constraint/disruption_cost.hpp)
@@ -652,7 +738,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   on the whole solution until the next reset says so (`costs_nothing()`): neither is then
   asked in a preview. The context may decline any call, and the components are asked as
   before. The header comments in `score/constraint/shared_constraint_context.hpp` give the contract;
-  [`vrp/constraints/route_sums.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp)
+  [`vrp/score/constraint/route_sums.hpp`](../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp)
   implements it.
 
 ### 3. Add it to the assembly
@@ -870,14 +956,14 @@ registered for several use cases. What a build can count on:
   solver's.
 
 A build includes headers only, so what the use cases' own moves stand on is in headers under
-`<ns>/search/moves/` where a build's moves may want it: facility location's shortlists and the
-add and pull steps of its swap move (`fl/search/moves/facility_plan.hpp`; the pull step
-as a move of its own is `fl/search/moves/open_facility_move.hpp`), tournament scheduling's team-count targets
-(`ts/search/moves/team_count_targets.hpp`), employee scheduling's eligible employees per shift
-(`es/search/moves/eligible_employees.hpp`) and its window swap move
-(`es/search/moves/window_swap.hpp`), and project job scheduling's serial schedule decoder, by
+`<ns>/move/custom/` where a build's moves may want it: facility location's shortlists and the
+add and pull steps of its swap move (`fl/move/custom/facility_plan.hpp`; the pull step
+as a move of its own is `fl/move/custom/open_facility_move.hpp`), tournament scheduling's team-count targets
+(`ts/move/custom/team_count_targets.hpp`), employee scheduling's eligible employees per shift
+(`es/move/custom/eligible_employees.hpp`) and its window swap move
+(`es/move/custom/window_swap.hpp`), and project job scheduling's serial schedule decoder, by
 key or in the order of a precedence-feasible list (`serialScheduleInOrder`;
-`pjs/search/moves/serial_schedule.hpp`).
+`pjs/move/custom/serial_schedule.hpp`).
 
 A build registers the window swap with options of its own beside the one `Solver::Config`
 registers, and the ruin window that shares `employee_window_max_days` there does not change. It
@@ -1015,7 +1101,7 @@ Adding a move:
 
 Adding a cost:
 
-- [ ] `constraints/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
+- [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
 - [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have the full recompute only)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`

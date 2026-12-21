@@ -31,7 +31,7 @@ no constraint is a sum over cells. All 37 constraints are **global**: each has o
 for the whole schedule.
 
 Both scoring paths read the same **tallies**, `ConferenceTallies` in
-[`cpp/cs/score/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/tallies.cpp): the
+[`cpp/cs/score/calculation/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/calculation/tallies.cpp): the
 raw units of every constraint (one `Breakdown`), kept up from counters per timeslot for the talk
 that joins or leaves a cell, without visiting the other talks. They give the same score for the
 same schedule, and both are checked against the full recompute,
@@ -40,7 +40,7 @@ same schedule, and both are checked against the full recompute,
 
 | | `cs.solve(schedule)` | `cs.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | `cpp/cs/score/incremental_calculator.cpp`: the tallies, folded with the default weights | the assembly: one component per constraint, `cpp/cs/constraints/`, each reading its member of the tallies with its own knobs |
+| Scored by | `cpp/cs/score/calculation/incremental_calculator.cpp`: the tallies, folded with the default weights | the assembly: one component per constraint, `cpp/cs/score/constraint/`, each reading its member of the tallies with its own knobs |
 | Constraints | the 37, at their defaults | the ones you list, with your knobs |
 | Steps per second | 809 thousand | 630 thousand |
 | Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | one start, one run |
@@ -91,7 +91,7 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 Here the one function is `select`. All 37 components derive from `BreakdownConstraint`
-in [`constraints/common.hpp`](../../../optimaru/conference_scheduling/cpp/cs/constraints/common.hpp)
+in [`score/constraint/common.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)
 and say only which member of the `Breakdown` is theirs. The raw cost itself is computed
 where all the others are, twice: in full by `ScoreCalculator::breakdownOfPrepared()`, the
 reference the tests compare with, and for the talk that moves by `ConferenceTallies`, which
@@ -110,8 +110,8 @@ step 3 fail.
 
 The example reads one talk and its room. Six edits:
 
-**1. The term.** A member of `Breakdown` in `cpp/cs/score/score_calculator.hpp`,
-after `speakerMakespanCost`, and its sum in `cpp/cs/score/score_calculator.cpp`, in the
+**1. The term.** A member of `Breakdown` in `cpp/cs/score/calculation/score_calculator.hpp`,
+after `speakerMakespanCost`, and its sum in `cpp/cs/score/calculation/score_calculator.cpp`, in the
 first loop of `breakdownOfPrepared()`, where `talk`, its room `r` and the timeslot's
 minutes `dur` are at hand:
 
@@ -125,7 +125,7 @@ minutes `dur` are at hand:
         if (overflow > 0) b.roomOverflowCost += overflow * dur;
 ```
 
-**2. The tallies**, `cpp/cs/score/tallies.cpp`, at the end of `addUnaryUnits()`, which
+**2. The tallies**, `cpp/cs/score/calculation/tallies.cpp`, at the end of `addUnaryUnits()`, which
 `insert()` and `retract()` call for the talk that moves (`units` is the timeslot's minutes
 with the sign of the change):
 
@@ -135,13 +135,13 @@ with the sign of the change):
     if (overflow > 0) b.roomOverflowCost += overflow * units;
 ```
 
-**3. The component**, `optimaru/conference_scheduling/cpp/cs/constraints/room_overflow_cost.hpp`:
+**3. The component**, `optimaru/conference_scheduling/cpp/cs/score/constraint/room_overflow_cost.hpp`:
 
 ```cpp
-#ifndef CS_CONSTRAINTS_ROOM_OVERFLOW_COST_HPP
-#define CS_CONSTRAINTS_ROOM_OVERFLOW_COST_HPP
+#ifndef CS_SCORE_CONSTRAINT_ROOM_OVERFLOW_COST_HPP
+#define CS_SCORE_CONSTRAINT_ROOM_OVERFLOW_COST_HPP
 
-#include "cs/constraints/common.hpp"
+#include "cs/score/constraint/common.hpp"
 
 namespace cs {
 
@@ -164,7 +164,7 @@ struct RoomOverflowCost final : BreakdownConstraint {
 
 }  // namespace cs
 
-#endif  // CS_CONSTRAINTS_ROOM_OVERFLOW_COST_HPP
+#endif  // CS_SCORE_CONSTRAINT_ROOM_OVERFLOW_COST_HPP
 ```
 
 The name passed to the base, `"roomOverflowCost"`, is the struct name with a
@@ -177,7 +177,7 @@ minutes of the timeslot, so a hard constraint's total is a whole number, as it h
 contribution is rounded. A reward (a quantity to maximize) returns its member negated from `select`
 and sets `reward = true; level_flippable = false;` in its constructor: it is never hard and keeps
 its level
-([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/constraints/language_diversity_cost.hpp)).
+([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/language_diversity_cost.hpp)).
 
 **4. The assembly**, `cpp/cs/constraints.hpp`: include the header, and add
 one line to `defaultConstraints()` after `SpeakerMakespanCost` (the hard constraints come
@@ -410,7 +410,7 @@ It must be a whole number, because `Breakdown`'s weighted totals add in `int64`:
 `kSoftWeight<>` and `kHardWeight<>` in `common.hpp` do not compile otherwise, nor
 when the constraint is on another level than the one it is summed into.
 
-**2. The weighted total**, `cpp/cs/score/score_calculator.cpp`. The term is in the full
+**2. The weighted total**, `cpp/cs/score/calculation/score_calculator.cpp`. The term is in the full
 recompute and in the tallies since step 2; give it its weight at the end of
 `Breakdown::softPenaltyTotal()` (a hard constraint goes into `hardTotal()`, a reward into
 `softRewardTotal()`). The full recompute's score and the incremental calculator both fold
@@ -552,9 +552,9 @@ shows what such a comparison reports. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/cs/score/score_calculator.hpp`, `cpp/cs/score/score_calculator.cpp` | member, term | | | the weighted total |
-| `cpp/cs/score/tallies.cpp` | term | | | |
-| `cpp/cs/constraints/<subject>_cost.hpp` | new | | own total | weight |
+| `cpp/cs/score/calculation/score_calculator.hpp`, `cpp/cs/score/calculation/score_calculator.cpp` | member, term | | | the weighted total |
+| `cpp/cs/score/calculation/tallies.cpp` | term | | | |
+| `cpp/cs/score/constraint/<subject>_cost.hpp` | new | | own total | weight |
 | `cpp/cs/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/room_overflow_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/conference_scheduling/cpp/cs_plugin_test.cpp` | | case, row, counts | | the row's weight |

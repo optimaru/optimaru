@@ -23,7 +23,7 @@ namespace fl {
 //   soft = -(2 * sum of used facilities' setup cost
 //            + 6 * sum of consumer->facility meters x the consumer's
 //                  distance_weight, rounded per pair; see weightedDistanceOf)
-// The weights are the components' kDefaultWeight (fl/constraints/*.hpp); the
+// The weights are the components' kDefaultWeight (fl/score/constraint/*.hpp); the
 // problem carries none. Both levels are integral; the engine
 // stores soft in a double, which is exact for these magnitudes (< 2^53).
 using Score = optimaru::Score;

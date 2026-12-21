@@ -30,7 +30,7 @@
 #include <vector>
 
 #include "cs/model/domain.hpp"
-#include "cs/score/score_calculator.hpp"
+#include "cs/score/calculation/score_calculator.hpp"
 #include "cs/solver.hpp"
 
 using namespace cs;

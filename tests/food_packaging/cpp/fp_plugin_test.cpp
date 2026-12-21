@@ -41,7 +41,7 @@
 #include "fp/constraints.hpp"
 #include "fp/model/demo_data.hpp"
 #include "fp/model/domain.hpp"
-#include "fp/score/score_calculator.hpp"
+#include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

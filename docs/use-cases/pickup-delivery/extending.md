@@ -38,7 +38,7 @@ and over 1,500 random list moves):
 
 | | `pdp.solve(plan)` | `pdp.solve(plan, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/pdp/score/score_calculator.cpp` and `cpp/pdp/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/pdp/constraints/` |
+| Scored by | the monolithic calculators, `cpp/pdp/score/calculation/score_calculator.cpp` and `cpp/pdp/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/pdp/score/constraint/` |
 | Constraints | the seven core constraints: `vehicle_capacity_cost`, `max_end_time_cost`, the three coupling constraints, `unassigned_requests_cost`, `travel_time_cost` | the ones you list, with your knobs |
 | Steps per second | 87.3 thousand | 71.2 thousand |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(plan, calculator)`: one start) |
@@ -106,7 +106,7 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 Seventeen of the nineteen per-route constraints derive from one base in
-[`constraints/common.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/common.hpp),
+[`score/constraint/common.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/common.hpp),
 `detail::PerVehicleConstraint`. You write one function, `cost(plan, unit, members)`: the raw cost of
 vehicle `unit` driving the stops `members` in that order. It reads the plan's facts and its
 arguments, and never `Node::vehicleIndex` or `Node::arrivalTime`: those describe the routes as they
@@ -127,15 +127,15 @@ Pick the base by what the constraint reads:
 
 The example reads one route's arrival chain, so it is one function. Four edits:
 
-**1. The component**, `optimaru/pickup_delivery/cpp/pdp/constraints/ride_time_cost.hpp`:
+**1. The component**, `optimaru/pickup_delivery/cpp/pdp/score/constraint/ride_time_cost.hpp`:
 
 ```cpp
-#ifndef PDP_CONSTRAINTS_RIDE_TIME_COST_HPP
-#define PDP_CONSTRAINTS_RIDE_TIME_COST_HPP
+#ifndef PDP_SCORE_CONSTRAINT_RIDE_TIME_COST_HPP
+#define PDP_SCORE_CONSTRAINT_RIDE_TIME_COST_HPP
 
 #include <utility>
 
-#include "pdp/constraints/common.hpp"
+#include "pdp/score/constraint/common.hpp"
 
 namespace pdp {
 
@@ -173,7 +173,7 @@ struct RideTimeCost final : detail::PerVehicleConstraint {
 
 }  // namespace pdp
 
-#endif  // PDP_CONSTRAINTS_RIDE_TIME_COST_HPP
+#endif  // PDP_SCORE_CONSTRAINT_RIDE_TIME_COST_HPP
 ```
 
 The name passed to the base, `"rideTimeCost"`, is the struct name with a lower-case
@@ -339,10 +339,10 @@ nothing, and what a picked constraint costs is what its `cost()` and its updates
 
 | The constraint is | Use | Per applied move | Example to copy |
 | --- | --- | --- | --- |
-| a function of the arrival times along a route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of each changed route | step 2, [`latency_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/latency_cost.hpp) |
-| a function of the stops alone (load, counts) | the same base, one pass over `members` | one pass over each changed route | [`vehicle_capacity_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/vehicle_capacity_cost.hpp), [`max_stops_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/max_stops_cost.hpp) |
-| a per-request term over both stops | `RequestCouplingConstraint`: `requestCost()` | a pass over all nodes and all requests per changed route | [`paired_request_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/paired_request_cost.hpp) |
-| anything across routes that you can keep up to date | `PdpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()` | what your update costs | [`request_group_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/constraints/request_group_cost.hpp) (on `optimaru::GroupPlacement`) |
+| a function of the arrival times along a route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of each changed route | step 2, [`latency_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/latency_cost.hpp) |
+| a function of the stops alone (load, counts) | the same base, one pass over `members` | one pass over each changed route | [`vehicle_capacity_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/vehicle_capacity_cost.hpp), [`max_stops_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/max_stops_cost.hpp) |
+| a per-request term over both stops | `RequestCouplingConstraint`: `requestCost()` | a pass over all nodes and all requests per changed route | [`paired_request_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/paired_request_cost.hpp) |
+| anything across routes that you can keep up to date | `PdpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()` | what your update costs | [`request_group_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/request_group_cost.hpp) (on `optimaru::GroupPlacement`) |
 
 `request_group_cost.hpp` also has the preview contract (`supports_preview()`,
 `preview_cost()`, and a piecewise answer of 0 for a plan with no group). It is the
@@ -435,7 +435,7 @@ both sides agree.
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
 It must be a whole number, because the monolithic calculators add in `int64`.
 
-**2. The full recompute**, `cpp/pdp/score/score_calculator.cpp`. Include the header, read
+**2. The full recompute**, `cpp/pdp/score/calculation/score_calculator.cpp`. Include the header, read
 the weight off the component into a `kRideWeight` next to `kTravelWeight`, add
 weight and level to the two `static_assert`s, and add the term to
 `ScoreCalculator::score()`, which has the node derived fields and each node's
@@ -458,8 +458,8 @@ position at hand:
     }
 ```
 
-**3. The incremental calculator**, `cpp/pdp/score/incremental_calculator.hpp` and
-`cpp/pdp/score/incremental_calculator.cpp`. It keeps the per-route terms of each vehicle
+**3. The incremental calculator**, `cpp/pdp/score/calculation/incremental_calculator.hpp` and
+`cpp/pdp/score/calculation/incremental_calculator.cpp`. It keeps the per-route terms of each vehicle
 (`RouteTerms`), re-derived in one walk of a changed route (`evaluateRoute()`), and
 the coupling terms per request. Ride time is a per-route term: a `ride` field in
 `RouteTerms`, a `rideTotal_` kept like `drivingTotal_` in `rebuild()`,
@@ -599,14 +599,14 @@ defaults.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/pdp/constraints/<subject>_cost.hpp` | new | | `on_reset`, slots | weight |
+| `cpp/pdp/score/constraint/<subject>_cost.hpp` | new | | `on_reset`, slots | weight |
 | `cpp/pdp/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/ride_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/pickup_delivery/cpp/pdp_plugin_test.cpp` | | cases, catalog row | | catalog row, expected soft scores |
 | `tests/pickup_delivery/test_constraint_specs.py` | | lists | | `EXPECTED_INFO` |
 | `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, "seven core constraints" |
-| `cpp/pdp/score/score_calculator.cpp` | | | | the term |
-| `cpp/pdp/score/incremental_calculator.hpp`, `cpp/pdp/score/incremental_calculator.cpp` | | | | the term, its total |
+| `cpp/pdp/score/calculation/score_calculator.cpp` | | | | the term |
+| `cpp/pdp/score/calculation/incremental_calculator.hpp`, `cpp/pdp/score/calculation/incremental_calculator.cpp` | | | | the term, its total |
 | `tests/pickup_delivery/cpp/pdp_test.cpp`, `pdp_request_moves_test.cpp`, `test_pdp.py` | | | | expected scores |
 | `benchmarks/pickup-delivery/cpsat` (the model, its parity tests in `tests/`, the lists) | | | | the same constraint, the lists |
 

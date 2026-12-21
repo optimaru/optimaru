@@ -8,7 +8,7 @@ every match (`Match`) of the league (one assignment variable: `Match::round`).
 - `optimaru/sports_league_scheduling/cpp/` — domain (`sls::LeagueSchedule`), full-recompute scorer, O(delta)
   incremental scorer, a thin solver wrapper (LA + ALNS), demo (`sls_demo`),
   tests (`sls_test`, `sls_plugin_test`).
-- `optimaru/sports_league_scheduling/cpp/sls/constraints/` — one component per constraint (+ `common.hpp`):
+- `optimaru/sports_league_scheduling/cpp/sls/score/constraint/` — one component per constraint (+ `common.hpp`):
   `team_conflict_cost.hpp`, `consecutive_home_matches_cost.hpp`,
   `consecutive_away_matches_cost.hpp`, `repeat_match_on_next_day_cost.hpp`,
   `start_to_away_hop_cost.hpp`, `home_to_away_hop_cost.hpp`,
@@ -46,7 +46,7 @@ This use case scores hard and soft only, so it maps identically onto the engine'
 `Score(int64 hard, double soft)` (soft stored as an integer value in the double).
 The 10 constraints
 (more detail in [`python.md`](python.md) and the comments in
-`optimaru/sports_league_scheduling/cpp/sls/score/score_calculator.hpp`):
+`optimaru/sports_league_scheduling/cpp/sls/score/calculation/score_calculator.hpp`):
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 |---|---|---|---|---|

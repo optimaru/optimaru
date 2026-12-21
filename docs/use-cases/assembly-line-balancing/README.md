@@ -155,7 +155,7 @@ integral offsets.
 ## C++
 
 - `optimaru/assembly_line_balancing/cpp/alb/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
-- `optimaru/assembly_line_balancing/cpp/alb/constraints/` — one component per constraint: `station_capacity_cost.hpp`,
+- `optimaru/assembly_line_balancing/cpp/alb/score/constraint/` — one component per constraint: `station_capacity_cost.hpp`,
   `task_precedence_cost.hpp`, `max_stations_cost.hpp`, `task_station_bounds_cost.hpp`,
   `fixed_task_stations_cost.hpp`, `forbidden_task_stations_cost.hpp`,
   `same_station_groups_cost.hpp`, `different_station_pairs_cost.hpp`,

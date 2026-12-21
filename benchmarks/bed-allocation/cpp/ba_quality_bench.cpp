@@ -19,7 +19,7 @@
 #include <string>
 
 #include "ba/model/domain.hpp"
-#include "ba/score/score_calculator.hpp"
+#include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
 
 namespace {

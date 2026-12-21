@@ -5,7 +5,7 @@
 #include <utility>
 
 #include "ta/constraints.hpp"
-#include "ta/score/score_calculator.hpp"
+#include "ta/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 

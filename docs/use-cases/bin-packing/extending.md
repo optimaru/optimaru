@@ -30,12 +30,12 @@ scored again. The macro moves of the domain (`EmptyBinMove`, `RepackMove` and
 `TradeMove`) move several items in one step.
 
 Every solve searches on an assembly of components, one per constraint, in
-`cpp/bp/constraints/`:
+`cpp/bp/score/constraint/`:
 
 | | `bp.solve(problem)` | `bp.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bp/score/score_calculator.cpp` | your assembly's |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bp/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 0.97 million | 0.99 million with the four defaults (the same assembly) |
 | Steps per second, macro moves off | 7.35 million | 7.33 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -97,7 +97,7 @@ applied by the engine.
 There is no base that asks for one term per item: the bins are alike, so nothing
 depends on one item and its bin alone. The bases are the engine's two, under the
 aliases of
-[`constraints/common.hpp`](../../../optimaru/bin_packing/cpp/bp/constraints/common.hpp).
+[`score/constraint/common.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/common.hpp).
 Pick the base by what the constraint is:
 
 | The constraint is | Base | You write |
@@ -111,13 +111,13 @@ shapes the bin count.
 
 The example is a cost per bin, so it is one function. Four edits:
 
-**1. The component**, `optimaru/bin_packing/cpp/bp/constraints/load_balance_cost.hpp`:
+**1. The component**, `optimaru/bin_packing/cpp/bp/score/constraint/load_balance_cost.hpp`:
 
 ```cpp
-#ifndef BP_CONSTRAINTS_LOAD_BALANCE_COST_HPP
-#define BP_CONSTRAINTS_LOAD_BALANCE_COST_HPP
+#ifndef BP_SCORE_CONSTRAINT_LOAD_BALANCE_COST_HPP
+#define BP_SCORE_CONSTRAINT_LOAD_BALANCE_COST_HPP
 
-#include "bp/constraints/common.hpp"
+#include "bp/score/constraint/common.hpp"
 
 namespace bp {
 
@@ -151,7 +151,7 @@ struct LoadBalanceCost final : BpUnitConstraint {
 
 }  // namespace bp
 
-#endif  // BP_CONSTRAINTS_LOAD_BALANCE_COST_HPP
+#endif  // BP_SCORE_CONSTRAINT_LOAD_BALANCE_COST_HPP
 ```
 
 The name passed to the base, `"loadBalanceCost"`, is the struct name with a
@@ -325,9 +325,9 @@ and one for the bin it joins. What that call is depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| read off the whole bin (a clamp, a threshold) | `BpUnitConstraint` with `cost()` | one pass over the items of the bin | [`bin_capacity_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/constraints/bin_capacity_cost.hpp), step 2 |
-| a sum of terms per item or per pair of items in one bin | the same, with `supports_delta()` and `delta_cost()` | one pass over the bin's other items, for the moved item only | [`color_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/constraints/color_conflict_cost.hpp), [`item_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/constraints/item_conflict_cost.hpp) |
-| one number across bins | `BpGlobalConstraint` with `supports_member_change()` and `on_member_changed()`: keep your own totals | what your update costs | [`used_bins_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/constraints/used_bins_cost.hpp) |
+| read off the whole bin (a clamp, a threshold) | `BpUnitConstraint` with `cost()` | one pass over the items of the bin | [`bin_capacity_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/bin_capacity_cost.hpp), step 2 |
+| a sum of terms per item or per pair of items in one bin | the same, with `supports_delta()` and `delta_cost()` | one pass over the bin's other items, for the moved item only | [`color_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/color_conflict_cost.hpp), [`item_conflict_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/item_conflict_cost.hpp) |
+| one number across bins | `BpGlobalConstraint` with `supports_member_change()` and `on_member_changed()`: keep your own totals | what your update costs | [`used_bins_cost.hpp`](../../../optimaru/bin_packing/cpp/bp/score/constraint/used_bins_cost.hpp) |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole bin on every change. `delta_cost()` returns what one item adds given the
@@ -398,7 +398,7 @@ agree.
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
 It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term**, in `cpp/bp/score/score_calculator.cpp`. The raw total is there since
+**2. The term**, in `cpp/bp/score/calculation/score_calculator.cpp`. The raw total is there since
 step 3; read the weight off the component, `kLoadBalanceWeight` next to the other weights
 and in their `static_assert`, and weigh the total into the soft level in
 `ScoreCalculator::score()`:
@@ -429,7 +429,7 @@ becomes 1. With that, the comparisons of both C++ tests and all of
 - the tables, the score formulas and the counts ("four", "the three per-bin
   constraints") in [README.md](README.md), [python.md](python.md), `constraints.py`,
   `__init__.py`, `_core.pyi`, `domain.hpp`, `score_calculator.hpp`,
-  `constraints.hpp` and `constraints/common.hpp`;
+  `constraints.hpp` and `score/constraint/common.hpp`;
 - the CP-SAT model the benchmark compares against, `external_solver.bin_packing` in
   [external-solver](https://github.com/optimaru/external-solver): a plugin that
   subclasses the spec and takes its defaults from `constraint_info()`, and its place
@@ -514,7 +514,7 @@ instances, and `bin-packing-public-bench` the one on public instances
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/bp/constraints/<subject>_cost.hpp` | new | | `on_reset` | weight |
+| `cpp/bp/score/constraint/<subject>_cost.hpp` | new | | `on_reset` | weight |
 | `cpp/bp/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/load_balance_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | docstring, counts in the text |
 | `tests/bin_packing/cpp/bp_plugin_test.cpp` | | cases, counts | | expected scores |
@@ -522,7 +522,7 @@ instances, and `bin-packing-public-bench` the one on public instances
 | `tests/bin_packing/test_constraint_specs.py` | | lists | | expected scores |
 | `tests/bin_packing/reference_bin_packing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/bin-packing/README.md`, `python.md` | | table row | | defaults |
-| `cpp/bp/score/score_calculator.cpp`, `cpp/bp/score/score_calculator.hpp` | | `RawCosts`, the raw total | `evenShare()` | the weight |
+| `cpp/bp/score/calculation/score_calculator.cpp`, `cpp/bp/score/calculation/score_calculator.hpp` | | `RawCosts`, the raw total | `evenShare()` | the weight |
 | `tests/bin_packing/cpp/bp_test.cpp`, `test_bin_packing.py`, `test_solve.py` | | | | expected scores, cases |
 | external-solver, `benchmarks/bin-packing` | | | | the same constraint, results |
 

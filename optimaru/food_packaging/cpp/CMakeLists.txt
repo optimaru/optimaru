@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(fp_core
-    fp/score/score_calculator.cpp
-    fp/score/incremental_calculator.cpp
+    fp/score/calculation/score_calculator.cpp
+    fp/score/calculation/incremental_calculator.cpp
     fp/solver.cpp
     fp/model/demo_data.cpp
 )

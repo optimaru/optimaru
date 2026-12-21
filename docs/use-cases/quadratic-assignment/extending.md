@@ -32,12 +32,12 @@ times distance, are one number for the whole assignment: they are **global**
 components that keep their own totals.
 
 Every solve searches on an assembly of components, one per constraint, in
-`cpp/qap/constraints/`:
+`cpp/qap/score/constraint/`:
 
 | | `qap.solve(problem)` | `qap.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the five, at their defaults | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/score_calculator.cpp` | your assembly's |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 3.29 million | 3.29 million with the five defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
@@ -113,7 +113,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp)
 names two bases. Pick the base by what the cost is:
 
 | The cost is | Base | You write |
@@ -125,13 +125,13 @@ The example reads one location and the facility on it, so it is one function. Fo
 edits:
 
 **1. The component**,
-`optimaru/quadratic_assignment/cpp/qap/constraints/unused_location_capacity_cost.hpp`:
+`optimaru/quadratic_assignment/cpp/qap/score/constraint/unused_location_capacity_cost.hpp`:
 
 ```cpp
-#ifndef QAP_CONSTRAINTS_UNUSED_LOCATION_CAPACITY_COST_HPP
-#define QAP_CONSTRAINTS_UNUSED_LOCATION_CAPACITY_COST_HPP
+#ifndef QAP_SCORE_CONSTRAINT_UNUSED_LOCATION_CAPACITY_COST_HPP
+#define QAP_SCORE_CONSTRAINT_UNUSED_LOCATION_CAPACITY_COST_HPP
 
-#include "qap/constraints/common.hpp"
+#include "qap/score/constraint/common.hpp"
 
 namespace qap {
 
@@ -165,7 +165,7 @@ struct UnusedLocationCapacityCost final : QapUnitConstraint {
 
 }  // namespace qap
 
-#endif  // QAP_CONSTRAINTS_UNUSED_LOCATION_CAPACITY_COST_HPP
+#endif  // QAP_SCORE_CONSTRAINT_UNUSED_LOCATION_CAPACITY_COST_HPP
 ```
 
 The name passed to the base, `"unusedLocationCapacityCost"`, is the struct name with
@@ -259,7 +259,7 @@ reports it.
 
 ## 3. Check it
 
-**The raw total in the full recompute.** `RawCosts` in `cpp/qap/score/score_calculator.hpp`
+**The raw total in the full recompute.** `RawCosts` in `cpp/qap/score/calculation/score_calculator.hpp`
 holds the raw total of every constraint of the catalog, on or off, and both C++ tests compare
 the assembly with it: `qap_plugin_test` on 500 random assignments, and `qap_test` after every
 move of a random walk. So an opt-in constraint gets its total there too, unweighted: a field
@@ -269,7 +269,7 @@ after `locationCapacityCost`,
         std::int64_t unusedLocationCapacityCost = 0;
 ```
 
-and, at the end of `ScoreCalculator::rawCosts()` in `cpp/qap/score/score_calculator.cpp`,
+and, at the end of `ScoreCalculator::rawCosts()` in `cpp/qap/score/calculation/score_calculator.cpp`,
 the total from the loads it has summed already:
 
 ```cpp
@@ -385,10 +385,10 @@ facilities leave and join. What that costs depends on the constraint:
 
 | The constraint is | Use | Per swap | Example to copy |
 | --- | --- | --- | --- |
-| a sum of one term per facility at the location | `QapUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup per join or leave | [`forbidden_assignments_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/constraints/forbidden_assignments_cost.hpp) |
+| a sum of one term per facility at the location | `QapUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup per join or leave | [`forbidden_assignments_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/forbidden_assignments_cost.hpp) |
 | a clamp, or another function of the location that does not add up per facility | `QapUnitConstraint` with `cost()` alone | the location's facilities | step 2 |
-| a sum of one number per facility over the whole assignment | `QapMemberChangeGlobalConstraint` with one `int64` total | one addition per join or leave | [`assignment_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/constraints/assignment_cost.hpp) |
-| a sum over pairs of facilities | the same, with its own copy of the locations | every facility, four times | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/constraints/flow_distance_cost.hpp) |
+| a sum of one number per facility over the whole assignment | `QapMemberChangeGlobalConstraint` with one `int64` total | one addition per join or leave | [`assignment_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/assignment_cost.hpp) |
+| a sum over pairs of facilities | the same, with its own copy of the locations | every facility, four times | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp) |
 
 The example is the second row, and it stays without `delta_cost()`. A delta must equal
 `cost(with the facility) - cost(without it)` exactly. For a clamp that depends on the
@@ -454,7 +454,7 @@ It must be a whole number, because the full recompute adds in `int64`. The
 comment above the struct and the Python spec (its docstring and the last sentence of
 both descriptions) say weight 0; change them with it.
 
-**2. The term**, in `cpp/qap/score/score_calculator.cpp`. The raw total is there since
+**2. The term**, in `cpp/qap/score/calculation/score_calculator.cpp`. The raw total is there since
 step 3: include the header, read the weight off the component (`kUnusedWeight`), add it to
 the first `static_assert` and its level to the second, and weigh the total in `score()`:
 
@@ -567,10 +567,10 @@ capacities, so this constraint is 0 on them.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/qap/constraints/<subject>_cost.hpp` | new | | scope | weight |
+| `cpp/qap/score/constraint/<subject>_cost.hpp` | new | | scope | weight |
 | `cpp/qap/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/unused_location_capacity_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the spec's text, counts |
-| `cpp/qap/score/score_calculator.hpp`, `score_calculator.cpp` | | the field, the raw total | | the weight, the term |
+| `cpp/qap/score/calculation/score_calculator.hpp`, `score_calculator.cpp` | | the field, the raw total | | the weight, the term |
 | `tests/quadratic_assignment/cpp/qap_fixtures.hpp` | | names, totals | | |
 | `tests/quadratic_assignment/cpp/qap_plugin_test.cpp` | | case, layout, names, catalog | scoped entries | expected scores, row |
 | `tests/quadratic_assignment/cpp/qap_test.cpp` | | a case by hand | | expected scores |

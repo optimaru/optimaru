@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/; common.hpp holds what all of them
+// One component per file under score/constraint/; common.hpp holds what all of them
 // need (the calculator aliases and the three shared bases — per-match unit,
 // round-index pair, team-side run) and carries the pattern's documentation.
 //
@@ -12,17 +12,17 @@
 // to change. Adding a component is a file plus a line here (and a line in
 // addDefaultConstraints below when it belongs to the default assembly).
 
-#include "sls/constraints/away_to_away_hop_cost.hpp"
-#include "sls/constraints/away_to_end_hop_cost.hpp"
-#include "sls/constraints/away_to_home_hop_cost.hpp"
-#include "sls/constraints/common.hpp"
-#include "sls/constraints/consecutive_away_matches_cost.hpp"
-#include "sls/constraints/consecutive_home_matches_cost.hpp"
-#include "sls/constraints/home_to_away_hop_cost.hpp"
-#include "sls/constraints/repeat_match_on_next_day_cost.hpp"
-#include "sls/constraints/start_to_away_hop_cost.hpp"
-#include "sls/constraints/team_conflict_cost.hpp"
-#include "sls/constraints/workday_classic_matches_cost.hpp"
+#include "sls/score/constraint/away_to_away_hop_cost.hpp"
+#include "sls/score/constraint/away_to_end_hop_cost.hpp"
+#include "sls/score/constraint/away_to_home_hop_cost.hpp"
+#include "sls/score/constraint/common.hpp"
+#include "sls/score/constraint/consecutive_away_matches_cost.hpp"
+#include "sls/score/constraint/consecutive_home_matches_cost.hpp"
+#include "sls/score/constraint/home_to_away_hop_cost.hpp"
+#include "sls/score/constraint/repeat_match_on_next_day_cost.hpp"
+#include "sls/score/constraint/start_to_away_hop_cost.hpp"
+#include "sls/score/constraint/team_conflict_cost.hpp"
+#include "sls/score/constraint/workday_classic_matches_cost.hpp"
 
 namespace sls {
 

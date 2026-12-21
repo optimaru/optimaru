@@ -35,7 +35,7 @@
 
 #include "mnt/constraints.hpp"
 #include "mnt/model/domain.hpp"
-#include "mnt/score/score_calculator.hpp"
+#include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "mc/constraints.hpp"
-#include "mc/score/score_calculator.hpp"
+#include "mc/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 

@@ -17,7 +17,7 @@
 #include "ks/constraints.hpp"
 #include "ks/construct/construction.hpp"
 #include "ks/model/domain.hpp"
-#include "ks/score/score_calculator.hpp"
+#include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
