@@ -19,7 +19,9 @@ namespace mc {
 //
 // Keeps its own copy of the sides; a join or leave of vertex e walks e's CSR
 // adjacency, O(degree): an edge (e, w) is cut while both are assigned and on
-// different sides.
+// different sides. A flip from one side to the other is one walk, not two
+// (on_member_moved): the edges to the side e leaves become cut, those to the
+// side it joins stop being cut.
 struct CutWeightCost final : detail::MemberChangeConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -59,6 +61,21 @@ struct CutWeightCost final : detail::MemberChangeConstraint {
             cut_ -= across;
             side_[vertex] = kUnassigned;
         }
+    }
+
+    void on_member_moved(const MaxCutProblem& problem, int vertex, int from_unit,
+                         const std::vector<int>& /*from_members*/, int to_unit,
+                         const std::vector<int>& /*to_members*/) override {
+        std::int64_t change = 0;
+        for (int k = problem.adjStart[vertex]; k < problem.adjStart[vertex + 1]; ++k) {
+            const int other = side_[problem.adjVertex[k]];
+            if (other == from_unit)
+                change += problem.adjWeight[k];
+            else if (other == to_unit)
+                change -= problem.adjWeight[k];
+        }
+        cut_ += change;
+        side_[vertex] = to_unit;
     }
 
     // -cut, with an exact 0.0 (never -0.0) for an empty cut.

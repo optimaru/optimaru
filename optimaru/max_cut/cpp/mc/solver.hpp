@@ -12,7 +12,7 @@ namespace mc {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/: it
 // builds the start partition (see solve()), wires up the
-// incremental score calculator and delegates the search to
+// default constraint assembly (mc/constraints.hpp) and delegates the search to
 // optimaru::Solver<MaxCutProblem> — late acceptance over the built-in assignment
 // moves (a change move flips one vertex, a swap move exchanges a side-0 and a
 // side-1 vertex), with the engine's adaptive ruin-and-recreate (ALNS) on

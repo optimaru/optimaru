@@ -257,6 +257,10 @@ public:
         } else {
             const int new_unit = Traits::value_of(*solution_, entity_index);
             if (new_unit == pending_old_unit_) return;
+            // A move between two units reaches the member-change globals as one
+            // on_member_moved, after both touches; a lone leave or join as
+            // on_member_changed, inside its touch.
+            const bool moved = pending_old_unit_ >= 0 && new_unit >= 0;
             if (pending_old_unit_ >= 0) {
                 // Swap-remove via the tracked position (member order carries no
                 // meaning for assignment units).
@@ -267,12 +271,21 @@ public:
                 entity_pos_[last] = pos;
                 m.pop_back();
                 entity_pos_[entity_index] = -1;
-                touch_unit_member_changed(pending_old_unit_, entity_index, /*joined=*/false);
+                touch_unit_member_changed(pending_old_unit_, entity_index, /*joined=*/false,
+                                          /*notify_globals=*/!moved);
             }
             if (new_unit >= 0) {
                 entity_pos_[entity_index] = static_cast<int>(members_[new_unit].size());
                 members_[new_unit].push_back(entity_index);
-                touch_unit_member_changed(new_unit, entity_index, /*joined=*/true);
+                touch_unit_member_changed(new_unit, entity_index, /*joined=*/true,
+                                          /*notify_globals=*/!moved);
+            }
+            if (moved) {
+                for (GlobalConstraint<Solution>* global : member_change_globals_) {
+                    global->on_member_moved(*solution_, entity_index, pending_old_unit_,
+                                            members_[pending_old_unit_], new_unit,
+                                            members_[new_unit]);
+                }
             }
         }
     }
@@ -1485,7 +1498,7 @@ private:
     // assignment move path: `entity` just joined/left `unit` (members_ already
     // updated). Delta-capable constraints adjust the cached raw cost by the
     // marginal term; the rest fall back to a full unit re-cost.
-    void touch_unit_member_changed(int unit, int entity, bool joined) {
+    void touch_unit_member_changed(int unit, int entity, bool joined, bool notify_globals) {
         moved_since_reset_ = true;
         if (trial_active_ && !rollback_active_) save_unit_for_trial(unit);
         for (SharedConstraintContext* context : member_change_contexts_) {
@@ -1570,8 +1583,10 @@ private:
             hard_units_.add(hard_acc);
             unit_hard_[unit].add(hard_acc);
         }
-        for (GlobalConstraint<Solution>* global : member_change_globals_) {
-            global->on_member_changed(*solution_, unit, m, entity, joined);
+        if (notify_globals) {
+            for (GlobalConstraint<Solution>* global : member_change_globals_) {
+                global->on_member_changed(*solution_, unit, m, entity, joined);
+            }
         }
         if (batch_depth_ > 0) {
             if (!dirty_units_[unit]) {

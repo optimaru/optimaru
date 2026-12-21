@@ -15,8 +15,8 @@ namespace mc {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The six max-cut constraints, one small component each on the engine's
-// DecomposedObjective — the assembly path NEXT TO the monolithic
-// MaxCutIncrementalScoreCalculator, which stays the default fast path.
+// DecomposedObjective. Every solve searches on an assembly of them: the
+// default one (defaultConstraints()) or the caller's picks.
 //
 // Unit choice: the assignment shape's units are the two VALUES — unit 0 holds
 // the side-0 vertices, unit 1 the side-1 vertices (an unassigned vertex, -1,
@@ -30,11 +30,12 @@ namespace mc {
 //   differentPartitionPairsCost  different-side pairs with both endpoints on
 //                                this side                   (pair delta)
 //   partitionSizeBoundsCost      max(0, min - n) + max(0, n - max) for this
-//                                side's size n               (O(1) re-cost)
+//                                side's size n               (O(1) delta)
 // and two are statistics of the whole partition, GlobalConstraints fed by
 // on_member_changed (supports_member_change, O(1) / O(degree) per join/leave):
 //   partitionImbalanceCost       |n0 - n1|
-//   cutWeightCost                -(weight of the edges between the sides)
+//   cutWeightCost                -(weight of the edges between the sides);
+//                                a flip is one O(degree) on_member_moved
 //
 // Consequences of the unit choice (the engine convention, see the package
 // README): the exponent shapes each side's cost, not each 0/1 pair or vertex
@@ -44,7 +45,7 @@ namespace mc {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
+// no violation) in docs/extending.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. cutWeightCost is a reward (raw <= 0, never hard).
 //
@@ -55,7 +56,7 @@ namespace mc {
 // included) and the random-walk tests check it.
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (both solve() overloads and the monolithic path call it).
+// (both solve() overloads and the full recompute call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<MaxCutProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<MaxCutProblem>;

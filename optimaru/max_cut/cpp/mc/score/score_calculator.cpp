@@ -32,14 +32,14 @@ static_assert(kFixedWeight == FixedPartitionCost::kDefaultWeight &&
                       kSizeWeight == PartitionSizeBoundsCost::kDefaultWeight &&
                       kImbalanceWeight == PartitionImbalanceCost::kDefaultWeight &&
                       kCutWeight == CutWeightCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(FixedPartitionCost::kDefaultLevel == optimaru::Level::Hard &&
                       SamePartitionPairsCost::kDefaultLevel == optimaru::Level::Hard &&
                       DifferentPartitionPairsCost::kDefaultLevel == optimaru::Level::Hard &&
                       PartitionSizeBoundsCost::kDefaultLevel == optimaru::Level::Hard &&
                       PartitionImbalanceCost::kDefaultLevel == optimaru::Level::Soft &&
                       CutWeightCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes four hard constraints, then two soft ones");
+              "the full recompute assumes four hard constraints, then two soft ones");
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 

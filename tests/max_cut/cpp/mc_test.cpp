@@ -1,13 +1,14 @@
-// Monolithic-path tests, engine test/ style: check() + a non-zero exit on any
-// failure.
+// Score and solver tests, engine test/ style: check() + a non-zero exit on
+// any failure.
 //   (1) hand-calculated raw costs and scores, each on the full recompute AND
-//       the incremental calculator: a positive and a zero case per constraint,
-//       plus the edge cases (self-loops, parallel and zero-weight edges,
-//       self-pairs, the -1 rules)
-//   (2) incremental == full recompute across random flips, swaps and -1
-//       (unassigned) transitions on random instances using every fact: the
-//       score and every constraint's raw total after each move, each
-//       constraint non-zero at some point of the walk
+//       the default constraint assembly: a positive and a zero case per
+//       constraint, plus the edge cases (self-loops, parallel and zero-weight
+//       edges, self-pairs, the -1 rules)
+//   (2) the default assembly, kept up to date move by move, == full recompute
+//       across random flips, swaps and -1 (unassigned) transitions on random
+//       instances using every fact: the score and every constraint's unit
+//       costs after each move, each constraint non-zero at some point of the
+//       walk
 //   (3) the solver: ScoreChecks::Full (ALNS kicks included), the exact-size
 //       contract, pinning under multi-start, a worker exception rethrown, the
 //       zero budget, an empty graph, brute-force optima, reproducibility
@@ -22,8 +23,8 @@
 #include <string>
 #include <vector>
 
+#include "mc/constraints.hpp"
 #include "mc/model/domain.hpp"
-#include "mc/score/incremental_calculator.hpp"
 #include "mc/score/score_calculator.hpp"
 #include "mc/solver.hpp"
 #include "mc_fixtures.hpp"
@@ -34,15 +35,16 @@ using namespace mc_test;
 
 namespace {
 
-// The full recompute and a freshly reset incremental calculator on the
-// current partition; checks that they agree and returns the full one.
+// The full recompute and a freshly reset default assembly on the current
+// partition; checks that they agree and returns the full one.
 Score scoreBothWays(MaxCutProblem& problem, const std::string& label) {
     const Score full = ScoreCalculator::score(problem);
-    MaxCutIncrementalScoreCalculator incremental;
-    incremental.rebuild(problem);
-    const Score fast = incremental.score();
-    if (!sameScore(full, fast))
-        check(false, label + ": incremental " + fast.str() + " != full " + full.str());
+    DecomposedCalculator assembly;
+    addDefaultConstraints(assembly);
+    assembly.rebuild(problem);
+    const Score assembled = assembly.score();
+    if (!sameScore(full, assembled))
+        check(false, label + ": assembly " + assembled.str() + " != full " + full.str());
     return full;
 }
 
@@ -171,7 +173,7 @@ void verifyHandCalculated() {
         check(pairIs(raw.fixed, 0, 0), "-1: an unassigned fixed vertex is not off its side");
         check(pairIs(raw.size, 0, 1) && raw.imbalance == 1,
               "-1: the sizes count assigned vertices only");
-        expectScore(p, -2, 0.0, "-1 score, incremental == full");
+        expectScore(p, -2, 0.0, "-1 score, assembly == full");
     }
     {
         MaxCutProblem p = graph({}, {});
@@ -181,30 +183,21 @@ void verifyHandCalculated() {
 }
 
 // -------------------------------------------------------------------------
-// (2) Incremental == full recompute on random walks, per constraint.
+// (2) The default assembly == full recompute on random walks, per constraint.
 // -------------------------------------------------------------------------
-bool sameTotals(const MaxCutIncrementalScoreCalculator::Totals& totals, const RawCosts& raw) {
-    return totals.fixed == raw.fixedTotal() && totals.same == raw.sameTotal() &&
-           totals.different == raw.differentTotal() && totals.size[0] == raw.size[0] &&
-           totals.size[1] == raw.size[1] && totals.imbalance == raw.imbalance &&
-           totals.cut == raw.cut;
-}
-
-void verifyIncrementalWalk() {
-    std::printf("== (2) Incremental == full recompute on random walks, per constraint ==\n");
-    // The catalog order; nonZero counts the steps on which each raw cost was
-    // non-zero, so a constraint the walk never exercises fails the test.
-    const char* const names[] = {"fixedPartitionCost",          "samePartitionPairsCost",
-                                 "differentPartitionPairsCost", "partitionSizeBoundsCost",
-                                 "partitionImbalanceCost",      "cutWeightCost"};
-    int nonZero[6] = {0, 0, 0, 0, 0, 0};
+void verifyAssemblyWalk() {
+    std::printf("== (2) Default assembly == full recompute on random walks, per constraint ==\n");
+    // nonZero counts the steps on which each raw cost was non-zero, so a
+    // constraint the walk never exercises fails the test.
+    int nonZero[kConstraintCount] = {};
     int mismatches = 0;
     int costMismatches = 0;
     int steps = 0;
     for (std::uint64_t seed = 1; seed <= 12; ++seed) {
         MaxCutProblem p = randomInstance(1 + static_cast<int>((seed * 7) % 40), seed, 0.1);
         ScoreCalculator::prepare(p);
-        MaxCutIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<MaxCutProblem> editor(p, calculator);
         MaxCutProblem shadow = p;
         std::mt19937_64 rng(seed * 101);
@@ -231,30 +224,34 @@ void verifyIncrementalWalk() {
             shadow.side = p.side;
             const Score full = ScoreCalculator::score(shadow);
             const RawCosts raw = ScoreCalculator::rawCosts(shadow);
-            const Score incremental = editor.score();
-            if (!sameScore(full, incremental) && ++mismatches <= 3) {
-                std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
-                            static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
+            const Score live = editor.score();
+            if (!sameScore(full, live) && ++mismatches <= 3) {
+                std::printf("  MISMATCH seed %llu step %d: assembly=%s full=%s\n",
+                            static_cast<unsigned long long>(seed), step, live.str().c_str(),
                             full.str().c_str());
             }
-            // Per constraint, so opposite errors in two terms cannot cancel
-            // out and the weight-0 imbalance is checked too.
-            if (!sameTotals(calculator.totals(), raw) && ++costMismatches <= 3) {
+            // Per constraint and side, so opposite errors in two terms cannot
+            // cancel out and the weight-0 imbalance is checked too.
+            if (unitCosts(calculator) != expectedUnitCosts(raw) && ++costMismatches <= 3) {
                 std::printf("  RAW COST MISMATCH seed %llu step %d\n",
                             static_cast<unsigned long long>(seed), step);
             }
-            const std::int64_t costs[6] = {raw.fixedTotal(), raw.sameTotal(), raw.differentTotal(),
-                                           raw.sizeTotal(),  raw.imbalance,   raw.cut};
-            for (int c = 0; c < 6; ++c) nonZero[c] += costs[c] != 0 ? 1 : 0;
+            const std::vector<std::vector<double>> costs = expectedUnitCosts(raw);
+            for (std::size_t c = 0; c < costs.size() && c < kConstraintCount; ++c) {
+                bool any = false;
+                for (const double cost : costs[c]) any = any || cost != 0.0;
+                nonZero[c] += any ? 1 : 0;
+            }
         }
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(mismatches == 0, std::to_string(steps) + " random moves, assembly == full recompute");
     check(costMismatches == 0, std::to_string(steps) +
-                                       " random moves, every constraint's incremental raw total == "
+                                       " random moves, every constraint's unit costs == "
                                        "the full recompute's");
-    for (int c = 0; c < 6; ++c) {
-        check(nonZero[c] > 0, std::string(names[c]) + " non-zero on " + std::to_string(nonZero[c]) +
-                                      "/" + std::to_string(steps) + " steps of the walk");
+    for (std::size_t c = 0; c < kConstraintCount; ++c) {
+        check(nonZero[c] > 0, std::string(kConstraintNames[c]) + " non-zero on " +
+                                      std::to_string(nonZero[c]) + "/" + std::to_string(steps) +
+                                      " steps of the walk");
     }
     std::printf("\n");
 }
@@ -506,7 +503,7 @@ void verifySolver() {
 
 int main() {
     verifyHandCalculated();
-    verifyIncrementalWalk();
+    verifyAssemblyWalk();
     verifySolver();
     if (failures) {
         std::printf("%d check(s) FAILED\n", failures);
