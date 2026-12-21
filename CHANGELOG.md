@@ -63,6 +63,17 @@ GitHub Pages copy of the docs is indexed again.
   instances of that class tie at 5 and 10 seconds on three other seeds. The comparisons of raw totals in the
   tests read one list of constraint names. The extending guide is measured again: step 3 adds
   the raw total to the full recompute, and step 5 weighs it.
+- **Quadratic assignment has one scoring path.** `solve(problem)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own
+  incremental calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is
+  checked against, and gives `calculate_score` and the final score). The old calculator took
+  about 1.26 times the steps per second (4.15 against 3.29 million on the 40-facility instance of
+  the extending guide, in CPU time on a busy machine), on the same search and the same final
+  score. On QAPLIB's 33 instances of 30 to 50 facilities, two seeds each, the default solve before
+  and after ends on the same cost in 64 of 66 runs at 2 seconds, 65 at 10 seconds and all 66 at
+  30 seconds; the others were 0.17 to 0.66 percent higher. The C++ tests compare the assembly's
+  raw totals with the full recompute's through one list of constraint names. The extending guide
+  is measured again: step 3 adds the raw total to the full recompute, and step 5 weighs it.
 - **Assembly line balancing has one scoring path.** `solve(line)` without constraints now
   searches on the default constraint assembly, as a solve with picks does, and its own
   incremental calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is
