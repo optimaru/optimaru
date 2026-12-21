@@ -249,6 +249,7 @@ void verifyIncremental() {
     for (int i = 0; i < static_cast<int>(s.shifts.size()); ++i)
         s.shifts[i].employeeIndex = i % employeeCount;
 
+    ScoreCalculator::prepare(s);  // the skill masks the components read
     DecomposedCalculator calc;
     addDefaultConstraints(calc);
     optimaru::Editor<EmployeeSchedule> editor(s, calc);
