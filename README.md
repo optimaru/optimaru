@@ -44,70 +44,30 @@ browser, or [run the Python notebook](https://colab.research.google.com/github/o
 Five trucks serve 50 customers across four delivery windows with a five-second solve budget.
 [Static route map](docs/assets/vehicle-routing-routes.png).*
 
-## Routing benchmarks
+## Benchmarks
 
-Mean percentage gap to the best-known solution (lower is better). Both solvers completed every
-instance with a 30-second budget per run, one thread per solver and seed 0. The optimaru runs
-used version 0.19.1 and were measured on 2026-12-17. The
-[benchmark session notes](benchmarks/README.md#publishing-results) record the engine version and
-how the runs shared the machine.
+<!-- The Enterprise column and the larger-instance counts are copied from the homepage's
+     src/data/enterpriseResults.ts and enterpriseBenchmark.ts (optimaru/homepage); update them together. -->
 
-| Dataset | Instances | optimaru | OR-Tools Routing |
-| --- | ---: | ---: | ---: |
-| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | 1.42% | 6.19% |
-| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | 0.14% | 0.48% |
-| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | 0.63% | 1.78% |
-| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | 5.74% | 13.11% |
+Mean percentage gap to the best-known solution (lower is better), on every instance of each
+set: this open-source engine, the Enterprise edition
+([Solving on the optimaru API](#solving-on-the-optimaru-api)) and OR-Tools Routing. One run per
+instance with a 30-second budget and one thread (seed 0 for optimaru and OR-Tools), on one
+machine, measured on 2026-12-17 (optimaru 0.19.1, Enterprise built on 0.19.0, OR-Tools 9.15).
 
-See the [routing benchmark methodology and reproduction commands](benchmarks/vehicle-routing/README.md)
-and the [benchmark suites for other use cases](benchmarks/README.md).
+| Dataset | Instances | optimaru | Enterprise | OR-Tools |
+| --- | ---: | ---: | ---: | ---: |
+| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | 1.42% | **0.51%** | 6.19% |
+| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | 0.14% | **0.00%** | 0.48% |
+| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | 0.63% | **0.08%** | 1.78% |
+| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | 5.74% | **2.75%** | 13.11% |
 
-## Enterprise benchmark
-
-<!-- Copied from the homepage's src/data/enterpriseBenchmark.ts (optimaru/homepage); update both together. -->
-
-The Enterprise edition ([Solving on the optimaru API](#solving-on-the-optimaru-api)) against
-this open-source engine, on 16 of the 24 use cases. The instances come from the same generators as
-the [benchmark suites](benchmarks/README.md), mostly larger than theirs, and every solution was
-re-scored by the same evaluators. Both editions ran in the same container image on one machine,
-one thread per run, seeds 1 and 2 (each seed's run counts on its own), measured on 2026-12-14.
-The open-source column is release 0.18.5 and the Enterprise edition was built on it; later
-releases of either may differ. Enterprise was called through the API as a customer calls it,
-and its time limit includes the time the job waited in the queue, so the wait counts against it.
-
-Runs are compared level by level (hard before soft). The mean cost change is the mean of
-(open source − Enterprise) / open source on the lowest level, over the runs whose higher levels
-are equal; positive means Enterprise found the cheaper solutions.
-
-| Use case | Instances | Time limit | Enterprise better | Same | Open source better | Mean cost change |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Vehicle routing | CVRPLIB Set X, 100 to 491 visits | 30 s | 20 | 0 | 0 | 0.87% |
-| Facility location | 1,200 to 4,000 consumers | 20 s | 24 | 0 | 0 | 1.29% |
-| Bed allocation | 855 to 2,701 stays | 30 s | 24 | 0 | 0 | 4.02% |
-| Semiconductor scheduling | 36 to 64 lots | 30 s | 18 | 0 | 0 | 5.73% |
-| Max-cut | 400 to 1,600 vertices | 30 s | 24 | 0 | 0 | 0.65% |
-| Quadratic assignment | 30 to 100 facilities | 30 s | 20 | 0 | 0 | 1.02% |
-| Order picking | 469 to 1,162 picks | 10 s | 23 | 0 | 1 | 0.16% |
-| Sports league scheduling | 18 to 24 teams | 30 s | 23 | 0 | 1 | 5.49% |
-| Conference scheduling | 266 to 740 talks | 30 s | 22 | 0 | 2 | 0.67% |
-| Employee scheduling | 1,344 to 2,520 shifts | 30 s | 21 | 3 | 0 | <0.01% |
-| Tournament scheduling | 16 to 30 teams | 30 s | 20 | 4 | 0 | 66.15% |
-| Project job scheduling | PSPLIB j90 and j120 | 30 s | 16 | 4 | 0 | 0.00% |
-| Pickup and delivery | 50 to 400 requests | 30 s | 14 | 5 | 1 | 0.84% |
-| Maintenance scheduling | 120 to 240 jobs | 30 s | 18 | 0 | 6 | 5.29% |
-| Meeting scheduling | 240 to 480 meetings | 30 s | 9 | 0 | 3 | 0.73% |
-| Food packaging | 350 to 1,000 jobs | 30 s | 5 | 0 | 3 | 0.19% |
-| **Total** | 334 runs | | **301** | **16** | **17** | |
-
-Employee and project job scheduling win at a higher level of the score, which the mean cost
-change does not show. Tournament scheduling's large change comes from instances where Enterprise
-brought the cost to zero. The four runs on the two largest pickup and delivery instances
-(400 requests) were larger than one API request may be, so they used the Enterprise build
-directly on the same machine. The other eight use cases are left out because their benchmark
-instances are below the sizes where the Enterprise edition changes its search, not because of
-their results; there it solves as this engine does. The
-[Enterprise benchmark page](https://optimaru.com/en/benchmarks/enterprise/) has the per-instance
-results, the comparison with OR-Tools CP-SAT and the instances to download.
+On larger instances of 16 use cases (334 runs, 2026-12-14, release 0.18.5), Enterprise found
+the better solution in 301 runs, the same in 16 and a worse one in 17. The
+[benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance with
+all three solvers; [`benchmarks/`](benchmarks/README.md) has the method and the commands to
+reproduce the open-source and OR-Tools columns
+([routing](benchmarks/vehicle-routing/README.md)).
 
 ## Use cases
 
@@ -345,7 +305,8 @@ Then, in a real use case:
 | --- | --- | --- |
 | A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/constraints/`, a line in `defaultConstraints()`, a spec class in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
 | A move | one `MoveOperator` with `apply()` and `undo_last()`, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
-| A ruin operator or a construction heuristic | a `RuinOperator`, or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
+| A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
+| A ruin operator or a construction heuristic | a `RuinOperator` (alone, or paired with one repair as a move by `add_ruin_recreate_move()`), or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [A ruin and a repair as one move](docs/extending.md#a-ruin-and-a-repair-as-one-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
 
 Each use case also has a worked example in its own files, `docs/use-cases/<slug>/extending.md`
 ([bed allocation's](docs/use-cases/bed-allocation/extending.md), for one): a constraint changed
@@ -370,18 +331,6 @@ export OPTIMARU_USE_CASES=knapsack         # or build only the use cases you wor
 uv sync && uv run pytest tests/knapsack    # (uv rebuilds when the variable changes)
 cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + use-case C++ tests
 ```
-
-## Benchmarks
-
-[`benchmarks/README.md`](benchmarks/README.md) lists every comparison. In
-short: every use case but vehicle routing is compared with OR-Tools CP-SAT on
-the same instances and rescored by the use case's own evaluator (container
-loading: by where the items stand, since its CP-SAT model places them freely); vehicle
-routing is compared with the OR-Tools Routing solver on CVRPLIB Set X and
-Augerat's Set A, and with time windows on Solomon's and Gehring & Homberger's
-VRPTW instances. Pickup & delivery, project-job scheduling, bin
-packing, quadratic assignment and assembly-line balancing also run on public
-instance sets (Li & Lim, RG30, Falkenauer, QAPLIB, SALBP).
 
 ## Features
 
@@ -548,6 +497,12 @@ core/optimaru/
 │   │                             to and from the engine's Score
 │   ├── objective.hpp             Objective: the incremental scoring contract
 │   ├── decomposed_objective.hpp  per-unit and global constraint plugins
+│   ├── context_global.hpp        base of globals that read one shared context
+│   ├── occupancy_grid.hpp        members per (resource, time cell): the pairs a
+│   │                             join or leave makes or breaks
+│   ├── run_rows.hpp              runs of occupied positions, repriced one run
+│   │                             at a time
+│   ├── fairness.hpp              unfairness of a load from its running sums
 │   └── constraint_assembly.hpp   default constraint set: weight / level /
 │                                 exponent / offset / clip / drop by name,
 │                                 repeated instances, info() catalog
@@ -583,6 +538,7 @@ core/optimaru/
 │   │                             (Solver::run) draws; it holds no loop of its own
 │   ├── operators.hpp             the plugin points for custom operators
 │   │                             (MoveOperator / RuinOperator)
+│   ├── move_extension.hpp        moves a build adds to a use case's search
 │   ├── move_table.hpp            the step's one draw among every move: each
 │   │                             strategy, use-case move and small move
 │   ├── moves/                    the ordinary small moves, one file each:

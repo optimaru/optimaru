@@ -232,8 +232,8 @@ that shared the machine at once; the homepage gets them in
 `src/data/benchmarkBudgets.ts`.
 A refresh may cover some data sets only: the others keep their text and their
 date. Update the matching rows and run conditions in the
-[repository README routing table](../README.md#routing-benchmarks) when publishing new
-30-second routing results. The knapsack and max-cut guides also quote results by hand in
+[repository README benchmark table](../README.md#benchmarks) when publishing new
+30-second routing results (its Enterprise column is copied from the homepage data). The knapsack and max-cut guides also quote results by hand in
 their "Latest run" lines.
 
 The published numbers are single runs on one machine, one Apple M4 Max Mac (16 cores), and
