@@ -13,7 +13,7 @@ namespace qap {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/: it
 // starts from a complete permutation (the identity, or a warm-start seed that
-// must be a bijection), wires up the incremental score calculator and
+// must be a bijection), scores on the default constraint assembly and
 // delegates the search to optimaru::Solver<QuadraticAssignmentProblem> —
 // SWAP moves only (two facilities exchange their locations), so every state
 // the search visits is a permutation, judged by the configured acceptor

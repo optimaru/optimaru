@@ -3,7 +3,6 @@
 
 add_library(qap_core
     qap/score/score_calculator.cpp
-    qap/score/incremental_calculator.cpp
     qap/solver.cpp
 )
 target_include_directories(qap_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -23,7 +22,7 @@ target_compile_options(qap_test PRIVATE -Wall -Wextra)
 
 # Plugin-assembly path (qap/constraints.hpp): the same score decomposed into
 # one component per constraint on the engine's DecomposedObjective,
-# checked bit-for-bit against the monolithic calculators.
+# checked bit-for-bit against the full recompute.
 add_executable(qap_plugin_test ${OPTIMARU_TESTS_DIR}/quadratic_assignment/cpp/qap_plugin_test.cpp)
 target_link_libraries(qap_plugin_test PRIVATE qap_core)
 target_compile_options(qap_plugin_test PRIVATE -Wall -Wextra)

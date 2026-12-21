@@ -17,9 +17,8 @@ namespace qap {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The five quadratic-assignment constraints, one small component each on the
-// engine's DecomposedObjective — an assembly path NEXT TO the
-// monolithic QuadraticAssignmentIncrementalScoreCalculator, which stays the
-// tuned default fast path.
+// engine's DecomposedObjective. Every solve searches on an assembly of them:
+// the default one (defaultConstraints()) or the caller's picks.
 //
 // Unit choice: the assignment shape's unit is the VALUE, i.e. one LOCATION;
 // its members are the facilities standing there (exactly one in a bijection).
@@ -39,7 +38,7 @@ namespace qap {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
+// no violation) in docs/extending.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. The objectives are not validated >= 0 (flows,
 // distances and direct costs are plain integers), so they may be negative: a
@@ -53,7 +52,7 @@ namespace qap {
 // not there counts 1 (an empty fixed location is a broken pin).
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (the solve() overloads and the monolithic path both call it).
+// (the solve() overloads and the full recompute both call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<QuadraticAssignmentProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<QuadraticAssignmentProblem>;

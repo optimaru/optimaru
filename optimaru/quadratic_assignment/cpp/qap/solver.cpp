@@ -10,7 +10,7 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/accept/acceptors.hpp"
-#include "qap/score/incremental_calculator.hpp"
+#include "qap/constraints.hpp"
 #include "qap/score/score_calculator.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
@@ -99,12 +99,15 @@ void Solver::solve(QuadraticAssignmentProblem& problem) {
     if (start(problem)) {
         // Independent parallel starts through the engine's own multi-start:
         // no custom operator is registered, so the worker threads run exactly
-        // the same search (seed + i each).
+        // the same search (seed + i each), each on its own default constraint
+        // assembly.
         const int starts = std::max(1, config_.parallel_solver_count);
         optimaru::Solver<QuadraticAssignmentProblem> engine(
                 engineConfigOf(config_, problem, starts, seeded));
         engine.solve_multistart(problem, [] {
-            return std::make_unique<QuadraticAssignmentIncrementalScoreCalculator>();
+            auto calculator = std::make_unique<DecomposedCalculator>();
+            addDefaultConstraints(*calculator);
+            return calculator;
         });
     }
     requireBijection(problem);

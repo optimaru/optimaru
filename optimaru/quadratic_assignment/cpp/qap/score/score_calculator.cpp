@@ -19,7 +19,7 @@ namespace qap {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so both levels are computed in
 // int64 exactly.
 constexpr auto kPinnedWeight = static_cast<std::int64_t>(PinnedAssignmentsCost::kDefaultWeight);
@@ -33,13 +33,13 @@ static_assert(kPinnedWeight == PinnedAssignmentsCost::kDefaultWeight &&
                       kCapacityWeight == LocationCapacityCost::kDefaultWeight &&
                       kAssignmentWeight == AssignmentCost::kDefaultWeight &&
                       kFlowWeight == FlowDistanceCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(PinnedAssignmentsCost::kDefaultLevel == optimaru::Level::Hard &&
                       ForbiddenAssignmentsCost::kDefaultLevel == optimaru::Level::Hard &&
                       LocationCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       AssignmentCost::kDefaultLevel == optimaru::Level::Soft &&
                       FlowDistanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes the default levels");
+              "the full recompute assumes the default levels");
 
 void requireSquare(const std::vector<std::vector<std::int64_t>>& matrix, int n, const char* what) {
     if (static_cast<int>(matrix.size()) != n) {
