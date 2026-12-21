@@ -209,9 +209,6 @@ BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conf
     return p;
 }
 
-const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost", "itemConflictCost",
-                                        "usedBinsCost"};
-
 // After every move the default assembly's score AND each constraint's
 // running raw total must equal the full recompute's, and every constraint
 // must be non-zero at some point (so none of the four is compared at 0 only).
@@ -230,7 +227,7 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     int mismatches = 0;
     int costMismatches = 0;
-    int nonZero[4] = {0, 0, 0, 0};
+    std::vector<int> nonZero(kConstraintCount, 0);
     const int steps = 5000;
     for (int step = 0; step < steps; ++step) {
         const double r = unit(rng);
@@ -267,7 +264,13 @@ void verifyIncremental() {
         }
         const std::vector<double> expected = asList(ScoreCalculator::rawCosts(shadow));
         const std::vector<double> running = rawTotals(calc);
-        for (int c = 0; c < 4; ++c) {
+        if (running.size() != kConstraintCount || expected.size() != kConstraintCount) {
+            if (++costMismatches <= 3)
+                std::printf("  COST MISMATCH @step %d: %zu totals, %zu expected, %zu names\n", step,
+                            running.size(), expected.size(), kConstraintCount);
+            continue;
+        }
+        for (std::size_t c = 0; c < kConstraintCount; ++c) {
             if (running[c] != expected[c] && ++costMismatches <= 3) {
                 std::printf("  COST MISMATCH @step %d: %s assembly=%g full=%g\n", step,
                             kConstraintNames[c], running[c], expected[c]);
@@ -279,7 +282,7 @@ void verifyIncremental() {
           label + ": " + std::to_string(steps) + " random moves, assembly == full recompute");
     check(costMismatches == 0,
           label + ": every constraint's raw total == the full recompute's after each move");
-    for (int c = 0; c < 4; ++c) {
+    for (std::size_t c = 0; c < kConstraintCount; ++c) {
         check(nonZero[c] > 0, label + ": " + kConstraintNames[c] + " non-zero at " +
                                       std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
                                       " steps");

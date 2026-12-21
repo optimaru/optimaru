@@ -110,9 +110,6 @@ Score scoreWith(DecomposedCalculator& calculator, BinPackingProblem& p) {
     return calculator.score();
 }
 
-const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost", "itemConflictCost",
-                                        "usedBinsCost"};
-
 // The raw unit costs of every component, in assembly (catalog) order.
 std::vector<std::vector<double>> unit_costs(const DecomposedCalculator& calculator) {
     std::vector<std::vector<double>> costs;
@@ -182,7 +179,7 @@ void walkIncremental(bool shaped) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     int mismatches = 0;
     int costMismatches = 0;
-    int nonZero[4] = {0, 0, 0, 0};
+    std::vector<int> nonZero(kConstraintCount, 0);
     const int steps = 5000;
     for (int step = 0; step < steps; ++step) {
         const double r = unit(rng);
@@ -226,7 +223,7 @@ void walkIncremental(bool shaped) {
                          rawTotals(calculator) == asList(ScoreCalculator::rawCosts(shadow));
         if (!costsAgree && ++costMismatches <= 3)
             std::printf("  UNIT COST MISMATCH @step %d\n", step);
-        for (std::size_t c = 0; c < expected.size() && c < 4; ++c) {
+        for (std::size_t c = 0; c < expected.size() && c < kConstraintCount; ++c) {
             if (std::any_of(expected[c].begin(), expected[c].end(),
                             [](double cost) { return cost != 0.0; }))
                 ++nonZero[c];
@@ -235,7 +232,7 @@ void walkIncremental(bool shaped) {
     check(mismatches == 0, label + ": " + std::to_string(steps) +
                                    " random moves, plugin incremental == full recompute");
     check(costMismatches == 0, label + ": every unit cost == a fresh assembly's after each move");
-    for (int c = 0; c < 4; ++c) {
+    for (std::size_t c = 0; c < kConstraintCount; ++c) {
         check(nonZero[c] > 0, label + ": " + kConstraintNames[c] + " non-zero at " +
                                       std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
                                       " steps");

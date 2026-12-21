@@ -2,12 +2,20 @@
 #ifndef BP_TEST_FIXTURES_HPP
 #define BP_TEST_FIXTURES_HPP
 
+#include <cstddef>
+#include <iterator>
 #include <vector>
 
 #include "bp/constraints.hpp"
 #include "bp/score/score_calculator.hpp"
 
 namespace bp_fixtures {
+
+// The default constraints, in catalog order: the order of rawTotals() and
+// asList().
+inline const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost",
+                                               "itemConflictCost", "usedBinsCost"};
+inline constexpr std::size_t kConstraintCount = std::size(kConstraintNames);
 
 // Each component's unit costs summed, in assembly (catalog) order: the full
 // recompute's RawCosts in list form.
