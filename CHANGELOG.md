@@ -10,6 +10,12 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Project job scheduling derives the dates once per score.** The three constraints of the
+  assembly that read the date chain each derived it for themselves; they now read one shared
+  context, `ScheduleDates`, which hears every change and derives the chain at most once per
+  score. The assembly runs 1.73 million steps per second on the demo, up from 1.42, and 0.65 on
+  the benchmark's `medium` instance, up from 0.54, on the same scores. The extending guide is
+  measured again.
 - **One base for globals that read a shared context.** `optimaru::ContextGlobalConstraint<Solution,
   Context>` and `optimaru::ResetOnceContext` (`score/context_global.hpp`) create, bind and reset
   a shared context once per calculator reset and send its globals no change; a subclass writes
