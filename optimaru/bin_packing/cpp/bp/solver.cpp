@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "bp/constraints.hpp"
 #include "bp/construct/construction.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
-#include "bp/score/incremental_calculator.hpp"
 #include "bp/search/moves/moves.hpp"
 #include "bp/score/score_calculator.hpp"
 #include "optimaru/solver.hpp"
@@ -71,8 +71,8 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
 // Shared engine wiring for both solve() overloads: late-acceptance local
 // search (+ ALNS kicks), plus the domain's macro moves (bp/search/moves/moves.hpp), its
 // rule for steps that keep the score (bp/accept/fill_late_acceptance.hpp) and
-// value recommender, driven by whichever calculator the caller brought (the monolithic
-// incremental one, or a plugin assembly). The engine's construction heuristic
+// value recommender, driven by the constraint assembly: the default one or the
+// caller's. The engine's construction heuristic
 // finds nothing left to place: constructBins assigned every item.
 void runEngine(const Solver::Config& config, BinPackingProblem& problem,
                optimaru::Objective<BinPackingProblem>& calculator, bool built) {
@@ -135,16 +135,18 @@ void compactIfMoved(BinPackingProblem& problem, const std::vector<int>& start) {
     if (problem.assignment() != start) compactBins(problem);
 }
 
-// One start on a prepared problem, scored by the monolithic calculators.
+// One start on a prepared problem, on the default constraint assembly.
 void searchOneStart(const Solver::Config& config, BinPackingProblem& problem,
                     const std::vector<int>& order) {
     const bool built = optimaru::nothing_placed(problem);
     constructBins(problem, order);
     const std::vector<int> start = problem.assignment();
-    BinPackingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, built);
     compactIfMoved(problem, start);
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: the full recompute, which scores the default
+    // constraints exactly as the default assembly does.
     problem.score = ScoreCalculator::score(problem);
 }
 

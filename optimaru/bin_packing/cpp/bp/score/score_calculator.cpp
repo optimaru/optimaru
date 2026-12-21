@@ -16,7 +16,7 @@ namespace bp {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so both levels are computed in
 // int64 exactly.
 constexpr auto kBinCapacityWeight = static_cast<std::int64_t>(BinCapacityCost::kDefaultWeight);
@@ -27,7 +27,7 @@ static_assert(kBinCapacityWeight == BinCapacityCost::kDefaultWeight &&
                       kColorConflictWeight == ColorConflictCost::kDefaultWeight &&
                       kItemConflictWeight == ItemConflictCost::kDefaultWeight &&
                       kUsedBinsWeight == UsedBinsCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 
 }  // namespace
 

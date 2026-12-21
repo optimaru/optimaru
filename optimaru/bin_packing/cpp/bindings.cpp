@@ -137,7 +137,7 @@ PYBIND11_MODULE(_core, m) {
                     py::arg("assignment"));
 
     // Full recompute of the Score (also stores problem.score).
-    // constraints=None scores the default set (the monolithic calculator,
+    // constraints=None scores the default set (the full recompute,
     // which knows the default picks only); a list scores exactly those picks
     // on the assembly path (see optimaru.bin_packing.constraints), a name picked
     // several times once per pick.

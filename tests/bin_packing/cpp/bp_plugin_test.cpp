@@ -1,9 +1,9 @@
 // Plugin-assembly (bp/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute bit for bit on 500 random
 //       assignments (unassigned items, colours, duplicated conflicts), and
-//       each constraint's unit costs sum to the monolith's raw total
+//       each constraint's unit costs sum to the full recompute's raw total
 //   (b) incremental == full recompute across 5000 random moves driven
 //       through the engine's Editor protocol (plugin path), for the
 //       default assembly and for one with exponents != 1 on the delta-path
@@ -55,7 +55,10 @@
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
+#include "bp_fixtures.hpp"
+
 using namespace bp;
+using namespace bp_fixtures;
 
 namespace {
 
@@ -107,30 +110,11 @@ Score scoreWith(DecomposedCalculator& calculator, BinPackingProblem& p) {
     return calculator.score();
 }
 
-const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost", "itemConflictCost",
-                                        "usedBinsCost"};
-
 // The raw unit costs of every component, in assembly (catalog) order.
 std::vector<std::vector<double>> unit_costs(const DecomposedCalculator& calculator) {
     std::vector<std::vector<double>> costs;
     for (const auto& entry : calculator.constraint_costs()) costs.push_back(entry.unit_costs);
     return costs;
-}
-
-// Each component's unit costs summed: the monolith's RawCosts in list form.
-std::vector<double> sums(const std::vector<std::vector<double>>& costs) {
-    std::vector<double> out;
-    for (const std::vector<double>& units : costs) {
-        double total = 0.0;
-        for (double cost : units) total += cost;
-        out.push_back(total);
-    }
-    return out;
-}
-
-std::vector<double> asList(const RawCosts& raw) {
-    return {static_cast<double>(raw.binCapacity), static_cast<double>(raw.colorConflict),
-            static_cast<double>(raw.itemConflict), static_cast<double>(raw.usedBins)};
 }
 
 // The defaults, or the defaults shaped so that the two delta-path components
@@ -150,10 +134,10 @@ void assemble(DecomposedCalculator& calculator, bool shaped) {
 }
 
 // -------------------------------------------------------------------------
-// (a) default assembly == monolith
+// (a) default assembly == full recompute
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) default assembly == monolithic score ==\n");
+    std::printf("== (a) default assembly == full recompute ==\n");
     BinPackingProblem p = randomInstance(24, 3, 4, 20);
     std::mt19937_64 rng(9);
     int mismatches = 0;
@@ -163,18 +147,18 @@ void verifyAssemblyParity() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score plugin = scoreWith(calculator, p);
-        const Score monolith = ScoreCalculator::score(p);
-        if (!sameScore(plugin, monolith) && ++mismatches <= 3) {
-            std::printf("  MISMATCH trial %d: plugin=%s monolith=%s\n", trial, plugin.str().c_str(),
-                        monolith.str().c_str());
+        const Score full = ScoreCalculator::score(p);
+        if ((plugin.hard != full.hard || plugin.soft != full.soft) && ++mismatches <= 3) {
+            std::printf("  MISMATCH trial %d: plugin=%s full=%s\n", trial, plugin.str().c_str(),
+                        full.str().c_str());
         }
-        if (sums(unit_costs(calculator)) != asList(ScoreCalculator::rawCosts(p)) &&
-            ++costMismatches <= 3)
+        if (rawTotals(calculator) != asList(ScoreCalculator::rawCosts(p)) && ++costMismatches <= 3)
             std::printf("  RAW COST MISMATCH trial %d\n", trial);
     }
-    check(mismatches == 0, "500 random assignments, plugin == monolith");
+    check(mismatches == 0, "500 random assignments, plugin == full recompute");
     check(costMismatches == 0,
-          "500 random assignments, each constraint's unit costs sum to the monolith's raw total");
+          "500 random assignments, each constraint's unit costs sum to the full recompute's raw "
+          "total");
     std::printf("\n");
 }
 
@@ -195,7 +179,7 @@ void walkIncremental(bool shaped) {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     int mismatches = 0;
     int costMismatches = 0;
-    int nonZero[4] = {0, 0, 0, 0};
+    std::vector<int> nonZero(kConstraintCount, 0);
     const int steps = 5000;
     for (int step = 0; step < steps; ++step) {
         const double r = unit(rng);
@@ -225,9 +209,9 @@ void walkIncremental(bool shaped) {
         assemble(fresh, shaped);
         const Score full = scoreWith(fresh, shadow);
         const Score incremental = editor.score();
-        // The default assembly must also match the monolith's full recompute.
-        const bool monolithAgrees = shaped || sameScore(full, ScoreCalculator::score(shadow));
-        if ((!sameScore(full, incremental) || !monolithAgrees) && ++mismatches <= 3) {
+        // The default assembly must also match ScoreCalculator's full recompute.
+        const bool recomputeAgrees = shaped || sameScore(full, ScoreCalculator::score(shadow));
+        if ((!sameScore(full, incremental) || !recomputeAgrees) && ++mismatches <= 3) {
             std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
@@ -235,10 +219,11 @@ void walkIncremental(bool shaped) {
         const std::vector<std::vector<double>> expected = unit_costs(fresh);
         bool costsAgree = costs == expected;
         if (!shaped)
-            costsAgree = costsAgree && sums(costs) == asList(ScoreCalculator::rawCosts(shadow));
+            costsAgree = costsAgree &&
+                         rawTotals(calculator) == asList(ScoreCalculator::rawCosts(shadow));
         if (!costsAgree && ++costMismatches <= 3)
             std::printf("  UNIT COST MISMATCH @step %d\n", step);
-        for (std::size_t c = 0; c < expected.size() && c < 4; ++c) {
+        for (std::size_t c = 0; c < expected.size() && c < kConstraintCount; ++c) {
             if (std::any_of(expected[c].begin(), expected[c].end(),
                             [](double cost) { return cost != 0.0; }))
                 ++nonZero[c];
@@ -247,7 +232,7 @@ void walkIncremental(bool shaped) {
     check(mismatches == 0, label + ": " + std::to_string(steps) +
                                    " random moves, plugin incremental == full recompute");
     check(costMismatches == 0, label + ": every unit cost == a fresh assembly's after each move");
-    for (int c = 0; c < 4; ++c) {
+    for (std::size_t c = 0; c < kConstraintCount; ++c) {
         check(nonZero[c] > 0, label + ": " + kConstraintNames[c] + " non-zero at " +
                                       std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
                                       " steps");

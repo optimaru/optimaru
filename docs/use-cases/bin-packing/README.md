@@ -131,8 +131,8 @@ bp.solve(problem, constraints=[
 ```
 
 `bp.constraint_costs(problem, picks)` and `bp.calculate_score(problem, picks)` take the
-same picks (the second keyed `used_bins_cost#2`); only `constraints=None` uses the
-monolithic calculator. The CP-SAT reference takes integral offsets.
+same picks (the second keyed `used_bins_cost#2`); `constraints=None` scores with the
+full recompute. The CP-SAT reference takes integral offsets.
 
 ## C++
 
@@ -141,10 +141,9 @@ monolithic calculator. The CP-SAT reference takes integral offsets.
   `color_conflict_cost.hpp`, `item_conflict_cost.hpp`, `used_bins_cost.hpp`
   (+ `common.hpp`); `optimaru/bin_packing/cpp/bp/constraints.hpp` assembles the default set
   (`defaultConstraints()`)
-- `score_calculator` — full recompute (the reference) and `prepare()` (fact checks,
-  colour classes, resolved conflict pairs)
-- `incremental_calculator` — before/after hooks, O(1) plus the moved item's conflict
-  partners per move
+- `score_calculator` — full recompute (the reference the default assembly is checked
+  against, and the final score of a default solve) and `prepare()` (fact checks, colour
+  classes, resolved conflict pairs)
 - `construction` — best-fit decreasing around a seed, compaction
 - `optimaru/bin_packing/cpp/bp/search/moves/moves.hpp` — the domain's macro moves, `EmptyBinMove`, `RepackMove`
   and `TradeMove` (header-only, so the tests drive them directly)
@@ -161,20 +160,20 @@ ctest --test-dir build --output-on-failure   # bp_test + bp_plugin_test
 ./build/bin_packing/bp_demo 2   # 2 s solve; checks hard 0 (exit 0)
 ```
 
-`bp_test`: per-constraint hand checks (a positive and a zero case each, monolithic and
-incremental), 5000 random moves incremental == full (the score and each constraint's
-raw total after every move, each constraint non-zero during the walk; flat and
-hash-map colour counts), the construction cases, zero-budget / warm-start
+`bp_test`: per-constraint hand checks (a positive and a zero case each, the full
+recompute and the default assembly), 5000 random moves on the default assembly ==
+full (the score and each constraint's raw total after every move, each constraint
+non-zero during the walk), the construction cases, zero-budget / warm-start
 behaviour, ScoreChecks::Full solve, samples, parallel starts, compaction, fact checks, and
 the macro moves: hand cases (`RepackMove` empties a bin `EmptyBinMove` can only empty
 into a clash, with and without a partner bin) and a walk of thousands of applied and
-undone moves, incremental == full after each apply and each undo, an undo restoring
+undone moves, the assembly == full after each apply and each undo, an undo restoring
 the assignment exactly, `RepackMove` never adding a hard violation, once plain and once
 under a ScoreChecks::Full editor; `TradeMove` by hand (it closes a bin, fills one, trades
 between two full bins, finds no trade where there is none) and on the same walk; and
 `FillLateAcceptance` (which steps it takes, its copy of the loads after a refusal and
 after a change it was not told about, a capacity of 2^40).
-`bp_plugin_test`: plugin assembly == monolith (score and per-constraint totals),
+`bp_plugin_test`: default assembly == full recompute (score and per-constraint totals),
 plugin incremental == full (every unit cost after every move, for the defaults and
 with exponents != 1 and fractional hard weights), partial assemblies, overrides
 (including the per-bin exponent), `constraint_totals()`, ScoreChecks::Full plugin solve,
@@ -308,7 +307,7 @@ different heuristic is a different `constructBins` order or rule.
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 
