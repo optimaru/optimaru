@@ -72,7 +72,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 so they match the strings `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
 # The spec classes, one per file, in definition order: the order of the reference docs.
@@ -83,6 +83,8 @@ from ._constraints.assignment_count_imbalance_cost import AssignmentCountImbalan
 from ._constraints.confrontation_count_imbalance_cost import ConfrontationCountImbalanceCost
 from ._constraints.disruption_cost import DisruptionCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "AssignmentCountImbalanceCost",

@@ -59,7 +59,7 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
 # The spec classes, one per file, in definition order: the order of the reference docs.
@@ -72,6 +72,8 @@ from ._constraints.first_assignment_not_departing_from_home_cost import FirstAss
 from ._constraints.last_assignment_not_arriving_at_home_cost import LastAssignmentNotArrivingAtHomeCost
 from ._constraints.disruption_cost import DisruptionCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

@@ -87,6 +87,7 @@ from .._constraint import (
     Constraint,
     Level,
     Score,
+    adopt_spec_classes,
     score_costs,
     select,
     with_always_on,
@@ -141,6 +142,8 @@ from ._constraints.min_stops_cost import MinStopsCost
 from ._constraints.waiting_time_cost import WaitingTimeCost
 from ._constraints.request_vehicle_cost import RequestVehicleCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

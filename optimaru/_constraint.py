@@ -503,6 +503,20 @@ def _params_of(spec: Any) -> dict[str, Any]:
     return params() if callable(params) else {}
 
 
+def adopt_spec_classes(namespace: dict[str, Any]) -> None:
+    """Give the spec classes a ``constraints`` module imports from its ``_constraints/`` package that
+    module's name as their ``__module__``.
+
+    Each class is written in a private module of its own; ``optimaru.<use case>.constraints`` is
+    where it is imported from, so that is the path a pickle, a ``repr`` and a traceback should
+    name. Called once, by each ``constraints.py``, after its imports."""
+    module = namespace["__name__"]
+    private = module.rpartition(".")[0] + "._constraints."
+    for value in list(namespace.values()):
+        if isinstance(value, type) and issubclass(value, Constraint) and value.__module__.startswith(private):
+            value.__module__ = module
+
+
 def select(constraints: Iterable[Any] | None, defaults: Sequence[Any]) -> list[Any]:
     """The ``get_constraints`` contract: ``None`` = ``defaults``; a list replaces them.
 

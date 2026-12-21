@@ -257,6 +257,8 @@ Documentation site:
   (`_constraints/vehicle_capacity_cost.py`), so a new constraint is a new file. Only the internal
   layout changed: `constraints.py` imports every class and keeps the instances, `_DEFAULTS`,
   `__all__`, `get_constraints()` and `score()`, so every import and attribute stays where it was.
+  The classes keep `optimaru.<use case>.constraints` as their `__module__`, so pickles, `repr` and
+  tracebacks name the public module.
   The extending guides say where the file goes.
 
 ## 0.19.1

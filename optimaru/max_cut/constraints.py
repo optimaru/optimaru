@@ -69,7 +69,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `max_cut.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
 # The spec classes, one per file, in definition order: the order of the reference docs.
@@ -82,6 +82,8 @@ from ._constraints.partition_imbalance_cost import PartitionImbalanceCost
 from ._constraints.cut_weight_cost import CutWeightCost
 from ._constraints.disruption_cost import DisruptionCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

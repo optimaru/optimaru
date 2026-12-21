@@ -77,6 +77,7 @@ from .._constraint import (
     Constraint,
     Level,
     Score,
+    adopt_spec_classes,
     score_costs,
     select,
     with_always_on,
@@ -142,6 +143,8 @@ from ._constraints.deadhead_cost import DeadheadCost
 from ._constraints.max_vehicles_used_cost import MaxVehiclesUsedCost
 from ._constraints.fleet_makespan_cost import FleetMakespanCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "BackhaulOrderCost",

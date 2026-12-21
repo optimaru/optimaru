@@ -61,7 +61,7 @@ With a selection the solve is single-start: `run.parallel_solver_count` is ignor
 search is the same one, the domain's moves included.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import ListDisruption as ListDisruption
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -95,6 +95,8 @@ from ._constraints.max_containers_cost import MaxContainersCost
 from ._constraints.used_height_cost import UsedHeightCost
 from ._constraints.mixed_support_cost import MixedSupportCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "AxleLoadCost",

@@ -430,7 +430,7 @@ def test_each_constraint_spec_class_has_a_file_of_its_own():
         imported = {
             alias.name: node.module
             for node in public
-            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("_constraints.")
+            if isinstance(node, ast.ImportFrom) and node.level == 1 and (node.module or "").startswith("_constraints.")
             for alias in node.names
         }
         modules = sorted(path for path in package.glob("*.py") if path.name != "__init__.py")

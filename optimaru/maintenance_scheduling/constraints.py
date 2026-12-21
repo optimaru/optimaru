@@ -66,7 +66,7 @@ Module-level instance names use the same snake_case, so they match the strings
 apart from the job fields ``min_start_date`` / ``max_end_date`` they read.)
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -84,6 +84,8 @@ from ._constraints.crew_workload_balance_cost import CrewWorkloadBalanceCost
 from ._constraints.max_parallel_jobs_cost import MaxParallelJobsCost
 from ._constraints.preferred_crew_cost import PreferredCrewCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "AfterIdealEndDateCost",

@@ -67,7 +67,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `alb.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
 # The spec classes, one per file, in definition order: the order of the reference docs.
@@ -84,6 +84,8 @@ from ._constraints.used_stations_cost import UsedStationsCost
 from ._constraints.workload_imbalance_cost import WorkloadImbalanceCost
 from ._constraints.disruption_cost import DisruptionCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

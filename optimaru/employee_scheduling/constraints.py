@@ -59,7 +59,16 @@ is ``RequiredSkillCost()``, and so on.)
 This module does not need pydantic.
 """
 
-from .._constraint import Constraint, EnterpriseConstraint, Level, Score, instance_keys, score_costs, select
+from .._constraint import (
+    Constraint,
+    EnterpriseConstraint,
+    Level,
+    Score,
+    adopt_spec_classes,
+    instance_keys,
+    score_costs,
+    select,
+)
 from .._constraint import Disruption as Disruption
 from .._constraint import enterprise_constraints as _enterprise_constraints
 from ._constraints._common import _EsConstraint as _EsConstraint
@@ -119,6 +128,8 @@ from ._constraints.shift_near_day_off_cost import ShiftNearDayOffCost
 from ._constraints.max_distinct_locations_cost import MaxDistinctLocationsCost
 from ._constraints.site_change_rest_cost import SiteChangeRestCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "ENTERPRISE_SPEC_CLASSES",

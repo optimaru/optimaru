@@ -67,7 +67,7 @@ Two knobs do not apply on the plugin path: `parallel_solver_count`
 the comments of `cpp/op/solver.hpp`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import ListDisruption as ListDisruption
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -93,6 +93,8 @@ from ._constraints.min_trolley_load_cost import MinTrolleyLoadCost
 from ._constraints.order_deadline_cost import OrderDeadlineCost
 from ._constraints.order_completion_time_cost import OrderCompletionTimeCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

@@ -61,7 +61,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `fl.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -78,6 +78,8 @@ from ._constraints.facility_utilization_balance_cost import FacilityUtilizationB
 from ._constraints.required_facility_cost import RequiredFacilityCost
 from ._constraints.min_open_facilities_cost import MinOpenFacilitiesCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

@@ -67,7 +67,7 @@ keys. The module also carries ready-made default instances
 (``teacher_gap_cost`` is ``TeacherGapCost()``, and so on).
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -125,6 +125,8 @@ from ._constraints.class_teacher_daily_cost import ClassTeacherDailyCost
 from ._constraints.block_across_break_cost import BlockAcrossBreakCost
 
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "UNASSIGNED_LESSONS_SOFT_WEIGHT",

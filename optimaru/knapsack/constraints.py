@@ -69,7 +69,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `knapsack.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 
 # The spec classes, one per file, in definition order: the order of the reference docs.
@@ -83,6 +83,8 @@ from ._constraints.item_dependency_cost import ItemDependencyCost
 from ._constraints.selected_value_cost import SelectedValueCost
 from ._constraints.disruption_cost import DisruptionCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

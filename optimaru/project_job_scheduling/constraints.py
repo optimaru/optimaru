@@ -63,7 +63,7 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -80,6 +80,8 @@ from ._constraints.project_deadline_cost import ProjectDeadlineCost
 from ._constraints.weighted_project_delay_cost import WeightedProjectDelayCost
 from ._constraints.job_time_window_cost import JobTimeWindowCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

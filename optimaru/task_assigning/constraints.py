@@ -74,7 +74,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 so they match the strings `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import ListDisruption as ListDisruption
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -96,6 +96,8 @@ from ._constraints.max_tasks_per_employee_cost import MaxTasksPerEmployeeCost
 from ._constraints.task_group_split_cost import TaskGroupSplitCost
 from ._constraints.task_precedence_cost import TaskPrecedenceCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",

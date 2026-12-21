@@ -55,7 +55,7 @@ Names (`name`) are the C++ component names in snake_case
 so there is no hand-maintained alias table — check them with `bp.list_constraints()`.
 """
 
-from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
 from .._constraint import Disruption as Disruption
 from .._constraint import EnterpriseConstraint as EnterpriseConstraint
 from .._constraint import enterprise_constraints as _enterprise_constraints
@@ -77,6 +77,8 @@ from ._constraints.allowed_bin_cost import AllowedBinCost
 from ._constraints.bin_price_cost import BinPriceCost
 from ._constraints.min_bin_fill_cost import MinBinFillCost
 # isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "AllowedBinCost",
