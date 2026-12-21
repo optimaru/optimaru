@@ -52,8 +52,8 @@ Five trucks serve 50 customers across four delivery windows with a five-second s
 Mean percentage gap to the best-known solution (lower is better), on every instance of each
 set: this open-source engine, the Enterprise edition
 ([Solving on the optimaru API](#solving-on-the-optimaru-api)) and OR-Tools Routing. One run per
-instance with a 30-second budget, one thread and seed 0, on one machine, measured on 2026-12-17
-(optimaru 0.19.1, Enterprise built on 0.19.0, OR-Tools 9.15).
+instance with a 30-second budget and one thread (seed 0 for optimaru and OR-Tools), on one
+machine, measured on 2026-12-17 (optimaru 0.19.1, Enterprise built on 0.19.0, OR-Tools 9.15).
 
 | Dataset | Instances | optimaru | Enterprise | OR-Tools |
 | --- | ---: | ---: | ---: | ---: |
@@ -64,7 +64,7 @@ instance with a 30-second budget, one thread and seed 0, on one machine, measure
 
 On larger instances of 16 use cases (334 runs, 2026-12-14, release 0.18.5), Enterprise found
 the better solution in 301 runs, the same in 16 and a worse one in 17. The
-[benchmarks page](https://optimaru.com/en/benchmarks/) has every use case and instance with
+[benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance with
 all three solvers; [`benchmarks/`](benchmarks/README.md) has the method and the commands to
 reproduce the open-source and OR-Tools columns
 ([routing](benchmarks/vehicle-routing/README.md)).
