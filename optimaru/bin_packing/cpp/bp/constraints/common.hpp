@@ -16,9 +16,8 @@ namespace bp {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The four bin-packing constraints, one small component each on the engine's
-// DecomposedObjective — an assembly path NEXT TO the monolithic
-// BinPackingIncrementalScoreCalculator, which stays the tuned default fast
-// path.
+// DecomposedObjective. Every solve searches on an assembly of them: the
+// default one (constraints.hpp) or the caller's.
 //
 // Unit choice: the assignment shape's unit is the VALUE, i.e. one bin;
 // members are the items currently in it (order irrelevant). Capacity, colour
@@ -30,12 +29,12 @@ namespace bp {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
+// no violation) in docs/extending.md. The full recompute reads the same
+// kDefaultWeight constants, so the default assembly scores bit for bit like
 // ScoreCalculator::score.
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (the solve() overloads, the bindings and the monolithic path call it).
+// (the solve() overloads and the bindings call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<BinPackingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<BinPackingProblem>;

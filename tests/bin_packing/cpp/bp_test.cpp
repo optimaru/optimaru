@@ -2,14 +2,13 @@
 // failure):
 //   (a) every constraint verified in isolation against hand-computed scores,
 //       a violating (positive) and a clean (zero) case each, through the
-//       monolithic ScoreCalculator AND the incremental calculator, at the
+//       full recompute (ScoreCalculator) AND the default assembly, at the
 //       components' kDefaultWeight (all 1)
-//   (b) incremental score == full recompute across a long random walk of
+//   (b) the default assembly == full recompute across a long random walk of
 //       change / swap / unassign moves driven through the engine's
 //       Editor protocol, with colours and (duplicated) conflicts:
 //       the score and each constraint's raw total after every move, every
-//       constraint non-zero during the walk; once with the flat colour
-//       counts and once with the hash-map fallback
+//       constraint non-zero during the walk
 //   (c) the construction's best fit (plain, partial seed, gapped seed), as the
 //       pure-Python reference builds it, staying inside the value range
 //   (d) zero budget: a complete gapped seed comes back unchanged; a plain
@@ -24,7 +23,7 @@
 //   (j) the macro moves (bp/search/moves/moves.hpp): RepackMove empties a bin that
 //       EmptyBinMove can only empty into a clash, with and without partner
 //       bins; driven by hand through the engine's move protocol for
-//       thousands of applied and undone moves, the incremental score and
+//       thousands of applied and undone moves, the assembly's score and
 //       every raw total equal a full recompute after each apply and each
 //       undo (no calculator reset in between), an undo restores the
 //       assignment exactly, RepackMove never adds a hard violation, and the
@@ -54,14 +53,17 @@
 #include "bp/construct/construction.hpp"
 #include "bp/model/domain.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
-#include "bp/score/incremental_calculator.hpp"
+#include "bp/constraints.hpp"
 #include "bp/search/moves/moves.hpp"
 #include "bp/score/score_calculator.hpp"
 #include "bp/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"
 
+#include "bp_fixtures.hpp"
+
 using namespace bp;
+using namespace bp_fixtures;
 
 namespace {
 
@@ -72,18 +74,20 @@ bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
 }
 
-// Both monolithic calculators must agree with the hand calculation.
+// The full recompute and the default assembly must agree with the hand
+// calculation, and with each other bit for bit.
 void checkScore(const std::string& label, BinPackingProblem problem, long expectedHard,
                 double expectedSoft) {
     const Score full = ScoreCalculator::score(problem);
-    BinPackingIncrementalScoreCalculator incremental;
-    incremental.rebuild(problem);
-    const Score inc = incremental.score();
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    calculator.rebuild(problem);
+    const Score assembly = calculator.score();
     const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
-                    sameScore(full, inc);
-    std::printf("  [%s] %-58s full=%s incremental=%s expected=%ldhard/%gsoft\n",
-                ok ? "PASS" : "FAIL", label.c_str(), full.str().c_str(), inc.str().c_str(),
-                expectedHard, expectedSoft);
+                    assembly.hard == full.hard && assembly.soft == full.soft;
+    std::printf("  [%s] %-58s full=%s assembly=%s expected=%ldhard/%gsoft\n", ok ? "PASS" : "FAIL",
+                label.c_str(), full.str().c_str(), assembly.str().c_str(), expectedHard,
+                expectedSoft);
     if (!ok) ++failures;
 }
 
@@ -182,7 +186,7 @@ void verifyConstraintsByHand() {
 }
 
 // -------------------------------------------------------------------------
-// (b) incremental == full recompute over a random walk
+// (b) the default assembly == full recompute over a random walk
 // -------------------------------------------------------------------------
 BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conflicts) {
     std::mt19937_64 rng(seed);
@@ -205,24 +209,21 @@ BinPackingProblem randomInstance(int n, std::uint64_t seed, int colors, int conf
     return p;
 }
 
-// The four raw totals as a list, in catalog order.
-std::vector<std::int64_t> asList(const RawCosts& raw) {
-    return {raw.binCapacity, raw.colorConflict, raw.itemConflict, raw.usedBins};
-}
-
 const char* const kConstraintNames[] = {"binCapacityCost", "colorConflictCost", "itemConflictCost",
                                         "usedBinsCost"};
 
-// One walk: after every move the incremental score AND each constraint's
+// After every move the default assembly's score AND each constraint's
 // running raw total must equal the full recompute's, and every constraint
 // must be non-zero at some point (so none of the four is compared at 0 only).
-void walkIncremental(std::size_t maxFlatColorCells, const std::string& label) {
+void verifyIncremental() {
+    std::printf("== (b) the default assembly == full recompute, per constraint ==\n");
+    const std::string label = "the default assembly";
     BinPackingProblem p = randomInstance(30, 7, 4, 25);
-    BinPackingIncrementalScoreCalculator calc(maxFlatColorCells);
+    ScoreCalculator::prepare(p);
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<BinPackingProblem> editor(p, calc);
     BinPackingProblem shadow = p;
-    check(calc.flatColorCounts() == (maxFlatColorCells != 0),
-          label + ": the colour counts use the intended storage");
 
     std::mt19937_64 rng(123);
     const int n = p.itemCount();
@@ -260,23 +261,22 @@ void walkIncremental(std::size_t maxFlatColorCells, const std::string& label) {
         shadow.setAssignment(p.assignment());
         const Score full = ScoreCalculator::score(shadow);
         const Score incremental = editor.score();
-        if (!sameScore(full, incremental) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+        if ((full.hard != incremental.hard || full.soft != incremental.soft) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @step %d: assembly=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
-        const std::vector<std::int64_t> expected = asList(ScoreCalculator::rawCosts(shadow));
-        const std::vector<std::int64_t> running = asList(calc.totals());
+        const std::vector<double> expected = asList(ScoreCalculator::rawCosts(shadow));
+        const std::vector<double> running = rawTotals(calc);
         for (int c = 0; c < 4; ++c) {
             if (running[c] != expected[c] && ++costMismatches <= 3) {
-                std::printf("  COST MISMATCH @step %d: %s incremental=%lld full=%lld\n", step,
-                            kConstraintNames[c], static_cast<long long>(running[c]),
-                            static_cast<long long>(expected[c]));
+                std::printf("  COST MISMATCH @step %d: %s assembly=%g full=%g\n", step,
+                            kConstraintNames[c], running[c], expected[c]);
             }
             if (expected[c] != 0) ++nonZero[c];
         }
     }
     check(mismatches == 0,
-          label + ": " + std::to_string(steps) + " random moves, incremental == full recompute");
+          label + ": " + std::to_string(steps) + " random moves, assembly == full recompute");
     check(costMismatches == 0,
           label + ": every constraint's raw total == the full recompute's after each move");
     for (int c = 0; c < 4; ++c) {
@@ -284,13 +284,6 @@ void walkIncremental(std::size_t maxFlatColorCells, const std::string& label) {
                                       std::to_string(nonZero[c]) + " of " + std::to_string(steps) +
                                       " steps");
     }
-}
-
-void verifyIncremental() {
-    std::printf("== (b) incremental scoring == full recompute, per constraint ==\n");
-    walkIncremental(BinPackingIncrementalScoreCalculator::kDefaultMaxFlatColorCells,
-                    "flat colour counts");
-    walkIncremental(0, "hash-map colour counts");
     std::printf("\n");
 }
 
@@ -552,8 +545,7 @@ void verifyChecks() {
                       BinPackingProblem p = abcd({0, 0, 1, 1});
                       ScoreCalculator::prepare(p);
                       p.binCapacity = 0;  // edited after the lookups were built
-                      BinPackingIncrementalScoreCalculator incremental;
-                      incremental.rebuild(p);
+                      ScoreCalculator::score(p);
                   },
                   "bin_capacity must be positive"),
           "a capacity edited after prepare() is refused too");
@@ -646,7 +638,9 @@ void verifyMacroMovesByHand() {
             return p;
         };
         BinPackingProblem p = build();
-        BinPackingIncrementalScoreCalculator calc;
+        ScoreCalculator::prepare(p);
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
         optimaru::Editor<BinPackingProblem> editor(p, calc);
         MoveDriver driver(editor);
         std::mt19937_64 rng(1);
@@ -657,7 +651,9 @@ void verifyMacroMovesByHand() {
               "EmptyBinMove (capacity only): A joins red B in bin 1 -> -1hard/-2soft");
 
         BinPackingProblem q = build();
-        BinPackingIncrementalScoreCalculator calc2;
+        ScoreCalculator::prepare(q);
+        DecomposedCalculator calc2;
+        addDefaultConstraints(calc2);
         optimaru::Editor<BinPackingProblem> director2(q, calc2);
         MoveDriver driver2(director2);
         RepackMove repack(1, 0);
@@ -680,7 +676,9 @@ void verifyMacroMovesByHand() {
         //   bin 2: D5 -> bin 1 (room 0), A4 -> emptied bin 2 = {2, 1, 1, 1}.
         // Either way bin 0 ends empty at 0hard/-2soft.
         BinPackingProblem p = conflictedTriple();
-        BinPackingIncrementalScoreCalculator calc;
+        ScoreCalculator::prepare(p);
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
         optimaru::Editor<BinPackingProblem> editor(p, calc);
         MoveDriver driver(editor);
         std::mt19937_64 rng(5);
@@ -717,7 +715,9 @@ void verifyMacroMovesByHand() {
                       "x); undo restores");
 
         BinPackingProblem e = conflictedTriple();
-        BinPackingIncrementalScoreCalculator calc2;
+        ScoreCalculator::prepare(e);
+        DecomposedCalculator calc2;
+        addDefaultConstraints(calc2);
         optimaru::Editor<BinPackingProblem> director2(e, calc2);
         MoveDriver driver2(director2);
         EmptyBinMove empty(1);
@@ -776,7 +776,9 @@ void verifyMacroMovesByHand() {
             p.items = tradeCase.items;
             ScoreCalculator::prepare(p);
             const std::vector<int> before = binsOf(p);
-            BinPackingIncrementalScoreCalculator calc;
+            ScoreCalculator::prepare(p);
+            DecomposedCalculator calc;
+            addDefaultConstraints(calc);
             optimaru::Editor<BinPackingProblem> editor(p, calc);
             const Score beforeScore = editor.score();
             MoveDriver driver(editor);
@@ -815,7 +817,9 @@ template <typename Move>
 void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks mode,
                    bool requireHardNoWorse, int colors = 5, int conflicts = 30) {
     BinPackingProblem p = randomInstance(40, 41, colors, conflicts);
-    BinPackingIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(p);
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<BinPackingProblem> editor(p, calc, mode);
     MoveDriver driver(editor);
     BinPackingProblem shadow = p;
@@ -827,7 +831,7 @@ void walkMacroMove(Move& move, const std::string& label, optimaru::ScoreChecks m
         shadow.setAssignment(p.assignment());
         const Score full = ScoreCalculator::score(shadow);
         return sameScore(editor.score(), full) &&
-               asList(calc.totals()) == asList(ScoreCalculator::rawCosts(shadow));
+               rawTotals(calc) == asList(ScoreCalculator::rawCosts(shadow));
     };
 
     int applied = 0;

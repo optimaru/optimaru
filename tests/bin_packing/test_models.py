@@ -109,7 +109,7 @@ def test_the_core_checks_the_facts_the_model_cannot_see():
 def test_every_scoring_entry_point_refuses_a_non_positive_capacity(capacity):
     """Core-only construction: scoring checks bin_capacity too, not only solve().
 
-    Without the check a negative capacity would score -7hard through the monolith and
+    Without the check a negative capacity would score -7hard through the full recompute and
     -13hard through the plugin assembly (which also charges the empty bins); both raise.
     """
     problem = bp.BinPackingProblem(capacity, [bp.Item("A", 2, 0), bp.Item("B", 2, 0), bp.Item("C", 1)])

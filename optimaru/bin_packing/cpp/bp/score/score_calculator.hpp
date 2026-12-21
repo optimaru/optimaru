@@ -8,9 +8,9 @@
 namespace bp {
 
 // The raw total of each default constraint (0 = no violation), before the
-// weights: what score and the monolithic incremental calculator
-// weigh by the components' kDefaultWeight. Each field is the sum of that
-// component's per-bin costs (usedBins: its single global cost).
+// weights: what score weighs by the components' kDefaultWeight. Each field
+// is the sum of that component's per-bin costs (usedBins: its single global
+// cost).
 struct RawCosts {
     std::int64_t binCapacity = 0;    // binCapacityCost
     std::int64_t colorConflict = 0;  // colorConflictCost
@@ -26,8 +26,8 @@ struct RawCosts {
 
 // The bin-packing score, computed from scratch.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute: the reference the default assembly is checked
+// against (in the tests), and the final score of a default solve.
 //
 // Constraints (Score), the default assembly of bp/constraints.hpp at
 // the components' kDefaultWeight (every one is 1):
@@ -58,9 +58,9 @@ public:
     //   - an item weight <= 0 ("item weights must be positive"),
     //   - a conflict naming an unknown item or the same item twice,
     //   - a bin outside -1..itemCount()-1.
-    // Must run before scoring; score, rawCosts, the incremental
-    // calculator's reset, Solver::solve and the bindings' calculate_score /
-    // constraint_costs call it.
+    // Must run before scoring; score, rawCosts, Solver::solve and the
+    // bindings' calculate_score / constraint_costs call it, and every
+    // component requires it.
     static void prepare(BinPackingProblem& problem);
 
     // The checks on the decision variable alone (the last bullet above).
