@@ -61,6 +61,27 @@ struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
             location_[entity] = -1;
         }
     }
+    // A facility that moves from one location to another: what it adds at
+    // `to_unit` minus what it added at `from_unit`, the other facilities
+    // where they stand, in one pass over them instead of two.
+    void on_member_moved(const QuadraticAssignmentProblem& problem, int entity, int from_unit,
+                         const std::vector<int>& /*from_members*/, int to_unit,
+                         const std::vector<int>& /*to_members*/) override {
+        std::int64_t change =
+                problem.flowOf(entity, entity) *
+                (problem.distanceOf(to_unit, to_unit) - problem.distanceOf(from_unit, from_unit));
+        const int n = problem.facilityCount();
+        for (int other = 0; other < n; ++other) {
+            const int at = location_[other];
+            if (other == entity || at < 0) continue;
+            change += problem.flowOf(entity, other) * (problem.distanceOf(to_unit, at) -
+                                                       problem.distanceOf(from_unit, at)) +
+                      problem.flowOf(other, entity) *
+                              (problem.distanceOf(at, to_unit) - problem.distanceOf(at, from_unit));
+        }
+        total_ += change;
+        location_[entity] = to_unit;
+    }
     double cost() const override { return static_cast<double>(total_); }
     bool raw_cost_can_be_negative(const QuadraticAssignmentProblem& problem) const override {
         return detail::hasNegative(problem.flows) || detail::hasNegative(problem.distances);
