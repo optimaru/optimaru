@@ -9,16 +9,16 @@ the model and its ten constraints are in the [guide](README.md).
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | the raw total in the monolithic calculators, hand cases, the reference scorer, the lists in the tests |
+| [3](#3-check-it) | Prove it right | the raw total in the full recompute, hand cases, the reference scorer, the lists in the tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing for the example |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `lateWorkCost`, each task's duration times the index of its station. It
 pulls the work towards the first stations and closes the empty stations a default solve leaves
-inside the line. Every snippet below was compiled and run, and every figure measured, on optimaru
-0.4.3, the steps per second on 0.5.1; a later change to the solver moves the figures, not the
-steps.
+inside the line. Every snippet below was compiled and run on optimaru 0.4.3. Steps 2, 3 and 5
+were run again, and every figure measured, on the release after 0.19.1, the first with one
+scoring path. A later change to the solver moves the figures, not the steps.
 
 ## How a line is scored
 
@@ -27,24 +27,29 @@ tasks assigned to it as its **members**. A move changes one or two tasks (or, wi
 `CloseStationMove`, the tasks of one station), so only the stations they leave and
 join are scored again.
 
-There are two scoring paths, and they give the same score for the same line
-(`alb_plugin_test` checks it on 500 random assignments, with every constraint's raw total):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/alb/constraints/`:
 
 | | `alb.solve(line)` | `alb.solve(line, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/alb/score/score_calculator.cpp` and `cpp/alb/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/alb/constraints/` |
-| Constraints | the nine that are on by default | the ones you list, with your knobs |
-| Steps per second | 10.5 million | 4.8 million for the same nine, 4.9 million for `get_constraints()` |
+| Assembly | the default one, `defaultConstraints()`: the nine that are on by default | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/alb/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 2.10 million | 2.12 million for the same nine, 2.11 million for `get_constraints()` |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the nine written out by hand. `alb_plugin_test` checks that it and the
+default assembly give the same score, and every constraint the same raw total, on 500 random
+assignments.
+
 The speeds are a generated line of 100 tasks (the "large" line of the benchmark), 2
-million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
+million steps, one thread of an Apple M4 Max, in CPU time on a machine busy with other work,
+which lowers every figure alike; [step 6](#6-measure) has the script.
 `get_constraints()` returns all ten constraints of the catalog, the opt-in
 `workload_imbalance_cost` at weight 0 among them. A constraint at weight 0 costs a move
 nothing, so `get_constraints()` runs at the speed of the nine; picked with a weight, that
 one keeps an ordered set of the station loads and costs more than the nine together
-([step 4](#4-make-it-cheaper-per-move)). Steps 1 to 4 work on the assembly. Step 5 moves a
-constraint to the monolithic calculators.
+([step 4](#4-make-it-cheaper-per-move)). Step 5 also adds a constraint to the full
+recompute, which gives the final score of a default solve.
 
 ## 1. Change a constraint that exists
 
@@ -215,7 +220,7 @@ def generated_line(task_count=100, cycle_time=120, seed=2):
 
 
 others = [spec for spec in get_constraints() if spec.name != "late_work_cost"]
-picks = [*others, LateWorkCost(weight=0.01)]  # a small weight: the station count stays the first concern
+picks = [*others, LateWorkCost(weight=0.01)]  # a hundredth of a station per unit of late work
 config = alb.SolverConfig()
 config.stop.step_limit = 2_000_000
 config.run.random_seed = 1
@@ -225,9 +230,10 @@ late = sum(alb.constraint_costs(line, picks)["late_work_cost"]["costs"])
 print(late, line.stations_used(), len(line.station_loads()))
 ```
 
-On that line the sum is 15,146, on 17 stations with no empty one among them. A
-default solve of the same length (`constraints=None`) leaves it at 19,735: 17
-stations too, spread over the first 22.
+On that line the sum is 15,722, on 18 stations with no empty one among them. A default
+solve of the same length (`constraints=None`) leaves it at 24,049: 17 stations, spread
+over the first 63. Even at 0.01, 15,722 units of late work outweigh a station, so seed 1
+gave one up for them; seeds 2 to 5 ended on 17 stations, at 15,157 to 15,485.
 
 What the base gave you: `cost()` of a station is the sum of `taskCost` over its
 tasks, and when a task moves the engine calls `taskCost` once for the station it
@@ -235,28 +241,15 @@ leaves and once for the station it joins. The constraint is already incremental.
 
 ## 3. Check it
 
-**The raw total in the monolithic calculators.** Here they report the raw total of
-every constraint of the catalog, on or off, in `RawCosts`
-(`cpp/alb/score/score_calculator.hpp`). `alb_plugin_test` compares the assembly with
-it name by name, and `alb_test` the incremental calculator with the full recompute. So
-an opt-in constraint gets its total there too, unweighted: a field `lateWorkCost` in
-`RawCosts`, one line in the loop over the tasks of `ScoreCalculator::rawCosts()`,
+**The raw total in the full recompute.** It reports the raw total of every constraint
+of the catalog, on or off, in `RawCosts` (`cpp/alb/score/score_calculator.hpp`).
+`alb_plugin_test` compares the assembly with it name by name on random assignments, and
+`alb_test` after every move of a random walk. So an opt-in constraint gets its total there
+too, unweighted: a field `lateWorkCost` in `RawCosts` and one line in the loop over the
+tasks of `ScoreCalculator::rawCosts()`:
 
 ```cpp
         raw.lateWorkCost += task.duration * s;
-```
-
-and, in `rawCosts()` of `cpp/alb/score/incremental_calculator.cpp`, a scan. The default
-path keeps nothing per move for a constraint it does not score (`workloadImbalanceCost`,
-the other opt-in constraint, is read from the station loads in the same function):
-
-```cpp
-    // lateWorkCost is opt-in (default weight 0) and not in the score: it is
-    // not kept per move, only read here for the tests (an O(tasks) scan).
-    for (std::size_t task = 0; task < station_.size(); ++task) {
-        if (station_[task] >= 0)
-            raw.lateWorkCost += problem_->tasks[task].duration * station_[task];
-    }
 ```
 
 **Cases worked out by hand.** The two fixtures of
@@ -283,7 +276,7 @@ the other overrides of `verifyOverrides()`:
           "late work weight 2: -3 - 2 * 23 = -49soft");
 ```
 
-`alb_test.cpp` checks the monolithic side by hand; add the same three totals to
+`alb_test.cpp` checks the full recompute by hand; add the same three totals to
 `verifyConstraints()` (`h.lateWorkCost == 23`, 5 on fixture Z, 0 with no task
 assigned).
 
@@ -293,16 +286,17 @@ ctest --test-dir build --output-on-failure        # alb_test, alb_plugin_test, t
 uv run pytest -q tests/assembly_line_balancing tests/test_constraints_contract.py
 ```
 
-**The counts.** After step 2 alone, an eleventh constraint fails three checks of
-`alb_plugin_test` and 142 Python tests: 7 that count or list the catalog, and 135 of
+**The counts.** After step 2 alone, an eleventh constraint fails one check of `alb_test`
+(its walk compares the totals by name), three of `alb_plugin_test` and 142 Python tests: 7 that count or list the catalog, and 135 of
 `test_reference_parity.py` (the reference scorer, below). Update them:
 
-- `alb_fixtures.hpp`: `kNames` and `namedTotals()`, the names and the `RawCosts`
-  fields the two C++ tests compare by;
-- `alb_plugin_test.cpp`: `rows.size() == 10` in `verifyCatalog()`, with the new row
-  as `rows[9]` (`rowIs<LateWorkCost>(rows[9], "lateWorkCost", L::Soft, 0, false)`),
-  and the loop over fixture Z in `verifyRawCostsByHand()`, which expects 0 of every
-  constraint but the station count;
+- `alb_fixtures.hpp`: `kNames` (in catalog order) and `namedTotals()`, the names and the
+  `RawCosts` fields the two C++ tests compare by;
+- `alb_plugin_test.cpp`: `rows.size() == 10` in `verifyCatalog()` becomes 11, with the
+  new row as `rows[9]` (`rowIs<LateWorkCost>(rows[9], "lateWorkCost", L::Soft, 0, false)`)
+  and the workload row as `rows[10]`, and the loop over fixture Z in
+  `verifyRawCostsByHand()`, which expects 0 of every constraint but the station count
+  (2) and now late work (5);
 - `tests/assembly_line_balancing/test_constraint_specs.py`: `NAMES`, `INSTANCES`, the
   rows of `test_constraint_info_reports_the_cpp_defaults`, the weights of
   `test_weight_none_means_the_component_default`, and the costs of
@@ -320,7 +314,7 @@ so count a task at station -1 as 0 work: `duration * max(0, station)`. With a pl
 `duration * station`, `test_the_unassigned_web_demo_scores_zero` fails once the
 constraint has a weight (step 5).
 
-**Incremental against full.** Solve with every score checked against a full recompute. It raises
+**Moves against a full recompute.** Solve with every score checked against a full recompute. It raises
 `RuntimeError` ("Score corruption: ...", the engine's `ScoreMismatchError`) (a `RuntimeError` in
 Python) if a move leaves the score stale:
 
@@ -368,19 +362,17 @@ weight 0.01 (the weight of the solve of step 2) or at weight 0:
 
 | Assembly | Steps per second |
 | --- | --- |
-| the nine default constraints | 4.81 million |
-| + `lateWorkCost` as in step 2 | 3.80 million |
-| + `lateWorkCost` written on `AlbUnitConstraint` with `cost()` alone | 4.04 million |
-| + `workloadImbalanceCost` | 1.35 million |
-| + `lateWorkCost` at weight 0 | 4.84 million |
-| + `workloadImbalanceCost` at weight 0 | 4.88 million |
+| the nine default constraints | 2.12 million |
+| + `lateWorkCost` as in step 2 | 2.00 million |
+| + `lateWorkCost` written on `AlbUnitConstraint` with `cost()` alone | 2.05 million |
+| + `workloadImbalanceCost` | 1.07 million |
+| + `lateWorkCost` at weight 0 | 2.09 million |
+| + `workloadImbalanceCost` at weight 0 | 2.11 million |
 
-At weight 0.01 the second and third line end on different scores (-168.46 and -168.88
-soft), so they take other moves, and most of the gap between them is that. At a weight
-that every sum holds exactly, 2^-7, the two make the same moves and end on the same
-score: five alternating rounds gave 4.10 million with the delta and 4.15 million with
-`cost()` alone. A station holds six tasks here, so the pass of `cost()` is short, and on
-this line the delta buys nothing. The fourth line is what a global with a costly update
+The second and third line make the same moves and end on the same score (-175.22 soft); so
+do the two at 2^-7, a weight that every sum holds exactly (1.99 million with the delta, 2.06
+million with `cost()` alone, both on -136.90625). A station holds six tasks here, so the
+pass of `cost()` is short, and on this line the delta buys nothing. The fourth line is what a global with a costly update
 does to every move: that constraint erases and inserts in an ordered set per change. The
 last two lines are the speed of the nine: at weight 0 neither constraint is asked on a
 move. Three more things cut the cost of a constraint.
@@ -409,54 +401,35 @@ on. A pick with `clip=False` then charges those stations only, and `constraint_c
 as `units`.
 
 **Read prepared lookups.** `ScoreCalculator::prepare()` derives what several constraints
-and the monolithic calculators read (`arcsOut`, `pairsOf`, `forbiddenSorted`, ...)
+and the full recompute read (`arcsOut`, `pairsOf`, `forbiddenSorted`, ...)
 before the search starts, not per move. A term that searches a fact list belongs there
 or in `on_reset()`.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`alb.solve(line)` must score it, and `alb.solve(line)` scores with the monolithic
-calculators: more than twice the steps per second of the assembly, and the only path
-that runs parallel starts.
-
-`alb_plugin_test` compares the default assembly with the monolithic calculators on
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`alb.solve(line)` searches on the default assembly, where the constraint already is, so
+the weight turns it on; it reports the full recompute's score, so the recompute has to
+weigh it too. `alb_plugin_test` compares the default assembly with the full recompute on
 random assignments, so it fails from the moment the weight is not 0 until both sides
 agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term.** Since step 3 the calculators report the raw total. What is left is
-to weigh it, and to keep it per move.
-
-`cpp/alb/score/score_calculator.cpp`: include the header, add the constraint to the two
-`static_assert`s (a whole weight, the soft level), and add
-`weightOf<LateWorkCost>() * raw.lateWorkCost` to the soft sum of
+**2. The term**, in `cpp/alb/score/score_calculator.cpp`. The raw total is there since
+step 3; include the header, add the constraint to the two `static_assert`s (a whole weight,
+the soft level), and add `weightOf<LateWorkCost>() * raw.lateWorkCost` to the soft sum of
 `ScoreCalculator::score()`.
 
-`cpp/alb/score/incremental_calculator.cpp` and its header: include the component's header,
-and add a total `lateWork_`, set to 0 in `rebuild()`, returned by `rawCosts()` in place
-of the scan of step 3, weighed in `score()`, and kept in `addTaskTerms()`, which the
-calculator calls once for the station a task leaves and once for the station it joins:
-
-```cpp
-    lateWork_ += sign * t.duration * station;
-```
-
-That is all for a per-task constraint. The default path ran at 9.3 million steps per
-second with the tenth constraint on, against 10.5 million with nine; the two searches take
-different moves, so the difference is not all scoring.
-
-A constraint over arcs, pairs or groups is more work: `taskPrecedenceCost` and
-`differentStationPairsCost` are kept from the mirrored stations of the other tasks in
-`reversedArcsOf()` and `pairsWith()`, `sameStationGroupsCost` from a tally per group in
-`updateGroups()`, and a new constraint of that kind needs its own function next to them
-in `insert()` and `retract()`.
+That is all, for any kind of constraint: the search does not read the recompute. The
+default solve ran at 1.98 million steps per second with the tenth constraint on, against
+2.10 million with nine; the two searches take different moves, so the difference is not
+all scoring.
 
 **3. The reference scorer.** Its default for the constraint becomes `(False, 1.0)`; left
 at 0, its default score differs from the engine's and 102 more tests of
-`test_reference_parity.py` fail. With that, the assembly, the two monolithic calculators
+`test_reference_parity.py` fail. With that, the assembly, the full recompute
 and the reference agree on every score and raw total again; what still fails is
 hand-computed (below).
 
@@ -469,13 +442,14 @@ hand-computed (below).
   (`test_assembly_line_balancing.py`, `test_constraint_specs.py`,
   `test_reference_parity.py`, `test_solve.py`);
 - the solutions themselves. At weight 1 a unit of late work counts as much as a
-  station. On the 100-task line four seeds of five still ended on 17 stations and
-  one on 20 (2 million steps). A default that must never cost a station weighs
-  `usedStationsCost` up with it: with that constraint at 1,000, seeds 1 to 5 all kept 17;
+  station. On the 100-task line seeds 1 to 5 all still ended on 17 stations (2 million
+  steps), at 15,204 to 15,620 of late work, but nothing in the score promises it. A
+  default that must never cost a station weighs `usedStationsCost` up with it: with that
+  constraint at 1,000, seeds 1 to 5 kept 17 too;
 - the defaults and the score formula (`soft = -(stations used)`) wherever they are
   written out: [README.md](README.md), [python.md](python.md), `constraints.py`,
-  `__init__.py`, `_core.pyi`, `domain.hpp`, `score_calculator.hpp`,
-  `incremental_calculator.hpp` and `constraints.hpp`;
+  `__init__.py`, `_core.pyi`, `domain.hpp`, `score_calculator.hpp` and
+  `constraints.hpp`;
 - the CP-SAT model the benchmark compares against,
   `external_solver.assembly_line_balancing` in
   [external-solver](https://github.com/optimaru/external-solver): a plugin that
@@ -508,28 +482,29 @@ for label, picked in (("default path", None), ("assembly", enabled), ("get_const
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    start = time.perf_counter()
+    start = time.process_time()  # CPU time: one thread, so other work on the machine counts less
     alb.solve(line, config=config, constraints=picked)
-    seconds = time.perf_counter() - start
+    seconds = time.process_time() - start
     print(f"{label:18s} {steps / seconds / 1e6:5.2f} M steps/s  {line.score}")
 ```
 
-All three lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+All three lines end on the same score: same seed, same steps, same assembly. If they
+differ after a change, the default assembly and the picks no longer agree.
 
 | Measured on the 100-task line, 2 million steps | Steps per second |
 | --- | --- |
-| default path, nine constraints | 10.5 million |
-| assembly, the same nine | 4.8 million |
-| assembly, `get_constraints()` (the workload constraint at weight 0 with them) | 4.9 million |
-| assembly, nine + the constraint of step 2 at weight 0.01 | 3.8 million |
-| default path, ten constraints (step 5) | 9.3 million |
-| assembly, the same ten (step 5) | 3.9 million |
+| default path, nine constraints | 2.10 million |
+| assembly, the same nine | 2.12 million |
+| assembly, `get_constraints()` (the workload constraint at weight 0 with them) | 2.11 million |
+| assembly, nine + the constraint of step 2 at weight 0.01 | 2.00 million |
+| default path, ten constraints (step 5) | 1.98 million |
+| assembly, the same ten (step 5) | 1.99 million |
 
-Each figure is the median of three runs, all taken in one session; a run moves by a few
-percent, and other work on the machine lowers every row together. A constraint with a
-weight changes which moves are taken, so the last three lines are other searches than
-the first three. The third line is the search of the second: a constraint at weight 0
+Each figure is the median of five runs, the builds taking turns so that the load of the
+shared machine fell on all of them alike. The default path and the assembly of the same
+constraints are one assembly, so the first two rows differ only by noise. A constraint
+with a weight changes which moves are taken, so the last three lines are other searches
+than the first three. The third line is the search of the second: a constraint at weight 0
 judges no move differently and costs a move nothing.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
@@ -559,7 +534,6 @@ stations used.
 | `cpp/alb/constraints.hpp` | include, `visit` | the list in its comment | | the default in that list |
 | `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | lists in the docstring | | defaults in the docstrings |
 | `cpp/alb/score/score_calculator.hpp`, `cpp/alb/score/score_calculator.cpp` | | `RawCosts`, the raw total | | the weight in `score()` |
-| `cpp/alb/score/incremental_calculator.cpp`, its header | | the raw total, scanned | | kept per move, weighed |
 | `tests/assembly_line_balancing/cpp/alb_fixtures.hpp` | | names, totals | | |
 | `tests/assembly_line_balancing/cpp/alb_plugin_test.cpp`, `alb_test.cpp` | | cases, counts | | expected scores |
 | `tests/assembly_line_balancing/test_constraint_specs.py`, `test_assembly_line_balancing.py` | | lists | | expected scores |
