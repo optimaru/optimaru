@@ -1,6 +1,6 @@
 // Plugin-assembly (bs/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure:
-//   (a) the default assembly scores like the monolithic ScoreCalculator on
+//   (a) the default assembly scores like the full recompute (ScoreCalculator) on
 //       random assignments (identical with whole costs, within rounding with
 //       fractional ones)
 //   (b) incremental == a fresh calculator across a random walk through the
@@ -12,7 +12,7 @@
 //   (f) boxTypeCost: a weight on it is the fixed cost of one more size, and
 //       the solve with it stocks fewer sizes
 //   (g) a solve under ScoreChecks::Full through the assembly, and its score
-//       against the monolithic recompute; the opt-in costs at weight 0 leave
+//       against the full recompute; the opt-in costs at weight 0 leave
 //       the default solve as it is
 #include <chrono>
 #include <cmath>
@@ -60,10 +60,10 @@ void randomAssignment(BoxSizingProblem& problem, std::mt19937_64& rng) {
 }
 
 // -------------------------------------------------------------------------
-// (a) Default assembly == monolithic score.
+// (a) Default assembly == full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     for (double costStep : {0.0, 250.0, 0.37}) {
         BoxSizingProblem p = randomInstance(10, 50, 4, 9, costStep);
         p.boxes[3].required = true;
@@ -76,9 +76,9 @@ void verifyAssemblyParity() {
             DecomposedCalculator calculator;
             addDefaultConstraints(calculator);
             const Score plugin = scoreWith(calculator, p);
-            const Score monolith = ScoreCalculator::score(p);
+            const Score full = ScoreCalculator::score(p);
             // Whole costs: every sum is exact, so the doubles are identical.
-            const bool same = costStep == 0.37 ? sameScore(plugin, monolith) : plugin == monolith;
+            const bool same = costStep == 0.37 ? sameScore(plugin, full) : plugin == full;
             if (!same) ++mismatches;
         }
         check(mismatches == 0, std::to_string(rounds) + " random assignments, cost step " +
@@ -410,7 +410,7 @@ void verifyFullAssertSolve() {
         if (!everything) {
             const Score reported = p.score;
             check(reported == ScoreCalculator::score(p),
-                  "the plugin-reported score == the monolithic recompute");
+                  "the plugin-reported score == the full recompute");
         }
     }
     std::printf("\n");

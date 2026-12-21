@@ -9,7 +9,7 @@
 #include "bs/accept/reheating_late_acceptance.hpp"
 #include "bs/construct/construction.hpp"
 #include "bs/model/pricing.hpp"
-#include "bs/score/incremental_calculator.hpp"
+#include "bs/constraints.hpp"
 #include "bs/score/score_calculator.hpp"
 #include "bs/search/moves/close_box_move.hpp"
 #include "bs/search/moves/open_box_move.hpp"
@@ -83,8 +83,8 @@ void registerMoves(optimaru::Solver<BoxSizingProblem>& engine, const Solver::Con
 
 // Shared engine wiring for both solve() overloads: late-acceptance local
 // search and the domain's moves (and the ALNS kicks when the Config turns
-// them on), driven by whichever calculator the caller brought (the monolithic
-// incremental one, or a plugin assembly).
+// them on), driven by the constraint assembly: the default one or the
+// caller's.
 //
 // There is no construction phase in the engine: constructGreedy has assigned
 // every parcel before this is called, so the engine's own construction finds
@@ -125,14 +125,16 @@ void runEngine(const Solver::Config& config, BoxSizingProblem& problem,
     engine.solve(problem, calculator);
 }
 
-// One start on a prepared problem, scored by the monolithic calculators.
+// One start on a prepared problem, on the default constraint assembly.
 void searchOneStart(const Solver::Config& config, BoxSizingProblem& problem) {
     const auto ranking = std::make_shared<const BoxRanking>(BoxRanking::of(problem, Pricing{}));
     const bool built = optimaru::nothing_placed(problem);
     constructGreedy(problem, *ranking);
-    BoxSizingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, ranking, built);
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: the full recompute, which scores the default
+    // constraints exactly as the default assembly does.
     problem.score = ScoreCalculator::score(problem);
 }
 

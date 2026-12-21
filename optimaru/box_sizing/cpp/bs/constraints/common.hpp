@@ -16,8 +16,8 @@ namespace bs {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The eight box-sizing constraints, one small component each on the engine's
-// DecomposedObjective: an assembly path NEXT TO the monolithic
-// BoxSizingIncrementalScoreCalculator, which stays the default fast path.
+// DecomposedObjective. Every solve searches on an assembly of them: the
+// default one (defaultConstraints()) or the caller's.
 //
 // Unit choice: the assignment shape's unit is the VALUE, i.e. one candidate
 // box; members are the parcels that ship in it (order irrelevant). Fit,
@@ -30,12 +30,12 @@ namespace bs {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
+// no violation) in docs/extending.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores like
 // ScoreCalculator::score.
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (the solve() overloads, the bindings and the monolithic path call it).
+// (the solve() overloads, the bindings and ScoreCalculator::score call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<BoxSizingProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<BoxSizingProblem>;

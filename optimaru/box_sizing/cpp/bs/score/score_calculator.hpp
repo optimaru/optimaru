@@ -5,10 +5,10 @@
 
 namespace bs {
 
-// The box-sizing score as one monolithic function.
+// The box-sizing score, written out by hand.
 //
-// score does a full recompute: the reference the incremental calculator is
-// checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute: the reference the default constraint assembly
+// is checked against in the tests, and the final score of solve(problem).
 //
 // Constraints (Score), the default assembly of bs/constraints.hpp at the
 // components' kDefaultWeight:
