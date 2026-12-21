@@ -51,6 +51,18 @@ GitHub Pages copy of the docs is indexed again.
   (two seeds) and 30 seconds. A default solve under `full_assert` with fractional box costs next to very large
   voids can now report rounding, as a solve with picks already could. The extending guide is
   measured again: step 5 adds the term to the full recompute only.
+- **Bin packing has one scoring path.** `solve(problem)` without constraints now searches on
+  the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives `calculate_score` and the final score). The old calculator took about 2.5
+  times the steps per second where a step is a change or a swap, and about 1.1 times in the
+  default search, whose macro moves take most of a step. The default solve before and after
+  uses the same number of bins on 22 generated instances (two seeds, 2, 10 and 30 seconds),
+  and on 159 of Falkenauer's 160 instances at 1 and at 5 seconds; the other one, a triplet
+  instance of 501 items (not the same at the two budgets), took one bin more, and the 20
+  instances of that class tie at 5 and 10 seconds on three other seeds. The comparisons of raw totals in the
+  tests read one list of constraint names. The extending guide is measured again: step 3 adds
+  the raw total to the full recompute, and step 5 weighs it.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

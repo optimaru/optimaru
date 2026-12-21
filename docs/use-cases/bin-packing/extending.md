@@ -11,14 +11,15 @@ the model and its four constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | hand cases in the C++ test, the reference scorer, the counts and lists in the tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `loadBalanceCost`, the load a bin in use is short of the even share.
 The even share is the total item weight divided by the fewest bins that could hold it. The
 constraint evens out the loads of the bins in use. Every snippet below was compiled and run, and
-every figure measured, on optimaru 0.4.3, except the steps per second, which were measured on
-0.5.1; a later change to the solver moves the figures, not the steps.
+every figure measured, on optimaru 0.4.3. Steps 3 and 5 and every steps-per-second figure are
+from the release after 0.19.1, the first with one scoring path. A later change to the solver
+moves the figures, not the steps.
 
 ## How a packing is scored
 
@@ -28,26 +29,28 @@ change moves one item and a swap two, so only the bins they leave and join are
 scored again. The macro moves of the domain (`EmptyBinMove`, `RepackMove` and
 `TradeMove`) move several items in one step.
 
-There are two scoring paths, and they give the same score for the same packing
-(`bp_plugin_test` checks it on 500 random assignments):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/bp/constraints/`:
 
 | | `bp.solve(problem)` | `bp.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/bp/score/score_calculator.cpp` and `cpp/bp/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/bp/constraints/` |
-| Constraints | the four, at their defaults | the ones you list, with your knobs |
-| Steps per second | 0.94 million | 0.87 million |
-| Steps per second, macro moves off | 17.4 million | 7.0 million |
+| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bp/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 0.97 million | 0.99 million with the four defaults (the same assembly) |
+| Steps per second, macro moves off | 7.35 million | 7.33 million |
 | Parallel starts | `parallel_solver_count` | one start |
+
+The full recompute is the four defaults written out by hand. `bp_plugin_test` checks that it
+and the default assembly give the same score on 500 random assignments.
 
 The speeds are a generated instance of 120 items ("sq1" of the benchmark, 43 bins at
 best), one thread of an Apple M4 Max; [step 6](#6-measure) has the script. In the
-default search the macro moves take most of a step, so the two paths are close.
-With them off (`custom_moves.empty_bin`, `custom_moves.repack`, `custom_moves.trade`, and `acceptance.fill_tie_break`,
-which follows every step in a copy of the loads) a step is a change or a swap and
-scoring is most of it: the monolithic calculators are then 2.5 times as fast. That
-search is the worse one, though: it ends on 45 bins after 10 million steps where the
-default search reaches 43 in 2 million. Steps 1 to 4 work on the assembly. Step 5
-moves a constraint to the monolithic calculators.
+default search the macro moves take most of a step. With them off (`custom_moves.empty_bin`,
+`custom_moves.repack`, `custom_moves.trade`, and `acceptance.fill_tie_break`, which follows
+every step in a copy of the loads) a step is a change or a swap and scoring is most of it.
+That search is the worse one, though: it ends on 46 bins after 10 million steps where the
+default search reaches 43 in 2 million. Steps 1 to 4 add a constraint to the default assembly
+at weight 0; step 5 gives it a weight and adds it to the full recompute.
 
 ## 1. Change a constraint that exists
 
@@ -172,7 +175,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, `optimaru/bin_packing/constraints.py`:
 
@@ -251,19 +254,38 @@ ctest --test-dir build --output-on-failure        # bp_test and bp_plugin_test
 uv run pytest -q tests/bin_packing tests/test_constraints_contract.py
 ```
 
-**The counts.** A fifth constraint fails four checks of `bp_plugin_test` and 26 Python
-tests that count or list the catalog. Update them:
+**The counts.** A fifth constraint fails two checks of `bp_plugin_test` that count or
+list the catalog, every comparison of raw totals with the full recompute in `bp_test` and
+`bp_plugin_test`, and 26 Python tests. Update them:
 
 - `bp_plugin_test.cpp`, the catalog: `constraint_totals().size() == 4`, and
   `rows.size() == 4` in `verifyCatalog()`. The new row is `rows[3]`, before
   `usedBinsCost`. `rowIs()` expects a constraint that is on by default, so check the new
   row's fields directly (`!rows[3].default_enabled`);
-- `bp_plugin_test.cpp`, the comparison with the monolithic calculators:
-  `verifyAssemblyParity()` and `walkIncremental()` compare `sums()`, each
-  component's summed bin costs, with the four totals of `RawCosts`. The scores still
-  agree; the lists no longer line up. Leave the opt-in constraint out of `sums()`, and
-  add it to `kConstraintNames` and `nonZero` so the walk still checks that every
-  constraint is non-zero at some step;
+- the comparison with the full recompute: `rawTotals()` in
+  `tests/bin_packing/cpp/bp_fixtures.hpp` lists every component's raw total, and both tests
+  compare it with the full recompute's `RawCosts` through `asList()`, on 500 random
+  assignments and after every move of their walks. The full recompute gets the raw total
+  too, though nothing weighs it yet: a field `loadBalance` in `RawCosts`
+  (`score_calculator.hpp`, and its `operator==`) before `usedBins`, and its sum in
+  `ScoreCalculator::rawCosts()`:
+
+  ```cpp
+      // soft 5: loadBalanceCost -- what a bin in use is short of the even share.
+      std::int64_t total = 0;
+      for (const Item& item : problem.items) total += item.weight;
+      const std::int64_t share =
+              total == 0 ? 0 : total / ((total + problem.binCapacity - 1) / problem.binCapacity);
+      std::int64_t belowShare = 0;
+      for (int b = 0; b < n; ++b) {
+          if (count[b] > 0 && load[b] < share) belowShare += share - load[b];
+      }
+  ```
+
+  stored in `raw.loadBalance`. Then add the field to `asList()` and the name to
+  `kConstraintNames` in `bp_fixtures.hpp`, both at the constraint's place in the catalog.
+  The walks then check its raw total after every move, and that it is non-zero at some
+  step;
 - `tests/bin_packing/test_constraint_specs.py`: `NAMES`, the instance lists in
   `test_get_constraints_defaults_to_the_full_set` and
   `test_module_level_instances_keep_every_default`, the rows of
@@ -341,10 +363,12 @@ private:
     std::int64_t share_ = 0;  // the even share of this solve's problem
 ```
 
-With the constraint at weight 1 and the macro moves off, the assembly went from 5.3 to 6.0
+With the constraint at weight 1 and the macro moves off, the assembly went from 5.80 to 6.40
 million steps per second, and the solve ended on the same score, as it must. In the
-default search the same change is about the spread of the runs (1.04 to 1.08 million
-before, 1.08 to 1.12 after): the macro moves take most of a step there. A solve calls
+default search the same change is about the spread of the runs (0.92 to 0.93 million
+before, 0.93 to 0.95 after): the macro moves take most of a step there. The full
+recompute's loop of step 3 calls `LoadBalanceCost::evenShare(problem)` now, so the share
+is written once. A solve calls
 `on_reset()` twice, at its start and on its result. Under `full_assert` the engine
 rebuilds at every score, so `on_reset()` runs at every step there; 20,000 checked steps
 still take 0.03 seconds on the demo instance.
@@ -352,8 +376,8 @@ still take 0.03 seconds on the demo instance.
 **A constraint at weight 0 costs a move nothing.** `get_constraints()` now returns five
 picks, the new constraint at weight 0 among them. The assembly leaves a unit constraint
 at weight 0 out of every move, and calls its `cost()` only at the two resets of a solve
-and when `constraint_costs()` reports it: 7.05 million steps per second with the five,
-6.94 million with the four others alone (macro moves off), the same speed within the
+and when `constraint_costs()` reports it: 7.39 million steps per second with the five,
+7.29 million with the four others alone (macro moves off), the same speed within the
 spread of the runs.
 
 **Scratch buffers.** `ColorConflictCost` and `ItemConflictCost` size a `mutable`
@@ -361,72 +385,44 @@ buffer in `on_reset()` and leave it zeroed after every call, so no call allocate
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`bp.solve(problem)` must score it, and `bp.solve(problem)` scores with the
-monolithic calculators: the only path that runs parallel starts, and 2.5 times the
-steps per second of the assembly where scoring is what a step costs.
-
-`bp_plugin_test` compares the default assembly with the monolithic calculators on
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`bp.solve(problem)` searches on the default assembly, where the constraint already is, so
+the weight turns it on; it reports the full recompute's score, so the recompute has to
+weigh it too. `bp_plugin_test` compares the default assembly with the full recompute on
 random assignments, so it fails from the moment the weight is not 0 until both sides
 agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term**, in both calculators. They read the weight off the component and the
-share from its `evenShare()`, so neither is written twice.
-
-The full recompute, `cpp/bp/score/score_calculator.cpp`: include the header, add
-`kLoadBalanceWeight` next to the other weights and to their `static_assert`. `RawCosts`
-(`score_calculator.hpp`) gets a field `loadBalance`, before `usedBins`. The loop over
-the bins in `ScoreCalculator::rawCosts()` adds `share - load[b]` for a bin in use
-below the share, and `ScoreCalculator::score()` weighs the field into the soft level.
-
-The incremental one, `cpp/bp/score/incremental_calculator.cpp` and its header. It keeps
-the load of every bin, so the constraint is one more term that is taken out before the
-load changes and put back after it, in `insert()` and in `retract()`, the way
-`binCapacityCost` is kept:
+**2. The term**, in `cpp/bp/score/score_calculator.cpp`. The raw total is there since
+step 3; read the weight off the component, `kLoadBalanceWeight` next to the other weights
+and in their `static_assert`, and weigh the total into the soft level in
+`ScoreCalculator::score()`:
 
 ```cpp
-    // Every weight is > 0, so a bin is in use exactly when its load is > 0.
-    std::int64_t balancePenalty(int bin) const {
-        return load_[bin] > 0 && load_[bin] < share_ ? share_ - load_[bin] : 0;
-    }
+    score.soft = static_cast<double>(
+            -(kUsedBinsWeight * raw.usedBins + kLoadBalanceWeight * raw.loadBalance));
 ```
 
-```cpp
-    overCapacity_ -= capacityPenalty(bin);
-    belowShare_ -= balancePenalty(bin);
-    load_[bin] += item.weight;
-    overCapacity_ += capacityPenalty(bin);
-    belowShare_ += balancePenalty(bin);
-```
+The search does not read the recompute: with the macro moves off the default solve ran at
+6.44 million steps per second with the fifth constraint at weight 1, as the assembly with it
+at weight 1 did in step 4.
 
-`rebuild()` sets `share_ = LoadBalanceCost::evenShare(solution)` and `belowShare_ =
-0`, `totals()` reports `belowShare_` as `loadBalance`, and `score()` weighs it. The
-update is a few integer operations per move: with the macro moves off the default
-path ran at 16.2 million steps per second with the fifth constraint in it, against 17.4
-million with four.
-
-A constraint that is not read off a bin's load or item count is more work: the
-incremental calculator keeps no list of the items of a bin, so such a constraint brings
-its own state per bin, as the colour constraint does (`colorCount()`).
-
-**3. The tests of both sides.** In `bp_plugin_test.cpp`, `asList()` gets the new
-field and `sums()` lists every component again, so the constraint's raw total is compared
-too. In the reference scorer the constraint's default weight becomes 1. With that, the
-comparisons of the plugin test and all of `test_reference_parity.py` pass.
+**3. The tests of both sides.** In the reference scorer the constraint's default weight
+becomes 1. With that, the comparisons of both C++ tests and all of
+`test_reference_parity.py` pass.
 
 **4. What else moves.** A constraint that is on by default changes every default score:
 
-- hand-computed scores: 12 checks of `tests/bin_packing/cpp/bp_test.cpp` (the hand
-  cases, the two 20-item samples, the macro moves by hand), 6 of
-  `bp_plugin_test.cpp` (the partial assemblies and one override), and 9 Python tests
+- hand-computed scores: 13 checks of `tests/bin_packing/cpp/bp_test.cpp` (seven hand
+  cases, the two 20-item samples, four of the macro moves by hand), 6 of
+  `bp_plugin_test.cpp` (the partial assemblies and one override), and 8 Python tests
   that state the defaults or score or solve at them (`test_bin_packing.py`,
   `test_constraint_specs.py`, `test_solve.py`). The two checks of step 3 that say
   the constraint is off fail as well;
-- `bp_test.cpp` tests the monolithic calculators alone: give it a positive and a
-  zero case in `verifyConstraintsByHand()`, and the new field in its `asList()`;
+- `bp_test.cpp` checks every constraint by hand on both sides: give it a positive and a
+  zero case in `verifyConstraintsByHand()`;
 - the tables, the score formulas and the counts ("four", "the three per-bin
   constraints") in [README.md](README.md), [python.md](python.md), `constraints.py`,
   `__init__.py`, `_core.pyi`, `domain.hpp`, `score_calculator.hpp`,
@@ -473,20 +469,23 @@ for macro_moves, steps in ((True, 2_000_000), (False, 10_000_000)):
 ```
 
 The two lines of a search end on the same score: same seed, same steps, same
-scoring. If they differ after a change, the two paths no longer score alike. The rows
+assembly. If they differ after a change, the default assembly and `get_constraints()`
+no longer agree. The rows
 of steps 2 and 4 pick the constraint at weight 1, `[*others, LoadBalanceCost(weight=1)]`
 as in step 2: in `get_constraints()` it is at weight 0, where it costs a move nothing
 (step 4).
 
 | Measured on sq1, million steps per second | Default search, 2 million steps | Macro moves off, 10 million steps |
 | --- | --- | --- |
-| default path, four constraints | 0.94 | 17.4 |
-| assembly, four constraints | 0.87 | 7.0 |
-| assembly, four + the constraint of step 2 at weight 1 | 1.06 | 5.3 |
-| assembly, four + the constraint with the share of step 4, at weight 1 | 1.10 | 6.0 |
-| default path, five constraints (step 5) | 1.16 | 16.2 |
+| default path, four constraints | 0.97 | 7.35 |
+| assembly, four constraints | 0.99 | 7.33 |
+| assembly, four + the constraint of step 2 at weight 1 | 0.93 | 5.80 |
+| assembly, four + the constraint with the share of step 4, at weight 1 | 0.94 | 6.40 |
+| default path, five constraints (step 5) | 0.94 | 6.44 |
 
-Each figure is the median of three runs. Read what a constraint costs per move in the
+Each figure is the median of three runs, the builds taking turns so that the load of the
+shared machine fell on all of them alike. The default path and the assembly of the same
+constraints are one assembly, so the first two rows differ only by noise. Read what a constraint costs per move in the
 right-hand column: in the left-hand one the macro moves cost more than scoring, and a
 constraint with a weight changes which moves are taken.
 
@@ -515,12 +514,12 @@ instances, and `bin-packing-public-bench` the one on public instances
 | `cpp/bp/constraints/<subject>_cost.hpp` | new | | `on_reset` | weight |
 | `cpp/bp/constraints.hpp` | include, `emplace` | | | |
 | `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | docstring, counts in the text |
-| `tests/bin_packing/cpp/bp_plugin_test.cpp` | | cases, counts, `sums()` | | `asList()`, `sums()`, expected scores |
+| `tests/bin_packing/cpp/bp_plugin_test.cpp` | | cases, counts | | expected scores |
+| `tests/bin_packing/cpp/bp_fixtures.hpp` | | `asList()`, `kConstraintNames` | | |
 | `tests/bin_packing/test_constraint_specs.py` | | lists | | expected scores |
 | `tests/bin_packing/reference_bin_packing.py`, `test_reference_parity.py` | | the constraint, weight 0 | | weight |
 | `docs/use-cases/bin-packing/README.md`, `python.md` | | table row | | defaults |
-| `cpp/bp/score/score_calculator.cpp`, `cpp/bp/score/score_calculator.hpp` | | | | the term, `RawCosts` |
-| `cpp/bp/score/incremental_calculator.cpp`, `cpp/bp/score/incremental_calculator.hpp` | | | | the term |
+| `cpp/bp/score/score_calculator.cpp`, `cpp/bp/score/score_calculator.hpp` | | `RawCosts`, the raw total | `evenShare()` | the weight |
 | `tests/bin_packing/cpp/bp_test.cpp`, `test_bin_packing.py`, `test_solve.py` | | | | expected scores, cases |
 | external-solver, `benchmarks/bin-packing` | | | | the same constraint, results |
 
