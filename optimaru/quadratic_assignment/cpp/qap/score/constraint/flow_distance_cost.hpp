@@ -25,8 +25,10 @@ namespace qap {
 //                   flows[f][g] * distances[l][loc g] + flows[g][f] * distances[loc g][l]
 //                 + flows[f][f] * distances[l][l].
 // The total is a function of the mirror alone, so the transient states inside
-// a swap (two facilities on one location) stay exact. O(n) per event, four
-// events per swap.
+// a swap (two facilities on one location) stay exact. A facility that moves
+// from one location to another (on_member_moved) is one O(n) pass,
+// contrib(f, to) - contrib(f, from) over the same mirror, so a swap is two
+// passes; a lone leave or join is one.
 struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
