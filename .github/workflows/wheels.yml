@@ -55,7 +55,7 @@ jobs:
       release: ${{ steps.v.outputs.release }}
       build: ${{ steps.v.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Read version and check for an existing tag
         id: v
@@ -123,15 +123,15 @@ jobs:
       # Linux: cpXYZ-manylinux_* or cpXYZ-musllinux_*; macOS and Windows: cpXYZ-*.
       CIBW_BUILD: ${{ startsWith(matrix.os, 'ubuntu') && format('{0}-{1}_*', matrix.python, matrix.libc) || format('{0}-*', matrix.python) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Settings (skip list, smoke-test import of all use cases) live in
       # pyproject.toml [tool.cibuildwheel]; CIBW_BUILD above narrows each job to
       # one CPython version. v3.1 still shipped CPython 3.14.0rc2, on which
       # current pydantic fails to import (typing._eval_type signature).
-      - uses: pypa/cibuildwheel@v4.3.1
+      - uses: pypa/cibuildwheel@b3395e271a35f73dad77f21802abe9b986dfe299 # v4.3.1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wheels-${{ matrix.os }}-${{ matrix.python }}${{ startsWith(matrix.os, 'ubuntu') && format('-{0}', matrix.libc) || '' }}
           path: wheelhouse/*.whl
@@ -141,9 +141,9 @@ jobs:
     if: needs.version.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.14'
 
@@ -156,7 +156,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip wheel --no-deps -w sdist-check dist/*.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sdist
           path: dist/*.tar.gz
@@ -174,13 +174,13 @@ jobs:
       id-token: write   # PyPI Trusted Publishing
       contents: write   # tag + GitHub release
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist
           merge-multiple: true
 
       # The release notes are the version's CHANGELOG.md section.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
@@ -204,7 +204,7 @@ jobs:
 
       # PyPI first: if the upload fails, no tag or release is created and the
       # next push to main retries.
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
       - name: Tag and GitHub release
         env:
@@ -228,7 +228,7 @@ jobs:
       # Pinned and verified below; move it to a newer release on purpose only.
       MCP_PUBLISHER_VERSION: v1.8.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           sparse-checkout: server.json
           sparse-checkout-cone-mode: false

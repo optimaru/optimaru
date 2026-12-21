@@ -39,7 +39,7 @@ jobs:
       benchmarks: ${{ steps.list.outputs.benchmarks }}
       vehicle_routing_benchmark: ${{ steps.list.outputs.vehicle_routing_benchmark }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Only the stubs: every matrix job waits for this one.
           sparse-checkout: optimaru/*/_core.pyi
@@ -94,7 +94,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=none
       - name: Build
@@ -103,7 +103,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure --no-tests=error
       - name: Engine license headers present
         run: python3 scripts/check_license_headers.py
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Constraint-spec base, shared solve steps, use-case lists, the benchmark publisher, the MCP listing files and the LCOV merge (pure Python, no extension needed)
         run: uv run --no-project --python 3.14 --with pytest --with numpy python -m pytest -q tests/test_constraint.py tests/test_layout.py tests/test_solve_helpers.py tests/test_publish_benchmarks.py tests/test_mcp_listing.py tests/test_lcov_merge_instances.py
 
@@ -112,8 +112,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
       - name: Install ruff and clang-format (no extension build)
@@ -130,8 +130,8 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Build the sdist
         run: uvx --python 3.14 --from build pyproject-build --sdist -o dist .
       - name: The sdist has every file a wheel build needs, and no tests
@@ -154,8 +154,8 @@ jobs:
       matrix:
         use_case: ${{ fromJSON(needs.use-cases.outputs.names) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: cpp-${{ matrix.use_case }}
       - name: Configure
@@ -183,8 +183,8 @@ jobs:
           - name: thread
             sanitize: thread
     steps:
-      - uses: actions/checkout@v4
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: sanitizers-${{ matrix.name }} # a cache key takes no comma
       # The thread sanitizer cannot map its shadow memory under the runner's default
@@ -213,11 +213,11 @@ jobs:
       # setup.py builds only this use case's extension.
       OPTIMARU_USE_CASES: ${{ matrix.use_case }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: py-${{ matrix.use_case }}
       - name: Install (builds the C++ extension)
@@ -241,11 +241,11 @@ jobs:
     env:
       OPTIMARU_USE_CASES: modeling,knapsack,vehicle_routing
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: py-modeling
       - name: Install (builds the C++ extensions)
@@ -266,11 +266,11 @@ jobs:
       matrix:
         benchmark: ${{ fromJSON(needs.use-cases.outputs.benchmarks) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: bench-${{ matrix.benchmark }}
       - name: Locate the project
@@ -343,9 +343,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: coverage-cpp
       # Atomic counter updates: multi-start solves run on threads, and plain updates lose
@@ -366,7 +366,7 @@ jobs:
           uvx --python 3.14 gcovr --root . --filter 'core/' --filter 'optimaru/' -j4 \
             --gcov-ignore-parse-errors=negative_hits.warn_once_per_file --lcov coverage/cpp.info build
           python3 scripts/lcov_merge_instances.py coverage/cpp.info
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-cpp
           path: coverage/cpp.info
@@ -376,11 +376,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
-      - uses: hendrikmuhs/ccache-action@v1.2
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: coverage-python
       - name: Install (builds every extension)
@@ -390,7 +390,7 @@ jobs:
           CXX: ccache c++
       - name: Test
         run: uv run --python 3.14 python -m pytest -q --cov --cov-report=lcov:coverage/python.info
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-python
           path: coverage/python.info
@@ -399,7 +399,7 @@ jobs:
     needs: [coverage-cpp, coverage-python]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: coverage-*
           merge-multiple: true
@@ -423,8 +423,8 @@ jobs:
     env:
       OPTIMARU_USE_CASES: vehicle_routing
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
       - name: Install
         run: uv sync --python 3.14
       - name: Test
