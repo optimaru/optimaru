@@ -16,37 +16,13 @@ namespace ms {
 // `medium * kMediumScale` (kMediumFold in domain.hpp); the fold lives in the
 // calculator, not in this weight. hard() gives 1 hard per person-grain,
 // soft() 1 soft per person-grain.
-struct RequiredAndPreferredAttendanceConflictCost final : AttendanceArcConstraint {
+struct RequiredAndPreferredAttendanceConflictCost final : AttendanceTermConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
     explicit RequiredAndPreferredAttendanceConflictCost(double weight = kDefaultWeight)
-        : AttendanceArcConstraint("requiredAndPreferredAttendanceConflictCost", weight,
-                                  kDefaultLevel) {}
-
-protected:
-    std::int64_t marginal(const MeetingSchedule& schedule, int assignmentIndex,
-                          int unit) const override {
-        const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
-        int start = 0;
-        int end = 0;
-        detail::spanOf(schedule, unit, assignmentIndex, start, end);
-        std::int64_t total = schedule.selfRequiredPreferred[meeting] * (end - start);
-        for (int arcIndex : arcsOf(meeting)) {
-            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
-            const std::int64_t weightBothWays = arc.reqPrefForward + arc.reqPrefReverse;
-            if (weightBothWays == 0) continue;
-            int partnerAssignment = -1;
-            int partnerUnit = -1;
-            if (!partnerOf(schedule, arc, meeting, partnerAssignment, partnerUnit)) continue;
-            int partnerStart = 0;
-            int partnerEnd = 0;
-            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
-            total += weightBothWays *
-                     ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
-        }
-        return total;
-    }
+        : AttendanceTermConstraint("requiredAndPreferredAttendanceConflictCost", weight,
+                                   kDefaultLevel, AttendanceArcs::RequiredAndPreferred) {}
 };
 
 }  // namespace ms

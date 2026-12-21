@@ -14,35 +14,13 @@ namespace ms {
 // The same-meeting term (a meeting listing one person as required twice) is
 // folded in here rather than split off, so this component is exactly
 // one rule.
-struct RequiredAttendanceConflictCost final : AttendanceArcConstraint {
+struct RequiredAttendanceConflictCost final : AttendanceTermConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit RequiredAttendanceConflictCost(double weight = kDefaultWeight)
-        : AttendanceArcConstraint("requiredAttendanceConflictCost", weight, kDefaultLevel) {}
-
-protected:
-    std::int64_t marginal(const MeetingSchedule& schedule, int assignmentIndex,
-                          int unit) const override {
-        const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
-        int start = 0;
-        int end = 0;
-        detail::spanOf(schedule, unit, assignmentIndex, start, end);
-        std::int64_t total = schedule.selfRequiredPairs[meeting] * (end - start);
-        for (int arcIndex : arcsOf(meeting)) {
-            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
-            if (arc.requiredWeight == 0) continue;
-            int partnerAssignment = -1;
-            int partnerUnit = -1;
-            if (!partnerOf(schedule, arc, meeting, partnerAssignment, partnerUnit)) continue;
-            int partnerStart = 0;
-            int partnerEnd = 0;
-            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
-            total += arc.requiredWeight *
-                     ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
-        }
-        return total;
-    }
+        : AttendanceTermConstraint("requiredAttendanceConflictCost", weight, kDefaultLevel,
+                                   AttendanceArcs::Required) {}
 };
 
 }  // namespace ms

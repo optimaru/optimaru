@@ -39,7 +39,7 @@ assembly on 400 random schedules (`ms_plugin_test`), the incremental calculator 
 | --- | --- | --- |
 | Scored by | the monolithic calculators, `cpp/ms/score/score_calculator.cpp` and `cpp/ms/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ms/constraints/` |
 | Constraints | the twelve, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.85 million | 1.51 million |
+| Steps per second | 2.95 million | 1.95 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
 The speeds are the demo instance (24 meetings, 480 cells), 2 million steps, one thread
@@ -91,6 +91,11 @@ has three bases. Pick one by what the constraint compares:
 | a meeting with its own cell (its time, its room) | `PerAssignmentConstraint`, a unit constraint | `assignmentCost(schedule, unit, assignmentIndex)` |
 | two meetings, wherever they are | `AssignmentPairConstraint`, a global one | `marginal(schedule, assignmentIndex, unit)`: what this meeting adds against every other placed meeting (`placedUnit()` says where each one is) |
 | two meetings that share an attendee | `AttendanceArcConstraint`, a global one | the same `marginal`, over `arcsOf(meeting)` |
+
+The four built-in attendance constraints do not use the last base: they read one shared
+context, `AttendanceArcs`, which walks the moved meeting's arcs once for all four. A new
+constraint over shared attendees derives from `AttendanceArcConstraint` and walks the arcs
+itself.
 
 The example reads the starting grain, so it is one function. Four edits:
 
@@ -282,9 +287,9 @@ leaves and one for the cell it joins. What that call is depends on the base:
 | a sum of one term per meeting | `PerAssignmentConstraint` | one `assignmentCost` call | step 2 |
 | a sum over pairs of meetings | `AssignmentPairConstraint` | one pass over the other placed meetings | the sketch below |
 | a sum over pairs of meetings that share grains (of one room, or of the calendar) | a `GrainOccupancyConstraint` that names a total the shared `GrainOccupancy` keeps | one pass over the moved meeting's own grains | [`meeting_overlap_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/meeting_overlap_cost.hpp) |
-| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | [`required_attendance_conflict_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/required_attendance_conflict_cost.hpp) |
+| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | `AttendanceArcs::marginal()` in [`common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/common.hpp), which prices the four built-in constraints in that pass |
 
-A pair rule on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
+A pair constraint on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
 every other assignment sits (never the one being priced), so this `marginal` prices
 the grains two meetings overlap:
 
@@ -313,8 +318,8 @@ The two marginal bases keep their total from joins and leaves alone
 when a meeting leaves a cell as when it joined. `full_assert` (step 3) checks it.
 `GrainOccupancy` in `common.hpp` counts the meetings over every grain of every room and
 of the calendar (the engine's `OccupancyGrid`), and the meetings starting and ending at
-each grain. It hears each join and leave itself, before the constraints. A new rule over
-those counts adds its total there and a `GrainOccupancyConstraint` that reports it.
+each grain. It hears each join and leave itself, before the constraints. A new constraint
+over those counts adds its total there and a `GrainOccupancyConstraint` that reports it.
 
 Two more things cut the cost of a constraint that is already incremental.
 
@@ -356,7 +361,7 @@ private:
     std::vector<int> grainsIntoDay_;
 ```
 
-With the constraint at weight 5 the assembly went from 0.89 to 1.38 million steps per
+With the constraint at weight 5 the assembly went from 1.06 to 1.74 million steps per
 second, and the solve ended on the same score, as it must. Call the base's
 `on_reset()`: it refuses a schedule that `ScoreCalculator::prepare()` has not seen.
 Under `full_assert` the engine rebuilds after every score, so `on_reset()` runs every
@@ -367,10 +372,11 @@ constraint whose weight is 0 out of every move, and computes it only when it reb
 score (when the solve starts) and when `constraint_costs()` reports its raw cost.
 `get_constraints()` holds the new constraint at its default weight 0, and
 `ms.solve(schedule, constraints=get_constraints())` runs as fast as the twelve without it,
-even with the loop of step 2: 1.51 million steps per second with it and without it, on
-the same score. The three rules that read `GrainOccupancy` are the exception: once one of
-them is picked, at any weight, the context hears every move and keeps all three totals,
-one pass over the moved meeting's grains.
+even with the loop of step 2: 1.91 million steps per second with it and 1.95 without it, on
+the same score. The constraints that read a shared context are the exception: once one of
+them is picked, at any weight, the context hears every move and keeps all its totals. For
+the three that read `GrainOccupancy` that is one pass over the moved meeting's grains; for
+the four attendance constraints that read `AttendanceArcs`, one pass over its arcs.
 
 **Keep raw costs whole numbers.** Every constraint here counts grains, seats or people, so
 sums stay exact and a hard total is never rounded. Return `static_cast<double>` of an
@@ -380,7 +386,7 @@ integer count.
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
 `ms.solve(schedule)` must score it, and `ms.solve(schedule)` scores with the
-monolithic calculators: almost twice the steps per second of the assembly, and the only
+monolithic calculators: one and a half times the steps per second of the assembly, and the only
 path that runs parallel starts.
 
 `ms_plugin_test` compares the default assembly with `ScoreCalculator::score()`, and
@@ -443,7 +449,7 @@ total in `score()`:
                               kSoftWeight<LateStartCost> * lateStartCost_;
 ```
 
-That is all for a per-meeting constraint: the default path ran at 2.70 million steps per
+That is all for a per-meeting constraint: the default path ran at 2.81 million steps per
 second with the thirteenth constraint in it. Both calculators call the component's own
 `grainsIntoDay()`, so the table has one definition.
 
@@ -502,11 +508,12 @@ differ after a change, the two paths no longer score alike.
 
 | Measured on the demo instance, median of three runs | Steps per second |
 | --- | --- |
-| default path, twelve constraints | 2.85 million |
-| assembly, twelve constraints | 1.51 million |
-| assembly, twelve + the constraint of step 2 at weight 5 | 0.89 million |
-| assembly, twelve + the constraint with the table of step 4 at weight 5 | 1.38 million |
-| default path, thirteen constraints (step 5) | 2.70 million |
+| default path, twelve constraints | 2.95 million |
+| assembly, twelve constraints | 1.95 million |
+| assembly, twelve + the constraint of step 2 at weight 5 | 1.06 million |
+| assembly, twelve + the constraint with the table of step 4 at weight 5 | 1.74 million |
+| default path, thirteen constraints (step 5) | 2.81 million |
+| assembly, thirteen constraints (step 5) | 1.78 million |
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:

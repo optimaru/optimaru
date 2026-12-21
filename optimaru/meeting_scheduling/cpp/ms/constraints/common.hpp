@@ -1,15 +1,18 @@
 #ifndef MS_CONSTRAINTS_COMMON_HPP
 #define MS_CONSTRAINTS_COMMON_HPP
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ms/model/domain.hpp"
 #include "ms/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
+#include "optimaru/score/context_global.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 #include "optimaru/score/occupancy_grid.hpp"
 
@@ -28,19 +31,19 @@ namespace ms {
 // are the meeting assignments placed there. Unassigned assignments
 // (grainRoom == -1) belong to no unit and contribute nothing.
 //
-// Five rules judge one assignment against its own cell and derive from
+// Five constraints judge one assignment against its own cell and derive from
 // PerAssignmentConstraint below, with an exact O(1) delta. The other seven
 // compare assignments that are generally in DIFFERENT cells, so they run as
 // GlobalConstraints. Three compare by time alone — meetings overlapping in
 // time, sharing a room, running back to back — and read the counts of one
 // shared context (GrainOccupancy). Four compare meetings that share an
-// attendee and run over AssignmentPairConstraint, which tracks where each
-// assignment currently sits and folds the marginal of one placement against
-// the meetings it shares attendees with.
+// attendee and read the totals of another (AttendanceArcs), which tracks
+// where each assignment currently sits and prices one placement against the
+// meetings it shares attendees with, for all four in one walk of the arcs.
 //
-// The three attendance-conflict constraints fold their same-meeting "self" term
+// The three attendance-conflict terms fold their same-meeting "self" term
 // (a meeting whose attendee list lists someone twice conflicts with itself)
-// into the same marginal, so each rule stays exactly one component.
+// into that marginal, so each constraint stays exactly one component.
 //
 // Names and defaults: every component is one `<Subject>Cost` struct in
 // constraints/<subject>_cost.hpp whose registry name is the struct name with a
@@ -130,7 +133,7 @@ inline void spanOf(const MeetingSchedule& schedule, int unit, int assignmentInde
 // ---------------------------------------------------------------------------
 // Per-assignment unit constraints
 // ---------------------------------------------------------------------------
-// Shared base of the five rules that judge one assignment against its own
+// Shared base of the five constraints that judge one assignment against its own
 // cell: their cost is a sum of independent per-(assignment, cell) terms, so
 // the subclass writes `assignmentCost` only and both the full re-cost and the
 // exact O(1) delta follow from it.
@@ -159,7 +162,7 @@ struct PerAssignmentConstraint : MsUnitConstraint {
 // ---------------------------------------------------------------------------
 // Occupancy per grain
 // ---------------------------------------------------------------------------
-// The shared context of the three rules that compare meetings by time alone,
+// The shared context of the three constraints that compare meetings by time alone,
 // whatever their attendees (roomConflictCost, meetingOverlapCost,
 // consecutiveMeetingsCost): how many placed meetings cover each grain offset
 // of every room and of the calendar as a whole (the engine's OccupancyGrid),
@@ -168,25 +171,13 @@ struct PerAssignmentConstraint : MsUnitConstraint {
 // pair total by one pass over its own grains, or two reads for the
 // back-to-back pairs, instead of a pass over every other assignment. The
 // totals are what the components report.
-inline constexpr const char* kGrainOccupancyKey = "ms.grains";
-
-class GrainOccupancy final : public optimaru::SharedConstraintContext {
+class GrainOccupancy final : public optimaru::ResetOnceContext {
 public:
-    // The context a component bound under kGrainOccupancyKey; another type
-    // under that key is refused.
-    static GrainOccupancy& of(optimaru::SharedConstraintContext& context) {
-        auto* grains = dynamic_cast<GrainOccupancy*>(&context);
-        if (grains == nullptr) {
-            throw std::logic_error(std::string(kGrainOccupancyKey) +
-                                   ": the shared context is not a GrainOccupancy");
-        }
-        return *grains;
-    }
+    static constexpr const char* kKey = "ms.grains";
 
     // Rebuilt once per calculator reset, from the assignments' current cells.
     void resetOnce(const MeetingSchedule& schedule) {
-        if (resetGeneration_ == generation) return;
-        resetGeneration_ = generation;
+        if (!claimReset()) return;
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
         rooms_.reset(schedule.roomCount(), schedule.occupancySpan);
@@ -262,50 +253,23 @@ private:
     std::int64_t roomPairs_ = 0;
     std::int64_t calendarPairs_ = 0;
     std::int64_t backToBack_ = 0;
-    std::uint64_t resetGeneration_ = ~std::uint64_t{0};
 };
 
-// Shared base of the three rules whose whole cost is one GrainOccupancy total:
+// Shared base of the three constraints whose whole cost is one GrainOccupancy total:
 // the subclass names the total. The context hears every change, so the
 // component is sent none (notified_through_context).
-struct GrainOccupancyConstraint : optimaru::GlobalConstraint<MeetingSchedule> {
-    using GlobalConstraint::GlobalConstraint;
-    // Not copyable: a copy would share the bound context, whose counts only
-    // the calculator that built it may move.
-    GrainOccupancyConstraint(const GrainOccupancyConstraint&) = delete;
-    GrainOccupancyConstraint& operator=(const GrainOccupancyConstraint&) = delete;
+struct GrainOccupancyConstraint
+    : optimaru::ContextGlobalConstraint<MeetingSchedule, GrainOccupancy> {
+    using ContextGlobalConstraint::ContextGlobalConstraint;
 
     virtual std::int64_t total(const GrainOccupancy& grains) const = 0;
-
-    const char* shared_context_key() const override { return kGrainOccupancyKey; }
-    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
-        return std::make_unique<GrainOccupancy>();
-    }
-    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
-        grains_ = &GrainOccupancy::of(context);
-    }
-    bool notified_through_context() const override { return true; }
-
-    void reset(const MeetingSchedule& schedule,
-               const std::vector<std::vector<int>>& /*members*/) override {
-        grains_->resetOnce(schedule);
-    }
-    // Unreachable: the context hears the changes (notified_through_context).
-    void on_unit_changed(const MeetingSchedule& /*schedule*/, int /*unit*/,
-                         const std::vector<int>& /*members*/) override {
-        throw std::logic_error(name +
-                               ": on_unit_changed is unreachable (the context hears changes)");
-    }
-    double cost() const override { return static_cast<double>(total(*grains_)); }
-
-private:
-    GrainOccupancy* grains_ = nullptr;
+    double cost() const override { return static_cast<double>(total(context())); }
 };
 
 // ---------------------------------------------------------------------------
 // Cross-cell pair constraints
 // ---------------------------------------------------------------------------
-// Shared base of the four rules that compare two placed assignments through
+// Shared base of the four constraints that compare two placed assignments through
 // their attendees. It
 // tracks where each assignment currently sits — the solution's own variable
 // cannot be read for that, because on a leave notification it already holds
@@ -360,13 +324,13 @@ private:
 // ---------------------------------------------------------------------------
 // Attendance-arc constraints
 // ---------------------------------------------------------------------------
-// Shared base of the four rules keyed by a shared attendee: they read
+// Base of a new constraint keyed by a shared attendee: it reads
 // MeetingSchedule::conflictArcs (built by ScoreCalculator::prepare, one entry
 // per meeting pair with at least one attendee in common) rather than every
-// other assignment, so their marginal is O(arcs of this meeting). This base
-// only builds the per-meeting index; each component writes its own marginal,
-// because their pair terms differ in kind — three weigh overlap grains, one
-// looks at ordering and room changes.
+// other assignment, so its marginal is O(arcs of this meeting). This base
+// only builds the per-meeting index; the component writes its own marginal.
+// The four built-in attendance constraints read AttendanceArcs below instead, which
+// walks the arcs once for all of them.
 struct AttendanceArcConstraint : AssignmentPairConstraint {
     using AssignmentPairConstraint::AssignmentPairConstraint;
 
@@ -401,6 +365,130 @@ protected:
 
 private:
     std::vector<std::vector<int>> arcsByMeeting_;
+};
+
+// ---------------------------------------------------------------------------
+// The four built-in attendance constraints, in one pass
+// ---------------------------------------------------------------------------
+// requiredAttendanceConflictCost, preferredAttendanceConflictCost,
+// requiredAndPreferredAttendanceConflictCost and roomChangeCost walk the same
+// arcs of the moved meeting and look up the same partners. One context hears
+// every change and walks the arcs once for all four, so a move pays one walk
+// however many of them are picked. Each term is the marginal its constraint wrote on
+// AttendanceArcConstraint; a new constraint over shared attendees still derives from
+// that base and walks the arcs itself.
+class AttendanceArcs final : public optimaru::ResetOnceContext {
+public:
+    static constexpr const char* kKey = "ms.arcs";
+
+    enum Term : int { Required = 0, Preferred, RequiredAndPreferred, RoomChange, kTermCount };
+
+    void resetOnce(const MeetingSchedule& schedule) {
+        if (!claimReset()) return;
+        detail::requirePrepared(schedule);
+        schedule_ = &schedule;
+        arcsByMeeting_.assign(schedule.meetings.size(), {});
+        for (std::size_t i = 0; i < schedule.conflictArcs.size(); ++i) {
+            const ConflictArc& arc = schedule.conflictArcs[i];
+            arcsByMeeting_[arc.meeting1].push_back(static_cast<int>(i));
+            if (arc.meeting2 != arc.meeting1)
+                arcsByMeeting_[arc.meeting2].push_back(static_cast<int>(i));
+        }
+        placed_.assign(schedule.meetingAssignments.size(), -1);
+        totals_.fill(0);
+        for (int index = 0; index < static_cast<int>(schedule.meetingAssignments.size()); ++index) {
+            const int unit = schedule.meetingAssignments[index].grainRoom;
+            if (unit >= 0) join(unit, index);
+        }
+    }
+
+    bool hears_member_changes() const override { return true; }
+    // Order-proof as GrainOccupancy: a join first takes the assignment out of
+    // the cell it is counted in, a leave counts only from that cell.
+    void on_member_changed(int unit, int assignmentIndex, bool joined) override {
+        if (!joined) {
+            if (placed_[assignmentIndex] == unit) leave(unit, assignmentIndex);
+            return;
+        }
+        if (placed_[assignmentIndex] >= 0) leave(placed_[assignmentIndex], assignmentIndex);
+        join(unit, assignmentIndex);
+    }
+
+    std::int64_t total(Term term) const { return totals_[term]; }
+
+private:
+    using Terms = std::array<std::int64_t, kTermCount>;
+
+    void join(int unit, int assignmentIndex) {
+        const Terms terms = marginal(unit, assignmentIndex);
+        for (int t = 0; t < kTermCount; ++t) totals_[t] += terms[t];
+        placed_[assignmentIndex] = unit;
+    }
+    void leave(int unit, int assignmentIndex) {
+        placed_[assignmentIndex] = -1;
+        const Terms terms = marginal(unit, assignmentIndex);
+        for (int t = 0; t < kTermCount; ++t) totals_[t] -= terms[t];
+    }
+
+    // What `assignmentIndex` placed in `unit` adds to each term, against every
+    // other placed meeting it shares an attendee with (never itself: its own
+    // placement is not recorded while this runs).
+    Terms marginal(int unit, int assignmentIndex) const {
+        const MeetingSchedule& schedule = *schedule_;
+        const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
+        int start = 0;
+        int end = 0;
+        detail::spanOf(schedule, unit, assignmentIndex, start, end);
+        const std::int64_t length = end - start;
+        Terms terms{schedule.selfRequiredPairs[meeting] * length,
+                    schedule.selfPreferredPairs[meeting] * length,
+                    schedule.selfRequiredPreferred[meeting] * length, 0};
+        const int room = schedule.roomIndexOf(unit);
+        const TimeGrain& grain = schedule.timeGrains[schedule.timeGrainPosOf(unit)];
+        for (int arcIndex : arcsByMeeting_[meeting]) {
+            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
+            const int partnerMeeting = arc.meeting1 == meeting ? arc.meeting2 : arc.meeting1;
+            if (partnerMeeting == meeting) continue;
+            const int partnerAssignment = schedule.assignmentOfMeeting[partnerMeeting];
+            if (partnerAssignment < 0) continue;
+            const int partnerUnit = placed_[partnerAssignment];
+            if (partnerUnit < 0) continue;
+            int partnerStart = 0;
+            int partnerEnd = 0;
+            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
+            const std::int64_t overlap =
+                    ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
+            terms[Required] += arc.requiredWeight * overlap;
+            terms[Preferred] += arc.preferredWeight * overlap;
+            terms[RequiredAndPreferred] += (arc.reqPrefForward + arc.reqPrefReverse) * overlap;
+            if (arc.attendanceWeight == 0 || room == schedule.roomIndexOf(partnerUnit)) continue;
+            const int order = ScoreCalculator::compareTimeGrains(
+                    grain, schedule.timeGrains[schedule.timeGrainPosOf(partnerUnit)]);
+            if (order == 0) continue;
+            const int firstEnd = order < 0 ? end : partnerEnd;
+            const int secondStart = order < 0 ? partnerStart : start;
+            if (secondStart - firstEnd <= 2) terms[RoomChange] += arc.attendanceWeight;
+        }
+        return terms;
+    }
+
+    const MeetingSchedule* schedule_ = nullptr;
+    std::vector<std::vector<int>> arcsByMeeting_;
+    std::vector<int> placed_;  // assignment -> the cell it is counted in, or -1
+    Terms totals_{};
+};
+
+// Shared base of the four built-in attendance constraints: the subclass names its
+// AttendanceArcs term.
+struct AttendanceTermConstraint
+    : optimaru::ContextGlobalConstraint<MeetingSchedule, AttendanceArcs> {
+    AttendanceTermConstraint(std::string name, double weight, optimaru::Level level,
+                             AttendanceArcs::Term term)
+        : ContextGlobalConstraint(std::move(name), weight, level), term_(term) {}
+    double cost() const override { return static_cast<double>(context().total(term_)); }
+
+private:
+    AttendanceArcs::Term term_;
 };
 
 }  // namespace ms
