@@ -63,17 +63,21 @@ GitHub Pages copy of the docs is indexed again.
   instances of that class tie at 5 and 10 seconds on three other seeds. The comparisons of raw totals in the
   tests read one list of constraint names. The extending guide is measured again: step 3 adds
   the raw total to the full recompute, and step 5 weighs it.
-- **Quadratic assignment has one scoring path.** `solve(problem)` without constraints now
-  searches on the default constraint assembly, as a solve with picks does, and its own
-  incremental calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is
-  checked against, and gives `calculate_score` and the final score). The old calculator took
-  about 1.26 times the steps per second (4.15 against 3.29 million on the 40-facility instance of
-  the extending guide, in CPU time on a busy machine), on the same search and the same final
-  score. On QAPLIB's 33 instances of 30 to 50 facilities, two seeds each, the default solve before
-  and after ends on the same cost in 64 of 66 runs at 2 seconds, 65 at 10 seconds and all 66 at
-  30 seconds; the others were 0.17 to 0.66 percent higher. The C++ tests compare the assembly's
-  raw totals with the full recompute's through one list of constraint names. The extending guide
-  is measured again: step 3 adds the raw total to the full recompute, and step 5 weighs it.
+- **Quadratic assignment has one scoring path.** `solve(problem)` without constraints now searches
+  on the default constraint assembly, as a solve with picks does, and its own incremental calculator
+  is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
+  `calculate_score` and the final score). On its own the switch cost speed: in an earlier session
+  the old calculator took about 1.26 times the steps per second. The flow cost now takes a facility
+  that moves from one location to another in one pass over the others (`on_member_moved`, below)
+  instead of one for the leave and one for the join, and the default solve runs at 4.23 million
+  steps per second against the old calculator's 3.86 on the 40-facility instance of the extending
+  guide (both measured in one session, in CPU time on a busy machine), on the same search and the
+  same final score; on QAPLIB's tai50a, 5 million steps take 1.20 seconds against 1.47. Before that
+  change, on QAPLIB's 33 instances of 30 to 50 facilities, two seeds each, the default solve before
+  and after ended on the same cost in 64 of 66 runs at 2 seconds, 65 at 10 seconds and all 66 at 30
+  seconds; the others were 0.17 to 0.66 percent higher. The C++ tests compare the assembly's raw
+  totals with the full recompute's through one list of constraint names. The extending guide is
+  measured again: step 3 adds the raw total to the full recompute, and step 5 weighs it.
 - **Assembly line balancing has one scoring path.** `solve(line)` without constraints now
   searches on the default constraint assembly, as a solve with picks does, and its own
   incremental calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is

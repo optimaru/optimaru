@@ -1,6 +1,7 @@
 #ifndef QAP_SCORE_CONSTRAINT_FLOW_DISTANCE_COST_HPP
 #define QAP_SCORE_CONSTRAINT_FLOW_DISTANCE_COST_HPP
 
+#include <cstdint>
 #include <vector>
 
 #include "qap/score/constraint/common.hpp"
@@ -25,8 +26,10 @@ namespace qap {
 //                   flows[f][g] * distances[l][loc g] + flows[g][f] * distances[loc g][l]
 //                 + flows[f][f] * distances[l][l].
 // The total is a function of the mirror alone, so the transient states inside
-// a swap (two facilities on one location) stay exact. O(n) per event, four
-// events per swap.
+// a swap (two facilities on one location) stay exact. A facility that moves
+// from one location to another (on_member_moved) is one O(n) pass,
+// contrib(f, to) - contrib(f, from) over the same mirror, so a swap is two
+// passes; a lone leave or join is one.
 struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -60,6 +63,27 @@ struct FlowDistanceCost final : QapMemberChangeGlobalConstraint {
             total_ -= contribution(problem, entity, unit);
             location_[entity] = -1;
         }
+    }
+    // A facility that moves from one location to another: what it adds at
+    // `to_unit` minus what it added at `from_unit`, the other facilities
+    // where they stand, in one pass over them instead of two.
+    void on_member_moved(const QuadraticAssignmentProblem& problem, int entity, int from_unit,
+                         const std::vector<int>& /*from_members*/, int to_unit,
+                         const std::vector<int>& /*to_members*/) override {
+        std::int64_t change =
+                problem.flowOf(entity, entity) *
+                (problem.distanceOf(to_unit, to_unit) - problem.distanceOf(from_unit, from_unit));
+        const int n = problem.facilityCount();
+        for (int other = 0; other < n; ++other) {
+            const int at = location_[other];
+            if (other == entity || at < 0) continue;
+            change += problem.flowOf(entity, other) * (problem.distanceOf(to_unit, at) -
+                                                       problem.distanceOf(from_unit, at)) +
+                      problem.flowOf(other, entity) *
+                              (problem.distanceOf(at, to_unit) - problem.distanceOf(at, from_unit));
+        }
+        total_ += change;
+        location_[entity] = to_unit;
     }
     double cost() const override { return static_cast<double>(total_); }
     bool raw_cost_can_be_negative(const QuadraticAssignmentProblem& problem) const override {

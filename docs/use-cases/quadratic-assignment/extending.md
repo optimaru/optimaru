@@ -38,7 +38,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the five, at their defaults | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/calculation/score_calculator.cpp` | your assembly's |
-| Steps per second | 3.29 million | 3.29 million with the five defaults (the same assembly) |
+| Steps per second | 4.23 million | 4.25 million with the five defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
 The full recompute is the five written out by hand. `qap_plugin_test` checks that it and the
@@ -388,14 +388,17 @@ facilities leave and join. What that costs depends on the constraint:
 | a sum of one term per facility at the location | `QapUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | one lookup per join or leave | [`forbidden_assignments_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/forbidden_assignments_cost.hpp) |
 | a clamp, or another function of the location that does not add up per facility | `QapUnitConstraint` with `cost()` alone | the location's facilities | step 2 |
 | a sum of one number per facility over the whole assignment | `QapMemberChangeGlobalConstraint` with one `int64` total | one addition per join or leave | [`assignment_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/assignment_cost.hpp) |
-| a sum over pairs of facilities | the same, with its own copy of the locations | every facility, four times | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp) |
+| a sum over pairs of facilities | the same, with its own copy of the locations, and `on_member_moved()` for a facility that moves | every facility, once per moved facility | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp) |
 
 The example is the second row, and it stays without `delta_cost()`. A delta must equal
 `cost(with the facility) - cost(without it)` exactly. For a clamp that depends on the
 other facilities of the location, so the delta would add them up as `cost()` does and
 save nothing. `cost()` is one facility and one comparison already. The time of a swap
-goes to the last row: flow times distance walks all 40 facilities for each of the
-four joins and leaves.
+goes to the last row: flow times distance walks all 40 facilities for each of the two
+facilities that move. A move from one location to another reaches a global as one
+`on_member_moved()` call, and this one takes what the facility added where it stood off
+what it adds where it goes in that one walk, instead of a walk for the leave and another
+for the join.
 
 What is left is to say which locations the constraint can charge. `scoped_units()` returns
 them, and the engine skips the constraint on the others. `prepare()` has the list:
@@ -416,15 +419,15 @@ private:
 
 Half of the locations of the instance have a capacity, so the scope halves the calls to
 `cost()`. The solve prints the same line as before, as it must. The builds of step 2 and
-step 4 ran at 3.07 and 3.12 million steps per second with the constraint at weight 20, and
-the five alone at 3.30 and 3.20 in the same builds: a rebuild alone moves a figure by as
-much as the scope gains ([step 6](#6-measure)). Measure a small change like this inside
-one build (an environment variable read in `on_reset()`, say), not across two.
+step 4 ran at 3.93 and 4.13 million steps per second with the constraint at weight 20, and
+the five alone at 4.29 and 4.28 in the same builds ([step 6](#6-measure)). A rebuild alone
+can move a figure by a few percent, so measure a small change like this inside one build
+too (an environment variable read in `on_reset()`, say), not only across two.
 
 At weight 0 neither the scope nor the constraint costs a swap anything: the engine
 leaves a unit constraint at weight 0 out of the moves. `get_constraints()` lists the
-opt-in constraint at weight 0, and solving with it ran at 3.15 million steps per second
-in the build of step 4, where the five alone ran at 3.20 (step 2: 3.28 and 3.30): the
+opt-in constraint at weight 0, and solving with it ran at 4.27 million steps per second
+in the build of step 4, where the five alone ran at 4.28 (step 2: 4.26 and 4.29): the
 speed of the five.
 
 The scope is also part of what the constraint means, so settle it when you add the constraint:
@@ -464,8 +467,8 @@ the first `static_assert` and its level to the second, and weigh the total in `s
                                        kFlowWeight * raw.flowDistanceCost));
 ```
 
-The search does not read the recompute: the default solve ran at 3.10 million steps per
-second with the sixth constraint on, against 3.29 with five, and with the constraint on it
+The search does not read the recompute: the default solve ran at 4.13 million steps per
+second with the sixth constraint on, against 4.23 with five, and with the constraint on it
 makes other moves.
 
 **3. The reference scorer.** Its default for the constraint becomes `(False, 1.0)`; left at
@@ -519,23 +522,23 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 
 | Measured on the instance of step 1, median of five runs | Steps per second |
 | --- | --- |
-| default path, five constraints | 3.29 million |
-| assembly, `get_constraints()` (the five) | 3.29 million |
-| assembly, five + the constraint of step 2 at weight 0 (the five, 3.30) | 3.28 million |
-| assembly, five + the constraint of step 2 at weight 20 | 3.07 million |
-| assembly, five + the constraint with the scope (step 4) at weight 0 (the five, 3.20) | 3.15 million |
-| assembly, five + the constraint with the scope at weight 20 | 3.12 million |
-| default path, six constraints (step 5) | 3.10 million |
-| assembly, `get_constraints()` (the six, step 5) | 3.16 million |
+| default path, five constraints | 4.23 million |
+| assembly, `get_constraints()` (the five) | 4.25 million |
+| assembly, five + the constraint of step 2 at weight 0 (the five, 4.29) | 4.26 million |
+| assembly, five + the constraint of step 2 at weight 20 | 3.93 million |
+| assembly, five + the constraint with the scope (step 4) at weight 0 (the five, 4.28) | 4.27 million |
+| assembly, five + the constraint with the scope at weight 20 | 4.13 million |
+| default path, six constraints (step 5) | 4.13 million |
+| assembly, `get_constraints()` (the six, step 5) | 4.15 million |
 
 Each state of the tree is its own build of the extension, and the builds took turns so
 that the load of the shared machine fell on all of them alike. A build still moves the
-figures of code it did not change: the five alone ran at 3.29, 3.30 and 3.20 in the builds
-of the unchanged tree, of step 2 and of step 4. That is as much as the scope of step 4
-gains. The two default-path rows are not the same work either: with the constraint on,
-the solve makes other moves. The rows at weight 0 are each next to the five alone in the
-same build (in brackets): at weight 0 the constraint costs a swap nothing, so they are
-the speed of the assembly without it.
+figures of code it did not change a little: the five alone ran at 4.25, 4.29 and 4.28
+in the builds of the unchanged tree, of step 2 and of step 4. The two default-path rows
+are not the same work either: with the constraint on, the solve makes other moves. The
+rows at weight 0 are each next to the five alone in the same build (in brackets): at
+weight 0 the constraint costs a swap nothing, so they are the speed of the assembly
+without it.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results
 at the same budget over several seeds, with and without it:

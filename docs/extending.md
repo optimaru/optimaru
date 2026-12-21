@@ -648,8 +648,10 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   is applied, so the entity is already a member of the unit it joins), and a global whose
   update for the two is one pass overrides it (max-cut's
   [`mc/score/constraint/cut_weight_cost.hpp`](../optimaru/max_cut/cpp/mc/score/constraint/cut_weight_cost.hpp)
-  walks the vertex's edges once for a flip). A global at weight 0 is still sent every
-  change, since what it keeps may serve more than its own cost. One whose
+  walks the vertex's edges once for a flip; quadratic assignment's
+  [`qap/score/constraint/flow_distance_cost.hpp`](../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp)
+  makes one dense pass over the other facilities for a move). A global at weight 0 is
+  still sent every change, since what it keeps may serve more than its own cost. One whose
   aggregates nothing but its own `cost()` reads, and whose `reset()` rebuilds
   all of them, can override `idle_at_weight_zero()` to return `true`: at weight
   0 it is then sent no change, and it is reset before `constraint_costs()`
