@@ -13,8 +13,8 @@
 
 #include "es/model/domain.hpp"
 #include "es/score/score_calculator.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace es {
 
@@ -60,7 +60,7 @@ namespace es {
 // instance with `level` / set_level() (ConstraintAssembly hard()/soft(),
 // Python level). Same for `weight` and `exponent`.
 //
-// Cost sign convention (see score/decomposed_objective.hpp): positive =
+// Cost sign convention (see score/calculation/decomposed_objective.hpp): positive =
 // penalty, negative = reward; the calculator negates into the score.
 
 using DecomposedCalculator = optimaru::DecomposedObjective<EmployeeSchedule>;

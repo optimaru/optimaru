@@ -10,7 +10,7 @@
 
 #include "es/model/domain.hpp"
 #include "es/search/moves/window_swap.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace es {

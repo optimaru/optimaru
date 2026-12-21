@@ -11,7 +11,7 @@
 
 #include "fl/model/domain.hpp"
 #include "fl/search/moves/facility_plan.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace fl {

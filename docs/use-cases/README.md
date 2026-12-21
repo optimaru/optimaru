@@ -699,7 +699,7 @@ disruption(changed_request, again, first)  # DisruptionReport(changed=3, by_unit
 ```
 
 - What counts is the same engine constraint everywhere
-  ([`core/optimaru/score/disruption_cost.hpp`](../../core/optimaru/score/disruption_cost.hpp)).
+  ([`core/optimaru/score/constraint/disruption_cost.hpp`](../../core/optimaru/score/constraint/disruption_cost.hpp)).
   On an assignment (employees, bins, slots, ...) it is the entities whose value
   differs from the reference; on routes and sequences the elements on another
   list than in the reference, unassigned included. `predecessor_weight` (routes

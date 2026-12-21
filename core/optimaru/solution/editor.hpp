@@ -12,7 +12,7 @@
 
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace optimaru {
 

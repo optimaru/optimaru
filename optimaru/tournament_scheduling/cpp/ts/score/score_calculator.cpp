@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "optimaru/score/fairness.hpp"
+#include "optimaru/score/constraint/fairness.hpp"
 #include "ts/constraints.hpp"
 
 namespace ts {

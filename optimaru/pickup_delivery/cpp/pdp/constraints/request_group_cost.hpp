@@ -3,7 +3,7 @@
 
 #include <vector>
 
-#include "optimaru/score/group_placement.hpp"
+#include "optimaru/score/constraint/group_placement.hpp"
 #include "pdp/constraints/common.hpp"
 
 namespace pdp {

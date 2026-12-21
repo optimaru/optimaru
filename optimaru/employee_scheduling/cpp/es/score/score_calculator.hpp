@@ -54,7 +54,7 @@ public:
     // Pinned shifts count here.
     static std::int64_t pairHardPenalty(const Shift& a, const Shift& b);
 
-    // Load-balancing unfairness: optimaru::unfairness (score/fairness.hpp),
+    // Load-balancing unfairness: optimaru::unfairness (score/constraint/fairness.hpp),
     // rounded to six significant figures, HALF_EVEN.
     static double unfairness(const std::vector<long>& loads);
     // Same, from running aggregates: sum of loads and sum of squared loads.

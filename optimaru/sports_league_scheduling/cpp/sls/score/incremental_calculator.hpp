@@ -7,8 +7,8 @@
 #include <vector>
 
 #include "sls/model/domain.hpp"
-#include "optimaru/score/objective.hpp"
-#include "optimaru/score/run_rows.hpp"
+#include "optimaru/score/calculation/objective.hpp"
+#include "optimaru/score/constraint/run_rows.hpp"
 
 namespace sls {
 

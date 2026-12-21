@@ -1,7 +1,7 @@
 #ifndef PDP_SEARCH_MOVES_PAIR_INTACT_HPP
 #define PDP_SEARCH_MOVES_PAIR_INTACT_HPP
 
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "pdp/model/domain.hpp"
 

@@ -19,7 +19,7 @@
 #include "modeling/constraints.hpp"
 #include "modeling/model.hpp"
 #include "modeling/risk.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/solver_config.hpp"
 

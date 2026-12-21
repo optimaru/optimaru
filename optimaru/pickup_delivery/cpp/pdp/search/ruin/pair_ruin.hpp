@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/search/moves/request_insertion.hpp"

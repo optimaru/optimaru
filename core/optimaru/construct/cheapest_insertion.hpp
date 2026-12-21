@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "optimaru/construct/initialization_order.hpp"
-#include "optimaru/insert/placement.hpp"
+#include "optimaru/construct/placement.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"

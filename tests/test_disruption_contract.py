@@ -1,6 +1,6 @@
 """Minimal-disruption replanning, the same in every use case.
 
-The engine's constraint (core/optimaru/score/disruption_cost.hpp) is built from a
+The engine's constraint (core/optimaru/score/constraint/disruption_cost.hpp) is built from a
 ``DisruptionCost`` pick by the shared binding (optimaru/python/constraint_binding.hpp), and
 its spec base and reference handling are shared too (optimaru/_constraint.py, _solve.py).
 What every use case must give is checked here: the catalog row, the spec, the refusals, and

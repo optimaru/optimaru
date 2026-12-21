@@ -62,13 +62,44 @@ def test_cpp_draws_are_portable():
 
 def test_the_engine_top_level_holds_the_solver_and_folders():
     """core/optimaru/ keeps the solver, its settings and its config at the top; everything
-    else is in a folder by role (solution/, score/, insert/, construct/, stop/, search/, accept/,
-    select/, utils/, python/, testing/), as the README's engine tree shows."""
+    else is in a folder per step of a solve (construct/, solution/, stop/, perturbation/, move/,
+    score/, accept/) or beside the loop (analysis/, python/, utils/, testing/, and insert/ and
+    search/, which hold only forwarding headers), as the README's engine tree shows."""
     tracked = subprocess.run(["git", "ls-files", "core/optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
         pytest.skip("not a git checkout")
     top = {path.split("/")[2] for path in tracked.stdout.splitlines() if path.count("/") == 2}
     assert top == {"solver.hpp", "settings.hpp", "solver_config.hpp"}, top
+
+
+def test_forwarding_headers_only_forward():
+    """A moved engine header keeps a forwarding header at its old path for one release
+    (AGENTS.md). Each one (a header whose comment starts "Moved to optimaru/") holds the
+    license header, that comment, a guard of its own and one include of the new header,
+    which exists and is not itself a forwarder; tests/engine/forwarding_headers_test.cpp
+    includes every one, so they keep compiling."""
+    engine = ROOT / "core" / "optimaru"
+    moved = re.compile(r"^// Moved to optimaru/(\S+?\.hpp)\.", re.M)
+    forwarders = {}
+    for path in sorted(engine.rglob("*.hpp")):
+        text = path.read_text()
+        if "// Moved to optimaru/" in text:
+            forwarders[str(path.relative_to(engine))] = (text, moved.search(text))
+    assert forwarders, "no forwarding headers: drop this test and forwarding_headers_test.cpp"
+    test = (ROOT / "tests" / "engine" / "forwarding_headers_test.cpp").read_text()
+    for old, (text, match) in forwarders.items():
+        assert match, old
+        new = match.group(1)
+        assert (engine / new).is_file() and new not in forwarders, (old, new)
+        guard = "OPTIMARU_" + re.sub(r"[/.]", "_", old.removesuffix(".hpp")).upper() + "_FORWARD_HPP"
+        code = [line for line in text.splitlines() if line.strip() and not line.startswith("//")]
+        assert code == [
+            f"#ifndef {guard}",
+            f"#define {guard}",
+            f'#include "optimaru/{new}"',
+            f"#endif  // {guard}",
+        ], old
+        assert f'#include "optimaru/{old}"' in test, old
 
 
 def test_a_use_case_keeps_only_its_sources_under_cpp():
@@ -81,8 +112,8 @@ def test_a_use_case_keeps_only_its_sources_under_cpp():
     core/optimaru/: the entry points (solver, constraints.hpp) at the top, model/ (the
     domain and its data: the use case's own folder, read by the engine through
     SolutionTraits in its solution/), score/ (the monolithic calculators), constraints/ (one component per
-    file), and, where the use case has its own, construct/, search/ (its moves/ and ruin/, as in the
-    engine's search/) and accept/."""
+    file), and, where the use case has its own, construct/, search/ (its moves/ and ruin/: the engine's
+    move/small/ and move/strategies/ruin_recreate/ruin/) and accept/."""
     tracked = subprocess.run(["git", "ls-files", "optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
         pytest.skip("not a git checkout")
@@ -540,7 +571,7 @@ def test_every_use_case_includes_the_build_s_own_moves():
         for path in (ROOT / top).rglob("*.[ch]pp")
         if "MoveExtensions<" in path.read_text()
     )
-    assert callers == ["core/optimaru/search/move_extension.hpp", "core/optimaru/solver.hpp"], callers
+    assert callers == ["core/optimaru/move/custom/move_extension.hpp", "core/optimaru/solver.hpp"], callers
 
 
 def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():

@@ -6,7 +6,7 @@
 
 #include "fcs/model/domain.hpp"
 #include "fcs/score/score_calculator.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace fcs {
 

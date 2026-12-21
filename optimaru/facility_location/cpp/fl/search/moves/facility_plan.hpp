@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "fl/model/domain.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/solution/editor.hpp"
 
 namespace fl {

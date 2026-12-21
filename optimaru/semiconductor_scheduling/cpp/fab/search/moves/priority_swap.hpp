@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "fab/model/domain.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 
 namespace fab {
 

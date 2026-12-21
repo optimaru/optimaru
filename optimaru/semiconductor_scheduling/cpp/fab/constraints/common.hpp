@@ -9,9 +9,9 @@
 #include "fab/model/domain.hpp"
 #include "fab/score/evaluator.hpp"
 #include "fab/score/score_terms.hpp"
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/context_global.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/context_global.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace fab {
 
@@ -39,7 +39,7 @@ namespace fab {
 // formula is therefore written once, in the component's header.
 //
 // The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
+// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md. The schedule carries no weights. Every
 // component requires ScoreCalculator::prepare(schedule) to have run.

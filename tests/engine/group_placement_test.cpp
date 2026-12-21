@@ -9,7 +9,7 @@
 #include <random>
 #include <vector>
 
-#include "optimaru/score/group_placement.hpp"
+#include "optimaru/score/constraint/group_placement.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace {

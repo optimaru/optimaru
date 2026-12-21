@@ -25,7 +25,7 @@
 
 #include "es/model/domain.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace es {

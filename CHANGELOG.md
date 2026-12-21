@@ -314,6 +314,29 @@ Documentation site:
   `constraint_metadata.hpp`, `preview_pieces.hpp`, `cost_shaping.hpp`), which it still includes.
   Container loading's `PackingCache` moved out of `cl/score/packing.cpp` into
   `packing_cache.hpp`/`.cpp`. No code changed.
+- **Engine layout follows the solve.** The folders of `core/optimaru/` are now the steps of
+  `docs/how-it-solves.md`, one to one: `construct/` (it also holds `placement.hpp`, the one
+  element at its best place, formerly in `insert/`), `solution/`, `stop/`, `perturbation/`
+  (`stagnation_kick.hpp`, formerly `search/perturbation/`), `move/`, `score/` and `accept/`.
+  `move/` replaces `search/` and the top-level `select/`: `move_table.hpp`; `strategies/`, with
+  `strategies/ruin_recreate/` holding the destroy-repair moves, `ruin/` (formerly `search/ruin/`)
+  and `recreate/` (`repair.hpp`, `repair_pool.hpp`, formerly in `insert/`); `custom/`
+  (`operators.hpp`, `move_extension.hpp`); `small/` (formerly `search/moves/`, with
+  `move_mix.hpp` and `move_draw.hpp`); and `select/`. `score/` keeps the score and its levels at
+  its root, `score/calculation/` holds `Objective` and `DecomposedObjective`, and
+  `score/constraint/` the constraint bases, their helpers, `cost_shaping.hpp`,
+  `disruption_cost.hpp` and the assembly. `placement_analysis.hpp` is
+  `analysis/placement_analysis.hpp`. Class names and behaviour do not change (seeded solves end
+  on the same scores along the same trajectories). The old paths that the Enterprise edition
+  includes or `docs/extending.md` named (everything in `insert/`, the moved `score/*.hpp`,
+  `search/operators.hpp`, `search/move_extension.hpp`, `search/move_table.hpp`,
+  `search/move_mix/*.hpp`, `search/moves/kempe_chain.hpp`, `search/ruin/sisr.hpp`,
+  `search/strategies/ruin_recreate_step.hpp` and `paired_ruin_recreate_move.hpp`) are forwarding
+  headers for one release; include the new paths. The other old `search/` and `select/` paths
+  moved without one: `search/moves/` is `move/small/`, `search/ruin/` is
+  `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is `move/strategies/` (the
+  ruin-and-recreate moves in its `ruin_recreate/`), `search/perturbation/` is `perturbation/` and
+  `select/` is `move/select/`.
 
 ## 0.19.1
 

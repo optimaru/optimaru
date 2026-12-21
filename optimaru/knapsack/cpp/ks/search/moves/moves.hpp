@@ -10,7 +10,7 @@
 #include "ks/construct/construction.hpp"
 #include "ks/model/domain.hpp"
 #include "optimaru/utils/random.hpp"
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 
 namespace ks {
 

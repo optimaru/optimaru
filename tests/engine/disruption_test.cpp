@@ -16,8 +16,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "optimaru/score/decomposed_objective.hpp"
-#include "optimaru/score/disruption_cost.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/score/constraint/disruption_cost.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/testing/check.hpp"

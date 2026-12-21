@@ -12,9 +12,12 @@ The image above comes from the optimaru.com flowchart. When a step changes there
 screenshots in `docs/assets/`, `how-it-solves-light.png` and `how-it-solves-dark.png`.
 
 The loop itself is `Solver::run` in
-[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. Built-in operators live under [`core/optimaru/search/`](../core/optimaru/search/),
-the acceptance rules are in [`core/optimaru/accept/`](../core/optimaru/accept/) and the
-operator selection in [`core/optimaru/select/`](../core/optimaru/select/). A use case registers its own operators
+[`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp). It delegates moves to plugins. The folders under `core/optimaru/` follow the steps below
+one to one: [`construct/`](../core/optimaru/construct/), [`solution/`](../core/optimaru/solution/),
+[`stop/`](../core/optimaru/stop/), [`perturbation/`](../core/optimaru/perturbation/),
+[`move/`](../core/optimaru/move/) (the move table and what it draws: built-in strategies, the
+use case's own moves, small moves, and the adaptive selection), [`score/`](../core/optimaru/score/)
+and [`accept/`](../core/optimaru/accept/). A use case registers its own operators
 and acceptors through the same interfaces the built-in ones use.
 Use the numbered `// How it solves` comments to find step 1 in `Solver::solve` and
 steps 2–9 in `Solver::run`.
@@ -30,9 +33,9 @@ from `cost`, which a use case reads itself (`stop` is of type `Limits` there).
 | [2. Current and best](#2-current-and-best) | `solver.hpp`, `solution/snapshot.hpp` | |
 | [3. Stop condition](#3-stop-condition) | `stop/stop_condition.hpp` | `Solver::add_stop_criterion` |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
-| [5. Perturbation](#5-perturbation) | `search/perturbation/`, `search/ruin/`, `insert/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
-| [6. Move choice](#6-move-choice) | `search/move_table.hpp`; `search/strategies/`, `search/operators.hpp` and `select/`, `search/move_mix/` | a strategy or a move-mix move: an engine change; a use-case move: [Adding a move](extending.md#adding-a-move) |
-| [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` | [Adding a cost](extending.md#adding-a-cost) |
+| [5. Perturbation](#5-perturbation) | `perturbation/`, `move/strategies/ruin_recreate/` (`ruin/`, `recreate/`) | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
+| [6. Move choice](#6-move-choice) | `move/move_table.hpp`; `move/strategies/`, `move/custom/`, `move/small/` and `move/select/` | a strategy or a move-mix move: an engine change; a use-case move: [Adding a move](extending.md#adding-a-move) |
+| [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` (`score/calculation/`, `score/constraint/`) | [Adding a cost](extending.md#adding-a-cost) |
 | [8. Acceptor](#8-acceptor) | `accept/` | `Solver::set_acceptor_factory`, or an engine change |
 | [9. New best](#9-new-best) | `solver.hpp` | |
 
@@ -135,14 +138,14 @@ follows. The result becomes the current solution even if it scores worse. The sc
 selector choose removal operators in future perturbations.
 
 - Code: `StagnationKick::apply` in
-  [`core/optimaru/search/perturbation/stagnation_kick.hpp`](../core/optimaru/search/perturbation/stagnation_kick.hpp);
+  [`core/optimaru/perturbation/stagnation_kick.hpp`](../core/optimaru/perturbation/stagnation_kick.hpp);
   how many it ruins (shared with the strategies of step 6 that ruin) in
-  [`count.hpp`](../core/optimaru/search/ruin/count.hpp);
+  [`count.hpp`](../core/optimaru/move/strategies/ruin_recreate/ruin/count.hpp);
   the ruin operators and their selection in
-  [`pool.hpp`](../core/optimaru/search/ruin/pool.hpp) (random,
+  [`pool.hpp`](../core/optimaru/move/strategies/ruin_recreate/ruin/pool.hpp) (random,
   related, worst, and for sequences SISR and route ruins, one file each beside it);
-  the rebuild in [`insert/repair.hpp`](../core/optimaru/insert/repair.hpp);
-  the selection schemes in [`core/optimaru/select/`](../core/optimaru/select/).
+  the rebuild in [`move/strategies/ruin_recreate/recreate/repair.hpp`](../core/optimaru/move/strategies/ruin_recreate/recreate/repair.hpp);
+  the selection schemes in [`core/optimaru/move/select/`](../core/optimaru/move/select/).
 - Settings: `config.perturbation` (`enabled`, `unimproved_steps`, `min_ruin_fraction`,
   `max_ruin_fraction`, `max_ruin_count`, `polish_steps`) and `config.ruin_recreate`
   (`selection_type`, `rewards`, the ruin switches, `regret_k`, ...).
@@ -150,7 +153,7 @@ selector choose removal operators in future perturbations.
   `add_ruin_operator()`; it joins the built-in ones in the same pool
   ([A ruin instead of a move](extending.md#a-ruin-instead-of-a-move)).
 - To add a repair: a `RepairOperator` registered with `add_repair_operator()`; it joins the
-  greedy repair in a pool of its own ([`insert/repair_pool.hpp`](../core/optimaru/insert/repair_pool.hpp)),
+  greedy repair in a pool of its own ([`move/strategies/ruin_recreate/recreate/repair_pool.hpp`](../core/optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp)),
   drawn beside the ruin in every ruin and recreate
   ([A repair of your own](extending.md#a-repair-of-your-own)).
 - To pair one ruin with one repair outside the pools: `add_ruin_recreate_move()` registers
@@ -192,7 +195,7 @@ strategies).
 
 - Code: step 6 of `Solver::run` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)
   and `MoveTable` in
-  [`core/optimaru/search/move_table.hpp`](../core/optimaru/search/move_table.hpp).
+  [`core/optimaru/move/move_table.hpp`](../core/optimaru/move/move_table.hpp).
 - Settings: the shares above, and `config.acceptance.later_stage_custom_move_share`,
   which scales the use case's share once staged late acceptance has started over.
 
@@ -203,13 +206,13 @@ sequences only), descent, and ruin and recreate as an ordinary move, which the
 acceptor judges like any other.
 
 - Code: `BuiltinStrategies`, which puts them in the move table, in
-  [`core/optimaru/search/strategies/strategies.hpp`](../core/optimaru/search/strategies/strategies.hpp);
-  the strategies in [`core/optimaru/search/strategies/`](../core/optimaru/search/strategies/)
+  [`core/optimaru/move/strategies/strategies.hpp`](../core/optimaru/move/strategies/strategies.hpp);
+  the strategies in [`core/optimaru/move/strategies/`](../core/optimaru/move/strategies/)
   (`descent.hpp`, `ejection_chain.hpp`, `iterated_local_search.hpp` with the
   descent it runs in `granular_local_search.hpp`, `route_elimination.hpp`) and
-  [`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp).
+  [`move/strategies/ruin_recreate/ruin_recreate_move.hpp`](../core/optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp).
 - Settings: `config.strategies` (`*_weight` turns one on, the rest tune it).
-- A new built-in strategy is a `MoveOperator` in `search/strategies/` and a line in
+- A new built-in strategy is a `MoveOperator` in `move/strategies/` and a line in
   `BuiltinStrategies`: an engine change (see
   [Changing the engine](../CONTRIBUTING.md#changing-the-engine)).
 
@@ -220,15 +223,15 @@ part of the use case's share.
 
 - Code: `Solver::add_move_operator` in [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp);
   the interface, `MoveOperator`, in
-  [`core/optimaru/search/operators.hpp`](../core/optimaru/search/operators.hpp).
+  [`core/optimaru/move/custom/operators.hpp`](../core/optimaru/move/custom/operators.hpp).
   A use case's own moves are in `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in
   its `registerMoves()` in `solver.cpp`. The engine's one ready-made move of this kind,
   the Kempe chain of the assignment shape
-  ([`kempe_chain.hpp`](../core/optimaru/search/moves/kempe_chain.hpp)), is drawn only where
+  ([`kempe_chain.hpp`](../core/optimaru/move/small/kempe_chain.hpp)), is drawn only where
   a use case registers it ([A Kempe chain move](extending.md#a-kempe-chain-move)).
   `Solver::add_ruin_recreate_move` makes one of these from a ruin and a repair, with no move
   class (`PairedRuinRecreateMove`, in
-  [`paired_ruin_recreate_move.hpp`](../core/optimaru/search/strategies/paired_ruin_recreate_move.hpp),
+  [`paired_ruin_recreate_move.hpp`](../core/optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp),
   beside the built-in destroy-repair move); it
   comes after the `add_move_operator` ones
   ([A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move)).
@@ -246,13 +249,13 @@ selection rules: nearby candidates first where a distance is configured, and the
 use case's entity and value hints.
 
 - Code: `MoveMixSampler` in
-  [`core/optimaru/search/move_mix/move_mix.hpp`](../core/optimaru/search/move_mix/move_mix.hpp):
+  [`core/optimaru/move/small/move_mix.hpp`](../core/optimaru/move/small/move_mix.hpp):
   `kinds` lists the moves for the table and `sample` makes the one the step drew, one file
   each in the same folder: `change.hpp`,
   `swap.hpp`, `relocate.hpp`, `element_swap.hpp`, `two_opt.hpp`, `or_opt.hpp`,
   `two_opt_star.hpp`, `cross_exchange.hpp` (what they draw with is in
   `move_draw.hpp`); the sequence moves' preview, apply and undo in
-  [`list_move.hpp`](../core/optimaru/search/moves/list_move.hpp).
+  [`list_move.hpp`](../core/optimaru/move/small/list_move.hpp).
 - Settings: `config.moves` (the weights), `config.selection` (nearby, hints).
 - Before writing a move, check whether reweighting these does the job
   ([First, check the built-in moves](extending.md#first-check-the-built-in-moves)).
@@ -267,10 +270,10 @@ every incremental score with a full recomputation.
 
 - Code: `Editor` in [`core/optimaru/solution/editor.hpp`](../core/optimaru/solution/editor.hpp)
   (the only way a move changes the solution), the `Objective` contract in
-  [`core/optimaru/score/objective.hpp`](../core/optimaru/score/objective.hpp), and
+  [`core/optimaru/score/calculation/objective.hpp`](../core/optimaru/score/calculation/objective.hpp), and
   `DecomposedObjective` in
-  [`score/decomposed_objective.hpp`](../core/optimaru/score/decomposed_objective.hpp), with its
-  per-unit and global constraints in `score/unit_constraint.hpp` and `score/global_constraint.hpp`;
+  [`score/calculation/decomposed_objective.hpp`](../core/optimaru/score/calculation/decomposed_objective.hpp), with its
+  per-unit and global constraints in `score/constraint/unit_constraint.hpp` and `score/constraint/global_constraint.hpp`;
   vehicle routing scores every solve with it, on its default constraint assembly.
   A use case's costs are in `optimaru/<uc>/cpp/<ns>/constraints/`.
 - Settings: `config.cost` where the use case has it; the constraints themselves are

@@ -20,7 +20,7 @@
 
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/solution/snapshot.hpp"
@@ -30,18 +30,18 @@
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "optimaru/accept/history_stages.hpp"
-#include "optimaru/search/move_mix/move_mix.hpp"
-#include "optimaru/search/move_table.hpp"
-#include "optimaru/search/move_extension.hpp"
-#include "optimaru/search/operators.hpp"
-#include "optimaru/insert/repair.hpp"
-#include "optimaru/insert/repair_pool.hpp"
-#include "optimaru/search/perturbation/stagnation_kick.hpp"
-#include "optimaru/search/ruin/pool.hpp"
-#include "optimaru/search/strategies/paired_ruin_recreate_move.hpp"
-#include "optimaru/search/strategies/ruin_recreate_move.hpp"
-#include "optimaru/select/schemes.hpp"
-#include "optimaru/search/strategies/strategies.hpp"
+#include "optimaru/move/small/move_mix.hpp"
+#include "optimaru/move/move_table.hpp"
+#include "optimaru/move/custom/move_extension.hpp"
+#include "optimaru/move/custom/operators.hpp"
+#include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
+#include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
+#include "optimaru/perturbation/stagnation_kick.hpp"
+#include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
+#include "optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp"
+#include "optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp"
+#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/move/strategies/strategies.hpp"
 #include "optimaru/stop/stop_condition.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/utils/random.hpp"
@@ -57,9 +57,9 @@ namespace optimaru {
 //      construct/construction.hpp), or the use case's own (set_construction);
 //   2. the search (run() below): one candidate move per step, judged by an
 //      Acceptor, until the StopCondition fires. A step's move is a built-in
-//      strategy (search/strategies/strategies.hpp), one of the caller's operators or a
-//      move of the ordinary mix (search/move_mix/move_mix.hpp); when the search
-//      stalls, a ruin-and-recreate kick (search/perturbation/stagnation_kick.hpp) or
+//      strategy (move/strategies/strategies.hpp), one of the caller's operators or a
+//      move of the ordinary mix (move/small/move_mix.hpp); when the search
+//      stalls, a ruin-and-recreate kick (perturbation/stagnation_kick.hpp) or
 //      the next late-acceptance stage (accept/history_stages.hpp)
 //      takes the step;
 // plus the nearby-neighbour precomputation, custom operator registration and
@@ -69,11 +69,11 @@ namespace optimaru {
 // and how to add one; the steps are marked below as "How it solves, <n>".
 //
 // The loop is the solver's own and holds no move: every step draws its move
-// from one table (search/move_table.hpp) in which every small move, every
+// from one table (move/move_table.hpp) in which every small move, every
 // built-in strategy and every move of the caller is an entry of its own, and
 // every part it draws on is
-// a plugin under search/ (moves/, strategies/, ruin/, perturbation/),
-// insert/, accept/ or select/, the
+// a plugin under move/ (small/, strategies/, custom/, select/),
+// perturbation/, construct/ or accept/, the
 // built-in ones through the same MoveOperator / RuinOperator / Acceptor
 // interfaces a caller registers its own with.
 //
@@ -95,7 +95,7 @@ public:
     // --- extension points for operator registration ---
 
     // Register a custom local-search move: an entry of the step's move table
-    // (search/move_table.hpp) beside every small move and every built-in
+    // (move/move_table.hpp) beside every small move and every built-in
     // strategy. `weight` is its part of CustomMoveSettings::share, against a
     // part of 1 for the small moves together: with one move of weight 1 and
     // a share of 1 it is drawn on half the steps the strategies leave.
@@ -110,7 +110,7 @@ public:
     }
 
     // Register a ruin and a repair as one move of the caller's own
-    // (search/strategies/paired_ruin_recreate_move.hpp, PairedRuinRecreateMove):
+    // (move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp, PairedRuinRecreateMove):
     // every time the move table draws it, `ruin` picks a set sized by `size`
     // and `repair` puts it back, and the acceptor rules on the result like on
     // any move. `weight` is its part of the table as for add_move_operator; the
@@ -143,11 +143,10 @@ public:
         ruin_operators_.push_back(std::move(op));
     }
 
-    // Register a custom repair (insert/repair_pool.hpp); it joins the built-in
-    // greedy / regret-k recreate under an adaptive selection of its own, so
-    // every ruin and recreate of the search (destroy-repair move, iterated
-    // local search, stagnation kick) can pair any ruin with it. Without one,
-    // the search draws nothing for the repair and is unchanged.
+    // Register a custom repair (move/strategies/ruin_recreate/recreate/repair_pool.hpp); it joins
+    // the built-in greedy / regret-k recreate under an adaptive selection of its own, so every ruin
+    // and recreate of the search (destroy-repair move, iterated local search, stagnation kick) can
+    // pair any ruin with it. Without one, the search draws nothing for the repair and is unchanged.
     void add_repair_operator(std::unique_ptr<RepairOperator<Solution>> op) {
         repair_operators_.push_back(std::move(op));
     }
@@ -198,7 +197,7 @@ public:
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
-        // A build's own moves (search/move_extension.hpp), once per engine.
+        // A build's own moves (move/custom/move_extension.hpp), once per engine.
         if (!extension_moves_added_) {
             extension_moves_added_ = true;
             MoveExtensions<Solution>::add_moves(*this, solution);
@@ -276,7 +275,7 @@ public:
     // are not copied to the starts (add_move_operator, add_ruin_recreate_move,
     // add_ruin_operator, add_repair_operator: a pair registered on this solver
     // is not used by the starts). A build's move extensions are
-    // (search/move_extension.hpp): every start's solver adds them in its own
+    // (move/custom/move_extension.hpp): every start's solver adds them in its own
     // solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
     // of its own, so it must be safe to call concurrently. So is the

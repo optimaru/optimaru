@@ -3,7 +3,7 @@
 
 #include "fab/model/domain.hpp"
 #include "fab/score/evaluator.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace fab {
 

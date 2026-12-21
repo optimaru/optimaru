@@ -5,8 +5,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "optimaru/score/constraint_assembly.hpp"
-#include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "ts/model/domain.hpp"
 #include "ts/score/score_calculator.hpp"
 
@@ -56,7 +56,7 @@ namespace ts {
 // reproduces the monolithic double bit-for-bit.
 //
 // The conventions every use case shares are described once: editing an
-// assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
+// assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
 // no violation) in docs/extending.md.
 //

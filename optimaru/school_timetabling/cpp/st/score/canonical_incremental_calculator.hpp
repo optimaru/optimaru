@@ -8,7 +8,7 @@
 
 #include "st/model/canonical_domain.hpp"
 #include "st/score/objective_weights.hpp"
-#include "optimaru/score/objective.hpp"
+#include "optimaru/score/calculation/objective.hpp"
 
 namespace st::canon {
 

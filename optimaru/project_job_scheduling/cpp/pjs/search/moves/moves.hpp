@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/search/operators.hpp"
+#include "optimaru/move/custom/operators.hpp"
 #include "pjs/model/domain.hpp"
 #include "pjs/search/moves/serial_schedule.hpp"
 
