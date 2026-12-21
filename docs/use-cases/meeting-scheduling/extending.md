@@ -92,9 +92,10 @@ has three bases. Pick one by what the constraint compares:
 | two meetings, wherever they are | `AssignmentPairConstraint`, a global one | `marginal(schedule, assignmentIndex, unit)`: what this meeting adds against every other placed meeting (`placedUnit()` says where each one is) |
 | two meetings that share an attendee | `AttendanceArcConstraint`, a global one | the same `marginal`, over `arcsOf(meeting)` |
 
-The four built-in attendance rules do not use the last base: they read one shared context,
-`AttendanceArcs`, which walks the moved meeting's arcs once for all four. A new rule over
-shared attendees derives from `AttendanceArcConstraint` and walks the arcs itself.
+The four built-in attendance constraints do not use the last base: they read one shared
+context, `AttendanceArcs`, which walks the moved meeting's arcs once for all four. A new
+constraint over shared attendees derives from `AttendanceArcConstraint` and walks the arcs
+itself.
 
 The example reads the starting grain, so it is one function. Four edits:
 
@@ -286,9 +287,9 @@ leaves and one for the cell it joins. What that call is depends on the base:
 | a sum of one term per meeting | `PerAssignmentConstraint` | one `assignmentCost` call | step 2 |
 | a sum over pairs of meetings | `AssignmentPairConstraint` | one pass over the other placed meetings | the sketch below |
 | a sum over pairs of meetings that share grains (of one room, or of the calendar) | a `GrainOccupancyConstraint` that names a total the shared `GrainOccupancy` keeps | one pass over the moved meeting's own grains | [`meeting_overlap_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/meeting_overlap_cost.hpp) |
-| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | `AttendanceArcs::marginal()` in [`common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/common.hpp), which prices the four built-in rules in that pass |
+| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | `AttendanceArcs::marginal()` in [`common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/common.hpp), which prices the four built-in constraints in that pass |
 
-A pair rule on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
+A pair constraint on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
 every other assignment sits (never the one being priced), so this `marginal` prices
 the grains two meetings overlap:
 
@@ -317,8 +318,8 @@ The two marginal bases keep their total from joins and leaves alone
 when a meeting leaves a cell as when it joined. `full_assert` (step 3) checks it.
 `GrainOccupancy` in `common.hpp` counts the meetings over every grain of every room and
 of the calendar (the engine's `OccupancyGrid`), and the meetings starting and ending at
-each grain. It hears each join and leave itself, before the constraints. A new rule over
-those counts adds its total there and a `GrainOccupancyConstraint` that reports it.
+each grain. It hears each join and leave itself, before the constraints. A new constraint
+over those counts adds its total there and a `GrainOccupancyConstraint` that reports it.
 
 Two more things cut the cost of a constraint that is already incremental.
 
@@ -372,10 +373,10 @@ score (when the solve starts) and when `constraint_costs()` reports its raw cost
 `get_constraints()` holds the new constraint at its default weight 0, and
 `ms.solve(schedule, constraints=get_constraints())` runs as fast as the twelve without it,
 even with the loop of step 2: 1.91 million steps per second with it and 1.95 without it, on
-the same score. The rules that read a shared context are the exception: once one of
+the same score. The constraints that read a shared context are the exception: once one of
 them is picked, at any weight, the context hears every move and keeps all its totals. For
 the three that read `GrainOccupancy` that is one pass over the moved meeting's grains; for
-the four attendance rules that read `AttendanceArcs`, one pass over its arcs.
+the four attendance constraints that read `AttendanceArcs`, one pass over its arcs.
 
 **Keep raw costs whole numbers.** Every constraint here counts grains, seats or people, so
 sums stay exact and a hard total is never rounded. Return `static_cast<double>` of an

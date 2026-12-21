@@ -27,7 +27,9 @@ GitHub Pages copy of the docs is indexed again.
   `AttendanceArcs`, which computes all four terms in one walk. A step of the twelve-constraint
   assembly takes about a fifth fewer cycles (2,869 to 2,315 on the demo, same steps, same
   scores), and the extending guide, measured again in a session of its own, reads 1.95 million
-  steps per second where it read 1.51. `AttendanceArcConstraint` stays for constraints you write.
+  steps per second where it read 1.51. A pick of only one of the four, `roomChangeCost` alone for
+  example, now computes all four terms on every move: a little more per step than before, still
+  less than the default assembly. `AttendanceArcConstraint` stays for constraints you write.
 - **One base for globals that read a shared context.** `optimaru::ContextGlobalConstraint<Solution,
   Context>` and `optimaru::ResetOnceContext` (`score/context_global.hpp`) create, bind and reset
   a shared context once per calculator reset and send its globals no change; a subclass writes

@@ -31,7 +31,7 @@ namespace ms {
 // are the meeting assignments placed there. Unassigned assignments
 // (grainRoom == -1) belong to no unit and contribute nothing.
 //
-// Five rules judge one assignment against its own cell and derive from
+// Five constraints judge one assignment against its own cell and derive from
 // PerAssignmentConstraint below, with an exact O(1) delta. The other seven
 // compare assignments that are generally in DIFFERENT cells, so they run as
 // GlobalConstraints. Three compare by time alone — meetings overlapping in
@@ -43,7 +43,7 @@ namespace ms {
 //
 // The three attendance-conflict terms fold their same-meeting "self" term
 // (a meeting whose attendee list lists someone twice conflicts with itself)
-// into that marginal, so each rule stays exactly one component.
+// into that marginal, so each constraint stays exactly one component.
 //
 // Names and defaults: every component is one `<Subject>Cost` struct in
 // constraints/<subject>_cost.hpp whose registry name is the struct name with a
@@ -133,7 +133,7 @@ inline void spanOf(const MeetingSchedule& schedule, int unit, int assignmentInde
 // ---------------------------------------------------------------------------
 // Per-assignment unit constraints
 // ---------------------------------------------------------------------------
-// Shared base of the five rules that judge one assignment against its own
+// Shared base of the five constraints that judge one assignment against its own
 // cell: their cost is a sum of independent per-(assignment, cell) terms, so
 // the subclass writes `assignmentCost` only and both the full re-cost and the
 // exact O(1) delta follow from it.
@@ -162,7 +162,7 @@ struct PerAssignmentConstraint : MsUnitConstraint {
 // ---------------------------------------------------------------------------
 // Occupancy per grain
 // ---------------------------------------------------------------------------
-// The shared context of the three rules that compare meetings by time alone,
+// The shared context of the three constraints that compare meetings by time alone,
 // whatever their attendees (roomConflictCost, meetingOverlapCost,
 // consecutiveMeetingsCost): how many placed meetings cover each grain offset
 // of every room and of the calendar as a whole (the engine's OccupancyGrid),
@@ -255,7 +255,7 @@ private:
     std::int64_t backToBack_ = 0;
 };
 
-// Shared base of the three rules whose whole cost is one GrainOccupancy total:
+// Shared base of the three constraints whose whole cost is one GrainOccupancy total:
 // the subclass names the total. The context hears every change, so the
 // component is sent none (notified_through_context).
 struct GrainOccupancyConstraint
@@ -269,7 +269,7 @@ struct GrainOccupancyConstraint
 // ---------------------------------------------------------------------------
 // Cross-cell pair constraints
 // ---------------------------------------------------------------------------
-// Shared base of the four rules that compare two placed assignments through
+// Shared base of the four constraints that compare two placed assignments through
 // their attendees. It
 // tracks where each assignment currently sits — the solution's own variable
 // cannot be read for that, because on a leave notification it already holds
@@ -324,12 +324,12 @@ private:
 // ---------------------------------------------------------------------------
 // Attendance-arc constraints
 // ---------------------------------------------------------------------------
-// Base of a new rule keyed by a shared attendee: it reads
+// Base of a new constraint keyed by a shared attendee: it reads
 // MeetingSchedule::conflictArcs (built by ScoreCalculator::prepare, one entry
 // per meeting pair with at least one attendee in common) rather than every
 // other assignment, so its marginal is O(arcs of this meeting). This base
 // only builds the per-meeting index; the component writes its own marginal.
-// The four built-in attendance rules read AttendanceArcs below instead, which
+// The four built-in attendance constraints read AttendanceArcs below instead, which
 // walks the arcs once for all of them.
 struct AttendanceArcConstraint : AssignmentPairConstraint {
     using AssignmentPairConstraint::AssignmentPairConstraint;
@@ -368,14 +368,14 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// The four built-in attendance rules, in one pass
+// The four built-in attendance constraints, in one pass
 // ---------------------------------------------------------------------------
 // requiredAttendanceConflictCost, preferredAttendanceConflictCost,
 // requiredAndPreferredAttendanceConflictCost and roomChangeCost walk the same
 // arcs of the moved meeting and look up the same partners. One context hears
 // every change and walks the arcs once for all four, so a move pays one walk
-// however many of them are picked. Each term is the marginal its rule wrote on
-// AttendanceArcConstraint; a new rule over shared attendees still derives from
+// however many of them are picked. Each term is the marginal its constraint wrote on
+// AttendanceArcConstraint; a new constraint over shared attendees still derives from
 // that base and walks the arcs itself.
 class AttendanceArcs final : public optimaru::ResetOnceContext {
 public:
@@ -478,7 +478,7 @@ private:
     Terms totals_{};
 };
 
-// Shared base of the four built-in attendance rules: the subclass names its
+// Shared base of the four built-in attendance constraints: the subclass names its
 // AttendanceArcs term.
 struct AttendanceTermConstraint
     : optimaru::ContextGlobalConstraint<MeetingSchedule, AttendanceArcs> {

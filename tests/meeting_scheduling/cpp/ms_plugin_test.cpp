@@ -22,11 +22,16 @@
 //       refused on hard at reset and kept on soft and on the medium level
 //       (which folds into soft), incremental == a fresh recompute over a
 //       random walk and a ScoreChecks::Full solve with repeated, shifted components
+//   (k) the shared contexts: GrainOccupancy and AttendanceArcs keep their totals
+//       whichever order a move's join and leave arrive in, the four attendance
+//       totals match the monolithic breakdown, and a constraint written on
+//       AttendanceArcConstraint (the base the guide offers) prices the same as
+//       the built-in one over an Editor walk
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <array>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -1090,6 +1095,73 @@ void verifyAttendanceArcsOrder() {
     std::printf("\n");
 }
 
+// The required-attendance marginal written on AttendanceArcConstraint, the
+// base the extending guide offers for a new constraint over shared attendees:
+// keeps that base compiled and checks AttendanceArcs against an independent
+// implementation.
+struct ArcRequiredConflict final : AttendanceArcConstraint {
+    ArcRequiredConflict()
+        : AttendanceArcConstraint("arcRequiredConflict", 1.0, optimaru::Level::Hard) {}
+
+protected:
+    std::int64_t marginal(const MeetingSchedule& schedule, int assignmentIndex,
+                          int unit) const override {
+        const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
+        int start = 0;
+        int end = 0;
+        detail::spanOf(schedule, unit, assignmentIndex, start, end);
+        std::int64_t total = schedule.selfRequiredPairs[meeting] * (end - start);
+        for (int arcIndex : arcsOf(meeting)) {
+            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
+            if (arc.requiredWeight == 0) continue;
+            int partnerAssignment = -1;
+            int partnerUnit = -1;
+            if (!partnerOf(schedule, arc, meeting, partnerAssignment, partnerUnit)) continue;
+            int partnerStart = 0;
+            int partnerEnd = 0;
+            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
+            total += arc.requiredWeight *
+                     ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
+        }
+        return total;
+    }
+};
+
+double totalOf(const DecomposedCalculator& calculator, const std::string& name) {
+    for (const optimaru::ConstraintTotal& total : calculator.constraint_totals())
+        if (total.name == name) return total.cost;
+    return -1.0;
+}
+
+void verifyArcBaseAgainstContext() {
+    std::printf("== AttendanceArcConstraint == AttendanceArcs over an Editor walk ==\n");
+    MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 11);
+    ScoreCalculator::prepare(s);
+    DecomposedCalculator calculator;
+    calculator.emplace<RequiredAttendanceConflictCost>();
+    calculator.add(std::make_unique<ArcRequiredConflict>());
+    optimaru::Editor<MeetingSchedule> editor(s, calculator);
+
+    std::mt19937_64 rng(41);
+    const int assignmentCount = static_cast<int>(s.meetingAssignments.size());
+    const int valueCount = s.grainRoomCount();
+    int mismatches = 0;
+    bool sawCost = false;
+    for (int step = 0; step < 1000; ++step) {
+        const int assignment = static_cast<int>(rng() % assignmentCount);
+        const int value = rng() % 10 == 0 ? -1 : static_cast<int>(rng() % valueCount);
+        editor.assign(assignment, value);
+        editor.score();
+        const double builtIn = totalOf(calculator, "requiredAttendanceConflictCost");
+        const double written = totalOf(calculator, "arcRequiredConflict");
+        if (builtIn != written) ++mismatches;
+        sawCost = sawCost || builtIn > 0.0;
+    }
+    check(sawCost, "the walk meets required-attendance conflicts");
+    check(mismatches == 0, "1000 moves: the base and the shared context price alike");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1104,6 +1176,7 @@ int main() {
     verifyRepeatsAndOffsets();
     verifyGrainOccupancyOrder();
     verifyAttendanceArcsOrder();
+    verifyArcBaseAgainstContext();
 
     if (failures == 0) {
         std::printf("All meeting-scheduling plugin checks PASSED.\n");
