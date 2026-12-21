@@ -281,6 +281,13 @@ Documentation site:
   (`search/strategies/paired_ruin_recreate_move.hpp`, with the step both destroy-repair moves
   share in `ruin_recreate_step.hpp`). Only the layout changed: seeded solves end on the same
   scores, and every header that was included before still is.
+- **Large score files split by role.** `core/optimaru/score/decomposed_objective.hpp` keeps
+  `ConstraintTotal` and `DecomposedObjective`; the constraint bases and their helpers moved to
+  headers of their own (`unit_constraint.hpp`, `global_constraint.hpp`,
+  `member_change_global_constraint.hpp`, `shared_constraint_context.hpp`,
+  `constraint_metadata.hpp`, `preview_pieces.hpp`, `cost_shaping.hpp`), which it still includes.
+  Container loading's `PackingCache` moved out of `cl/score/packing.cpp` into
+  `packing_cache.hpp`/`.cpp`. No code changed.
 
 ## 0.19.1
 

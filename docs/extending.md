@@ -545,7 +545,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
 - **The base class.** Each use case's `constraints/common.hpp` has its own base
   for unit constraints (`detail::PerVehicleConstraint` here). In general it is an
   `optimaru::UnitConstraint<Solution>`
-  ([`score/decomposed_objective.hpp`](../core/optimaru/score/decomposed_objective.hpp)).
+  ([`score/unit_constraint.hpp`](../core/optimaru/score/unit_constraint.hpp)).
 - **What `cost()` may read.** Only `(solution, unit, members)`: no derived
   values, because move previews evaluate candidate members before the move. To
   precompute lookup tables, override `on_reset(solution)`. For assignment-shape
@@ -645,7 +645,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   sum of per-unit parts names the part's term (`preview_part_term()`), and a global that is 0
   on the whole solution until the next reset says so (`costs_nothing()`): neither is then
   asked in a preview. The context may decline any call, and the components are asked as
-  before. The header comments in `score/decomposed_objective.hpp` give the contract;
+  before. The header comments in `score/shared_constraint_context.hpp` give the contract;
   [`vrp/constraints/route_sums.hpp`](../optimaru/vehicle_routing/cpp/vrp/constraints/route_sums.hpp)
   implements it.
 

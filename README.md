@@ -497,7 +497,15 @@ core/optimaru/
 │   ├── hard_medium_soft_score.hpp  a use case's three-level Score,
 │   │                             to and from the engine's Score
 │   ├── objective.hpp             Objective: the incremental scoring contract
-│   ├── decomposed_objective.hpp  per-unit and global constraint plugins
+│   ├── decomposed_objective.hpp  DecomposedObjective: scores an assembly of
+│   │                             constraint plugins, unit by unit
+│   ├── unit_constraint.hpp       UnitConstraint: a cost summed over units
+│   ├── global_constraint.hpp     GlobalConstraint: a cost over the whole solution
+│   ├── member_change_global_constraint.hpp  a global kept from joins and leaves
+│   ├── constraint_metadata.hpp   name, weight, level and shaping of a plugin
+│   ├── cost_shaping.hpp          shape_cost, weighted_cost: exponent, offset, clip
+│   ├── shared_constraint_context.hpp  state several constraints share
+│   ├── preview_pieces.hpp        ListPiece, PreviewedUnit: a move's candidate lists
 │   ├── context_global.hpp        base of globals that read one shared context
 │   ├── occupancy_grid.hpp        members per (resource, time cell): the pairs a
 │   │                             join or leave makes or breaks
