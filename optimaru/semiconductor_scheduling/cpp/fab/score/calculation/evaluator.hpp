@@ -37,12 +37,13 @@ public:
     // `row`'s decision value is changing (or has changed): before or after
     // the write, any number of times.
     void markChanged(int row);
-    const RawTotals& totals();
+    const RawTotals& totals() { return current_ != nullptr ? *current_ : refresh(); }
 
     // Steps decoded since reset (diagnostics: the incremental saving).
     std::int64_t decodedSteps() const { return decodedSteps_; }
 
 private:
+    const RawTotals& refresh();
     void applyPending();
     void redecode(int fromStep);
     void updatePlacement(int row);
@@ -67,6 +68,10 @@ private:
     std::vector<char> matchesSeed_;
     int seedMismatches_ = 0;
     std::int64_t decodedSteps_ = 0;
+    // The totals of the values as last marked (data mode: of `assignments`),
+    // until the next markChanged() or reset(): the twenty components each ask
+    // once per score, and only the first call decodes and re-costs.
+    const RawTotals* current_ = nullptr;
 
     // scoring view of the decoded schedule
     std::vector<ScorePlacement> place_;
