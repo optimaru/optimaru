@@ -10,6 +10,11 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
+  kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
+  six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and
+  `optimaru::unfairness` in `score/fairness.hpp`, which new constraints can use too; the two use
+  cases' `ScoreCalculator` functions forward to it, so their scores do not change.
 - **Project job scheduling derives the dates once per score.** The three constraints of the
   assembly that read the date chain each derived it for themselves; they now read one shared
   context, `ScheduleDates`, which hears every change and derives the chain at most once per
