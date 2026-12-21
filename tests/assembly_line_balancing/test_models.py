@@ -110,7 +110,7 @@ def test_the_model_and_the_core_solve_alike():
     ],
 )
 def test_full_assert_solves_on_both_paths(constraints):
-    """ScoreChecks::Full cross-checks the incremental score after every move (monolith and plugin assembly)."""
+    """ScoreChecks::Full cross-checks the incremental score after every move (default and picked assemblies)."""
     config = alb.SolverConfig()
     config.stop.time_limit_seconds = 600
     config.stop.step_limit = 2000

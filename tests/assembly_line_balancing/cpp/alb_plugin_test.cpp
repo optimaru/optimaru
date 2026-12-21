@@ -1,5 +1,5 @@
 // Assembly-line-balancing plugin-assembly tests (alb/constraints.hpp):
-//   (a) the default assembly reproduces the monolith bit for bit — the score
+//   (a) the default assembly reproduces the full recompute bit for bit — the score
 //       and every constraint's raw total — on 500 random assignments
 //   (b) plugin incremental == full recompute over random move sequences:
 //       the score and every constraint's raw total after each move, each
@@ -44,18 +44,8 @@ using namespace alb_test;
 
 namespace {
 
-std::map<std::string, double> monolithTotals(AssemblyLineBalancingProblem& p) {
+std::map<std::string, double> recomputedTotals(AssemblyLineBalancingProblem& p) {
     return namedTotals(ScoreCalculator::rawCosts(p));
-}
-
-std::map<std::string, double> pluginTotals(const DecomposedCalculator& calculator) {
-    std::map<std::string, double> totals;
-    for (const auto& entry : calculator.constraint_costs()) {
-        double sum = 0.0;
-        for (double cost : entry.unit_costs) sum += cost;
-        totals[entry.name] = sum;
-    }
-    return totals;
 }
 
 std::vector<double> unit_costs(AssemblyLineBalancingProblem p, const std::string& name) {
@@ -79,10 +69,10 @@ Score scoreWith(ConstraintAssembly assembly, AssemblyLineBalancingProblem p) {
 }
 
 // -------------------------------------------------------------------------
-// (a) Default assembly == monolith.
+// (a) Default assembly == full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolith ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     int scoreMismatches = 0;
     int totalMismatches = 0;
     std::mt19937_64 rng(2024);
@@ -96,15 +86,15 @@ void verifyAssemblyParity() {
         calculator.rebuild(p);
         const Score plugin = calculator.score();
         AssemblyLineBalancingProblem shadow = p;
-        const Score monolith = ScoreCalculator::score(shadow);
-        if (!sameScore(plugin, monolith) && ++scoreMismatches <= 3)
-            std::printf("  SCORE MISMATCH round %d: plugin=%s monolith=%s\n", round,
-                        plugin.str().c_str(), monolith.str().c_str());
-        if (pluginTotals(calculator) != monolithTotals(shadow) && ++totalMismatches <= 3)
+        const Score full = ScoreCalculator::score(shadow);
+        if (!(plugin == full) && ++scoreMismatches <= 3)
+            std::printf("  SCORE MISMATCH round %d: plugin=%s full=%s\n", round,
+                        plugin.str().c_str(), full.str().c_str());
+        if (assemblyTotals(calculator) != recomputedTotals(shadow) && ++totalMismatches <= 3)
             std::printf("  TOTALS MISMATCH round %d\n", round);
         if (calculator.constraint_costs().size() != kNames.size()) ++totalMismatches;
     }
-    check(scoreMismatches == 0, "500 random assignments: plugin score == monolith score");
+    check(scoreMismatches == 0, "500 random assignments: plugin score == full recompute");
     check(totalMismatches == 0,
           "500 random assignments: every raw total == ScoreCalculator::rawCosts");
     std::printf("\n");
@@ -172,13 +162,13 @@ void verifyIncremental() {
                     .into(fresh);
             fresh.rebuild(shadow);
             const Score full = fresh.score();
-            if (!sameScore(incremental, full) && ++mismatches <= 3)
+            if (!(incremental == full) && ++mismatches <= 3)
                 std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
                             static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
                             full.str().c_str());
             const std::string where =
                     "seed " + std::to_string(seed) + " step " + std::to_string(step);
-            if (!sameTotals(pluginTotals(calculator), pluginTotals(fresh), nonZeroStates, where,
+            if (!sameTotals(assemblyTotals(calculator), assemblyTotals(fresh), nonZeroStates, where,
                             printBudget))
                 ++totalMismatches;
         }

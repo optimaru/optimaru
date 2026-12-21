@@ -15,9 +15,8 @@ namespace alb {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The ten assembly-line-balancing constraints, one small component each on the
-// engine's DecomposedObjective — the assembly path NEXT TO the
-// monolithic AssemblyLineBalancingIncrementalScoreCalculator, which stays the
-// tuned default fast path.
+// engine's DecomposedObjective. Every solve searches on an assembly of them:
+// the default one (constraints.hpp) or the caller's.
 //
 // Unit choice: the assignment shape's unit is the VALUE, i.e. one station;
 // members are the tasks currently on it. Unassigned tasks (station == -1)
@@ -34,13 +33,12 @@ namespace alb {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
-// kDefaultWeight constants, so the default assembly scores bit-for-bit like
+// no violation) in docs/extending.md. The full recompute reads the same
+// kDefaultWeight constants, so the default assembly scores bit for bit like
 // ScoreCalculator::score.
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (the Solver, the Python calculate_score / constraint_costs and the
-// monolithic path all call it).
+// (the Solver and the Python calculate_score / constraint_costs call it).
 //
 // Reading the solution: a component may read another task's `station` from
 // the solution. For assignment-shaped solutions the calculator updates its member lists

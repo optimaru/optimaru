@@ -23,9 +23,8 @@ struct RawCosts {
     std::int64_t workloadImbalanceCost = 0;
 };
 
-// Monolithic full recompute — the reference the incremental calculator and
-// the plugin assembly are checked against (in the tests and under
-// ScoreChecks::Full).
+// The full recompute: the reference the default assembly is checked against
+// (in the tests), and the final score of a default solve.
 //
 // Constraints (Score), the default assembly of alb/constraints.hpp at
 // the components' kDefaultWeight:

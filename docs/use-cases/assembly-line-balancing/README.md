@@ -165,8 +165,8 @@ integral offsets.
 - `construction` — level-synchronous Kahn order, first fit on a station pointer that
   never moves down, fixed-station override (identical to the pure-Python reference in
   `tests/assembly_line_balancing/reference_assembly_line_balancing.py`)
-- `score_calculator` — full recompute (the reference) and `rawCosts()`
-- `incremental_calculator` — before/after hooks, O(degree) per move
+- `score_calculator` — full recompute (the reference the default assembly is checked
+  against, and the final score of a default solve) and `rawCosts()`
 - `solver` — engine wrapper (construction + Late Acceptance + adaptive ruin & recreate
   + `CloseStationMove` + the precedence-window value recommender)
 - `optimaru/assembly_line_balancing/cpp/main.cpp` — a 100-task demo against the trivial lower bound
@@ -179,9 +179,10 @@ ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
 `alb_test`: per-constraint hand checks (positive and zero), the construction cases,
-incremental == full recompute over random change / swap / unassign / batch moves,
+the default assembly == full recompute over random change / swap / unassign / batch
+moves (the score and every raw total),
 ScoreChecks::Full solves, determinism and multi-start. `alb_plugin_test`: default assembly ==
-monolith (score and every raw total), plugin incremental == reset, partial assemblies,
+full recompute (score and every raw total), plugin incremental == reset, partial assemblies,
 overrides, raw costs by hand per station, the catalog.
 
 ## Starting from an existing solution
@@ -225,7 +226,7 @@ and the Python reference-parity tests pin its results.
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

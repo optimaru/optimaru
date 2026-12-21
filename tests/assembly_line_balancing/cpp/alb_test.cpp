@@ -1,4 +1,4 @@
-// Assembly-line-balancing unit tests, monolithic path (engine test/ style:
+// Assembly-line-balancing unit tests, default path (engine test/ style:
 // check() + non-zero exit on any failure):
 //   (a) every constraint against hand-computed raw totals: a positive case
 //       (fixture H) and a zero case (fixture Z / an empty line) each, plus the
@@ -7,7 +7,7 @@
 //       above the task count, absent limits, duplicate arcs, unassigned tasks
 //   (c) the construction, as the pure-Python reference builds it (plain, seeds, fixed
 //       override, overflow past the task count, cycles)
-//   (d) incremental score and every maintained raw total == full recompute
+//   (d) the default assembly's score and every raw total == full recompute
 //       across a long random walk of change / swap / unassign / batch moves
 //       through the Editor, each constraint non-zero at least once
 //   (e) ScoreChecks::Full solves (CloseStationMove, value recommender, ALNS)
@@ -22,9 +22,9 @@
 #include <string>
 #include <vector>
 
+#include "alb/constraints.hpp"
 #include "alb/construct/construction.hpp"
 #include "alb/model/domain.hpp"
-#include "alb/score/incremental_calculator.hpp"
 #include "alb/score/score_calculator.hpp"
 #include "alb/solver.hpp"
 #include "alb_fixtures.hpp"
@@ -299,14 +299,13 @@ void verifyConstruction() {
 }
 
 // -------------------------------------------------------------------------
-// (d) Incremental == full recompute over a random walk.
+// (d) The default assembly == full recompute over a random walk.
 // -------------------------------------------------------------------------
 // Returns the number of states whose score differs; `totalMismatches`
-// counts the states where some constraint's maintained raw total differs
+// counts the states where some constraint's raw total on the assembly differs
 // from ScoreCalculator::rawCosts, `nonZeroStates` the states per constraint
 // with a non-zero raw total.
-int randomWalk(AssemblyLineBalancingProblem& p,
-               AssemblyLineBalancingIncrementalScoreCalculator& calculator, int steps,
+int randomWalk(AssemblyLineBalancingProblem& p, DecomposedCalculator& calculator, int steps,
                std::uint64_t seed, int& totalMismatches,
                std::map<std::string, int>& nonZeroStates) {
     optimaru::Editor<AssemblyLineBalancingProblem> editor(p, calculator);
@@ -344,36 +343,34 @@ int randomWalk(AssemblyLineBalancingProblem& p,
         AssemblyLineBalancingProblem shadow = p;
         const Score full = ScoreCalculator::score(shadow);
         const Score incremental = editor.score();
-        if (!sameScore(full, incremental) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
+        if (!(full == incremental) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @step %d: assembly=%s full=%s\n", step,
                         incremental.str().c_str(), full.str().c_str());
         }
-        if (!sameTotals(namedTotals(calculator.rawCosts()),
-                        namedTotals(ScoreCalculator::rawCosts(shadow)), nonZeroStates,
-                        "@step " + std::to_string(step), printBudget))
+        if (!sameTotals(assemblyTotals(calculator), namedTotals(ScoreCalculator::rawCosts(shadow)),
+                        nonZeroStates, "@step " + std::to_string(step), printBudget))
             ++totalMismatches;
     }
     return mismatches;
 }
 
 void verifyIncremental() {
-    std::printf("== (d) Incremental == full recompute ==\n");
+    std::printf("== (d) The default assembly == full recompute ==\n");
     int mismatches = 0;
     int totalMismatches = 0;
     std::map<std::string, int> nonZeroStates;
     for (std::uint64_t seed = 1; seed <= 6; ++seed) {
         AssemblyLineBalancingProblem p = randomInstance(12 + static_cast<int>(seed), seed);
         ScoreCalculator::prepare(p);
-        AssemblyLineBalancingIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         mismatches += randomWalk(p, calculator, 600, 100 + seed, totalMismatches, nonZeroStates);
     }
-    check(mismatches == 0,
-          "3600 random change / swap / unassign / batch moves, incremental == full");
+    check(mismatches == 0, "3600 random change / swap / unassign / batch moves, assembly == full");
     check(totalMismatches == 0,
-          "after every move each constraint's maintained raw total == rawCosts()");
-    // workloadImbalanceCost (default weight 0) is not in the monolithic
-    // score; rawCosts() still reads it from the maintained loads, so it is
-    // compared here too.
+          "after every move each constraint's raw total on the assembly == rawCosts()");
+    // workloadImbalanceCost (default weight 0) adds nothing to the score;
+    // its raw total is compared here too.
     check(everyConstraintNonZero(nonZeroStates, kNames),
           "every constraint is non-zero at least once in the walk");
     std::printf("\n");
