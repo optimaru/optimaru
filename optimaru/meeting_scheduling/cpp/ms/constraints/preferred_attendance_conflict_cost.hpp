@@ -14,35 +14,13 @@ namespace ms {
 //
 // Folded into the engine's soft level as `medium * kMediumScale` by the
 // calculator (kMediumFold in domain.hpp), not by this weight.
-struct PreferredAttendanceConflictCost final : AttendanceArcConstraint {
+struct PreferredAttendanceConflictCost final : AttendanceTermConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
     explicit PreferredAttendanceConflictCost(double weight = kDefaultWeight)
-        : AttendanceArcConstraint("preferredAttendanceConflictCost", weight, kDefaultLevel) {}
-
-protected:
-    std::int64_t marginal(const MeetingSchedule& schedule, int assignmentIndex,
-                          int unit) const override {
-        const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
-        int start = 0;
-        int end = 0;
-        detail::spanOf(schedule, unit, assignmentIndex, start, end);
-        std::int64_t total = schedule.selfPreferredPairs[meeting] * (end - start);
-        for (int arcIndex : arcsOf(meeting)) {
-            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
-            if (arc.preferredWeight == 0) continue;
-            int partnerAssignment = -1;
-            int partnerUnit = -1;
-            if (!partnerOf(schedule, arc, meeting, partnerAssignment, partnerUnit)) continue;
-            int partnerStart = 0;
-            int partnerEnd = 0;
-            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
-            total += arc.preferredWeight *
-                     ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
-        }
-        return total;
-    }
+        : AttendanceTermConstraint("preferredAttendanceConflictCost", weight, kDefaultLevel,
+                                   AttendanceArcs::Preferred) {}
 };
 
 }  // namespace ms

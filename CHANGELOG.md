@@ -21,6 +21,13 @@ GitHub Pages copy of the docs is indexed again.
   score. The assembly runs 1.73 million steps per second on the demo, up from 1.42, and 0.65 on
   the benchmark's `medium` instance, up from 0.54, on the same scores (main and this change
   measured side by side). The extending guide is measured again, in a session of its own.
+- **Meeting scheduling walks the attendance arcs once per move.** The four attendance
+  constraints of the assembly (required and preferred attendance conflicts, both together, room
+  changes) each walked the moved meeting's attendee arcs; they now read one shared context,
+  `AttendanceArcs`, which computes all four terms in one walk. A step of the twelve-constraint
+  assembly takes about a fifth fewer cycles (2,869 to 2,315 on the demo, same steps, same
+  scores), and the extending guide, measured again in a session of its own, reads 1.95 million
+  steps per second where it read 1.51. `AttendanceArcConstraint` stays for constraints you write.
 - **One base for globals that read a shared context.** `optimaru::ContextGlobalConstraint<Solution,
   Context>` and `optimaru::ResetOnceContext` (`score/context_global.hpp`) create, bind and reset
   a shared context once per calculator reset and send its globals no change; a subclass writes

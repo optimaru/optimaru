@@ -26,6 +26,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <array>
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -1042,6 +1043,53 @@ void verifyGrainOccupancyOrder() {
     std::printf("\n");
 }
 
+void verifyAttendanceArcsOrder() {
+    std::printf("== AttendanceArcs: either order, against the breakdown ==\n");
+    MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 5);
+    ScoreCalculator::prepare(s);
+    const int cellCount = static_cast<int>(s.timeGrains.size()) * s.roomCount();
+    std::mt19937_64 rng(29);
+    for (MeetingAssignment& assignment : s.meetingAssignments)
+        assignment.grainRoom = static_cast<int>(rng() % cellCount);
+
+    AttendanceArcs heard;
+    heard.resetOnce(s);
+    int mismatches = 0;
+    int breakdownMismatches = 0;
+    std::array<bool, AttendanceArcs::kTermCount> sawTerm{};
+    for (int step = 0; step < 400; ++step) {
+        const int index = static_cast<int>(rng() % s.meetingAssignments.size());
+        const int from = s.meetingAssignments[index].grainRoom;
+        // One move in ten unassigns; an unassigned member joins again from -1.
+        int to = rng() % 10 == 0 ? -1 : static_cast<int>(rng() % cellCount);
+        if (to == from) to = (from + 1) % cellCount;
+        const bool joinFirst = rng() % 2 == 0;
+        if (joinFirst && to >= 0) heard.on_member_changed(to, index, /*joined*/ true);
+        if (from >= 0) heard.on_member_changed(from, index, /*joined*/ false);
+        if (!joinFirst && to >= 0) heard.on_member_changed(to, index, /*joined*/ true);
+        s.meetingAssignments[index].grainRoom = to;
+
+        AttendanceArcs rebuilt;
+        rebuilt.resetOnce(s);
+        const Breakdown breakdown = ScoreCalculator::computeBreakdown(s);
+        const std::array<std::int64_t, AttendanceArcs::kTermCount> expected = {
+                breakdown.requiredAttendanceConflictCost, breakdown.preferredAttendanceConflictCost,
+                breakdown.requiredAndPreferredAttendanceConflictCost, breakdown.roomChangeCost};
+        for (int term = 0; term < AttendanceArcs::kTermCount; ++term) {
+            const auto t = static_cast<AttendanceArcs::Term>(term);
+            if (heard.total(t) != rebuilt.total(t)) ++mismatches;
+            if (rebuilt.total(t) != expected[static_cast<std::size_t>(term)]) ++breakdownMismatches;
+            sawTerm[static_cast<std::size_t>(term)] =
+                    sawTerm[static_cast<std::size_t>(term)] || rebuilt.total(t) > 0;
+        }
+    }
+    check(sawTerm[0] && sawTerm[1] && sawTerm[2] && sawTerm[3],
+          "the walk meets all four attendance terms");
+    check(mismatches == 0, "400 moves heard in either order keep all four totals");
+    check(breakdownMismatches == 0, "the four totals match the monolithic breakdown");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1055,6 +1103,7 @@ int main() {
     verifyMediumIncremental();
     verifyRepeatsAndOffsets();
     verifyGrainOccupancyOrder();
+    verifyAttendanceArcsOrder();
 
     if (failures == 0) {
         std::printf("All meeting-scheduling plugin checks PASSED.\n");
