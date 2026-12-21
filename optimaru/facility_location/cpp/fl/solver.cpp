@@ -7,12 +7,12 @@
 #include <utility>
 #include <vector>
 
-#include "fl/score/incremental_calculator.hpp"
-#include "fl/score/score_calculator.hpp"
-#include "fl/search/moves/facility_plan.hpp"
-#include "fl/search/moves/close_facility_move.hpp"
-#include "fl/search/moves/swap_facility_move.hpp"
-#include "fl/search/moves/open_facility_move.hpp"
+#include "fl/score/calculation/incremental_calculator.hpp"
+#include "fl/score/calculation/score_calculator.hpp"
+#include "fl/move/custom/facility_plan.hpp"
+#include "fl/move/custom/close_facility_move.hpp"
+#include "fl/move/custom/swap_facility_move.hpp"
+#include "fl/move/custom/open_facility_move.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
@@ -36,7 +36,7 @@ constexpr double kLaterStageShare = 0.1;
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solver::Config& config,
                    const FacilityLocationProblem& problem,
                    const std::shared_ptr<std::vector<int>>& preference, int preferenceKeep) {

@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (StationCapacityCost -> constraints/station_capacity_cost.hpp); common.hpp
+// One component per file under score/constraint/, named after its struct
+// (StationCapacityCost -> score/constraint/station_capacity_cost.hpp); common.hpp
 // holds what all of them need (the calculator aliases, the "prepare() has
 // run" guard, the PerTaskConstraint / MemberChangeGlobalConstraint bases) and
 // carries the pattern's documentation.
@@ -18,17 +18,17 @@
 #include <utility>
 #include <vector>
 
-#include "alb/constraints/common.hpp"
-#include "alb/constraints/different_station_pairs_cost.hpp"
-#include "alb/constraints/fixed_task_stations_cost.hpp"
-#include "alb/constraints/forbidden_task_stations_cost.hpp"
-#include "alb/constraints/max_stations_cost.hpp"
-#include "alb/constraints/same_station_groups_cost.hpp"
-#include "alb/constraints/station_capacity_cost.hpp"
-#include "alb/constraints/task_precedence_cost.hpp"
-#include "alb/constraints/task_station_bounds_cost.hpp"
-#include "alb/constraints/used_stations_cost.hpp"
-#include "alb/constraints/workload_imbalance_cost.hpp"
+#include "alb/score/constraint/common.hpp"
+#include "alb/score/constraint/different_station_pairs_cost.hpp"
+#include "alb/score/constraint/fixed_task_stations_cost.hpp"
+#include "alb/score/constraint/forbidden_task_stations_cost.hpp"
+#include "alb/score/constraint/max_stations_cost.hpp"
+#include "alb/score/constraint/same_station_groups_cost.hpp"
+#include "alb/score/constraint/station_capacity_cost.hpp"
+#include "alb/score/constraint/task_precedence_cost.hpp"
+#include "alb/score/constraint/task_station_bounds_cost.hpp"
+#include "alb/score/constraint/used_stations_cost.hpp"
+#include "alb/score/constraint/workload_imbalance_cost.hpp"
 
 namespace alb {
 

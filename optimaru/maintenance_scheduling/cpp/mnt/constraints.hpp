@@ -4,21 +4,21 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (CrewConflictCost -> constraints/crew_conflict_cost.hpp); common.hpp holds
+// One component per file under score/constraint/, named after its struct
+// (CrewConflictCost -> score/constraint/crew_conflict_cost.hpp); common.hpp holds
 // what all of them need (the calculator aliases, the per-job base and the
 // day-overlap global base) and carries the pattern's documentation.
 //
 // Adding a component is a file plus an include here (and an `emplace` in
 // defaultConstraints() below when it belongs to the default assembly).
 
-#include "mnt/constraints/after_ideal_end_date_cost.hpp"
-#include "mnt/constraints/before_ideal_end_date_cost.hpp"
-#include "mnt/constraints/common.hpp"
-#include "mnt/constraints/crew_conflict_cost.hpp"
-#include "mnt/constraints/max_end_date_cost.hpp"
-#include "mnt/constraints/min_start_date_cost.hpp"
-#include "mnt/constraints/tag_conflict_cost.hpp"
+#include "mnt/score/constraint/after_ideal_end_date_cost.hpp"
+#include "mnt/score/constraint/before_ideal_end_date_cost.hpp"
+#include "mnt/score/constraint/common.hpp"
+#include "mnt/score/constraint/crew_conflict_cost.hpp"
+#include "mnt/score/constraint/max_end_date_cost.hpp"
+#include "mnt/score/constraint/min_start_date_cost.hpp"
+#include "mnt/score/constraint/tag_conflict_cost.hpp"
 
 namespace mnt {
 

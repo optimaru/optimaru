@@ -20,7 +20,7 @@
 #include "vrp/constraints.hpp"
 #include "vrp/model/domain.hpp"
 #include "vrp/model/haversine.hpp"
-#include "vrp/score/score_calculator.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,

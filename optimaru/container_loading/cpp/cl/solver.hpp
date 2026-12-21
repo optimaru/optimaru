@@ -15,10 +15,10 @@ namespace cl {
 // cl/construct/construction.hpp), then optimaru::Solver<ContainerLoadingProblem>
 // with late acceptance over the built-in sequence moves, the domain's
 // EmptyContainerMove, RepackPairMove, SwitchContainerMove and StopOrderMove
-// (cl/search/moves/) and the engine's adaptive ruin-and-recreate (ALNS).
+// (cl/move/custom/) and the engine's adaptive ruin-and-recreate (ALNS).
 //
 // The search works on loading orders. Where the items stand is derived from
-// them by the decoder (cl/score/packing.hpp) every time a list is costed, so
+// them by the decoder (cl/score/calculation/packing.hpp) every time a list is costed, so
 // a step costs a decode of the one or two lists it touches, from the place
 // they change.
 // What the decoder weighs when an item can only break an order or a limit
@@ -73,7 +73,7 @@ public:
         double or_opt_weight = 0.15;
 
         // EmptyContainerMove: empty one of the least filled containers into
-        // the others in a single move (cl/search/moves/empty_container.hpp).
+        // the others in a single move (cl/move/custom/empty_container.hpp).
         // usedContainerCost is a step function no single-item move can cross,
         // so without it the search rarely closes a container.
         bool empty_container_moves = true;
@@ -83,20 +83,20 @@ public:
 
         // RepackPairMove: the items of two containers loaded again, dealt
         // out group by group and each share in the construction's order
-        // (cl/search/moves/repack_pair.hpp). It gathers a group that two
+        // (cl/move/custom/repack_pair.hpp). It gathers a group that two
         // containers share, and repacks a loading order that grew by moves.
         bool repack_moves = true;
 
         // SwitchContainerMove: the load of one container into empty
         // containers of another size or cost that cost no more: as it is
         // into one, or split over several opened cheapest first
-        // (cl/search/moves/switch_container.hpp). Registered only when the
+        // (cl/move/custom/switch_container.hpp). Registered only when the
         // containers differ.
         bool switch_container_moves = true;
 
         // StopOrderMove: one container's loading order put back in stop
         // blocks (latest stop first), with one change inside one stop's
-        // block (cl/search/moves/stop_order.hpp). Registered only when at
+        // block (cl/move/custom/stop_order.hpp). Registered only when at
         // least two items set an unloadOrder, also for a single container.
         bool stop_order_moves = true;
 

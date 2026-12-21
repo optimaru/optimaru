@@ -4,32 +4,32 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins -- umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (UnplacedItemCost -> constraints/unplaced_item_cost.hpp); common.hpp holds
+// One component per file under score/constraint/, named after its struct
+// (UnplacedItemCost -> score/constraint/unplaced_item_cost.hpp); common.hpp holds
 // what all of them need (the calculator aliases, the shared decode) and
 // carries the pattern's documentation.
 //
 // Adding a component is a file plus an include here and an `emplace` in
 // defaultConstraints() below.
 
-#include "cl/constraints/axle_load_cost.hpp"
-#include "cl/constraints/balance_limit_cost.hpp"
-#include "cl/constraints/common.hpp"
-#include "cl/constraints/container_weight_cost.hpp"
-#include "cl/constraints/group_split_cost.hpp"
-#include "cl/constraints/incomplete_group_cost.hpp"
-#include "cl/constraints/load_balance_cost.hpp"
-#include "cl/constraints/optional_item_cost.hpp"
-#include "cl/constraints/segregation_cost.hpp"
-#include "cl/constraints/shipping_cost.hpp"
-#include "cl/constraints/single_container_cost.hpp"
-#include "cl/constraints/stacking_load_cost.hpp"
-#include "cl/constraints/stacking_rule_cost.hpp"
-#include "cl/constraints/stop_zone_cost.hpp"
-#include "cl/constraints/unloading_order_cost.hpp"
-#include "cl/constraints/unplaced_item_cost.hpp"
-#include "cl/constraints/used_container_cost.hpp"
-#include "cl/constraints/used_length_cost.hpp"
+#include "cl/score/constraint/axle_load_cost.hpp"
+#include "cl/score/constraint/balance_limit_cost.hpp"
+#include "cl/score/constraint/common.hpp"
+#include "cl/score/constraint/container_weight_cost.hpp"
+#include "cl/score/constraint/group_split_cost.hpp"
+#include "cl/score/constraint/incomplete_group_cost.hpp"
+#include "cl/score/constraint/load_balance_cost.hpp"
+#include "cl/score/constraint/optional_item_cost.hpp"
+#include "cl/score/constraint/segregation_cost.hpp"
+#include "cl/score/constraint/shipping_cost.hpp"
+#include "cl/score/constraint/single_container_cost.hpp"
+#include "cl/score/constraint/stacking_load_cost.hpp"
+#include "cl/score/constraint/stacking_rule_cost.hpp"
+#include "cl/score/constraint/stop_zone_cost.hpp"
+#include "cl/score/constraint/unloading_order_cost.hpp"
+#include "cl/score/constraint/unplaced_item_cost.hpp"
+#include "cl/score/constraint/used_container_cost.hpp"
+#include "cl/score/constraint/used_length_cost.hpp"
 
 namespace cl {
 

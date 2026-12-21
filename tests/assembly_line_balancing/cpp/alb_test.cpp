@@ -25,7 +25,7 @@
 #include "alb/constraints.hpp"
 #include "alb/construct/construction.hpp"
 #include "alb/model/domain.hpp"
-#include "alb/score/score_calculator.hpp"
+#include "alb/score/calculation/score_calculator.hpp"
 #include "alb/solver.hpp"
 #include "alb_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"

@@ -23,7 +23,7 @@ namespace bp {
 //   hard = -(overload above capacity + extra same-colour items + conflict
 //            pairs sharing a bin)
 //   soft = -(bins in use)
-// The weights are the components' kDefaultWeight (bp/constraints/*.hpp); the
+// The weights are the components' kDefaultWeight (bp/score/constraint/*.hpp); the
 // problem carries none.
 using Score = optimaru::Score;
 

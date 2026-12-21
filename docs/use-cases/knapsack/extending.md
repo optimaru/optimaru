@@ -31,12 +31,12 @@ pair of items all read the selected set as a whole. So all seven constraints are
 becomes selected or stops being selected, and is asked for its total at every score,
 whatever its weight, unless it declares that it may sit out at weight 0 (step 4).
 
-Every solve searches on an assembly of these components, in `cpp/ks/constraints/`:
+Every solve searches on an assembly of these components, in `cpp/ks/score/constraint/`:
 
 | | `knapsack.solve(problem)` | `knapsack.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()` | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/score_calculator.cpp` | your assembly's |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 1.0 million | 1.0 million with the seven defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
@@ -91,7 +91,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/knapsack/cpp/ks/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/knapsack/cpp/ks/score/constraint/common.hpp)
 has one base, `detail::SelectionConstraint`, and all seven constraints derive from it. It
 is the engine's `MemberChangeGlobalConstraint` narrowed to unit 1, and it asks for
 three functions: `reset()` builds the total from the selection when the objective is
@@ -100,16 +100,16 @@ stops being selected, and `cost()` returns it at every score.
 
 Four edits:
 
-**1. The component**, `optimaru/knapsack/cpp/ks/constraints/unused_capacity_cost.hpp`:
+**1. The component**, `optimaru/knapsack/cpp/ks/score/constraint/unused_capacity_cost.hpp`:
 
 ```cpp
-#ifndef KS_CONSTRAINTS_UNUSED_CAPACITY_COST_HPP
-#define KS_CONSTRAINTS_UNUSED_CAPACITY_COST_HPP
+#ifndef KS_SCORE_CONSTRAINT_UNUSED_CAPACITY_COST_HPP
+#define KS_SCORE_CONSTRAINT_UNUSED_CAPACITY_COST_HPP
 
 #include <cstdint>
 #include <vector>
 
-#include "ks/constraints/common.hpp"
+#include "ks/score/constraint/common.hpp"
 
 namespace ks {
 
@@ -156,7 +156,7 @@ private:
 
 }  // namespace ks
 
-#endif  // KS_CONSTRAINTS_UNUSED_CAPACITY_COST_HPP
+#endif  // KS_SCORE_CONSTRAINT_UNUSED_CAPACITY_COST_HPP
 ```
 
 The name passed to the base, `"unusedCapacityCost"`, is the struct name with a
@@ -331,10 +331,10 @@ score. So a constraint is cheap when the first two are. What to keep depends on 
 
 | The constraint is | Keep | Per flip | Example to copy |
 | --- | --- | --- | --- |
-| a sum of one number per selected item | one `int64` total | one addition | [`mandatory_items_cost.hpp`](../../../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp) |
+| a sum of one number per selected item | one `int64` total | one addition | [`mandatory_items_cost.hpp`](../../../optimaru/knapsack/cpp/ks/score/constraint/mandatory_items_cost.hpp) |
 | a threshold on such a sum | the sum; apply the threshold in `cost()` | one addition | step 2 |
-| a sum over resources or groups of one threshold each | the amount per resource or group, and the summed total: take the old term out, change the amount, put the new term in | the item's resources or groups | [`resource_capacity_cost.hpp`](../../../optimaru/knapsack/cpp/ks/constraints/resource_capacity_cost.hpp) |
-| a count over pairs of items | a copy of the selection, and the count | the item's pairs | [`item_dependency_cost.hpp`](../../../optimaru/knapsack/cpp/ks/constraints/item_dependency_cost.hpp) |
+| a sum over resources or groups of one threshold each | the amount per resource or group, and the summed total: take the old term out, change the amount, put the new term in | the item's resources or groups | [`resource_capacity_cost.hpp`](../../../optimaru/knapsack/cpp/ks/score/constraint/resource_capacity_cost.hpp) |
+| a count over pairs of items | a copy of the selection, and the count | the item's pairs | [`item_dependency_cost.hpp`](../../../optimaru/knapsack/cpp/ks/score/constraint/item_dependency_cost.hpp) |
 
 The example is the second row, and there is nothing left to cut: one addition per
 flip, one comparison per score. What the other way costs: the same constraint with a
@@ -388,7 +388,7 @@ selections, so it fails from the moment the weight is not 0 until both sides agr
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
 It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term**, in `cpp/ks/score/`. The full recompute fills a `RawCosts`
+**2. The term**, in `cpp/ks/score/calculation/`. The full recompute fills a `RawCosts`
 (`score_calculator.hpp`), and the tests compare the assembly's totals with it field by
 field. Add the field there, and to its `operator==`:
 
@@ -504,15 +504,15 @@ constraint in the CP-SAT model.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ks/constraints/<subject>_cost.hpp` | new | | the totals it keeps, `idle_at_weight_zero()` | weight |
+| `cpp/ks/score/constraint/<subject>_cost.hpp` | new | | the totals it keeps, `idle_at_weight_zero()` | weight |
 | `cpp/ks/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/unused_capacity_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/knapsack/cpp/ks_plugin_test.cpp` | | case, totals, counts | | totals, row |
 | `tests/knapsack/test_constraint_specs.py` | | lists, cases | | row, expected scores |
 | `tests/knapsack/reference_knapsack.py` | | the constraint | | weight |
 | `docs/use-cases/knapsack/README.md`, `python.md` | | table row | | defaults |
-| `cpp/ks/score/score_calculator.hpp` | | | | `RawCosts` field |
-| `cpp/ks/score/score_calculator.cpp` | | | | the term |
+| `cpp/ks/score/calculation/score_calculator.hpp` | | | | `RawCosts` field |
+| `cpp/ks/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/knapsack/cpp/ks_test.cpp` | | | | totals, expected scores |
 | external-solver, `benchmarks/knapsack` | | the same constraint | | results |
 

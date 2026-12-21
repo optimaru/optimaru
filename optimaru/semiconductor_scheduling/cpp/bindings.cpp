@@ -16,7 +16,7 @@
 #include "fab/constraints.hpp"
 #include "fab/model/decoder.hpp"
 #include "fab/model/domain.hpp"
-#include "fab/score/score_calculator.hpp"
+#include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

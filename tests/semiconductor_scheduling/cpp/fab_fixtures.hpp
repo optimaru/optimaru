@@ -18,8 +18,8 @@
 #include <vector>
 
 #include "fab/model/domain.hpp"
-#include "fab/score/score_calculator.hpp"
-#include "fab/score/score_terms.hpp"
+#include "fab/score/calculation/score_calculator.hpp"
+#include "fab/score/calculation/score_terms.hpp"
 
 namespace fabtest {
 

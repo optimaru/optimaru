@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (MaxEndTimeCost -> constraints/max_end_time_cost.hpp); common.hpp holds what
+// One component per file under score/constraint/, named after its struct
+// (MaxEndTimeCost -> score/constraint/max_end_time_cost.hpp); common.hpp holds what
 // all of them need (the calculator aliases and the line chain walk) and
 // carries the pattern's documentation.
 //
@@ -13,12 +13,12 @@
 // to change. Adding a component is a file plus a line here (and a line in
 // defaultConstraints below when it belongs to the default assembly).
 
-#include "fp/constraints/after_ideal_end_time_cost.hpp"
-#include "fp/constraints/common.hpp"
-#include "fp/constraints/max_end_time_cost.hpp"
-#include "fp/constraints/operator_cleaning_conflict_cost.hpp"
-#include "fp/constraints/squared_makespan_cost.hpp"
-#include "fp/constraints/unassigned_jobs_cost.hpp"
+#include "fp/score/constraint/after_ideal_end_time_cost.hpp"
+#include "fp/score/constraint/common.hpp"
+#include "fp/score/constraint/max_end_time_cost.hpp"
+#include "fp/score/constraint/operator_cleaning_conflict_cost.hpp"
+#include "fp/score/constraint/squared_makespan_cost.hpp"
+#include "fp/score/constraint/unassigned_jobs_cost.hpp"
 
 namespace fp {
 

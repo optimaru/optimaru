@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(fcs_core
-    fcs/score/score_calculator.cpp
-    fcs/score/incremental_calculator.cpp
+    fcs/score/calculation/score_calculator.cpp
+    fcs/score/calculation/incremental_calculator.cpp
     fcs/solver.cpp
 )
 target_include_directories(fcs_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

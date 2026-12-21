@@ -40,7 +40,7 @@
 
 #include "ks/constraints.hpp"
 #include "ks/model/domain.hpp"
-#include "ks/score/score_calculator.hpp"
+#include "ks/score/calculation/score_calculator.hpp"
 #include "ks/solver.hpp"
 #include "ks_fixtures.hpp"
 #include "optimaru/solution/editor.hpp"

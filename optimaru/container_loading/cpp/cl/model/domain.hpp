@@ -65,7 +65,7 @@ struct Orientation {
 // ---------------------------------------------------------------------------
 // One box. The Solver puts every item at a position of one container's
 // loading order; where it then stands is derived from that order by the
-// decoder (cl/score/packing.hpp).
+// decoder (cl/score/calculation/packing.hpp).
 struct Item {
     std::string id;
     int length = 0;  // as given: along x, y and z before any rotation
@@ -285,7 +285,7 @@ struct ContainerPricing {
 // ContainerLoadingProblem
 // ---------------------------------------------------------------------------
 // What the decoder weighs when every place left for an item breaks an
-// unloading order, a load limit or a stacking rule (cl/score/packing.hpp): per
+// unloading order, a load limit or a stacking rule (cl/score/calculation/packing.hpp): per
 // constraint, its weight at each level (hard, medium, soft), 0 where it is not
 // counted. The solver sets them from the constraints it scores with
 // (unplacedItemCost, unloadingOrderCost, stackingLoadCost, stackingRuleCost,

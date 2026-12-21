@@ -37,7 +37,7 @@ assembly on 400 random schedules (`ms_plugin_test`), the incremental calculator 
 
 | | `ms.solve(schedule)` | `ms.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ms/score/score_calculator.cpp` and `cpp/ms/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ms/constraints/` |
+| Scored by | the monolithic calculators, `cpp/ms/score/calculation/score_calculator.cpp` and `cpp/ms/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ms/score/constraint/` |
 | Constraints | the twelve, at their defaults | the ones you list, with your knobs |
 | Steps per second | 2.95 million | 1.95 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -83,7 +83,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/score/constraint/common.hpp)
 has three bases. Pick one by what the constraint compares:
 
 | The constraint compares | Base | You write |
@@ -99,15 +99,15 @@ itself.
 
 The example reads the starting grain, so it is one function. Four edits:
 
-**1. The component**, `optimaru/meeting_scheduling/cpp/ms/constraints/late_start_cost.hpp`:
+**1. The component**, `optimaru/meeting_scheduling/cpp/ms/score/constraint/late_start_cost.hpp`:
 
 ```cpp
-#ifndef MS_CONSTRAINTS_LATE_START_COST_HPP
-#define MS_CONSTRAINTS_LATE_START_COST_HPP
+#ifndef MS_SCORE_CONSTRAINT_LATE_START_COST_HPP
+#define MS_SCORE_CONSTRAINT_LATE_START_COST_HPP
 
 #include <algorithm>
 
-#include "ms/constraints/common.hpp"
+#include "ms/score/constraint/common.hpp"
 
 namespace ms {
 
@@ -136,7 +136,7 @@ struct LateStartCost final : PerAssignmentConstraint {
 
 }  // namespace ms
 
-#endif  // MS_CONSTRAINTS_LATE_START_COST_HPP
+#endif  // MS_SCORE_CONSTRAINT_LATE_START_COST_HPP
 ```
 
 The name passed to the base, `"lateStartCost"`, is the struct name with a lower-case
@@ -289,8 +289,8 @@ leaves and one for the cell it joins. What that call is depends on the base:
 | --- | --- | --- | --- |
 | a sum of one term per meeting | `PerAssignmentConstraint` | one `assignmentCost` call | step 2 |
 | a sum over pairs of meetings | `AssignmentPairConstraint` | one pass over the other placed meetings | the sketch below |
-| a sum over pairs of meetings that share grains (of one room, or of the calendar) | a `GrainOccupancyConstraint` that names a total the shared `GrainOccupancy` keeps | one pass over the moved meeting's own grains | [`meeting_overlap_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/meeting_overlap_cost.hpp) |
-| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | `AttendanceArcs::marginal()` in [`common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/constraints/common.hpp), which prices the four built-in constraints in that pass |
+| a sum over pairs of meetings that share grains (of one room, or of the calendar) | a `GrainOccupancyConstraint` that names a total the shared `GrainOccupancy` keeps | one pass over the moved meeting's own grains | [`meeting_overlap_cost.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/score/constraint/meeting_overlap_cost.hpp) |
+| a sum over pairs that share an attendee | `AttendanceArcConstraint` | one pass over the arcs of the moved meeting | `AttendanceArcs::marginal()` in [`common.hpp`](../../../optimaru/meeting_scheduling/cpp/ms/score/constraint/common.hpp), which prices the four built-in constraints in that pass |
 
 A pair constraint on `AssignmentPairConstraint` writes one loop. `placedUnit()` says where
 every other assignment sits (never the one being priced), so this `marginal` prices
@@ -402,7 +402,7 @@ It must be a whole number, because the monolithic calculators add in `int64`
 otherwise, nor when the constraint is on another level than the one it is summed into).
 
 **2. The full recompute.** A member of `Breakdown` in
-`cpp/ms/score/score_calculator.hpp`, and in `cpp/ms/score/score_calculator.cpp` its
+`cpp/ms/score/calculation/score_calculator.hpp`, and in `cpp/ms/score/calculation/score_calculator.cpp` its
 weight in `Breakdown::softTotal()` (or `hardTotal()`, `mediumTotal()`) and its term in
 the first loop of `computeBreakdown()`, which has the cell's grain position `pos`:
 
@@ -425,7 +425,7 @@ the first loop of `computeBreakdown()`, which has the cell's grain position `pos
 ```
 
 **3. The incremental calculator.** It keeps one running total per constraint. Declare the
-total and the table in `cpp/ms/score/incremental_calculator.hpp`:
+total and the table in `cpp/ms/score/calculation/incremental_calculator.hpp`:
 
 ```cpp
     std::vector<int> grainsIntoDay_;    // per grain pos: LateStartCost::grainsIntoDay
@@ -435,7 +435,7 @@ total and the table in `cpp/ms/score/incremental_calculator.hpp`:
     std::int64_t lateStartCost_ = 0;                               // soft 13
 ```
 
-and in `cpp/ms/score/incremental_calculator.cpp` reset the total and build the table in
+and in `cpp/ms/score/calculation/incremental_calculator.cpp` reset the total and build the table in
 `rebuild()`, add the term in `insert()`, subtract it in `retract()`, and weigh the
 total in `score()`:
 
@@ -544,14 +544,14 @@ what such a comparison reports. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ms/constraints/<subject>_cost.hpp` | new | | table | weight |
+| `cpp/ms/score/constraint/<subject>_cost.hpp` | new | | table | weight |
 | `cpp/ms/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/late_start_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/meeting_scheduling/cpp/ms_plugin_test.cpp` | | cases, catalog, count | | the row, the medium hand instance |
 | `tests/meeting_scheduling/test_constraint_specs.py` | | six tests | | the row, the weights |
 | `docs/use-cases/meeting-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
-| `cpp/ms/score/score_calculator.hpp`, `cpp/ms/score/score_calculator.cpp` | | | | member, weight, term |
-| `cpp/ms/score/incremental_calculator.hpp`, `cpp/ms/score/incremental_calculator.cpp` | | | | total, table, term |
+| `cpp/ms/score/calculation/score_calculator.hpp`, `cpp/ms/score/calculation/score_calculator.cpp` | | | | member, weight, term |
+| `cpp/ms/score/calculation/incremental_calculator.hpp`, `cpp/ms/score/calculation/incremental_calculator.cpp` | | | | total, table, term |
 | `tests/meeting_scheduling/cpp/ms_test.cpp` | | | | a case by hand |
 | `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp` | | | | breakdown row |
 | external-solver, `benchmarks/meeting-scheduling` | | the plugin | | results |

@@ -8,8 +8,8 @@
 #include <memory>
 #include <utility>
 
-#include "fp/score/incremental_calculator.hpp"
-#include "fp/score/score_calculator.hpp"
+#include "fp/score/calculation/incremental_calculator.hpp"
+#include "fp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 

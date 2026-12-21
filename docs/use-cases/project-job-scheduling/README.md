@@ -37,7 +37,7 @@ catalog and the medium knobs.
 
 The score has three levels, hard / medium / soft, folded into the engine's `Score`.
 
-`optimaru/project_job_scheduling/cpp/pjs/constraints/` holds one component per constraint
+`optimaru/project_job_scheduling/cpp/pjs/score/constraint/` holds one component per constraint
 (`non_renewable_resource_capacity_cost.hpp`, `renewable_resource_capacity_cost.hpp`,
 `project_delay_cost.hpp`, `makespan_cost.hpp`, plus `common.hpp`);
 `optimaru/project_job_scheduling/cpp/pjs/constraints.hpp` assembles the default set (`defaultConstraints()`).
@@ -98,9 +98,9 @@ offsets on every constraint (one term per global total).
 The construction places the allocations one after another; late acceptance then works with
 the engine's change / swap moves on single values (a mode and a delay), its
 ruin-and-recreate kicks, and one move of the domain, `SerialScheduleMove`
-(`custom_moves.serial_schedule`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/moves.hpp`).
+(`custom_moves.serial_schedule`, in `optimaru/project_job_scheduling/cpp/pjs/move/custom/moves.hpp`).
 Its placement is a free decoder, `serialSchedule` with `justifyRight`, `earliestDelay`,
-`latestStart` and `occupy`, in `optimaru/project_job_scheduling/cpp/pjs/search/moves/serial_schedule.hpp`,
+`latestStart` and `occupy`, in `optimaru/project_job_scheduling/cpp/pjs/move/custom/serial_schedule.hpp`,
 so a move of a build's own can turn an order into a schedule the same way
 (`serialScheduleInOrder` places the allocations in the order of a precedence-feasible list,
 such as an activity list, without the heap of ready allocations).

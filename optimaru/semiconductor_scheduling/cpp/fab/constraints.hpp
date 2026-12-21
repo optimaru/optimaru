@@ -4,36 +4,36 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (MachineCapacityCost -> constraints/machine_capacity_cost.hpp); common.hpp
+// One component per file under score/constraint/, named after its struct
+// (MachineCapacityCost -> score/constraint/machine_capacity_cost.hpp); common.hpp
 // holds what all of them need (the calculator aliases, the shared schedule
 // view and its global base) and carries the pattern's documentation.
 //
 // Adding a component is a file, a Term, a line here (and an `emplace` in
 // defaultConstraints() below when it belongs to the default assembly), and
-// its unit formula in the evaluator and rawCostsOf (fab/score/).
+// its unit formula in the evaluator and rawCostsOf (fab/score/calculation/).
 
-#include "fab/constraints/auxiliary_resource_capacity_cost.hpp"
-#include "fab/constraints/auxiliary_resource_unavailability_cost.hpp"
-#include "fab/constraints/batch_capacity_cost.hpp"
-#include "fab/constraints/batch_family_conflict_cost.hpp"
-#include "fab/constraints/common.hpp"
-#include "fab/constraints/cycle_time_cost.hpp"
-#include "fab/constraints/lot_route_precedence_cost.hpp"
-#include "fab/constraints/machine_capacity_cost.hpp"
-#include "fab/constraints/machine_eligibility_cost.hpp"
-#include "fab/constraints/machine_load_imbalance_cost.hpp"
-#include "fab/constraints/machine_preference_cost.hpp"
-#include "fab/constraints/machine_unavailability_cost.hpp"
-#include "fab/constraints/makespan_cost.hpp"
-#include "fab/constraints/max_cycle_time_cost.hpp"
-#include "fab/constraints/max_queue_time_cost.hpp"
-#include "fab/constraints/min_batch_size_cost.hpp"
-#include "fab/constraints/min_queue_time_cost.hpp"
-#include "fab/constraints/missing_setup_time_cost.hpp"
-#include "fab/constraints/missing_transport_time_cost.hpp"
-#include "fab/constraints/pinned_assignments_cost.hpp"
-#include "fab/constraints/weighted_tardiness_cost.hpp"
+#include "fab/score/constraint/auxiliary_resource_capacity_cost.hpp"
+#include "fab/score/constraint/auxiliary_resource_unavailability_cost.hpp"
+#include "fab/score/constraint/batch_capacity_cost.hpp"
+#include "fab/score/constraint/batch_family_conflict_cost.hpp"
+#include "fab/score/constraint/common.hpp"
+#include "fab/score/constraint/cycle_time_cost.hpp"
+#include "fab/score/constraint/lot_route_precedence_cost.hpp"
+#include "fab/score/constraint/machine_capacity_cost.hpp"
+#include "fab/score/constraint/machine_eligibility_cost.hpp"
+#include "fab/score/constraint/machine_load_imbalance_cost.hpp"
+#include "fab/score/constraint/machine_preference_cost.hpp"
+#include "fab/score/constraint/machine_unavailability_cost.hpp"
+#include "fab/score/constraint/makespan_cost.hpp"
+#include "fab/score/constraint/max_cycle_time_cost.hpp"
+#include "fab/score/constraint/max_queue_time_cost.hpp"
+#include "fab/score/constraint/min_batch_size_cost.hpp"
+#include "fab/score/constraint/min_queue_time_cost.hpp"
+#include "fab/score/constraint/missing_setup_time_cost.hpp"
+#include "fab/score/constraint/missing_transport_time_cost.hpp"
+#include "fab/score/constraint/pinned_assignments_cost.hpp"
+#include "fab/score/constraint/weighted_tardiness_cost.hpp"
 
 namespace fab {
 

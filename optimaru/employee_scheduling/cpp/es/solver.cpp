@@ -15,12 +15,12 @@
 #include <vector>
 
 #include "es/constraints.hpp"
-#include "es/score/score_calculator.hpp"
-#include "es/search/moves/eligible_employees.hpp"
-#include "es/search/moves/window_swap.hpp"
-#include "es/search/moves/smart_change_move.hpp"
-#include "es/search/moves/unassign_move.hpp"
-#include "es/search/ruin/employee_hot_ruin_operator.hpp"
+#include "es/score/calculation/score_calculator.hpp"
+#include "es/move/custom/eligible_employees.hpp"
+#include "es/move/custom/window_swap.hpp"
+#include "es/move/custom/smart_change_move.hpp"
+#include "es/move/custom/unassign_move.hpp"
+#include "es/move/strategies/ruin_recreate/ruin/employee_hot_ruin_operator.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
@@ -464,7 +464,7 @@ void greedyHardRepair(const Solver::Config& config, EmployeeSchedule& schedule,
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Config& config,
                    const EmployeeSchedule& schedule,
                    const std::shared_ptr<const std::vector<std::vector<int>>>& eligible,

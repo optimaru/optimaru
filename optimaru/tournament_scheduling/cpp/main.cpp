@@ -10,7 +10,7 @@
 #include <random>
 
 #include "ts/model/domain.hpp"
-#include "ts/score/score_calculator.hpp"
+#include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 #include "optimaru/utils/random.hpp"
 

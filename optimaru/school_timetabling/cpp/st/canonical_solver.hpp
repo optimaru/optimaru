@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "st/model/canonical_domain.hpp"
-#include "st/score/objective_weights.hpp"
+#include "st/score/calculation/objective_weights.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solver_config.hpp"

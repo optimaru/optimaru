@@ -234,14 +234,14 @@ report. Whole costs, or a coarser length unit, avoid it.
 
 - `optimaru/box_sizing/cpp/bs/model/domain.hpp`: domain + `optimaru::SolutionTraits` specialization;
   `model/pricing.hpp`: what a box costs a parcel, for the construction and the moves
-- `optimaru/box_sizing/cpp/bs/constraints/`: one component per constraint: `parcel_fit_cost.hpp`,
+- `optimaru/box_sizing/cpp/bs/score/constraint/`: one component per constraint: `parcel_fit_cost.hpp`,
   `box_weight_cost.hpp`, `void_volume_cost.hpp`, `box_cost.hpp`, `board_area_cost.hpp`,
   `shipping_cost.hpp`, `box_type_limit_cost.hpp`, `box_type_cost.hpp` (+ `common.hpp`); `optimaru/box_sizing/cpp/bs/constraints.hpp` assembles
   the default set (`defaultConstraints()`)
-- `score/score_calculator`: full recompute (the reference the default assembly is checked
+- `score/calculation/score_calculator`: full recompute (the reference the default assembly is checked
   against, and the final score of a default solve), and the checks of the facts
 - `construct/construction`: the greedy over the sizes
-- `search/moves/`: `CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove` (and their base, `open_set_move.hpp`)
+- `move/custom/`: `CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove` (and their base, `open_set_move.hpp`)
 - `accept/reheating_late_acceptance.hpp`: late acceptance that starts over just below its best
 - `solver`: the engine wrapper
 - `optimaru/box_sizing/cpp/main.cpp`: a demo instance (12 candidates, 36 parcel sizes, 4 box types)
@@ -427,7 +427,7 @@ The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/box_sizing/cpp/bs/solver.hpp` + `optimaru/box_sizing/cpp/bs/solver.cpp`.
 
 **Adding a move.** The three moves on the set of sizes derive from `OpenSetMove`
-(`bs/search/moves/open_set_move.hpp`): a move reads the solution (`census()`), changes the
+(`bs/move/custom/open_set_move.hpp`): a move reads the solution (`census()`), changes the
 planned set (`planned_`) and calls `commit()`, which places every parcel in its cheapest
 box of that set and remembers how to undo it. A move that decides on the set another way
 (close the two smallest sizes, open the size nearest to a parcel that fits badly) is a

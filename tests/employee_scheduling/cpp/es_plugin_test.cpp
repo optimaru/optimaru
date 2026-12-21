@@ -28,7 +28,7 @@
 //       fresh recompute over a random walk and a ScoreChecks::Full solve with
 //       repeated, shifted components (delta-grouped hard, shared-context day
 //       patterns, scoped and global ones)
-//   (i) the window swap move from its header (es/search/moves/window_swap.hpp),
+//   (i) the window swap move from its header (es/move/custom/window_swap.hpp),
 //       as a build's own move would register it: options of its own, empty
 //       violation getters; incremental == full recompute, undo restores, pinned
 //       shifts never move
@@ -50,9 +50,9 @@
 
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
-#include "es/score/score_calculator.hpp"
-#include "es/search/moves/eligible_employees.hpp"
-#include "es/search/moves/window_swap.hpp"
+#include "es/score/calculation/score_calculator.hpp"
+#include "es/move/custom/eligible_employees.hpp"
+#include "es/move/custom/window_swap.hpp"
 #include "es/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/neighborhoods.hpp"

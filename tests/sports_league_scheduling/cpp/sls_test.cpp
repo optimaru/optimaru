@@ -17,8 +17,8 @@
 
 #include "sls/constraints.hpp"
 #include "sls/model/domain.hpp"
-#include "sls/score/incremental_calculator.hpp"
-#include "sls/score/score_calculator.hpp"
+#include "sls/score/calculation/incremental_calculator.hpp"
+#include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

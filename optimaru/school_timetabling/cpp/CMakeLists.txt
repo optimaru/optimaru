@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(st_core
-    st/score/score_calculator.cpp
-    st/score/incremental_calculator.cpp
+    st/score/calculation/score_calculator.cpp
+    st/score/calculation/incremental_calculator.cpp
     st/solver.cpp
 )
 target_include_directories(st_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -22,8 +22,8 @@ target_compile_options(st_test PRIVATE -Wall -Wextra)
 # soft constraints on the same engine. Kept as a separate library so the quickstart
 # domain above stays byte-identical for the evaluate.py cross-check.
 add_library(st_canon
-    st/score/canonical_score_calculator.cpp
-    st/score/canonical_incremental_calculator.cpp
+    st/score/calculation/canonical_score_calculator.cpp
+    st/score/calculation/canonical_incremental_calculator.cpp
     st/canonical_solver.cpp
 )
 target_include_directories(st_canon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

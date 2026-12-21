@@ -11,14 +11,14 @@ engine). Files:
   MediumFold::intoSoft(10^10)` and registered with `MediumFoldOf<PackagingSchedule>`), the
   sequence-shape `SolutionTraits` specialization (including the position translation that hides
   the pinned prefix from the engine view)
-- `fp/constraints/*_cost.hpp` — one plugin component per constraint
+- `fp/score/constraint/*_cost.hpp` — one plugin component per constraint
   (`MaxEndTimeCost`, `AfterIdealEndTimeCost`, `SquaredMakespanCost`,
   `OperatorCleaningConflictCost`, `UnassignedJobsCost`), each declaring its
   `kDefaultWeight` / `kDefaultLevel`; `fp/constraints.hpp` assembles the default set
-- `fp/score/score_calculator.hpp` — the full-recompute reference implementation
+- `fp/score/calculation/score_calculator.hpp` — the full-recompute reference implementation
   (`prepare` / `updateShadowVariables` / `score` / `analyze`, whose
   `ConstraintBreakdown` members carry the registry names; C++ only)
-- `fp/score/incremental_calculator.hpp` — incremental calculator on the before/after
+- `fp/score/calculation/incremental_calculator.hpp` — incremental calculator on the before/after
   list hooks, O(changed line length) (re-derives the job times per line)
 - `fp/solver.hpp` — engine wrapper. `Line::operator_index` (the second decision
   variable) is optimized alternately by hill climbing between engine legs

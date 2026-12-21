@@ -9,11 +9,11 @@
 
 #include "cl/constraints.hpp"
 #include "cl/construct/construction.hpp"
-#include "cl/score/score_calculator.hpp"
-#include "cl/search/moves/empty_container.hpp"
-#include "cl/search/moves/repack_pair.hpp"
-#include "cl/search/moves/stop_order.hpp"
-#include "cl/search/moves/switch_container.hpp"
+#include "cl/score/calculation/score_calculator.hpp"
+#include "cl/move/custom/empty_container.hpp"
+#include "cl/move/custom/repack_pair.hpp"
+#include "cl/move/custom/stop_order.hpp"
+#include "cl/move/custom/switch_container.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solver.hpp"
@@ -32,7 +32,7 @@ namespace {
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 void registerMoves(optimaru::Solver<ContainerLoadingProblem>& engine, const Solver::Config& config,
                    const ContainerLoadingProblem& problem) {
     if (config.stop_order_moves && StopOrderMove::applies(problem))

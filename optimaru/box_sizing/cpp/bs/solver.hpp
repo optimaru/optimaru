@@ -15,7 +15,7 @@ namespace bs {
 // then optimaru::Solver<BoxSizingProblem> with late acceptance that starts
 // over just below its best (bs/accept/reheating_late_acceptance.hpp) over the
 // built-in change/swap moves and the domain's CloseBoxMove, OpenBoxMove and
-// SwapBoxMove (bs/search/moves/). The engine's ruin-and-recreate kicks (ALNS)
+// SwapBoxMove (bs/move/custom/). The engine's ruin-and-recreate kicks (ALNS)
 // are there and off by default.
 class Solver {
 public:
@@ -45,7 +45,7 @@ public:
         // steps in four are theirs.
         double custom_move_probability = 1.0;
 
-        // The three moves on the set of sizes (bs/search/moves/). Without
+        // The three moves on the set of sizes (bs/move/custom/). Without
         // them the search keeps the sizes the construction chose: see
         // open_set_move.hpp for why, and docs/use-cases/box-sizing for what
         // they are worth.

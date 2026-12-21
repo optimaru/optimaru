@@ -28,7 +28,7 @@ its **members**, in execution order. A move changes one or two lists, and only t
 are scored again, each as a whole.
 
 There is one scoring path: every solve scores on a constraint assembly, one component per
-constraint in `cpp/ta/constraints/`.
+constraint in `cpp/ta/score/constraint/`.
 
 | | `ta.solve(solution)` | `ta.solve(solution, constraints=[...])` |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ instance (28 tasks, 8 employees), 2 million steps, one thread of an Apple M4 Max
 `ta.solve(solution)` runs at 8.3 million steps per second; [step 6](#6-measure) has the
 script and a larger instance.
 
-`cpp/ta/score/score_calculator.cpp` stays as a reference: a full recompute of the six
+`cpp/ta/score/calculation/score_calculator.cpp` stays as a reference: a full recompute of the six
 constraints at their default weights, which also fills in each task's employee and start
 time. `ta_plugin_test` compares it with the default assembly on 300 random list layouts,
 and `calculate_score` and the final score of `ta.solve(solution)` come from it; the search
@@ -85,27 +85,27 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/common.hpp)
 has no base that asks for less than the engine's own. A constraint over one employee is a
 `TaUnitConstraint` (the engine's `UnitConstraint`), and the one function you write is
 `cost(solution, unit, members)`. What the file gives you to build on:
 
 | The constraint | Build on | You write | Example to copy |
 | --- | --- | --- | --- |
-| reads the tasks of one employee, in order | `TaUnitConstraint` | `cost()` | [`required_skill_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/required_skill_cost.hpp) |
-| needs start or end times | the same, and `detail::walkChain()` | `cost()` with a callback per task end | `walkChain()` itself, in [`common.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/common.hpp) |
-| sums the end times of one priority | `PriorityTaskEndTimeCostBase` | a constructor that names the priority | [`critical_priority_task_end_time_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/critical_priority_task_end_time_cost.hpp) |
-| spans employees, or counts the tasks on no list | `TaGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()`, and `preview_cost()` ([step 4](#4-make-it-cheaper-per-move)) | [`unassigned_tasks_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/unassigned_tasks_cost.hpp) |
+| reads the tasks of one employee, in order | `TaUnitConstraint` | `cost()` | [`required_skill_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/required_skill_cost.hpp) |
+| needs start or end times | the same, and `detail::walkChain()` | `cost()` with a callback per task end | `walkChain()` itself, in [`common.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/common.hpp) |
+| sums the end times of one priority | `PriorityTaskEndTimeCostBase` | a constructor that names the priority | [`critical_priority_task_end_time_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/critical_priority_task_end_time_cost.hpp) |
+| spans employees, or counts the tasks on no list | `TaGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()`, and `preview_cost()` ([step 4](#4-make-it-cheaper-per-move)) | [`unassigned_tasks_cost.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/unassigned_tasks_cost.hpp) |
 
 The example reads one list in order. Four edits:
 
-**1. The component**, `optimaru/task_assigning/cpp/ta/constraints/customer_switch_cost.hpp`:
+**1. The component**, `optimaru/task_assigning/cpp/ta/score/constraint/customer_switch_cost.hpp`:
 
 ```cpp
-#ifndef TA_CONSTRAINTS_CUSTOMER_SWITCH_COST_HPP
-#define TA_CONSTRAINTS_CUSTOMER_SWITCH_COST_HPP
+#ifndef TA_SCORE_CONSTRAINT_CUSTOMER_SWITCH_COST_HPP
+#define TA_SCORE_CONSTRAINT_CUSTOMER_SWITCH_COST_HPP
 
-#include "ta/constraints/common.hpp"
+#include "ta/score/constraint/common.hpp"
 
 namespace ta {
 
@@ -133,7 +133,7 @@ struct CustomerSwitchCost final : TaUnitConstraint {
 
 }  // namespace ta
 
-#endif  // TA_CONSTRAINTS_CUSTOMER_SWITCH_COST_HPP
+#endif  // TA_SCORE_CONSTRAINT_CUSTOMER_SWITCH_COST_HPP
 ```
 
 The name passed to the base, `"customerSwitchCost"`, is the struct name with a
@@ -304,7 +304,7 @@ switches none of them on); under `full_assert` it resets on every step.
 
 **Answer a preview without the written-out list.** The six constraints of the use case do.
 The five that sum along an employee's chain share one context, `detail::TaskChains` in
-[`common.hpp`](../../../optimaru/task_assigning/cpp/ta/constraints/common.hpp): it walks a
+[`common.hpp`](../../../optimaru/task_assigning/cpp/ta/score/constraint/common.hpp): it walks a
 candidate list once per preview and hands each of them its term, so a preview costs one
 walk of each changed list however many of the five carry a weight
 (`supports_piecewise_preview()`, `piecewise_cost()` and the context's `preview_unit()`).
@@ -349,7 +349,7 @@ inline std::int64_t customerSwitchWeight() {
 ```
 
 **3. The term.** In the loop over an employee's tasks of `ScoreCalculator::score()` in
-`cpp/ta/score/score_calculator.cpp`, with `const Task* previous = nullptr;` declared before
+`cpp/ta/score/calculation/score_calculator.cpp`, with `const Task* previous = nullptr;` declared before
 the loop:
 
 ```cpp
@@ -445,14 +445,14 @@ solve with `constraints=None` from two checkouts, each with its own build. Again
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ta/constraints/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
+| `cpp/ta/score/constraint/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
 | `cpp/ta/constraints.hpp` | include, `emplace` | | | the weight for the full recompute |
 | `_constraints/customer_switch_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/task_assigning/cpp/ta_plugin_test.cpp` | | cases, counts | | catalog row |
 | `tests/task_assigning/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/task-assigning/README.md`, `python.md` | | table row | | defaults |
-| `cpp/ta/constraints/common.hpp` | | | a term of `TaskChains`, if it joins | |
-| `cpp/ta/score/score_calculator.cpp` | | | | the term |
+| `cpp/ta/score/constraint/common.hpp` | | | a term of `TaskChains`, if it joins | |
+| `cpp/ta/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/task_assigning/cpp/ta_test.cpp` | | | | new cases |
 | external-solver, `benchmarks/task-assigning` | | | | the same constraint, results |
 

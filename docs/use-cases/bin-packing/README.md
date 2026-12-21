@@ -137,7 +137,7 @@ full recompute. The CP-SAT reference takes integral offsets.
 ## C++
 
 - `optimaru/bin_packing/cpp/bp/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
-- `optimaru/bin_packing/cpp/bp/constraints/` — one component per constraint: `bin_capacity_cost.hpp`,
+- `optimaru/bin_packing/cpp/bp/score/constraint/` — one component per constraint: `bin_capacity_cost.hpp`,
   `color_conflict_cost.hpp`, `item_conflict_cost.hpp`, `used_bins_cost.hpp`
   (+ `common.hpp`); `optimaru/bin_packing/cpp/bp/constraints.hpp` assembles the default set
   (`defaultConstraints()`)
@@ -145,7 +145,7 @@ full recompute. The CP-SAT reference takes integral offsets.
   against, and the final score of a default solve) and `prepare()` (fact checks, colour
   classes, resolved conflict pairs)
 - `construction` — best-fit decreasing around a seed, compaction
-- `optimaru/bin_packing/cpp/bp/search/moves/` — the domain's macro moves, `EmptyBinMove`, `RepackMove`
+- `optimaru/bin_packing/cpp/bp/move/custom/` — the domain's macro moves, `EmptyBinMove`, `RepackMove`
   and `TradeMove`, one header each (`moves.hpp` includes the three; header-only, so the tests drive them directly)
 - `optimaru/bin_packing/cpp/bp/accept/fill_late_acceptance.hpp` — late acceptance with the rule for a
   step that keeps the score (`acceptance.fill_tie_break`)
@@ -183,7 +183,7 @@ raw costs by hand, the catalog, and the macro-move walk on the plugin path.
 
 Best-fit decreasing builds the start; late acceptance then works on it with the
 engine's change / swap moves, its adaptive ruin-and-recreate kicks, and three macro
-moves of the domain (`optimaru/bin_packing/cpp/bp/search/moves/moves.hpp`). They exist because
+moves of the domain (`optimaru/bin_packing/cpp/bp/move/custom/moves.hpp`). They exist because
 `used_bins_cost` is a step function: a bin only stops costing when its last item
 leaves, which no single change can show the acceptor.
 
@@ -295,7 +295,7 @@ engine is `optimaru/bin_packing/cpp/bp/solver.hpp` + `optimaru/bin_packing/cpp/b
 use). `EmptyBinMove` (moves every item of a light bin into the other bins in one step),
 `RepackMove` (re-places the items of a few light bins without a clash) and `TradeMove`
 (trades items between two bins so that one gets fuller) are defined
-in `optimaru/bin_packing/cpp/bp/search/moves/` (one header each) and registered in `optimaru/bin_packing/cpp/bp/solver.cpp` (`runEngine`) —
+in `optimaru/bin_packing/cpp/bp/move/custom/` (one header each) and registered in `optimaru/bin_packing/cpp/bp/solver.cpp` (`runEngine`) —
 use them as the template, and give a new move a walk in `bp_test` (j). A new move is an `optimaru::MoveOperator<…>` registered with
 `engine.add_move_operator(...)` next to the engine construction in `optimaru/bin_packing/cpp/bp/solver.cpp`;
 a ruin for LNS is a `RuinOperator` registered with `engine.add_ruin_operator(...)`.

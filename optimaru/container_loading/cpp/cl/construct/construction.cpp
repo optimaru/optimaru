@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <limits>
 
-#include "cl/score/packing.hpp"
+#include "cl/score/calculation/packing.hpp"
 
 namespace cl {
 

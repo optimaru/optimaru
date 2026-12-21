@@ -22,7 +22,7 @@
 #include "fp/constraints.hpp"
 #include "fp/model/demo_data.hpp"
 #include "fp/model/domain.hpp"
-#include "fp/score/score_calculator.hpp"
+#include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

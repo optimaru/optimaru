@@ -17,7 +17,7 @@
 
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
-#include "es/score/score_calculator.hpp"
+#include "es/score/calculation/score_calculator.hpp"
 #include "es/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

@@ -30,7 +30,7 @@ There are two scoring paths, and they give the same score for the same plan
 
 | | `ba.solve(plan)` | `ba.solve(plan, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ba/score/score_calculator.cpp` and `cpp/ba/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ba/constraints/` |
+| Scored by | the monolithic calculators, `cpp/ba/score/calculation/score_calculator.cpp` and `cpp/ba/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ba/score/constraint/` |
 | Constraints | the twelve, at their defaults | the ones you list, with your knobs |
 | Steps per second | 13.8 million | 3.1 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -78,7 +78,7 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 Ten of the twelve constraints are a sum of one term per stay, and
-[`constraints/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp)
 has a base for that. Pick the base by what the term reads:
 
 | The term reads | Base | You write |
@@ -88,15 +88,15 @@ has a base for that. Pick the base by what the term reads:
 
 The example reads the room, so it is one function. Four edits:
 
-**1. The component**, `optimaru/bed_allocation/cpp/ba/constraints/unused_room_equipment_cost.hpp`:
+**1. The component**, `optimaru/bed_allocation/cpp/ba/score/constraint/unused_room_equipment_cost.hpp`:
 
 ```cpp
-#ifndef BA_CONSTRAINTS_UNUSED_ROOM_EQUIPMENT_COST_HPP
-#define BA_CONSTRAINTS_UNUSED_ROOM_EQUIPMENT_COST_HPP
+#ifndef BA_SCORE_CONSTRAINT_UNUSED_ROOM_EQUIPMENT_COST_HPP
+#define BA_SCORE_CONSTRAINT_UNUSED_ROOM_EQUIPMENT_COST_HPP
 
 #include <algorithm>
 
-#include "ba/constraints/common.hpp"
+#include "ba/score/constraint/common.hpp"
 
 namespace ba {
 
@@ -128,7 +128,7 @@ struct UnusedRoomEquipmentCost final : PerStayRoomConstraint {
 
 }  // namespace ba
 
-#endif  // BA_CONSTRAINTS_UNUSED_ROOM_EQUIPMENT_COST_HPP
+#endif  // BA_SCORE_CONSTRAINT_UNUSED_ROOM_EQUIPMENT_COST_HPP
 ```
 
 `roomCost` reads only the problem's facts (the stay, the room), never where other
@@ -277,8 +277,8 @@ and one for the bed it joins. What that call is depends on the constraint:
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
 | a sum of per-stay terms | `PerStayConstraint` / `PerStayRoomConstraint` | one `stayCost` call | step 2 |
-| a sum over pairs of stays in one bed | `BaUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | what `delta_cost()` reads | [`bed_conflict_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/bed_conflict_cost.hpp): the nights the other stays already fill, from the shared counts below, so one read per night of the stay |
-| anything that spans beds (a room, a department, the whole plan) | a global: a `MemberChangeGlobalConstraint` that keeps its own totals in `on_member_changed()`, or one that reads counts a shared context keeps (`notified_through_context()`, below) | what the update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/constraints/mixed_gender_room_cost.hpp), the second kind: its total is kept by `NightOccupancy` |
+| a sum over pairs of stays in one bed | `BaUnitConstraint` with `cost()`, `supports_delta()` and `delta_cost()` | what `delta_cost()` reads | [`bed_conflict_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/bed_conflict_cost.hpp): the nights the other stays already fill, from the shared counts below, so one read per night of the stay |
+| anything that spans beds (a room, a department, the whole plan) | a global: a `MemberChangeGlobalConstraint` that keeps its own totals in `on_member_changed()`, or one that reads counts a shared context keeps (`notified_through_context()`, below) | what the update costs | [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/mixed_gender_room_cost.hpp), the second kind: its total is kept by `NightOccupancy` |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the
 whole bed on every change, which for a constraint over pairs is quadratic in the stays of
@@ -333,7 +333,7 @@ agree.
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 2.0;`.
 It must be a whole number, because the monolithic calculators add in `int64`.
 
-**2. The term**, in `cpp/ba/score/score_calculator.cpp`. Include the header, read the
+**2. The term**, in `cpp/ba/score/calculation/score_calculator.cpp`. Include the header, read the
 weight off the component, add the level to the `static_assert`, and add the term
 to `ScoreCalculator::singleStayImpact()`:
 
@@ -441,13 +441,13 @@ such a comparison reports. Against CP-SAT: `uv run bed-allocation-compare --seco
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ba/constraints/<subject>_cost.hpp` | new | | table, delta | weight |
+| `cpp/ba/score/constraint/<subject>_cost.hpp` | new | | table, delta | weight |
 | `cpp/ba/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/unused_room_equipment_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/bed_allocation/cpp/ba_plugin_test.cpp` | | case, counts | | |
 | `tests/bed_allocation/test_constraint_specs.py` | | lists | | |
 | `docs/use-cases/bed-allocation/README.md`, `python.md` | | table row | | defaults |
-| `cpp/ba/score/score_calculator.cpp` | | | | the term |
+| `cpp/ba/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/bed_allocation/cpp/ba_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/bed-allocation` | | | | the same constraint, results |
 

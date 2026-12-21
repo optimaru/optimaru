@@ -26,10 +26,10 @@
 #include <vector>
 
 #include "pjs/model/domain.hpp"
-#include "pjs/score/incremental_calculator.hpp"
-#include "pjs/search/moves/moves.hpp"
-#include "pjs/search/moves/serial_schedule.hpp"
-#include "pjs/score/score_calculator.hpp"
+#include "pjs/score/calculation/incremental_calculator.hpp"
+#include "pjs/move/custom/moves.hpp"
+#include "pjs/move/custom/serial_schedule.hpp"
+#include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

@@ -17,7 +17,7 @@
 #include "optimaru/python/score_binding.hpp"
 #include "ts/constraints.hpp"
 #include "ts/model/domain.hpp"
-#include "ts/score/score_calculator.hpp"
+#include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 
 namespace py = pybind11;

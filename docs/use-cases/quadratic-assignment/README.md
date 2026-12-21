@@ -208,7 +208,7 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
 ## C++
 
 - `optimaru/quadratic_assignment/cpp/qap/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
-- `optimaru/quadratic_assignment/cpp/qap/constraints/` — one component per constraint:
+- `optimaru/quadratic_assignment/cpp/qap/score/constraint/` — one component per constraint:
   `pinned_assignments_cost.hpp`, `forbidden_assignments_cost.hpp`,
   `location_capacity_cost.hpp`, `assignment_cost.hpp`, `flow_distance_cost.hpp`
   (+ `common.hpp`: the aliases, the `prepare()` guard and the member-change global

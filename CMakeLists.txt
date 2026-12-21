@@ -67,11 +67,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_link_libraries(kempe_chain_test PRIVATE optimaru Threads::Threads)
         target_compile_options(kempe_chain_test PRIVATE -Wall -Wextra)
 
-        # The forwarding headers at moved headers' old paths still compile.
-        add_executable(forwarding_headers_test tests/engine/forwarding_headers_test.cpp)
-        target_link_libraries(forwarding_headers_test PRIVATE optimaru)
-        target_compile_options(forwarding_headers_test PRIVATE -Wall -Wextra)
-
         # The step-by-step example of docs/extending-step-by-step.md: built and
         # checked with the engine tests so that its code keeps compiling.
         add_executable(extending_tutorial examples/extending/tutorial.cpp)
@@ -84,7 +79,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_test(NAME disruption_test COMMAND disruption_test)
         add_test(NAME placement_analysis_test COMMAND placement_analysis_test)
         add_test(NAME kempe_chain_test COMMAND kempe_chain_test)
-        add_test(NAME forwarding_headers_test COMMAND forwarding_headers_test)
         add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 

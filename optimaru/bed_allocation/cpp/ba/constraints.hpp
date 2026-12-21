@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (BedConflictCost -> constraints/bed_conflict_cost.hpp); common.hpp holds
+// One component per file under score/constraint/, named after its struct
+// (BedConflictCost -> score/constraint/bed_conflict_cost.hpp); common.hpp holds
 // what all of them need (the calculator aliases, the per-stay bases and the
 // "prepare() has run" guard) and carries the pattern's documentation.
 //
@@ -13,19 +13,19 @@
 // to change. Adding a component is a file plus a line here (and a line in
 // defaultConstraints below when it belongs to the default assembly).
 
-#include "ba/constraints/bed_conflict_cost.hpp"
-#include "ba/constraints/common.hpp"
-#include "ba/constraints/department_max_age_cost.hpp"
-#include "ba/constraints/department_min_age_cost.hpp"
-#include "ba/constraints/department_specialty_cost.hpp"
-#include "ba/constraints/department_specialty_priority_cost.hpp"
-#include "ba/constraints/female_in_male_room_cost.hpp"
-#include "ba/constraints/male_in_female_room_cost.hpp"
-#include "ba/constraints/mixed_gender_room_cost.hpp"
-#include "ba/constraints/preferred_max_room_capacity_cost.hpp"
-#include "ba/constraints/preferred_patient_equipment_cost.hpp"
-#include "ba/constraints/required_patient_equipment_cost.hpp"
-#include "ba/constraints/unassigned_stays_cost.hpp"
+#include "ba/score/constraint/bed_conflict_cost.hpp"
+#include "ba/score/constraint/common.hpp"
+#include "ba/score/constraint/department_max_age_cost.hpp"
+#include "ba/score/constraint/department_min_age_cost.hpp"
+#include "ba/score/constraint/department_specialty_cost.hpp"
+#include "ba/score/constraint/department_specialty_priority_cost.hpp"
+#include "ba/score/constraint/female_in_male_room_cost.hpp"
+#include "ba/score/constraint/male_in_female_room_cost.hpp"
+#include "ba/score/constraint/mixed_gender_room_cost.hpp"
+#include "ba/score/constraint/preferred_max_room_capacity_cost.hpp"
+#include "ba/score/constraint/preferred_patient_equipment_cost.hpp"
+#include "ba/score/constraint/required_patient_equipment_cost.hpp"
+#include "ba/score/constraint/unassigned_stays_cost.hpp"
 
 namespace ba {
 

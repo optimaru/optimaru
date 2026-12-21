@@ -7,12 +7,12 @@
 #include <utility>
 #include <vector>
 
-#include "st/score/canonical_incremental_calculator.hpp"
-#include "st/score/canonical_score_calculator.hpp"
-#include "st/search/moves/hot_source.hpp"
-#include "st/search/moves/reassign.hpp"
-#include "st/search/moves/smart_class_swap.hpp"
-#include "st/search/moves/unassign.hpp"
+#include "st/score/calculation/canonical_incremental_calculator.hpp"
+#include "st/score/calculation/canonical_score_calculator.hpp"
+#include "st/move/custom/hot_source.hpp"
+#include "st/move/custom/reassign.hpp"
+#include "st/move/custom/smart_class_swap.hpp"
+#include "st/move/custom/unassign.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
@@ -130,7 +130,7 @@ GuidedSetup configureEngine(const Solver::Config& config, const Timetable& table
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 // `hot` tells the moves which lessons break a hard constraint: the monolithic
 // calculator itself, or a DecomposedHotSource over a constraint assembly.
 template <typename HotSource>

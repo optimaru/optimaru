@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "qap/model/domain.hpp"
-#include "qap/score/score_calculator.hpp"
+#include "qap/score/calculation/score_calculator.hpp"
 #include "qap/solver.hpp"
 #include "optimaru/utils/random.hpp"
 

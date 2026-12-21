@@ -11,7 +11,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/accept/acceptors.hpp"
 #include "qap/constraints.hpp"
-#include "qap/score/score_calculator.hpp"
+#include "qap/score/calculation/score_calculator.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
 // registers a MoveExtension for this use case's solution type, which every engine

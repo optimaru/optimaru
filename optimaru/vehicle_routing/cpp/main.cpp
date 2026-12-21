@@ -6,7 +6,7 @@
 
 #include "vrp/model/demo_data.hpp"
 #include "vrp/model/domain.hpp"
-#include "vrp/score/score_calculator.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 
 using namespace vrp;

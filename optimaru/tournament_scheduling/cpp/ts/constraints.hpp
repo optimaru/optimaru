@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/; common.hpp holds what all of them
+// One component per file under score/constraint/; common.hpp holds what all of them
 // need (the calculator aliases and the global-constraint base) and carries the
 // pattern's documentation.
 //
@@ -12,11 +12,11 @@
 // to change. Adding a component is a file plus a line here (and a line in
 // addDefaultConstraints below when it belongs to the default assembly).
 
-#include "ts/constraints/assignment_count_imbalance_cost.hpp"
-#include "ts/constraints/common.hpp"
-#include "ts/constraints/confrontation_count_imbalance_cost.hpp"
-#include "ts/constraints/team_conflict_cost.hpp"
-#include "ts/constraints/team_unavailability_cost.hpp"
+#include "ts/score/constraint/assignment_count_imbalance_cost.hpp"
+#include "ts/score/constraint/common.hpp"
+#include "ts/score/constraint/confrontation_count_imbalance_cost.hpp"
+#include "ts/score/constraint/team_conflict_cost.hpp"
+#include "ts/score/constraint/team_unavailability_cost.hpp"
 
 namespace ts {
 

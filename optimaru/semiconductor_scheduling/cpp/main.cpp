@@ -8,7 +8,7 @@
 #include <string>
 
 #include "fab/model/domain.hpp"
-#include "fab/score/score_calculator.hpp"
+#include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
 
 using namespace fab;

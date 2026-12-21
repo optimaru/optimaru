@@ -43,7 +43,7 @@ There are two scoring paths:
 
 | | `st.solve(table)` | `st.solve(table, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/st/score/canonical_score_calculator.cpp` and `cpp/st/score/canonical_incremental_calculator.cpp` | the assembly: one component per constraint, under `cpp/st/constraints/` |
+| Scored by | the monolithic calculators, `cpp/st/score/calculation/canonical_score_calculator.cpp` and `cpp/st/score/calculation/canonical_incremental_calculator.cpp` | the assembly: one component per constraint, under `cpp/st/score/constraint/` |
 | Constraints | the seventeen, soft weights from `config.cost.weights` | the ones you list, with your knobs |
 | Steps per second | 1.31 million | 0.32 million |
 | Parallel starts | `parallel_solver_count` | one start |
@@ -119,10 +119,10 @@ accident:
 
 | Family | Base | Members | Shared state |
 | --- | --- | --- | --- |
-| `constraints/slot/` | `GroupableSlotConstraint` | the six per-slot constraints (conflicts, disallowed slots, room capacity, avoided and non-preferred periods) | one `SlotDeltaGroup` evaluates all six per member change |
-| `constraints/global/` | `MemberChangeGlobalConstraint` | per course, per block group, unassigned lessons, the two structural constraints | own totals, kept in `on_member_changed()` |
-| `constraints/teacher/` | `TeacherDayMaskConstraint` | the five per-(teacher, day) mask constraints | one `TeacherMaskHub` per assembly, a shared context that hears each change once; each constraint reads one of its metrics |
-| `constraints/class_gap_cost.hpp` | `MemberChangeGlobalConstraint` | `classGapCost` | its own class-day masks |
+| `score/constraint/slot/` | `GroupableSlotConstraint` | the six per-slot constraints (conflicts, disallowed slots, room capacity, avoided and non-preferred periods) | one `SlotDeltaGroup` evaluates all six per member change |
+| `score/constraint/global/` | `MemberChangeGlobalConstraint` | per course, per block group, unassigned lessons, the two structural constraints | own totals, kept in `on_member_changed()` |
+| `score/constraint/teacher/` | `TeacherDayMaskConstraint` | the five per-(teacher, day) mask constraints | one `TeacherMaskHub` per assembly, a shared context that hears each change once; each constraint reads one of its metrics |
+| `score/constraint/class_gap_cost.hpp` | `MemberChangeGlobalConstraint` | `classGapCost` | its own class-day masks |
 
 The example reads only the slot and the lessons on it, so it is a plain
 `CanonUnitConstraint` with `cost()` and `delta_cost()`. Do not derive it from
@@ -130,13 +130,13 @@ The example reads only the slot and the lessons on it, so it is a plain
 group unsupported for anything else, and the engine then drops the group for all six.
 [Step 4](#4-make-it-cheaper-per-move) has the measurement. Four edits:
 
-**1. The component**, `optimaru/school_timetabling/cpp/st/constraints/special_room_last_period_cost.hpp`:
+**1. The component**, `optimaru/school_timetabling/cpp/st/score/constraint/special_room_last_period_cost.hpp`:
 
 ```cpp
-#ifndef ST_CONSTRAINTS_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
-#define ST_CONSTRAINTS_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
+#ifndef ST_SCORE_CONSTRAINT_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
+#define ST_SCORE_CONSTRAINT_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
 
-#include "st/constraints/common.hpp"
+#include "st/score/constraint/common.hpp"
 
 namespace st::canon {
 
@@ -182,7 +182,7 @@ private:
 
 }  // namespace st::canon
 
-#endif  // ST_CONSTRAINTS_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
+#endif  // ST_SCORE_CONSTRAINT_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
 ```
 
 `delta_cost()` is what one lesson adds to a slot given the other lessons; it must
@@ -355,9 +355,9 @@ is depends on the constraint:
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
 | a sum of per-lesson terms on one slot | `CanonUnitConstraint` with `delta_cost()` | one `delta_cost` call | step 2 |
-| one of the six per-slot constraints | `GroupableSlotConstraint`, a branch in `SlotDeltaGroup` | one `evaluate()` for all six | [`slot/slot_delta_group.hpp`](../../../optimaru/school_timetabling/cpp/st/constraints/slot/slot_delta_group.hpp) |
-| per course, per block group, per class and day | `MemberChangeGlobalConstraint`: own totals in `on_member_changed()` | what your update costs | [`global/course_max_periods_per_day_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/constraints/global/course_max_periods_per_day_cost.hpp) |
-| a metric of a teacher's busy periods in a day | `TeacherDayMaskConstraint` and a new `TeacherMaskHub::Metric` | one fold per mask change, shared by the family | [`teacher/teacher_gap_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/constraints/teacher/teacher_gap_cost.hpp) |
+| one of the six per-slot constraints | `GroupableSlotConstraint`, a branch in `SlotDeltaGroup` | one `evaluate()` for all six | [`slot/slot_delta_group.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/slot/slot_delta_group.hpp) |
+| per course, per block group, per class and day | `MemberChangeGlobalConstraint`: own totals in `on_member_changed()` | what your update costs | [`global/course_max_periods_per_day_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/global/course_max_periods_per_day_cost.hpp) |
+| a metric of a teacher's busy periods in a day | `TeacherDayMaskConstraint` and a new `TeacherMaskHub::Metric` | one fold per mask change, shared by the family | [`teacher/teacher_gap_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_gap_cost.hpp) |
 
 A unit constraint with `cost()` alone is correct: the engine then recomputes the whole
 slot on every change. `full_assert` (step 3) checks that `delta_cost()` matches it.
@@ -434,7 +434,7 @@ not 0 until both sides agree.
 soft weight may be fractional; a hard one must be whole.
 
 **2. The fast path's weight field.** `config.cost.weights` (a request's `weights`) sets the soft weights of
-the monolithic calculators through `ObjectiveWeights` (`cpp/st/score/objective_weights.hpp`).
+the monolithic calculators through `ObjectiveWeights` (`cpp/st/score/calculation/objective_weights.hpp`).
 Add the field, which reads the default from the component:
 
 ```cpp
@@ -568,15 +568,15 @@ nothing about a canonical constraint. Partial timetabling is track 3
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/st/constraints/<subject>_cost.hpp` | new | | table, scope | weight |
+| `cpp/st/score/constraint/<subject>_cost.hpp` | new | | table, scope | weight |
 | `cpp/st/canonical_constraints.hpp` | include, `add` | | | |
-| `cpp/st/score/objective_weights.hpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
+| `cpp/st/score/calculation/objective_weights.hpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
 | `_constraints/special_room_last_period_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp` | | case, catalog | | catalog row |
 | `tests/school_timetabling/test_*.py` (four files) | | names, counts, weight dicts | | expected scores |
 | `docs/use-cases/school-timetabling/python.md`, `README.md` | | table row | | defaults |
-| `cpp/st/score/canonical_score_calculator.cpp` (+ `.hpp`) | | | | the term, the helper |
-| `cpp/st/score/canonical_incremental_calculator.cpp` (+ `.hpp`) | | | | the term |
+| `cpp/st/score/calculation/canonical_score_calculator.cpp` (+ `.hpp`) | | | | the term, the helper |
+| `cpp/st/score/calculation/canonical_incremental_calculator.cpp` (+ `.hpp`) | | | | the term |
 | `benchmarks/school-timetabling/cpsat` | | the plugin, `validate.py` | | results |
 
 Moves and the construction heuristic are a different subject: see

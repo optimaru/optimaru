@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <memory>
 
-#include "fcs/score/incremental_calculator.hpp"
-#include "fcs/score/score_calculator.hpp"
+#include "fcs/score/calculation/incremental_calculator.hpp"
+#include "fcs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 

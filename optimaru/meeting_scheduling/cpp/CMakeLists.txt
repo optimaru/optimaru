@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(ms_core
-    ms/score/score_calculator.cpp
-    ms/score/incremental_calculator.cpp
+    ms/score/calculation/score_calculator.cpp
+    ms/score/calculation/incremental_calculator.cpp
     ms/solver.cpp
 )
 target_include_directories(ms_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

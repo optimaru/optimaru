@@ -21,7 +21,7 @@
 #include "mnt/constraints.hpp"
 #include "mnt/model/demo_data.hpp"
 #include "mnt/model/domain.hpp"
-#include "mnt/score/score_calculator.hpp"
+#include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include "mnt/score/incremental_calculator.hpp"
-#include "mnt/score/score_calculator.hpp"
+#include "mnt/score/calculation/incremental_calculator.hpp"
+#include "mnt/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"

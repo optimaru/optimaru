@@ -73,7 +73,7 @@ inline std::int64_t mul(std::int64_t a, std::int64_t b) {
 //   soft = -(machinePreferenceCost + minBatchSizeCost
 //            + machineLoadImbalanceCost + 10 * weightedTardinessCost
 //            + cycleTimeCost + makespanCost)
-// The weights are the components' kDefaultWeight (fab/constraints/*.hpp).
+// The weights are the components' kDefaultWeight (fab/score/constraint/*.hpp).
 using Score = optimaru::Score;
 
 // [start, end), end > start.

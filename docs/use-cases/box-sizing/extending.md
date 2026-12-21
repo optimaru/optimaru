@@ -32,12 +32,12 @@ scores nothing. A change move touches one parcel; the moves on the set of sizes
 members leave and join in one step.
 
 Every solve searches on an assembly of components, one per constraint, in
-`cpp/bs/constraints/`:
+`cpp/bs/score/constraint/`:
 
 | | `bs.solve(problem)` | `bs.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()`: the eight, at their defaults (so five score) | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bs/score/score_calculator.cpp` | your assembly's |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bs/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 140 thousand | 140 thousand with the eight defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
@@ -96,7 +96,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-[`constraints/common.hpp`](../../../optimaru/box_sizing/cpp/bs/constraints/common.hpp)
+[`score/constraint/common.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/common.hpp)
 has the bases:
 
 | The constraint is | Base | You write |
@@ -109,13 +109,13 @@ has the bases:
 Four of the eight constraints that exist are sums of one term per parcel, and so is the
 example: one function. Four edits:
 
-**1. The component**, `optimaru/box_sizing/cpp/bs/constraints/loose_fit_cost.hpp`:
+**1. The component**, `optimaru/box_sizing/cpp/bs/score/constraint/loose_fit_cost.hpp`:
 
 ```cpp
-#ifndef BS_CONSTRAINTS_LOOSE_FIT_COST_HPP
-#define BS_CONSTRAINTS_LOOSE_FIT_COST_HPP
+#ifndef BS_SCORE_CONSTRAINT_LOOSE_FIT_COST_HPP
+#define BS_SCORE_CONSTRAINT_LOOSE_FIT_COST_HPP
 
-#include "bs/constraints/common.hpp"
+#include "bs/score/constraint/common.hpp"
 
 namespace bs {
 
@@ -138,7 +138,7 @@ struct LooseFitCost final : detail::PerParcelConstraint {
 
 }  // namespace bs
 
-#endif  // BS_CONSTRAINTS_LOOSE_FIT_COST_HPP
+#endif  // BS_SCORE_CONSTRAINT_LOOSE_FIT_COST_HPP
 ```
 
 The name passed to the base, `"looseFitCost"`, is the struct name with a
@@ -301,10 +301,10 @@ leave or join. What that is depends on the constraint:
 
 | The constraint is | Use | Per step | Example to copy |
 | --- | --- | --- | --- |
-| a sum of one term per parcel | `detail::PerParcelConstraint`: `term()` | one pass over the parcels of each touched box, when the step ends | [`void_volume_cost.hpp`](../../../optimaru/box_sizing/cpp/bs/constraints/void_volume_cost.hpp) |
-| another function of the whole box | `BsUnitConstraint` with `cost()` | the same | [`box_cost.hpp`](../../../optimaru/box_sizing/cpp/bs/constraints/box_cost.hpp) |
-| the same sum, stating what one parcel adds | add `supports_delta()` and `delta_cost()` | one term per parcel that moves | none here, see below; facility location's [`distance_from_facility_cost.hpp`](../../../optimaru/facility_location/cpp/fl/constraints/distance_from_facility_cost.hpp) |
-| a statistic across boxes | `BsGlobalConstraint` with `on_member_changed()`: keep your own totals | what your update costs | `BoxTypeCount` in [`common.hpp`](../../../optimaru/box_sizing/cpp/bs/constraints/common.hpp) |
+| a sum of one term per parcel | `detail::PerParcelConstraint`: `term()` | one pass over the parcels of each touched box, when the step ends | [`void_volume_cost.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/void_volume_cost.hpp) |
+| another function of the whole box | `BsUnitConstraint` with `cost()` | the same | [`box_cost.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/box_cost.hpp) |
+| the same sum, stating what one parcel adds | add `supports_delta()` and `delta_cost()` | one term per parcel that moves | none here, see below; facility location's [`distance_from_facility_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/distance_from_facility_cost.hpp) |
+| a statistic across boxes | `BsGlobalConstraint` with `on_member_changed()`: keep your own totals | what your update costs | `BoxTypeCount` in [`common.hpp`](../../../optimaru/box_sizing/cpp/bs/score/constraint/common.hpp) |
 
 The example is the first row, and so are four of the constraints that exist. The third
 row looks like the cheaper one: a sum of per-parcel terms can state what one parcel adds,
@@ -375,7 +375,7 @@ agree.
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 10000000.0;`
 (ten litres of air per loose shipment, the weight of step 2).
 
-**2. The term**, in `cpp/bs/score/score_calculator.cpp`, the full recompute. It adds the
+**2. The term**, in `cpp/bs/score/calculation/score_calculator.cpp`, the full recompute. It adds the
 soft level up box by box, in the order the assembly does, so that a fractional `cost`
 gives the same double on both. Include the header, keep the new total per box, and add it
 after the box's cost:
@@ -503,13 +503,13 @@ objective.
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/bs/constraints/<subject>_cost.hpp` | new | | a delta, if it pays | weight |
+| `cpp/bs/score/constraint/<subject>_cost.hpp` | new | | a delta, if it pays | weight |
 | `cpp/bs/constraints.hpp` | include, `emplace`, comment row | | | comment row |
 | `_constraints/loose_fit_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/box_sizing/cpp/bs_plugin_test.cpp` | | two cases, count, catalog row | | catalog row, expected scores |
 | `tests/box_sizing/test_constraint_specs.py` | | lists, info row, cases with the constraint picked | | default scores |
 | `docs/use-cases/box-sizing/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
-| `cpp/bs/score/score_calculator.cpp` | | | | the term |
+| `cpp/bs/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/box_sizing/cpp/bs_test.cpp`, `tests/box_sizing/test_solve.py`, `test_models.py` | | | | expected scores |
 | `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`, `benchmarks/box-sizing` | | | | the same term, results |
 

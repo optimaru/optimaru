@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "bp/constraints.hpp"
-#include "bp/score/score_calculator.hpp"
+#include "bp/score/calculation/score_calculator.hpp"
 
 namespace bp_fixtures {
 

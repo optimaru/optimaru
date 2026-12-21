@@ -2,8 +2,8 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(sls_core
-    sls/score/score_calculator.cpp
-    sls/score/incremental_calculator.cpp
+    sls/score/calculation/score_calculator.cpp
+    sls/score/calculation/incremental_calculator.cpp
     sls/solver.cpp
 )
 target_include_directories(sls_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

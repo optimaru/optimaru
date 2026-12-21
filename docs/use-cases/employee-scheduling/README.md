@@ -129,13 +129,13 @@ a smart change move, a window swap between two employees (two opt-in options: tr
 `custom_moves.employee_window_eligible_partners`, draw them among the employees eligible for
 the seed shift, which is the only shift checked, not the window's others; at their defaults, 1
 and off, the move is what it was), a hot-employee ruin
-and an optional unassign move, one header each in `optimaru/employee_scheduling/cpp/es/search/moves/`
-(the ruin in `search/ruin/`), all registered next to the engine construction in
+and an optional unassign move, one header each in `optimaru/employee_scheduling/cpp/es/move/custom/`
+(the ruin in `move/strategies/ruin_recreate/ruin/`), all registered next to the engine construction in
 `optimaru/employee_scheduling/cpp/es/solver.cpp`. Who may work a shift
 (`buildEligibleEmployees`: the skill, not on leave) is in
-`optimaru/employee_scheduling/cpp/es/search/moves/eligible_employees.hpp`, for a move of a build's own
+`optimaru/employee_scheduling/cpp/es/move/custom/eligible_employees.hpp`, for a move of a build's own
 as for these, and the window swap move itself is in
-`optimaru/employee_scheduling/cpp/es/search/moves/window_swap.hpp`, so a build can register one
+`optimaru/employee_scheduling/cpp/es/move/custom/window_swap.hpp`, so a build can register one
 with its own window and partners. A new move is a `optimaru::MoveOperator<…>` registered
 with `engine.add_move_operator(...)` there; a ruin for LNS is a `RuinOperator`
 registered with `engine.add_ruin_operator(...)`.

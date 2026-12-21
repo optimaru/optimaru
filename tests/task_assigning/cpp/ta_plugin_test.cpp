@@ -40,7 +40,7 @@
 
 #include "ta/constraints.hpp"
 #include "ta/model/domain.hpp"
-#include "ta/score/score_calculator.hpp"
+#include "ta/score/calculation/score_calculator.hpp"
 #include "ta/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

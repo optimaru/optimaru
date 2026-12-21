@@ -15,7 +15,7 @@
 
 #include "alb/constraints.hpp"
 #include "alb/model/domain.hpp"
-#include "alb/score/score_calculator.hpp"
+#include "alb/score/calculation/score_calculator.hpp"
 #include "alb/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"

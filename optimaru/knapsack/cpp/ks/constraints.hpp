@@ -4,8 +4,8 @@
 // ---------------------------------------------------------------------------
 // Constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, named after its struct
-// (KnapsackCapacityCost -> constraints/knapsack_capacity_cost.hpp);
+// One component per file under score/constraint/, named after its struct
+// (KnapsackCapacityCost -> score/constraint/knapsack_capacity_cost.hpp);
 // common.hpp holds what all of them need (the calculator aliases, the
 // "prepare() has run" guard, the unit-1 SelectionConstraint base) and carries
 // the pattern's documentation.
@@ -13,14 +13,14 @@
 // Adding a component is a file plus a line here (and a line in
 // defaultConstraints below when it belongs to the default assembly).
 
-#include "ks/constraints/common.hpp"
-#include "ks/constraints/forbidden_items_cost.hpp"
-#include "ks/constraints/item_dependency_cost.hpp"
-#include "ks/constraints/knapsack_capacity_cost.hpp"
-#include "ks/constraints/mandatory_items_cost.hpp"
-#include "ks/constraints/resource_capacity_cost.hpp"
-#include "ks/constraints/selected_value_cost.hpp"
-#include "ks/constraints/selection_group_bounds_cost.hpp"
+#include "ks/score/constraint/common.hpp"
+#include "ks/score/constraint/forbidden_items_cost.hpp"
+#include "ks/score/constraint/item_dependency_cost.hpp"
+#include "ks/score/constraint/knapsack_capacity_cost.hpp"
+#include "ks/score/constraint/mandatory_items_cost.hpp"
+#include "ks/score/constraint/resource_capacity_cost.hpp"
+#include "ks/score/constraint/selected_value_cost.hpp"
+#include "ks/score/constraint/selection_group_bounds_cost.hpp"
 
 namespace ks {
 

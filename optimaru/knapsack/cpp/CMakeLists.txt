@@ -2,7 +2,7 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(ks_core
-    ks/score/score_calculator.cpp
+    ks/score/calculation/score_calculator.cpp
     ks/construct/construction.cpp
     ks/solver.cpp
 )

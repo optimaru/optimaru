@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "op/model/layout.hpp"
-#include "op/score/incremental_calculator.hpp"
-#include "op/score/score_calculator.hpp"
+#include "op/score/calculation/incremental_calculator.hpp"
+#include "op/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
@@ -435,7 +435,7 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
                           const Solver::Config& config,
                           OrderPickingIncrementalScoreCalculator& calculator) {

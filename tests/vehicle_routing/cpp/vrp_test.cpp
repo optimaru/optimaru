@@ -24,7 +24,7 @@
 #include "vrp/model/haversine.hpp"
 #include "vrp/model/time_segments.hpp"
 #include "vrp/constraints.hpp"
-#include "vrp/score/score_calculator.hpp"
+#include "vrp/score/calculation/score_calculator.hpp"
 #include "vrp/solver.hpp"
 #include "optimaru/testing/check.hpp"
 

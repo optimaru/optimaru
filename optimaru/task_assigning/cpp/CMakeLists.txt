@@ -2,7 +2,7 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(ta_core
-    ta/score/score_calculator.cpp
+    ta/score/calculation/score_calculator.cpp
     ta/solver.cpp
 )
 target_include_directories(ta_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

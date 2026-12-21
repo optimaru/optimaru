@@ -37,7 +37,7 @@
 
 #include "pjs/constraints.hpp"
 #include "pjs/model/domain.hpp"
-#include "pjs/score/score_calculator.hpp"
+#include "pjs/score/calculation/score_calculator.hpp"
 #include "pjs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

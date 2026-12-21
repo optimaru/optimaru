@@ -15,7 +15,7 @@ namespace vrp {
 // ---------------------------------------------------------------------------
 // Every path that times a route walks it here: the reported arrival times
 // (ScoreCalculator::updateShadowVariables), the constraint components
-// (walkRoute and routeMetrics in vrp/constraints/common.hpp) and
+// (walkRoute and routeMetrics in vrp/score/constraint/common.hpp) and
 // vehicleBreakCost. One rule, so they cannot drift.
 //
 //   arrival      = previous departure + drivingTime(previous -> this)

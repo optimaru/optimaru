@@ -120,16 +120,16 @@ seats, ~50 crew members) and reaches feasible (hard 0) within 10 s.
 
 - `optimaru/flight_crew_scheduling/cpp/fcs/model/domain.hpp` — domain + `SolutionTraits` specialization
   (including the pinned extension)
-- `optimaru/flight_crew_scheduling/cpp/fcs/constraints/` — one component per constraint:
+- `optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/` — one component per constraint:
   `required_skill_cost.hpp`, `flight_conflict_cost.hpp`,
   `transfer_between_two_flights_cost.hpp`, `employee_unavailability_cost.hpp`,
   `first_assignment_not_departing_from_home_cost.hpp`,
   `last_assignment_not_arriving_at_home_cost.hpp` (+ `common.hpp`);
   `optimaru/flight_crew_scheduling/cpp/fcs/constraints.hpp` assembles the default set (`defaultConstraints()`)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/score_calculator.cpp` — full recompute (the reference)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/incremental_calculator.cpp` — before/after hooks, per-crew-member
+- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/score_calculator.cpp` — full recompute (the reference)
+- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/incremental_calculator.cpp` — before/after hooks, per-crew-member
   O(delta) incremental scoring
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/monolithic_weights.hpp` — the component defaults both monolithic
+- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/monolithic_weights.hpp` — the component defaults both monolithic
   calculators read, with compile-time checks that the hard weights are whole
   numbers and the levels match the components
 - `optimaru/flight_crew_scheduling/cpp/fcs/solver.cpp` — engine wrapper (LA + ALNS)

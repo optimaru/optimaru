@@ -175,7 +175,7 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   `optimaru::SolutionTraits` specialization
 - `optimaru/semiconductor_scheduling/cpp/fab/model/decoder.hpp` — the serial schedule-generation decoder (incremental:
   truncate to a step and decode on), `defaultChoices`, `seedState`
-- `optimaru/semiconductor_scheduling/cpp/fab/constraints/` — one component per constraint, each owning its unit
+- `optimaru/semiconductor_scheduling/cpp/fab/score/constraint/` — one component per constraint, each owning its unit
   formula: `machine_eligibility_cost.hpp`, `lot_route_precedence_cost.hpp`,
   `machine_capacity_cost.hpp`, `batch_capacity_cost.hpp`, `batch_family_conflict_cost.hpp`,
   `missing_setup_time_cost.hpp`, `machine_unavailability_cost.hpp`,
@@ -190,7 +190,7 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
 - `evaluator` + `incremental_calculator` — lazy suffix re-decode from the earliest
   `readyStep` of the changed rows, re-costing only the rows, lots, machines, groups,
   resources and pins whose placements moved
-- `search/moves/priority_swap.hpp`, `solver` — the engine wrapper (simulated annealing, the
+- `move/custom/priority_swap.hpp`, `solver` — the engine wrapper (simulated annealing, the
   value recommender, the priority swap, multi-start)
 - `optimaru/semiconductor_scheduling/cpp/main.cpp` — a 12-lot demo
 
@@ -242,7 +242,7 @@ The solution has the **assignment** shape (the composite rank x slot value); the
 
 **Adding a move.** The change move's value comes from the value recommender in
 `optimaru/semiconductor_scheduling/cpp/fab/solver.cpp` (a machine switch or a priority shift); `PrioritySwapMove`
-(`optimaru/semiconductor_scheduling/cpp/fab/search/moves/priority_swap.hpp`) is a custom `optimaru::MoveOperator`
+(`optimaru/semiconductor_scheduling/cpp/fab/move/custom/priority_swap.hpp`) is a custom `optimaru::MoveOperator`
 registered with `engine.add_move_operator(...)` — use it as the template.
 
 **Changing the construction.** The start state is built before the engine runs

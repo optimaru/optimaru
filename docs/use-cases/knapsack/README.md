@@ -157,7 +157,7 @@ rejects an exponent other than 1).
 ## C++
 
 - `optimaru/knapsack/cpp/ks/model/domain.hpp` — domain + `optimaru::SolutionTraits` specialization
-- `optimaru/knapsack/cpp/ks/constraints/` — one component per constraint:
+- `optimaru/knapsack/cpp/ks/score/constraint/` — one component per constraint:
   `knapsack_capacity_cost.hpp`, `resource_capacity_cost.hpp`,
   `mandatory_items_cost.hpp`, `forbidden_items_cost.hpp`,
   `selection_group_bounds_cost.hpp`, `item_dependency_cost.hpp`,
@@ -243,7 +243,7 @@ The solution has the **assignment** shape; the domain solver that configures the
 
 **Adding a move.** The engine already mixes flip (change) and swap moves (weights in
 `Solver::Config`) and runs ruin-and-recreate both on stagnation and as an ordinary
-move, and the domain adds `CoreRepackMove` (`optimaru/knapsack/cpp/ks/search/moves/moves.hpp`).
+move, and the domain adds `CoreRepackMove` (`optimaru/knapsack/cpp/ks/move/custom/moves.hpp`).
 A new move is an `optimaru::MoveOperator<…>` next to it, registered with
 `engine.add_move_operator(...)` in `optimaru/knapsack/cpp/ks/solver.cpp` (`registerMoves`,
 which `runEngine` calls). Registered operators do not reach the engine's multi-start threads,

@@ -197,7 +197,7 @@ struct ConferenceSchedule {
 // NOTE on value ranges: a talk may only use the timeslots/rooms compatible
 // with its TalkType. The engine's assignment variable has one global range, so
 // compatibility is enforced with the hard constraint
-// talkTypeIncompatibilityCost instead (see cs/score/score_calculator.hpp) and biases
+// talkTypeIncompatibilityCost instead (see cs/score/calculation/score_calculator.hpp) and biases
 // the search toward compatible values (see cs/solver.hpp).
 // ---------------------------------------------------------------------------
 template <>

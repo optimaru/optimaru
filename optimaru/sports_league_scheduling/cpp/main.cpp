@@ -10,7 +10,7 @@
 #include <random>
 
 #include "sls/model/domain.hpp"
-#include "sls/score/score_calculator.hpp"
+#include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/utils/random.hpp"
 

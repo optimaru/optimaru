@@ -2,7 +2,7 @@
 # which defines the header-only engine target `optimaru`.
 
 add_library(qap_core
-    qap/score/score_calculator.cpp
+    qap/score/calculation/score_calculator.cpp
     qap/solver.cpp
 )
 target_include_directories(qap_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

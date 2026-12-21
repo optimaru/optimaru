@@ -6,7 +6,7 @@
 
 #include "cl/model/demo_data.hpp"
 #include "cl/model/domain.hpp"
-#include "cl/score/score_calculator.hpp"
+#include "cl/score/calculation/score_calculator.hpp"
 #include "cl/solver.hpp"
 
 using namespace cl;

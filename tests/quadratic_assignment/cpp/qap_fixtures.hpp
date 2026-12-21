@@ -16,7 +16,7 @@
 
 #include "qap/constraints.hpp"
 #include "qap/model/domain.hpp"
-#include "qap/score/score_calculator.hpp"
+#include "qap/score/calculation/score_calculator.hpp"
 #include "optimaru/testing/check.hpp"
 
 namespace qap_test {

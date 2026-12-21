@@ -15,7 +15,7 @@
 #include "cl/constraints.hpp"
 #include "cl/model/demo_data.hpp"
 #include "cl/model/domain.hpp"
-#include "cl/score/score_calculator.hpp"
+#include "cl/score/calculation/score_calculator.hpp"
 #include "cl/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
@@ -469,7 +469,7 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("two_opt_move_weight", &Solver::Config::two_opt_weight)
             .def_readwrite("or_opt_move_weight", &Solver::Config::or_opt_weight)
             // EmptyContainerMove: empty one of the least filled containers into
-            // the others in one move (cpp/cl/search/moves/empty_container.hpp).
+            // the others in one move (cpp/cl/move/custom/empty_container.hpp).
             .def_readwrite("empty_container_moves", &Solver::Config::empty_container_moves)
             .def_property(
                     "empty_container_candidates",
@@ -480,13 +480,13 @@ PYBIND11_MODULE(_core, m) {
                         c.empty_container_candidates = count;
                     })
             // RepackPairMove: two containers loaded again, group by group and largest
-            // first (cpp/cl/search/moves/repack_pair.hpp).
+            // first (cpp/cl/move/custom/repack_pair.hpp).
             .def_readwrite("repack_moves", &Solver::Config::repack_moves)
             // SwitchContainerMove: a load into empty containers of another size or
-            // cost (cpp/cl/search/moves/switch_container.hpp).
+            // cost (cpp/cl/move/custom/switch_container.hpp).
             .def_readwrite("switch_container_moves", &Solver::Config::switch_container_moves)
             // StopOrderMove: a loading order put back in stop blocks, with one
-            // change inside a block (cpp/cl/search/moves/stop_order.hpp).
+            // change inside a block (cpp/cl/move/custom/stop_order.hpp).
             .def_readwrite("stop_order_moves", &Solver::Config::stop_order_moves)
             // Nearby selection by stop, only with unloading orders.
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)

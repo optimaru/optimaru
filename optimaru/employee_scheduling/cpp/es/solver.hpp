@@ -106,7 +106,7 @@ public:
         int employee_run_repair_max_days = 3;
         bool employee_window_moves = true;
         int employee_window_max_days = 3;
-        // EmployeeWindowSwapMove's partners (es/search/moves/window_swap.hpp). How many partners a
+        // EmployeeWindowSwapMove's partners (es/move/custom/window_swap.hpp). How many partners a
         // window move tries: more than 1 swaps the window with each through
         // the editor and proposes the best scoring swap (a score evaluation
         // per partner). 1, the default, draws one partner and proposes its

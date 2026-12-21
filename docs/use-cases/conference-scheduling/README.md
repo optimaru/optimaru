@@ -12,7 +12,7 @@ one composite assignment variable `slotRoom = timeslotIndex * roomCount + roomIn
   `ConferenceTallies` (every constraint's raw units kept up from the talk that moves, which
   the incremental calculator and the constraint assembly both read), ALNS solver wrapper, a demo
   (`cs_demo`), tests (`cs_test`, `cs_plugin_test`).
-  `optimaru/conference_scheduling/cpp/cs/constraints/` holds one component per constraint (`<subject>_cost.hpp`, plus
+  `optimaru/conference_scheduling/cpp/cs/score/constraint/` holds one component per constraint (`<subject>_cost.hpp`, plus
   `common.hpp`); `optimaru/conference_scheduling/cpp/cs/constraints.hpp` assembles the default set
   (`defaultConstraints()`).
 - `optimaru/conference_scheduling/` — pybind11 package `conference_scheduling`

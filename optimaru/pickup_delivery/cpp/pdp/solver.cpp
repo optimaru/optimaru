@@ -13,13 +13,13 @@
 #include <vector>
 
 #include "pdp/constraints.hpp"
-#include "pdp/score/incremental_calculator.hpp"
-#include "pdp/search/moves/request_insertion.hpp"
-#include "pdp/search/moves/request_moves.hpp"
-#include "pdp/search/moves/pair_relocate_move.hpp"
-#include "pdp/search/moves/pair_exchange_move.hpp"
-#include "pdp/search/ruin/pair_ruin.hpp"
-#include "pdp/score/score_calculator.hpp"
+#include "pdp/score/calculation/incremental_calculator.hpp"
+#include "pdp/move/custom/request_insertion.hpp"
+#include "pdp/move/custom/request_moves.hpp"
+#include "pdp/move/custom/pair_relocate_move.hpp"
+#include "pdp/move/custom/pair_exchange_move.hpp"
+#include "pdp/move/strategies/ruin_recreate/ruin/pair_ruin.hpp"
+#include "pdp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
@@ -488,7 +488,7 @@ std::shared_ptr<const RequestGroups> requestGroupsOf(const PdpRoutePlan& plan) {
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
-// write it in search/moves/ and register it here, behind a switch of the Config.
+// write it in move/custom/ and register it here, behind a switch of the Config.
 // Here: the request-level operators both solve() overloads register. They read the
 // plan (which request a stop belongs to, the windows, the vehicle limits),
 // never the calculator, so a caller's constraint assembly keeps them.

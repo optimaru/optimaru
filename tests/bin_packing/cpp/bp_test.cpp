@@ -20,7 +20,7 @@
 //   (g) the parallel multi-start returns a consistent best solution
 //   (h) compaction is score-neutral and leaves contiguous labels
 //   (i) the fact checks (capacity, ids, weights, conflicts, bin range)
-//   (j) the macro moves (bp/search/moves/moves.hpp): RepackMove empties a bin that
+//   (j) the macro moves (bp/move/custom/moves.hpp): RepackMove empties a bin that
 //       EmptyBinMove can only empty into a clash, with and without partner
 //       bins; driven by hand through the engine's move protocol for
 //       thousands of applied and undone moves, the assembly's score and
@@ -54,8 +54,8 @@
 #include "bp/model/domain.hpp"
 #include "bp/accept/fill_late_acceptance.hpp"
 #include "bp/constraints.hpp"
-#include "bp/search/moves/moves.hpp"
-#include "bp/score/score_calculator.hpp"
+#include "bp/move/custom/moves.hpp"
+#include "bp/score/calculation/score_calculator.hpp"
 #include "bp/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

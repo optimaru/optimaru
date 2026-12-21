@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "fcs/model/domain.hpp"
-#include "fcs/score/incremental_calculator.hpp"
-#include "fcs/score/score_calculator.hpp"
+#include "fcs/score/calculation/incremental_calculator.hpp"
+#include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/check.hpp"

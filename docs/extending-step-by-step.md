@@ -359,14 +359,14 @@ A use case is the same code in fixed places. For a use case `<uc>` with the C++ 
 | In the program | In a use case |
 | --- | --- |
 | `Shop`, `SolutionTraits<Shop>` | `optimaru/<uc>/cpp/<ns>/model/domain.hpp` |
-| `ConflictCost`, `LoadBalanceCost` | one file each: `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`, on the use case's base in `constraints/common.hpp` |
+| `ConflictCost`, `LoadBalanceCost` | one file each: `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp`, on the use case's base in `score/constraint/common.hpp` |
 | `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`, which is also what Python can pick from |
 | the knobs of step 1 | a spec class in a file of its own, `optimaru/<uc>/_constraints/<subject>_cost.py` (`name`, labels, descriptions), and, in `optimaru/<uc>/constraints.py`, its import and its default instance in `_DEFAULTS` |
-| `LevelLoadMove` and `add_move_operator` | `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in `registerMoves()` in `solver.cpp`, with a switch in the `custom_moves` group (`optimaru/_config.py`) |
+| `LevelLoadMove` and `add_move_operator` | `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in `registerMoves()` in `solver.cpp`, with a switch in the `custom_moves` group (`optimaru/_config.py`) |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 
 A constraint on by default also goes into the use case's hand-written default calculators
-(`score/score_calculator.cpp`, `score/incremental_calculator.cpp`), which `solve()` without picks
+(`score/calculation/score_calculator.cpp`, `score/calculation/incremental_calculator.cpp`), which `solve()` without picks
 uses; its plugin test checks that both agree. Vehicle routing, task assigning, employee
 scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment
 and max-cut have no incremental calculator: every solve scores on the constraint assembly, so a weight above

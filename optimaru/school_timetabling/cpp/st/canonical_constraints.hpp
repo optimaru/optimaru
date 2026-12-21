@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 // Canonical constraint plugins — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under constraints/, <subject>_cost.hpp, grouped by
+// One component per file under score/constraint/, <subject>_cost.hpp, grouped by
 // what they share:
 //   slot/     the per-slot family. They stay together because the calculator
 //             compiles every present member into ONE SlotDeltaGroup evaluate
@@ -26,28 +26,28 @@
 #include <utility>
 #include <vector>
 
-#include "st/constraints/class_gap_cost.hpp"
-#include "st/constraints/common.hpp"
-#include "st/constraints/global/block_adjacency_cost.hpp"
-#include "st/constraints/global/course_max_periods_per_day_cost.hpp"
-#include "st/constraints/global/fixed_slots_cost.hpp"
-#include "st/constraints/global/global_constraint.hpp"
-#include "st/constraints/global/parallel_groups_cost.hpp"
-#include "st/constraints/global/unassigned_lessons_cost.hpp"
-#include "st/constraints/slot/avoided_period_cost.hpp"
-#include "st/constraints/slot/class_conflict_cost.hpp"
-#include "st/constraints/slot/disallowed_slot_cost.hpp"
-#include "st/constraints/slot/non_preferred_period_cost.hpp"
-#include "st/constraints/slot/room_capacity_cost.hpp"
-#include "st/constraints/slot/slot_constraint.hpp"
-#include "st/constraints/slot/slot_delta_group.hpp"
-#include "st/constraints/slot/teacher_conflict_cost.hpp"
-#include "st/constraints/teacher/teacher_free_day_cost.hpp"
-#include "st/constraints/teacher/teacher_gap_cost.hpp"
-#include "st/constraints/teacher/teacher_mask_hub.hpp"
-#include "st/constraints/teacher/teacher_max_consecutive_periods_cost.hpp"
-#include "st/constraints/teacher/teacher_max_periods_cost.hpp"
-#include "st/constraints/teacher/teacher_workday_cost.hpp"
+#include "st/score/constraint/class_gap_cost.hpp"
+#include "st/score/constraint/common.hpp"
+#include "st/score/constraint/global/block_adjacency_cost.hpp"
+#include "st/score/constraint/global/course_max_periods_per_day_cost.hpp"
+#include "st/score/constraint/global/fixed_slots_cost.hpp"
+#include "st/score/constraint/global/global_constraint.hpp"
+#include "st/score/constraint/global/parallel_groups_cost.hpp"
+#include "st/score/constraint/global/unassigned_lessons_cost.hpp"
+#include "st/score/constraint/slot/avoided_period_cost.hpp"
+#include "st/score/constraint/slot/class_conflict_cost.hpp"
+#include "st/score/constraint/slot/disallowed_slot_cost.hpp"
+#include "st/score/constraint/slot/non_preferred_period_cost.hpp"
+#include "st/score/constraint/slot/room_capacity_cost.hpp"
+#include "st/score/constraint/slot/slot_constraint.hpp"
+#include "st/score/constraint/slot/slot_delta_group.hpp"
+#include "st/score/constraint/slot/teacher_conflict_cost.hpp"
+#include "st/score/constraint/teacher/teacher_free_day_cost.hpp"
+#include "st/score/constraint/teacher/teacher_gap_cost.hpp"
+#include "st/score/constraint/teacher/teacher_mask_hub.hpp"
+#include "st/score/constraint/teacher/teacher_max_consecutive_periods_cost.hpp"
+#include "st/score/constraint/teacher/teacher_max_periods_cost.hpp"
+#include "st/score/constraint/teacher/teacher_workday_cost.hpp"
 
 namespace st::canon {
 

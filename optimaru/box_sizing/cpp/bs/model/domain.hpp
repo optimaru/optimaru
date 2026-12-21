@@ -25,7 +25,7 @@ namespace bs {
 // Two soft costs are opt-in at weight 0 and score nothing by default:
 // boardAreaCost (the board of the boxes shipped) and shippingCost (what the
 // parcels cost to ship by billed weight, from the rate tables).
-// The weights are the components' kDefaultWeight (bs/constraints/*.hpp); the
+// The weights are the components' kDefaultWeight (bs/score/constraint/*.hpp); the
 // problem carries none. The volumes are whole numbers and the engine keeps
 // soft in a double, which is why ScoreCalculator::prepare refuses a problem
 // whose shipped volume could pass 2^53. The board of a box can be up to six

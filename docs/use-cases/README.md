@@ -601,18 +601,21 @@ optimaru/<use case>/
         │                            SolutionTraits specialization
         │                            (also here: demo data, travel times)
         ├── score/
-        │   ├── score_calculator.*   full (reference) score
-        │   └── incremental_calculator.*
-        │                            tuned incremental score (default path;
-        │                            vehicle routing, task assigning,
-        │                            employee scheduling, knapsack, box
-        │                            sizing, bin packing, assembly line
-        │                            balancing, quadratic assignment and
-        │                            max-cut have none: they score on the
-        │                            constraint assembly)
-        ├── constraints/*_cost.hpp   one plugin component per constraint
-        └── construct/, search/      only where the use case has its own
-            (moves/), accept/        construction, moves or acceptor
+        │   ├── calculation/
+        │   │   ├── score_calculator.*   full (reference) score
+        │   │   └── incremental_calculator.*
+        │   │                        tuned incremental score (default path;
+        │   │                        vehicle routing, task assigning,
+        │   │                        employee scheduling, knapsack, box
+        │   │                        sizing, bin packing, assembly line
+        │   │                        balancing, quadratic assignment and
+        │   │                        max-cut have none: they score on the
+        │   │                        constraint assembly)
+        │   └── constraint/*_cost.hpp  one plugin component per constraint
+        └── construct/, move/,       only where the use case has its own
+            accept/                  construction, moves (move/custom/;
+                                     ruins in move/strategies/
+                                     ruin_recreate/ruin/) or acceptor
 tests/<use case>/
 ├── test_*.py                        pytest suite
 └── cpp/<ns>_test.cpp, <ns>_plugin_test.cpp
@@ -852,7 +855,7 @@ In the other request-based use cases, pass the compiled problem to
 (a `MoveOperator` registered in the use case's `solver.cpp`, or the engine's ready-made
 Kempe chain move for values that conflict pairwise), a ruin operator,
 changing the construction, and adding a hard or soft cost (a component under
-`constraints/`, the assembly, the fast default path, the Python spec, tests and
+`score/constraint/`, the assembly, the fast default path, the Python spec, tests and
 docs). Each use case has `extending.md` next to its guide: one new constraint taken
 through that use case's own files in six steps, from a pick in Python to the
 default fast path, with the steps per second measured on the way.

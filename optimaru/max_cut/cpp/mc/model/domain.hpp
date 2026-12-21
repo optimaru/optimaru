@@ -17,7 +17,7 @@ namespace mc {
 // ---------------------------------------------------------------------------
 // The engine's Score, so the mapping is the identity and there is no
 // medium level (no optimaru::MediumFoldOf specialization). At the default
-// weights (the components' kDefaultWeight, mc/constraints/*.hpp):
+// weights (the components' kDefaultWeight, mc/score/constraint/*.hpp):
 //   hard = -(fixed vertices off their side + split same-side pairs
 //            + joined different-side pairs + side-size shortfalls/excesses)
 //   soft = +(cut weight)          // cutWeightCost is a reward

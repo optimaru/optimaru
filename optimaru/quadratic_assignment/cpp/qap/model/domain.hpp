@@ -83,7 +83,7 @@ struct QuadraticAssignmentProblem {
     std::vector<ForbiddenAssignment> forbiddenAssignments;
 
     // No constraint weights here: the defaults are the components'
-    // kDefaultWeight (qap/constraints/*.hpp); re-weight through a constraint
+    // kDefaultWeight (qap/score/constraint/*.hpp); re-weight through a constraint
     // assembly.
 
     // Start the next solve from the current assignment, which must then be a
