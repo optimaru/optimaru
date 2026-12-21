@@ -19,9 +19,9 @@ namespace fab {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The 20 constraints of the fab, one component each on the engine's
-// DecomposedObjective — the composable path NEXT TO the monolithic
-// calculators (fab/score/calculation/score_calculator.hpp,
-// fab/score/calculation/incremental_calculator.hpp), which stay the default fast path.
+// DecomposedObjective. The default solve scores with this assembly;
+// ScoreCalculator (fab/score/calculation/score_calculator.hpp) stays as the
+// full recompute and the final score.
 //
 // Unit choice: none. The decision value of a row is a (rank, machine option)
 // pair and the schedule is DERIVED from all of them by the serial decoder:
@@ -35,7 +35,7 @@ namespace fab {
 //
 // Each component still owns its cost: the raw formula over one unit (a row, a
 // lot, a machine, a resource, a pin or a machine group) is a static function
-// of its struct, which the view and the monolithic calculators call. A
+// of its struct, which the view and the full recompute call. A
 // formula is therefore written once, in the component's header.
 //
 // The conventions every use case shares are described once: editing an

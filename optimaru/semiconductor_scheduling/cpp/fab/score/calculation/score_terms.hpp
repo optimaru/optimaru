@@ -18,8 +18,8 @@ namespace fab {
 // One entry per constraint, in list_constraints() order. Every component
 // (fab/score/constraint/*_cost.hpp) owns its raw-cost formula as a static
 // function over one unit (a row, a lot, a machine, a resource, a pin, a
-// machine group); the monolithic calculators and the shared schedule view
-// of the plugin path call those same functions, so a formula is written
+// machine group); the full recompute (ScoreCalculator) and the shared
+// schedule view of the assembly call those same functions, so a formula is written
 // exactly once.
 enum class Term : int {
     MachineEligibilityCost,

@@ -9,7 +9,7 @@
 namespace fab {
 
 // ---------------------------------------------------------------------------
-// ScoreCalculator — the monolithic full recompute
+// ScoreCalculator — the full recompute
 // ---------------------------------------------------------------------------
 // rawCostsOf() walks an assignment list exactly
 // like the Python reference `constraint_costs` (and yields the same

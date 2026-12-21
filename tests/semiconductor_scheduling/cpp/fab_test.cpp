@@ -12,7 +12,7 @@
 
 #include "fab/constraints.hpp"
 #include "fab/model/decoder.hpp"
-#include "fab/score/calculation/incremental_calculator.hpp"
+#include "fab/score/calculation/evaluator.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "fab/solver.hpp"
 #include "fab_fixtures.hpp"
@@ -393,16 +393,17 @@ void testIncrementalMatchesFull(int instances, int moves) {
         SemiconductorSchedule s = randomInstance(static_cast<std::uint64_t>(seed) * 7919 + 1);
         s.warmStart = seed % 3 == 0;
         beginSearch(s);
-        SemiconductorIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<SemiconductorSchedule> editor(s, calculator);
         std::mt19937_64 rng(static_cast<std::uint64_t>(seed));
         const int n = s.rowCount();
         // Every constraint's raw cost, then the score.
         auto verify = [&](const char* what) {
-            const RawTotals incremental = calculator.rawTotals();
+            const Score score = editor.score();
+            const RawTotals incremental = rawOfAssembly(calculator);
             const RawTotals full = ScoreCalculator::searchStateRawCosts(s);
-            const bool same =
-                    incremental == full && editor.score() == ScoreCalculator::searchStateScore(s);
+            const bool same = incremental == full && score == ScoreCalculator::searchStateScore(s);
             if (!same && mismatches++ < 5)
                 std::printf("  mismatch: instance %d after %s\n", seed, what);
             if (!atSeed(s)) hits.add(full);
@@ -465,16 +466,19 @@ void testIncrementalMatchesFull(int instances, int moves) {
 void testSuffixDecode() {
     SemiconductorSchedule s = fabProblem(false).build();
     beginSearch(s);
-    SemiconductorIncrementalScoreCalculator calculator;
-    optimaru::Editor<SemiconductorSchedule> editor(s, calculator);
-    editor.score();
-    const std::int64_t full = calculator.evaluator().decodedSteps();
+    ScoreCalculator::prepare(s);
+    ScheduleEvaluator evaluator;
+    evaluator.reset(s);
+    evaluator.totals();
+    const std::int64_t full = evaluator.decodedSteps();
     // The row with the highest rank (identity ranks: the last row) is ready
     // late; moving its slot re-decodes at most the tail.
     const int last = s.rowCount() - 1;
-    editor.assign(last, s.valueOf(s.rankOf(s.rows[static_cast<std::size_t>(last)].value), 0));
-    editor.score();
-    const std::int64_t after = calculator.evaluator().decodedSteps();
+    auto& row = s.rows[static_cast<std::size_t>(last)];
+    row.value = s.valueOf(s.rankOf(row.value), 0);
+    evaluator.markChanged(last);
+    evaluator.totals();
+    const std::int64_t after = evaluator.decodedSteps();
     check(after - full < full, "a late change re-decodes fewer steps than a full decode");
 }
 

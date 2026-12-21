@@ -40,7 +40,7 @@ static_assert(MachineEligibilityCost::kDefaultWeight == 1.0 &&
                       AuxiliaryResourceUnavailabilityCost::kDefaultWeight == 1.0 &&
                       PinnedAssignmentsCost::kDefaultWeight == 1.0 &&
                       MaxCycleTimeCost::kDefaultWeight == 1.0,
-              "the monolithic calculator assumes hard default weights of 1");
+              "the full recompute assumes hard default weights of 1");
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 

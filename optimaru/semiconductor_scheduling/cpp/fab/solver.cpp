@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "fab/model/decoder.hpp"
-#include "fab/score/calculation/incremental_calculator.hpp"
+#include "fab/constraints.hpp"
 #include "fab/move/custom/priority_swap.hpp"
 #include "fab/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
@@ -75,7 +75,7 @@ namespace {
 // Leaves search mode without touching the assignment list, for a solve that
 // failed after beginSearch() (for example the decoder giving up). Otherwise
 // the schedule would stay in search mode, and the plugin path would re-decode
-// the decision values while the monolithic calculator scores `assignments`.
+// the decision values while the full recompute scores `assignments`.
 void abandonSearch(SemiconductorSchedule& schedule) {
     schedule.searching = false;
     schedule.seedComplete = false;
@@ -177,12 +177,14 @@ void Solver::searchFromBegun(SemiconductorSchedule& schedule) {
         // in candidate.score; endSearch() below stores the data-mode score.
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, SemiconductorSchedule& candidate, int) {
-                    SemiconductorIncrementalScoreCalculator calculator;
+                    DecomposedCalculator calculator;
+                    addDefaultConstraints(calculator);
                     Solver(config).runSingle(candidate, calculator);
                     candidate.score = ScoreCalculator::searchStateScore(candidate);
                 });
     } else {
-        SemiconductorIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         runSingle(schedule, calculator);
     }
     endSearch(schedule);

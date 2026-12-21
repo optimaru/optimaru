@@ -7,7 +7,6 @@ add_library(fab_core
     fab/model/decoder.cpp
     fab/score/calculation/score_calculator.cpp
     fab/score/calculation/evaluator.cpp
-    fab/score/calculation/incremental_calculator.cpp
     fab/solver.cpp
 )
 target_include_directories(fab_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

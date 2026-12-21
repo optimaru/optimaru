@@ -13,9 +13,8 @@ namespace fab {
 // ---------------------------------------------------------------------------
 // ScheduleEvaluator — the incremental raw costs of a schedule
 // ---------------------------------------------------------------------------
-// The engine behind both incremental paths (the monolithic
-// SemiconductorIncrementalScoreCalculator and the shared schedule view of the
-// plugin assembly). Data mode: the raw costs of `assignments`, computed once
+// The engine behind the shared schedule view of the constraint assembly
+// (fab/constraints/common.hpp). Data mode: the raw costs of `assignments`, computed once
 // per reset. Search mode (schedule.searching):
 //
 //   1. a decision-value change only records the row (markChanged);
