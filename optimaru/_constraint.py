@@ -3,9 +3,11 @@
 Every ``optimaru.<use case>.constraints`` module builds on it, so a constraint
 spec behaves the same way in every use case.
 
-A package's ``constraints.py`` builds on it::
+A package's spec classes build on it, one class per module of its private
+``_constraints/`` package, and its ``constraints.py`` lists them::
 
-    from .._constraint import Constraint, Score, score_costs, select
+    # optimaru/<use case>/_constraints/facility_capacity_cost.py
+    from ..._constraint import Constraint
 
     class FacilityCapacityCost(Constraint):
         name = "facility_capacity_cost"
@@ -13,6 +15,10 @@ A package's ``constraints.py`` builds on it::
         label_ko = "시설 용량"
         description_en = "..."
         description_ko = "..."
+
+    # optimaru/<use case>/constraints.py
+    from .._constraint import Score, score_costs, select
+    from ._constraints.facility_capacity_cost import FacilityCapacityCost
 
     facility_capacity_cost = FacilityCapacityCost()  # the ready-made FacilityCapacityCost()
     _DEFAULTS = (facility_capacity_cost, ...)
@@ -495,6 +501,20 @@ def _is_bool(value: Any) -> bool:
 def _params_of(spec: Any) -> dict[str, Any]:
     params = getattr(spec, "params", None)
     return params() if callable(params) else {}
+
+
+def adopt_spec_classes(namespace: dict[str, Any]) -> None:
+    """Give the spec classes a ``constraints`` module imports from its ``_constraints/`` package that
+    module's name as their ``__module__``.
+
+    Each class is written in a private module of its own; ``optimaru.<use case>.constraints`` is
+    where it is imported from, so that is the path a pickle, a ``repr`` and a traceback should
+    name. Called once, by each ``constraints.py``, after its imports."""
+    module = namespace["__name__"]
+    private = module.rpartition(".")[0] + "._constraints."
+    for value in list(namespace.values()):
+        if isinstance(value, type) and issubclass(value, Constraint) and value.__module__.startswith(private):
+            value.__module__ = module
 
 
 def select(constraints: Iterable[Any] | None, defaults: Sequence[Any]) -> list[Any]:

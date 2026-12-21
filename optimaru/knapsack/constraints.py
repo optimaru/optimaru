@@ -69,7 +69,22 @@ mechanically, so there is no hand-maintained alias table — check them with
 `knapsack.list_constraints()`.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Disruption as Disruption
+
+# The spec classes, one per file, in definition order: the order of the reference docs.
+# isort: off
+from ._constraints.knapsack_capacity_cost import KnapsackCapacityCost
+from ._constraints.resource_capacity_cost import ResourceCapacityCost
+from ._constraints.mandatory_items_cost import MandatoryItemsCost
+from ._constraints.forbidden_items_cost import ForbiddenItemsCost
+from ._constraints.selection_group_bounds_cost import SelectionGroupBoundsCost
+from ._constraints.item_dependency_cost import ItemDependencyCost
+from ._constraints.selected_value_cost import SelectedValueCost
+from ._constraints.disruption_cost import DisruptionCost
+# isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",
@@ -96,141 +111,6 @@ __all__ = [
 ]
 
 
-class KnapsackCapacityCost(Constraint):
-    """Selected weight above the knapsack capacity. Default: hard, weight 1."""
-
-    name = "knapsack_capacity_cost"
-    label_en = "Knapsack capacity"
-    label_ko = "배낭 용량"
-    description_en = (
-        "Total weight of the selected items beyond the knapsack's capacity. "
-        "One unit of cost is one unit of weight over capacity; 0 means the selection fits."
-    )
-    description_ko = (
-        "선택한 물품의 무게 합이 배낭 용량을 넘는 양입니다. "
-        "초과 무게 1단위가 비용 1이며, 0이면 선택한 물품이 용량 안에 들어갑니다."
-    )
-
-
-class ResourceCapacityCost(Constraint):
-    """Selected usage above each declared resource capacity. Default: hard, weight 1."""
-
-    name = "resource_capacity_cost"
-    label_en = "Resource capacity"
-    label_ko = "자원 용량"
-    description_en = (
-        "Usage of each declared resource beyond its capacity, summed over the resources; usage of a resource "
-        "without a capacity is ignored. One unit of cost is one unit of a resource over its capacity; "
-        "0 means every resource fits."
-    )
-    description_ko = (
-        "용량이 정해진 자원마다 선택한 물품의 사용량이 용량을 넘는 양을 모두 더하며, 용량이 없는 자원의 사용량은 "
-        "무시합니다. 초과 사용량 1단위가 비용 1이며, 0이면 모든 자원의 사용량이 용량 안에 있습니다."
-    )
-
-
-class MandatoryItemsCost(Constraint):
-    """Mandatory items left out. Default: hard, weight 1."""
-
-    name = "mandatory_items_cost"
-    label_en = "Mandatory items"
-    label_ko = "필수 물품"
-    description_en = (
-        "Mandatory items that are not selected; an item listed twice counts twice. "
-        "One unit of cost is one missing entry; 0 means every mandatory item is selected."
-    )
-    description_ko = (
-        "선택되지 않은 필수 물품의 수이며, 목록에 두 번 들어 있는 물품은 두 번 셉니다. "
-        "빠진 항목 하나가 비용 1이며, 0이면 필수 물품이 모두 선택되어 있습니다."
-    )
-
-
-class ForbiddenItemsCost(Constraint):
-    """Forbidden items selected. Default: hard, weight 1."""
-
-    name = "forbidden_items_cost"
-    label_en = "Forbidden items"
-    label_ko = "금지 물품"
-    description_en = (
-        "Forbidden items that are selected; an item listed twice counts twice. "
-        "One unit of cost is one selected entry; 0 means no forbidden item is selected."
-    )
-    description_ko = (
-        "선택된 금지 물품의 수이며, 목록에 두 번 들어 있는 물품은 두 번 셉니다. "
-        "선택된 항목 하나가 비용 1이며, 0이면 선택된 금지 물품이 없습니다."
-    )
-
-
-class SelectionGroupBoundsCost(Constraint):
-    """Selection groups below their minimum or above their maximum. Default: hard, weight 1."""
-
-    name = "selection_group_bounds_cost"
-    label_en = "Selection group bounds"
-    label_ko = "선택 그룹 범위"
-    description_en = (
-        "How far each selection group's number of selected items falls below its minimum or rises above its "
-        "maximum, summed over the groups. One unit of cost is one item too few or too many; "
-        "0 means every group is within its bounds."
-    )
-    description_ko = (
-        "선택 그룹마다 선택된 물품 수가 최솟값에 못 미치거나 최댓값을 넘는 만큼을 모두 더합니다. "
-        "물품이 하나 모자라거나 남을 때마다 비용 1이며, 0이면 모든 그룹의 선택 수가 범위 안에 있습니다."
-    )
-
-
-class ItemDependencyCost(Constraint):
-    """Selected items whose required item is left out. Default: hard, weight 1."""
-
-    name = "item_dependency_cost"
-    label_en = "Item dependency"
-    label_ko = "물품 의존 관계"
-    description_en = (
-        "Selected items whose required item is not selected, counted per (item, required item) pair. "
-        "One unit of cost is one unmet requirement; 0 means every selected item has what it requires."
-    )
-    description_ko = (
-        "선택된 물품이 필요로 하는 물품이 선택되지 않은 경우를 (물품, 필요 물품) 쌍마다 셉니다. "
-        "충족되지 않은 쌍 하나가 비용 1이며, 0이면 선택된 모든 물품의 필요 물품이 함께 선택되어 있습니다."
-    )
-
-
-class SelectedValueCost(Constraint):
-    """Total value of the selection, a reward (raw cost <= 0). Default: soft, weight 1; never hard."""
-
-    name = "selected_value_cost"
-    label_en = "Selected value"
-    label_ko = "선택 물품 가치"
-    description_en = (
-        "The total value of the selected items, scored as a reward: the raw cost is minus the selected value "
-        "(never positive), so a larger value scores better. It is always soft; level='hard' is refused."
-    )
-    description_ko = (
-        "선택한 물품의 가치 합을 보상으로 셉니다. 원시 비용은 이 가치 합에 음수를 붙인 값(0 이하)이므로 "
-        "가치가 클수록 점수가 좋아집니다. 항상 소프트 제약이며 level='hard'는 거부됩니다."
-    )
-
-
-class DisruptionCost(Disruption):
-    """Items whose selection differs from a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
-
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `KnapsackProblemModel` (or its dict),
-    matched by item id. The unit is the value of `selected`: an item the reference selected that is now
-    left out counts at selected, one the reference left out that is now selected at not selected. Items
-    the reference does not list are new and never count."""
-
-    description_en = (
-        "Items whose selection was flipped from the reference plan: selected there and now left out, or left out "
-        "there and now selected, counted at the reference choice. Items the reference does not list never count; "
-        "0 means the selection is the reference one."
-    )
-    description_ko = (
-        "기준 계획과 선택 여부가 달라진 물품의 수입니다(기준 계획에서 선택했으나 지금은 빠졌거나, "
-        "빠졌으나 지금은 선택됨). 기준 계획의 선택 여부에서 셉니다. 기준 계획에 없던 물품은 세지 "
-        "않으며, 0이면 선택이 기준 계획과 같습니다."
-    )
-
-
 #: Ready-made default instances (``knapsack_capacity_cost`` is ``KnapsackCapacityCost()``).
 knapsack_capacity_cost = KnapsackCapacityCost()
 resource_capacity_cost = ResourceCapacityCost()
@@ -239,6 +119,7 @@ forbidden_items_cost = ForbiddenItemsCost()
 selection_group_bounds_cost = SelectionGroupBoundsCost()
 item_dependency_cost = ItemDependencyCost()
 selected_value_cost = SelectedValueCost()
+
 #: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 

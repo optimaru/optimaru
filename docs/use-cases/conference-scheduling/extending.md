@@ -192,9 +192,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 weight, so no default solve changes: the weighted totals of `Breakdown`, which the
 incremental calculator folds, stay as they are.
 
-**5. The Python spec**, `optimaru/conference_scheduling/constraints.py`:
+**5. The Python spec**, a file of its own (one spec class per file), `optimaru/conference_scheduling/_constraints/room_overflow_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class RoomOverflowCost(Constraint):
     """A talk with more favorites than its room seats. Valued by missing seats × duration. Opt-in: soft, weight 0."""
 
@@ -211,7 +214,7 @@ class RoomOverflowCost(Constraint):
     )
 ```
 
-**6. Its default instance**, in the same file: `room_overflow_cost = RoomOverflowCost()`
+**6. Its default instance**, in `optimaru/conference_scheduling/constraints.py`: the import `from ._constraints.room_overflow_cost import RoomOverflowCost`, `room_overflow_cost = RoomOverflowCost()`
 with the other instances, that instance in `_DEFAULTS` after `speaker_makespan_cost`
 (the order of `defaultConstraints()`), and both names in `__all__`.
 
@@ -553,7 +556,7 @@ shows what such a comparison reports. Against CP-SAT:
 | `cpp/cs/score/tallies.cpp` | term | | | |
 | `cpp/cs/constraints/<subject>_cost.hpp` | new | | own total | weight |
 | `cpp/cs/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/room_overflow_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/conference_scheduling/cpp/cs_plugin_test.cpp` | | case, row, counts | | the row's weight |
 | `tests/conference_scheduling/test_constraint_specs.py` | | lists | | the row, the explicit defaults |
 | `docs/use-cases/conference-scheduling/README.md`, `python.md` | | table row | | defaults, counts |

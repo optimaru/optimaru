@@ -164,9 +164,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default score changes: the engine asks a constraint at weight 0 on no move.
 
-**3. The Python spec**, `optimaru/task_assigning/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/task_assigning/_constraints/customer_switch_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class CustomerSwitchCost(Constraint):
     """Times an employee goes from one customer's task to another's. Opt-in: soft, weight 0."""
 
@@ -183,7 +186,7 @@ class CustomerSwitchCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `customer_switch_cost =
+**4. Its default instance**, in `optimaru/task_assigning/constraints.py`: the import `from ._constraints.customer_switch_cost import CustomerSwitchCost`, `customer_switch_cost =
 CustomerSwitchCost()` with the other instances, that instance in `_DEFAULTS`
 before `unassigned_tasks_cost` (the per-employee constraints come first, the one global
 last, as `list_constraints()` reports them), and both names in `__all__`.
@@ -444,7 +447,7 @@ solve with `constraints=None` from two checkouts, each with its own build. Again
 | --- | --- | --- | --- | --- |
 | `cpp/ta/constraints/<subject>_cost.hpp` | new | | the walk it joins, if any | weight |
 | `cpp/ta/constraints.hpp` | include, `emplace` | | | the weight for the full recompute |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/customer_switch_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/task_assigning/cpp/ta_plugin_test.cpp` | | cases, counts | | catalog row |
 | `tests/task_assigning/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/task-assigning/README.md`, `python.md` | | table row | | defaults |

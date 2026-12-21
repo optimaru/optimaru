@@ -193,9 +193,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no solve changes.
 
-**3. The Python spec**, `optimaru/vehicle_routing/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/vehicle_routing/_constraints/waiting_time_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class WaitingTimeCost(Constraint):
     """Seconds vehicles stand at visits before the time window opens. Default: soft, weight 0 (opt-in)."""
 
@@ -214,7 +217,7 @@ class WaitingTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `waiting_time_cost = WaitingTimeCost()`
+**4. Its default instance**, in `optimaru/vehicle_routing/constraints.py`: the import `from ._constraints.waiting_time_cost import WaitingTimeCost`, `waiting_time_cost = WaitingTimeCost()`
 with the other instances, that instance in `_DEFAULTS` after `profile_preferred_visit_cost`
 (`_DEFAULTS` is in `list_constraints()` order: the per-vehicle constraints as they are
 emplaced, then the two globals), and both names in `__all__`.
@@ -583,7 +586,7 @@ its instances run on the default constraints and have no time windows.
 | --- | --- | --- | --- | --- |
 | `cpp/vrp/constraints/<subject>_cost.hpp` | new | | base, `piecewise_cost` (or `measure()`) | weight |
 | `cpp/vrp/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
+| `_constraints/waiting_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/vehicle_routing/cpp/vrp_plugin_test.cpp` | | case, catalog row | piecewise count | catalog row, the checks against `ScoreCalculator::score` |
 | `tests/vehicle_routing/test_constraint_specs.py` | | lists | | `EXPECTED_INFO`, opt-in list |
 | `docs/use-cases/vehicle-routing/README.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score formula, usage example |

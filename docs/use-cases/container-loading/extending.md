@@ -195,9 +195,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a weight,
 so no solve changes.
 
-**3. The Python spec**, `optimaru/container_loading/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/container_loading/_constraints/gravity_height_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class GravityHeightCost(Constraint):
     """How high each load's centre of gravity sits. Default: soft, weight 0 (opt-in)."""
 
@@ -215,7 +218,7 @@ class GravityHeightCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `gravity_height_cost = GravityHeightCost()`
+**4. Its default instance**, in `optimaru/container_loading/constraints.py`: the import `from ._constraints.gravity_height_cost import GravityHeightCost`, `gravity_height_cost = GravityHeightCost()`
 with the other instances, that instance in `_DEFAULTS` after `shipping_cost` (the
 `list_constraints()` order), and both names in `__all__`.
 
@@ -551,7 +554,7 @@ solves the demo for 5 s.
 | --- | --- | --- | --- | --- |
 | `cpp/cl/constraints/<subject>_cost.hpp` | new | | `cost()` calls the kept function | weight |
 | `cpp/cl/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
+| `_constraints/gravity_height_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `cpp/cl/score/packing.hpp`, `cpp/cl/score/packing.cpp` | | | the field, its reset, the function | |
 | `tests/container_loading/cpp/cl_plugin_test.cpp` | | case, catalog row, counts | | catalog row |
 | `tests/container_loading/test_constraint_specs.py` | | lists | | catalog list, hand scores |

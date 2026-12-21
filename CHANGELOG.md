@@ -252,6 +252,14 @@ Documentation site:
 - **A sitemap at the root of the docs.** `latest/sitemap.xml` lists the newest release's pages
   under `<minor>/`, outside its own folder, which a sitemap may not do; the build also copies it
   to the root (`/engine-docs/sitemap.xml` on optimaru.com).
+- **One constraint spec class per file.** Each use case's spec classes moved out of `constraints.py`
+  into its private `_constraints/` package, one class per module named after it
+  (`_constraints/vehicle_capacity_cost.py`), so a new constraint is a new file. Only the internal
+  layout changed: `constraints.py` imports every class and keeps the instances, `_DEFAULTS`,
+  `__all__`, `get_constraints()` and `score()`, so every import and attribute stays where it was.
+  The classes keep `optimaru.<use case>.constraints` as their `__module__`, so pickles, `repr` and
+  tracebacks name the public module.
+  The extending guides say where the file goes.
 
 ## 0.19.1
 

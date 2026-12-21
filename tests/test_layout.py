@@ -417,6 +417,36 @@ def test_a_guide_states_the_number_of_constraints_its_use_case_has():
         assert _number(stated.group(1)) == listed, f"{name}: the guide says {stated.group(1)}, {catalog} lists {listed}"
 
 
+def test_each_constraint_spec_class_has_a_file_of_its_own():
+    """One spec class per file: `optimaru/<use case>/_constraints/<snake_case>.py` defines the one
+    public class of that name, `_common.py` holds what several share (no public class), and
+    `constraints.py` defines no class but imports each from its file. A new constraint is a new
+    file and a line in `constraints.py`."""
+    for name in sorted(USE_CASES):
+        package = ROOT / "optimaru" / name / "_constraints"
+        assert (package / "__init__.py").is_file(), name
+        public = ast.parse((ROOT / "optimaru" / name / "constraints.py").read_text()).body
+        assert not [node.name for node in public if isinstance(node, ast.ClassDef)], name
+        imported = {
+            alias.name: node.module
+            for node in public
+            if isinstance(node, ast.ImportFrom) and node.level == 1 and (node.module or "").startswith("_constraints.")
+            for alias in node.names
+        }
+        modules = sorted(path for path in package.glob("*.py") if path.name != "__init__.py")
+        assert modules, name
+        for path in modules:
+            classes = [node.name for node in ast.parse(path.read_text()).body if isinstance(node, ast.ClassDef)]
+            if path.stem == "_common":
+                assert all(cls.startswith("_") for cls in classes), (name, classes)
+                continue
+            assert len(classes) == 1, (name, path.name, classes)
+            (cls,) = classes
+            snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", cls)).lower()
+            assert path.stem == snake, (name, path.name, cls)
+            assert imported.get(cls) == f"_constraints.{path.stem}", f"{name}: constraints.py does not import {cls}"
+
+
 def test_the_tests_a_guide_names_exist():
     """A guide names the checks a new constraint breaks, as `test_...` functions and as C++ test
     targets (`<ns>_plugin_test`). A renamed one would send the reader to nothing."""

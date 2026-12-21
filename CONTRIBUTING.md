@@ -39,7 +39,7 @@ You need a C++17 compiler, CMake and uv.
 | --- | --- |
 | The search itself (step loop, acceptors, built-in moves, ruin and recreate) | `core/optimaru/solver.hpp` (the step loop, `Solver::run`) and its parts: `core/optimaru/search/` (moves, ruin and recreate), `core/optimaru/accept/`, `core/optimaru/select/`; header-only engine, no domain code |
 | One use case's model, constraints, moves | `optimaru/<uc>/cpp/<ns>/` (`model/`, `constraints/`, `search/moves/`; each header next to its source) |
-| What Python sees | `optimaru/<uc>/cpp/bindings.cpp`, `_core.pyi`, `constraints.py`, `models.py` |
+| What Python sees | `optimaru/<uc>/cpp/bindings.cpp`, `_core.pyi`, `constraints.py` (with one spec class per file in `_constraints/`), `models.py` |
 | Tests | `tests/<uc>/` (pytest), `tests/<uc>/cpp/` (C++), `tests/engine/` |
 | Guides | `docs/use-cases/<slug>/`, `docs/extending.md` |
 
@@ -66,8 +66,9 @@ it between hard, medium and soft per solve.
 2. **Add it to the default set**: include it in `constraints.hpp` and
    `emplace` it in `defaultConstraints()`. Start with `kDefaultWeight = 0.0`
    (opt-in): default solves and published scores stay as they are.
-3. **Expose it to Python**: a spec class in `optimaru/<uc>/constraints.py`
-   (name, labels, descriptions), its default instance in `_DEFAULTS`.
+3. **Expose it to Python**: a spec class in a file of its own,
+   `optimaru/<uc>/_constraints/<subject>_cost.py` (name, labels, descriptions), and in
+   `optimaru/<uc>/constraints.py` its import and its default instance in `_DEFAULTS`.
 4. **Test it**: a hand-calculated case in `tests/<uc>/cpp/<ns>_plugin_test.cpp`,
    and the catalog rows in `tests/<uc>/test_constraint_specs.py`.
 5. **Document it**: the constraint tables in `docs/use-cases/<slug>/`.

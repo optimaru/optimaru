@@ -188,10 +188,14 @@ defaults as fallbacks (`param<int>(p, "value", 6)`). The table's order is that o
 `CONSTRAINT_NAMES` and `catalogConstraints()`. A worker or shift scope needs nothing from the
 constraint: the factory wraps a unit pick that has one in `ScopedUnit`.
 
-**4. The Python spec**, `optimaru/employee_scheduling/constraints.py`, after the other opt-in
-constraints:
+**4. The Python spec**, a file of its own (one spec class per file), `optimaru/employee_scheduling/_constraints/unused_skill_cost.py`:
 
 ```python
+from dataclasses import dataclass
+
+from ._common import _Scoped
+
+
 @dataclass(frozen=True)
 class UnusedSkillCost(_Scoped):
     """Per assigned shift, the skills the employee holds that some shift requires and this
@@ -216,7 +220,7 @@ class UnusedSkillCost(_Scoped):
 derives from `_EsConstraint`. Parameters are dataclass fields with their limits in `bounds`. The
 JSON constraint model (`models.CONSTRAINT_MODELS`) is generated from the spec.
 
-**5. Its place**, in the same file: `UnusedSkillCost` at the end of `SPEC_CLASSES` (the factory
+**5. Its place**, in `optimaru/employee_scheduling/constraints.py`: the import `from ._constraints.unused_skill_cost import UnusedSkillCost`, `UnusedSkillCost` at the end of `SPEC_CLASSES` (the factory
 order), `unused_skill_cost = UnusedSkillCost()` with the other instances, and both names in
 `__all__`. It stays out of `_DEFAULTS`.
 
@@ -553,7 +557,7 @@ so on the assembly with each instance's constraints.
 | `cpp/es/constraints/<subject>_cost.hpp` | new | | table, delta, group base | |
 | `cpp/es/constraints.hpp` | include, `catalogConstraints()` | | | `defaultConstraints()` |
 | `cpp/bindings.cpp` | factory entry | | | counts in the text |
-| `constraints.py` | spec, instance, `SPEC_CLASSES`, `__all__` | | | `_DEFAULTS` |
+| `_constraints/unused_skill_cost.py`, `constraints.py` | spec (new file); import, instance, `SPEC_CLASSES`, `__all__` | | | `_DEFAULTS` |
 | `cpp/es/constraints/assignment_delta_group.hpp` | | | the new member | |
 | `tests/employee_scheduling/test_constraint_costs.py` | | hand case | | |
 | `tests/employee_scheduling/cpp/es_plugin_test.cpp` | | `addEveryComponent()`, catalog | | catalog |

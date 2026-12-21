@@ -175,9 +175,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/order_picking/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/order_picking/_constraints/order_revisit_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class OrderRevisitCost(Constraint):
     """Picks that return to an order the trolley already left. Default: soft, weight 0 (opt-in)."""
 
@@ -198,7 +201,7 @@ class OrderRevisitCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `order_revisit_cost = OrderRevisitCost()`
+**4. Its default instance**, in `optimaru/order_picking/constraints.py`: the import `from ._constraints.order_revisit_cost import OrderRevisitCost`, `order_revisit_cost = OrderRevisitCost()`
 with the other instances, that instance at the end of `_DEFAULTS` (the
 `list_constraints()` order), and both names in `__all__`.
 
@@ -534,7 +537,7 @@ two build directories and run the two binaries in turn. Against CP-SAT,
 | --- | --- | --- | --- | --- |
 | `cpp/op/constraints/<subject>_cost.hpp` | new | | `on_reset`, scratch | weight |
 | `cpp/op/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
+| `_constraints/order_revisit_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/order_picking/cpp/op_plugin_test.cpp` | | case, catalog row, count | | catalog row |
 | `tests/order_picking/test_constraint_specs.py` | | lists | | catalog list, default weights |
 | `docs/use-cases/order-picking/README.md`, `python.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |

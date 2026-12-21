@@ -171,9 +171,12 @@ weight, so no default solve changes and the monolithic calculators stay as they 
 The catalog lists the unit constraints first and the globals after them, each group
 in `emplace` order, so the constraint is the fourth name of `sl.list_constraints()`.
 
-**3. The Python spec**, `optimaru/sports_league_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/sports_league_scheduling/_constraints/workday_away_trip_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class WorkdayAwayTripCost(Constraint):
     """Km between the two teams' homes for matches in a round that is neither a weekend nor a holiday.
     Opt-in: soft, weight 0."""
@@ -193,7 +196,7 @@ class WorkdayAwayTripCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `workday_away_trip_cost =
+**4. Its default instance**, in `optimaru/sports_league_scheduling/constraints.py`: the import `from ._constraints.workday_away_trip_cost import WorkdayAwayTripCost`, `workday_away_trip_cost =
 WorkdayAwayTripCost()` with the other instances, that instance in `_DEFAULTS` after
 `workday_classic_matches_cost` (the order of `list_constraints()`), and both names
 in `__all__`.
@@ -496,7 +499,7 @@ the default path only, so they measure a constraint after step 5.
 | --- | --- | --- | --- | --- |
 | `cpp/sls/constraints/<subject>_cost.hpp` | new | | table | weight |
 | `cpp/sls/constraints.hpp` | include, `emplace`, comment | | | comment |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/workday_away_trip_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/sports_league_scheduling/cpp/sls_plugin_test.cpp` | | three cases, count, catalog rows | | builder case, catalog row |
 | `tests/sports_league_scheduling/test_constraint_specs.py`, `test_constraints.py` | | list, `CATALOG`, cases with the constraint picked | | default scores |
 | `docs/use-cases/sports-league-scheduling/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |

@@ -31,7 +31,8 @@ touches the engine in `core/`.
    `cost()` and the deltas ([details](#2-the-component)).
 2. `optimaru/<uc>/cpp/<ns>/constraints.hpp`: include it, and one line in
    `defaultConstraints()`: `assembly.emplace<MyRuleCost>();`.
-3. `optimaru/<uc>/constraints.py`: the spec class (`name`, labels, descriptions), its
+3. `optimaru/<uc>/_constraints/my_rule_cost.py`: the spec class (`name`, labels,
+   descriptions), one class per file; in `optimaru/<uc>/constraints.py`, its import, its
    default instance in `_DEFAULTS` and both names in `__all__`.
 4. Tests, and the row in the use case's constraint table.
 
@@ -78,7 +79,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
 | The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing and assembly line balancing have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
-| Constraint specs for Python | `optimaru/<uc>/constraints.py` |
+| Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
 | What the use cases' Python shares | `optimaru/_constraint.py` (the constraint-spec base), `optimaru/_solve.py` (the steps of `solve()`), `optimaru/_models.py` (the model base and helpers), `optimaru/_api.py` (solving on the optimaru API) |
 | C++ tests | `tests/<uc>/cpp/<ns>_test.cpp`, `tests/<uc>/cpp/<ns>_plugin_test.cpp` |
@@ -703,9 +704,13 @@ say what else that changes.
 
 ### 5. The Python spec
 
-In `optimaru/<uc>/constraints.py`:
+A new file, `optimaru/<uc>/_constraints/my_rule_cost.py` (one spec class per file,
+the module named after the class in snake_case):
 
 ```python
+from ..._constraint import Constraint
+
+
 class MyRuleCost(Constraint):
     """What it measures. Default: soft, weight 1."""
 
@@ -716,7 +721,9 @@ class MyRuleCost(Constraint):
     description_ko = "..."
 ```
 
-Then add a module-level default instance (`my_rule_cost = MyRuleCost()`), put
+Then, in `optimaru/<uc>/constraints.py`, import it
+(`from ._constraints.my_rule_cost import MyRuleCost`), add a module-level default
+instance (`my_rule_cost = MyRuleCost()`), put
 that instance into `_DEFAULTS` at the same position as in `defaultConstraints()`,
 and add both names to `__all__`, which every module keeps sorted. The spec
 declares no defaults: they come from `constraint_info()`. Callers can now write

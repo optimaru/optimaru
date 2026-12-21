@@ -184,9 +184,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/flight_crew_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/flight_crew_scheduling/_constraints/unavailability_buffer_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class UnavailabilityBufferCost(Constraint):
     """Assignments that land the day before, or leave the day after, a day off. Opt-in: soft, weight 0."""
 
@@ -204,7 +207,7 @@ class UnavailabilityBufferCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `unavailability_buffer_cost =
+**4. Its default instance**, in `optimaru/flight_crew_scheduling/constraints.py`: the import `from ._constraints.unavailability_buffer_cost import UnavailabilityBufferCost`, `unavailability_buffer_cost =
 UnavailabilityBufferCost()` with the other instances, that instance at the end of
 `_DEFAULTS` (the order of `defaultConstraints()`), and both names in `__all__`.
 
@@ -496,7 +499,7 @@ path, so they show a constraint after step 5.
 | --- | --- | --- | --- | --- |
 | `cpp/fcs/constraints/<subject>_cost.hpp` | new | | table | weight, shared test |
 | `cpp/fcs/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/unavailability_buffer_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/flight_crew_scheduling/cpp/fcs_plugin_test.cpp` | | cases, counts | | the default set |
 | `tests/flight_crew_scheduling/test_constraint_specs.py` | | lists | | the row |
 | `docs/use-cases/flight-crew-scheduling/README.md`, `python.md` | | table row | | defaults |

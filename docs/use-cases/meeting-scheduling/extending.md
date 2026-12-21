@@ -160,9 +160,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/meeting_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/meeting_scheduling/_constraints/late_start_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class LateStartCost(Constraint):
     """How late in its day each meeting starts. Opt-in: soft, weight 0.
 
@@ -182,7 +185,7 @@ class LateStartCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `late_start_cost = LateStartCost()` with
+**4. Its default instance**, in `optimaru/meeting_scheduling/constraints.py`: the import `from ._constraints.late_start_cost import LateStartCost`, `late_start_cost = LateStartCost()` with
 the other instances, that instance in `_DEFAULTS` after `larger_room_capacity_cost`,
 and both names in `__all__`. The catalog lists the unit constraints first and the
 global ones after, each group in the order of `defaultConstraints()`, so the new unit
@@ -543,7 +546,7 @@ what such a comparison reports. Against CP-SAT:
 | --- | --- | --- | --- | --- |
 | `cpp/ms/constraints/<subject>_cost.hpp` | new | | table | weight |
 | `cpp/ms/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/late_start_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/meeting_scheduling/cpp/ms_plugin_test.cpp` | | cases, catalog, count | | the row, the medium hand instance |
 | `tests/meeting_scheduling/test_constraint_specs.py` | | six tests | | the row, the weights |
 | `docs/use-cases/meeting-scheduling/README.md`, `python.md` | | table row | | defaults, counts |

@@ -163,9 +163,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/food_packaging/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/food_packaging/_constraints/before_ideal_end_time_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class BeforeIdealEndTimeCost(Constraint):
     """Minutes by which a job is done before its ideal end time. Opt-in: soft, weight 0.
 
@@ -185,7 +188,7 @@ class BeforeIdealEndTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `before_ideal_end_time_cost =
+**4. Its default instance**, in `optimaru/food_packaging/constraints.py`: the import `from ._constraints.before_ideal_end_time_cost import BeforeIdealEndTimeCost`, `before_ideal_end_time_cost =
 BeforeIdealEndTimeCost()` with the other instances, that instance in `_DEFAULTS`
 after `squared_makespan_cost` (the per-line constraints come first, the two globals last,
 as `list_constraints()` reports them), and both names in `__all__`.
@@ -457,7 +460,7 @@ path after step 5, from two checkouts, each with its own build. Against CP-SAT:
 | --- | --- | --- | --- | --- |
 | `cpp/fp/constraints/<subject>_cost.hpp` | new | | | weight |
 | `cpp/fp/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/before_ideal_end_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/food_packaging/cpp/fp_plugin_test.cpp` | | cases, counts | | breakdown check, catalog row |
 | `tests/food_packaging/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/food-packaging/README.md`, `python.md`, `cpp.md` | | table row | | defaults |

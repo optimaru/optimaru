@@ -69,7 +69,21 @@ mechanically, so there is no hand-maintained alias table — check them with
 `max_cut.list_constraints()`.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
+from .._constraint import Disruption as Disruption
+
+# The spec classes, one per file, in definition order: the order of the reference docs.
+# isort: off
+from ._constraints.fixed_partition_cost import FixedPartitionCost
+from ._constraints.same_partition_pairs_cost import SamePartitionPairsCost
+from ._constraints.different_partition_pairs_cost import DifferentPartitionPairsCost
+from ._constraints.partition_size_bounds_cost import PartitionSizeBoundsCost
+from ._constraints.partition_imbalance_cost import PartitionImbalanceCost
+from ._constraints.cut_weight_cost import CutWeightCost
+from ._constraints.disruption_cost import DisruptionCost
+# isort: on
+
+adopt_spec_classes(globals())
 
 __all__ = [
     "Constraint",
@@ -94,126 +108,6 @@ __all__ = [
 ]
 
 
-class FixedPartitionCost(Constraint):
-    """Fixed vertices on the other side, per side. Default: hard, weight 1."""
-
-    name = "fixed_partition_cost"
-    label_en = "Fixed partition"
-    label_ko = "고정 파티션"
-    description_en = (
-        "Vertices pinned by fixed_partition that sit on the other side, counted on the side they sit on. "
-        "One unit of cost is one misplaced fixed vertex; 0 means every fixed vertex is on its side. "
-        "The search never moves a fixed vertex, so only a warm-start seed can make it positive."
-    )
-    description_ko = (
-        "fixed_partition으로 고정한 정점이 반대쪽 파티션에 놓인 수를, 정점이 놓인 쪽에서 셉니다. "
-        "잘못 놓인 고정 정점 하나가 비용 1이며, 0이면 모든 고정 정점이 제자리에 있습니다. "
-        "탐색은 고정 정점을 옮기지 않으므로 웜 스타트로 넣은 초기 분할만 이 값을 0보다 크게 만들 수 있습니다."
-    )
-
-
-class SamePartitionPairsCost(Constraint):
-    """Must-be-together pairs that are split, per side of the first vertex. Default: hard, weight 1."""
-
-    name = "same_partition_pairs_cost"
-    label_en = "Same-side pairs"
-    label_ko = "같은 쪽 쌍"
-    description_en = (
-        "Pairs in same_partition_pairs whose vertices end up on different sides; each split pair is counted "
-        "once, on the side of its first vertex. One unit of cost is one split pair; 0 means every pair is together."
-    )
-    description_ko = (
-        "same_partition_pairs의 두 정점이 서로 다른 쪽에 놓인 쌍의 수입니다. 갈라진 쌍은 첫 번째 정점이 놓인 쪽에서 "
-        "한 번만 셉니다. 갈라진 쌍 하나가 비용 1이며, 0이면 모든 쌍의 두 정점이 같은 쪽에 있습니다."
-    )
-
-
-class DifferentPartitionPairsCost(Constraint):
-    """Must-be-apart pairs on one side, per side. Default: hard, weight 1."""
-
-    name = "different_partition_pairs_cost"
-    label_en = "Different-side pairs"
-    label_ko = "다른 쪽 쌍"
-    description_en = (
-        "Pairs in different_partition_pairs whose vertices end up on the same side, counted on that side. "
-        "One unit of cost is one pair left together; 0 means every pair is split across the cut."
-    )
-    description_ko = (
-        "different_partition_pairs의 두 정점이 같은 쪽에 놓이면 그쪽 비용으로 한 번 셉니다. "
-        "함께 놓인 쌍 하나가 비용 1이며, 0이면 모든 쌍이 서로 다른 쪽으로 나뉘어 있습니다."
-    )
-
-
-class PartitionSizeBoundsCost(Constraint):
-    """Vertices a side has below the minimum or above the maximum size. Default: hard, weight 1."""
-
-    name = "partition_size_bounds_cost"
-    label_en = "Partition size bounds"
-    label_ko = "파티션 크기 범위"
-    description_en = (
-        "For each side, how many vertices it has fewer than min_partition_size or more than max_partition_size. "
-        "One unit of cost is one vertex outside the bounds; 0 means both sides are within them."
-    )
-    description_ko = (
-        "각 쪽의 정점 수가 min_partition_size보다 모자라거나 max_partition_size를 넘는 만큼입니다. "
-        "범위를 벗어난 정점 하나가 비용 1이며, 0이면 두 쪽 모두 범위 안에 있습니다."
-    )
-
-
-class PartitionImbalanceCost(Constraint):
-    """Size difference between the two sides, an opt-in objective. Default: soft, weight 0."""
-
-    name = "partition_imbalance_cost"
-    label_en = "Partition imbalance"
-    label_ko = "파티션 불균형"
-    description_en = (
-        "The absolute difference between the numbers of vertices on the two sides. One unit of cost is one vertex "
-        "of difference; 0 means the sides are equal. Its default weight is 0, so it only counts once you give it "
-        "a weight."
-    )
-    description_ko = (
-        "두 쪽에 놓인 정점 수의 차이(절댓값)입니다. 정점 하나만큼의 차이가 비용 1이며, 0이면 두 쪽의 크기가 같습니다. "
-        "기본 가중치가 0이므로 가중치를 주어야 점수에 반영됩니다."
-    )
-
-
-class CutWeightCost(Constraint):
-    """Total weight of the cut edges, a reward (raw cost <= 0). Default: soft, weight 1; never hard."""
-
-    name = "cut_weight_cost"
-    label_en = "Cut weight"
-    label_ko = "컷 가중치"
-    description_en = (
-        "The total weight of the edges whose endpoints are on different sides, scored as a reward: the raw cost is "
-        "minus the cut weight (never positive), so a larger cut scores better. It is always soft; level='hard' is refused."
-    )
-    description_ko = (
-        "양 끝 정점이 서로 다른 쪽에 놓인 간선의 가중치 합을 보상으로 셉니다. 원시 비용은 컷 가중치에 음수를 붙인 "
-        "값(0 이하)이므로 컷이 클수록 점수가 좋아집니다. 항상 소프트 제약이며 level='hard'는 거부됩니다."
-    )
-
-
-class DisruptionCost(Disruption):
-    """Vertices on the other side than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
-
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `MaxCutProblemModel` (or its dict),
-    matched by vertex id; per side (0, 1), the vertices the reference put there that are now on the other
-    side. Vertices the reference partition leaves out never count. The two sides are compared as they
-    are: the same cut with its sides swapped moves every vertex."""
-
-    description_en = (
-        "Vertices on the other side of the partition than in the reference plan, counted at the side they left. "
-        "Vertices the reference partition leaves out never count; the same cut with its two sides swapped moves "
-        "every vertex. 0 means every vertex keeps its reference side."
-    )
-    description_ko = (
-        "기준 계획과 반대쪽 파티션에 놓인 정점의 수로, 정점이 떠난 쪽에서 셉니다. 기준 계획의 분할에 "
-        "없던 정점은 세지 않으며, 같은 컷이라도 두 쪽을 맞바꾸면 모든 정점이 옮겨진 것으로 셉니다. "
-        "0이면 모든 정점이 기준 계획의 쪽에 그대로 있습니다."
-    )
-
-
 #: Ready-made default instances (``cut_weight_cost`` is ``CutWeightCost()``).
 fixed_partition_cost = FixedPartitionCost()
 same_partition_pairs_cost = SamePartitionPairsCost()
@@ -221,6 +115,7 @@ different_partition_pairs_cost = DifferentPartitionPairsCost()
 partition_size_bounds_cost = PartitionSizeBoundsCost()
 partition_imbalance_cost = PartitionImbalanceCost()
 cut_weight_cost = CutWeightCost()
+
 #: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 
