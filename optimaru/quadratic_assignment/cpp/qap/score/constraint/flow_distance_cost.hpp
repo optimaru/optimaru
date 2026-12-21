@@ -1,6 +1,7 @@
 #ifndef QAP_SCORE_CONSTRAINT_FLOW_DISTANCE_COST_HPP
 #define QAP_SCORE_CONSTRAINT_FLOW_DISTANCE_COST_HPP
 
+#include <cstdint>
 #include <vector>
 
 #include "qap/score/constraint/common.hpp"

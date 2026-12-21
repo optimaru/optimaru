@@ -533,11 +533,12 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 
 Each state of the tree is its own build of the extension, and the builds took turns so
 that the load of the shared machine fell on all of them alike. A build still moves the
-figures of code it did not change a little: the five alone ran at 4.25, 4.29 and 4.28 in
-the builds of the unchanged tree, of step 2 and of step 4. The two default-path rows are not the same work either: with the constraint on,
-the solve makes other moves. The rows at weight 0 are each next to the five alone in the
-same build (in brackets): at weight 0 the constraint costs a swap nothing, so they are
-the speed of the assembly without it.
+figures of code it did not change a little: the five alone ran at 4.25, 4.29 and 4.28
+in the builds of the unchanged tree, of step 2 and of step 4. The two default-path rows
+are not the same work either: with the constraint on, the solve makes other moves. The
+rows at weight 0 are each next to the five alone in the same build (in brackets): at
+weight 0 the constraint costs a swap nothing, so they are the speed of the assembly
+without it.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results
 at the same budget over several seeds, with and without it:
