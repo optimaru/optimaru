@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "es/model/domain.hpp"
-#include "es/score/incremental_calculator.hpp"
+#include "es/constraints.hpp"
 #include "es/score/score_calculator.hpp"
 #include "es/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -238,7 +238,7 @@ void solveDemo(int days, int shiftsPerDay, int seconds) {
 }  // namespace
 
 // -------------------------------------------------------------------------
-// Verifies the incremental calculator stays exactly in sync with a full
+// Verifies the default constraint assembly stays exactly in sync with a full
 // recompute across a long random walk of change/swap moves, driven through
 // the engine's Editor protocol (before/set/after).
 // -------------------------------------------------------------------------
@@ -249,7 +249,8 @@ void verifyIncremental() {
     for (int i = 0; i < static_cast<int>(s.shifts.size()); ++i)
         s.shifts[i].employeeIndex = i % employeeCount;
 
-    EmployeeSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<EmployeeSchedule> editor(s, calc);
     EmployeeSchedule shadow = s;
     std::mt19937_64 rng(123);
@@ -285,35 +286,6 @@ void verifyIncremental() {
                     steps);
     } else {
         std::printf("  [FAIL] %d / %d steps mismatched\n\n", mismatches, steps);
-        ++failures;
-    }
-
-    // Force the memory-safe large-instance fallback: no quadratic
-    // pair table, but the same exact marginal score calculation.
-    EmployeeSchedule fallbackSchedule = s;
-    EmployeeSchedule fallbackShadow = s;
-    EmployeeSchedulingIncrementalScoreCalculator fallbackCalc(/*pairCacheBudgetBytes=*/0);
-    optimaru::Editor<EmployeeSchedule> fallbackDirector(fallbackSchedule, fallbackCalc);
-    std::mt19937_64 fallbackRng(456);
-    int fallbackMismatches = 0;
-    for (int step = 0; step < 5000; ++step) {
-        const int shift = static_cast<int>(fallbackRng() % fallbackSchedule.shifts.size());
-        const int employee = static_cast<int>(fallbackRng() % employeeCount);
-        fallbackDirector.assign(shift, employee);
-        for (int i = 0; i < static_cast<int>(fallbackShadow.shifts.size()); ++i) {
-            fallbackShadow.shifts[i].employeeIndex = fallbackSchedule.shifts[i].employeeIndex;
-        }
-        const Score full = ScoreCalculator::score(fallbackShadow);
-        const Score incremental = fallbackDirector.score();
-        if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
-            ++fallbackMismatches;
-        }
-    }
-    if (!fallbackCalc.usesPairPenaltyCache() && fallbackMismatches == 0) {
-        std::printf("  [PASS] pair-cache memory fallback matched full recompute exactly\n\n");
-    } else {
-        std::printf("  [FAIL] pair-cache fallback mismatches=%d cacheUsed=%s\n\n",
-                    fallbackMismatches, fallbackCalc.usesPairPenaltyCache() ? "true" : "false");
         ++failures;
     }
 }

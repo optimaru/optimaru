@@ -58,8 +58,8 @@
 namespace es {
 
 // The default assembly: the eight default constraints at their kDefaultWeight
-// (all 1) and kDefaultLevel — equivalent to the monolithic
-// EmployeeSchedulingIncrementalScoreCalculator / ScoreCalculator.
+// (all 1) and kDefaultLevel — what Solver::solve(schedule) searches on, and
+// equal to the full recompute, ScoreCalculator::score.
 //
 // `defaultConstraints()` hands the whole set back as a ConstraintAssembly, so
 // a caller states only what differs from it:

@@ -25,7 +25,7 @@ namespace es {
 // (30 in all; eight of them form the default assembly). A unit is an
 // employee; members are the shift indices currently assigned to that
 // employee. The eight defaults reuse the exact ScoreCalculator building
-// blocks, so the default assembly reproduces the monolithic score
+// blocks, so the default assembly reproduces the full recompute's score
 // bit-for-bit.
 //
 // Every unit constraint also implements the engine's incremental contract.

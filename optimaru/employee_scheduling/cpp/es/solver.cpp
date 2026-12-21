@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "es/score/incremental_calculator.hpp"
+#include "es/constraints.hpp"
 #include "es/score/score_calculator.hpp"
 #include "es/search/moves/eligible_employees.hpp"
 #include "es/search/moves/window_swap.hpp"
@@ -735,9 +735,8 @@ void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Con
 }
 
 // Engine setup shared by both solve() overloads. `penalized` / `shiftsOf`
-// abstract over where the violation-guidance state lives: the monolithic
-// calculator's penalizedEmployees()/employeeShifts() or the decomposed
-// calculator's penalized_units()/members_per_unit().
+// read the violation-guidance state of the assembly: its penalized_units()
+// and members_per_unit().
 template <typename Calculator, typename PenalizedFn, typename ShiftsOfFn>
 void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calculator& calculator,
                PenalizedFn penalized, ShiftsOfFn shiftsOf,
@@ -829,6 +828,29 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
     engine.solve(schedule, calculator);
 }
 
+// The search of both solve() overloads on a seeded roster: the engine (the
+// construction heuristic and the local search), then the greedy hard repair
+// with the rest of the budget. `config` is the caller's configuration, `own`
+// the one the engine runs with (see solve()). DecomposedObjective compiles
+// compatible delta constraints into structural groups at reset and leaves all
+// others on the generic path.
+void search(const Solver::Config& config, const Solver::Config& own, EmployeeSchedule& schedule,
+            optimaru::DecomposedObjective<EmployeeSchedule>& calculator,
+            Clock::time_point deadline) {
+    const auto tEngine = Clock::now();
+    runEngine(
+            own, schedule, calculator,
+            [&calculator]() -> const std::vector<int>& { return calculator.penalized_units(); },
+            [&calculator](int e) -> const std::vector<int>& {
+                return calculator.members_per_unit()[e];
+            },
+            localSearchLimit(config));
+    logPhase("engine(CH+LS)", tEngine);
+    const auto tRepair = Clock::now();
+    greedyHardRepair(config, schedule, calculator, deadline);
+    logPhase("greedyHardRepair", tRepair);
+}
+
 }  // namespace
 
 void Solver::solve(EmployeeSchedule& schedule) {
@@ -856,16 +878,13 @@ void Solver::solve(EmployeeSchedule& schedule) {
         return;
     }
 
-    EmployeeSchedulingIncrementalScoreCalculator calculator;
-    runEngine(
-            own, schedule, calculator,
-            [&calculator]() -> const std::vector<int>& { return calculator.penalizedEmployees(); },
-            [&calculator](int e) -> const std::vector<int>& {
-                return calculator.employeeShifts()[e];
-            },
-            localSearchLimit(config_));
-    greedyHardRepair(config_, schedule, calculator, deadline);
+    // The default constraint assembly.
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    search(config_, own, schedule, calculator, deadline);
 
+    // The final score: the full recompute, which scores the eight defaults
+    // exactly as the default assembly does.
     schedule.score = ScoreCalculator::score(schedule);
 }
 
@@ -880,20 +899,7 @@ void Solver::solve(EmployeeSchedule& schedule,
     logPhase("seed", tSeed);
 
     if (!schedule.employees.empty() && !allShiftsPinned(schedule)) {
-        // DecomposedObjective compiles compatible delta constraints into
-        // structural groups at reset and leaves all others on the generic path.
-        const auto tEngine = Clock::now();
-        runEngine(
-                own, schedule, calculator,
-                [&calculator]() -> const std::vector<int>& { return calculator.penalized_units(); },
-                [&calculator](int e) -> const std::vector<int>& {
-                    return calculator.members_per_unit()[e];
-                },
-                localSearchLimit(config_));
-        logPhase("engine(CH+LS)", tEngine);
-        const auto tRepair = Clock::now();
-        greedyHardRepair(config_, schedule, calculator, deadline);
-        logPhase("greedyHardRepair", tRepair);
+        search(config_, own, schedule, calculator, deadline);
     }
 
     // Score the final solution with the caller's constraint assembly (custom

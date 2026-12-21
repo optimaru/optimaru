@@ -19,7 +19,7 @@
 
 namespace es {
 
-// The monolithic score is the eight default components at their component
+// The full recompute is the eight default components at their component
 // defaults (constraints.hpp defaultConstraints()), summed without weights:
 // every default weight is 1 and the levels are the ones below. The plugin
 // tests check the two paths agree; these asserts keep the hand-written sums
@@ -32,7 +32,7 @@ static_assert(RequiredSkillCost::kDefaultWeight == 1.0 &&
                       UndesiredDayCost::kDefaultWeight == 1.0 &&
                       DesiredDayCost::kDefaultWeight == 1.0 &&
                       ShiftCountImbalanceCost::kDefaultWeight == 1.0,
-              "the monolithic calculator assumes weight 1 for every default constraint");
+              "the full recompute assumes weight 1 for every default constraint");
 static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
                       EmployeeUnavailabilityCost::kDefaultLevel == optimaru::Level::Hard &&
                       ShiftOverlapCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -41,7 +41,7 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
                       UndesiredDayCost::kDefaultLevel == optimaru::Level::Soft &&
                       DesiredDayCost::kDefaultLevel == optimaru::Level::Soft &&
                       ShiftCountImbalanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator puts the first five defaults on hard, the rest on soft");
+              "the full recompute puts the first five defaults on hard, the rest on soft");
 
 void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
     const int employeeCount = static_cast<int>(schedule.employees.size());

@@ -10,8 +10,8 @@
 namespace es {
 
 // Thin domain-side wrapper around the generic engine. It wires up the domain
-// pieces (the incremental score calculator and the guided move-selection
-// heuristics) and delegates solving to
+// pieces (the constraint assembly of es/constraints.hpp and the guided
+// move-selection heuristics) and delegates solving to
 // optimaru::Solver<EmployeeSchedule>.
 class Solver {
 public:
@@ -146,8 +146,9 @@ public:
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
 
-    // Solves with the built-in monolithic incremental calculator (the fixed
-    // default constraints, the hand-tuned fast path).
+    // Solves on the default constraint assembly (addDefaultConstraints: the
+    // eight defaults), each parallel start on an assembly of its own. The
+    // final schedule.score is the full recompute, ScoreCalculator::score.
     void solve(EmployeeSchedule& schedule);
 
     // Solves with a caller-assembled plugin calculator (see es/constraints.hpp):
