@@ -1,7 +1,6 @@
 #include "es/score/score_calculator.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -16,6 +15,7 @@
 #include "es/constraints/shift_count_imbalance_cost.hpp"
 #include "es/constraints/shift_overlap_cost.hpp"
 #include "es/constraints/undesired_day_cost.hpp"
+#include "optimaru/score/fairness.hpp"
 
 namespace es {
 
@@ -142,55 +142,13 @@ std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
     return p;
 }
 
-double ScoreCalculator::unfairnessFromAggregates(long sumOfLoads, long sumOfSquares,
+double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
-    if (itemCount == 0) return 0.0;
-    // ssd = sum(load^2) - sum(load)^2 / n  (identical to the n==1 special case).
-    double ssd = static_cast<double>(sumOfSquares) -
-                 (static_cast<double>(sumOfLoads) * sumOfLoads) / static_cast<double>(itemCount);
-    if (ssd < 0) ssd = 0;
-    double root = std::sqrt(ssd);
-    if (root == 0.0) return 0.0;
-    // Round to 6 significant figures, HALF_EVEN.
-    // Avoid log10(), pow() and process-global floating-point environment
-    // mutations in the per-move hot path.  The loop computes the same decimal
-    // magnitude (ceil(log10(root))) using only a handful of comparisons.
-    int digitsBeforePoint = 0;
-    double magnitude = 1.0;
-    if (root > 1.0) {
-        while (magnitude < root) {
-            magnitude *= 10.0;
-            ++digitsBeforePoint;
-        }
-    } else {
-        while (magnitude / 10.0 >= root) {
-            magnitude /= 10.0;
-            --digitsBeforePoint;
-        }
-    }
-    double factor = 1.0;
-    const int exponent = 6 - digitsBeforePoint;
-    if (exponent >= 0) {
-        for (int i = 0; i < exponent; ++i) factor *= 10.0;
-    } else {
-        for (int i = 0; i > exponent; --i) factor /= 10.0;
-    }
-    const double scaled = root * factor;
-    const double lower = std::floor(scaled);
-    const double fraction = scaled - lower;
-    const double rounded = fraction > 0.5 || (fraction == 0.5 && std::fmod(lower, 2.0) != 0.0)
-                                   ? lower + 1.0
-                                   : lower;
-    return rounded / factor;
+    return optimaru::unfairnessFromAggregates(sumOfLoads, sumOfSquares, itemCount);
 }
 
 double ScoreCalculator::unfairness(const std::vector<long>& loads) {
-    long sum = 0, sumSq = 0;
-    for (long v : loads) {
-        sum += v;
-        sumSq += v * v;
-    }
-    return unfairnessFromAggregates(sum, sumSq, static_cast<int>(loads.size()));
+    return optimaru::unfairness(loads);
 }
 
 Score ScoreCalculator::score(EmployeeSchedule& schedule) {

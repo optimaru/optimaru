@@ -29,6 +29,7 @@
 #include "optimaru/score/constraint_assembly.hpp"
 #include "optimaru/score/context_global.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
+#include "optimaru/score/fairness.hpp"
 #include "optimaru/score/hard_medium_soft_score.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/objective.hpp"
@@ -4640,6 +4641,43 @@ void testMoveTable() {
 
 }  // namespace
 
+// unfairness: the rounding to six significant figures and running sums against a recompute.
+void testFairness() {
+    std::printf("== unfairness ==\n");
+    using optimaru::unfairness;
+    using optimaru::unfairnessFromAggregates;
+    check(unfairnessFromAggregates(0, 0, 0) == 0.0, "no items is perfectly fair");
+    check(unfairness(std::vector<int>{5}) == 0.0, "one item is perfectly fair");
+    check(unfairness(std::vector<int>{4, 4, 4}) == 0.0, "an even load is perfectly fair");
+    // sqrt(1 + 4 + 9 - 36 / 3) = sqrt(2), rounded to 6 significant figures.
+    check(unfairness(std::vector<int>{1, 2, 3}) == 1.41421, "{1,2,3} gives 1.41421");
+    check(unfairnessFromAggregates(6, 14, 3) == 1.41421, "the sums give what the list gives");
+    check(unfairness(std::vector<long>{11, 11, 10, 10, 10, 10, 10}) == 1.19523,
+          "{11,11,10,10,10,10,10} gives sqrt(10/7) = 1.19523");
+    // Six significant figures above the point too: sqrt(500000^2 / 2) = 353553.39.
+    check(unfairness(std::vector<std::int64_t>{0, 500000}) == 353553.0,
+          "large loads keep six significant figures");
+    check(unfairness(std::vector<std::int64_t>{0, 1}) == 0.707107, "{0,1} gives 0.707107");
+    // A running total reaches the same double as a recompute.
+    std::mt19937_64 rng(9);
+    std::vector<int> loads(7, 0);
+    std::int64_t sum = 0;
+    std::int64_t sumOfSquares = 0;
+    bool same = true;
+    for (int step = 0; step < 500; ++step) {
+        const std::size_t item = static_cast<std::size_t>(rng() % loads.size());
+        const int change = rng() % 2 == 0 ? 1 : -1;
+        if (loads[item] + change < 0) continue;
+        sum += change;
+        sumOfSquares += 2 * static_cast<std::int64_t>(loads[item]) * change + 1;
+        loads[item] += change;
+        same = same &&
+               unfairnessFromAggregates(sum, sumOfSquares, static_cast<int>(loads.size())) ==
+                       unfairness(loads);
+    }
+    check(same, "500 running updates match a recompute");
+}
+
 // OccupancyGrid: the pair total kept from joins and leaves equals the overlap
 // summed over every pair of members in one row, and a run is clipped to the
 // grid.
@@ -4735,6 +4773,7 @@ int main() {
     testContextHearsMemberChanges();
     testContextGlobalConstraint();
     testOccupancyGrid();
+    testFairness();
     testWeightZeroIsLeftOutOfTheMoves();
     testDecomposedListPreviews();
     testDecomposedPiecewisePreviews();

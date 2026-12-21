@@ -54,8 +54,7 @@ public:
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }
 
     // Load-balance unfairness from the running aggregates:
-    // sqrt(sumOfSquares - sumOfLoads^2 / itemCount), 0 when itemCount == 0,
-    // rounded to 6 significant figures HALF_EVEN.
+    // optimaru::unfairnessFromAggregates (score/fairness.hpp).
     static double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                            int itemCount);
 

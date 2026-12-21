@@ -586,7 +586,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `join()` and `leave()` return the pairs a member makes or breaks in one pass
   over its own cells. Bed allocation's `NightOccupancy`, meeting scheduling's
   `GrainOccupancy` and maintenance scheduling's `DayOverlapGlobalConstraint`
-  keep their counts there.
+  keep their counts there. A rule that charges how unevenly a load is spread
+  (shifts per employee, games per team) keeps the sum and the sum of squares
+  of the loads as members join and leave and prices them with
+  `optimaru::unfairnessFromAggregates`
+  ([`score/fairness.hpp`](../core/optimaru/score/fairness.hpp)), the root of
+  the summed squared deviations rounded to six significant figures, so a
+  running total and a recompute report the same score; see
+  [`es/constraints/shift_count_imbalance_cost.hpp`](../optimaru/employee_scheduling/cpp/es/constraints/shift_count_imbalance_cost.hpp).
   All of
   knapsack's constraints are globals, for example
   [`ks/constraints/mandatory_items_cost.hpp`](../optimaru/knapsack/cpp/ks/constraints/mandatory_items_cost.hpp).

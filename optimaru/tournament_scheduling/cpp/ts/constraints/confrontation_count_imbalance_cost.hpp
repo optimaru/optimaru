@@ -2,6 +2,7 @@
 #define TS_CONSTRAINTS_CONFRONTATION_COUNT_IMBALANCE_COST_HPP
 
 #include "ts/constraints/common.hpp"
+#include "optimaru/score/fairness.hpp"
 
 namespace ts {
 
@@ -46,7 +47,7 @@ struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     }
 
     double cost() const override {
-        return ScoreCalculator::unfairnessFromAggregates(sum_, sumSquares_, loaded_);
+        return optimaru::unfairnessFromAggregates(sum_, sumSquares_, loaded_);
     }
 
 private:

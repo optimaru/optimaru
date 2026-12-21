@@ -1,10 +1,10 @@
 #include "ts/score/score_calculator.hpp"
 
-#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
 
+#include "optimaru/score/fairness.hpp"
 #include "ts/constraints.hpp"
 
 namespace ts {
@@ -16,52 +16,11 @@ namespace ts {
 
 double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
-    if (itemCount == 0) return 0.0;
-    // ssd = sum(load^2) - sum(load)^2 / n (identical to the n==1 special
-    // case, where it is always 0).
-    double ssd = static_cast<double>(sumOfSquares) -
-                 (static_cast<double>(sumOfLoads) * sumOfLoads) / static_cast<double>(itemCount);
-    if (ssd < 0) ssd = 0;
-    const double root = std::sqrt(ssd);
-    if (root == 0.0) return 0.0;
-    // Round to 6 significant figures, HALF_EVEN. Avoid log10()/pow() in the
-    // per-move hot path: the loop finds ceil(log10(root)) with comparisons.
-    int digitsBeforePoint = 0;
-    double magnitude = 1.0;
-    if (root > 1.0) {
-        while (magnitude < root) {
-            magnitude *= 10.0;
-            ++digitsBeforePoint;
-        }
-    } else {
-        while (magnitude / 10.0 >= root) {
-            magnitude /= 10.0;
-            --digitsBeforePoint;
-        }
-    }
-    double factor = 1.0;
-    const int exponent = 6 - digitsBeforePoint;
-    if (exponent >= 0) {
-        for (int i = 0; i < exponent; ++i) factor *= 10.0;
-    } else {
-        for (int i = 0; i > exponent; --i) factor /= 10.0;
-    }
-    const double scaled = root * factor;
-    const double lower = std::floor(scaled);
-    const double fraction = scaled - lower;
-    const double rounded = fraction > 0.5 || (fraction == 0.5 && std::fmod(lower, 2.0) != 0.0)
-                                   ? lower + 1.0
-                                   : lower;
-    return rounded / factor;
+    return optimaru::unfairnessFromAggregates(sumOfLoads, sumOfSquares, itemCount);
 }
 
 double ScoreCalculator::unfairness(const std::vector<std::int64_t>& loads) {
-    std::int64_t sum = 0, sumSq = 0;
-    for (std::int64_t v : loads) {
-        sum += v;
-        sumSq += v * v;
-    }
-    return unfairnessFromAggregates(sum, sumSq, static_cast<int>(loads.size()));
+    return optimaru::unfairness(loads);
 }
 
 void ScoreCalculator::validate(const TournamentSchedule& schedule) {
