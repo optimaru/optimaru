@@ -150,9 +150,10 @@ station" (assembly-line balancing).
 
 A move is an `optimaru::MoveOperator<Solution>`
 ([`search/operators.hpp`](../core/optimaru/search/operators.hpp)). Put it in
-the use case's `search/moves/` folder, for example
-`optimaru/<uc>/cpp/<ns>/search/moves/moves.hpp` (bin packing keeps its moves in
-[`bp/search/moves/moves.hpp`](../optimaru/bin_packing/cpp/bp/search/moves/moves.hpp)):
+the use case's `search/moves/` folder, one move per header named after it, for example
+`optimaru/<uc>/cpp/<ns>/search/moves/my_move.hpp` (bin packing's three are
+[`bp/search/moves/empty_bin_move.hpp`](../optimaru/bin_packing/cpp/bp/search/moves/empty_bin_move.hpp)
+and its two neighbours, which `bp/search/moves/moves.hpp` includes):
 
 ```cpp
 #include <random>
@@ -806,8 +807,9 @@ below `m`. The pools' own limits (`ruin_recreate.max_ruin_count` and the like) d
 pair: its size is its own. Neither operator joins the pools, so the built-in ruin and recreate
 draw exactly as they would without the pair, and the pair learns nothing from its outcomes. The
 two moves share their ruin, recreate and undo (`RuinRecreateStep` in
-[`search/strategies/ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp));
-the paired one is `PairedRuinRecreateMove` there. Register it from a [move
+[`search/strategies/ruin_recreate_step.hpp`](../core/optimaru/search/strategies/ruin_recreate_step.hpp));
+the paired one is `PairedRuinRecreateMove` in
+[`paired_ruin_recreate_move.hpp`](../core/optimaru/search/strategies/paired_ruin_recreate_move.hpp). Register it from a [move
 extension](#a-builds-own-moves), which every start's solver calls: like `add_move_operator`, a
 pair registered on one solver is that solver's own, and the starts of a multi-start run do not use
 it.
@@ -861,8 +863,8 @@ registered for several use cases. What a build can count on:
 
 A build includes headers only, so what the use cases' own moves stand on is in headers under
 `<ns>/search/moves/` where a build's moves may want it: facility location's shortlists and the
-add and pull steps of its swap move, with the pull step as a move of its own
-(`fl/search/moves/facility_plan.hpp`), tournament scheduling's team-count targets
+add and pull steps of its swap move (`fl/search/moves/facility_plan.hpp`; the pull step
+as a move of its own is `fl/search/moves/open_facility_move.hpp`), tournament scheduling's team-count targets
 (`ts/search/moves/team_count_targets.hpp`), employee scheduling's eligible employees per shift
 (`es/search/moves/eligible_employees.hpp`) and its window swap move
 (`es/search/moves/window_swap.hpp`), and project job scheduling's serial schedule decoder, by

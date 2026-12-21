@@ -22,6 +22,7 @@
 #include "optimaru/insert/repair.hpp"
 #include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/ruin/pool.hpp"
+#include "optimaru/search/strategies/paired_ruin_recreate_move.hpp"
 #include "optimaru/search/strategies/ruin_recreate_move.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"

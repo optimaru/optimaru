@@ -227,8 +227,9 @@ part of the use case's share.
   ([`kempe_chain.hpp`](../core/optimaru/search/moves/kempe_chain.hpp)), is drawn only where
   a use case registers it ([A Kempe chain move](extending.md#a-kempe-chain-move)).
   `Solver::add_ruin_recreate_move` makes one of these from a ruin and a repair, with no move
-  class (`PairedRuinRecreateMove`, beside the built-in destroy-repair move in
-  [`ruin_recreate_move.hpp`](../core/optimaru/search/strategies/ruin_recreate_move.hpp)); it
+  class (`PairedRuinRecreateMove`, in
+  [`paired_ruin_recreate_move.hpp`](../core/optimaru/search/strategies/paired_ruin_recreate_move.hpp),
+  beside the built-in destroy-repair move); it
   comes after the `add_move_operator` ones
   ([A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move)).
 - Settings: `config.custom_moves` (`share`, and the use case's switches).

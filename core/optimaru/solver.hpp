@@ -38,6 +38,7 @@
 #include "optimaru/insert/repair_pool.hpp"
 #include "optimaru/search/perturbation/stagnation_kick.hpp"
 #include "optimaru/search/ruin/pool.hpp"
+#include "optimaru/search/strategies/paired_ruin_recreate_move.hpp"
 #include "optimaru/search/strategies/ruin_recreate_move.hpp"
 #include "optimaru/select/schemes.hpp"
 #include "optimaru/search/strategies/strategies.hpp"
@@ -109,7 +110,7 @@ public:
     }
 
     // Register a ruin and a repair as one move of the caller's own
-    // (search/strategies/ruin_recreate_move.hpp, PairedRuinRecreateMove):
+    // (search/strategies/paired_ruin_recreate_move.hpp, PairedRuinRecreateMove):
     // every time the move table draws it, `ruin` picks a set sized by `size`
     // and `repair` puts it back, and the acceptor rules on the result like on
     // any move. `weight` is its part of the table as for add_move_operator; the
