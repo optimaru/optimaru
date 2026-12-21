@@ -8,9 +8,9 @@ namespace ta {
 
 // Full-recompute reference for the six constraints: walks every employee's
 // task list, recomputes the derived task fields and sums the four score
-// levels. It is the correctness
-// oracle for the incremental calculator (checked in the tests and under
-// ScoreChecks::ScoreChecks::Full) and the authoritative final scoring.
+// levels. It is the reference the default constraint assembly is checked
+// against (the tests), the final score of Solver::solve(solution) and
+// calculate_score; the search never calls it.
 class ScoreCalculator {
 public:
     // Recomputes every task's derived fields (employee, startTime) from

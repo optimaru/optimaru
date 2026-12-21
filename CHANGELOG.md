@@ -10,6 +10,17 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Task assigning has one scoring path.** `solve(solution)` without constraints now searches on
+  the default constraint assembly, as a solve with picks does, and its own incremental calculator
+  is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and
+  gives `calculate_score` and the final score). The five constraints that sum along an
+  employee's chain read one shared context, `detail::TaskChains`, which walks a candidate list
+  once per preview for all of them, and `unassignedTasksCost` answers previews, so the assembly
+  previews its moves. A step on the demo takes 608 cycles, down from 2,333 on the assembly and
+  634 on the old calculator, on the same scores; on the 20 benchmark instances the default
+  solve ties the old one or beats it at 10 s (19 ties, 1 better) and ties it on all 20 at 30 s.
+  The extending guide is measured again: step 5 now sets a default weight and adds the term to
+  the full recompute.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

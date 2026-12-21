@@ -1,7 +1,7 @@
 // Plugin-assembly (ta/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 300 random list
+//       reproduces the full recompute (ScoreCalculator) bit-for-bit on 300 random list
 //       layouts (unassigned tasks included)
 //   (b) incremental score == full recompute across 3000 random sequence moves
 //       driven through the engine's Editor protocol (plugin path)
@@ -21,6 +21,11 @@
 //       formula refused at reset on hard and on the below-hard medium and
 //       kept on soft, incremental == a fresh recompute over a random sequence
 //       walk and a ScoreChecks::Full solve with repeated, shifted components
+//   (k) move previews: the five chain components answer a preview from one
+//       walk of each candidate list (detail::TaskChains); every kind of
+//       preview equals the score of the move applied and scored afresh, on
+//       the default assembly, with shaped and re-weighted terms and with
+//       repeated components
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -132,11 +137,11 @@ Score scoreWith(DecomposedCalculator& calculator, TaskAssigningSolution& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute, on random list
+// (a) The default assembly == the full recompute (ScoreCalculator), on random list
 // layouts (some tasks deliberately left out of every list).
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     TaskAssigningSolution solution = buildRandomInstance(/*taskCount*/ 30, /*employeeCount*/ 6, 7);
 
     DecomposedCalculator calculator;
@@ -156,11 +161,11 @@ void verifyAssemblyParity() {
             solution.employees[list].tasks.push_back(t);
         }
         const Score plugin = scoreWith(calculator, solution);
-        const Score monolithic = ScoreCalculator::score(solution);
-        if (!(plugin == monolithic)) {
+        const Score full = ScoreCalculator::score(solution);
+        if (!(plugin == full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -464,7 +469,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(solution);
-        check(solution.score == recomputed, "plugin-reported score == monolithic full recompute");
+        check(solution.score == recomputed, "plugin-reported score == the full recompute");
         check(solution.score.soft0 == 0, "every task assigned after the solve");
     }
     std::printf("\n");
@@ -494,8 +499,8 @@ void verifyMediumLevel() {
     b.solution.employees[0].tasks.push_back(task);
     TaskAssigningSolution& s = b.solution;
 
-    const Score monolithic = ScoreCalculator::score(s);
-    checkScore("monolith: 1 missing skill, 2 unassigned, 40^2, 40", monolithic,
+    const Score full = ScoreCalculator::score(s);
+    checkScore("full recompute: 1 missing skill, 2 unassigned, 40^2, 40", full,
                Score{-1, -2, -1600, -40});
     {
         DecomposedCalculator calculator;
@@ -508,8 +513,8 @@ void verifyMediumLevel() {
         const auto levels = calculator.level_scores();
         check(levels.hard == -1 && levels.medium == -2.0 && levels.soft == -(1600.0 * 1e7 + 40.0),
               "levelScores() reports the three levels unfolded");
-        check(engine == toEngineScore(monolithic),
-              "the decomposed fold == the monolith's Score adapter");
+        check(engine == toEngineScore(full),
+              "the decomposed fold == the full recompute's Score adapter");
     }
     checkScore("unassignedTasksCost.hard(): 1 hard unit per task",
                scoreOf(defaultConstraints().hard("unassignedTasksCost"), s),
@@ -1055,6 +1060,152 @@ void verifyRepeatsAndOffsets() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (k) Move previews == the move applied and scored afresh.
+// -------------------------------------------------------------------------
+// One random preview of every kind the objective serves, on lists that may
+// hold unassigned tasks around them. Returns false when the drawn move does
+// not fit the lists (an empty list, say).
+bool previewAndApply(DecomposedCalculator& calculator, const TaskAssigningSolution& solution,
+                     std::mt19937_64& rng, optimaru::Score& previewed,
+                     TaskAssigningSolution& applied) {
+    const int employees = static_cast<int>(solution.employees.size());
+    auto sizeOf = [&](int e) { return static_cast<int>(solution.employees[e].tasks.size()); };
+    applied = solution;
+    auto list = [&](int e) -> std::vector<int>& { return applied.employees[e].tasks; };
+    const int l1 = static_cast<int>(rng() % employees);
+    const int l2 = static_cast<int>(rng() % employees);
+    switch (rng() % 5) {
+        case 0: {  // segment move, within or between lists
+            if (sizeOf(l1) == 0) return false;
+            const int start = static_cast<int>(rng() % sizeOf(l1));
+            const int len = 1 + static_cast<int>(rng() % std::min(3, sizeOf(l1) - start));
+            std::vector<int> segment(list(l1).begin() + start, list(l1).begin() + start + len);
+            list(l1).erase(list(l1).begin() + start, list(l1).begin() + start + len);
+            const int at = static_cast<int>(rng() % (list(l2).size() + 1));
+            list(l2).insert(list(l2).begin() + at, segment.begin(), segment.end());
+            return calculator.preview_segment_move(l1, start, len, l2, at, previewed);
+        }
+        case 1: {  // swap two elements
+            if (sizeOf(l1) == 0 || sizeOf(l2) == 0) return false;
+            const int p1 = static_cast<int>(rng() % sizeOf(l1));
+            const int p2 = static_cast<int>(rng() % sizeOf(l2));
+            if (l1 == l2 && p1 == p2) return false;
+            std::swap(list(l1)[p1], list(l2)[p2]);
+            return calculator.preview_swap(l1, p1, l2, p2, previewed);
+        }
+        case 2: {  // reverse a run
+            if (sizeOf(l1) < 2) return false;
+            const int first = static_cast<int>(rng() % (sizeOf(l1) - 1));
+            const int last = first + 1 + static_cast<int>(rng() % (sizeOf(l1) - first - 1));
+            std::reverse(list(l1).begin() + first, list(l1).begin() + last + 1);
+            return calculator.preview_reverse(l1, first, last, previewed);
+        }
+        case 3: {  // tail swap
+            if (l1 == l2) return false;
+            const int c1 = static_cast<int>(rng() % (sizeOf(l1) + 1));
+            const int c2 = static_cast<int>(rng() % (sizeOf(l2) + 1));
+            std::vector<int> tail1(list(l1).begin() + c1, list(l1).end());
+            std::vector<int> tail2(list(l2).begin() + c2, list(l2).end());
+            list(l1).resize(c1);
+            list(l2).resize(c2);
+            list(l1).insert(list(l1).end(), tail2.begin(), tail2.end());
+            list(l2).insert(list(l2).end(), tail1.begin(), tail1.end());
+            return calculator.preview_tail_swap(l1, c1, l2, c2, previewed);
+        }
+        default: {  // insert a task that is in no list
+            std::vector<char> placed(solution.tasks.size(), 0);
+            for (const Employee& employee : solution.employees)
+                for (int task : employee.tasks) placed[task] = 1;
+            std::vector<int> free;
+            for (std::size_t t = 0; t < placed.size(); ++t)
+                if (!placed[t]) free.push_back(static_cast<int>(t));
+            if (free.empty()) return false;
+            const int element = free[rng() % free.size()];
+            const int at = static_cast<int>(rng() % (sizeOf(l1) + 1));
+            list(l1).insert(list(l1).begin() + at, element);
+            return calculator.preview_insert(l1, at, element, previewed);
+        }
+    }
+}
+
+void verifyPreviews() {
+    std::printf("== (k) Move previews == the move applied ==\n");
+    struct Case {
+        const char* label;
+        std::function<ConstraintAssembly()> assembly;
+    };
+    const std::vector<Case> cases = {
+            {"default assembly", [] { return defaultConstraints(); }},
+            {"shaped and re-weighted terms",
+             [] {
+                 ConstraintAssembly assembly = defaultConstraints();
+                 assembly.exponent("criticalPriorityTaskEndTimeCost", 1.5);
+                 assembly.weight("requiredSkillCost", 3.0);
+                 assembly.weight("minorPriorityTaskEndTimeCost", 0.25);
+                 assembly.offset("majorPriorityTaskEndTimeCost", 40.0);
+                 return assembly;
+             }},
+            {"repeated components", [] { return repeatedAssembly(); }},
+    };
+    for (const Case& c : cases) {
+        TaskAssigningSolution solution =
+                buildRandomInstance(/*taskCount*/ 24, /*employeeCount*/ 5, 17);
+        std::mt19937_64 rng(29);
+        // Most tasks placed, some in no list.
+        for (int t = 0; t < static_cast<int>(solution.tasks.size()); ++t) {
+            if (rng() % 6 == 0) continue;
+            solution.employees[rng() % solution.employees.size()].tasks.push_back(t);
+        }
+        if (&c == &cases.front()) {
+            // detail::walkChain, for components of one's own, times the
+            // chain as the full recompute does.
+            TaskAssigningSolution timed = solution;
+            ScoreCalculator::updateShadowVariables(timed);
+            bool same = true;
+            for (int e = 0; e < static_cast<int>(timed.employees.size()); ++e) {
+                const std::vector<int>& tasks = timed.employees[e].tasks;
+                const Minutes end =
+                        detail::walkChain(timed, e, tasks, [&](int task, Minutes taskEnd) {
+                            same = same &&
+                                   taskEnd == timed.tasks[task].startTime +
+                                                      timed.taskDuration(timed.tasks[task], e);
+                        });
+                if (!tasks.empty()) {
+                    const Task& last = timed.tasks[tasks.back()];
+                    same = same && end == last.startTime + timed.taskDuration(last, e);
+                }
+            }
+            check(same, "walkChain() times every task as the full recompute does");
+        }
+        DecomposedCalculator calculator;
+        c.assembly().into(calculator);
+        calculator.rebuild(solution);
+        check(calculator.has_previews(), std::string(c.label) + ": previews are served");
+        int asked = 0;
+        int mismatches = 0;
+        for (int i = 0; i < 2000; ++i) {
+            optimaru::Score previewed;
+            TaskAssigningSolution applied;
+            if (!previewAndApply(calculator, solution, rng, previewed, applied)) continue;
+            ++asked;
+            DecomposedCalculator fresh;
+            c.assembly().into(fresh);
+            fresh.rebuild(applied);
+            if (!optimaru::scores_agree(previewed, fresh.score())) ++mismatches;
+            // Walk on: keep every third move, so the lists change shape.
+            if (i % 3 == 0) {
+                solution = applied;
+                calculator.rebuild(solution);
+            }
+        }
+        check(asked > 1000 && mismatches == 0,
+              std::string(c.label) + ": " + std::to_string(asked) +
+                      " previews of every kind == the move applied and scored afresh");
+    }
+    std::printf("\n");
+}
+
 }  // namespace
 
 int main() {
@@ -1069,6 +1220,7 @@ int main() {
     verifyRawCostsByHand();
     verifyCatalog();
     verifyRepeatsAndOffsets();
+    verifyPreviews();
 
     if (failures == 0) {
         std::printf("All task-assigning plugin checks PASSED.\n");

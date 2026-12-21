@@ -4,7 +4,7 @@
 #include <memory>
 #include <utility>
 
-#include "ta/score/incremental_calculator.hpp"
+#include "ta/constraints.hpp"
 #include "ta/score/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -88,15 +88,19 @@ void Solver::solve(TaskAssigningSolution& solution) {
 
     // Cheapest-insertion construction + late-acceptance local search over
     // the sequence moves (+ ALNS kicks), multi-start parallel when
-    // parallel_solver_count > 1. Each start gets its own calculator instance
-    // (the calculators are stateful).
+    // parallel_solver_count > 1. Each start scores on a default constraint
+    // assembly of its own (the assemblies are stateful).
     optimaru::Solver<TaskAssigningSolution> engine(
             buildEngineConfig(config_, solution, std::max(1, config_.parallel_solver_count)));
-    engine.solve_multistart(
-            solution, [] { return std::make_unique<TaskAssigningIncrementalScoreCalculator>(); });
+    engine.solve_multistart(solution, [] {
+        auto calculator = std::make_unique<DecomposedCalculator>();
+        addDefaultConstraints(*calculator);
+        return calculator;
+    });
 
-    // The authoritative final score — a full recompute that also re-derives
-    // the derived task fields (employee, startTime) on the best solution.
+    // The final score: the full recompute, which scores the six constraints
+    // at their default weights exactly as the default assembly does, and
+    // re-derives the task fields (employee, startTime) on the best solution.
     ScoreCalculator::score(solution);
 }
 

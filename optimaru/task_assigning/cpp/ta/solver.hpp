@@ -11,7 +11,7 @@
 namespace ta {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/. It
-// wires up the incremental score calculator and delegates solving to
+// scores on the constraint assembly (ta/constraints.hpp) and delegates solving to
 // optimaru::Solver<TaskAssigningSolution> (sequence variable: cheapest-insertion
 // construction + relocate/swap/2-opt/or-opt/tail-swap local search), with
 // the engine's adaptive ruin-and-recreate (ALNS) kicks enabled by default.

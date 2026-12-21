@@ -12,19 +12,13 @@ namespace ta {
 // level: the domain's below-hard medium fold (domain.hpp, kMediumFold) puts
 // one hard unit kMissingSkillUnit (10^9) engine-hard units above one
 // unassigned task, so the weight stays in plain hard units.
-struct RequiredSkillCost final : TaUnitConstraint {
+struct RequiredSkillCost final : detail::ChainTermConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit RequiredSkillCost(double weight = kDefaultWeight)
-        : TaUnitConstraint("requiredSkillCost", weight, kDefaultLevel) {}
-    double cost(const TaskAssigningSolution& solution, int unit,
-                const std::vector<int>& members) const override {
-        std::int64_t missing = 0;
-        for (int taskIndex : members)
-            missing += solution.missingSkillCount(solution.tasks[taskIndex], unit);
-        return static_cast<double>(missing);
-    }
+        : ChainTermConstraint("requiredSkillCost", weight, kDefaultLevel,
+                              detail::TaskChains::kMissingTerm) {}
 };
 
 }  // namespace ta
