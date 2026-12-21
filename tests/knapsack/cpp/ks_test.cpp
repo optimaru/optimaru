@@ -5,7 +5,9 @@
 //   (2) the assembly == full recompute across random flips, swaps and -1
 //       (undecided) transitions on random instances using every fact: the
 //       score and every constraint's raw total after each move, and every
-//       constraint non-zero at some point of the walk
+//       constraint non-zero at some point of the walk. ks_plugin_test (b)
+//       walks the same assembly; this one adds instances with every fact,
+//       undecided items and batches, and the non-zero check
 //   (3) the greedy construction (the reference expectations, ties, fixed items)
 //   (4) the solver: ScoreChecks::Full, brute-force optima, the zero budget with a
 //       seed, reproducibility under a step limit, multi-start, validation
@@ -196,17 +198,6 @@ std::vector<std::int64_t> catalogOrder(const RawCosts& raw) {
             -raw.value};
 }
 
-// The running raw totals of the default assembly, in the same order.
-std::vector<std::int64_t> runningTotals(const DecomposedCalculator& calculator) {
-    std::vector<std::int64_t> totals;
-    for (const auto& entry : calculator.constraint_costs()) {
-        double sum = 0.0;
-        for (double cost : entry.unit_costs) sum += cost;
-        totals.push_back(std::llround(sum));
-    }
-    return totals;
-}
-
 const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapacityCost",
                                      "mandatoryItemsCost",       "forbiddenItemsCost",
                                      "selectionGroupBoundsCost", "itemDependencyCost",
@@ -256,15 +247,15 @@ void verifyIncrementalWalk() {
             }
             const std::vector<std::int64_t> expected =
                     catalogOrder(ScoreCalculator::rawCosts(shadow));
-            const std::vector<std::int64_t> running = runningTotals(calculator);
+            const std::vector<double> running = rawTotals(calculator);
             for (int c = 0; c < 7; ++c) {
-                if (running[c] != expected[c] && ++costMismatches <= 3) {
+                // Exact: a total that drifted off a whole number fails.
+                if (running[c] != static_cast<double>(expected[c]) && ++costMismatches <= 3) {
                     std::printf(
-                            "  RAW COST MISMATCH seed %llu step %d %s: assembly=%lld "
+                            "  RAW COST MISMATCH seed %llu step %d %s: assembly=%.17g "
                             "full=%lld\n",
                             static_cast<unsigned long long>(seed), step, kCatalogNames[c],
-                            static_cast<long long>(running[c]),
-                            static_cast<long long>(expected[c]));
+                            running[c], static_cast<long long>(expected[c]));
                 }
                 if (expected[c] != 0) ++nonZero[c];
             }

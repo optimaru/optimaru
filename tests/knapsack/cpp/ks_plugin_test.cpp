@@ -57,17 +57,6 @@ Score scoreWith(DecomposedCalculator& calculator, KnapsackProblem& problem) {
     return calculator.score();
 }
 
-// One raw total per assembled component, in assembly order.
-std::vector<double> rawTotals(const DecomposedCalculator& calculator) {
-    std::vector<double> totals;
-    for (const auto& entry : calculator.constraint_costs()) {
-        double sum = 0.0;
-        for (double cost : entry.unit_costs) sum += cost;
-        totals.push_back(sum);
-    }
-    return totals;
-}
-
 // The raw totals the default assembly must report for `raw` (the hand-written
 // full recompute), in catalog order; the reward's raw cost is -value.
 std::vector<double> expectedTotals(const RawCosts& raw) {
@@ -100,8 +89,8 @@ void verifyAssemblyParity() {
         const Score plugin = scoreWith(calculator, p);
         const Score full = ScoreCalculator::score(p);
         if (!(plugin == full) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
-                        plugin.str().c_str(), full.str().c_str());
+            std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round, plugin.str().c_str(),
+                        full.str().c_str());
         }
         if (rawTotals(calculator) != expectedTotals(ScoreCalculator::rawCosts(p)) &&
             ++costMismatches <= 3)
