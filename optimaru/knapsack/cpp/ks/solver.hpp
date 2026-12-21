@@ -11,8 +11,8 @@
 namespace ks {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/: it
-// runs the domain construction (the greedy of construction.hpp), wires up the
-// incremental score calculator and delegates the search to
+// runs the domain construction (the greedy of construction.hpp), scores on the
+// default constraint assembly (or the caller's) and delegates the search to
 // optimaru::Solver<KnapsackProblem> — late acceptance over the built-in assignment
 // moves (a change move is a flip, a swap move trades a selected item for an
 // unselected one) and the domain's CoreRepackMove (ks/search/moves/moves.hpp), with the

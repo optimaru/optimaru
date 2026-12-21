@@ -1,16 +1,18 @@
-// Monolithic-path tests, engine test/ style: check() + a non-zero exit on any
+// Default-path tests, engine test/ style: check() + a non-zero exit on any
 // failure.
-//   (1) hand-calculated scores, each on the full recompute AND the
-//       incremental calculator: a positive and a zero case per constraint
-//   (2) incremental == full recompute across random flips, swaps and -1
+//   (1) hand-calculated scores, each on the full recompute AND the default
+//       constraint assembly: a positive and a zero case per constraint
+//   (2) the assembly == full recompute across random flips, swaps and -1
 //       (undecided) transitions on random instances using every fact: the
 //       score and every constraint's raw total after each move, and every
-//       constraint non-zero at some point of the walk
+//       constraint non-zero at some point of the walk. ks_plugin_test (b)
+//       walks the same assembly; this one adds instances with every fact,
+//       undecided items and batches, and the non-zero check
 //   (3) the greedy construction (the reference expectations, ties, fixed items)
 //   (4) the solver: ScoreChecks::Full, brute-force optima, the zero budget with a
 //       seed, reproducibility under a step limit, multi-start, validation
 //   (5) CoreRepackMove (ks/search/moves/moves.hpp): a move is worth more and within the
-//       capacity, incremental == full recompute after it and after its undo,
+//       capacity, the assembly == full recompute after it and after its undo,
 //       and the dynamic-programming optimum of plain knapsacks that the
 //       built-in moves leave short of
 #include <atomic>
@@ -25,9 +27,9 @@
 #include <string>
 #include <vector>
 
+#include "ks/constraints.hpp"
 #include "ks/construct/construction.hpp"
 #include "ks/model/domain.hpp"
-#include "ks/score/incremental_calculator.hpp"
 #include "ks/search/moves/moves.hpp"
 #include "ks/score/score_calculator.hpp"
 #include "ks/solver.hpp"
@@ -42,15 +44,16 @@ using namespace ks_test;
 
 namespace {
 
-// The full recompute and a freshly reset incremental calculator on the
-// current selection; checks that they agree and returns the full one.
+// The full recompute and a freshly reset default assembly on the current
+// selection; checks that they agree and returns the full one.
 Score scoreBothWays(KnapsackProblem& problem, const std::string& label) {
     const Score full = ScoreCalculator::score(problem);
-    KnapsackIncrementalScoreCalculator incremental;
-    incremental.rebuild(problem);
-    const Score fast = incremental.score();
+    DecomposedCalculator assembly;
+    addDefaultConstraints(assembly);
+    assembly.rebuild(problem);
+    const Score fast = assembly.score();
     if (!sameScore(full, fast)) {
-        check(false, label + ": incremental " + fast.str() + " != full " + full.str());
+        check(false, label + ": assembly " + fast.str() + " != full " + full.str());
     }
     return full;
 }
@@ -65,7 +68,7 @@ void expectScore(KnapsackProblem& problem, std::int64_t hard, double soft,
 // (1) Hand-calculated scores.
 // -------------------------------------------------------------------------
 void verifyHandCalculated() {
-    std::printf("== (1) Hand-calculated scores (full and incremental) ==\n");
+    std::printf("== (1) Hand-calculated scores (full and assembly) ==\n");
     {
         // A + C: weight 11 on capacity 10 -> 1 over; value 9 + 8 = 17.
         KnapsackProblem p = basicInstance();
@@ -181,7 +184,7 @@ void verifyHandCalculated() {
 }
 
 // -------------------------------------------------------------------------
-// (2) Incremental == full recompute on a random walk, per constraint.
+// (2) The assembly == full recompute on a random walk, per constraint.
 // -------------------------------------------------------------------------
 // The raw totals in catalog order (defaultConstraints()), the selected value
 // as the reward's raw cost (-value).
@@ -201,7 +204,7 @@ const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapaci
                                      "selectedValueCost"};
 
 void verifyIncrementalWalk() {
-    std::printf("== (2) Incremental == full recompute on random walks, per constraint ==\n");
+    std::printf("== (2) The assembly == full recompute on random walks, per constraint ==\n");
     int mismatches = 0;
     int costMismatches = 0;
     int nonZero[7] = {0, 0, 0, 0, 0, 0, 0};
@@ -209,7 +212,8 @@ void verifyIncrementalWalk() {
     for (std::uint64_t seed = 1; seed <= 6; ++seed) {
         KnapsackProblem p = randomInstance(12 + static_cast<int>(seed) * 4, seed, 0.1);
         ScoreCalculator::prepare(p);
-        KnapsackIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<KnapsackProblem> editor(p, calculator);
         KnapsackProblem shadow = p;
         std::mt19937_64 rng(seed * 101);
@@ -237,31 +241,31 @@ void verifyIncrementalWalk() {
             const Score full = ScoreCalculator::score(shadow);
             const Score incremental = editor.score();
             if (!sameScore(full, incremental) && ++mismatches <= 3) {
-                std::printf("  MISMATCH seed %llu step %d: incremental=%s full=%s\n",
+                std::printf("  MISMATCH seed %llu step %d: assembly=%s full=%s\n",
                             static_cast<unsigned long long>(seed), step, incremental.str().c_str(),
                             full.str().c_str());
             }
             const std::vector<std::int64_t> expected =
                     catalogOrder(ScoreCalculator::rawCosts(shadow));
-            const std::vector<std::int64_t> running = catalogOrder(calculator.totals());
+            const std::vector<double> running = rawTotals(calculator);
             for (int c = 0; c < 7; ++c) {
-                if (running[c] != expected[c] && ++costMismatches <= 3) {
+                // Exact: a total that drifted off a whole number fails.
+                if (running[c] != static_cast<double>(expected[c]) && ++costMismatches <= 3) {
                     std::printf(
-                            "  RAW COST MISMATCH seed %llu step %d %s: incremental=%lld "
+                            "  RAW COST MISMATCH seed %llu step %d %s: assembly=%.17g "
                             "full=%lld\n",
                             static_cast<unsigned long long>(seed), step, kCatalogNames[c],
-                            static_cast<long long>(running[c]),
-                            static_cast<long long>(expected[c]));
+                            running[c], static_cast<long long>(expected[c]));
                 }
                 if (expected[c] != 0) ++nonZero[c];
             }
         }
     }
     check(mismatches == 0,
-          std::to_string(steps) + " random moves, incremental score == full recompute");
+          std::to_string(steps) + " random moves, the assembly's score == full recompute");
     check(costMismatches == 0,
           std::to_string(steps) +
-                  " random moves, every constraint's incremental raw total == full recompute");
+                  " random moves, every constraint's running raw total == full recompute");
     for (int c = 0; c < 7; ++c) {
         check(nonZero[c] > 0, std::string(kCatalogNames[c]) + " is non-zero on " +
                                       std::to_string(nonZero[c]) + " of the walk's states");
@@ -548,7 +552,7 @@ void verifyCoreRepackMove() {
         // Through an Editor, as the engine drives it, from random feasible
         // selections of plain knapsacks: a move raises the value, stays
         // within the capacity, reports the items it flipped, leaves the
-        // incremental score equal to a full recompute, and its undo restores
+        // assembly's score equal to a full recompute, and its undo restores
         // the selection and the score. A selection over capacity is declined.
         int moves = 0, notBetter = 0, overCapacity = 0, badReport = 0, mismatches = 0;
         int undoMismatches = 0;
@@ -561,7 +565,8 @@ void verifyCoreRepackMove() {
             for (Item& item : p.items) {
                 if (item.isSelected() && rng() % 4 == 0) item.selected = kNotSelected;
             }
-            KnapsackIncrementalScoreCalculator calculator;
+            DecomposedCalculator calculator;
+            addDefaultConstraints(calculator);
             optimaru::Editor<KnapsackProblem> editor(p, calculator);
             optimaru::Neighborhoods nearby;
             const std::vector<int> noLists;
@@ -597,13 +602,14 @@ void verifyCoreRepackMove() {
         check(moves > 0 && notBetter == 0 && overCapacity == 0,
               std::to_string(moves) + " moves: each raises the value within the capacity");
         check(badReport == 0, "a move reports exactly the items it flipped");
-        check(mismatches == 0, "incremental == full recompute after a move");
+        check(mismatches == 0, "the assembly == full recompute after a move");
         check(undoMismatches == 0, "undo_last restores the selection and the score");
 
         KnapsackProblem over = plainKnapsack(40, 9);
         ScoreCalculator::prepare(over);
         for (Item& item : over.items) item.selected = kSelected;
-        KnapsackIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<KnapsackProblem> editor(over, calculator);
         optimaru::Neighborhoods nearby;
         const std::vector<int> noLists;
@@ -621,7 +627,8 @@ void verifyCoreRepackMove() {
         huge.capacity = std::numeric_limits<std::int64_t>::max() - 1;
         ScoreCalculator::prepare(huge);
         constructSelection(huge);
-        KnapsackIncrementalScoreCalculator hugeCalculator;
+        DecomposedCalculator hugeCalculator;
+        addDefaultConstraints(hugeCalculator);
         optimaru::Editor<KnapsackProblem> hugeEditor(huge, hugeCalculator);
         optimaru::OperatorContext<KnapsackProblem> hugeCtx{hugeEditor, nearby, noLists, noLists};
         CoreRepackMove hugeMove(huge);

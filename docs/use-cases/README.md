@@ -603,9 +603,10 @@ optimaru/<use case>/
         │   ├── score_calculator.*   full (reference) score
         │   └── incremental_calculator.*
         │                            tuned incremental score (default path;
-        │                            vehicle routing, task assigning and
-        │                            employee scheduling have none: they
-        │                            score on the constraint assembly)
+        │                            vehicle routing, task assigning,
+        │                            employee scheduling and knapsack have
+        │                            none: they score on the constraint
+        │                            assembly)
         ├── constraints/*_cost.hpp   one plugin component per constraint
         └── construct/, search/      only where the use case has its own
             (moves/), accept/        construction, moves or acceptor

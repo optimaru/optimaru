@@ -32,6 +32,15 @@ GitHub Pages copy of the docs is indexed again.
   either way on the others. The delta group's path without its table of shift pairs, which
   large rosters take, has a test of its own. The extending guide is measured again: step 5 adds
   the term to the full recompute only.
+- **Knapsack has one scoring path.** `solve(problem)` without constraints now searches on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator
+  is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and
+  gives `calculate_score` and the final score). The old calculator took about twice the steps
+  per second (2.21 against 1.03 million on n500), but on the 20 benchmark instances the default
+  solve before and after ends on the same value at 10 and 30 seconds, and on 19 of 20 at 2
+  seconds (one value lower by 1 of 34,532); on plain instances of 5,000 and 20,000 items both
+  reach the same value at 2 and 10 seconds. The extending guide is measured again: step 5 adds
+  the term to the full recompute only.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

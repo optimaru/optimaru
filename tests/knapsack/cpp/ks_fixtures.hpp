@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "ks/constraints.hpp"
 #include "ks/model/domain.hpp"
 #include "optimaru/testing/check.hpp"
 
@@ -23,6 +24,18 @@ using optimaru::testing::failures;
 
 inline bool sameScore(const Score& a, const Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
+}
+
+// One raw total per assembled component, in assembly order, as the assembly
+// keeps it (summed, not rounded).
+inline std::vector<double> rawTotals(const DecomposedCalculator& calculator) {
+    std::vector<double> totals;
+    for (const auto& entry : calculator.constraint_costs()) {
+        double sum = 0.0;
+        for (double cost : entry.unit_costs) sum += cost;
+        totals.push_back(sum);
+    }
+    return totals;
 }
 
 inline Item makeItem(const std::string& id, std::int64_t weight, std::int64_t value) {
