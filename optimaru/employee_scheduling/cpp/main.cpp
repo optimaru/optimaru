@@ -242,7 +242,7 @@ void solveDemo(int days, int shiftsPerDay, int seconds) {
 // recompute across a long random walk of change/swap moves, driven through
 // the engine's Editor protocol (before/set/after).
 // -------------------------------------------------------------------------
-void verifyIncremental() {
+void verifyDefaultAssembly() {
     std::printf("== Verifying incremental scoring == full recompute ==\n");
     EmployeeSchedule s = buildDemo(/*days*/ 6, /*shiftsPerDay*/ 4, /*seed*/ 7);
     const int employeeCount = static_cast<int>(s.employees.size());
@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
     int seconds = (argc > 3) ? std::atoi(argv[3]) : 3;
 
     verifyConstraints();
-    verifyIncremental();
+    verifyDefaultAssembly();
     solveDemo(days, shiftsPerDay, seconds);
 
     if (failures == 0) {

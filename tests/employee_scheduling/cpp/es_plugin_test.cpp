@@ -463,6 +463,48 @@ void verifyIncrementalEqualsFull() {
           std::to_string(steps) + " random moves: incremental matched the full recompute");
 }
 
+// The default assembly without the table of shift pairs, as on a roster too
+// large for it (EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes): every
+// delta walks the employee's shifts.
+void verifyWithoutPairTable() {
+    std::printf("== (c2) the default assembly without the pair table == full recompute ==\n");
+    const std::size_t budget = EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes;
+    EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = 0;
+    EmployeeSchedule s = buildRoster(5);
+    std::mt19937_64 rng(456);
+    randomAssignment(s, rng, /*allowUnassigned=*/true);
+    ScoreCalculator::prepare(s);
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    optimaru::Editor<EmployeeSchedule> editor(s, calc);
+    const int employees = static_cast<int>(s.employees.size());
+    const int shifts = static_cast<int>(s.shifts.size());
+    int mismatches = 0;
+    bool anyHard = false;
+    const int steps = 5000;
+    for (int step = 0; step < steps; ++step) {
+        const int shift = static_cast<int>(rng() % shifts);
+        if (rng() % 4 == 0) {
+            const int other = static_cast<int>(rng() % shifts);
+            const int a = s.shifts[shift].employeeIndex, b = s.shifts[other].employeeIndex;
+            editor.assign(shift, b);
+            editor.assign(other, a);
+        } else {
+            editor.assign(shift, static_cast<int>(rng() % (employees + 1)) - 1);
+        }
+        EmployeeSchedule shadow = s;
+        const Score full = ScoreCalculator::score(shadow);
+        anyHard = anyHard || full.hard != 0;
+        if (!sameScore(editor.score(), full) && ++mismatches <= 3)
+            std::printf("    step %d: assembly %s full %s\n", step, str(editor.score()).c_str(),
+                        str(full).c_str());
+    }
+    EmployeeAssignmentDeltaGroup::pairCacheBudgetBytes = budget;
+    check(mismatches == 0 && anyHard && calc.delta_group_count() == 1,
+          std::to_string(steps) + " random moves, the delta group without its pair table: " +
+                  "the default assembly == the full recompute");
+}
+
 // ---------------------------------------------------------------------------
 // (d) ScopedUnit metadata
 // ---------------------------------------------------------------------------
@@ -1009,6 +1051,7 @@ int main() {
     verifyDefaultAssemblyEqualsFull();
     verifyPinnedShifts();
     verifyIncrementalEqualsFull();
+    verifyWithoutPairTable();
     verifyScopedUnit();
     verifyLabels();
     verifyParallelFailureStopsWorkers();

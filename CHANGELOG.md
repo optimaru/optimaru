@@ -27,9 +27,11 @@ GitHub Pages copy of the docs is indexed again.
   recompute the assembly is checked against, and gives `calculate_score` and the final score).
   The old calculator took about 1.6 times the steps per second of the assembly (4.58 against
   2.89 million at the medium size), but both reach the same score at the same step count, and
-  at the same time the assembly ties or beats it on the 20 benchmark instances (10 s: 15 better,
-  5 ties; 30 s: 17 better, 3 ties; 1.2% and 1.3% better on average). The extending guide is
-  measured again: step 5 adds the term to the full recompute only.
+  `solve(schedule)` before and after ends on the same score on 17 to 20 of the 20 benchmark
+  rosters (with the default constraints) at 2, 10 and 30 seconds, and within 1.5 soft points
+  either way on the others. The delta group's path without its table of shift pairs, which
+  large rosters take, has a test of its own. The extending guide is measured again: step 5 adds
+  the term to the full recompute only.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

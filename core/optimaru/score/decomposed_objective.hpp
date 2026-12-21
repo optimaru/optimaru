@@ -1372,8 +1372,7 @@ public:
         return global_constraints_;
     }
 
-    // Units whose weighted hard cost is currently > 0, as an unordered list —
-    // the generic analog of the hand-written objective's penalizedEmployees(),
+    // Units whose weighted hard cost is currently > 0, as an unordered list,
     // for violation-guided move selection. O(1) maintenance per touched unit.
     const std::vector<int>& penalized_units() const { return penalized_; }
 
