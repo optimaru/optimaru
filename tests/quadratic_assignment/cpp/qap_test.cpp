@@ -296,16 +296,15 @@ void verifyAssemblyWalk() {
                 std::printf("  MISMATCH round %d step %d: assembly=%s full=%s\n", round, step,
                             incremental.str().c_str(), full.str().c_str());
             }
-            if (live.size() != reset.size()) {
-                if (++rawMismatches <= 3)
-                    std::printf("  RAW MISMATCH: %zu assembly totals, %zu recomputed\n",
-                                live.size(), reset.size());
-                continue;
+            if (live.size() != reset.size() && ++rawMismatches <= 3) {
+                std::printf("  RAW MISMATCH: %zu assembly totals, %zu recomputed\n", live.size(),
+                            reset.size());
             }
             for (std::size_t c = 0; c < reset.size(); ++c) {
-                if (live[c] != reset[c] && ++rawMismatches <= 3) {
+                if ((c >= live.size() || live[c] != reset[c]) && ++rawMismatches <= 3) {
                     std::printf("  RAW MISMATCH round %d step %d %s: assembly=%lld full=%lld\n",
-                                round, step, kConstraintNames[c], static_cast<long long>(live[c]),
+                                round, step, kConstraintNames[c],
+                                c < live.size() ? static_cast<long long>(live[c]) : -1LL,
                                 static_cast<long long>(reset[c]));
                 }
                 if (reset[c] != 0) ++nonZero[c];
