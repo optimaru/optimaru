@@ -85,12 +85,6 @@ std::vector<double> rawCosts(QuadraticAssignmentProblem& problem, const std::str
     return entry ? entry->unit_costs : std::vector<double>{};
 }
 
-double total(const std::vector<double>& costs) {
-    double sum = 0.0;
-    for (double cost : costs) sum += cost;
-    return sum;
-}
-
 // The shaped assembly variant (b) and (f) also run.
 ConstraintAssembly shapedAssembly() {
     return defaultConstraints()
