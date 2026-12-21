@@ -168,8 +168,9 @@ rejects an exponent other than 1).
   weight capacity only; decided items kept), matching the Python reference
   (`tests/knapsack/reference_knapsack.py`)
 - `score_calculator` — `prepare()` (validation + derived indexes) and the full
-  recompute (the reference)
-- `incremental_calculator` — O(resources + groups + dependencies of the item) per flip
+  recompute (the reference the default assembly is checked against, and the final
+  score of a default solve). Every solve searches on a constraint assembly: a flip
+  costs O(resources + groups + dependencies of the item)
 - `moves` — the domain's macro move, `CoreRepackMove` (`custom_moves.core_repack`, on by
   default). Sorted by value per weight, what is left to decide after the greedy sits
   in a narrow band around the first item the capacity leaves out, and an improving
@@ -198,15 +199,15 @@ ctest --test-dir build --output-on-failure --no-tests=error
 ```
 
 `ks_test`: per-constraint hand checks (positive and zero) on the full recompute and
-the incremental calculator, incremental == full recompute over random flip / swap /
+the default assembly, the assembly == full recompute over random flip / swap /
 undecided / batch moves (the score and every constraint's raw total after each move,
 with every constraint non-zero during the walk), the greedy cases, ScoreChecks::Full
 solves, brute-force optima (0/1 multidimensional instances and instances with every
 fact), the zero budget with a seed, determinism, multi-start and validation, and
-`CoreRepackMove`: a move raises the value within the capacity, incremental == full
+`CoreRepackMove`: a move raises the value within the capacity, the assembly == full
 recompute after it and after its undo, and plain knapsacks of 300 to 2,000 items end on
 their dynamic-programming optimum (the 1,320-item one within 0.05%).
-`ks_plugin_test`: default assembly == monolith bit for bit (score and raw totals),
+`ks_plugin_test`: default assembly == full recompute bit for bit (score and raw totals),
 plugin incremental == full recompute per constraint after each move, partial
 assemblies, overrides (exponent on the total, per-constraint hard rounding), raw
 costs by hand, a ScoreChecks::Full plugin solve, the catalog and the reward guards, and
@@ -257,7 +258,7 @@ Python reference-parity tests pin its results (and `with_initial_solution` uses 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

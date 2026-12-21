@@ -1,6 +1,6 @@
 # Knapsack: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its seven constraints are in the [guide](README.md).
@@ -11,15 +11,15 @@ the model and its seven constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | one C++ test case, the catalog in the tests, the Python reference scorer |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `unusedCapacityCost`, the capacity the selected items leave unused. It
 is the other side of `knapsackCapacityCost`, which charges the weight over the capacity, and it
 makes the search prefer a full knapsack. Every snippet below was compiled and run, and every figure
-measured, on optimaru 0.4.3, except the `idle_at_weight_zero()` of step 4 and the figures with it
-(and the seven alone they are compared with), on 0.5.1; a later change to the solver moves the
-figures, not the steps.
+measured, on optimaru 0.4.3, except the `idle_at_weight_zero()` of step 4, on 0.5.1, and step 5
+and every steps-per-second figure, on the release after 0.19.1, the first with one scoring path; a
+later change to the solver moves the figures, not the steps.
 
 ## How a selection is scored
 
@@ -31,19 +31,22 @@ pair of items all read the selected set as a whole. So all seven constraints are
 becomes selected or stops being selected, and is asked for its total at every score,
 whatever its weight, unless it declares that it may sit out at weight 0 (step 4).
 
-There are two scoring paths, and they give the same score for the same selection
-(`ks_plugin_test` checks it on 500 random selections):
+Every solve searches on an assembly of these components, in `cpp/ks/constraints/`:
 
 | | `knapsack.solve(problem)` | `knapsack.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ks/score/score_calculator.cpp` and `cpp/ks/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ks/constraints/` |
-| Constraints | the seven, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.2 million | 1.0 million |
+| Assembly | the default one, `defaultConstraints()` | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 1.03 million | 1.07 million with the seven defaults |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the seven defaults written out by hand. `ks_plugin_test` checks that it and
+the default assembly give the same score on 500 random selections, and
+`knapsack.calculate_score()` returns it.
+
 The speeds are n500 of the benchmark (500 items), 5 million steps, one thread of an
-Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work on the
-assembly. Step 5 moves a constraint to the monolithic calculators.
+Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 add a constraint to the
+default assembly at weight 0; step 5 gives it a weight and adds it to the full recompute.
 
 ## 1. Change a constraint that exists
 
@@ -181,7 +184,8 @@ position, so the new entry displaces none of their picks:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default score changes and the full recompute stays as it is. The default solve
+carries it all the same, as every solve that lists it does: step 4 lets it sit out.
 
 **3. The Python spec**, `optimaru/knapsack/constraints.py`:
 
@@ -263,8 +267,8 @@ Python tests, and they list more than a count. Update them:
 
 - `ks_plugin_test.cpp`, `expectedTotals()` and `kCatalogNames` with the two loops
   over them. The test compares every raw total of the default assembly with the
-  monolith's `RawCosts`, on 500 random selections and after each of 3,000 random
-  moves. The monolith has no total for an opt-in constraint, so compute one in the test
+  full recompute's `RawCosts`, on 500 random selections and after each of 3,000 random
+  moves. The full recompute has no total for a constraint at weight 0, so compute one in the test
   from the facts (the capacity minus `problem.totalWeight()`, floored at 0) at the
   constraint's place in `expectedTotals()`. The walk then checks the constraint's running total
   after every move, and that it is above 0 somewhere on the way.
@@ -331,11 +335,12 @@ score. So a constraint is cheap when the first two are. What to keep depends on 
 
 The example is the second row, and there is nothing left to cut: one addition per
 flip, one comparison per score. What the other way costs: the same constraint with a
-`cost()` that adds up the weights of all 500 items ran the assembly at 0.36 instead
+`cost()` that adds up the weights of all 500 items ran the assembly at 0.44 instead
 of 1.0 million steps per second, and it did so at weight 0 too: the engine tells every
 global constraint in the picks of every flip and asks it for its total at every score,
 whatever its weight, because a global may keep something that more than its own total
-reads. `get_constraints()` lists all eight, the example at weight 0.
+reads. `get_constraints()` lists all eight, the example at weight 0, and so does the default
+solve.
 
 **Let it sit out at weight 0.** A global may declare that the engine can leave it alone
 while its weight is 0 when nothing but its own `cost()` reads what it keeps and `reset()`
@@ -348,8 +353,8 @@ rebuilds all of that from the selection. The example qualifies; add to it:
 
 At weight 0 the engine then sends it no flip and does not ask for its total, and resets
 it before `knapsack.constraint_costs()` reports the raw total. With it,
-`get_constraints()` ran at 0.97 million steps per second, against 0.96 for the seven
-alone in the same build. A constraint without the override at weight 0 costs what it
+`get_constraints()` ran at 1.03 million steps per second, as the seven alone did in the same
+build. A constraint without the override at weight 0 costs what it
 costs at a weight (step 6), so leave such a constraint out of the picks when you do not
 use it.
 
@@ -360,7 +365,7 @@ a solve starts: `itemResources`, `itemGroups`, `mandatoryCount`, `forbiddenCount
 `dependenciesAsItem` and `dependenciesAsRequired` (`KnapsackProblem` in
 [`domain.hpp`](../../../optimaru/knapsack/cpp/ks/model/domain.hpp)). A flip then
 visits what the item refers to and nothing else. A constraint that needs another index
-adds it there, where the monolithic calculators can read it too (step 5), or builds
+adds it there, where the full recompute can read it too (step 5), or builds
 a table of its own in `reset()`. Under `full_assert` the engine rebuilds at every
 score, 12,877 times in 2,000 steps on the instance above, so a heavy `reset()` only
 slows a checked solve.
@@ -371,28 +376,26 @@ flips, and the total has to come back exactly. An `int64` sum does. Convert in
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`knapsack.solve(problem)` must score it, and it scores with the monolithic
-calculators: 2.2 times the steps per second of the assembly, and the only path that
-runs parallel starts. `ks_plugin_test` compares the default assembly with them on
-random selections, so it fails from the moment the weight is not 0 until both sides
-agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`knapsack.solve(problem)` searches on the default assembly, where the constraint already is,
+so the weight turns it on; it reports the full recompute's score, so the recompute has to add it
+too. `ks_plugin_test` compares the default assembly with the full recompute on random
+selections, so it fails from the moment the weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term**, in three files. Both calculators fill a `RawCosts`
-(`cpp/ks/score/score_calculator.hpp`), and the tests compare the two field by
+**2. The term**, in `cpp/ks/score/`. The full recompute fills a `RawCosts`
+(`score_calculator.hpp`), and the tests compare the assembly's totals with it field by
 field. Add the field there, and to its `operator==`:
 
 ```cpp
     std::int64_t capacityUnused = 0;     // unusedCapacityCost
 ```
 
-In `cpp/ks/score/score_calculator.cpp`, the full recompute, include the header, read the
-weight off the component (`kUnusedWeight`), and add it to the first `static_assert`
-and its level to the second. Then the total in `rawCosts()`, stored in
-`raw.capacityUnused`, and the term in `score()`:
+In `score_calculator.cpp`, include the header, read the weight off the component
+(`kUnusedWeight`), and add it to the first `static_assert` and its level to the second.
+Then the total in `rawCosts()`, stored in `raw.capacityUnused`, and the term in `score()`:
 
 ```cpp
     // soft 7. unusedCapacityCost: the other side of the same load.
@@ -403,32 +406,24 @@ and its level to the second. Then the total in `rawCosts()`, stored in
     score.soft = static_cast<double>(kValueWeight * raw.value - kUnusedWeight * raw.capacityUnused);
 ```
 
-In `cpp/ks/score/incremental_calculator.cpp`: the same include, weight and `static_assert`,
-the same line in `score()`, and the total in `totals()`:
-
-```cpp
-    raw.capacityUnused = load_ < problem_->capacity ? problem_->capacity - load_ : 0;
-```
-
-`flip()` stays as it is, because it already keeps `load_`. A constraint with an aggregate
-of its own adds a member, fills it in `rebuild()` and updates it in `flip()`, the way
-`groupCount_` and `groupViolation_` are kept. The default path ran at 2.2 million
-steps per second with the eighth constraint in it, as before.
+The search does not read the recompute: the default solve ran at 0.98 million steps per second
+with the eighth constraint at weight 1, as `get_constraints()` with it at weight 10 did in step 2.
 
 **3. The parity checks.** `expectedTotals()` in `ks_plugin_test.cpp` now reads
 `raw.capacityUnused`, and the row in `verifyCatalog()` has the weight 1.
 `catalogOrder()`, `kCatalogNames` and the loops of `verifyIncrementalWalk()` in
 `tests/knapsack/cpp/ks_test.cpp` get the eighth entry: that walk compares the
-incremental calculator with the full recompute, total by total. The Python reference
+default assembly with the full recompute, total by total. The Python reference
 gets the weight in `REFERENCE_DEFAULTS`, and
 `test_constraint_info_reports_the_cpp_defaults` the row.
 
 **4. What else moves.** With that done the parity checks pass on both sides, and
 every check that states a score at the defaults fails:
 
-- `ks_test`: 19 checks, the hand-computed scores of `verifyHandCalculated()` and the
-  empty problem of `verifySolver()`. "B+C fits, value 15" is now 14 soft, because B
-  and C leave 1 of the capacity unused;
+- `ks_test`: 20 checks, the hand-computed scores of `verifyHandCalculated()`, the
+  empty problem of `verifySolver()`, and the plain knapsacks that reach the
+  dynamic-programming optimum, which is no longer the best score. "B+C fits, value 15"
+  is now 14 soft, because B and C leave 1 of the capacity unused;
 - `ks_plugin_test`: the 7 checks of `verifyPartialAssemblies()`;
 - Python: five cases of `test_constraint_specs.py`
   (`test_constraint_costs_match_the_hand_calculation`, `test_level_can_be_flipped`,
@@ -463,23 +458,21 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {core.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines search on an assembly of the same components, so they end on the same score.
 
 | Measured on n500, median of three runs | Steps per second |
 | --- | --- |
-| default path, seven constraints | 2.20 million |
-| assembly, seven constraints | 1.02 million |
-| assembly, seven + the constraint of step 2 at weight 0 | 0.98 million |
-| assembly, seven + the constraint of step 2 at weight 10 | 1.01 million |
-| assembly, seven + the constraint with `idle_at_weight_zero()` (step 4) at weight 0 (the seven, 0.96) | 0.97 million |
-| assembly, the same constraint with a `cost()` over all items (step 4) | 0.36 million |
-| default path, eight constraints (step 5) | 2.22 million |
-| assembly, eight constraints (step 5) | 0.99 million |
+| default path, seven constraints | 1.03 million |
+| assembly, seven constraints | 1.07 million |
+| assembly, seven + the constraint of step 2 at weight 0 | 1.00 million |
+| assembly, seven + the constraint of step 2 at weight 10 | 0.99 million |
+| assembly, seven + the constraint with `idle_at_weight_zero()` (step 4) at weight 0 (the seven, 1.03) | 1.03 million |
+| assembly, the same constraint with a `cost()` over all items (step 4) | 0.44 million |
+| default path, eight constraints (step 5) | 0.98 million |
+| assembly, eight constraints (step 5) | 0.96 million |
 
-The row with `idle_at_weight_zero()` was taken on 0.5.1, next to the seven alone in the
-same build (in brackets): at weight 0 the constraint then costs a move nothing, so it is the
-speed of the assembly without it.
+The rows come from five builds, one for each state of the example, measured one after the
+other. The seven alone ran at 1.02 to 1.07 million in them, so differences below 5% are noise.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results
 at the same budget over several seeds, with and without it:
@@ -501,7 +494,7 @@ limit makes the lines repeatable, and on the assembly both solves take the same 
 
 Against CP-SAT at a fixed time: `uv run knapsack-compare --seconds 10 --workers 8` in
 `benchmarks/knapsack/cpsat` ([README](../../../benchmarks/knapsack/README.md)). It
-solves on the default path only, so it measures a constraint after step 5 and with the
+solves with the default constraints only, so it measures a constraint after step 5 and with the
 constraint in the CP-SAT model.
 
 ## What each step touched
@@ -516,7 +509,7 @@ constraint in the CP-SAT model.
 | `tests/knapsack/reference_knapsack.py` | | the constraint | | weight |
 | `docs/use-cases/knapsack/README.md`, `python.md` | | table row | | defaults |
 | `cpp/ks/score/score_calculator.hpp` | | | | `RawCosts` field |
-| `cpp/ks/score/score_calculator.cpp`, `incremental_calculator.cpp` | | | | the term |
+| `cpp/ks/score/score_calculator.cpp` | | | | the term |
 | `tests/knapsack/cpp/ks_test.cpp` | | | | totals, expected scores |
 | external-solver, `benchmarks/knapsack` | | the same constraint | | results |
 
