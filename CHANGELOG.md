@@ -332,7 +332,11 @@ Documentation site:
   `search/operators.hpp`, `search/move_extension.hpp`, `search/move_table.hpp`,
   `search/move_mix/*.hpp`, `search/moves/kempe_chain.hpp`, `search/ruin/sisr.hpp`,
   `search/strategies/ruin_recreate_step.hpp` and `paired_ruin_recreate_move.hpp`) are forwarding
-  headers for one release; include the new paths.
+  headers for one release; include the new paths. The other old `search/` and `select/` paths
+  moved without one: `search/moves/` is `move/small/`, `search/ruin/` is
+  `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is `move/strategies/` (the
+  ruin-and-recreate moves in its `ruin_recreate/`), `search/perturbation/` is `perturbation/` and
+  `select/` is `move/select/`.
 
 ## 0.19.1
 

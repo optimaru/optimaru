@@ -79,12 +79,12 @@ def test_forwarding_headers_only_forward():
     which exists and is not itself a forwarder; tests/engine/forwarding_headers_test.cpp
     includes every one, so they keep compiling."""
     engine = ROOT / "core" / "optimaru"
-    moved = re.compile(r"^// Moved to optimaru/(\S+)\.$", re.M)
+    moved = re.compile(r"^// Moved to optimaru/(\S+?\.hpp)\.", re.M)
     forwarders = {}
     for path in sorted(engine.rglob("*.hpp")):
         text = path.read_text()
         if "// Moved to optimaru/" in text:
-            forwarders[str(path.relative_to(engine))] = (text, moved.search(text.replace(". This", ".\n")))
+            forwarders[str(path.relative_to(engine))] = (text, moved.search(text))
     assert forwarders, "no forwarding headers: drop this test and forwarding_headers_test.cpp"
     test = (ROOT / "tests" / "engine" / "forwarding_headers_test.cpp").read_text()
     for old, (text, match) in forwarders.items():
