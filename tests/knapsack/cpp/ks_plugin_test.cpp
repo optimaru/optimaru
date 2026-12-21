@@ -1,7 +1,7 @@
 // Plugin-assembly (ks/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute bit-for-bit on 500 random
 //       assignments (including undecided items), and every raw total equals
 //       ScoreCalculator::rawCosts
 //   (b) incremental == full recompute across 3000 random moves driven
@@ -68,7 +68,7 @@ std::vector<double> rawTotals(const DecomposedCalculator& calculator) {
     return totals;
 }
 
-// The raw totals the default assembly must report for `raw` (the monolith's
+// The raw totals the default assembly must report for `raw` (the hand-written
 // full recompute), in catalog order; the reward's raw cost is -value.
 std::vector<double> expectedTotals(const RawCosts& raw) {
     return {static_cast<double>(raw.capacityOverflow),
@@ -86,10 +86,10 @@ const char* const kCatalogNames[] = {"knapsackCapacityCost",     "resourceCapaci
                                      "selectedValueCost"};
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     int mismatches = 0;
     int costMismatches = 0;
     const int rounds = 500;
@@ -98,10 +98,10 @@ void verifyAssemblyParity() {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score plugin = scoreWith(calculator, p);
-        const Score monolithic = ScoreCalculator::score(p);
-        if (!(plugin == monolithic) && ++mismatches <= 3) {
-            std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                        plugin.str().c_str(), monolithic.str().c_str());
+        const Score full = ScoreCalculator::score(p);
+        if (!(plugin == full) && ++mismatches <= 3) {
+            std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                        plugin.str().c_str(), full.str().c_str());
         }
         if (rawTotals(calculator) != expectedTotals(ScoreCalculator::rawCosts(p)) &&
             ++costMismatches <= 3)
@@ -339,7 +339,7 @@ void verifyFullAssertSolve() {
     if (!corrupted) {
         KnapsackProblem rescored = p;
         check(sameScore(p.score, ScoreCalculator::score(rescored)),
-              "plugin-reported score == monolithic full recompute");
+              "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -373,7 +373,7 @@ void verifyAssemblyBuilder() {
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, p), ScoreCalculator::score(p)),
-          "defaultConstraints() alone == the monolithic score");
+          "defaultConstraints() alone == the full recompute");
     bool threw = false;
     try {
         defaultConstraints().weight("knapsackCapacityCosts", 4);

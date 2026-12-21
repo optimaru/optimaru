@@ -7,11 +7,11 @@
 
 namespace ks {
 
-// The knapsack score, monolithic.
+// The knapsack score, written out by hand.
 //
 // score does a full recompute straight from the facts (it reads none
-// of the derived indexes) — the reference the incremental calculator and the
-// plugin assembly are checked against, in the tests and under ScoreChecks::Full.
+// of the derived indexes): the reference the default constraint assembly is
+// checked against in the tests, and the final score of solve(problem).
 //
 // Constraints (Score), the default assembly of ks/constraints.hpp at
 // the components' kDefaultWeight (every one 1):

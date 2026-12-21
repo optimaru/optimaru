@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "ks/construct/construction.hpp"
-#include "ks/score/incremental_calculator.hpp"
+#include "ks/constraints.hpp"
 #include "ks/search/moves/moves.hpp"
 #include "ks/score/score_calculator.hpp"
 #include "optimaru/solver.hpp"
@@ -117,11 +117,13 @@ void Solver::solve(KnapsackProblem& problem) {
         // its copy, which is what the starts are compared by.
         optimaru::solve_parallel_starts(
                 config_, problem, [seeded](const Config& config, KnapsackProblem& candidate, int) {
-                    KnapsackIncrementalScoreCalculator calculator;
+                    DecomposedCalculator calculator;
+                    addDefaultConstraints(calculator);
                     candidate.score = runEngine(config, candidate, calculator, seeded);
                 });
     }
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: the full recompute, which scores the default
+    // constraints exactly as the default assembly does.
     ScoreCalculator::score(problem);
 }
 

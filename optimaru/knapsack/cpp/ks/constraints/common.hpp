@@ -15,8 +15,8 @@ namespace ks {
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
 // The seven knapsack constraints, one small component each on the engine's
-// DecomposedObjective — the assembly path NEXT TO the monolithic
-// KnapsackIncrementalScoreCalculator, which stays the default fast path.
+// DecomposedObjective. Every solve searches on an assembly of them: the
+// default one (defaultConstraints()) or the caller's.
 //
 // Unit choice: the assignment shape's units are the two VALUES — unit 0 holds
 // the unselected items, unit 1 the selected ones (an undecided item, -1, is in
@@ -34,13 +34,13 @@ namespace ks {
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint_assembly.hpp; kDefaultWeight /
 // kDefaultLevel, the registry names and the cost sign (positive = penalty, 0 =
-// no violation) in docs/extending.md. The monolithic calculators read the same
+// no violation) in docs/extending.md. The full recompute reads the same
 // kDefaultWeight constants, so the default assembly scores bit-for-bit like
 // ScoreCalculator::score. selectedValueCost is a reward (raw <= 0, never
 // hard).
 //
 // Every component requires ScoreCalculator::prepare(problem) to have run
-// (both solve() overloads and the monolithic path call it).
+// (both solve() overloads and ScoreCalculator::score call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<KnapsackProblem>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<KnapsackProblem>;

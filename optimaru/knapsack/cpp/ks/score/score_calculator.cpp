@@ -33,7 +33,7 @@ static_assert(kCapacityWeight == KnapsackCapacityCost::kDefaultWeight &&
                       kGroupWeight == SelectionGroupBoundsCost::kDefaultWeight &&
                       kDependencyWeight == ItemDependencyCost::kDefaultWeight &&
                       kValueWeight == SelectedValueCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(KnapsackCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       ResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       MandatoryItemsCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -41,7 +41,7 @@ static_assert(KnapsackCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       SelectionGroupBoundsCost::kDefaultLevel == optimaru::Level::Hard &&
                       ItemDependencyCost::kDefaultLevel == optimaru::Level::Hard &&
                       SelectedValueCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes six hard constraints and a soft reward");
+              "the full recompute assumes six hard constraints and a soft reward");
 
 [[noreturn]] void invalid(const std::string& message) { throw std::invalid_argument(message); }
 
