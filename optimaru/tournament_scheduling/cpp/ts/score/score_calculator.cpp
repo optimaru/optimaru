@@ -1,12 +1,11 @@
 #include "ts/score/score_calculator.hpp"
 
-#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
 
-#include "ts/constraints.hpp"
 #include "optimaru/score/fairness.hpp"
+#include "ts/constraints.hpp"
 
 namespace ts {
 

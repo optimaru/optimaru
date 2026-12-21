@@ -2,6 +2,7 @@
 #define ES_CONSTRAINTS_SHIFT_COUNT_IMBALANCE_COST_HPP
 
 #include "es/constraints/common.hpp"
+#include "optimaru/score/fairness.hpp"
 
 namespace es {
 
@@ -44,9 +45,7 @@ struct ShiftCountImbalanceCost final : EsGlobalConstraint {
                            int, bool) override {
         on_unit_changed(s, unit, members);
     }
-    double cost() const override {
-        return ScoreCalculator::unfairnessFromAggregates(sum_, sumSq_, n_);
-    }
+    double cost() const override { return optimaru::unfairnessFromAggregates(sum_, sumSq_, n_); }
 
 private:
     std::vector<long> counts_;

@@ -4,6 +4,7 @@
 
 #include "ts/constraints.hpp"
 #include "ts/score/score_calculator.hpp"
+#include "optimaru/score/fairness.hpp"
 
 namespace ts {
 
@@ -130,9 +131,9 @@ Score TournamentSchedulingIncrementalScoreCalculator::score() {
                    kHardWeight<TeamUnavailabilityCost> * unavailHit_);
     score.soft = ScoreCalculator::combinedSoft(
             static_cast<double>(kMediumWeight<AssignmentCountImbalanceCost>) *
-                    ScoreCalculator::unfairnessFromAggregates(balSum_, balSumSq_, balN_),
+                    optimaru::unfairnessFromAggregates(balSum_, balSumSq_, balN_),
             static_cast<double>(kSoftWeight<ConfrontationCountImbalanceCost>) *
-                    ScoreCalculator::unfairnessFromAggregates(confSum_, confSumSq_, confN_));
+                    optimaru::unfairnessFromAggregates(confSum_, confSumSq_, confN_));
     return score;
 }
 

@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "es/score/score_calculator.hpp"
+#include "optimaru/score/fairness.hpp"
 
 namespace es {
 
@@ -268,12 +269,11 @@ Score EmployeeSchedulingIncrementalScoreCalculator::score() {
     if (balSum_ == shiftCount_ && balSumSq_ >= 0 &&
         static_cast<std::size_t>(balSumSq_) < unfairnessBySumSq_.size()) {
         double& cached = unfairnessBySumSq_[static_cast<std::size_t>(balSumSq_)];
-        if (cached < 0.0)
-            cached = ScoreCalculator::unfairnessFromAggregates(balSum_, balSumSq_, n_);
+        if (cached < 0.0) cached = optimaru::unfairnessFromAggregates(balSum_, balSumSq_, n_);
         unfairness = cached;
     } else {
         if (!unfairnessCached_ || cachedBalSum_ != balSum_ || cachedBalSumSq_ != balSumSq_) {
-            cachedUnfairness_ = ScoreCalculator::unfairnessFromAggregates(balSum_, balSumSq_, n_);
+            cachedUnfairness_ = optimaru::unfairnessFromAggregates(balSum_, balSumSq_, n_);
             cachedBalSum_ = balSum_;
             cachedBalSumSq_ = balSumSq_;
             unfairnessCached_ = true;

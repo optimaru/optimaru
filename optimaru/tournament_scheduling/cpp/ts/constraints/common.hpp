@@ -52,7 +52,7 @@ namespace ts {
 // medium component is `Level::Medium` at weight 1 in medium units; the
 // decomposed calculator keeps a separate medium accumulator and folds it with
 // that constant. Both unfairness values go through
-// ScoreCalculator::unfairnessFromAggregates, so an assembly of all four
+// optimaru::unfairnessFromAggregates, so an assembly of all four
 // reproduces the monolithic double bit-for-bit.
 //
 // The conventions every use case shares are described once: editing an

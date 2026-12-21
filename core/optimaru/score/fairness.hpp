@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 #ifndef OPTIMARU_SCORE_FAIRNESS_HPP
 #define OPTIMARU_SCORE_FAIRNESS_HPP
 
 #include <cmath>
 #include <cstdint>
+#include <type_traits>
 #include <vector>
 
 namespace optimaru {
@@ -58,6 +61,7 @@ inline double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sum
 // The same over a list of loads.
 template <typename Load>
 double unfairness(const std::vector<Load>& loads) {
+    static_assert(std::is_integral<Load>::value, "loads are whole counts");
     std::int64_t sum = 0;
     std::int64_t sumOfSquares = 0;
     for (const Load load : loads) {

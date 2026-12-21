@@ -1,6 +1,7 @@
 #ifndef ES_SCORE_CALCULATOR_HPP
 #define ES_SCORE_CALCULATOR_HPP
 
+#include <cstdint>
 #include <set>
 
 #include "es/model/domain.hpp"
@@ -57,7 +58,8 @@ public:
     // rounded to six significant figures, HALF_EVEN.
     static double unfairness(const std::vector<long>& loads);
     // Same, from running aggregates: sum of loads and sum of squared loads.
-    static double unfairnessFromAggregates(long sumOfLoads, long sumOfSquares, int itemCount);
+    static double unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
+                                           int itemCount);
 };
 
 }  // namespace es

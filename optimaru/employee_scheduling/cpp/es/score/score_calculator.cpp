@@ -1,7 +1,6 @@
 #include "es/score/score_calculator.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -143,7 +142,7 @@ std::int64_t ScoreCalculator::pairHardPenalty(const Shift& a, const Shift& b) {
     return p;
 }
 
-double ScoreCalculator::unfairnessFromAggregates(long sumOfLoads, long sumOfSquares,
+double ScoreCalculator::unfairnessFromAggregates(std::int64_t sumOfLoads, std::int64_t sumOfSquares,
                                                  int itemCount) {
     return optimaru::unfairnessFromAggregates(sumOfLoads, sumOfSquares, itemCount);
 }

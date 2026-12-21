@@ -4641,9 +4641,7 @@ void testMoveTable() {
 
 }  // namespace
 
-// OccupancyGrid: the pair total kept from joins and leaves equals the overlap
-// summed over every pair of members in one row, and a run is clipped to the
-// grid.
+// unfairness: the rounding to six significant figures and running sums against a recompute.
 void testFairness() {
     std::printf("== unfairness ==\n");
     using optimaru::unfairness;
@@ -4680,6 +4678,9 @@ void testFairness() {
     check(same, "500 running updates match a recompute");
 }
 
+// OccupancyGrid: the pair total kept from joins and leaves equals the overlap
+// summed over every pair of members in one row, and a run is clipped to the
+// grid.
 void testOccupancyGrid() {
     std::printf("== OccupancyGrid ==\n");
     struct Member {
