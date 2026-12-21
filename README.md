@@ -303,7 +303,7 @@ Then, in a real use case:
 
 | To add | You write | Guide |
 | --- | --- | --- |
-| A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/constraints/`, a line in `defaultConstraints()`, a spec class in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
+| A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/constraints/`, a line in `defaultConstraints()`, a spec class in a file of its own in `_constraints/`, listed in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
 | A move | one `MoveOperator` with `apply()` and `undo_last()`, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
 | A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
 | A ruin operator or a construction heuristic | a `RuinOperator` (alone, or paired with one repair as a move by `add_ruin_recreate_move()`), or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [A ruin and a repair as one move](docs/extending.md#a-ruin-and-a-repair-as-one-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
@@ -438,6 +438,7 @@ optimaru/                          the Python package (pip install optimaru)
 └── <use case>/                    24 subpackages, e.g. vehicle_routing/
     ├── __init__.py, models.py,    the Python API: solve, pydantic models,
     │   constraints.py, _core.pyi  constraint specs, stubs of the extension
+    ├── _constraints/              the spec classes, one per file
     └── cpp/
         ├── bindings.cpp           the pybind11 module optimaru.<use case>._core
         ├── <ns>/                  the core library, headers and sources side by side:

@@ -1,0 +1,22 @@
+from dataclasses import dataclass
+
+from ..._constraint import EnterpriseConstraint
+
+
+@dataclass(frozen=True)
+class TaskDeadlineCost(EnterpriseConstraint):
+    """Enterprise: minutes a task ends after its deadline. Default: soft, weight 1."""
+
+    name = "task_deadline_cost"
+    label_en = "Task deadline"
+    label_ko = "작업 마감"
+    description_en = (
+        "Minutes a task ends after its deadline in deadlines (minutes on the schedule's clock), such as a "
+        "service-level agreement. One unit of cost is one minute late; 0 means every listed task ends in time."
+    )
+    description_ko = (
+        "작업이 deadlines의 마감(일정과 같은 기준의 분) 뒤에 끝난 분입니다. 서비스 수준 약속 같은 마감에 씁니다. "
+        "1분 지연이 비용 1이며, 0이면 적은 작업이 모두 제때 끝납니다."
+    )
+    kinds = {"deadlines": "index_numbers"}
+    deadlines: tuple[tuple[int, float], ...] = ()  # (task, minute)

@@ -202,10 +202,13 @@ over the dirty lots, with a cache field `late` added to `LotCache` in `evaluator
 `ScoreCalculator::scoreOf` stays as it is: it lists the soft terms it weighs, and the
 new one is not among them, so no default score changes.
 
-**5. The Python spec**, `optimaru/semiconductor_scheduling/constraints.py`. The
+**5. The Python spec**, a file of its own (one spec class per file), `optimaru/semiconductor_scheduling/_constraints/late_lots_cost.py`. The
 docstring has to contain `Default:`, a test checks it:
 
 ```python
+from ..._constraint import Constraint
+
+
 class LateLotsCost(Constraint):
     """Number of late lots, whatever their delay. Default: soft, weight 0 (opt-in)."""
 
@@ -222,7 +225,7 @@ class LateLotsCost(Constraint):
     )
 ```
 
-**6. Its default instance**, in the same file: `late_lots_cost = LateLotsCost()` with
+**6. Its default instance**, in `optimaru/semiconductor_scheduling/constraints.py`: the import `from ._constraints.late_lots_cost import LateLotsCost`, `late_lots_cost = LateLotsCost()` with
 the other instances, that instance in `_DEFAULTS` before `makespan_cost`, and both
 names in `__all__`.
 
@@ -564,7 +567,7 @@ model.
 | `cpp/fab/constraints.hpp` | include, `emplace` | | | |
 | `cpp/fab/score/score_calculator.cpp` | `rawCostsOf()` | | | `scoreOf()` |
 | `cpp/fab/score/evaluator.cpp`, `evaluator.hpp` | `recost()`, cache field | | a new unit, if any | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/late_lots_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/semiconductor_scheduling/cpp/fab_fixtures.hpp` | | `kTermNames` | | |
 | `tests/semiconductor_scheduling/cpp/fab_test.cpp` | | case, count | | expected score |
 | `tests/semiconductor_scheduling/cpp/fab_plugin_test.cpp` | | cases, counts, weights | | expected scores, row |

@@ -164,10 +164,13 @@ A constraint has to be in that list for Python to see it. With `kDefaultWeight =
 is there and scores nothing until a caller gives it a weight, so no default solve
 changes.
 
-**3. The Python spec**, `optimaru/assembly_line_balancing/constraints.py`. A test
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/assembly_line_balancing/_constraints/late_work_cost.py`. A test
 looks for the word `Default:` in the docstring:
 
 ```python
+from ..._constraint import Constraint
+
+
 class LateWorkCost(Constraint):
     """Work placed late on the line: task duration times station index. Default: soft, weight 0 (opt-in)."""
 
@@ -184,7 +187,7 @@ class LateWorkCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `late_work_cost = LateWorkCost()`
+**4. Its default instance**, in `optimaru/assembly_line_balancing/constraints.py`: the import `from ._constraints.late_work_cost import LateWorkCost`, `late_work_cost = LateWorkCost()`
 with the other instances, that instance in `_DEFAULTS` before
 `workload_imbalance_cost` (the catalog order of edit 2), and both names in `__all__`, which
 stays sorted (`ruff check` refuses it otherwise).
@@ -533,7 +536,7 @@ stations used.
 | --- | --- | --- | --- | --- |
 | `cpp/alb/constraints/<subject>_cost.hpp` | new | | | weight |
 | `cpp/alb/constraints.hpp` | include, `visit` | the list in its comment | | the default in that list |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | lists in the docstring | | defaults in the docstrings |
+| `_constraints/late_work_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | lists in the docstring | | defaults in the docstrings |
 | `cpp/alb/score/score_calculator.hpp`, `cpp/alb/score/score_calculator.cpp` | | `RawCosts`, the raw total | | the weight in `score()` |
 | `tests/assembly_line_balancing/cpp/alb_fixtures.hpp` | | names, totals | | |
 | `tests/assembly_line_balancing/cpp/alb_plugin_test.cpp`, `alb_test.cpp` | | cases, counts | | expected scores |

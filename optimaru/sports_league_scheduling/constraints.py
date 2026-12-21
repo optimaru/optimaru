@@ -65,7 +65,23 @@ Module-level instance names use the same snake_case, so they match the strings
 `list_constraints()` prints.
 """
 
-from .._constraint import Constraint, Disruption, Level, Score, score_costs, select
+from .._constraint import Constraint, Level, Score, score_costs, select
+from .._constraint import Disruption as Disruption
+
+# The spec classes, one per file, in definition order: the order of the reference docs.
+# isort: off
+from ._constraints.team_conflict_cost import TeamConflictCost
+from ._constraints.consecutive_home_matches_cost import ConsecutiveHomeMatchesCost
+from ._constraints.consecutive_away_matches_cost import ConsecutiveAwayMatchesCost
+from ._constraints.repeat_match_on_next_day_cost import RepeatMatchOnNextDayCost
+from ._constraints.start_to_away_hop_cost import StartToAwayHopCost
+from ._constraints.home_to_away_hop_cost import HomeToAwayHopCost
+from ._constraints.away_to_away_hop_cost import AwayToAwayHopCost
+from ._constraints.away_to_home_hop_cost import AwayToHomeHopCost
+from ._constraints.away_to_end_hop_cost import AwayToEndHopCost
+from ._constraints.workday_classic_matches_cost import WorkdayClassicMatchesCost
+from ._constraints.disruption_cost import DisruptionCost
+# isort: on
 
 __all__ = [
     "AwayToAwayHopCost",
@@ -98,219 +114,6 @@ __all__ = [
 ]
 
 
-class TeamConflictCost(Constraint):
-    """Pairs of matches in the same round sharing at least one team. Default: hard, weight 1.
-
-    A pair sharing **both** teams (a fixture and its return) also counts once."""
-
-    name = "team_conflict_cost"
-    label_en = "Team conflict"
-    label_ko = "팀 일정 충돌"
-    description_en = (
-        "Pairs of matches in the same round that share a team; a pair sharing both teams counts once. "
-        "One unit of cost is one such pair; 0 means no team plays twice in a round."
-    )
-    description_ko = (
-        "같은 라운드에 열리면서 한 팀 이상이 겹치는 경기 쌍의 수이며, 두 팀이 모두 겹치는 쌍도 한 번만 셉니다. "
-        "해당 쌍마다 비용 1을 더하며, 0이면 한 라운드에 두 번 경기하는 팀이 없습니다."
-    )
-
-
-class ConsecutiveHomeMatchesCost(Constraint):
-    """Teams playing at home four or more rounds in a row. Default: hard, weight 1.
-
-    The cost is the whole run length (a run of 4 costs 4, not the excess over 3).
-    Several home matches in one round count once — what makes the run is the round
-    being there at all."""
-
-    name = "consecutive_home_matches_cost"
-    label_en = "Consecutive home matches"
-    label_ko = "연속 홈 경기"
-    description_en = (
-        "For each team, the full length of every run of four or more consecutive rounds played at home "
-        "(a run of 4 costs 4). One unit of cost is one round of such a run; "
-        "0 means no team plays at home more than three rounds in a row."
-    )
-    description_ko = (
-        "팀마다 네 라운드 이상 연속으로 홈 경기를 치르는 구간의 길이를 모두 더합니다(4연속이면 4). "
-        "그런 구간의 라운드 하나가 비용 1이며, 0이면 어느 팀도 세 라운드를 넘게 연속으로 홈 경기를 치르지 않습니다."
-    )
-
-
-class ConsecutiveAwayMatchesCost(Constraint):
-    """The away mirror of `consecutive_home_matches_cost`. Default: hard, weight 1.
-
-    This is the one that actually keeps teams from living on the road for weeks."""
-
-    name = "consecutive_away_matches_cost"
-    label_en = "Consecutive away matches"
-    label_ko = "연속 원정 경기"
-    description_en = (
-        "For each team, the full length of every run of four or more consecutive rounds played away "
-        "(a run of 4 costs 4). One unit of cost is one round of such a run; "
-        "0 means no team plays away more than three rounds in a row."
-    )
-    description_ko = (
-        "팀마다 네 라운드 이상 연속으로 원정 경기를 치르는 구간의 길이를 모두 더합니다(4연속이면 4). "
-        "그런 구간의 라운드 하나가 비용 1이며, 0이면 어느 팀도 세 라운드를 넘게 연속으로 원정 경기를 치르지 않습니다."
-    )
-
-
-class RepeatMatchOnNextDayCost(Constraint):
-    """Matches whose return fixture is played in the very next round. Default: hard, weight 1.
-
-    At most 1 point per match however many return fixtures are there."""
-
-    name = "repeat_match_on_next_day_cost"
-    label_en = "Return match in the next round"
-    label_ko = "다음 라운드 리턴 매치"
-    description_en = (
-        "Matches whose return fixture (home and away swapped) is played in the very next round, "
-        "counted at most once per match. One unit of cost is one such match; "
-        "0 means no return fixture follows immediately."
-    )
-    description_ko = (
-        "홈과 원정을 바꾼 리턴 매치가 바로 다음 라운드에 열리는 경기의 수이며, 경기마다 한 번만 셉니다. "
-        "해당 경기마다 비용 1을 더하며, 0이면 리턴 매치가 곧바로 이어지는 경우가 없습니다."
-    )
-
-
-class StartToAwayHopCost(Constraint):
-    """Km the away team travels from its home to a match in a round with no round index
-    right before it (the season's **first** round, or the first round after a gap in the
-    indices). Default: soft, weight 1."""
-
-    name = "start_to_away_hop_cost"
-    label_en = "Travel to the first round"
-    label_ko = "첫 라운드 원정 이동"
-    description_en = (
-        "Kilometres each away team travels from its home to a match in a round with no round index "
-        "right before it (the season's first round, or the first round after a gap in the indices). "
-        "One unit of cost is one kilometre; 0 means no such trip."
-    )
-    description_ko = (
-        "바로 앞 라운드 번호가 없는 라운드(시즌 첫 라운드, 또는 라운드 번호가 비는 구간 바로 뒤의 라운드)의 "
-        "경기마다 원정 팀이 연고지에서 경기장까지 이동하는 거리(km)를 더합니다. "
-        "1km가 비용 1이며, 0이면 그런 이동이 없습니다."
-    )
-
-
-class HomeToAwayHopCost(Constraint):
-    """Km traveled by a team going away in the round after a home match. Default: soft, weight 1.
-
-    For pairs (m1 in round i, m2 in i+1) with m2.away == m1.home,
-    dist(m1.home, m2.home) is charged."""
-
-    name = "home_to_away_hop_cost"
-    label_en = "Home-to-away travel"
-    label_ko = "홈에서 원정으로 이동"
-    description_en = (
-        "Kilometres a team travels from its home ground to the next host "
-        "when it plays at home in one round and away in the next. "
-        "One unit of cost is one kilometre; 0 means no such trip."
-    )
-    description_ko = (
-        "한 라운드를 홈에서 치르고 다음 라운드를 원정으로 치르는 팀이 연고지에서 다음 상대의 연고지까지 "
-        "이동하는 거리(km)를 더합니다. 1km가 비용 1이며, 0이면 그런 이동이 없습니다."
-    )
-
-
-class AwayToAwayHopCost(Constraint):
-    """Km a team on two consecutive away rounds travels from one home ground to the next.
-    Default: soft, weight 1."""
-
-    name = "away_to_away_hop_cost"
-    label_en = "Away-to-away travel"
-    label_ko = "원정에서 원정으로 이동"
-    description_en = (
-        "Kilometres a team playing away in two consecutive rounds travels straight from one host's ground "
-        "to the next. One unit of cost is one kilometre; 0 means no such trip."
-    )
-    description_ko = (
-        "두 라운드 연속으로 원정을 치르는 팀이 한 상대의 연고지에서 다음 상대의 연고지로 곧장 이동하는 "
-        "거리(km)를 더합니다. 1km가 비용 1이며, 0이면 그런 이동이 없습니다."
-    )
-
-
-class AwayToHomeHopCost(Constraint):
-    """Km a team playing at home after an away round travels back. Default: soft, weight 1.
-
-    The distance is dist(m1.home, m1.away) of the **earlier** match — it depends only on
-    m1, so the later match contributes the earlier match's distance, not its own."""
-
-    name = "away_to_home_hop_cost"
-    label_en = "Away-to-home travel"
-    label_ko = "원정에서 홈으로 이동"
-    description_en = (
-        "Kilometres a team travels back home when it plays away in one round and at home in the next "
-        "(the distance of the earlier away match). One unit of cost is one kilometre; 0 means no such trip."
-    )
-    description_ko = (
-        "한 라운드를 원정으로 치르고 다음 라운드를 홈에서 치르는 팀이 연고지로 돌아오는 거리(km, 앞선 원정 "
-        "경기의 거리)를 더합니다. 1km가 비용 1이며, 0이면 그런 이동이 없습니다."
-    )
-
-
-class AwayToEndHopCost(Constraint):
-    """Km the away team travels home after a match in a round with no round index right
-    after it (the season's **last** round, or the last round before a gap in the indices).
-    Default: soft, weight 1."""
-
-    name = "away_to_end_hop_cost"
-    label_en = "Travel home after the last round"
-    label_ko = "마지막 라운드 후 귀환 이동"
-    description_en = (
-        "Kilometres each away team travels home after a match in a round with no round index "
-        "right after it (the season's last round, or the last round before a gap in the indices). "
-        "One unit of cost is one kilometre; 0 means no such trip."
-    )
-    description_ko = (
-        "바로 다음 라운드 번호가 없는 라운드(시즌 마지막 라운드, 또는 라운드 번호가 비는 구간 바로 앞의 "
-        "라운드)의 경기마다 원정 팀이 연고지로 돌아가는 거리(km)를 더합니다. "
-        "1km가 비용 1이며, 0이면 그런 이동이 없습니다."
-    )
-
-
-class WorkdayClassicMatchesCost(Constraint):
-    """Derbies played in a round that is neither a weekend nor a holiday. Default: soft, weight 1000.
-
-    Expensive enough against the km travel terms that the search takes long detours
-    to put a derby on a Saturday."""
-
-    name = "workday_classic_matches_cost"
-    label_en = "Derby on a workday"
-    label_ko = "평일 더비 경기"
-    description_en = (
-        "Classic matches (derbies) played in a round that is neither a weekend nor a holiday. "
-        "One unit of cost is one such derby (default weight 1000); "
-        "0 means every derby is on a weekend or holiday."
-    )
-    description_ko = (
-        "주말도 공휴일도 아닌 라운드에 열리는 더비(클래식 매치)의 수입니다. "
-        "그런 더비 하나가 비용 1(기본 가중치 1000)이며, 0이면 모든 더비가 주말이나 공휴일에 열립니다."
-    )
-
-
-class DisruptionCost(Disruption):
-    """Matches in another round than in a reference plan (minimal-disruption replanning). Default: soft,
-    weight 1; in no default set.
-
-    ``DisruptionCost(reference=earlier)`` with ``earlier`` a solved `LeagueScheduleModel` (or its dict),
-    matched by match id (its rounds must be the problem's, in the same order); per round, the matches
-    the reference played in it that moved to another round, or were left unassigned."""
-
-    description_en = (
-        "Matches played in another round than in the reference plan, or left unassigned, counted at the round "
-        "they left. Matches the reference does not schedule never count; 0 means every match keeps its reference "
-        "round."
-    )
-    description_ko = (
-        "기준 계획과 다른 라운드에 배정되었거나 미배정으로 남은 경기의 수로, 경기가 떠난 라운드에서 "
-        "셉니다. 기준 계획에서 배정되지 않은 경기는 세지 않으며, 0이면 모든 경기가 기준 계획의 "
-        "라운드에 그대로 있습니다."
-    )
-
-
 #: Ready-made default instances (``team_conflict_cost`` is ``TeamConflictCost()``).
 start_to_away_hop_cost = StartToAwayHopCost()
 away_to_end_hop_cost = AwayToEndHopCost()
@@ -322,6 +125,7 @@ repeat_match_on_next_day_cost = RepeatMatchOnNextDayCost()
 home_to_away_hop_cost = HomeToAwayHopCost()
 away_to_away_hop_cost = AwayToAwayHopCost()
 away_to_home_hop_cost = AwayToHomeHopCost()
+
 #: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 

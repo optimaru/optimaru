@@ -192,9 +192,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/quadratic_assignment/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/quadratic_assignment/_constraints/unused_location_capacity_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class UnusedLocationCapacityCost(Constraint):
     """Location capacity beyond the demand standing there. Opt-in: soft, weight 0."""
 
@@ -214,7 +217,7 @@ class UnusedLocationCapacityCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `unused_location_capacity_cost =
+**4. Its default instance**, in `optimaru/quadratic_assignment/constraints.py`: the import `from ._constraints.unused_location_capacity_cost import UnusedLocationCapacityCost`, `unused_location_capacity_cost =
 UnusedLocationCapacityCost()` with the other instances, that instance in `_DEFAULTS`
 after `location_capacity_cost`, and both names in `__all__`.
 
@@ -575,7 +578,7 @@ capacities, so this constraint is 0 on them.
 | --- | --- | --- | --- | --- |
 | `cpp/qap/constraints/<subject>_cost.hpp` | new | | scope | weight |
 | `cpp/qap/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | the spec's text, counts |
+| `_constraints/unused_location_capacity_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the spec's text, counts |
 | `tests/quadratic_assignment/cpp/qap_plugin_test.cpp` | | case, totals, counts | scoped entries | totals, row |
 | `tests/quadratic_assignment/test_constraint_specs.py` | | lists, cases | `units` | row, expected scores |
 | `tests/quadratic_assignment/reference_quadratic_assignment.py` | | the constraint | | weight |

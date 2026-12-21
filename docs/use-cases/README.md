@@ -588,6 +588,7 @@ solution = optimaru.vehicle_routing.solve_request(request, constraints=picks)
 optimaru/<use case>/
 ├── __init__.py, models.py,          the Python API: solve, pydantic models,
 │   constraints.py, _core.pyi        constraint specs, extension stubs
+├── _constraints/                    the spec classes constraints.py lists, one per file
 └── cpp/
     ├── bindings.cpp                 pybind11 module optimaru.<use case>._core
     ├── CMakeLists.txt               core library, demo and C++ tests
@@ -617,7 +618,7 @@ tests/<use case>/
 docs/use-cases/<slug>/               README.md, python.md: its guide
 ```
 
-The constraint-spec base every `constraints.py` builds on is
+The constraint-spec base every spec class (in `_constraints/`, listed by `constraints.py`) builds on is
 [`optimaru/_constraint.py`](../../optimaru/_constraint.py), shared by all use cases.
 The two steps the `solve()` functions share, the keyword overrides on a copy of the
 config and the solver call, are in [`optimaru/_solve.py`](../../optimaru/_solve.py), and

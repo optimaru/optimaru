@@ -211,9 +211,12 @@ add one line to `detail::buildDefaultSet()`, after `NonPreferredPeriodCost`:
 order is the catalog order of `list_constraints()`: the CP-SAT reference's numbering,
 then the two structural constraints last. A constraint has to be in it for Python to see it.
 
-**3. The Python spec**, `optimaru/school_timetabling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/school_timetabling/_constraints/special_room_last_period_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class SpecialRoomLastPeriodCost(Constraint):
     """Special rooms taken in the last period of a day. Opt-in: soft, weight 0."""
 
@@ -230,7 +233,7 @@ class SpecialRoomLastPeriodCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `special_room_last_period_cost =
+**4. Its default instance**, in `optimaru/school_timetabling/constraints.py`: the import `from ._constraints.special_room_last_period_cost import SpecialRoomLastPeriodCost`, `special_room_last_period_cost =
 SpecialRoomLastPeriodCost()` with the other instances, that instance in `_DEFAULTS` at
 the same place as in `buildDefaultSet()`, and both names in `__all__`.
 
@@ -568,7 +571,7 @@ nothing about a canonical constraint. Partial timetabling is track 3
 | `cpp/st/constraints/<subject>_cost.hpp` | new | | table, scope | weight |
 | `cpp/st/canonical_constraints.hpp` | include, `add` | | | |
 | `cpp/st/score/objective_weights.hpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/special_room_last_period_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp` | | case, catalog | | catalog row |
 | `tests/school_timetabling/test_*.py` (four files) | | names, counts, weight dicts | | expected scores |
 | `docs/use-cases/school-timetabling/python.md`, `README.md` | | table row | | defaults |

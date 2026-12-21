@@ -1,0 +1,30 @@
+from dataclasses import dataclass
+
+from ..._constraint import EnterpriseConstraint
+
+
+@dataclass(frozen=True)
+class TeacherLunchBreakCost(EnterpriseConstraint):
+    """Enterprise: teaching days without a free period in the lunch window. Default: hard, weight 1."""
+
+    name = "teacher_lunch_break_cost"
+    label_en = "Teacher lunch break"
+    label_ko = "교사 점심 시간 보장"
+    description_en = (
+        "For each of the listed teachers (teacher ids; empty = every teacher) and each day they teach, 1 when fewer than "
+        "min_free of the periods first_period to last_period are free of lessons. One unit of cost is one day without a "
+        "lunch break; 0 means every listed teacher has min_free free periods in the window on each of their days."
+    )
+    description_ko = (
+        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, 수업이 있는 날에 first_period "
+        "교시부터 last_period 교시까지 중 수업 없는 교시가 min_free보다 적으면 1입니다. 점심을 못 "
+        "먹는 하루가 비용 1이며, 0이면 적은 교사가 출근하는 날마다 그 시간대에 min_free 교시 이상 비어 "
+        "있습니다."
+    )
+    kinds = {"teachers": "labels", "first_period": "count", "last_period": "count", "min_free": "count"}
+    default_level = "hard"
+    ordered = (("first_period", "last_period"),)
+    teachers: tuple[str, ...] = ()
+    first_period: int = 4
+    last_period: int = 5
+    min_free: int = 1

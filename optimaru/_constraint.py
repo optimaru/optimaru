@@ -3,9 +3,11 @@
 Every ``optimaru.<use case>.constraints`` module builds on it, so a constraint
 spec behaves the same way in every use case.
 
-A package's ``constraints.py`` builds on it::
+A package's spec classes build on it, one class per module of its private
+``_constraints/`` package, and its ``constraints.py`` lists them::
 
-    from .._constraint import Constraint, Score, score_costs, select
+    # optimaru/<use case>/_constraints/facility_capacity_cost.py
+    from ..._constraint import Constraint
 
     class FacilityCapacityCost(Constraint):
         name = "facility_capacity_cost"
@@ -13,6 +15,10 @@ A package's ``constraints.py`` builds on it::
         label_ko = "시설 용량"
         description_en = "..."
         description_ko = "..."
+
+    # optimaru/<use case>/constraints.py
+    from .._constraint import Score, score_costs, select
+    from ._constraints.facility_capacity_cost import FacilityCapacityCost
 
     facility_capacity_cost = FacilityCapacityCost()  # the ready-made FacilityCapacityCost()
     _DEFAULTS = (facility_capacity_cost, ...)

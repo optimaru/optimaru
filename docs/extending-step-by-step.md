@@ -361,7 +361,7 @@ A use case is the same code in fixed places. For a use case `<uc>` with the C++ 
 | `Shop`, `SolutionTraits<Shop>` | `optimaru/<uc>/cpp/<ns>/model/domain.hpp` |
 | `ConflictCost`, `LoadBalanceCost` | one file each: `optimaru/<uc>/cpp/<ns>/constraints/<subject>_cost.hpp`, on the use case's base in `constraints/common.hpp` |
 | `constraints()` | `defaultConstraints()` in `optimaru/<uc>/cpp/<ns>/constraints.hpp`, which is also what Python can pick from |
-| the knobs of step 1 | a spec class in `optimaru/<uc>/constraints.py` (`name`, labels, descriptions) and its default instance in `_DEFAULTS` |
+| the knobs of step 1 | a spec class in a file of its own, `optimaru/<uc>/_constraints/<subject>_cost.py` (`name`, labels, descriptions), and, in `optimaru/<uc>/constraints.py`, its import and its default instance in `_DEFAULTS` |
 | `LevelLoadMove` and `add_move_operator` | `optimaru/<uc>/cpp/<ns>/search/moves/`, registered in `registerMoves()` in `solver.cpp`, with a switch in the `custom_moves` group (`optimaru/_config.py`) |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 

@@ -182,9 +182,12 @@ order, so the constraint is the third row wherever its line goes. A constraint h
 nothing until a caller gives it a weight, so no default solve changes and the
 monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/tournament_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/tournament_scheduling/_constraints/consecutive_days_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class ConsecutiveDaysCost(Constraint):
     """Pairs of assignments one team has on two days in a row. Opt-in: soft, weight 0."""
 
@@ -201,7 +204,7 @@ class ConsecutiveDaysCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `consecutive_days_cost =
+**4. Its default instance**, in `optimaru/tournament_scheduling/constraints.py`: the import `from ._constraints.consecutive_days_cost import ConsecutiveDaysCost`, `consecutive_days_cost =
 ConsecutiveDaysCost()` with the other instances, that instance in `_DEFAULTS` after
 `team_unavailability_cost`, and both names in `__all__`. `_DEFAULTS` must be in
 catalog order: `test_weight_none_means_the_component_default` pairs
@@ -605,7 +608,7 @@ two builds.
 | --- | --- | --- | --- | --- |
 | `cpp/ts/constraints/<subject>_cost.hpp` | new | | table, delta | weight, `neighbourDays()` |
 | `cpp/ts/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/consecutive_days_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/tournament_scheduling/cpp/ts_plugin_test.cpp` | | two cases, counts | | the row, medium fixtures, team-count instance |
 | `tests/tournament_scheduling/test_constraint_specs.py` | | lists | | the row, the weights |
 | `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |

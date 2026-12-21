@@ -187,9 +187,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 weight, so no default score changes and the full recompute stays as it is. The default solve
 carries it all the same, as every solve that lists it does: step 4 lets it sit out.
 
-**3. The Python spec**, `optimaru/knapsack/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/knapsack/_constraints/unused_capacity_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class UnusedCapacityCost(Constraint):
     """Capacity the selection leaves unused. Opt-in: soft, weight 0."""
 
@@ -206,7 +209,7 @@ class UnusedCapacityCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `unused_capacity_cost =
+**4. Its default instance**, in `optimaru/knapsack/constraints.py`: the import `from ._constraints.unused_capacity_cost import UnusedCapacityCost`, `unused_capacity_cost =
 UnusedCapacityCost()` with the other instances, that instance in `_DEFAULTS` before
 `selected_value_cost`, and both names in `__all__`.
 
@@ -503,7 +506,7 @@ constraint in the CP-SAT model.
 | --- | --- | --- | --- | --- |
 | `cpp/ks/constraints/<subject>_cost.hpp` | new | | the totals it keeps, `idle_at_weight_zero()` | weight |
 | `cpp/ks/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/unused_capacity_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/knapsack/cpp/ks_plugin_test.cpp` | | case, totals, counts | | totals, row |
 | `tests/knapsack/test_constraint_specs.py` | | lists, cases | | row, expected scores |
 | `tests/knapsack/reference_knapsack.py` | | the constraint | | weight |

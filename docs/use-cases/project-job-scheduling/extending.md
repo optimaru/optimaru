@@ -177,9 +177,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/project_job_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/project_job_scheduling/_constraints/non_renewable_resource_usage_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class NonRenewableResourceUsageCost(Constraint):
     """Total use of the non-renewable resources, within capacity or not. Opt-in: soft, weight 0."""
 
@@ -197,7 +200,7 @@ class NonRenewableResourceUsageCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `non_renewable_resource_usage_cost =
+**4. Its default instance**, in `optimaru/project_job_scheduling/constraints.py`: the import `from ._constraints.non_renewable_resource_usage_cost import NonRenewableResourceUsageCost`, `non_renewable_resource_usage_cost =
 NonRenewableResourceUsageCost()` with the other instances, that instance at the end of
 `_DEFAULTS` (the order of `defaultConstraints()`), and both names in `__all__`.
 
@@ -551,7 +554,7 @@ default path, so they show a constraint after step 5.
 | --- | --- | --- | --- | --- |
 | `cpp/pjs/constraints/<subject>_cost.hpp` | new | | member-change total, `idle_at_weight_zero()` | weight |
 | `cpp/pjs/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/non_renewable_resource_usage_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp` | | cases, counts | | the row, expected scores |
 | `tests/project_job_scheduling/test_constraint_specs.py`, `test_constraints.py` | | lists | | the row, expected scores |
 | `docs/use-cases/project-job-scheduling/README.md`, `python.md` | | table row | | defaults |

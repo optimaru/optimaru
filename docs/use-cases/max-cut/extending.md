@@ -169,9 +169,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 weight, so no default solve changes and the monolithic calculators stay as they are.
 `partitionImbalanceCost` is such a constraint already.
 
-**3. The Python spec**, `optimaru/max_cut/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/max_cut/_constraints/uncut_edges_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class UncutEdgesCost(Constraint):
     """Edges with both endpoints on one side, counted. Opt-in: soft, weight 0."""
 
@@ -190,7 +193,7 @@ class UncutEdgesCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `uncut_edges_cost = UncutEdgesCost()`
+**4. Its default instance**, in `optimaru/max_cut/constraints.py`: the import `from ._constraints.uncut_edges_cost import UncutEdgesCost`, `uncut_edges_cost = UncutEdgesCost()`
 with the other instances, that instance in `_DEFAULTS` after
 `partition_size_bounds_cost`, and both names in `__all__`.
 
@@ -522,7 +525,7 @@ constraint in the CP-SAT model.
 | --- | --- | --- | --- | --- |
 | `cpp/mc/constraints/<subject>_cost.hpp` | new | | `on_reset`, delta | weight |
 | `cpp/mc/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/uncut_edges_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/max_cut/cpp/mc_plugin_test.cpp` | | case, costs, counts | | costs, row |
 | `tests/max_cut/test_constraint_specs.py` | | lists, cases | | row, expected scores |
 | `tests/max_cut/reference_max_cut.py` | | the constraint | | weight |

@@ -206,9 +206,12 @@ weight, so no solve changes and the monolithic calculators stay as they are. The
 catalog lists the unit constraints first and the globals after them, so the new
 constraint comes after `profilePreferredRequestCost` whatever line it is emplaced on.
 
-**3. The Python spec**, `optimaru/pickup_delivery/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/pickup_delivery/_constraints/ride_time_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class RideTimeCost(Constraint):
     """Seconds each request spends on board, pickup to dropoff. Default: soft, weight 0 (opt-in)."""
 
@@ -227,7 +230,7 @@ class RideTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `ride_time_cost = RideTimeCost()`
+**4. Its default instance**, in `optimaru/pickup_delivery/constraints.py`: the import `from ._constraints.ride_time_cost import RideTimeCost`, `ride_time_cost = RideTimeCost()`
 with the other instances, that instance in `_DEFAULTS` after
 `profile_preferred_request_cost` (`_DEFAULTS` is in `list_constraints()` order: the unit
 constraints, then the five globals), and both names in `__all__`.
@@ -598,7 +601,7 @@ defaults.
 | --- | --- | --- | --- | --- |
 | `cpp/pdp/constraints/<subject>_cost.hpp` | new | | `on_reset`, slots | weight |
 | `cpp/pdp/constraints.hpp` | include, `emplace` | | | |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
+| `_constraints/ride_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/pickup_delivery/cpp/pdp_plugin_test.cpp` | | cases, catalog row | | catalog row, expected soft scores |
 | `tests/pickup_delivery/test_constraint_specs.py` | | lists | | `EXPECTED_INFO` |
 | `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, "seven core constraints" |

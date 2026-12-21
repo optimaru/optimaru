@@ -178,9 +178,12 @@ A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes and the monolithic calculators stay as they are.
 
-**3. The Python spec**, `optimaru/facility_location/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/facility_location/_constraints/demand_distance_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class DemandDistanceCost(Constraint):
     """Distance (m) from each assigned consumer to its facility, times its demand. Opt-in: soft, weight 0."""
 
@@ -198,7 +201,7 @@ class DemandDistanceCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `demand_distance_cost =
+**4. Its default instance**, in `optimaru/facility_location/constraints.py`: the import `from ._constraints.demand_distance_cost import DemandDistanceCost`, `demand_distance_cost =
 DemandDistanceCost()` with the other instances, that instance at the end of
 `_DEFAULTS` (the order of `defaultConstraints()`), and both names in `__all__`.
 
@@ -497,7 +500,7 @@ default path only, so they measure a constraint after step 5.
 | --- | --- | --- | --- | --- |
 | `cpp/fl/constraints/<subject>_cost.hpp` | new | | `delta_cost` | weight |
 | `cpp/fl/constraints.hpp` | include, `emplace`, comment row | | | comment row |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/demand_distance_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/facility_location/cpp/fl_plugin_test.cpp` | | two cases, count, catalog row | | builder case, catalog row |
 | `tests/facility_location/test_constraint_specs.py` | | lists, info row, cases with the constraint picked | | default scores |
 | `docs/use-cases/facility-location/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |

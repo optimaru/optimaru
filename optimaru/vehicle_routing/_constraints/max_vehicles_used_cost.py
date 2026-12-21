@@ -1,0 +1,26 @@
+from dataclasses import dataclass
+
+from ..._constraint import EnterpriseConstraint
+
+
+@dataclass(frozen=True)
+class MaxVehiclesUsedCost(EnterpriseConstraint):
+    """Enterprise: more vehicles on the road than allowed. Default: hard, weight 1."""
+
+    name = "max_vehicles_used_cost"
+    label_en = "Vehicles in use"
+    label_ko = "운행 차량 수 한도"
+    description_en = (
+        "Vehicles that serve at least one visit beyond value, counted over the listed vehicles (vehicles; not "
+        "set = every vehicle), such as only three of the hired trucks at once. One unit of cost is one vehicle "
+        "too many; 0 means at most value of the counted vehicles go out."
+    )
+    description_ko = (
+        "방문을 하나라도 맡은 차량이 value를 넘는 수입니다. vehicles에 적은 차량만(정하지 않으면 모든 차량) 셉니다. "
+        "용차는 세 대까지만 쓰는 경우 같은 때 씁니다. 초과한 차량 한 대가 비용 1이며, 0이면 대상 차량 가운데 value대 "
+        "이하만 나갑니다."
+    )
+    kinds = {"value": "count", "vehicles": "indices"}
+    default_level = "hard"
+    value: int = 1
+    vehicles: tuple[int, ...] | None = None

@@ -160,9 +160,12 @@ weight, so no default solve changes and the monolithic calculators stay as they 
 `list_constraints()` lists the per-job constraints first and the two global ones after them,
 wherever the `emplace` line sits.
 
-**3. The Python spec**, `optimaru/maintenance_scheduling/constraints.py`:
+**3. The Python spec**, a file of its own (one spec class per file), `optimaru/maintenance_scheduling/_constraints/weekend_span_cost.py`:
 
 ```python
+from ..._constraint import Constraint
+
+
 class WeekendSpanCost(Constraint):
     """Weekend days a job stays open across. Opt-in: soft, weight 0."""
 
@@ -180,7 +183,7 @@ class WeekendSpanCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in the same file: `weekend_span_cost = WeekendSpanCost()`
+**4. Its default instance**, in `optimaru/maintenance_scheduling/constraints.py`: the import `from ._constraints.weekend_span_cost import WeekendSpanCost`, `weekend_span_cost = WeekendSpanCost()`
 with the other instances, that instance in `_DEFAULTS` before `crew_conflict_cost` (the
 per-job constraints come first, the two globals last, as `list_constraints()` reports them),
 and both names in `__all__`.
@@ -479,7 +482,7 @@ Against CP-SAT: `uv run maintenance-scheduling-compare --seconds 10 --workers 8`
 | --- | --- | --- | --- | --- |
 | `cpp/mnt/constraints/<subject>_cost.hpp` | new | | table | weight |
 | `cpp/mnt/constraints.hpp` | include, `emplace` | | | the list in the comment |
-| `constraints.py` | spec, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/weekend_span_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp` | | cases, counts | | catalog row, builder |
 | `tests/maintenance_scheduling/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/maintenance-scheduling/README.md`, `python.md` | | table row | | defaults, score |
