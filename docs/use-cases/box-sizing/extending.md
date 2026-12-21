@@ -18,10 +18,10 @@ The steps build one example: `looseFitCost`, the number of shipments that leave 
 less than half full. Those are the ones that need filler and that a customer notices, and
 `voidVolumeCost` does not see them: it adds up litres, so a thousand shipments a little too
 loose weigh the same as a hundred that rattle. Every snippet below was compiled and run,
-and every figure measured, on the checkout that added this use case (after optimaru 0.8.0),
-except step 5 and every steps-per-second figure but one in step 4, on the release after
-0.19.1, the first with one scoring path; a later change to the solver moves the figures, not
-the steps.
+and every figure measured, on the checkout that added this use case (after optimaru 0.8.0).
+Step 5 and the steps-per-second figures (except the comparison of four deltas in step 4) were
+measured on the release after 0.19.1, the first with one scoring path. A later change to the
+solver moves the figures, not the steps.
 
 ## How an assignment is scored
 
@@ -336,8 +336,9 @@ A delta is asked for every parcel that moves, and again for each on the way back
 [`decomposed_objective.hpp`](../../../core/optimaru/score/decomposed_objective.hpp)). The
 same holds for the constraints that exist: with a delta on the four per-box constraints,
 the default assembly ran at 151 thousand steps per second at best where it ran at 163
-thousand without (measured on the checkout that added this use case). Where steps move one entity at a time and a unit holds hundreds, the delta
-wins: facility location's guide measures both cases.
+thousand without (measured on the checkout that added this use case). Where steps move one
+entity at a time and a unit holds hundreds, the delta wins: facility location's guide
+measures both cases.
 
 Three more things decide what a constraint costs.
 
@@ -479,7 +480,8 @@ taken and on how much they moved, and a solve with other constraints takes other
 
 Each figure is the median of five runs, the builds taking turns so that the load of the
 shared machine fell on all of them alike; runs of one build were within 10% of each other.
-The first three rows made the same moves, and so did the last four.
+The first three rows made the same moves, and so did the last four. The default path and
+the assembly of the same constraints are one assembly, so each pair differs only by noise.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after: solve

@@ -61,8 +61,9 @@ void checkScore(const std::string& label, BoxSizingProblem& problem, long long e
     addDefaultConstraints(calculator);
     calculator.rebuild(problem);
     const Score assembly = calculator.score();
+    // The hand cases use whole costs, so the two agree bit for bit.
     const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
-                    sameScore(assembly, full);
+                    assembly.hard == full.hard && assembly.soft == full.soft;
     std::printf("  [%s] %-52s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), full.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
@@ -199,11 +200,11 @@ void verifyIncremental() {
             const Score incremental = editor.score();
             BoxSizingProblem copy = p;
             const Score full = ScoreCalculator::score(copy);
-            // A fractional cost step leaves soft totals near 1e9 summed in
-            // another order: equal to 1e-12 of their size.
-            const bool same = incremental.hard == full.hard &&
-                              std::fabs(incremental.soft - full.soft) <=
-                                      1e-12 * std::max(1.0, std::fabs(full.soft));
+            // Whole costs agree bit for bit; a fractional cost step leaves
+            // soft totals near 1e9 summed in another order.
+            const bool same = costStep == 0.37 ? closeScore(incremental, full)
+                                               : incremental.hard == full.hard &&
+                                                         incremental.soft == full.soft;
             if (!same && ++mismatches <= 3)
                 std::printf("    step %d: assembly %s full %s\n", step, incremental.str().c_str(),
                             full.str().c_str());
@@ -502,9 +503,15 @@ struct MoveHarness {
     std::mt19937_64 rng{3};
 
     explicit MoveHarness(BoxSizingProblem& p)
-        : problem(p),
-          editor((ScoreCalculator::prepare(p), addDefaultConstraints(calculator), p), calculator),
-          ctx{editor, nearby, none, none} {}
+        : problem(p), editor(ready(p, calculator), calculator), ctx{editor, nearby, none, none} {}
+
+    // The problem prepared and the calculator filled, before the editor
+    // rebuilds it.
+    static BoxSizingProblem& ready(BoxSizingProblem& p, DecomposedCalculator& calculator) {
+        ScoreCalculator::prepare(p);
+        addDefaultConstraints(calculator);
+        return p;
+    }
 
     bool apply(optimaru::MoveOperator<BoxSizingProblem>& move) {
         std::vector<int> entities;

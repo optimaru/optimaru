@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "bs/accept/reheating_late_acceptance.hpp"
+#include "bs/constraints.hpp"
 #include "bs/construct/construction.hpp"
 #include "bs/model/pricing.hpp"
-#include "bs/constraints.hpp"
 #include "bs/score/score_calculator.hpp"
 #include "bs/search/moves/close_box_move.hpp"
 #include "bs/search/moves/open_box_move.hpp"
