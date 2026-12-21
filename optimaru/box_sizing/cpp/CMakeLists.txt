@@ -5,7 +5,6 @@ find_package(Threads REQUIRED)
 
 add_library(bs_core
     bs/score/score_calculator.cpp
-    bs/score/incremental_calculator.cpp
     bs/construct/construction.cpp
     bs/solver.cpp
 )
@@ -23,7 +22,7 @@ target_compile_options(bs_test PRIVATE -Wall -Wextra)
 
 # Plugin-assembly path (bs/constraints.hpp): the same score decomposed into
 # one component per constraint on the engine's DecomposedObjective, checked
-# against the monolithic calculators.
+# against the full recompute.
 add_executable(bs_plugin_test ${OPTIMARU_TESTS_DIR}/box_sizing/cpp/bs_plugin_test.cpp)
 target_link_libraries(bs_plugin_test PRIVATE bs_core)
 target_compile_options(bs_plugin_test PRIVATE -Wall -Wextra)

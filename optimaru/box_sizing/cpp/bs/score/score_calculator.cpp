@@ -18,7 +18,7 @@ namespace bs {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. The hard weights are integral, so the hard
 // level is computed exactly, in int64.
 constexpr auto kFitWeight = static_cast<std::int64_t>(ParcelFitCost::kDefaultWeight);
@@ -27,7 +27,7 @@ constexpr auto kLimitWeight = static_cast<std::int64_t>(BoxTypeLimitCost::kDefau
 static_assert(kFitWeight == ParcelFitCost::kDefaultWeight &&
                       kWeightWeight == BoxWeightCost::kDefaultWeight &&
                       kLimitWeight == BoxTypeLimitCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default hard weights");
+              "the full recompute assumes integral default hard weights");
 
 [[noreturn]] void refuse(const std::string& message) { throw std::invalid_argument(message); }
 

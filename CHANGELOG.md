@@ -41,6 +41,16 @@ GitHub Pages copy of the docs is indexed again.
   seconds (one value lower by 1 of 34,532); on plain instances of 5,000 and 20,000 items both
   reach the same value at 2 and 10 seconds. The extending guide is measured again: step 5 adds
   the term to the full recompute only.
+- **Box sizing has one scoring path.** `solve(problem)` without constraints now searches on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator
+  is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and
+  gives the final score). The old calculator took about twice the steps per second (1.80
+  million against 0.88 on the demo instance, 237 against 127 thousand on 1,000 parcel sizes,
+  24 against 16 thousand on 8,000), on the same scores at the same step count, and on the 20
+  benchmark instances the default solve before and after ends on the same result at 2 seconds
+  (two seeds) and 30 seconds. A default solve under `full_assert` with fractional box costs next to very large
+  voids can now report rounding, as a solve with picks already could. The extending guide is
+  measured again: step 5 adds the term to the full recompute only.
 - **One unfairness measure in the engine.** Employee scheduling and tournament scheduling each
   kept a copy of the load-balance measure (the root of the summed squared deviations, rounded to
   six significant figures). The copy is now `optimaru::unfairnessFromAggregates` and

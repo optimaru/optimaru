@@ -39,8 +39,8 @@ namespace bs {
 //   boxTypeLimitCost   hard, weight 1
 //   boxTypeCost        soft, weight 0 (opt-in: the fixed cost of one more size)
 //
-// This assembly scores like ScoreCalculator::score and the monolithic
-// incremental calculator (they read the same kDefaultWeight constants). It is
+// This assembly scores like ScoreCalculator::score (both read the same
+// kDefaultWeight constants), and every solve searches on it or the caller's. It is
 // also the domain's constraint catalog: constraint_info() reads the defaults
 // off it, so they live in the component constructors and nowhere else.
 //

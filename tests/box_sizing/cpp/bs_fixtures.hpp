@@ -3,6 +3,7 @@
 #ifndef BS_TEST_FIXTURES_HPP
 #define BS_TEST_FIXTURES_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -93,6 +94,13 @@ inline void addRates(bs::BoxSizingProblem& problem, std::int64_t divisor = 5000)
 
 inline bool sameScore(const bs::Score& a, const bs::Score& b) {
     return a.hard == b.hard && std::fabs(a.soft - b.soft) < 1e-9;
+}
+
+// Equal hard levels and soft levels equal to 1e-12 of their size: for soft
+// totals near 1e9 with fractional costs, summed in another order.
+inline bool closeScore(const bs::Score& a, const bs::Score& b) {
+    return a.hard == b.hard &&
+           std::fabs(a.soft - b.soft) <= 1e-12 * std::max(1.0, std::fabs(b.soft));
 }
 
 }  // namespace bs_fixtures

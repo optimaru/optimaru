@@ -2,8 +2,8 @@
 // failure):
 //   (a) every default constraint verified in isolation against hand-computed
 //       scores, a violating (positive) and a clean (zero) case each, through
-//       the monolithic ScoreCalculator AND the incremental calculator
-//   (b) incremental score == full recompute across a long random walk driven
+//       the full recompute (ScoreCalculator) AND the default assembly
+//   (b) the default assembly == full recompute across a long random walk driven
 //       through the engine's Editor protocol, with whole and fractional costs
 //   (c) what prepare() and a solve refuse
 //   (d) the greedy construction: the sizes it opens, the limit, seeds
@@ -34,7 +34,6 @@
 #include "bs/construct/construction.hpp"
 #include "bs/model/domain.hpp"
 #include "bs/model/pricing.hpp"
-#include "bs/score/incremental_calculator.hpp"
 #include "bs/score/score_calculator.hpp"
 #include "bs/search/moves/close_box_move.hpp"
 #include "bs/search/moves/open_box_move.hpp"
@@ -53,16 +52,18 @@ namespace {
 using optimaru::testing::check;
 using optimaru::testing::failures;
 
-// Both calculators on the same problem: the full recompute and a rebuild of
-// the incremental one.
+// Both scores of the same problem: the full recompute and a rebuild of the
+// default assembly.
 void checkScore(const std::string& label, BoxSizingProblem& problem, long long expectedHard,
                 double expectedSoft) {
     const Score full = ScoreCalculator::score(problem);
-    BoxSizingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     calculator.rebuild(problem);
-    const Score incremental = calculator.score();
+    const Score assembly = calculator.score();
+    // The hand cases use whole costs, so the two agree bit for bit.
     const bool ok = full.hard == expectedHard && std::fabs(full.soft - expectedSoft) < 1e-9 &&
-                    incremental == full;
+                    assembly.hard == full.hard && assembly.soft == full.soft;
     std::printf("  [%s] %-52s got=%s expected=%lldhard/%gsoft\n", ok ? "PASS" : "FAIL",
                 label.c_str(), full.str().c_str(), expectedHard, expectedSoft);
     if (!ok) ++failures;
@@ -177,15 +178,17 @@ void verifyConstraints() {
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental == full recompute on a random walk.
+// (b) The default assembly == full recompute on a random walk.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
-    std::printf("== (b) Incremental == full recompute ==\n");
+    std::printf("== (b) The default assembly == full recompute ==\n");
     for (double costStep : {0.0, 1.0, 0.37}) {
         BoxSizingProblem p = randomInstance(9, 40, 3, 5, costStep);
         p.boxes[2].required = true;
         p.boxes[1].maxWeight = 4000;
-        BoxSizingIncrementalScoreCalculator calculator;
+        ScoreCalculator::prepare(p);  // the indexes the components read
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Editor<BoxSizingProblem> editor(p, calculator);
         std::mt19937_64 rng(17);
         int mismatches = 0;
@@ -196,10 +199,18 @@ void verifyIncremental() {
             editor.assign(parcel, box);
             const Score incremental = editor.score();
             BoxSizingProblem copy = p;
-            if (!(incremental == ScoreCalculator::score(copy))) ++mismatches;
+            const Score full = ScoreCalculator::score(copy);
+            // Whole costs agree bit for bit; a fractional cost step leaves
+            // soft totals near 1e9 summed in another order.
+            const bool same = costStep == 0.37 ? closeScore(incremental, full)
+                                               : incremental.hard == full.hard &&
+                                                         incremental.soft == full.soft;
+            if (!same && ++mismatches <= 3)
+                std::printf("    step %d: assembly %s full %s\n", step, incremental.str().c_str(),
+                            full.str().c_str());
         }
         check(mismatches == 0, std::to_string(steps) + " random assignments, cost step " +
-                                       std::to_string(costStep) + ": identical scores");
+                                       std::to_string(costStep) + ": the same scores");
     }
     std::printf("\n");
 }
@@ -484,7 +495,7 @@ void verifyConstruction() {
 // -------------------------------------------------------------------------
 struct MoveHarness {
     BoxSizingProblem& problem;
-    BoxSizingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
     optimaru::Editor<BoxSizingProblem> editor;
     optimaru::Neighborhoods nearby;
     std::vector<int> none;
@@ -492,7 +503,15 @@ struct MoveHarness {
     std::mt19937_64 rng{3};
 
     explicit MoveHarness(BoxSizingProblem& p)
-        : problem(p), editor(p, calculator), ctx{editor, nearby, none, none} {}
+        : problem(p), editor(ready(p, calculator), calculator), ctx{editor, nearby, none, none} {}
+
+    // The problem prepared and the calculator filled, before the editor
+    // rebuilds it.
+    static BoxSizingProblem& ready(BoxSizingProblem& p, DecomposedCalculator& calculator) {
+        ScoreCalculator::prepare(p);
+        addDefaultConstraints(calculator);
+        return p;
+    }
 
     bool apply(optimaru::MoveOperator<BoxSizingProblem>& move) {
         std::vector<int> entities;

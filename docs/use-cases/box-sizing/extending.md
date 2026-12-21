@@ -1,6 +1,6 @@
 # Box sizing: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its eight constraints are in the [guide](README.md).
@@ -11,7 +11,7 @@ the model and its eight constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, four checks that count or list the catalog |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `looseFitCost`, the number of shipments that leave in a box
@@ -19,7 +19,9 @@ less than half full. Those are the ones that need filler and that a customer not
 `voidVolumeCost` does not see them: it adds up litres, so a thousand shipments a little too
 loose weigh the same as a hundred that rattle. Every snippet below was compiled and run,
 and every figure measured, on the checkout that added this use case (after optimaru 0.8.0).
-A later change to the solver moves the figures, not the steps.
+Step 5 and the steps-per-second figures (except the comparison of four deltas in step 4) were
+measured on the release after 0.19.1, the first with one scoring path. A later change to the
+solver moves the figures, not the steps.
 
 ## How an assignment is scored
 
@@ -29,19 +31,23 @@ scores nothing. A change move touches one parcel; the moves on the set of sizes
 (`CloseBoxMove`, `OpenBoxMove`, `SwapBoxMove`) move many parcels in one batch, so many
 members leave and join in one step.
 
-There are two scoring paths, and they give the same score for the same assignment
-(`bs_plugin_test` checks it on 900 random assignments):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/bs/constraints/`:
 
 | | `bs.solve(problem)` | `bs.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/bs/score/score_calculator.cpp` and `cpp/bs/score/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/bs/constraints/` |
-| Constraints | the eight, at their defaults (so five score) | the ones you list, with your knobs |
-| Steps per second | 333 thousand | 163 thousand |
+| Assembly | the default one, `defaultConstraints()`: the eight, at their defaults (so five score) | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bs/score/score_calculator.cpp` | your assembly's |
+| Steps per second | 140 thousand | 140 thousand with the eight defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
+
+The full recompute is the default constraints written out by hand. `bs_plugin_test` checks
+that it and the default assembly give the same score on 900 random assignments.
 
 The speeds are the instance of step 1 (1,000 parcel sizes, 24 candidate boxes, six box
 types), a million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
-Steps 1 to 4 work on the assembly. Step 5 moves a constraint to the monolithic calculators.
+Steps 1 to 4 add a constraint to the default assembly at weight 0; step 5 gives it a weight
+and adds it to the full recompute.
 
 ## 1. Change a constraint that exists
 
@@ -161,7 +167,7 @@ row to the comment that lists the set, and add one line to `defaultConstraints()
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, `optimaru/box_sizing/constraints.py`:
 
@@ -319,19 +325,20 @@ instance of step 1:
 
 | | Thousand steps per second |
 | --- | ---: |
-| `term()` alone | 136 |
-| with `delta_cost()` | 124 |
+| `term()` alone | 119 |
+| with `delta_cost()` | 112 |
 
-The delta is 9% slower, and that is why the bases here do not have one. Three steps in
+The delta is 6% slower, and that is why the bases here do not have one. Three steps in
 four of this search are moves on the set of sizes, which move hundreds of parcels in one
 batch. A constraint with `cost()` alone is asked once per touched box when the batch ends,
 and when the move is turned down the engine puts back the costs it saved and asks nothing.
 A delta is asked for every parcel that moves, and again for each on the way back (see
 [`decomposed_objective.hpp`](../../../core/optimaru/score/decomposed_objective.hpp)). The
 same holds for the constraints that exist: with a delta on the four per-box constraints,
-the default assembly ran at 151 thousand steps per second at best where it runs at 163
-thousand. Where steps move one entity at a time and a unit holds hundreds, the delta
-wins: facility location's guide measures both cases.
+the default assembly ran at 151 thousand steps per second at best where it ran at 163
+thousand without (measured on the checkout that added this use case). Where steps move one
+entity at a time and a unit holds hundreds, the delta wins: facility location's guide
+measures both cases.
 
 Three more things decide what a constraint costs.
 
@@ -342,11 +349,10 @@ the solve starts (and on every step under `full_assert`); call the base's first:
 `PerParcelConstraint::on_reset(problem);`.
 
 **A constraint at weight 0 costs a move nothing.** The assembly asks a unit constraint
-at weight 0 only when a solve starts and when `bs.constraint_costs()` reports it: on the
-version this guide was measured on, `get_constraints()` with the example returned seven
-constraints, and a solve with them ran at 160 thousand steps per second where the six ran
-at 163 thousand, which is within what two runs of the same build differ by.
-`board_area_cost` and `shipping_cost`, added since at weight 0, are the same case. A global at
+at weight 0 only when a solve starts and when `bs.constraint_costs()` reports it:
+`get_constraints()` with the example returns nine constraints, and a solve with them ran at
+141 thousand steps per second, as the eight without it did. `board_area_cost` and
+`shipping_cost`, at weight 0 by default, are the same case. A global at
 weight 0 is still sent every change, unless it declares `idle_at_weight_zero()` as
 `BoxTypeCount` does. `bs.solve(problem)` is not affected.
 
@@ -356,26 +362,24 @@ stay exact and a hard total is never rounded. Compute in `int64` and return
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`bs.solve(problem)` must score it, and `bs.solve(problem)` scores with the
-monolithic calculators: twice the steps per second of the assembly, and the only path
-that runs parallel starts.
-
-`bs_plugin_test` compares the default assembly with the monolithic calculators on
-random assignments, so it fails from the moment the weight is not 0 until both
-sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
+`bs.solve(problem)` searches on the default assembly, where the constraint already is,
+so the weight turns it on; it reports the full recompute's score, so the recompute has to
+add it too. `bs_plugin_test` compares the default assembly with the full recompute on
+random assignments, so it fails from the moment the weight is not 0 until both sides
+agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 10000000.0;`
 (ten litres of air per loose shipment, the weight of step 2).
 
-**2. The term, twice.** Both files include the header.
-
-`cpp/bs/score/score_calculator.cpp` is the full recompute. It adds the soft level up box
-by box, in the order the assembly does, so that a fractional `cost` gives the same
-double on both paths. Keep the new total per box, and add it after the box's cost:
+**2. The term**, in `cpp/bs/score/score_calculator.cpp`, the full recompute. It adds the
+soft level up box by box, in the order the assembly does, so that a fractional `cost`
+gives the same double on both. Include the header, keep the new total per box, and add it
+after the box's cost:
 
 ```cpp
     std::vector<std::int64_t> looseOfBox(boxCount, 0);
+    const LooseFitCost looseFit;
 ```
 
 ```cpp
@@ -386,30 +390,11 @@ double on both paths. Keep the new total per box, and add it after the box's cos
         soft += LooseFitCost::kDefaultWeight * static_cast<double>(looseOfBox[b]);
 ```
 
-with `const LooseFitCost looseFit;` before the loop over the parcels:
-the component's own `term()` is the one definition of the cost.
-
-`cpp/bs/score/incremental_calculator.cpp` keeps the same per-box totals. Declare
-`std::vector<std::int64_t> looseOfBox_;`, `std::int64_t loose_ = 0;` and
-`LooseFitCost looseFit_;` in `cpp/bs/score/incremental_calculator.hpp`, reset the two totals
-in `rebuild()`, keep them in `insert()` (and, with `-=`, in `retract()`):
-
-```cpp
-    const auto count = static_cast<std::int64_t>(looseFit_.term(*problem_, parcelIndex, boxIndex));
-    looseOfBox_[boxIndex] += count;  // soft 6: looseFitCost
-    loose_ += count;
-```
-
-and add them to both branches of `score()`: after the box's cost in the loop
-(`soft += LooseFitCost::kDefaultWeight * static_cast<double>(looseOfBox_[b]);`)
-and, in the branch without costs, to the one sum
-(`+ LooseFitCost::kDefaultWeight * static_cast<double>(loose_)`).
-
-That is all for a sum of per-parcel terms: the default path ran at 286 thousand
-steps per second with the seventh constraint in it, where the assembly of the same seven
-ran at 139 thousand. A constraint over the boxes in use is kept the way
-`boxTypeLimitCost` is: `insert()` and `retract()` move `boxTypes_` when a box's first
-parcel joins or its last one leaves.
+The component's own `term()` is the one definition of the cost. The search does not read
+the recompute: the default solve ran at 120 thousand steps per second with the constraint
+at ten litres, as `get_constraints()` with it at that weight did in step 4. A constraint
+over the boxes in use is counted the way `boxTypeLimitCost` is, from the boxes that hold a
+parcel or are required.
 
 **3. The prices.** A constraint that is on by default should also steer the construction
 and the moves, which price a size by `BoxRanking::unitPrice` (`model/pricing.hpp`). A cost
@@ -424,21 +409,25 @@ the group key and the group's price there.
 **4. What else moves.** A constraint that is on by default changes every default score.
 With the edits above the parity checks pass and these fail:
 
-- `bs_plugin_test`: the catalog row of step 3 (weight 0, off by default), and the scores
+- `bs_plugin_test`: the catalog row of step 3 (weight 0, off by default) and `info()`'s
+  description of the defaults, and the scores
   worked out by hand in `verifyOverrides()` ("the defaults", "boxCost x 1000, no void",
   "boxWeightCost soft at weight 2", the repeated `voidVolumeCost` pick): their one parcel
   fills a sixth of its box;
 - `bs_test`: "SwapBoxMove trades S for M at the limit and the score improves" (with the
   new cost the trade no longer pays), and the optima of the small instances, whose
   enumeration prices a parcel by the void and the box cost alone;
-- `tests/box_sizing/test_models.py`: `test_solve_takes_the_model_and_returns_a_solved_model`
-  and `test_json_round_trip_preserves_everything` (the plan and the score of the nested
-  problem); `test_solve.py`: `test_the_score_on_the_result_is_a_full_recompute` (the soft
+- `tests/box_sizing/test_models.py`: `test_solve_takes_the_model_and_returns_a_solved_model`,
+  `test_billed_weight_and_shipping_cost_are_reported_per_box` and
+  `test_json_round_trip_preserves_everything` (the plan and the score of the nested
+  problem); `test_initial_solution.py`:
+  `test_a_seed_with_more_sizes_than_the_limit_is_brought_under_it` (the plan);
+  `test_solve.py`: `test_the_score_on_the_result_is_a_full_recompute` (the soft
   score is no longer the void alone), `test_small_instances_are_solved_to_the_optimum` and
   `test_a_box_cost_moves_parcels_to_the_cheaper_box`;
 - the tables, the score formula and the counts in [README.md](README.md),
   [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `domain.hpp`,
-  `score_calculator.hpp`, `incremental_calculator.hpp` and `common.hpp`;
+  `score_calculator.hpp` and `common.hpp`;
 - the CP-SAT model the benchmark compares against,
   `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`: the same term in the price of a
   (group, box) pair, and a row in its tests. Without it
@@ -448,8 +437,8 @@ With the edits above the parity checks pass and these fail:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed. With
-`build_problem()` of step 1:
+**Steps per second.** The same number of steps with and without the picks, one seed and
+one start. With `build_problem()` of step 1:
 
 ```python
 import time
@@ -463,14 +452,15 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
+    config.run.parallel_solver_count = 1
     start = time.perf_counter()
     bs.solve(problem, config=config, constraints=picked)
     seconds = time.perf_counter() - start
     print(f"{label:14s} {steps / seconds / 1e3:6.1f} thousand steps/s  soft {problem.score.soft}")
 ```
 
-Both lines end on the same soft score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines end on the same soft score: same seed, same steps, same assembly. If they
+differ after a change, the default assembly and `get_constraints()` no longer agree.
 
 Compare two rates only when the two solves end on the same score: then they made
 the same moves, and the difference is the scoring. A step here is a change or a swap of
@@ -480,21 +470,18 @@ taken and on how much they moved, and a solve with other constraints takes other
 
 | Measured on the instance of step 1, a million steps | Thousand steps per second |
 | --- | ---: |
-| default path, six constraints | 333 |
-| assembly, six constraints | 163 |
-| assembly, six constraints and the constraint of step 2 at weight 0 | 160 |
-| assembly, six constraints and the constraint of step 2 at ten litres | 136 |
-| assembly, the same with the delta of step 4 | 124 |
-| default path, seven constraints (step 5) | 286 |
-| assembly, seven constraints (step 5) | 139 |
+| default path, eight constraints | 140 |
+| assembly, eight constraints | 142 |
+| assembly, eight constraints and the constraint of step 2 at weight 0 | 141 |
+| assembly, eight constraints and the constraint of step 2 at ten litres | 119 |
+| assembly, the same with the delta of step 4 | 112 |
+| default path, nine constraints (step 5) | 120 |
+| assembly, nine constraints (step 5) | 118 |
 
-Each figure is the fastest of five runs: the machine was shared, and a run that something
-else disturbed came out at as little as half the speed, while undisturbed runs of one build
-were within 3% of each other. The first three rows made the same moves, and so did the last
-four.
-The use case had six constraints then (so the example was the seventh, in step 5 too);
-`board_area_cost` and `shipping_cost` came later, at weight 0, which a move does not ask
-(step 4).
+Each figure is the median of five runs, the builds taking turns so that the load of the
+shared machine fell on all of them alike; runs of one build were within 10% of each other.
+The first three rows made the same moves, and so did the last four. The default path and
+the assembly of the same constraints are one assembly, so each pair differs only by noise.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after: solve
@@ -503,8 +490,8 @@ constraint in `constraints`. `./build/box_sizing/bs_demo 2` solves a small insta
 (36 parcel sizes, 12 candidates) for two seconds and prints the sizes to stock.
 Against CP-SAT: `uv run box-sizing-compare --seconds 10 --workers 8` in
 `benchmarks/box-sizing/cpsat`
-([README](../../../benchmarks/box-sizing/README.md)). The last two run the
-default path only, so they measure a constraint after step 5; the CP-SAT model is
+([README](../../../benchmarks/box-sizing/README.md)). The last two solve with the
+default constraints only, so they measure a constraint after step 5; the CP-SAT model is
 `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`, and a constraint that is on by
 default needs its term in that model's objective, or the comparison no longer scores one
 objective.
@@ -520,7 +507,6 @@ objective.
 | `tests/box_sizing/test_constraint_specs.py` | | lists, info row, cases with the constraint picked | | default scores |
 | `docs/use-cases/box-sizing/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/bs/score/score_calculator.cpp` | | | | the term |
-| `cpp/bs/score/incremental_calculator.cpp`, `cpp/bs/score/incremental_calculator.hpp` | | | | the running totals |
 | `tests/box_sizing/cpp/bs_test.cpp`, `tests/box_sizing/test_solve.py`, `test_models.py` | | | | expected scores |
 | `benchmarks/box-sizing/cpsat/box_sizing_cpsat/model.py`, `benchmarks/box-sizing` | | | | the same term, results |
 
