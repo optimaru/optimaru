@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "alb/constraints.hpp"
 #include "alb/model/domain.hpp"
 #include "alb/score/score_calculator.hpp"
 #include "optimaru/testing/check.hpp"
@@ -36,6 +37,18 @@ inline const std::vector<std::string> kNames = {
 };
 
 // The ten raw totals by registry name (the keys of constraint_costs()).
+// Each component's unit costs summed, by constraint name: what
+// namedTotals(ScoreCalculator::rawCosts()) gives for the default assembly.
+inline std::map<std::string, double> assemblyTotals(const alb::DecomposedCalculator& calculator) {
+    std::map<std::string, double> totals;
+    for (const auto& entry : calculator.constraint_costs()) {
+        double sum = 0.0;
+        for (double cost : entry.unit_costs) sum += cost;
+        totals[entry.name] = sum;
+    }
+    return totals;
+}
+
 inline std::map<std::string, double> namedTotals(const RawCosts& raw) {
     return {
             {"stationCapacityCost", static_cast<double>(raw.stationCapacityCost)},

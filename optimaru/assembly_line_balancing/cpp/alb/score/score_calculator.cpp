@@ -23,7 +23,7 @@ namespace alb {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so both levels are computed in
 // int64.
 template <typename Component>
@@ -43,7 +43,7 @@ static_assert(weightOf<StationCapacityCost>() == StationCapacityCost::kDefaultWe
                               DifferentStationPairsCost::kDefaultWeight &&
                       weightOf<UsedStationsCost>() == UsedStationsCost::kDefaultWeight &&
                       weightOf<WorkloadImbalanceCost>() == WorkloadImbalanceCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(StationCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       TaskPrecedenceCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaxStationsCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -54,7 +54,7 @@ static_assert(StationCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       DifferentStationPairsCost::kDefaultLevel == optimaru::Level::Hard &&
                       UsedStationsCost::kDefaultLevel == optimaru::Level::Soft &&
                       WorkloadImbalanceCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes these default levels");
+              "the full recompute assumes these default levels");
 
 void requireIndex(int index, int count, const char* what) {
     if (index < 0 || index >= count) {

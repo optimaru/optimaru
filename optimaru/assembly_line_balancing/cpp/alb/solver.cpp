@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "alb/constraints.hpp"
 #include "alb/construct/construction.hpp"
-#include "alb/score/incremental_calculator.hpp"
 #include "alb/score/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -205,8 +205,8 @@ void registerMoves(optimaru::Solver<AssemblyLineBalancingProblem>& engine,
 
 // Shared engine wiring for both solve() overloads: late-acceptance local
 // search (+ ALNS kicks), plus the domain's macro move and value recommender,
-// driven by whichever calculator the caller brought (the monolithic
-// incremental one, or a plugin assembly). The engine's construction heuristic
+// driven by the constraint assembly: the default one or the caller's. The
+// engine's construction heuristic
 // finds nothing left to place: the domain construction assigned every task.
 void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                const std::shared_ptr<const std::vector<int>>& rank,
@@ -249,13 +249,15 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
     engine.solve(problem, calculator);
 }
 
-// One start on an already constructed problem, scored by the monolithic
-// calculators.
+// One start on an already constructed problem, on the default constraint
+// assembly.
 void searchConstructed(const Solver::Config& config, AssemblyLineBalancingProblem& problem,
                        const std::shared_ptr<const std::vector<int>>& rank, bool built) {
-    AssemblyLineBalancingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     runEngine(config, problem, rank, calculator, built);
-    // The authoritative final score: a full recompute on the best solution.
+    // The final score: the full recompute, which scores the default
+    // constraints exactly as the default assembly does.
     problem.score = ScoreCalculator::score(problem);
 }
 
