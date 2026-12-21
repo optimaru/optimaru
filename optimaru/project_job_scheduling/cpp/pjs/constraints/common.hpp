@@ -9,6 +9,7 @@
 #include "pjs/model/domain.hpp"
 #include "pjs/score/score_calculator.hpp"
 #include "optimaru/score/constraint_assembly.hpp"
+#include "optimaru/score/context_global.hpp"
 #include "optimaru/score/decomposed_objective.hpp"
 
 namespace pjs {
@@ -31,10 +32,11 @@ namespace pjs {
 // ScheduleAggregateConstraint base below.
 //
 // That base trades the monolithic calculator's topological delta propagation
-// for something much simpler: any notification marks the component dirty, and
-// the aggregate (with the date chain it needs) is recomputed once, lazily, in
-// cost(). Since cost() runs once per score, a move costs O(allocations) per
-// component instead of O(affected subgraph) — slower than the tuned path, and
+// for something much simpler: any change marks the shared date chain
+// (ScheduleDates) stale, the chain is derived once, lazily, on the first read,
+// and each component evaluates its aggregate once in cost(). Since cost() runs
+// once per score, a move costs one pass over the allocations for the dates and
+// one per component instead of O(affected subgraph) — slower than the tuned path, and
 // exact by construction rather than by a propagation argument. That is the
 // trade this assembly path is for: composability, not peak throughput.
 //
@@ -96,49 +98,105 @@ inline void computeDates(const ProjectJobSchedule& schedule, std::vector<int>& s
 }  // namespace detail
 
 // ---------------------------------------------------------------------------
+// The date chain, shared
+// ---------------------------------------------------------------------------
+// Three of the four constraints read the same derived dates. One context keeps
+// them for all of the components in a calculator: it hears every join and
+// leave (one notification per change, however many components read it),
+// marks itself stale, and derives the chain at most once per score, on the
+// first read after a change.
+class ScheduleDates final : public optimaru::ResetOnceContext {
+public:
+    static constexpr const char* kKey = "pjs.dates";
+
+    // Once per calculator reset, whichever component resets first.
+    void resetOnce(const ProjectJobSchedule& schedule) {
+        if (!claimReset()) return;
+        detail::requirePrepared(schedule);
+        schedule_ = &schedule;
+        markChanged();
+    }
+
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int /*unit*/, int /*entity*/, bool /*joined*/) override {
+        markChanged();
+    }
+
+    // Bumped on every change and reset: a component whose cached value was
+    // taken at another version evaluates again.
+    std::uint64_t version() const { return version_; }
+    const ProjectJobSchedule& schedule() const { return *schedule_; }
+
+    const std::vector<int>& startDate() const {
+        refresh();
+        return startDate_;
+    }
+    const std::vector<int>& endDate() const {
+        refresh();
+        return endDate_;
+    }
+    // How many times the chain was derived since the context was built.
+    std::uint64_t derivations() const { return derivations_; }
+
+private:
+    void markChanged() {
+        ++version_;
+        stale_ = true;
+    }
+    void refresh() const {
+        if (!stale_) return;
+        detail::computeDates(*schedule_, startDate_, endDate_);
+        ++derivations_;
+        stale_ = false;
+    }
+
+    const ProjectJobSchedule* schedule_ = nullptr;
+    std::uint64_t version_ = 0;
+    mutable std::vector<int> startDate_;
+    mutable std::vector<int> endDate_;
+    mutable std::uint64_t derivations_ = 0;
+    mutable bool stale_ = true;
+};
+
+// ---------------------------------------------------------------------------
 // Whole-schedule global constraints
 // ---------------------------------------------------------------------------
 // Shared base of all four rules: the subclass writes `evaluate` against the
-// derived date chain, and this base takes care of invalidation and of
-// recomputing the chain at most once per score.
-struct ScheduleAggregateConstraint : PjsGlobalConstraint {
-    using PjsGlobalConstraint::PjsGlobalConstraint;
+// derived date chain, and this base evaluates it at most once per change.
+// The changes reach it through ScheduleDates, so the objective sends the
+// component none itself (optimaru::ContextGlobalConstraint).
+struct ScheduleAggregateConstraint
+    : optimaru::ContextGlobalConstraint<ProjectJobSchedule, ScheduleDates> {
+    using ContextGlobalConstraint::ContextGlobalConstraint;
 
     // The component's penalty units over the whole schedule. `startDate` /
     // `endDate` are the derived chain, empty when needsDates() is false.
     virtual double evaluate(const ProjectJobSchedule& schedule, const std::vector<int>& startDate,
                             const std::vector<int>& endDate) const = 0;
 
-    // Rules that read only the assigned execution modes (not when they run)
-    // opt out of the date chain and skip that pass entirely.
+    // Constraints that read only the assigned execution modes (not when they
+    // run) opt out of the date chain. The chain is shared, so that saves the
+    // pass only when no other picked constraint reads the dates.
     virtual bool needsDates() const { return true; }
 
-    void reset(const ProjectJobSchedule& schedule,
-               const std::vector<std::vector<int>>& /*members_per_unit*/) override {
-        detail::requirePrepared(schedule);
-        schedule_ = &schedule;
-        dirty_ = true;
-    }
-    void on_unit_changed(const ProjectJobSchedule& schedule, int /*unit*/,
-                         const std::vector<int>& /*members*/) override {
-        schedule_ = &schedule;
-        dirty_ = true;
-    }
+    // The shared date chain this component reads.
+    const ScheduleDates& dates() const { return context(); }
+
     double cost() const override {
-        if (dirty_) {
-            if (needsDates()) detail::computeDates(*schedule_, startDate_, endDate_);
-            value_ = evaluate(*schedule_, startDate_, endDate_);
-            dirty_ = false;
+        const ScheduleDates& dates = context();
+        if (seen_ != dates.version()) {
+            static const std::vector<int> kNoDates;
+            const bool dated = needsDates();
+            value_ = evaluate(dates.schedule(), dated ? dates.startDate() : kNoDates,
+                              dated ? dates.endDate() : kNoDates);
+            seen_ = dates.version();
         }
         return value_;
     }
 
 private:
-    const ProjectJobSchedule* schedule_ = nullptr;
-    mutable std::vector<int> startDate_;
-    mutable std::vector<int> endDate_;
+    mutable std::uint64_t seen_ = 0;
     mutable double value_ = 0.0;
-    mutable bool dirty_ = true;
 };
 
 }  // namespace pjs
