@@ -100,7 +100,7 @@ inline void computeDates(const ProjectJobSchedule& schedule, std::vector<int>& s
 // ---------------------------------------------------------------------------
 // The date chain, shared
 // ---------------------------------------------------------------------------
-// Three of the four rules read the same derived dates. One context keeps
+// Three of the four constraints read the same derived dates. One context keeps
 // them for all of the components in a calculator: it hears every join and
 // leave (one notification per change, however many components read it),
 // marks itself stale, and derives the chain at most once per score, on the
@@ -135,6 +135,8 @@ public:
         refresh();
         return endDate_;
     }
+    // How many times the chain was derived since the context was built.
+    std::uint64_t derivations() const { return derivations_; }
 
 private:
     void markChanged() {
@@ -144,6 +146,7 @@ private:
     void refresh() const {
         if (!stale_) return;
         detail::computeDates(*schedule_, startDate_, endDate_);
+        ++derivations_;
         stale_ = false;
     }
 
@@ -151,6 +154,7 @@ private:
     std::uint64_t version_ = 0;
     mutable std::vector<int> startDate_;
     mutable std::vector<int> endDate_;
+    mutable std::uint64_t derivations_ = 0;
     mutable bool stale_ = true;
 };
 
@@ -170,9 +174,13 @@ struct ScheduleAggregateConstraint
     virtual double evaluate(const ProjectJobSchedule& schedule, const std::vector<int>& startDate,
                             const std::vector<int>& endDate) const = 0;
 
-    // Rules that read only the assigned execution modes (not when they run)
-    // opt out of the date chain and skip that pass entirely.
+    // Constraints that read only the assigned execution modes (not when they
+    // run) opt out of the date chain. The chain is shared, so that saves the
+    // pass only when no other picked constraint reads the dates.
     virtual bool needsDates() const { return true; }
+
+    // The shared date chain this component reads.
+    const ScheduleDates& dates() const { return context(); }
 
     double cost() const override {
         const ScheduleDates& dates = context();

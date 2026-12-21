@@ -14,8 +14,8 @@ GitHub Pages copy of the docs is indexed again.
   assembly that read the date chain each derived it for themselves; they now read one shared
   context, `ScheduleDates`, which hears every change and derives the chain at most once per
   score. The assembly runs 1.73 million steps per second on the demo, up from 1.42, and 0.65 on
-  the benchmark's `medium` instance, up from 0.54, on the same scores. The extending guide is
-  measured again.
+  the benchmark's `medium` instance, up from 0.54, on the same scores (main and this change
+  measured side by side). The extending guide is measured again, in a session of its own.
 - **One base for globals that read a shared context.** `optimaru::ContextGlobalConstraint<Solution,
   Context>` and `optimaru::ResetOnceContext` (`score/context_global.hpp`) create, bind and reset
   a shared context once per calculator reset and send its globals no change; a subclass writes

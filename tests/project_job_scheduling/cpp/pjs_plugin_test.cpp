@@ -254,6 +254,59 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
+// The constraints share one date chain: it is derived at most once per
+// score however many of them read it, and never when only constraints that
+// opt out of the dates are picked.
+void verifySharedDates() {
+    std::printf("== Shared date chain (ScheduleDates) ==\n");
+    ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
+                                               /*standardPerProject*/ 6,
+                                               /*seed*/ 11,
+                                               /*delayRangeSize*/ 12);
+    ScoreCalculator::prepare(s);
+    std::vector<int> movable;
+    for (int a = 0; a < s.allocationCount(); ++a) {
+        if (s.jobTypeOf(a) == JobType::STANDARD) movable.push_back(a);
+    }
+    auto walk = [&](DecomposedCalculator& calculator, int steps) {
+        optimaru::Editor<ProjectJobSchedule> editor(s, calculator);
+        std::mt19937_64 rng(5);
+        for (int step = 0; step < steps; ++step) {
+            const int a = movable[rng() % movable.size()];
+            editor.assign(a, static_cast<int>(rng() % s.value_count()));
+            static_cast<void>(editor.score());
+        }
+    };
+
+    DecomposedCalculator all;
+    auto makespan = std::make_unique<MakespanCost>();
+    auto delay = std::make_unique<ProjectDelayCost>();
+    auto renewable = std::make_unique<RenewableResourceCapacityCost>();
+    const ScheduleAggregateConstraint& reader = *makespan;
+    const ScheduleAggregateConstraint& other = *delay;
+    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(makespan)));
+    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(delay)));
+    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(renewable)));
+    all.emplace<NonRenewableResourceCapacityCost>();
+    const int steps = 200;
+    walk(all, steps);
+    check(&reader.dates() == &other.dates(), "the date readers share one ScheduleDates");
+    check(reader.dates().derivations() > 0 &&
+                  reader.dates().derivations() <= static_cast<std::uint64_t>(steps) + 1,
+          "three date readers derive the chain at most once per score, " +
+                  std::to_string(reader.dates().derivations()) + " times in " +
+                  std::to_string(steps) + " scores");
+
+    DecomposedCalculator modesOnly;
+    auto modes = std::make_unique<NonRenewableResourceCapacityCost>();
+    const ScheduleAggregateConstraint& modesReader = *modes;
+    modesOnly.add(std::unique_ptr<PjsGlobalConstraint>(std::move(modes)));
+    walk(modesOnly, steps);
+    check(modesReader.dates().derivations() == 0,
+          "a pick that reads only modes never derives the chain");
+    std::printf("\n");
+}
+
 // -------------------------------------------------------------------------
 // (c) Single-component assemblies.
 // -------------------------------------------------------------------------
@@ -1014,6 +1067,7 @@ void verifyRepeatsAndOffsets() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifySharedDates();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();

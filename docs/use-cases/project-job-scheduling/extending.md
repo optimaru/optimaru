@@ -47,9 +47,10 @@ Both speeds are for the four constraints of the release, before step 2 adds a fi
 demo instance (24 jobs, 2 projects, 7 resources), 2 million steps, one thread of an Apple
 M4 Max. [Step 6](#6-measure) has the script, and says what its assembly line measures
 after each step. The gap grows with the instance: on the benchmark's `medium` instance
-(72 jobs) the two ran at 1.4 and 0.66 million. On a move the monolithic calculators update
-only the dates that shift. The assembly derives the date chain of the whole schedule once
-per score, for all of its components, and every component recomputes its total from it. Steps 1 to 4 work on the assembly. Step 5 moves a constraint to the
+(72 jobs) the two ran at 1.36 and 0.63 million. On a move the monolithic calculators
+update only the dates that shift. The assembly derives the date chain of the whole
+schedule once per score, for all of its components, and every component recomputes its
+total from it. Steps 1 to 4 work on the assembly. Step 5 moves a constraint to the
 monolithic calculators.
 
 ## 1. Change a constraint that exists
@@ -446,9 +447,9 @@ set to 0 in `rebuild()`), and `score()` adds it to the soft level:
 
 That is all for a constraint that reads only modes. The default path ran at 3.33 million
 steps per second with the fifth constraint in it, against 3.35 without it in the same
-session (`medium`: 1.38, against 1.36). The term costs nothing that shows. A constraint that reads dates has to follow the propagation in
-`after_assign()`: `applyRenewable()` and `setRecordedDates()` are where the totals that
-depend on dates are kept.
+session (`medium`: 1.38, against 1.36). The term costs nothing that shows. A constraint that
+reads dates has to follow the propagation in `after_assign()`: `applyRenewable()` and
+`setRecordedDates()` are where the totals that depend on dates are kept.
 
 **4. What else moves.** A constraint that is on by default changes every default score:
 
@@ -518,7 +519,9 @@ five scored constraints after step 5.
 `medium` is the instance of that name in the CP-SAT comparison (72 jobs, 4 projects,
 13 resources), built by `instances()` in
 `benchmarks/project-job-scheduling/cpsat/project_job_scheduling_cpsat/benchmark.py`.
-Each row is the median of three solves of 2 million steps. All rows were taken one after
+Each row is the median of three solves of 2 million steps. The default path reads lower
+than in guides before 0.5.2 (4.6 on the demo): since then it also draws the move that
+rebuilds the schedule from its order, a heavier step that buys better schedules. All rows were taken one after
 another in one session, on a machine that was not idle, and the four on the assembly read
 1.74 when measured again at the end (1.68 at the start). So read a difference of a few
 percent as noise; the gap between the two paths and the cost of the step-2 constraint are
