@@ -78,7 +78,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Every use case solves on the constraint assembly; only school timetabling's quickstart model, which has no constraint registry, scores on an `incremental_calculator.cpp` of its own |
+| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Every use case solves on the constraint assembly |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |

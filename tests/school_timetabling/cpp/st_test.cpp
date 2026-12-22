@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "st/model/domain.hpp"
-#include "st/quickstart_constraints.hpp"
+#include "st/constraints.hpp"
 #include "st/score/calculation/score_calculator.hpp"
 #include "st/solver.hpp"
 #include "optimaru/solution/editor.hpp"

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "st/quickstart_constraints.hpp"
+#include "st/constraints.hpp"
 #include "st/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"

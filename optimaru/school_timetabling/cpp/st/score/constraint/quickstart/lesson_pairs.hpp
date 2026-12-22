@@ -2,6 +2,7 @@
 #define ST_SCORE_CONSTRAINT_QUICKSTART_LESSON_PAIRS_HPP
 
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -164,6 +165,7 @@ private:
     // Adds the change when `lesson` goes from the place it is counted at to
     // another: what it costs there beside the others, less what it costs now.
     void priceChange(int lesson, int from, int to, Totals& totals) const {
+        assert(from != to);
         const Counts at = countsOf(lesson);
         const Place& old = places_[static_cast<std::size_t>(from)];
         const Place& now = places_[static_cast<std::size_t>(to)];

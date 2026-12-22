@@ -14,7 +14,7 @@ namespace st {
 // same thing (teacherConflictCost, classConflictCost).
 //
 // score does a full recompute — the reference the constraint assembly
-// (quickstart_constraints.hpp) is checked against in the tests, and the final
+// (constraints.hpp) is checked against in the tests, and the final
 // score of a solve.
 //
 // Constraints (Score):

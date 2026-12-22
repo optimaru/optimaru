@@ -200,6 +200,11 @@ public:
             if (global_score_.back().source.sign != 1 && global_score_.back().source.sign != -1) {
                 throw std::logic_error(pointer->name + ": raw_source() sign must be 1 or -1");
             }
+            if (global_score_.back().source.previewed != nullptr &&
+                context_of(*pointer) == nullptr) {
+                throw std::logic_error(pointer->name +
+                                       ": a previewed source needs a shared context");
+            }
         }
         sources_.clear();
         linear_terms_.clear();
@@ -2223,6 +2228,7 @@ private:
             context->preview_moves(moves, count);
         for (const AskedPreview& asked : asked_previews_) {
             const double raw = raw_of(*asked.constraint);
+            // Too large for the integer sum: every global is asked (again).
             if (!(std::fabs(raw) < 2147483648.0)) return false;
             asked_values_[asked.at] = static_cast<std::int64_t>(raw);
         }
@@ -2701,6 +2707,12 @@ private:
         const std::int64_t* value;
         std::int64_t factor;
     };
+    // The shared context a global's key names, or nullptr.
+    SharedConstraintContext* context_of(const GlobalConstraint<Solution>& global) const {
+        const char* const key = global.shared_context_key();
+        const auto it = key == nullptr ? shared_contexts_.end() : shared_contexts_.find(key);
+        return it == shared_contexts_.end() ? nullptr : it->second.get();
+    }
     // The terms of a preview (previewed_linear_): linear_terms_ with each source
     // read where its context leaves the previewed value, or, for one without,
     // where the answer of its own preview is put (asked_values_). Only when
@@ -2713,13 +2725,7 @@ private:
             return;
         for (const SourceSlot& slot : sources_) {
             if (slot.entry->source.previewed == nullptr) continue;
-            const char* const key = slot.entry->constraint->shared_context_key();
-            const auto it = key == nullptr ? shared_contexts_.end() : shared_contexts_.find(key);
-            if (it == shared_contexts_.end()) {
-                throw std::logic_error(slot.entry->constraint->name +
-                                       ": a previewed source needs a shared context");
-            }
-            SharedConstraintContext* const context = it->second.get();
+            SharedConstraintContext* const context = context_of(*slot.entry->constraint);
             if (std::find(previewing_contexts_.begin(), previewing_contexts_.end(), context) ==
                 previewing_contexts_.end())
                 previewing_contexts_.push_back(context);

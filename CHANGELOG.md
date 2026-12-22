@@ -38,7 +38,7 @@ GitHub Pages copy of the docs is indexed again.
 - **The quickstart model of school timetabling scores on constraints too.** Its calculator
   (`SchoolTimetablingIncrementalScoreCalculator`, `st/score/calculation/incremental_calculator.hpp`)
   is gone, and with it the last calculator written for one use case. Its seven constraints
-  (`st/quickstart_constraints.hpp`) read one shared context, `LessonPairs`. The search makes the
+  (`st/constraints.hpp`) read one shared context, `LessonPairs`. The search makes the
   same moves, so a seeded run of a given length ends on the same timetable; it takes 1.1
   times the steps per second on the S and M schools of track 1 and 0.98 times on L.
 - **A shared context can price a preview for all its globals at once** (assignment shape).

@@ -1,5 +1,5 @@
-#ifndef ST_QUICKSTART_CONSTRAINTS_HPP
-#define ST_QUICKSTART_CONSTRAINTS_HPP
+#ifndef ST_CONSTRAINTS_HPP
+#define ST_CONSTRAINTS_HPP
 
 #include <memory>
 
@@ -26,4 +26,4 @@ inline void addQuickstartConstraints(optimaru::DecomposedObjective<Timetable>& c
 
 }  // namespace st
 
-#endif  // ST_QUICKSTART_CONSTRAINTS_HPP
+#endif  // ST_CONSTRAINTS_HPP
