@@ -723,7 +723,14 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   would; the result is the same as the per-global sum, bit for bit. Globals
   without a source are asked for their `cost()` next to the sources, as
   before. A total that is a lazy view, refreshed in `cost()`, must not be a
-  source. Conference
+  source. The same works for a preview on the assignment shape: a context that overrides
+  `preview_moves(moves, count)` works out every total as it will be after the moves, and each
+  global names the address of its own as `RawSource::previewed`. A candidate move is then one
+  call to the context and the same integer sum, where otherwise every global is asked for its
+  `change_preview_cost()`. A source without a previewed value is still asked. School
+  timetabling's quickstart model does this
+  ([`lesson_pairs.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/quickstart/lesson_pairs.hpp)).
+  Conference
   scheduling's 37 components are sources
   ([`cs/score/constraint/common.hpp`](../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)).
   The solver reaches a context it needs outside the score (conference

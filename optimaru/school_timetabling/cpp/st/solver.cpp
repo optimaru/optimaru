@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-#include "st/score/calculation/incremental_calculator.hpp"
+#include "st/quickstart_constraints.hpp"
 #include "st/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -60,12 +60,15 @@ void Solver::solve(Timetable& table) {
 
     // Construction heuristic + late-acceptance local search (+ ALNS kicks),
     // multi-start parallel when parallel_solver_count > 1. Each start gets its
-    // own calculator instance (the calculators are stateful); the shared
+    // own constraint assembly (the assemblies are stateful); the shared
     // nearby meter above is a pure read of the classOf table, so it is safe
     // across the multi-start threads.
     auto engine = optimaru::Solver<Timetable>(std::move(engineConfig));
-    engine.solve_multistart(
-            table, [] { return std::make_unique<SchoolTimetablingIncrementalScoreCalculator>(); });
+    engine.solve_multistart(table, [] {
+        auto calculator = std::make_unique<optimaru::DecomposedObjective<Timetable>>();
+        addQuickstartConstraints(*calculator);
+        return calculator;
+    });
 
     // The authoritative final score: a full recompute on the best solution.
     table.score = ScoreCalculator::score(table);

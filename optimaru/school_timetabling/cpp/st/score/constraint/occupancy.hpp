@@ -268,13 +268,13 @@ public:
 
     // The current total of a metric (its address stays the same).
     const std::int64_t& total(Metric metric) const { return totals_[metric]; }
-    // The total once the moves of the running preview are made.
-    std::int64_t total(Metric metric, const optimaru::EntityMove* moves, int count) const {
-        if (preview_pass == 0 || pass_ != preview_pass) {
-            pass_ = preview_pass;
-            preview(moves, count);
-        }
-        return totals_[metric] + change_[metric];
+    // The total once the moves of preview_moves() are made (its address stays
+    // the same).
+    const std::int64_t& previewed(Metric metric) const { return previewed_[metric]; }
+    void preview_moves(const optimaru::EntityMove* moves, int count) override {
+        if (preview_pass != 0 && pass_ == preview_pass) return;
+        pass_ = preview_pass;
+        preview(moves, count);
     }
 
     // What `lesson` adds to a slot next to the others there, for a cost that
@@ -473,14 +473,14 @@ private:
         const std::uint16_t mask = masks[dayCell(owner, day)];
         days_.push_back({owner, day, mask, static_cast<std::uint16_t>(mask ^ slotBit_[slot])});
     }
-    void preview(const optimaru::EntityMove* moves, int count) const {
-        change_.fill(0);
+    void preview(const optimaru::EntityMove* moves, int count) {
+        previewed_ = totals_;
         collectDays(classes_, classDays_, moves, count);
-        for (const DayChange& change : days_) foldClassDay(change, change_);
+        for (const DayChange& change : days_) foldClassDay(change, previewed_);
         collectDays(teachers_, teacherDays_, moves, count);
         for (std::size_t i = 0; i < days_.size(); ++i) {
             const int teacher = days_[i].owner;
-            int grown = foldTeacherDay(days_[i], change_);
+            int grown = foldTeacherDay(days_[i], previewed_);
             // The week is folded once per teacher, at its first day.
             bool first = true;
             for (std::size_t j = 0; j < i && first; ++j) first = days_[j].owner != teacher;
@@ -489,7 +489,7 @@ private:
                 if (days_[j].owner == teacher)
                     grown += bits::popcount(days_[j].after) - bits::popcount(days_[j].before);
             }
-            foldTeacherWeek(teacher, week_[teacher], week_[teacher] + grown, change_);
+            foldTeacherWeek(teacher, week_[teacher], week_[teacher] + grown, previewed_);
         }
     }
 
@@ -516,8 +516,8 @@ private:
     BothViolations overloaded_{longDays_, longWeeks_};
 
     // One preview's answer and the scratch of the small sums.
-    mutable std::uint64_t pass_ = 0;
-    mutable Totals change_{};
+    std::uint64_t pass_ = 0;
+    Totals previewed_{};
     mutable std::vector<Net> net_;
     mutable std::vector<DayChange> days_;
 };
@@ -554,20 +554,27 @@ struct OccupancyMetricConstraint : optimaru::ContextGlobalConstraint<Timetable, 
           metric_(metric) {}
 
     double cost() const override { return static_cast<double>(context().total(metric_)); }
-    RawSource raw_source() const override { return {&context().total(metric_), 1}; }
+    RawSource raw_source() const override {
+        return {&context().total(metric_), 1, &context().previewed(metric_)};
+    }
     bool supports_change_preview() const override { return true; }
     double change_preview_cost(const Timetable& /*table*/, int lesson, int from,
                                int to) const override {
         const optimaru::EntityMove move{lesson, from, to};
-        return static_cast<double>(context().total(metric_, &move, 1));
+        return previewed(&move, 1);
     }
     bool supports_batch_preview() const override { return true; }
     double batch_preview_cost(const Timetable& /*table*/, const optimaru::EntityMove* moves,
                               int count) const override {
-        return static_cast<double>(context().total(metric_, moves, count));
+        return previewed(moves, count);
     }
 
 private:
+    double previewed(const optimaru::EntityMove* moves, int count) const {
+        context().preview_moves(moves, count);
+        return static_cast<double>(context().previewed(metric_));
+    }
+
     Occupancy::Metric metric_;
 };
 

@@ -3,7 +3,6 @@
 
 add_library(st_core
     st/score/calculation/score_calculator.cpp
-    st/score/calculation/incremental_calculator.cpp
     st/solver.cpp
 )
 target_include_directories(st_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

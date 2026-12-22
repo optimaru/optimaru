@@ -27,6 +27,8 @@
 
 namespace optimaru {
 
+struct EntityMove;  // global_constraint.hpp
+
 // Objective-owned, type-erased state shared by related constraints. The
 // objective advances the generation once per rebuild(), letting
 // a domain rebuild a common projection exactly once without process-global or
@@ -72,6 +74,12 @@ struct SharedConstraintContext {
     // whatever their order. Outside a preview (cost(), a direct
     // piecewise_cost() call) nothing kept may be reused.
     std::uint64_t preview_pass = 0;
+
+    // assignment shape, optional: works out, before `moves` are made, what
+    // every value a global names as its RawSource::previewed will be after
+    // them. Called once per preview, in place of those globals' own previews,
+    // with the moves batch_preview_cost() takes. Only scratch may change.
+    virtual void preview_moves(const EntityMove* /*moves*/, int /*count*/) {}
 
     // sequence shape, optional: prices a candidate unit for several of this
     // context's components in one call. A unit constraint that reads this

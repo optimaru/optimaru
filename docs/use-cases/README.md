@@ -602,10 +602,7 @@ optimaru/<use case>/
         │                            (also here: demo data, travel times)
         ├── score/
         │   ├── calculation/
-        │   │   ├── score_calculator.*   full (reference) score
-        │   │   └── incremental_calculator.*
-        │   │                        only school timetabling: its quickstart
-        │   │                        model
+        │   │   └── score_calculator.*   full (reference) score
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;
