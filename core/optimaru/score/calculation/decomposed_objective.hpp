@@ -193,7 +193,61 @@ public:
             global_score_.push_back({pointer, pointer->weight, pointer->exponent,
                                      pointer->level == Level::Hard, pointer->level == Level::Medium,
                                      pointer->supports_piecewise_preview(), pointer->offset,
-                                     pointer->clip, idle});
+                                     pointer->clip, idle, pointer->raw_source()});
+            if (global_score_.back().source.sign != 1 && global_score_.back().source.sign != -1) {
+                throw std::logic_error(pointer->name + ": raw_source() sign must be 1 or -1");
+            }
+        }
+        sources_.clear();
+        linear_terms_.clear();
+        source_medium_.clear();
+        source_soft_.clear();
+        source_hard_ = HardTotal{};
+        source_soft_whole_ = 0;
+        source_soft_magnitude_ = 0;
+        source_soft_fractional_ = 0;
+        unsourced_.clear();
+        for (const GlobalScoreEntry& entry : global_score_) {
+            if (entry.idle) continue;
+            if (entry.source.value == nullptr) {
+                unsourced_.push_back(&entry);
+                continue;
+            }
+            const int level = entry.is_hard                                   ? 0
+                              : (kMediumFold.has_medium() && entry.is_medium) ? 1
+                                                                              : 2;
+            const std::size_t at = level == 1   ? source_medium_.size()
+                                   : level == 2 ? source_soft_.size()
+                                                : 0;
+            if (level == 1) source_medium_.push_back(0.0);
+            if (level == 2) source_soft_.push_back(0.0);
+            sources_.push_back({entry.source.value, entry.source.sign,
+                                level == 1 ? 0 : whole_weight_of(entry), &entry, level, at});
+        }
+        // A medium level anywhere: the globals' medium contributions are
+        // added in registration order only (see totals_with_globals).
+        mixed_medium_ = std::any_of(sources_.begin(), sources_.end(),
+                                    [](const SourceSlot& slot) { return slot.level == 1; }) ||
+                        std::any_of(unsourced_.begin(), unsourced_.end(),
+                                    [](const GlobalScoreEntry* entry) {
+                                        return kMediumFold.has_medium() && entry->is_medium;
+                                    });
+        const bool linear =
+                std::all_of(sources_.begin(), sources_.end(), [](const SourceSlot& slot) {
+                    return slot.level != 1 && slot.whole_weight != 0 &&
+                           slot.whole_weight < kLinearWeightLimit &&
+                           slot.whole_weight > -kLinearWeightLimit;
+                });
+        // Below 2^11 terms the sums of linear_totals cannot overflow.
+        if (!sources_.empty() && linear && sources_.size() < 2048) {
+            for (const int level : {0, 2}) {
+                for (const SourceSlot& slot : sources_) {
+                    if (slot.level == level) {
+                        linear_terms_.push_back({slot.value, slot.sign * slot.whole_weight});
+                    }
+                }
+                if (level == 0) linear_hard_count_ = linear_terms_.size();
+            }
         }
         member_change_contexts_.clear();
         if constexpr (Traits::shape == Shape::Assignment) {
@@ -729,6 +783,16 @@ public:
         return global_constraints_;
     }
 
+    // The shared context its key (Context::kKey) names, as the components
+    // added so far bound it, or nullptr when none asked for it. For a domain
+    // that reads what the context keeps, such as a selection bias of the
+    // search; it lives as long as this objective and follows every change.
+    template <typename Context>
+    Context* shared_context() const {
+        const auto it = shared_contexts_.find(Context::kKey);
+        return it == shared_contexts_.end() ? nullptr : dynamic_cast<Context*>(it->second.get());
+    }
+
     // Units whose weighted hard cost is currently > 0, as an unordered list,
     // for violation-guided move selection. O(1) maintenance per touched unit.
     const std::vector<int>& penalized_units() const { return penalized_; }
@@ -803,6 +867,45 @@ private:
         double soft;
     };
     Totals totals_with_globals() const {
+        if (sources_.empty()) return ordered_totals();
+        Totals totals{hard_units_, medium_units_, soft_units_};
+        std::int64_t magnitude = 0;
+        const bool exact = source_totals(totals, magnitude);
+        if (unsourced_.empty()) return totals;
+        // Globals without a source next to the sources: asked for their
+        // cost() as usual. When the sources' soft sum was exact and every
+        // other soft contribution is whole too, with all the magnitudes
+        // below 2^53, the registration-order sum is that same integer, so
+        // the others are added after the sources. Otherwise, or with a
+        // medium level, every global is summed in registration order.
+        if (exact && !mixed_medium_) {
+            HardTotal hard;
+            double soft = 0.0;
+            double size = std::fabs(totals.soft) + static_cast<double>(magnitude);
+            bool whole = true;
+            for (const GlobalScoreEntry* entry : unsourced_) {
+                const double value = global_contribution(*entry, entry->constraint->cost());
+                const std::string& name = entry->constraint->name;
+                if (entry->is_hard) {
+                    hard.add(round_hard_contribution(value, name));
+                } else {
+                    const double contribution = checked_soft_contribution(value, name);
+                    whole = whole && std::floor(contribution) == contribution;
+                    size += std::fabs(contribution);
+                    soft += contribution;
+                }
+            }
+            if (whole && size < kExactDoubleLimit) {
+                totals.soft += soft;
+                totals.hard.add(hard);
+                return totals;
+            }
+        }
+        return ordered_totals();
+    }
+
+    // Every global in registration order, each asked for its cost().
+    Totals ordered_totals() const {
         Totals totals{hard_units_, medium_units_, soft_units_};
         for (const GlobalScoreEntry& entry : global_score_) {
             // An idle global's aggregates are not current: not asked. Any
@@ -814,6 +917,36 @@ private:
                        totals.medium, totals.soft);
         }
         return totals;
+    }
+
+    // The sources' contributions added to `totals`, which holds the unit
+    // totals. True when the soft part was summed exactly, as an integer with
+    // the unit total, `magnitude` then the sum of the sources' soft
+    // magnitudes; false when it is the registration-order double sum.
+    bool source_totals(Totals& totals, std::int64_t& magnitude) const {
+        if (!linear_terms_.empty() && linear_totals(totals, magnitude)) return true;
+        for (SourceSlot& slot : sources_) {
+            assert(slot.sign * static_cast<double>(*slot.value) == slot.entry->constraint->cost());
+            const std::int64_t raw = slot.sign * *slot.value;
+            if (raw == slot.raw && slot.fresh) continue;
+            if (slot.whole_weight != 0 && slot.fresh && step_whole(slot, raw)) continue;
+            refresh_source(slot, raw);
+        }
+        for (const double value : source_medium_) totals.medium += value;
+        totals.hard.add(source_hard_);
+        // Whole contributions whose magnitudes add up below 2^53, after a
+        // whole unit total below that too: every partial sum of the ordered
+        // loop is a whole number a double holds exactly, so that loop gives
+        // exactly the integer sum, kept as the values move.
+        const double units = totals.soft;
+        if (source_soft_fractional_ == 0 && std::floor(units) == units &&
+            std::fabs(units) + static_cast<double>(source_soft_magnitude_) < kExactDoubleLimit) {
+            totals.soft = units + static_cast<double>(source_soft_whole_);
+            magnitude = source_soft_magnitude_;
+            return true;
+        }
+        for (const double value : source_soft_) totals.soft += value;
+        return false;
     }
 
     // A soft total of finite contributions can still overflow a double.
@@ -1962,7 +2095,159 @@ private:
         double offset;
         bool clip;
         bool idle;  // weight 0 and idle_at_weight_zero(): not notified, cost() not asked
+        // GlobalConstraint::raw_source(), sampled at reset.
+        typename GlobalConstraint<Solution>::RawSource source{};
     };
+
+    // One scoring global with a raw source (GlobalConstraint::raw_source):
+    // the score reads the values in one pass over these slots. A slot keeps
+    // the contribution of the value last read (rounded when hard, checked
+    // otherwise) and recomputes it only when the value moved. The hard ones
+    // are kept summed, exactly, in source_hard_; the soft ones too while
+    // they are whole (source_soft_whole_), and otherwise added per score in
+    // registration order, as accumulate() would.
+    struct SourceSlot {
+        const std::int64_t* value;
+        std::int64_t sign;
+        // Not 0: the contribution is this whole weight times the raw value,
+        // exactly (no shaping; see whole_weight_of).
+        std::int64_t whole_weight;
+        const GlobalScoreEntry* entry;
+        int level;           // 0 hard, 1 medium, 2 soft
+        std::size_t at = 0;  // medium or soft: into source_medium_ or source_soft_
+        bool fresh = false;
+        std::int64_t raw = 0;
+        std::int64_t hard = 0;
+        // soft: the contribution as an exact integer, when it is one
+        bool whole = false;
+        std::int64_t whole_value = 0;
+    };
+
+    // Every source linear (linear_terms_): the hard and soft totals as the
+    // per-slot path would give them, summed straight from the values in
+    // integers, as a dedicated calculator would. With every value at most
+    // 2^31 in magnitude and every weight below 2^20, each product is below 2^51
+    // and is the slot's contribution exactly (round_hard_contribution keeps
+    // it, a double holds it); the soft magnitudes summing below 2^53 with
+    // the unit total makes every partial sum of the ordered double loop exact
+    // too, so the integer sum is what that loop gives. Otherwise false, and
+    // the per-slot path scores (its slots refresh what moved meanwhile).
+    bool linear_totals(Totals& totals, std::int64_t& magnitude_out) const {
+        const LinearTerm* const begin = linear_terms_.data();
+        const LinearTerm* const middle = begin + linear_hard_count_;
+        const LinearTerm* const end = begin + linear_terms_.size();
+        std::uint64_t bits = 0;
+        std::int64_t hard = 0;
+        for (const LinearTerm* term = begin; term != middle; ++term) {
+            const std::int64_t value = *term->value;
+            bits |= static_cast<std::uint64_t>(value ^ (value >> 63));
+            hard += term->factor * value;
+        }
+        std::int64_t soft = 0;
+        std::int64_t magnitude = 0;
+        for (const LinearTerm* term = middle; term != end; ++term) {
+            const std::int64_t value = *term->value;
+            bits |= static_cast<std::uint64_t>(value ^ (value >> 63));
+            const std::int64_t product = term->factor * value;
+            soft += product;
+            magnitude += product < 0 ? -product : product;
+        }
+        // value ^ (value >> 63) is |value| - 1 for a negative value: below
+        // 2^31 - 1 for every value means each |value| <= 2^31.
+        if (bits >= (std::uint64_t{1} << 31)) return false;
+        const double units = totals.soft;
+        if (!(std::floor(units) == units &&
+              std::fabs(units) + static_cast<double>(magnitude) < kExactDoubleLimit)) {
+            return false;
+        }
+        for (const LinearTerm* term = begin; term != end; ++term) {
+            assert(static_cast<double>(term->factor) * static_cast<double>(*term->value) ==
+                   static_cast<double>(term->factor * *term->value));
+        }
+        totals.soft = units + static_cast<double>(soft);
+        totals.hard.add(hard);
+        magnitude_out = magnitude;
+        return true;
+    }
+
+    // A global's weight when its contribution is weight * raw with no shaping
+    // (exponent 1, offset 0: shape_cost returns the raw cost as it is) and
+    // the weight a whole number of modest size; 0 otherwise.
+    static std::int64_t whole_weight_of(const GlobalScoreEntry& entry) {
+        const double weight = entry.weight;
+        if (entry.exponent != 1.0 || entry.offset != 0.0) return 0;
+        if (!(std::fabs(weight) < 2147483648.0) || std::floor(weight) != weight) return 0;
+        return static_cast<std::int64_t>(weight);
+    }
+
+    // A whole-weight slot's value moved: its contribution weight * raw, in
+    // integers. The double path (refresh_source) gives the same number
+    // whenever the product stays below 2^53, where doubles are exact and
+    // round_hard_contribution keeps it as it is; past that, or when the soft
+    // slot's last contribution was not whole, false sends it there.
+    bool step_whole(SourceSlot& slot, std::int64_t raw) const {
+        std::int64_t contribution = 0;
+        if (detail::mul_overflows(slot.whole_weight, raw, contribution) ||
+            !(contribution < kExactWhole && contribution > -kExactWhole)) {
+            return false;
+        }
+        if (slot.level == 0) {
+            source_hard_.add(contribution - slot.hard);
+            slot.hard = contribution;
+        } else {
+            if (!slot.whole) return false;
+            source_soft_whole_ += contribution - slot.whole_value;
+            source_soft_magnitude_ += (contribution < 0 ? -contribution : contribution) -
+                                      (slot.whole_value < 0 ? -slot.whole_value : slot.whole_value);
+            slot.whole_value = contribution;
+            source_soft_[slot.at] = static_cast<double>(contribution);
+        }
+        slot.raw = raw;
+        return true;
+    }
+
+    // A slot's value moved (or was never read): its new contribution.
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((noinline))
+#endif
+    void refresh_source(SourceSlot& slot, std::int64_t raw) const {
+        const GlobalScoreEntry& entry = *slot.entry;
+        const std::string& name = entry.constraint->name;
+        const double value = global_contribution(entry, static_cast<double>(raw));
+        if (slot.level == 0) {
+            const std::int64_t hard = round_hard_contribution(value, name);
+            source_hard_.subtract(slot.hard);
+            source_hard_.add(hard);
+            slot.hard = hard;
+        } else if (slot.level == 1) {
+            source_medium_[slot.at] = medium_contribution(value, name);
+        } else {
+            const double soft = checked_soft_contribution(value, name);
+            source_soft_[slot.at] = soft;
+            // The exact sum of the whole soft contributions (see
+            // totals_with_globals): take the old one out, put the new in.
+            if (slot.fresh) {
+                if (slot.whole) {
+                    source_soft_whole_ -= slot.whole_value;
+                    source_soft_magnitude_ -=
+                            slot.whole_value < 0 ? -slot.whole_value : slot.whole_value;
+                } else {
+                    --source_soft_fractional_;
+                }
+            }
+            slot.whole = std::fabs(soft) < kExactDoubleLimit && std::floor(soft) == soft;
+            if (slot.whole) {
+                slot.whole_value = static_cast<std::int64_t>(soft);
+                source_soft_whole_ += slot.whole_value;
+                source_soft_magnitude_ +=
+                        slot.whole_value < 0 ? -slot.whole_value : slot.whole_value;
+            } else {
+                ++source_soft_fractional_;
+            }
+        }
+        slot.raw = raw;
+        slot.fresh = true;
+    }
 
     // One global's shaped, weighted total (the knobs sampled at reset).
     static double global_contribution(const GlobalScoreEntry& entry, double raw) {
@@ -2014,6 +2299,26 @@ private:
     // (SharedConstraintContext::hears_member_changes), sampled at reset.
     std::vector<SharedConstraintContext*> member_change_contexts_;
     std::vector<GlobalScoreEntry> global_score_;  // all globals, registration order
+    // The raw-source pass (SourceSlot): mutable, it is a cache of score().
+    mutable std::vector<SourceSlot> sources_;
+    // When every source is hard or soft with a small whole weight: each one's
+    // address and sign * weight, hard ones first (see linear_totals).
+    struct LinearTerm {
+        const std::int64_t* value;
+        std::int64_t factor;
+    };
+    std::vector<LinearTerm> linear_terms_;
+    std::size_t linear_hard_count_ = 0;
+    static constexpr std::int64_t kLinearWeightLimit = std::int64_t{1} << 20;
+    mutable std::vector<double> source_medium_, source_soft_;  // registration order
+    mutable std::int64_t source_soft_whole_ = 0;               // sum of the whole soft ones
+    mutable std::int64_t source_soft_magnitude_ = 0;           // sum of their magnitudes
+    mutable int source_soft_fractional_ = 0;                   // soft slots not whole (or unread)
+    static constexpr double kExactDoubleLimit = 9007199254740992.0;  // 2^53
+    static constexpr std::int64_t kExactWhole = std::int64_t{1} << 53;
+    mutable HardTotal source_hard_;
+    std::vector<const GlobalScoreEntry*> unsourced_;  // non-idle globals with no source
+    bool mixed_medium_ = false;
     std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> delta_groups_;
     std::vector<UnitConstraintDeltaGroup<Solution>*> delta_group_ptrs_;  // dense view
     std::vector<UnitDispatchEntry> dispatch_;     // per unit: compiled entries, contiguous

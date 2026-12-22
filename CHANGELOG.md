@@ -122,6 +122,27 @@ GitHub Pages copy of the docs is indexed again.
   change in the search. The C++ random walk of `fab_test` now compares every raw total of the
   default assembly with the full recompute after each move. The extending guide is measured again
   for one scoring path.
+- **Conference scheduling has one scoring path.** `solve(schedule)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives the final score). The 37 components name their member of the shared tallies'
+  `Breakdown` in the constructor instead of overriding `select()`, and the hot-talk hint reads the
+  tallies through `shared_context()`. On the same steps the default solve ends on the same score as
+  before on all 17 instances measured (the demo and generated conferences of two to eight days), at
+  a median of 0.93 times the old speed (0.87 on the 15-talk demo, 0.94 to 0.97 on six and eight
+  days). At a fixed time, two seeds each, the default solve before and after is better in 11 and
+  worse in 13 of 34 runs at 2 seconds, and better in 10 and worse in 10 at 10 seconds, the median
+  gap 0 at both; the old calculator, a step about 7% cheaper, is no longer worth a second scoring
+  path. `cs_test`'s random walk now runs on the default assembly and checks the hot-talk view too.
+  The extending guide is measured again for one scoring path.
+- **A global constraint can hand the objective its total.** `GlobalConstraint::raw_source()`
+  returns the address of an `int64` total that the global's context keeps current, and its sign;
+  the objective reads such totals at each score without calling the globals, recomputes a
+  contribution only when its total moved, and sums the score in integers when every source is
+  unshaped with a small whole weight, on the same score bit for bit. Globals without a source
+  are asked as before, next to the sources.
+  `DecomposedObjective::shared_context<Context>()` returns the context of a key, so a solver can
+  read it outside the score. Both have engine tests.
 - **A move between two units reaches a global constraint as one call.** On the assignment shape,
   an entity that moves from one unit to another used to reach each `MemberChangeGlobalConstraint`
   as a leave and then a join. It now comes as `on_member_moved(solution, entity, from_unit,

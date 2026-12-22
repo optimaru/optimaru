@@ -1,7 +1,7 @@
 // Plugin-assembly (cs/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 150 random
+//       reproduces the full recompute's score bit-for-bit on 150 random
 //       assignments (unassigned talks included)
 //   (b) incremental score == full recompute across 400 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -137,10 +137,10 @@ ConferenceSchedule buildRandomInstance(int talkCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 7);
     ScoreCalculator::prepare(c);
 
@@ -156,11 +156,11 @@ void verifyAssemblyParity() {
             talk.slotRoom = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % c.slotRoomCount());
         }
         const Score plugin = scoreWith(calculator, c);
-        const Score monolithic = ScoreCalculator::score(c);
-        if (!sameScore(plugin, monolithic)) {
+        const Score full = ScoreCalculator::score(c);
+        if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -479,7 +479,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(c);
-        check(sameScore(c.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(c.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }

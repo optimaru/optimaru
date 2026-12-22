@@ -16,10 +16,8 @@ struct ThemeTrackConflictCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit ThemeTrackConflictCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("themeTrackConflictCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.themeTrackConflictCost;
-    }
+        : BreakdownConstraint("themeTrackConflictCost", weight, kDefaultLevel,
+                              &Breakdown::themeTrackConflictCost) {}
 };
 
 }  // namespace cs

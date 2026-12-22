@@ -15,10 +15,8 @@ struct TalkUndesiredRoomTagsCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit TalkUndesiredRoomTagsCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("talkUndesiredRoomTagsCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.talkUndesiredRoomTagsCost;
-    }
+        : BreakdownConstraint("talkUndesiredRoomTagsCost", weight, kDefaultLevel,
+                              &Breakdown::talkUndesiredRoomTagsCost) {}
 };
 
 }  // namespace cs

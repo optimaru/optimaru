@@ -16,10 +16,8 @@ struct TalkMutuallyExclusiveTalksTagsCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TalkMutuallyExclusiveTalksTagsCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("talkMutuallyExclusiveTalksTagsCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.talkMutuallyExclusiveTalksTagsCost;
-    }
+        : BreakdownConstraint("talkMutuallyExclusiveTalksTagsCost", weight, kDefaultLevel,
+                              &Breakdown::talkMutuallyExclusiveTalksTagsCost) {}
 };
 
 }  // namespace cs

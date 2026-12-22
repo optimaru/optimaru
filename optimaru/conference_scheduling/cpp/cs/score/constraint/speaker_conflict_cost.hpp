@@ -16,10 +16,8 @@ struct SpeakerConflictCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit SpeakerConflictCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("speakerConflictCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.speakerConflictCost;
-    }
+        : BreakdownConstraint("speakerConflictCost", weight, kDefaultLevel,
+                              &Breakdown::speakerConflictCost) {}
 };
 
 }  // namespace cs

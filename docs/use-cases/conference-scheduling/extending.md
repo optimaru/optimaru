@@ -1,6 +1,6 @@
 # Conference scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on the default path.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its 37 constraints are in the [guide](README.md).
@@ -18,8 +18,8 @@ The steps build one example: `roomOverflowCost`, for every talk the people who m
 favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk
 out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only compares
 talks with each other.) Every snippet below was compiled and run, and every figure measured, on
-the development version after optimaru 0.19.1; a later change to the solver moves the figures,
-not the steps.
+the release after 0.19.1, the first with one scoring path; a later change to the solver moves
+the figures, not the steps.
 
 ## How a schedule is scored
 
@@ -30,26 +30,27 @@ talks in different cells (a shared speaker, overlapping timeslots, shared tags),
 no constraint is a sum over cells. All 37 constraints are **global**: each has one total
 for the whole schedule.
 
-Both scoring paths read the same **tallies**, `ConferenceTallies` in
+Every solve scores on the constraint **assembly**: one component per constraint, in
+`cpp/cs/score/constraint/`, with its own knobs. The components read the same **tallies**,
+`ConferenceTallies` in
 [`cpp/cs/score/calculation/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/calculation/tallies.cpp): the
 raw units of every constraint (one `Breakdown`), kept up from counters per timeslot for the talk
-that joins or leaves a cell, without visiting the other talks. They give the same score for the
-same schedule, and both are checked against the full recompute,
-`ScoreCalculator::breakdownOfPrepared()`: the default assembly on 150 random schedules and over
-400 random moves (`cs_plugin_test`), the incremental calculator over 3,000 random moves (`cs_test`).
+that joins or leaves a cell, without visiting the other talks. The assembly is checked against the
+full recompute, `ScoreCalculator::breakdownOfPrepared()`, on 150 random schedules and over 400
+random moves (`cs_plugin_test`), and over 3,000 random moves (`cs_test`).
 
 | | `cs.solve(schedule)` | `cs.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | `cpp/cs/score/calculation/incremental_calculator.cpp`: the tallies, folded with the default weights | the assembly: one component per constraint, `cpp/cs/score/constraint/`, each reading its member of the tallies with its own knobs |
-| Constraints | the 37, at their defaults | the ones you list, with your knobs |
-| Steps per second | 809 thousand | 630 thousand |
+| Constraints | the 37, at their defaults (`addDefaultConstraints()`) | the ones you list, with your knobs |
+| Steps per second | 745 thousand | 761 thousand |
 | Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | one start, one run |
 
-The speeds are a generated conference (70 talks, 18 timeslots, 8 rooms), 2 million steps on the
-default path and 600,000 on the assembly, one thread of an Apple M4 Max, the median of five runs;
-[step 6](#6-measure) has the script. The assembly pays for asking 37 components for a score where
-the default path folds one total. Steps 1 to 4 work on the assembly. Step 5 turns a constraint on
-for `cs.solve(schedule)`.
+The speeds are a generated conference (70 talks, 18 timeslots, 8 rooms), 2 million steps, one
+thread of an Apple M4 Max; [step 6](#6-measure) has the script and how the runs were taken. Both
+columns score alike; they differ in how the time is split. A score does not ask the 37
+components for their totals: each one names its member of `Breakdown`, and the engine reads the
+members from the tallies and weighs them (`raw_source()`, step 2). Steps 1 to 4 add a
+constraint off by default; step 5 turns it on for `cs.solve(schedule)`.
 
 ## 1. Change a constraint that exists
 
@@ -90,7 +91,7 @@ A constraint is a component: a struct in its own header that returns a **raw cos
 number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
-Here the one function is `select`. All 37 components derive from `BreakdownConstraint`
+Here there is not even the one function. All 37 components derive from `BreakdownConstraint`
 in [`score/constraint/common.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)
 and say only which member of the `Breakdown` is theirs. The raw cost itself is computed
 where all the others are, twice: in full by `ScoreCalculator::breakdownOfPrepared()`, the
@@ -156,10 +157,8 @@ struct RoomOverflowCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit RoomOverflowCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("roomOverflowCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.roomOverflowCost;
-    }
+        : BreakdownConstraint("roomOverflowCost", weight, kDefaultLevel,
+                              &Breakdown::roomOverflowCost) {}
 };
 
 }  // namespace cs
@@ -174,9 +173,9 @@ The defaults live in these two constants and nowhere else; Python reads them thr
 `cs.constraint_info()`. `kDefaultLevel` is `Hard` or `Soft`: this use case has no medium level, and
 `level="medium"` raises `ValueError`. Every `Breakdown` member is an `int64` counted positive, in
 minutes of the timeslot, so a hard constraint's total is a whole number, as it has to be: a hard
-contribution is rounded. A reward (a quantity to maximize) returns its member negated from `select`
-and sets `reward = true; level_flippable = false;` in its constructor: it is never hard and keeps
-its level
+contribution is rounded. A reward (a quantity to maximize) passes `-1` after its member, so its raw
+cost is the member negated, and sets `reward = true; level_flippable = false;` in its constructor:
+it is never hard and keeps its level
 ([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/language_diversity_cost.hpp)).
 
 **4. The assembly**, `cpp/cs/constraints.hpp`: include the header, and add
@@ -190,7 +189,7 @@ first, then the soft penalties, the three rewards last):
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
 weight, so no default solve changes: the weighted totals of `Breakdown`, which the
-incremental calculator folds, stay as they are.
+full recompute's score folds, stay as they are.
 
 **5. The Python spec**, a file of its own (one spec class per file), `optimaru/conference_scheduling/_constraints/room_overflow_cost.py`:
 
@@ -245,7 +244,10 @@ use seats.
 
 What the base gave you: the shared tallies hear every talk that joins or leaves a cell
 once, for all the components that read them, and the component is sent no change itself.
-The constraint is right after any move, and costs one comparison for the talk that moves.
+Its raw cost is the member, which the base hands to the engine as the component's
+`raw_source()`: the address of a total the tallies keep current, which the engine reads at
+each score without calling the component. The constraint is right after any move, and costs
+one comparison for the talk that moves.
 
 ## 3. Check it
 
@@ -330,8 +332,9 @@ What can change is whether a constraint needs the tallies at all. A component ma
 its own total. On the assignment shape the engine has a base for that,
 `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>`: it calls
 `on_member_changed()` for every talk that joins or leaves a cell, also when a move is
-rolled back. Name it as the base in the struct line and in the constructor, include
-`<cstddef>`, `<cstdint>` and `<vector>`, and replace `select` by:
+rolled back. Name it as the base in the struct line and in the constructor, drop the
+`Breakdown` member from the constructor's arguments, include `<cstddef>`, `<cstdint>` and
+`<vector>`, and add:
 
 ```cpp
     // Once per solve: the total of the schedule the solve starts from. A unit
@@ -369,8 +372,7 @@ A leave must subtract exactly what the join added; an `int64` sum of terms that 
 only the facts does, and `full_assert` (step 3) checks it. `reset()` runs when a solve
 starts and once more for the final score (after every score under `full_assert`), so
 what it prepares is paid once. `Breakdown::roomOverflowCost` stays: it is the full
-recompute the tests of step 3 compare the component with, and step 5 needs it, with its
-term in the tallies.
+recompute the tests of step 3 compare the component with, and step 5 weighs it there.
 
 A global at weight 0 is still sent every change, because what a global keeps may be read
 by more than its own `cost()`. Here nothing else reads `total_` and `reset()` rebuilds
@@ -382,14 +384,14 @@ Measured on the conference of step 6, in thousand steps per second:
 
 | Picked | Step 2: projects the tallies | Step 4: keeps its own total |
 | --- | --- | --- |
-| the 37 defaults and the constraint at weight 1 | 653 | 638 |
-| the constraint alone, at weight 1 | 902 | 11,470 |
+| the 37 defaults and the constraint at weight 1 | 736 | 717 |
+| the constraint alone, at weight 1 | 841 | 9,779 |
 
-Medians of three runs. Alone, the constraint no longer needs the tallies, which keep every
-constraint's term, and runs 13 times faster. Next to one projection it gains nothing,
-because the tallies are kept anyway; the two figures of the first row are 2% apart, about
-what the runs of one form spread. Both forms end on the same score for the same seed and
-steps, as they must.
+Alone, the constraint no longer needs the tallies, which keep every constraint's term, and
+runs 12 times faster. Next to one projection it gains nothing, because the tallies are kept
+anyway, and costs a little: the engine reads step 2's total straight from the tallies, but
+asks step 4's `cost()` at every score, so the first row is 3% apart in step 2's favour. Both
+forms end on the same score for the same seed and steps, as they must.
 
 So this form pays only in a pick list that holds no projection. For a constraint picked
 together with the defaults, the form of step 2 is as cheap as this assembly gets.
@@ -397,24 +399,26 @@ together with the defaults, the form of step 2 is as cheap as this assembly gets
 ## 5. Put it on the default path
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`cs.solve(schedule)` must score it, and `cs.solve(schedule)` scores with the incremental
-calculator, which folds the tallies with the default weights: the faster path, and the only
-one that runs parallel starts and restarts.
+`cs.solve(schedule)` scores it: the default assembly is every constraint at its default,
+and it is the only path that runs parallel starts and restarts.
 
-`cs_plugin_test` compares the default assembly with `ScoreCalculator::score()`, and
-`cs_test` compares the incremental calculator with it. So from the moment the weight
-is not 0 one of the two fails, until all three agree.
+`cs_plugin_test` and `cs_test` compare the default assembly with `ScoreCalculator::score()`,
+the full recompute's score. So from the moment the weight is not 0 they fail, until the full
+recompute weighs the constraint too.
+
+The component keeps the form of step 2, the cheaper one next to the defaults (step 4).
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
 It must be a whole number, because `Breakdown`'s weighted totals add in `int64`:
 `kSoftWeight<>` and `kHardWeight<>` in `common.hpp` do not compile otherwise, nor
-when the constraint is on another level than the one it is summed into.
+when the constraint is on another level than the one it is summed into. A whole weight
+also keeps the default score on the engine's cheapest form: every total a whole weight
+times a member, all added in integers.
 
 **2. The weighted total**, `cpp/cs/score/calculation/score_calculator.cpp`. The term is in the full
 recompute and in the tallies since step 2; give it its weight at the end of
 `Breakdown::softPenaltyTotal()` (a hard constraint goes into `hardTotal()`, a reward into
-`softRewardTotal()`). The full recompute's score and the incremental calculator both fold
-through these totals:
+`softRewardTotal()`). The full recompute's score folds through these totals:
 
 ```cpp
            kSoftWeight<SpeakerMakespanCost> * speakerMakespanCost +
@@ -422,9 +426,8 @@ through these totals:
 ```
 
 That is all for a constraint of one talk; a constraint over pairs or counters did its
-harder part in step 2. The default path ran at 787 thousand steps per second with the 38th
-constraint in it, against 792 and 814 thousand without it in two sessions of five runs each
-(medians).
+harder part in step 2. The default path ran at 732 thousand steps per second with the 38th
+constraint in it, against 745 thousand without it.
 
 **3. What else moves.** With the weight at 1 and the full recompute, the tallies and the weighted totals in agreement,
 two things still failed: the row of step 3 in `verifyPartialAssemblies()` and in
@@ -503,7 +506,7 @@ def solve(steps, picked):
     return time.perf_counter() - start, schedule.score
 
 
-for label, picked, steps in (("default path", None, 2_000_000), ("assembly", get_constraints(), 600_000)):
+for label, picked, steps in (("default path", None, 2_000_000), ("assembly", get_constraints(), 2_000_000)):
     start_up, _ = solve(1, picked)  # the tables and the construction heuristic
     seconds, score = solve(steps, picked)
     print(f"{label:14s} {steps / (seconds - start_up) / 1e3:7.1f} thousand steps/s  {score}")
@@ -516,15 +519,19 @@ limit the default path makes one run from one start, like the assembly.)
 
 | Measured on that conference | Steps per second |
 | --- | --- |
-| default path, 37 constraints | 809 thousand (median of five runs) |
-| assembly, 37 constraints | 630 thousand (median of five runs) |
-| assembly, 37 + the constraint at weight 1 (step 2, step 4) | 653 thousand, 638 thousand (medians of three runs) |
-| default path, 38 constraints (step 5) | 787 thousand (median of five runs) |
+| default path, 37 constraints | 745 thousand |
+| assembly, 37 constraints | 761 thousand |
+| assembly, 37 + the constraint at weight 1 (step 2, step 4) | 736 thousand, 717 thousand |
+| default path, 38 constraints (step 5) | 732 thousand |
+
+Each figure is the median of five runs (three for the two forms of the constraint), and the
+table takes the median of three rounds that ran every figure in turn, so that the load of the
+machine falls alike on all of them. The constraint alone ran 3 million steps.
 
 A step costs more on some schedules than on others (the ruin-and-recreate moves score many
-candidates in one step), and another objective visits other schedules. That is why the
-constraint at weight 1 can look faster than the 37 alone. Compare two forms of one constraint
-on the same picks, as step 4 does.
+candidates in one step), and another objective visits other schedules, so a figure with the
+constraint at weight 1 measures a different search, not only a dearer step. Compare two forms
+of one constraint on the same picks, as step 4 does.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:

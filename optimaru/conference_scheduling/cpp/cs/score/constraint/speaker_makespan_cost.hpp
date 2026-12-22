@@ -16,10 +16,8 @@ struct SpeakerMakespanCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit SpeakerMakespanCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("speakerMakespanCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.speakerMakespanCost;
-    }
+        : BreakdownConstraint("speakerMakespanCost", weight, kDefaultLevel,
+                              &Breakdown::speakerMakespanCost) {}
 };
 
 }  // namespace cs

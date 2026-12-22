@@ -77,7 +77,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut and semiconductor scheduling have no incremental calculator: every solve scores on the constraint assembly) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling and conference scheduling have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -675,7 +675,22 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `optimaru::shared_context_as<Context>()`. School timetabling's five
   teacher-mask constraints read one such context
   ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_mask_hub.hpp)).
-  A rule that sums the overlap of every pair of members sharing a resource
+  A global whose raw cost is an `int64` total that the context keeps current
+  with no call (a member of a struct of totals, its sign 1 or -1) returns its
+  address from `raw_source()`: the objective then reads the totals at each
+  score without calling the globals and recomputes a contribution only when its
+  total moved. When every source is hard or soft, unshaped, with a whole weight
+  below 2^20, the score is summed in integers, as a hand-written calculator
+  would; the result is the same as the per-global sum, bit for bit. Globals
+  without a source are asked for their `cost()` next to the sources, as
+  before. A total
+  that is a lazy view, refreshed in `cost()`, must not be a source. Conference
+  scheduling's 37 components are sources
+  ([`cs/score/constraint/common.hpp`](../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)).
+  The solver reaches a context it needs outside the score (conference
+  scheduling's hot-talk hint) through `DecomposedObjective::shared_context<Context>()`,
+  which finds it by `Context::kKey` and returns `nullptr` when no global uses it.
+  A constraint that sums the overlap of every pair of members sharing a resource
   over time (a bed over nights, a room over time grains, a crew over days)
   counts the members per (resource, time cell) in an `optimaru::OccupancyGrid`
   ([`score/constraint/occupancy_grid.hpp`](../core/optimaru/score/constraint/occupancy_grid.hpp)):
@@ -783,8 +798,8 @@ scores with the hand-written monolithic calculators, `score_calculator.cpp` and
 `<ns>_plugin_test` checks that the default assembly and the monolithic
 calculators agree bit for bit, so it fails until both sides match. Vehicle
 routing, task assigning, employee scheduling, knapsack, box sizing, bin
-packing, assembly line balancing, quadratic assignment, max-cut and
-semiconductor scheduling have no incremental calculator: every solve scores on the default assembly, so a cost there is on
+packing, assembly line balancing, quadratic assignment, max-cut,
+semiconductor scheduling and conference scheduling have no incremental calculator: every solve scores on the default assembly, so a cost there is on
 by default once it is in `defaultConstraints()` with `kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
 `score_calculator.cpp`, as the reference the default assembly is checked
 against, so add the cost there too. The guides of
@@ -1105,7 +1120,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment and max-cut have the full recompute only)
+- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling and conference scheduling have the full recompute only)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

@@ -77,6 +77,22 @@ struct GlobalConstraint : ConstraintMetadata {
     }
     virtual double cost() const = 0;
 
+    // Optional: where the raw cost is kept. A global whose raw cost is an
+    // integer that something keeps current as the solution changes, with no
+    // call needed (a shared context's tally, say), returns its address and a
+    // sign of 1 or -1 (a reward), so that cost() == sign * *value at every
+    // score. The score then reads the value instead of calling cost(), and
+    // reuses the shaped, weighted contribution while the value is unchanged;
+    // the sum keeps its order, so the score is the same bit for bit. The
+    // address must stay valid as long as the global belongs to the objective.
+    // A raw cost computed when asked (a lazy view) must not use it. Default:
+    // none, and cost() is asked at every score.
+    struct RawSource {
+        const std::int64_t* value = nullptr;
+        std::int64_t sign = 1;
+    };
+    virtual RawSource raw_source() const { return {}; }
+
     // Optional weight-0 contract. A global left at weight 0 (an opt-in
     // objective that is off) adds nothing to the score, but by default the
     // objective keeps sending it every change: a global may serve more than

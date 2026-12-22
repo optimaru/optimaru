@@ -4745,6 +4745,203 @@ void testMoveTable() {
           "run");
 }
 
+// GlobalConstraint::raw_source: totals a shared context keeps current,
+// which the objective reads straight from the context at score time.
+struct TaSourceContext final : optimaru::SharedConstraintContext {
+    static constexpr const char* kKey = "ta.sources";
+    std::vector<std::int64_t> counts;
+    std::int64_t squares = 0;  // sum of count^2
+    std::int64_t used = 0;     // units with any member
+    std::int64_t scaled = 0;   // squares * scale
+    std::int64_t scale = 1;
+    std::uint64_t built = ~std::uint64_t{0};
+    void build(const std::vector<std::vector<int>>& members_per_unit) {
+        if (built == generation) return;
+        built = generation;
+        counts.clear();
+        squares = used = 0;
+        for (const auto& m : members_per_unit) {
+            counts.push_back(static_cast<std::int64_t>(m.size()));
+            squares += counts.back() * counts.back();
+            used += counts.back() > 0 ? 1 : 0;
+        }
+        scaled = squares * scale;
+    }
+    bool hears_member_changes() const override { return true; }
+    void on_member_changed(int unit, int, bool joined) override {
+        const std::int64_t before = counts[unit];
+        counts[unit] += joined ? 1 : -1;
+        squares += counts[unit] * counts[unit] - before * before;
+        used += (counts[unit] > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+        scaled = squares * scale;
+    }
+};
+
+struct TaSourced final : optimaru::GlobalConstraint<TaskAssignment> {
+    using Term = std::int64_t TaSourceContext::*;
+    TaSourced(std::string name, double weight, optimaru::Level level, Term term, std::int64_t sign,
+              bool sourced, std::int64_t scale = 1)
+        : GlobalConstraint(std::move(name), weight, level),
+          term(term),
+          sign(sign),
+          sourced(sourced),
+          scale(scale) {}
+    Term term;
+    std::int64_t sign;
+    bool sourced;
+    std::int64_t scale;
+    TaSourceContext* context = nullptr;
+    const char* shared_context_key() const override { return TaSourceContext::kKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        auto made = std::make_unique<TaSourceContext>();
+        made->scale = scale;
+        return made;
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& shared) override {
+        context = static_cast<TaSourceContext*>(&shared);
+    }
+    bool notified_through_context() const override { return true; }
+    void reset(const TaskAssignment&,
+               const std::vector<std::vector<int>>& members_per_unit) override {
+        context->build(members_per_unit);
+    }
+    void on_unit_changed(const TaskAssignment&, int, const std::vector<int>&) override {}
+    double cost() const override { return static_cast<double>(sign * (context->*term)); }
+    RawSource raw_source() const override {
+        if (!sourced) return {};
+        return {&(context->*term), sign};
+    }
+};
+
+// The same globals with and without their raw sources, on one walk: the
+// scores must be equal exactly, whichever path the sourced objective takes.
+struct TaSourceSpec {
+    double weight;
+    optimaru::Level level;
+    TaSourced::Term term;
+    std::int64_t sign;
+    double exponent;
+    bool unsourced = false;  // no raw source on either side
+};
+
+bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t scale,
+                        std::uint64_t seed, const char* label) {
+    TaskAssignment a = buildTaskInstance();
+    for (int t = 0; t < 6; ++t) a.assignment[t] = t % 4;
+    TaskAssignment b = a;
+    optimaru::DecomposedObjective<TaskAssignment> plain;
+    optimaru::DecomposedObjective<TaskAssignment> sourced;
+    for (const TaSourceSpec& spec : specs) {
+        for (const bool with_source : {false, true}) {
+            auto made =
+                    std::make_unique<TaSourced>("s", spec.weight, spec.level, spec.term, spec.sign,
+                                                with_source && !spec.unsourced, scale);
+            made->exponent = spec.exponent;
+            (with_source ? sourced : plain)
+                    .add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(
+                            std::move(made)));
+        }
+    }
+    plain.rebuild(a);
+    sourced.rebuild(b);
+    auto set = [&](int task, int value) {
+        plain.before_assign(task);
+        a.assignment[task] = value;
+        plain.after_assign(task);
+        sourced.before_assign(task);
+        b.assignment[task] = value;
+        sourced.after_assign(task);
+    };
+    std::mt19937_64 rng(seed);
+    bool agrees = plain.score() == sourced.score();
+    for (int step = 0; step < 400; ++step) {
+        const int task = static_cast<int>(rng() % 6);
+        set(task, (rng() % 6 == 0) ? -1 : static_cast<int>(rng() % 4));
+        // A move tried and rolled back now and then, as the search does.
+        if (step % 7 == 0) {
+            const int was = a.assignment[task];
+            plain.begin_trial();
+            sourced.begin_trial();
+            set(task, (was + 1 + static_cast<int>(rng() % 3)) % 4);
+            if (!(plain.score() == sourced.score())) agrees = false;
+            plain.begin_rollback();
+            sourced.begin_rollback();
+            set(task, was);
+            plain.end_trial(false);
+            sourced.end_trial(false);
+        }
+        if (!(plain.score() == sourced.score())) agrees = false;
+    }
+    check(agrees, label);
+    return agrees;
+}
+
+void testRawSource() {
+    std::printf("== GlobalConstraint::raw_source ==\n");
+    using optimaru::Level;
+    const TaSourced::Term squares = &TaSourceContext::squares;
+    const TaSourced::Term used = &TaSourceContext::used;
+    const TaSourced::Term scaled = &TaSourceContext::scaled;
+    // Whole weights, no shaping: the integer sum of the values.
+    sourcedScoresAgree({{3.0, Level::Hard, used, 1, 1.0},
+                        {2.0, Level::Soft, squares, 1, 1.0},
+                        {5.0, Level::Soft, used, -1, 1.0}},
+                       1, 1, "whole weights: the sourced score equals the per-global one");
+    // A shaped term and a fractional weight: each source refreshed alone.
+    sourcedScoresAgree({{3.0, Level::Hard, used, 1, 1.0},
+                        {2.0, Level::Soft, squares, 1, 2.0},
+                        {0.25, Level::Soft, used, -1, 1.0}},
+                       1, 2, "shaped and fractional weights: equal too");
+    // Values past 2^31 leave the integer sum for the per-source one and
+    // come back to it: equal on both.
+    sourcedScoresAgree({{1.0, Level::Hard, used, 1, 1.0}, {3.0, Level::Soft, scaled, 1, 1.0}},
+                       std::int64_t{1} << 29, 3, "large values: equal through both paths");
+
+    // Sources next to a global without one: whole contributions on both
+    // sides, then a fractional one that sends the score to the ordered sum.
+    sourcedScoresAgree({{3.0, Level::Hard, used, 1, 1.0},
+                        {2.0, Level::Soft, squares, 1, 1.0},
+                        {4.0, Level::Soft, used, 1, 1.0, true}},
+                       1, 4, "a global without a source next to the sources: equal");
+    sourcedScoresAgree({{3.0, Level::Hard, used, 1, 1.0},
+                        {2.0, Level::Soft, squares, 1, 1.0},
+                        {0.3, Level::Soft, squares, 1, 1.0, true}},
+                       1, 5, "... and with a fractional one: equal");
+
+    // shared_context: the context the globals share, or none.
+    TaskAssignment s = buildTaskInstance();
+    for (int t = 0; t < 6; ++t) s.assignment[t] = t % 4;
+    optimaru::DecomposedObjective<TaskAssignment> calc;
+    auto made = std::make_unique<TaSourced>("s", 1.0, Level::Soft, squares, 1, true);
+    TaSourced& kept = *made;
+    calc.add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(std::move(made)));
+    calc.rebuild(s);
+    check(calc.shared_context<TaSourceContext>() == kept.context && kept.context != nullptr,
+          "shared_context finds the context its key names");
+    check(calc.shared_context<TaResetOnceLoads>() == nullptr,
+          "and nothing for a key no global uses");
+
+    // A sign other than 1 or -1 is refused at reset.
+    struct BadSign final : optimaru::GlobalConstraint<TaskAssignment> {
+        BadSign() : GlobalConstraint("bad", 1.0, optimaru::Level::Soft) {}
+        std::int64_t value = 0;
+        void reset(const TaskAssignment&, const std::vector<std::vector<int>>&) override {}
+        void on_unit_changed(const TaskAssignment&, int, const std::vector<int>&) override {}
+        double cost() const override { return 0.0; }
+        RawSource raw_source() const override { return {&value, 2}; }
+    };
+    optimaru::DecomposedObjective<TaskAssignment> bad;
+    bad.emplace<BadSign>();
+    bool refused = false;
+    try {
+        bad.rebuild(s);
+    } catch (const std::logic_error&) {
+        refused = true;
+    }
+    check(refused, "a raw_source sign of 2 is refused");
+    std::printf("\n");
+}
+
 }  // namespace
 
 // unfairness: the rounding to six significant figures and running sums against a recompute.
@@ -4936,6 +5133,7 @@ int main() {
     testMemberChangeGlobalConstraint();
     testMemberMovedHook();
     testContextHearsMemberChanges();
+    testRawSource();
     testContextGlobalConstraint();
     testOccupancyGrid();
     testRunRows();

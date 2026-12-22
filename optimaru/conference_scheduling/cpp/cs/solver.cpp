@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "cs/score/calculation/incremental_calculator.hpp"
+#include "cs/constraints.hpp"
 #include "cs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -142,8 +142,11 @@ void Solver::solve(ConferenceSchedule& schedule) {
     Score best = schedule.score;
     // One calculator for every segment (the engine resets it on the working
     // solution at each solve start), so the violation-guided entity
-    // recommender below can bind to its live hot-talk view.
-    ConferenceSchedulingIncrementalScoreCalculator calculator;
+    // recommender below can bind to the live hot-talk view of its shared
+    // tallies.
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    const BreakdownProjection* tallies = calculator.shared_context<BreakdownProjection>();
     for (int segment = 0; segment < segments; ++segment) {
         optimaru::Settings segmentConfig = engineConfig;
         if (segments > 1) {
@@ -168,16 +171,16 @@ void Solver::solve(ConferenceSchedule& schedule) {
         // Violation-guided entity selection (see Config::hot_talk_probability):
         // rejection-sample a few uniform draws against the calculator's O(1)
         // hot-talk check; -1 falls back to the uniform draw.
-        if (config_.hot_talk_probability > 0.0) {
+        if (config_.hot_talk_probability > 0.0 && tallies != nullptr) {
             const double probability = config_.hot_talk_probability;
             const int talkCount = static_cast<int>(schedule.talks.size());
-            segmentConfig.selection.entity_hint = [&calculator, probability,
+            segmentConfig.selection.entity_hint = [tallies, probability,
                                                    talkCount](std::mt19937_64& rng) -> int {
                 if (optimaru::random_unit(rng) >= probability) return -1;
                 for (int attempt = 0; attempt < 4; ++attempt) {
                     const int talk =
                             static_cast<int>(rng() % static_cast<std::uint64_t>(talkCount));
-                    if (calculator.isHotTalk(talk)) return talk;
+                    if (tallies->isHotTalk(talk)) return talk;
                 }
                 return -1;
             };

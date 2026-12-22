@@ -16,10 +16,8 @@ struct ThemeTrackRoomChangeCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit ThemeTrackRoomChangeCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("themeTrackRoomChangeCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.themeTrackRoomChangeCost;
-    }
+        : BreakdownConstraint("themeTrackRoomChangeCost", weight, kDefaultLevel,
+                              &Breakdown::themeTrackRoomChangeCost) {}
 };
 
 }  // namespace cs

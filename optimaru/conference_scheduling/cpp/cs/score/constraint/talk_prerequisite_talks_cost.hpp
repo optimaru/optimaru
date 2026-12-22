@@ -17,10 +17,8 @@ struct TalkPrerequisiteTalksCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TalkPrerequisiteTalksCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("talkPrerequisiteTalksCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.talkPrerequisiteTalksCost;
-    }
+        : BreakdownConstraint("talkPrerequisiteTalksCost", weight, kDefaultLevel,
+                              &Breakdown::talkPrerequisiteTalksCost) {}
 };
 
 }  // namespace cs
