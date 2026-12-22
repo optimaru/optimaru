@@ -4,6 +4,7 @@
 #ifndef OPTIMARU_MOVE_SMALL_MOVE_MIX_HPP
 #define OPTIMARU_MOVE_SMALL_MOVE_MIX_HPP
 
+#include <array>
 #include <random>
 #include <utility>
 #include <vector>
@@ -68,8 +69,8 @@ public:
     // if it keeps it. Returns false when the move IS applied on return and
     // `score` is the applied score; the caller undoes a rejection (undo).
     //
-    // A swap of two entities' values is always applied. A change of one
-    // (score_change) and a sequence move (evaluate_with_preview with a no-op
+    // A change of one entity (score_change), a swap of two entities' values
+    // (score_batch) and a sequence move (evaluate_with_preview with a no-op
     // undo) are applied when the objective declines the preview, or when
     // ScoreChecks::Full applies them to check the preview against the applied
     // score (ScoreMismatchError on a mismatch).
@@ -82,14 +83,16 @@ public:
     bool sample(Editor<Solution>& editor, std::mt19937_64& rng, SampledMove& move, Score& score,
                 int kind = -1) {
         if constexpr (Traits::shape == Shape::Assignment) {
-            move = draw_assignment_move(editor, rng, kind);
+            move = draw_assignment_move(editor.solution(), rng, kind);
             if (move.entity_count == 1) {  // a change, not applied yet
                 bool applied = false;
                 score = score_change(editor, move.entities[0], move.value, &applied);
                 return !applied;
             }
-            score = editor.score();
-            return false;
+            const auto changes = swap_changes(move);
+            bool applied = false;
+            score = score_batch(editor, changes.data(), 2, &applied);
+            return !applied;
         } else {
             move = draw_list_move(editor.solution(), rng, kind);
             bool applied = false;
@@ -130,7 +133,11 @@ public:
         if constexpr (Traits::shape == Shape::Sequence) {
             ListMoves<Solution>::apply(editor, draw_.index, move.list);
         } else {
-            editor.assign(move.entities[0], move.value);  // only a change is previewed
+            if (move.entity_count == 1) {
+                editor.assign(move.entities[0], move.value);
+            } else {
+                assign_batch(editor, swap_changes(move).data(), 2);
+            }
         }
     }
 
@@ -153,10 +160,14 @@ public:
 private:
     MoveDraw<Solution> draw_;
 
-    // Pick a movable entity, then change or swap by MoveMix weights. A swap is
-    // applied, a change only drawn.
-    SampledMove draw_assignment_move(Editor<Solution>& editor, std::mt19937_64& rng, int kind) {
-        Solution& solution = editor.solution();
+    // A drawn swap: each of the two entities gets the value the other holds.
+    static std::array<EntityChange, 2> swap_changes(const SampledMove& move) {
+        return {{{move.entities[0], move.previous[1]}, {move.entities[1], move.previous[0]}}};
+    }
+
+    // Pick a movable entity, then draw a change or a swap by MoveMix weights,
+    // without touching the solution.
+    SampledMove draw_assignment_move(const Solution& solution, std::mt19937_64& rng, int kind) {
         const SelectionSettings& select = draw_.config.selection;
         const MoveMix& ms = draw_.config.moves;
         const int entity_count = Traits::entity_count(solution);
@@ -180,7 +191,7 @@ private:
                       : (random_unit(rng) * total < change_weight || total <= 0)) {
             draw_change(solution, draw_, rng, move);
         } else {
-            apply_swap(editor, draw_, rng, move);
+            draw_swap(solution, draw_, rng, move);
         }
         return move;
     }

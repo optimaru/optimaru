@@ -20,15 +20,15 @@ namespace optimaru {
 // Entity move.entities[0], which holds move.previous[0], and a partner
 // exchange values. The partner is nearby-biased when nearby selection is
 // configured, never pinned, and holds another value when any entity does.
-// Applies the move.
+// Only draws the move: the sampler prices it, as a preview when the objective
+// can.
 //
 // Expects move.entities[0] = e and move.previous[0] = e's value, filled in by
 // MoveMixSampler before it chose this move.
 template <typename Solution>
-void apply_swap(Editor<Solution>& editor, MoveDraw<Solution>& draw, std::mt19937_64& rng,
-                SampledMove& move) {
+void draw_swap(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
+               SampledMove& move) {
     using Traits = SolutionTraits<Solution>;
-    Solution& solution = editor.solution();
     const int entity_count = Traits::entity_count(solution);
     const int e = move.entities[0];
     const int old_value = move.previous[0];
@@ -48,13 +48,8 @@ void apply_swap(Editor<Solution>& editor, MoveDraw<Solution>& draw, std::mt19937
             }
         }
     }
-    const int old_value2 = Traits::value_of(solution, e2);
-    editor.begin_batch();
-    editor.assign(e, old_value2);
-    editor.assign(e2, old_value);
-    editor.end_batch();
     move.entities[1] = e2;
-    move.previous[1] = old_value2;
+    move.previous[1] = Traits::value_of(solution, e2);
     move.entity_count = 2;
 }
 

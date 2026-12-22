@@ -4,7 +4,11 @@
 #ifndef OPTIMARU_SOLUTION_PREVIEW_EVALUATION_HPP
 #define OPTIMARU_SOLUTION_PREVIEW_EVALUATION_HPP
 
+#include <cstdint>
+#include <vector>
+
 #include "optimaru/solution/editor.hpp"
+#include "optimaru/solution/solution_traits.hpp"
 
 namespace optimaru {
 
@@ -56,6 +60,44 @@ Score score_change(Editor<Solution>& editor, int entity, int value, bool* applie
     if (applied != nullptr) *applied = !served || editor.score_checks() == ScoreChecks::Full;
     if (served && editor.score_checks() != ScoreChecks::Full) return previewed;
     editor.assign(entity, value);
+    const Score actual = editor.score();
+    if (served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
+    return actual;
+}
+
+// Writes the changes in one batch.
+template <typename Solution>
+void assign_batch(Editor<Solution>& editor, const EntityChange* changes, int count) {
+    editor.begin_batch();
+    for (int i = 0; i < count; ++i) editor.assign(changes[i].entity, changes[i].value);
+    editor.end_batch();
+}
+
+// score_change for several entities changed together: the score once every
+// change is made. Previewed when the objective can say; otherwise the changes
+// are written in one batch and left in place (`applied`). Under
+// ScoreChecks::Full they always are, and a preview is checked against them.
+// Each entity is listed at most once. `before`, when given, gets the entities
+// at the values they held, only when the changes are written: that is when a
+// caller may have to undo them.
+template <typename Solution>
+Score score_batch(Editor<Solution>& editor, const EntityChange* changes, int count,
+                  bool* applied = nullptr, std::vector<EntityChange>* before = nullptr) {
+    Score previewed;
+    const bool served = editor.objective().previews_batches() &&
+                        editor.objective().preview_batch(changes, count, previewed);
+    if (served) editor.count_work(static_cast<std::uint64_t>(count) + 1);
+    if (applied != nullptr) *applied = !served || editor.score_checks() == ScoreChecks::Full;
+    if (served && editor.score_checks() != ScoreChecks::Full) return previewed;
+    if (before != nullptr) {
+        before->clear();
+        for (int i = 0; i < count; ++i) {
+            const int entity = changes[i].entity;
+            before->push_back(
+                    {entity, SolutionTraits<Solution>::value_of(editor.solution(), entity)});
+        }
+    }
+    assign_batch(editor, changes, count);
     const Score actual = editor.score();
     if (served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
     return actual;

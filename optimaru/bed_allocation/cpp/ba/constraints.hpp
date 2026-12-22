@@ -50,11 +50,11 @@ namespace ba {
 // The assembly lists unit constraints first and globals after, so
 // mixedGenderRoomCost comes LAST in names() / info() / list_constraints().
 //
-// This assembly scores bit-for-bit like ScoreCalculator::score and
-// the monolithic incremental calculator (both read the same kDefaultWeight
-// constants and fold medium with the same kMediumFold). It is also the
-// domain's constraint catalog: constraint_info() reads the defaults off it,
-// so they live in the component constructors and nowhere else.
+// This assembly scores bit-for-bit like ScoreCalculator::score (which reads
+// the same kDefaultWeight constants and folds medium with the same
+// kMediumFold). It is also the domain's constraint catalog: constraint_info()
+// reads the defaults off it, so they live in the component constructors and
+// nowhere else.
 //
 // `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
 // so a caller states only what differs from it:

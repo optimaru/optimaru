@@ -7,10 +7,10 @@
 
 namespace ba {
 
-// The bed-allocation constraints as one monolithic calculator.
+// The bed-allocation constraints as one full recompute.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score is the reference the constraint assembly is checked against, and
+// gives calculate_score and the final score of a default solve.
 //
 // Constraints (hard / medium / soft; every one penalizes stay-nights), the
 // default assembly of ba/constraints.hpp at the components' kDefaultWeight

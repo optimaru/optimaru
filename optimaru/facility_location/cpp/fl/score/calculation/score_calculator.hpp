@@ -5,10 +5,10 @@
 
 namespace fl {
 
-// The facility-location score as one monolithic function.
+// The facility-location score as one function.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute: the reference the default constraint assembly
+// is checked against, the final score of a default solve and calculate_score.
 //
 // Constraints (Score), the default assembly of fl/constraints.hpp at
 // the components' kDefaultWeight:

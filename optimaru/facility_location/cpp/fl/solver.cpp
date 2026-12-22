@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "fl/score/calculation/incremental_calculator.hpp"
+#include "fl/constraints.hpp"
 #include "fl/score/calculation/score_calculator.hpp"
 #include "fl/move/custom/facility_plan.hpp"
 #include "fl/move/custom/close_facility_move.hpp"
@@ -62,8 +62,8 @@ void registerMoves(optimaru::Solver<FacilityLocationProblem>& engine, const Solv
 
 // Shared engine wiring for both solve() overloads: construction heuristic +
 // late-acceptance local search (+ ALNS kicks), plus the domain's own macro
-// move, driven by whichever calculator the caller brought (the monolithic
-// incremental one, or a plugin assembly).
+// move, on the constraint assembly it is given: the default one or the
+// caller's.
 void runEngine(const Solver::Config& config, FacilityLocationProblem& problem,
                optimaru::Objective<FacilityLocationProblem>& calculator) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -166,7 +166,8 @@ void Solver::solve(FacilityLocationProblem& problem) {
         return;
     }
 
-    FacilityLocationIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     runEngine(config_, problem, calculator);
 
     // The authoritative final score: a full recompute on the best solution.

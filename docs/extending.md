@@ -46,7 +46,8 @@ A cost that should be **on by default** adds one more step, the fast path
 **Only a move:**
 
 1. `optimaru/<uc>/cpp/<ns>/move/custom/<name>.hpp`: an `optimaru::MoveOperator<Solution>`
-   (`apply()` and `undo_last()`; [details](#1-write-the-operator)).
+   (`apply()` and `undo_last()`), or an `optimaru::BatchMove<Solution>` (`propose()` alone) when
+   the move only gives entities new values; [details](#1-write-the-operator).
 2. `optimaru/<uc>/cpp/<ns>/solver.cpp`: one line in the use case's `registerMoves()`,
    `if (config.my_moves) engine.add_move_operator(std::make_unique<MyMove>(...));`.
    Every use case with moves of its own registers them there and nowhere else.
@@ -77,7 +78,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling and meeting scheduling have no incremental calculator: every solve scores on the constraint assembly) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility location and bed allocation have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -280,7 +281,35 @@ private:
 }  // namespace <ns>
 ```
 
-The contract:
+**A move that only gives entities new values** (close a facility, empty a bin; assignment shape)
+is shorter as an `optimaru::BatchMove<Solution>`
+([`move/custom/batch_move.hpp`](../core/optimaru/move/custom/batch_move.hpp)). It has one method
+to write, and the engine scores, writes and undoes:
+
+```cpp
+class MyMove final : public optimaru::BatchMove<MyProblem> {
+public:
+    const char* name() const override { return "myMove"; }
+
+    // Append the entities and the values they get, each entity at most once.
+    // Return false when no move is possible right now.
+    bool propose(const MyProblem& problem, std::mt19937_64& rng,
+                 std::vector<optimaru::EntityChange>& changes) override {
+        // ... pick entities and values, using rng only ...
+        changes.push_back({entity, value});
+        return true;
+    }
+};
+```
+
+While every constraint can price a batch before it is made (*Change previews*, under
+[The component](#2-the-component)), a rejected `BatchMove` never touches the solution; otherwise it
+is written and undone like any other. Facility location's three moves are the examples
+([`fl/move/custom/close_facility_move.hpp`](../optimaru/facility_location/cpp/fl/move/custom/close_facility_move.hpp)).
+A move that has to see the score between its own writes stays a `MoveOperator`.
+
+The contract of a `MoveOperator` (a `BatchMove` has only the points on `rng` and on
+unassigned entities to keep, and must not propose a pinned entity):
 
 - **Write only through `ctx.editor`.** Use `assign(entity, value)` for the
   assignment shape, and `remove(list, position)`, `insert(list, position,
@@ -635,7 +664,9 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
 - **What `cost()` may read.** Only `(solution, unit, members)`: no derived
   values, because move previews evaluate candidate members before the move. To
   precompute lookup tables, override `on_reset(solution)`. For assignment-shape
-  speed, implement `supports_delta()` / `delta_cost()`.
+  speed, implement `supports_delta()` / `delta_cost()`, and when `cost()` itself takes constant
+  time `cost_is_constant_time()`: a move of many entities then asks `cost()` once per unit it
+  touches instead of the delta for every entity.
 - **Global constraints.** A cost that belongs to no single unit (an
   unassigned count, a balance across units) is an
   `optimaru::GlobalConstraint<Solution>`. It keeps its own aggregates in
@@ -690,6 +721,13 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   The solver reaches a context it needs outside the score (conference
   scheduling's hot-talk hint) through `DecomposedObjective::shared_context<Context>()`,
   which finds it by `Context::kKey` and returns `nullptr` when no global uses it.
+  A constraint whose cost is a function of a unit's load (demand beyond a
+  facility's capacity) derives from `optimaru::LoadConstraint<Itself, Solution, Loads>`
+  ([`score/constraint/unit_loads.hpp`](../core/optimaru/score/constraint/unit_loads.hpp)): it
+  writes `load_cost(solution, unit, load)`, an `optimaru::UnitLoads` keeps every
+  unit's load, and the delta and the preview are two calls of that function. See
+  facility location's
+  [`fl/score/constraint/facility_capacity_cost.hpp`](../optimaru/facility_location/cpp/fl/score/constraint/facility_capacity_cost.hpp).
   A constraint that sums the overlap of every pair of members sharing a resource
   over time (a bed over nights, a room over time grains, a crew over days)
   counts the members per (resource, time cell) in an `optimaru::OccupancyGrid`
@@ -728,6 +766,20 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   (`DisruptionCost`, distance from a reference plan) is; such a constraint is
   built from its pick by the shared binding, not added to a use case's
   assembly.
+- **One term per member (assignment shape).** A unit constraint whose cost is a sum of one term per
+  member, each a fact of the problem (the distance of a consumer from its facility, a skill a worker
+  lacks for a job), writes `delta_cost()`, that term, and `sums_member_facts()`, which returns true.
+  At the first trial of a solve the engine looks up every term once and adds the weighted terms of
+  all such constraints into one table per entity and unit, so ten of them cost a move what one
+  costs; units whose terms are all equal (the beds of a room) share a column. The delta must follow
+  from the problem's facts, the unit and the entity alone: a term that reads the plan would be
+  frozen at the value it had. The declaration also stands for the delta and both kinds of previews
+  below. A constraint that is shaped (an exponent, an offset), and one on the hard level (or a medium
+  level that folds into it) with a term that is not whole, is asked for its delta instead. So are all
+  of them on a problem with more than 2 million entity-unit pairs, where the table would pass 50 MB
+  for each parallel start. Bed allocation's `PerStayConstraint`
+  ([`ba/score/constraint/common.hpp`](../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp)),
+  the base of ten of its twelve constraints, is the example.
 - **Change previews (assignment shape, optional).** Most changes a search tries are rejected.
   When every constraint at a non-zero weight can price a change before it is made, the
   objective answers `preview_change()`, and the changes the small moves, the descent, the
@@ -742,6 +794,15 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   Maintenance scheduling's `DayOverlapConstraint`
   ([`mnt/score/constraint/common.hpp`](../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/common.hpp))
   previews from the day counts in its context.
+
+  Several changes made together, a swap or a `BatchMove`, are priced the same way by
+  `preview_batch()`, with an opt-in of its own, `supports_batch_preview()`. A unit constraint
+  answers `batch_delta_cost(solution, unit, members, batch)`, what the members leaving and joining
+  the unit change together; the default adds up `delta_cost()`, which is right only when the
+  members' deltas do not depend on each other (a sum of one term per member, not a count of pairs).
+  A global writes `batch_preview_cost(solution, moves, count)`. `LoadConstraint` answers both. An
+  assembly with a compiled delta group, or with one constraint that has not opted in, writes and
+  undoes such moves, and still previews single changes.
 - **Rewards and structural constraints.** A reward sets `reward = true;` in its
   constructor (its raw cost must be `<= 0`, and it can never be hard). A
   structural constraint that must keep its level sets `level_flippable = false;`.
@@ -807,16 +868,17 @@ that variant.)
 
 In a use case that still has an incremental calculator, `solve()` without picks
 scores with the hand-written monolithic calculators, `score_calculator.cpp` and
-`incremental_calculator.cpp`, not with the plugin assembly. Add the same raw cost to both, multiplied by the component's
-`kDefaultWeight` (read the constant; don't copy the number).
+`incremental_calculator.cpp`, not with the plugin assembly. Add the same raw cost to both,
+multiplied by the component's `kDefaultWeight` (read the constant; don't copy the number).
 `<ns>_plugin_test` checks that the default assembly and the monolithic
 calculators agree bit for bit, so it fails until both sides match. Vehicle
 routing, task assigning, employee scheduling, knapsack, box sizing, bin
 packing, assembly line balancing, quadratic assignment, max-cut,
 semiconductor scheduling, conference scheduling, tournament scheduling, flight crew
-scheduling, maintenance scheduling, sports league scheduling and meeting scheduling
-have no incremental calculator: every solve scores on the default assembly, so a
-cost there is on by default once it is in `defaultConstraints()` with `kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
+scheduling, maintenance scheduling, sports league scheduling, meeting scheduling,
+facility location and bed allocation have no incremental calculator: every solve scores on the
+default assembly, so a cost there is on by default once it is in `defaultConstraints()` with
+`kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
 `score_calculator.cpp`, as the reference the default assembly is checked
 against, so add the cost there too. The guides of
 [vehicle routing](use-cases/vehicle-routing/extending.md#5-turn-it-on-by-default),
@@ -1126,7 +1188,7 @@ With one start there is no `StartGroup`, so a hook has nothing to meet; food pac
 
 Adding a move:
 
-- [ ] `MoveOperator` that writes only through `ctx.editor` and undoes exactly
+- [ ] `MoveOperator` that writes only through `ctx.editor` and undoes exactly, or a `BatchMove`
 - [ ] registered in `solver.cpp` (not lost to `solve_multistart`)
 - [ ] `Solver::Config` switch, bound in `bindings.cpp`, declared in `_core.pyi`
 - [ ] a `ScoreChecks::Full` solve in the C++ tests
@@ -1136,7 +1198,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling and meeting scheduling have the full recompute only)
+- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility location and bed allocation have the full recompute only)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

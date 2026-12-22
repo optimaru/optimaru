@@ -11,7 +11,7 @@
 
 #include "fl/model/domain.hpp"
 #include "fl/move/custom/facility_plan.hpp"
-#include "optimaru/move/custom/operators.hpp"
+#include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace fl {
@@ -27,7 +27,7 @@ namespace fl {
 //
 // Cost per move: one O(consumers + facilities) census and `reach` consumers
 // looked at for each facility that takes.
-class OpenFacilityMove final : public optimaru::MoveOperator<FacilityLocationProblem> {
+class OpenFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
     static constexpr int kPullRounds = 2;
 
@@ -37,9 +37,8 @@ public:
 
     const char* name() const override { return "openFacility"; }
 
-    bool apply(optimaru::OperatorContext<FacilityLocationProblem>& ctx, std::mt19937_64& rng,
-               std::vector<int>& entities) override {
-        const FacilityLocationProblem& problem = ctx.editor.solution();
+    bool propose(const FacilityLocationProblem& problem, std::mt19937_64& rng,
+                 std::vector<optimaru::EntityChange>& changes) override {
         plan_.load(problem);
         closed_.clear();
         for (int f = 0; f < problem.facilityCount(); ++f) {
@@ -50,15 +49,8 @@ public:
         const int opened = closed_[rng() % closed_.size()];
         plan_.open(opened);
         plan_.pull(problem, *nearest_, reach_, opened, kPullRounds);
-        if (!plan_.touchedAny()) return false;  // nobody is nearer to it
-        plan_.commit(ctx.editor, entities);
-        // The strict nearness test never pulls a consumer back to where it
-        // was, so a touched plan changes something; this guards that.
-        return plan_.committedAny();
-    }
-
-    void undo_last(optimaru::OperatorContext<FacilityLocationProblem>& ctx) override {
-        plan_.undo(ctx.editor);
+        plan_.propose(problem, changes);
+        return true;  // no change at all, nobody being nearer to it, is no move
     }
 
 private:

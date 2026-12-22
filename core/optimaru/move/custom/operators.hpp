@@ -59,8 +59,14 @@ struct OperatorContext {
 //    when no move is possible in the current state, without having changed
 //    anything: a use case's move then hands the step to a small move (a
 //    built-in strategy's step is skipped).
-//  - undo_last() exactly reverts the last successful apply(). It is called at
+//  - undo_last() exactly reverts the last successful apply(), and reads no
+//    score while it does. It is called at
 //    most once per apply, before any other call.
+//  - A move that knows its score without making it says so: previewed() gives
+//    that score, the solution is then untouched, and the engine calls
+//    apply_previewed() if it keeps the move and nothing if it does not.
+//    Optional; BatchMove (move/custom/batch_move.hpp) does it for a move that
+//    is a list of entities and their new values.
 //  - outcome() is told how the move fared, after the acceptor has ruled and
 //    before any undo. Optional: only an operator that adapts something of its
 //    own needs it (the built-in destroy-repair move forwards it to the ruin
@@ -77,6 +83,8 @@ public:
     virtual bool apply(OperatorContext<Solution>& ctx, std::mt19937_64& rng,
                        std::vector<int>& entities) = 0;
     virtual void undo_last(OperatorContext<Solution>& ctx) = 0;
+    virtual bool previewed(Score& /*score*/) const { return false; }
+    virtual void apply_previewed(OperatorContext<Solution>& /*ctx*/) {}
     virtual void outcome(MoveOutcome /*outcome*/) {}
 };
 

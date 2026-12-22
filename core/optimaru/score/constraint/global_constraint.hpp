@@ -29,6 +29,14 @@
 
 namespace optimaru {
 
+// One entity of a batch of changes: the unit it leaves and the one it joins
+// (either may be -1, not both).
+struct EntityMove {
+    int entity;
+    int from_unit;
+    int to_unit;
+};
+
 // A cost that does NOT decompose per unit (a statistic across units, e.g.
 // load balancing). It maintains its own aggregates: notified once per touched
 // unit, asked for the closed-form total at scoring time. The exponent, offset
@@ -87,6 +95,16 @@ struct GlobalConstraint : ConstraintMetadata {
     virtual bool supports_change_preview() const { return false; }
     virtual double change_preview_cost(const Solution& /*solution*/, int /*entity*/,
                                        int /*from_unit*/, int /*to_unit*/) const {
+        return cost();
+    }
+
+    // Optional (assignment shape), on top of supports_change_preview(): the raw
+    // cost once every one of `moves` is made (a swap, a move that empties a
+    // unit), before any of them is: exactly what cost() would return after.
+    // Every entity is there once, with from_unit != to_unit. Default: no.
+    virtual bool supports_batch_preview() const { return false; }
+    virtual double batch_preview_cost(const Solution& /*solution*/, const EntityMove* /*moves*/,
+                                      int /*count*/) const {
         return cost();
     }
 

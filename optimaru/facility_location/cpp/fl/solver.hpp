@@ -11,7 +11,7 @@
 namespace fl {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/. It
-// wires up the incremental score calculator and delegates solving to
+// wires up the constraint assembly and delegates solving to
 // optimaru::Solver<FacilityLocationProblem>, with the engine's adaptive
 // ruin-and-recreate (ALNS) enabled on top of the built-in change/swap moves
 // and the domain's two macro moves (CloseFacilityMove, SwapFacilityMove).

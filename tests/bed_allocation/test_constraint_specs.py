@@ -279,13 +279,13 @@ def test_the_medium_level_folds_into_soft():
     plan = _one_stay_without_a_bed()
     raw = ba.constraint_costs(plan)
     assert raw["unassigned_stays_cost"]["costs"] == [0.0, 0.0, 0.0, 6.0]  # three beds, then the sentinel
-    monolithic = ba.calculate_score(plan)
-    assert (monolithic.hard, monolithic.medium, monolithic.soft) == (0, -6, -144)
-    assert score(raw) == (0, monolithic.soft - 6 * MEDIUM_UNIT)
+    recomputed = ba.calculate_score(plan)
+    assert (recomputed.hard, recomputed.medium, recomputed.soft) == (0, -6, -144)
+    assert score(raw) == (0, recomputed.soft - 6 * MEDIUM_UNIT)
     others = [spec for spec in get_constraints() if spec.name != "unassigned_stays_cost"]
-    assert score(raw, [*others, UnassignedStaysCost(level="hard")]) == (-6, monolithic.soft)
-    assert score(raw, [*others, UnassignedStaysCost(level="soft")]) == (0, monolithic.soft - 6)
-    assert score(raw, [*others, UnassignedStaysCost(weight=3)]) == (0, monolithic.soft - 18 * MEDIUM_UNIT)
+    assert score(raw, [*others, UnassignedStaysCost(level="hard")]) == (-6, recomputed.soft)
+    assert score(raw, [*others, UnassignedStaysCost(level="soft")]) == (0, recomputed.soft - 6)
+    assert score(raw, [*others, UnassignedStaysCost(weight=3)]) == (0, recomputed.soft - 18 * MEDIUM_UNIT)
 
 
 def test_a_demoted_medium_constraint_is_soft_in_the_engine_too():

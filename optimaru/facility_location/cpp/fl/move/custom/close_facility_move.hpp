@@ -11,7 +11,7 @@
 
 #include "fl/model/domain.hpp"
 #include "fl/move/custom/facility_plan.hpp"
-#include "optimaru/move/custom/operators.hpp"
+#include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace fl {
@@ -30,14 +30,14 @@ namespace fl {
 // empty it, either by redistributing its consumers over the facilities that
 // are already open (so the move pays no new setup cost at all) or by
 // migrating them together to one alternative site. The acceptor then judges
-// the complete trade — exactly one score evaluation, not a sequence of
+// the complete trade, priced once as a whole, not a sequence of
 // individually-worse ones.
 //
-// Cost is O(consumers + facilities) per move (two censuses plus a short walk
+// Cost is O(consumers + facilities) per move (one census plus a short walk
 // down each moved consumer's distance-ordered facility list), roughly 10x a
 // built-in change move; Config::custom_move_probability sets how often it is
 // drawn.
-class CloseFacilityMove final : public optimaru::MoveOperator<FacilityLocationProblem> {
+class CloseFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
     // `preference` holds, per consumer, the `keep` nearest facilities in
     // ascending distance (flattened consumerIndex * keep + rank).
@@ -49,22 +49,28 @@ public:
 
     const char* name() const override { return "closeFacility"; }
 
-    bool apply(optimaru::OperatorContext<FacilityLocationProblem>& ctx, std::mt19937_64& rng,
-               std::vector<int>& entities) override {
-        FacilityLocationProblem& problem = ctx.editor.solution();
+    bool propose(const FacilityLocationProblem& problem, std::mt19937_64& rng,
+                 std::vector<optimaru::EntityChange>& changes) override {
         const int facilityCount = problem.facilityCount();
         const int consumerCount = problem.consumerCount();
 
-        // Census: consumer count and used demand per facility, plus the list
-        // of currently used facilities.
+        // Census: consumer count, used demand and chain of consumers per
+        // facility, plus the list of currently used facilities. Backwards, so
+        // that a chain lists its consumers in ascending order.
         count_.assign(facilityCount, 0);
         load_.assign(facilityCount, 0);
-        for (int c = 0; c < consumerCount; ++c) {
-            const Consumer& consumer = problem.consumers[c];
-            if (consumer.facility >= 0) {
-                ++count_[consumer.facility];
-                load_[consumer.facility] += consumer.demand;
-            }
+        first_.assign(facilityCount, -1);
+        next_.resize(consumerCount);
+        const Consumer* const consumers = problem.consumers.data();
+        int *const count = count_.data(), *const first = first_.data(), *const next = next_.data();
+        std::int64_t* const load = load_.data();
+        for (int c = consumerCount - 1; c >= 0; --c) {
+            const int facility = consumers[c].facility;
+            if (facility < 0) continue;
+            ++count[facility];
+            load[facility] += consumers[c].demand;
+            next[c] = first[facility];
+            first[facility] = c;
         }
         used_.clear();
         for (int f = 0; f < facilityCount; ++f) {
@@ -74,10 +80,7 @@ public:
 
         const int victim = used_[rng() % used_.size()];
         members_.clear();
-        for (int c = 0; c < consumerCount; ++c) {
-            if (problem.consumers[c].facility == victim) members_.push_back(c);
-        }
-        if (members_.empty()) return false;
+        for (int c = first_[victim]; c >= 0; c = next_[c]) members_.push_back(c);
 
         const bool migrate = optimaru::random_unit(rng) < migrateProbability_;
 
@@ -92,23 +95,13 @@ public:
             if (migrationTarget < 0) return false;
         }
 
-        lastVictim_ = victim;
-        ctx.editor.begin_batch();
         for (int c : members_) {
             const int target = migrate ? migrationTarget : pickTarget(problem, c, victim);
-            ctx.editor.assign(c, target);
+            changes.push_back({c, target});
             ++count_[target];
             load_[target] += problem.consumers[c].demand;
-            entities.push_back(c);
         }
-        ctx.editor.end_batch();
         return true;
-    }
-
-    void undo_last(optimaru::OperatorContext<FacilityLocationProblem>& ctx) override {
-        ctx.editor.begin_batch();
-        for (int c : members_) ctx.editor.assign(c, lastVictim_);
-        ctx.editor.end_batch();
     }
 
 private:
@@ -156,9 +149,10 @@ private:
     // Scratch, reused across moves (no per-move allocation).
     std::vector<int> count_;
     std::vector<std::int64_t> load_;
+    std::vector<int> first_;  // facility -> its first consumer, or -1
+    std::vector<int> next_;   // consumer -> the next one at its facility, or -1
     std::vector<int> used_;
     std::vector<int> members_;
-    int lastVictim_ = -1;
 };
 
 }  // namespace fl

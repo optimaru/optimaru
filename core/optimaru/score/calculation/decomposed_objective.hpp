@@ -9,8 +9,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -255,11 +257,17 @@ public:
                 if (context->hears_member_changes()) member_change_contexts_.push_back(context);
             }
         }
+        plan_fact_table();
         this->set_previews_changes(changes_can_be_previewed());
+        this->set_previews_batches(this->previews_changes() && batches_can_be_previewed());
         globals_previewed_ = globals_serve_previews();
         globals_previewed_for_ = global_constraints_.size();
         delta_group_ptrs_.clear();
-        for (const auto& group : delta_groups_) delta_group_ptrs_.push_back(group.get());
+        counting_groups_.clear();
+        for (const auto& group : delta_groups_) {
+            delta_group_ptrs_.push_back(group.get());
+            if (!group->supports_change_preview()) counting_groups_.push_back(group.get());
+        }
         hard_units_ = HardTotal();
         medium_units_ = 0.0;
         soft_units_ = 0.0;
@@ -272,6 +280,7 @@ public:
         trial_active_ = false;
         rollback_active_ = false;
         saved_units_.assign(unit_count_, 0);
+        batch_slot_.assign(unit_count_, -1);
         saved_unit_list_.clear();
         saved_raw_.resize(cells);
         saved_hard_.resize(cells);
@@ -312,6 +321,7 @@ public:
         } else {
             const int new_unit = Traits::value_of(*solution_, entity_index);
             if (new_unit == pending_old_unit_) return;
+            if (facts_pending_) build_fact_table();
             // A move between two units reaches the member-change globals as one
             // on_member_moved, after both touches; a lone leave or join as
             // on_member_changed, inside its touch.
@@ -354,6 +364,7 @@ public:
         } else {
             if (!this->previews_changes() || changes_previewed_for_ != global_constraints_.size())
                 return false;
+            if (facts_pending_) build_fact_table();
             const int from = Traits::value_of(*solution_, entity_index);
             if (from == value) {
                 out = score();
@@ -374,17 +385,58 @@ public:
         }
     }
 
+    // Every touched unit priced once, whatever the number of its members that
+    // come and go, and every global once.
+    bool preview_batch(const EntityChange* changes, int count, Score& out) override {
+        if constexpr (Traits::shape != Shape::Assignment) {
+            (void)changes, (void)count, (void)out;
+            return false;
+        } else {
+            if (!this->previews_batches() || changes_previewed_for_ != global_constraints_.size())
+                return false;
+            if (facts_pending_) build_fact_table();
+            Totals totals{hard_units_, medium_units_, soft_units_};
+            if (count == 2 && preview_swap(changes, totals)) {
+                out = fold_score(totals.hard, totals.medium, totals.soft);
+                return true;
+            }
+            const bool globals = !global_score_.empty();  // only they read batch_moves_
+            batch_moves_.clear();
+            batch_unit_count_ = 0;
+            for (int i = 0; i < count; ++i) {
+                const int entity = changes[i].entity;
+                const int from = Traits::value_of(*solution_, entity);
+                const int to = changes[i].value;
+                if (from == to) continue;
+                if (globals) batch_moves_.push_back({entity, from, to});
+                if (from >= 0) batch_unit(from).left.push_back(entity);
+                if (to >= 0) batch_unit(to).joined.push_back(entity);
+            }
+            for (int i = 0; i < batch_unit_count_; ++i) {
+                PreviewedBatchUnit& touched = batch_units_[i];
+                preview_unit_batch(touched.unit,
+                                   {touched.left.data(), static_cast<int>(touched.left.size()),
+                                    touched.joined.data(), static_cast<int>(touched.joined.size())},
+                                   totals);
+                batch_slot_[touched.unit] = -1;
+            }
+            preview_batch_globals(batch_moves_.data(), static_cast<int>(batch_moves_.size()),
+                                  totals);
+            out = fold_score(totals.hard, totals.medium, totals.soft);
+            return true;
+        }
+    }
+
     void begin_batch() override { ++batch_depth_; }
 
     void begin_trial() override {
-        // Delta-capable constraints restore themselves through the inverse
-        // variable notifications.  Taking a per-unit transaction snapshot in
-        // that case only duplicates work on every evaluated move.  Keep the
-        // snapshot path for assemblies containing full re-cost constraints,
-        // whose expensive rollback recalculation it is designed to avoid
-        // (an instance routed there for an exact raw included: the snapshot
-        // restores its exact cells).
-        if (!has_full_recost_) return;
+        // Assignment shape: always, so that a rejected move puts the saved
+        // cells back and evaluates no unit constraint a second time. Sequence
+        // shape: only when a constraint is re-costed in full; the others
+        // restore themselves through the inverse list notifications, and a
+        // snapshot beside them would only duplicate that work.
+        if (Traits::shape != Shape::Assignment && !has_full_recost_) return;
+        if (facts_pending_) build_fact_table();
         trial_active_ = true;
         rollback_active_ = false;
         saved_unit_list_.clear();
@@ -461,6 +513,7 @@ public:
     }
 
     Score score() override {
+        assert(!rollback_active_);  // the totals are put back by end_trial()
         const Totals totals = totals_with_globals();
         return fold_score(totals.hard, totals.medium, totals.soft);
     }
@@ -615,8 +668,15 @@ public:
         return true;
     }
 
+    // The most (entity, unit) pairs the table of member facts may have; above
+    // it those constraints go by their deltas. 0 turns the table off. Read at
+    // the next reset.
+    void set_max_fact_cells(std::size_t cells) { max_fact_cells_ = cells; }
+
     // Weighted total per constraint, for score explanation ("which constraint
-    // costs how much"). Cheap: sums the existing cache. Like score()
+    // costs how much"). Sums the existing cache; a constraint in the fact table
+    // keeps none during a solve, so after a move it is re-costed on every unit.
+    // Like score()
     // and constraint_costs(), it uses the knobs sampled at the last reset
     // (SampledKnobs): an edit to a component after the reset takes effect,
     // and is checked (validate_level), at the next one.
@@ -626,6 +686,12 @@ public:
         for (std::size_t c = 0; c < C; ++c) {
             const Level level = unit_knobs(c).level;
             double sum = 0.0;
+            if (cells_are_stale(c)) {  // plain: weight * raw, summed over the units
+                for (const double raw : current_unit_costs(c)) sum += unit_knobs(c).weight * raw;
+                totals.push_back({unit_constraints_[c]->name, sum, level == Level::Hard, level,
+                                  unit_constraints_[c]->label});
+                continue;
+            }
             for (int u = 0; u < unit_count_; ++u) {
                 const std::size_t idx = static_cast<std::size_t>(u) * C + c;
                 // Medium cells live in cache_soft_ (one level per constraint).
@@ -684,7 +750,8 @@ public:
     // left out of the moves, so after a move their cells and aggregates are
     // those of the last reset; and a member of a group with integral deltas
     // on the direct hard fold (kGroupedHardInt) keeps its hard cell current
-    // but not its raw one. Their raw costs are computed here instead, on the
+    // but not its raw one; a constraint in the fact table keeps neither. Their
+    // raw costs are computed here instead, on the
     // current members: cost() per evaluated unit, and a reset() of the global
     // (its own aggregates only, which is why a const report may do it). So
     // the report describes the current solution for every constraint. Right
@@ -723,20 +790,10 @@ public:
             std::vector<double> costs;
             // c < unit_knobs_.size(): sampled at the last reset, so the cells
             // below exist (a constraint added since has none yet).
-            if (moved_since_reset_ && solution_ != nullptr && c < unit_knobs_.size() &&
-                (knobs.weight == 0.0 || (grouped_delta_[c] && direct_grouped_hard_delta_[c]))) {
-                costs.assign(static_cast<std::size_t>(unit_count_), 0.0);
-                if (const std::vector<int>* scope = constraint.scoped_units()) {
-                    for (int u : *scope) {
-                        if (u >= 0 && u < unit_count_) {
-                            costs[u] = constraint.cost(*solution_, u, members_[u]);
-                        }
-                    }
-                } else {
-                    for (int u = 0; u < unit_count_; ++u) {
-                        costs[u] = constraint.cost(*solution_, u, members_[u]);
-                    }
-                }
+            if (cells_are_stale(c) ||
+                (moved_since_reset_ && solution_ != nullptr && c < unit_knobs_.size() &&
+                 (knobs.weight == 0.0 || (grouped_delta_[c] && direct_grouped_hard_delta_[c])))) {
+                costs = current_unit_costs(c);
             } else {
                 costs.reserve(static_cast<std::size_t>(unit_count_));
                 for (int u = 0; u < unit_count_; ++u) {
@@ -1037,8 +1094,9 @@ private:
         kGroupedHardInt = 0,  // grouped delta, hard, integral weight: direct fold
         kGroupedApply = 1,    // grouped delta folded through apply_raw (soft/shaped)
         kVirtualDelta = 2,    // per-constraint delta_cost() call
-        kFullRecost = 3,      // full cost() re-run: no delta contract, or a raw that
-                              // must be exact (shaping_jumps_at_zero)
+        kFullRecost = 3,      // cost() re-run, in a batch once per touched unit at its
+                              // end: no delta contract, a raw that must be exact
+                              // (shaping_jumps_at_zero), or a constant-time cost()
         // The same two for an instance of a share class ("Repeats share the
         // raw cost" below): the delta or the cost is asked of one instance
         // per unit event and reused by the others.
@@ -1226,7 +1284,8 @@ private:
     // this instead of [0,C), so scoped-out (unit,c) cells stay at their reset
     // value (0) forever, which is exactly their true cost.
     //
-    // Within a unit the entries of constraints at weight 0 come last, behind
+    // Within a unit the entries of constraints at weight 0 (and, once the fact
+    // table is built, of the constraints in it) come last, behind
     // dispatch_live_end: a move (a member change, a list edit, a batch end, a
     // preview, the trial snapshot) visits only the entries before it, in the
     // order they always had. A weight-0 entry adds an exact 0 to every total
@@ -1261,7 +1320,9 @@ private:
         unit_clip_.assign(C, 1);
         unit_knobs_.clear();
         unit_knobs_.reserve(C);
+        linear_.assign(C, 0);
         has_full_recost_ = false;
+        recost_blocks_previews_ = false;
         for (std::size_t c = 0; c < C; ++c) {
             const UnitConstraint<Solution>& constraint = *unit_constraints_[c];
             UnitDispatchEntry& meta = metas[c];
@@ -1277,15 +1338,26 @@ private:
                             : exact_raw && !integral_grouped_delta_[c] ? kFullRecost
                                                                        : kGroupedApply;
             } else {
-                meta.kind = exact_raw ? kFullRecost : kVirtualDelta;
+                meta.kind = exact_raw || constraint.cost_is_constant_time() ? kFullRecost
+                                                                            : kVirtualDelta;
             }
-            has_full_recost_ |= meta.kind == kFullRecost && meta.weight != 0.0;
+            if (meta.kind == kFullRecost && meta.weight != 0.0) {
+                has_full_recost_ = true;
+                // A preview prices the change by the delta, which an exact raw
+                // or a constraint without one does not offer.
+                recost_blocks_previews_ |= exact_raw || !delta_capable_[c];
+            }
             meta.is_hard = constraint.level == Level::Hard;
             meta.is_medium = constraint.level == Level::Medium;
             meta.shifted = constraint.offset != 0.0;
             unit_offset_[c] = constraint.offset;
             unit_clip_[c] = constraint.clip ? 1 : 0;
             unit_knobs_.push_back(live_knobs(constraint));
+            // A hard contribution is rounded per unit: linear only at a whole
+            // weight, and until a raw cost that is not whole is stored.
+            const bool rounded = meta.is_hard || (meta.is_medium && kMediumFold.rounds_medium());
+            linear_[c] = meta.exponent == 1.0 && !meta.shifted && std::isfinite(meta.weight) &&
+                         (!rounded || (meta.is_hard && std::trunc(meta.weight) == meta.weight));
         }
         compile_share_classes(metas);
         std::vector<std::size_t> apply_all;
@@ -1569,7 +1641,7 @@ private:
         std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> candidates;
         std::unordered_map<std::string, std::size_t> group_by_key;
         for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
-            if (!delta_capable_[c]) continue;
+            if (!delta_capable_[c] || unit_constraints_[c]->sums_member_facts()) continue;
             const char* key = unit_constraints_[c]->delta_group_key();
             if (key == nullptr || *key == '\0') continue;
             auto [it, inserted] = group_by_key.try_emplace(key, candidates.size());
@@ -1642,6 +1714,7 @@ private:
         const double value = unit_contribution(entry, raw);
         const std::string& name = entry.constraint->name;
         if (entry.is_hard) {
+            if (std::trunc(raw) != raw) linear_[entry.c] = 0;
             // Both cells are below 2^62 (rule 1), so their difference fits.
             const long long rounded = round_hard_contribution(value, name);
             hard_units_.add(rounded - cache_hard_[idx]);
@@ -1682,11 +1755,34 @@ private:
     // marginal term; the rest fall back to a full unit re-cost.
     void touch_unit_member_changed(int unit, int entity, bool joined, bool notify_globals) {
         moved_since_reset_ = true;
-        if (trial_active_ && !rollback_active_) save_unit_for_trial(unit);
+        save_unit_for_trial(unit);
         for (SharedConstraintContext* context : member_change_contexts_) {
             context->on_member_changed(unit, entity, joined);
         }
         const std::vector<int>& m = members_[unit];
+        if (rollback_active_) {
+            // end_trial() puts the unit's cells and the totals back as they
+            // were saved. The globals fold the inverse themselves, and so does
+            // a group that may count the changes it is asked about; its
+            // answer is not needed.
+            for (UnitConstraintDeltaGroup<Solution>* group : counting_groups_) {
+                group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
+            }
+            if (notify_globals) {
+                for (GlobalConstraint<Solution>* global : member_change_globals_) {
+                    global->on_member_changed(*solution_, unit, m, entity, joined);
+                }
+            }
+            if (unit_change_globals_.empty()) return;
+            if (batch_depth_ > 0) {
+                mark_dirty(unit);
+                return;
+            }
+            for (GlobalConstraint<Solution>* global : unit_change_globals_) {
+                global->on_unit_changed(*solution_, unit, m);
+            }
+            return;
+        }
         const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
         for (UnitConstraintDeltaGroup<Solution>* group : delta_group_ptrs_) {
             group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
@@ -1738,8 +1834,7 @@ private:
                     break;
                 }
                 case kFullRecost:
-                    if (batch_depth_ == 0 && !rollback_active_) {
-                        save_unit_for_trial(unit);
+                    if (batch_depth_ == 0) {
                         apply_raw(unit, *entry, base + entry->c,
                                   entry->constraint->cost(*solution_, unit, m));
                     }
@@ -1754,12 +1849,17 @@ private:
                     break;
                 }
                 case kSharedFullRecost:
-                    if (batch_depth_ == 0 && !rollback_active_) {
-                        save_unit_for_trial(unit);
+                    if (batch_depth_ == 0) {
                         apply_raw(unit, *entry, base + entry->c, raw_cost(*entry, unit, m));
                     }
                     break;
             }
+        }
+        if (has_facts_) {
+            const Fact& fact = facts_[fact_cell(entity, unit)];
+            hard_acc.add(joined ? fact.hard : -fact.hard);
+            medium_units_ += sign * fact.medium;
+            soft_units_ += sign * fact.soft;
         }
         if (!hard_acc.is_zero()) {
             hard_units_.add(hard_acc);
@@ -1771,20 +1871,189 @@ private:
             }
         }
         if (batch_depth_ > 0) {
-            if (!dirty_units_[unit]) {
-                dirty_units_[unit] = 1;
-                dirty_unit_list_.push_back(unit);
-            }
+            mark_dirty(unit);
             return;
         }
-        if (!rollback_active_) set_penalized(unit, unit_hard_[unit].positive());
+        set_penalized(unit, unit_hard_[unit].positive());
         for (GlobalConstraint<Solution>* global : unit_change_globals_) {
             global->on_unit_changed(*solution_, unit, m);
         }
     }
+    void mark_dirty(int unit) {
+        if (dirty_units_[unit]) return;
+        dirty_units_[unit] = 1;
+        dirty_unit_list_.push_back(unit);
+    }
+    // --- The fact table ----------------------------------------------------
+    // The constraints that sum one fact per member (UnitConstraint::
+    // sums_member_facts), added up: per (entity, unit) the weighted hard,
+    // medium and soft cost of the entity there. A move reads one row instead
+    // of visiting the constraints, so their cells are those of the last reset
+    // and a report costs them itself (cells_are_stale). In the table is a
+    // constraint with a weight and without shaping, whose terms are whole on a
+    // level that is rounded per unit; the others go by their delta as any
+    // constraint does, and so do all of them on a problem of more than
+    // kMaxFactCells pairs.
+    //
+    // Built at the first trial or preview after a reset, not by the reset: an
+    // objective that scores one plan, or a few changes to it (the placement
+    // analysis), goes by the deltas and never pays for a table. At the cap it
+    // takes 50 MB (24 bytes a pair), and as much again while it is built.
+    static constexpr std::size_t kMaxFactCells = std::size_t{1} << 21;
+    struct Fact {
+        long long hard = 0;
+        double medium = 0.0;
+        double soft = 0.0;
+        bool operator==(const Fact& o) const {
+            return hard == o.hard && medium == o.medium && soft == o.soft;
+        }
+    };
+    std::size_t fact_cell(int entity, int unit) const {
+        return static_cast<std::size_t>(entity) * fact_columns_ +
+               static_cast<std::size_t>(fact_column_[unit]);
+    }
+    bool in_facts(std::size_t c) const { return c < in_facts_.size() && in_facts_[c] != 0; }
+    void add_facts(int entity, int unit, bool joined, Totals& totals) const {
+        const Fact& fact = facts_[fact_cell(entity, unit)];
+        const double sign = joined ? 1.0 : -1.0;
+        totals.hard.add(joined ? fact.hard : -fact.hard);
+        totals.medium += sign * fact.medium;
+        totals.soft += sign * fact.soft;
+    }
+    // At a reset: no table yet, and whether the first trial has one to build.
+    void plan_fact_table() {
+        in_facts_.assign(unit_constraints_.size(), 0);
+        has_facts_ = facts_pending_ = false;
+        facts_.clear();
+        if (Traits::shape != Shape::Assignment || unit_count_ == 0 || entity_pos_.empty()) return;
+        if (entity_pos_.size() > max_fact_cells_ / static_cast<std::size_t>(unit_count_)) return;
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) facts_pending_ |= wants_facts(c);
+    }
+    bool wants_facts(std::size_t c) const {
+        const SampledKnobs knobs = unit_knobs(c);
+        return knobs.weight != 0.0 && std::isfinite(knobs.weight) && knobs.exponent == 1.0 &&
+               knobs.offset == 0.0 && unit_constraints_[c]->sums_member_facts();
+    }
+    void build_fact_table() {
+        facts_pending_ = false;
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) in_facts_[c] = wants_facts(c);
+        // A term that cannot be in the table takes its constraint out of it.
+        while (!fill_fact_table()) {
+        }
+        has_facts_ = std::find(in_facts_.begin(), in_facts_.end(), 1) != in_facts_.end();
+        if (!has_facts_) return;
+        // The table's constraints leave the entries a move visits.
+        for (int u = 0; u < unit_count_; ++u) {
+            const auto begin = dispatch_.begin() + static_cast<std::ptrdiff_t>(dispatch_start_[u]);
+            const auto end = dispatch_.begin() + static_cast<std::ptrdiff_t>(dispatch_live_end_[u]);
+            const auto kept = std::stable_partition(
+                    begin, end, [&](const UnitDispatchEntry& entry) { return !in_facts(entry.c); });
+            dispatch_live_end_[u] = static_cast<std::size_t>(kept - dispatch_.begin());
+        }
+    }
+    // Column by column. Units whose columns are equal (the beds of a room, the
+    // vehicles of a kind) share one, which keeps the table small.
+    bool fill_fact_table() {
+        const std::size_t entities = entity_pos_.size();
+        const std::size_t units = static_cast<std::size_t>(unit_count_);
+        // No unit's hard total can leave the range one contribution may have.
+        const double hard_limit = kMaxHardContribution / static_cast<double>(entities);
+        std::vector<std::vector<char>> in_scope(unit_constraints_.size());
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
+            const std::vector<int>* scope = unit_constraints_[c]->scoped_units();
+            if (!in_facts(c) || scope == nullptr) continue;
+            in_scope[c].assign(units, 0);
+            for (const int unit : *scope)
+                if (unit >= 0 && unit < unit_count_) in_scope[c][unit] = 1;
+        }
+        const std::vector<int> nobody;
+        std::vector<Fact> columns;  // the distinct ones, one after the other
+        std::vector<Fact> column(entities);
+        std::unordered_multimap<std::size_t, int> known;  // hash -> column
+        fact_column_.assign(units, 0);
+        for (int unit = 0; unit < unit_count_; ++unit) {
+            std::fill(column.begin(), column.end(), Fact{});
+            for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
+                if (!in_facts(c) || (!in_scope[c].empty() && !in_scope[c][unit])) continue;
+                const UnitConstraint<Solution>& constraint = *unit_constraints_[c];
+                const SampledKnobs knobs = unit_knobs(c);
+                const bool hard = knobs.level == Level::Hard;
+                const bool medium = kMediumFold.has_medium() && knobs.level == Level::Medium;
+                const bool rounded = hard || (medium && kMediumFold.rounds_medium());
+                for (std::size_t entity = 0; entity < entities; ++entity) {
+                    const double term =
+                            knobs.weight * constraint.delta_cost(*solution_, unit, nobody,
+                                                                 static_cast<int>(entity));
+                    if (rounded ? !(std::fabs(term) < hard_limit) || std::trunc(term) != term
+                                : !std::isfinite(term)) {
+                        in_facts_[c] = 0;
+                        return false;
+                    }
+                    if (hard) {
+                        long long& sum = column[entity].hard;
+                        sum += static_cast<long long>(term);
+                        if (!(std::fabs(static_cast<double>(sum)) < hard_limit)) {
+                            in_facts_[c] = 0;
+                            return false;
+                        }
+                    } else {
+                        (medium ? column[entity].medium : column[entity].soft) += term;
+                    }
+                }
+            }
+            std::size_t hash = 0;
+            for (const Fact& fact : column) {
+                for (const std::size_t part :
+                     {std::hash<long long>{}(fact.hard), std::hash<double>{}(fact.medium + 0.0),
+                      std::hash<double>{}(fact.soft + 0.0)})  // -0.0 == 0.0
+                    hash = hash * 1099511628211u + part;
+            }
+            int found = -1;
+            const auto [first, last] = known.equal_range(hash);
+            for (auto it = first; it != last && found < 0; ++it) {
+                const auto start =
+                        columns.begin() + static_cast<std::ptrdiff_t>(it->second * entities);
+                if (std::equal(column.begin(), column.end(), start)) found = it->second;
+            }
+            if (found < 0) {
+                found = static_cast<int>(known.size());
+                known.emplace(hash, found);
+                columns.insert(columns.end(), column.begin(), column.end());
+            }
+            fact_column_[unit] = found;
+        }
+        // By entity: a move reads the two columns of one row.
+        fact_columns_ = known.size();
+        facts_.resize(columns.size());
+        for (std::size_t k = 0; k < fact_columns_; ++k) {
+            for (std::size_t entity = 0; entity < entities; ++entity)
+                facts_[entity * fact_columns_ + k] = columns[k * entities + entity];
+        }
+        return true;
+    }
+    // Whether the cells of `c` no longer describe the plan: it is in the fact
+    // table and a move has passed.
+    bool cells_are_stale(std::size_t c) const { return moved_since_reset_ && in_facts(c); }
+    // The raw cost of every unit on the current members; 0 outside the scope.
+    std::vector<double> current_unit_costs(std::size_t c) const {
+        const UnitConstraint<Solution>& constraint = *unit_constraints_[c];
+        std::vector<double> costs(static_cast<std::size_t>(unit_count_), 0.0);
+        if (const std::vector<int>* scope = constraint.scoped_units()) {
+            for (const int u : *scope) {
+                if (u >= 0 && u < unit_count_)
+                    costs[u] = constraint.cost(*solution_, u, members_[u]);
+            }
+        } else {
+            for (int u = 0; u < unit_count_; ++u)
+                costs[u] = constraint.cost(*solution_, u, members_[u]);
+        }
+        return costs;
+    }
+
     // What touch_unit_member_changed would add to the totals, with nothing
     // written: the same deltas, folded with the same arithmetic.
-    void preview_member_change(int unit, int entity, bool joined, Totals& totals) {
+    [[gnu::always_inline]] void preview_member_change(int unit, int entity, bool joined,
+                                                      Totals& totals) {
         const std::vector<int>& m = members_[unit];
         for (UnitConstraintDeltaGroup<Solution>* group : delta_group_ptrs_) {
             group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
@@ -1805,23 +2074,115 @@ private:
                 totals.hard.add(static_cast<long long>(change));
                 continue;
             }
-            // None is live while changes are previewed (has_full_recost_).
-            assert(!is_full_recost(entry->kind));
             const auto delta = [&] {
                 return entry->constraint->delta_cost(*solution_, unit, m, entity);
             };
-            const double d = entry->kind == kGroupedApply   ? grouped_delta_buffer_[entry->c]
-                             : entry->kind == kVirtualDelta ? delta()
-                                                            : shared_value(*entry, delta);
-            if (d == 0.0) continue;
-            const double value = unit_contribution(*entry, cache_raw_[idx] + sign * d);
-            if (entry->is_hard) {
-                totals.hard.add(round_hard_contribution(value, name) - cache_hard_[idx]);
-            } else if (kMediumFold.has_medium() && entry->is_medium) {
-                totals.medium += medium_contribution(value, name) - cache_soft_[idx];
-            } else {
-                totals.soft += checked_soft_contribution(value, name) - cache_soft_[idx];
+            const double d = entry->kind == kGroupedApply ? grouped_delta_buffer_[entry->c]
+                             : is_shared(entry->kind)     ? shared_value(*entry, delta)
+                                                          : delta();
+            preview_delta(*entry, idx, sign * d, totals);
+        }
+        if (has_facts_) add_facts(entity, unit, joined, totals);
+    }
+    // Adds to the totals what the cell `idx` would change by when its raw cost
+    // changes by `change`. Without shaping that is weight * change, whatever
+    // the cell holds (linear_), so the cell is not read. A change of 0 takes the
+    // same way: whether a move changes a cost is a coin toss, and a branch on
+    // it costs more than adding 0.
+    [[gnu::always_inline]] void preview_delta(const UnitDispatchEntry& entry, std::size_t idx,
+                                              double change, Totals& totals) {
+        const double value = entry.weight * change;
+        if (linear_[entry.c] && std::fabs(value) < kMaxHardContribution) {
+            if (!entry.is_hard) {
+                (kMediumFold.has_medium() && entry.is_medium ? totals.medium : totals.soft) +=
+                        value;
+                return;
             }
+            if (std::trunc(change) == change) {
+                totals.hard.add(static_cast<long long>(value));
+                return;
+            }
+        }
+        if (change != 0.0) preview_raw(entry, idx, cache_raw_[idx] + change, totals);
+    }
+    // Adds to the totals what the cell `idx` would change by at the raw cost
+    // `raw`.
+    [[gnu::always_inline]] void preview_raw(const UnitDispatchEntry& entry, std::size_t idx,
+                                            double raw, Totals& totals) {
+        const std::string& name = entry.constraint->name;
+        // weighted_cost at exponent 1 is weight * raw.
+        const double value = !entry.shifted && entry.exponent == 1.0
+                                     ? entry.weight * raw
+                                     : unit_contribution(entry, raw);
+        if (entry.is_hard) {
+            totals.hard.add(round_hard_contribution(value, name) - cache_hard_[idx]);
+        } else if (kMediumFold.has_medium() && entry.is_medium) {
+            totals.medium += medium_contribution(value, name) - cache_soft_[idx];
+        } else {
+            totals.soft += checked_soft_contribution(value, name) - cache_soft_[idx];
+        }
+    }
+
+    // A unit a previewed batch touches, with who leaves and who joins.
+    struct PreviewedBatchUnit {
+        int unit = -1;
+        std::vector<int> left;
+        std::vector<int> joined;
+    };
+    PreviewedBatchUnit& batch_unit(int unit) {
+        int& slot = batch_slot_[unit];
+        if (slot < 0) {
+            slot = batch_unit_count_++;
+            if (batch_units_.size() < static_cast<std::size_t>(batch_unit_count_))
+                batch_units_.emplace_back();
+            batch_units_[slot].unit = unit;
+            batch_units_[slot].left.clear();
+            batch_units_[slot].joined.clear();
+        }
+        return batch_units_[slot];
+    }
+    void preview_batch_globals(const EntityMove* moves, int count, Totals& totals) const {
+        for (const GlobalScoreEntry& entry : global_score_) {
+            if (entry.weight == 0.0) continue;
+            const double raw = entry.constraint->batch_preview_cost(*solution_, moves, count);
+            accumulate(entry, global_contribution(entry, raw), totals.hard, totals.medium,
+                       totals.soft);
+        }
+    }
+    // The batch most often asked about, two entities trading their units: the
+    // two unit batches are known without sorting the changes by unit. False,
+    // and nothing added, for any other pair of changes.
+    bool preview_swap(const EntityChange* changes, Totals& totals) {
+        const int a = changes[0].entity, b = changes[1].entity;
+        const int from = Traits::value_of(*solution_, a);
+        const int to = changes[0].value;
+        if (from < 0 || to < 0 || from == to || changes[1].value != from ||
+            Traits::value_of(*solution_, b) != to)
+            return false;
+        preview_unit_batch(from, {&a, 1, &b, 1}, totals);
+        preview_unit_batch(to, {&b, 1, &a, 1}, totals);
+        const EntityMove moves[2] = {{a, from, to}, {b, to, from}};
+        preview_batch_globals(moves, 2, totals);
+        return true;
+    }
+    void preview_unit_batch(int unit, const UnitBatch& batch, Totals& totals) {
+        const std::vector<int>& m = members_[unit];
+        const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
+        const UnitDispatchEntry* const end = dispatch_live_end(unit);
+        begin_share_pass();
+        for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
+            const auto delta = [&] {
+                return entry->constraint->batch_delta_cost(*solution_, unit, m, batch);
+            };
+            const double d = is_shared(entry->kind) ? shared_value(*entry, delta) : delta();
+            const std::size_t idx = base + entry->c;
+            preview_delta(*entry, idx, d, totals);
+        }
+        if (has_facts_) {
+            for (int i = 0; i < batch.left_count; ++i)
+                add_facts(batch.left[i], unit, false, totals);
+            for (int i = 0; i < batch.joined_count; ++i)
+                add_facts(batch.joined[i], unit, true, totals);
         }
     }
     // Whether preview_change() can price a change: everything a move would ask
@@ -1829,7 +2190,7 @@ private:
     // before the change. Sampled at reset, after the dispatch is compiled.
     bool changes_can_be_previewed() {
         changes_previewed_for_ = global_constraints_.size();
-        if (Traits::shape != Shape::Assignment || has_full_recost_) return false;
+        if (Traits::shape != Shape::Assignment || recost_blocks_previews_) return false;
         for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
             if (unit_knobs(c).weight != 0.0 && !grouped_delta_[c] &&
                 !unit_constraints_[c]->supports_change_preview()) {
@@ -1841,6 +2202,20 @@ private:
         }
         for (const GlobalScoreEntry& entry : global_score_) {
             if (entry.weight != 0.0 && !entry.constraint->supports_change_preview()) return false;
+        }
+        return true;
+    }
+
+    // The same for preview_batch(), on top of it. A compiled delta group
+    // evaluates one entity at a time, so an assembly with one declines.
+    bool batches_can_be_previewed() const {
+        if (!delta_groups_.empty()) return false;
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
+            if (unit_knobs(c).weight != 0.0 && !unit_constraints_[c]->supports_batch_preview())
+                return false;
+        }
+        for (const GlobalScoreEntry& entry : global_score_) {
+            if (entry.weight != 0.0 && !entry.constraint->supports_batch_preview()) return false;
         }
         return true;
     }
@@ -2434,6 +2809,9 @@ private:
     bool mixed_medium_ = false;
     std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> delta_groups_;
     std::vector<UnitConstraintDeltaGroup<Solution>*> delta_group_ptrs_;  // dense view
+    // Those that do not answer previews: evaluate() may keep counts, so it is
+    // called for every change, the undoing of a rejected one included.
+    std::vector<UnitConstraintDeltaGroup<Solution>*> counting_groups_;
     std::vector<UnitDispatchEntry> dispatch_;     // per unit: compiled entries, contiguous
     std::vector<std::size_t> dispatch_start_;     // unit -> [start, end) into dispatch_
     std::vector<std::size_t> dispatch_live_end_;  // unit -> end of its entries with a weight
@@ -2451,6 +2829,7 @@ private:
     // (a unit constraint added later needs a reset before any score).
     std::size_t changes_previewed_for_ = 0;
     bool has_full_recost_ = false;  // some dispatch entry is kFullRecost (compile_unit_dispatch)
+    bool recost_blocks_previews_ = false;  // ... and has no delta to preview a change with
     // Share classes ("Repeats share the raw cost"), per unit constraint:
     // the class, and per class the pass its value belongs to and the value.
     // Mutable because a preview (const) shares within its own passes; like
@@ -2479,6 +2858,14 @@ private:
     // A move was applied since the last reset: what the moves leave out (unit
     // constraints at weight 0, idle globals) no longer describes members_.
     bool moved_since_reset_ = false;
+    std::vector<char> linear_;    // per unit constraint: weight * change is its cells' change
+    std::vector<char> in_facts_;  // per unit constraint: its terms are in the fact table
+    bool has_facts_ = false;
+    bool facts_pending_ = false;  // the first trial or preview builds the table
+    std::size_t max_fact_cells_ = kMaxFactCells;
+    std::vector<Fact> facts_;       // by fact_cell
+    std::vector<int> fact_column_;  // per unit: its column of facts_
+    std::size_t fact_columns_ = 0;
     int unit_count_ = 0;
     int pending_old_unit_ = -1;
     std::vector<std::vector<int>>
@@ -2500,6 +2887,12 @@ private:
     bool trial_active_ = false;
     bool rollback_active_ = false;
     std::vector<char> saved_units_;
+    // preview_batch(): the changes that change something, and the units they
+    // touch (batch_slot_[unit] = its place in batch_units_, or -1).
+    std::vector<EntityMove> batch_moves_;
+    std::vector<PreviewedBatchUnit> batch_units_;
+    int batch_unit_count_ = 0;
+    std::vector<int> batch_slot_;
     std::vector<int> saved_unit_list_;
     std::vector<double> saved_raw_;
     std::vector<long long> saved_hard_;

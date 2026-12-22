@@ -75,7 +75,11 @@
 //       applied change on random walks, hard exactly and soft to rounding (to
 //       and from no unit, the same unit; plain, repeated, grouped, shaped, weight-0 and medium
 //       constraints, a global), writes nothing, and declines when a component
-//       cannot say
+//       cannot say; a LoadConstraint (constant-time cost) beside
+//       them keeps the score of batches, accepted and rejected, equal to a
+//       fresh objective's; preview_batch() does the same for several changes
+//       at once, and a BatchMove ends on the same plan whether its moves are
+//       previewed, checked in full or written
 //   (t) constraint_totals() / constraint_costs() report the knobs sampled at
 //       the last reset, the ones score() uses, after a component
 //       was edited without a reset
@@ -94,8 +98,11 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/unit_loads.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/solver.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
 #include "optimaru/testing/preview_parity.hpp"
@@ -3245,6 +3252,372 @@ optimaru::ConstraintAssembly<S> previewable(bool globalPreviews = true) {
     return assembly;
 }
 
+// What the tasks of a worker cost there beyond a limit, on UnitLoads: a clamp
+// of a sum, so a delta that needs the load. An amount below 0 and a limit
+// below 0 are allowed; a worker without tasks costs nothing.
+template <typename S>
+class TaskAmounts final : public optimaru::UnitLoads {
+public:
+    static constexpr const char* kKey = "test.taskAmounts";
+    void resetOnce(const S& s) {
+        if (!claimReset()) return;
+        reset(
+                4, static_cast<int>(s.assignment.size()), [](int task) { return 2 * task - 1; },
+                [&](int task) { return s.assignment[task]; });
+    }
+};
+template <typename S>
+struct AmountOverLimitCost final
+    : optimaru::LoadConstraint<AmountOverLimitCost<S>, S, TaskAmounts<S>> {
+    explicit AmountOverLimitCost(double weight = 1.0, Level level = Level::Hard)
+        : optimaru::LoadConstraint<AmountOverLimitCost<S>, S, TaskAmounts<S>>("amountOverLimitCost",
+                                                                              weight, level) {}
+    std::int64_t load_cost(const S&, int unit, std::int64_t load) const {
+        return std::max<std::int64_t>(0, load - (unit - 1) * 3);
+    }
+};
+
+// Every pick can price a batch: a sum per task, a load, and a global.
+template <typename S>
+struct BatchTaskCostCost final : optimaru::UnitConstraint<S> {
+    BatchTaskCostCost() : optimaru::UnitConstraint<S>("batchTaskCostCost", 1.0, Level::Soft) {}
+    double cost(const S& s, int unit, const std::vector<int>& members) const override {
+        double c = 0;
+        for (int t : members) c += static_cast<double>(s.cost[t][unit]);
+        return c;
+    }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const S& s, int unit, const std::vector<int>&, int entity) const override {
+        return static_cast<double>(s.cost[entity][unit]);
+    }
+    bool supports_change_preview() const override { return true; }
+    bool supports_batch_preview() const override { return true; }
+};
+template <typename S>
+struct BatchUnplacedCost final : optimaru::MemberChangeGlobalConstraint<S> {
+    BatchUnplacedCost()
+        : optimaru::MemberChangeGlobalConstraint<S>("batchUnplacedCost", 40.0, Level::Soft) {}
+    int unplaced = 0;
+    void reset(const S& s, const std::vector<std::vector<int>>&) override {
+        unplaced = static_cast<int>(std::count(s.assignment.begin(), s.assignment.end(), -1));
+    }
+    void on_member_changed(const S&, int, const std::vector<int>&, int, bool joined) override {
+        unplaced += joined ? -1 : 1;
+    }
+    double cost() const override { return unplaced; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const S&, int, int from_unit, int to_unit) const override {
+        return unplaced + (to_unit < 0 ? 1 : 0) - (from_unit < 0 ? 1 : 0);
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const S&, const optimaru::EntityMove* moves,
+                              int count) const override {
+        int after = unplaced;
+        for (int i = 0; i < count; ++i)
+            after += (moves[i].to_unit < 0 ? 1 : 0) - (moves[i].from_unit < 0 ? 1 : 0);
+        return after;
+    }
+};
+template <typename S>
+optimaru::ConstraintAssembly<S> batchPreviewable() {
+    optimaru::ConstraintAssembly<S> assembly;
+    assembly.template emplace<AmountOverLimitCost<S>>();
+    auto squares = std::make_unique<AmountOverLimitCost<S>>(0.5, Level::Soft);
+    squares->set_exponent(2.0);
+    assembly.add_instance(std::move(squares));
+    assembly.template emplace<BatchTaskCostCost<S>>();
+    assembly.template emplace<BatchUnplacedCost<S>>();
+    return assembly;
+}
+
+// Zero to six different tasks changed together, some of them to where they are.
+template <typename S>
+void batchPreviewWalk(const std::string& label) {
+    S s = assignmentA<S>();
+    optimaru::DecomposedObjective<S> calc;
+    batchPreviewable<S>().into(calc);
+    calc.rebuild(s);
+    std::mt19937_64 rng(47);
+    bool served = calc.previews_batches(), exact = true, untouched = true;
+    std::vector<int> tasks{0, 1, 2, 3, 4, 5};
+    for (int step = 0; step < 3000; ++step) {
+        for (int i = 5; i > 0; --i) std::swap(tasks[i], tasks[rng() % (i + 1)]);
+        std::vector<optimaru::EntityChange> changes;
+        const int size = static_cast<int>(rng() % 7);
+        for (int i = 0; i < size; ++i)
+            changes.push_back({tasks[i], static_cast<int>(rng() % 5) - 1});
+        const Score before = calc.score();
+        const std::vector<int> held = s.assignment;
+        Score previewed;
+        served &= calc.preview_batch(changes.data(), size, previewed);
+        const Score after = calc.score();
+        untouched &= s.assignment == held && after.hard == before.hard && after.soft == before.soft;
+        calc.begin_batch();
+        for (const optimaru::EntityChange& change : changes) {
+            calc.before_assign(change.entity);
+            s.assignment[change.entity] = change.value;
+            calc.after_assign(change.entity);
+        }
+        calc.end_batch();
+        exact &= same(previewed, calc.score());
+    }
+    check(served, label + ": every batch is previewed");
+    check(exact, label + ": the preview is the score of the batch once it is made");
+    check(untouched, label + ": a batch preview changes neither the solution nor the score");
+}
+
+// Empties one worker into another.
+class EmptyWorkerMove final : public optimaru::BatchMove<SoftFoldTasks> {
+public:
+    explicit EmptyWorkerMove(int& proposed) : proposed_(proposed) {}
+    const char* name() const override { return "emptyWorker"; }
+    bool propose(const SoftFoldTasks& s, std::mt19937_64& rng,
+                 std::vector<optimaru::EntityChange>& changes) override {
+        const int from = static_cast<int>(rng() % 4), to = static_cast<int>(rng() % 4);
+        for (int task = 0; task < 6; ++task)
+            if (s.assignment[task] == from) changes.push_back({task, to});
+        if (!changes.empty()) ++proposed_;
+        return from != to;
+    }
+
+private:
+    int& proposed_;
+};
+
+struct BatchMoveRun {
+    std::vector<int> assignment;
+    Score score;
+    int proposed = 0;
+};
+BatchMoveRun solveWithBatchMove(optimaru::ScoreChecks checks, bool previews) {
+    SoftFoldTasks s = assignmentA<SoftFoldTasks>();
+    auto assembly = batchPreviewable<SoftFoldTasks>();
+    // Costs nothing, but cannot price a change before it is made.
+    if (!previews) assembly.emplace<PlainDeltaCost<SoftFoldTasks>>();
+    optimaru::DecomposedObjective<SoftFoldTasks> calc;
+    assembly.into(calc);
+    optimaru::Settings config;
+    config.stop.step_limit = 3000;
+    config.run.seed = 5;
+    config.run.score_checks = checks;
+    config.custom_moves.share = 0.5;
+    BatchMoveRun run;
+    optimaru::Solver<SoftFoldTasks> solver(config);
+    solver.add_move_operator(std::make_unique<EmptyWorkerMove>(run.proposed));
+    solver.solve(s, calc);
+    calc.rebuild(s);
+    run.score = calc.score();
+    run.assignment = s.assignment;
+    return run;
+}
+void testBatchMove() {
+    const BatchMoveRun previewed = solveWithBatchMove(optimaru::ScoreChecks::Off, true);
+    const BatchMoveRun checked = solveWithBatchMove(optimaru::ScoreChecks::Full, true);
+    const BatchMoveRun written = solveWithBatchMove(optimaru::ScoreChecks::Full, false);
+    check(previewed.proposed > 100, "a BatchMove takes its share of the steps");
+    check(checked.assignment == previewed.assignment && checked.proposed == previewed.proposed,
+          "ScoreChecks::Full: every preview is the applied score, and the search is the same");
+    check(written.assignment == previewed.assignment && written.proposed == previewed.proposed,
+          "beside a constraint without previews the moves are written, and the search is the same");
+}
+
+// One fact per task and worker (UnitConstraint::sums_member_facts), or the same
+// numbers behind a plain delta. `half` adds a term that is not whole.
+template <typename S>
+struct TaskFactCost final : optimaru::UnitConstraint<S> {
+    TaskFactCost(bool facts, double weight, Level level, bool half = false, bool scoped = false)
+        : optimaru::UnitConstraint<S>("taskFactCost", weight, level),
+          facts_(facts),
+          half_(half),
+          scoped_(scoped) {}
+    double cost(const S& s, int unit, const std::vector<int>& members) const override {
+        double c = 0;
+        for (int t : members) c += delta_cost(s, unit, members, t);
+        return c;
+    }
+    bool sums_member_facts() const override { return facts_; }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const S& s, int unit, const std::vector<int>&, int task) const override {
+        // Workers 1 and 2 cost the same: one column of the table.
+        return static_cast<double>(s.cost[task][unit == 2 ? 1 : unit]) + (half_ ? 0.5 : 0.0);
+    }
+    bool supports_change_preview() const override { return true; }
+    bool supports_batch_preview() const override { return true; }
+    const std::vector<int>* scoped_units() const override { return scoped_ ? &scope_ : nullptr; }
+
+private:
+    bool facts_, half_, scoped_;
+    std::vector<int> scope_{0, 2, 3};
+};
+
+// The fact table against the same constraints without it: single changes and
+// batches, previewed, kept and rejected; the score, the totals, the raw costs
+// and the penalized units agree throughout.
+template <typename S>
+void factTableWalk(const std::string& label, bool capped = false) {
+    const auto build = [](bool facts, optimaru::DecomposedObjective<S>& calc) {
+        optimaru::ConstraintAssembly<S> picks;
+        const auto add = [&](double weight, Level level, bool half = false, bool scoped = false) {
+            picks.add_instance(
+                    std::make_unique<TaskFactCost<S>>(facts, weight, level, half, scoped));
+        };
+        add(2.0, Level::Hard);
+        add(3.0, Level::Hard, false, /*scoped=*/true);
+        add(1.0, Level::Hard, /*half=*/true);  // not whole: rounded per unit, not in the table
+        add(0.5, Level::Medium);
+        add(0.5, Level::Soft);
+        add(-0.25, Level::Soft, true, true);
+        add(0.0, Level::Soft);
+        auto shaped = std::make_unique<TaskFactCost<S>>(facts, 1.0, Level::Soft);
+        shaped->set_exponent(2.0);  // per unit: not in the table
+        picks.add_instance(std::move(shaped));
+        picks.template emplace<AmountOverLimitCost<S>>();
+        picks.into(calc);
+    };
+    const auto sorted = [](std::vector<int> units) {
+        std::sort(units.begin(), units.end());
+        return units;
+    };
+    S s = assignmentA<S>(), twin = s;
+    optimaru::DecomposedObjective<S> table, plain;
+    build(true, table);
+    build(false, plain);
+    if (capped) table.set_max_fact_cells(1);  // the same constraints by their deltas
+    table.rebuild(s);
+    plain.rebuild(twin);
+    const auto agree = [&] {
+        bool ok = same(table.score(), plain.score()) &&
+                  sorted(table.penalized_units()) == sorted(plain.penalized_units());
+        const auto a = table.constraint_totals(), b = plain.constraint_totals();
+        const auto raws = table.constraint_costs(), expected = plain.constraint_costs();
+        for (std::size_t c = 0; c < a.size(); ++c) {
+            ok &= std::fabs(a[c].cost - b[c].cost) < 1e-9;
+            for (std::size_t u = 0; u < raws[c].unit_costs.size(); ++u)
+                ok &= std::fabs(raws[c].unit_costs[u] - expected[c].unit_costs[u]) < 1e-9;
+        }
+        return ok;
+    };
+    const auto assign = [](optimaru::DecomposedObjective<S>& calc, S& state,
+                           const std::vector<optimaru::EntityChange>& changes) {
+        calc.begin_batch();
+        for (const optimaru::EntityChange& change : changes) {
+            calc.before_assign(change.entity);
+            state.assignment[change.entity] = change.value;
+            calc.after_assign(change.entity);
+        }
+        calc.end_batch();
+    };
+    std::mt19937_64 rng(53);
+    bool start = agree(), previews = true, moves = true, rejected = true;
+    for (int step = 0; step < 2000; ++step) {
+        std::vector<optimaru::EntityChange> changes, back;
+        const int first = static_cast<int>(rng() % 6), size = 1 + static_cast<int>(rng() % 3);
+        for (int k = 0; k < size; ++k) {
+            const int task = (first + k) % 6;
+            changes.push_back({task, static_cast<int>(rng() % 5) - 1});
+            back.push_back({task, s.assignment[task]});
+        }
+        Score a, b;
+        previews &= size == 1 ? table.preview_change(first, changes[0].value, a) &&
+                                        plain.preview_change(first, changes[0].value, b)
+                              : table.preview_batch(changes.data(), size, a) &&
+                                        plain.preview_batch(changes.data(), size, b);
+        previews &= same(a, b);
+        const bool keep = rng() % 2 == 0;
+        for (auto* calc : {&table, &plain}) {
+            S& state = calc == &table ? s : twin;
+            calc->begin_trial();
+            assign(*calc, state, changes);
+            previews &= same(calc->score(), a);
+            if (!keep) {
+                calc->begin_rollback();
+                assign(*calc, state, back);
+            }
+            calc->end_trial(keep);
+        }
+        (keep ? moves : rejected) &= agree();
+    }
+    check(start, label + ": the fact table reads as the constraints do before a move");
+    check(previews, label + ": ... previews as they do, and as the moves score");
+    check(moves, label + ": ... scores and reports as they do after 2000 moves");
+    check(rejected, label + ": ... and after the rejected ones");
+}
+
+// Pairs of tasks on one worker, priced by a group that keeps the head count of
+// every worker itself: evaluate() takes the task in or out as it is asked, so
+// it must be asked about the undoing of a rejected move too.
+struct CountingPairGroup final : optimaru::UnitConstraintDeltaGroup<Loads> {
+    std::vector<std::size_t> owned;
+    std::vector<int> heads;
+    void add(std::size_t index, const optimaru::UnitConstraint<Loads>&) override {
+        owned.push_back(index);
+    }
+    const std::vector<std::size_t>& indexes() const override { return owned; }
+    bool has_integral_raw_deltas() const override { return true; }
+    void on_reset(const Loads& s) override {
+        heads.assign(16, 0);
+        for (int worker : s.assignment) {
+            if (worker >= 0) ++heads[worker];
+        }
+    }
+    void evaluate(const Loads& s, int unit, const std::vector<int>&, int entity,
+                  double* deltas) override {
+        const bool joined = s.assignment[entity] == unit;
+        const int others = joined ? heads[unit]++ : --heads[unit];
+        for (std::size_t index : owned) deltas[index] = others;
+    }
+};
+struct CountedPairsCost final : optimaru::UnitConstraint<Loads> {
+    CountedPairsCost() : optimaru::UnitConstraint<Loads>("countedPairsCost", 1.0, Level::Hard) {}
+    double cost(const Loads&, int, const std::vector<int>& members) const override {
+        return static_cast<double>(members.size() * (members.size() - 1) / 2);
+    }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const Loads&, int, const std::vector<int>& members,
+                      int entity) const override {
+        return static_cast<double>(members.size()) -
+               static_cast<double>(std::count(members.begin(), members.end(), entity));
+    }
+    const char* delta_group_key() const override { return "test.counted-pairs"; }
+    std::unique_ptr<optimaru::UnitConstraintDeltaGroup<Loads>> create_delta_group() const override {
+        return std::make_unique<CountingPairGroup>();
+    }
+};
+
+void testCountingDeltaGroup() {
+    const auto build = [] {
+        LoadAssembly assembly;
+        assembly.emplace<CountedPairsCost>();
+        assembly.emplace_instance<CountedPairsCost>();
+        return assembly;
+    };
+    Loads s;
+    LoadCalc calc;
+    build().into(calc);
+    calc.rebuild(s);
+    check(calc.delta_group_count() == 1, "the counting constraints share one group");
+    std::mt19937_64 rng(5);
+    const int tasks = static_cast<int>(s.assignment.size());
+    bool ok = true;
+    for (int step = 0; step < 2000; ++step) {
+        const int task = static_cast<int>(rng() % tasks);
+        const int from = s.assignment[task];
+        const int to = static_cast<int>(rng() % 4) - 1;
+        if (to == from) continue;
+        const bool rejected = rng() % 2 == 0;
+        if (rejected) calc.begin_trial();
+        move(calc, s, task, to);
+        static_cast<void>(calc.score());
+        if (rejected) {
+            calc.begin_rollback();
+            move(calc, s, task, from);
+            calc.end_trial(false);
+        }
+        ok = ok && identical(calc.score(), freshScore(build, s));
+    }
+    check(ok, "a group that counts for itself follows rejected moves");
+}
+
 template <typename S>
 void changePreviewWalk(const std::string& label) {
     S s = assignmentA<S>();
@@ -3276,10 +3649,100 @@ void changePreviewWalk(const std::string& label) {
     check(untouched, label + ": a preview changes neither the solution nor the score");
 }
 
+// A constant-time cost() beside deltas: re-costed once per touched unit, in a
+// batch at its end, and previewed by its delta. Accepted and rejected moves of
+// one to four tasks (a task may move twice in one batch), each compared with a
+// fresh objective.
+template <typename S>
+void loadConstraintWalk(const std::string& label) {
+    const auto assembly = [] {
+        auto picks = previewable<S>();
+        picks.template emplace<AmountOverLimitCost<S>>();
+        auto squares = std::make_unique<AmountOverLimitCost<S>>(0.5, Level::Soft);
+        squares->set_exponent(2.0);
+        picks.add_instance(std::move(squares));
+        return picks;
+    };
+    S s = assignmentA<S>();
+    optimaru::DecomposedObjective<S> calc;
+    assembly().into(calc);
+    calc.rebuild(s);
+    const auto same = [](const Score& a, const Score& b) {
+        return a.hard == b.hard &&
+               std::fabs(a.soft - b.soft) <= 1e-9 * std::max(1.0, std::fabs(b.soft));
+    };
+    const auto matchesFresh = [&] {
+        S copy = s;
+        optimaru::DecomposedObjective<S> fresh;
+        assembly().into(fresh);
+        fresh.rebuild(copy);
+        bool agree = same(calc.score(), fresh.score());
+        const auto kept = calc.constraint_totals();
+        const auto anew = fresh.constraint_totals();
+        for (std::size_t c = 0; c < anew.size(); ++c)
+            agree &= std::fabs(kept[c].cost - anew[c].cost) <=
+                     1e-9 * (1.0 + std::fabs(anew[c].cost));
+        return agree;
+    };
+    const auto assign = [&](int task, int worker) {
+        calc.before_assign(task);
+        s.assignment[task] = worker;
+        calc.after_assign(task);
+    };
+    std::mt19937_64 rng(43);
+    bool served = true, previews = true, applied = true, restored = true;
+    for (int step = 0; step < 2000; ++step) {
+        const int t = static_cast<int>(rng() % 6);
+        const int w = (rng() % 5 == 0) ? -1 : static_cast<int>(rng() % 4);
+        Score previewed;
+        served &= calc.preview_change(t, w, previewed);
+        const Score before = calc.score();
+        const int size = 1 + static_cast<int>(rng() % 4);
+        std::vector<std::pair<int, int>> undo;
+        calc.begin_trial();
+        if (size > 1) calc.begin_batch();
+        for (int k = 0; k < size; ++k) {
+            const int task = k == 0 ? t : static_cast<int>(rng() % 6);
+            const int worker = k == 0 ? w : static_cast<int>(rng() % 5) - 1;
+            undo.push_back({task, s.assignment[task]});
+            assign(task, worker);
+        }
+        if (size > 1) calc.end_batch();
+        if (size == 1) previews &= same(previewed, calc.score());
+        applied &= matchesFresh();
+        const bool accepted = rng() % 2 == 0;
+        if (!accepted) {
+            calc.begin_rollback();
+            if (size > 1) calc.begin_batch();
+            for (auto it = undo.rbegin(); it != undo.rend(); ++it) assign(it->first, it->second);
+            if (size > 1) calc.end_batch();
+        }
+        calc.end_trial(accepted);
+        if (!accepted) {
+            const Score after = calc.score();
+            restored &= after.hard == before.hard && after.soft == before.soft && matchesFresh();
+        }
+    }
+    check(served, label + ": a LoadConstraint beside deltas is previewed");
+    check(previews, label + ": ... as it scores once the change is made");
+    check(applied, label + ": ... and moves of several tasks score as a fresh objective does");
+    check(restored, label + ": a rejected move restores the score bit for bit");
+}
+
 void testChangePreviews() {
     std::printf("== (v) Assignment change previews ==\n");
     changePreviewWalk<SoftFoldTasks>("IntoSoft");
     changePreviewWalk<HardFoldTasks>("BelowHard");
+    loadConstraintWalk<SoftFoldTasks>("IntoSoft");
+    loadConstraintWalk<HardFoldTasks>("BelowHard");
+    batchPreviewWalk<SoftFoldTasks>("IntoSoft");
+    batchPreviewWalk<HardFoldTasks>("BelowHard");
+    factTableWalk<SoftFoldTasks>("IntoSoft");
+    factTableWalk<HardFoldTasks>("BelowHard");
+    factTableWalk<SoftFoldTasks>("IntoSoft, over the cap", true);
+    factTableWalk<HardFoldTasks>("BelowHard, over the cap", true);
+    testBatchMove();
+    testCountingDeltaGroup();
 
     const auto declines = [](optimaru::ConstraintAssembly<SoftFoldTasks> assembly) {
         SoftFoldTasks s = assignmentA<SoftFoldTasks>();
@@ -3290,6 +3753,14 @@ void testChangePreviews() {
         return !calc.preview_change(0, 1, out);
     };
     check(!declines(previewable<SoftFoldTasks>()), "the assembly itself answers");
+    {
+        SoftFoldTasks s = assignmentA<SoftFoldTasks>();
+        optimaru::DecomposedObjective<SoftFoldTasks> calc;
+        previewable<SoftFoldTasks>().into(calc);
+        calc.rebuild(s);
+        check(calc.previews_changes() && !calc.previews_batches(),
+              "constraints that price one change and not a batch: only batches are declined");
+    }
     check(declines(previewable<SoftFoldTasks>(/*globalPreviews=*/false)),
           "a global that does not preview: declined");
     {

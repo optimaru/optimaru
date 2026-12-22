@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <utility>
 
-#include "ba/score/calculation/incremental_calculator.hpp"
+#include "ba/constraints.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -89,21 +89,6 @@ Score levelScoreOf(const optimaru::DecomposedObjective<BedPlan>& calculator) {
                  optimaru::round_score_level(levels.soft, "soft")};
 }
 
-// One single-threaded solve on the monolithic fast path. The calculator
-// instance is this solve's own; the engine resets it on the working solution
-// at solve start. Its fixed default weights keep every level integral and,
-// below ~4.3 million stay-nights, the soft total under 10^9 (the Score adapter
-// in domain.hpp), so the engine score on_new_best decodes has exactly the levels
-// of the final full recompute.
-void solveSingle(const Solver::Config& config, BedPlan& plan) {
-    optimaru::Settings engineConfig = configureEngine(config, plan);
-
-    BedAllocationIncrementalScoreCalculator calculator;
-    optimaru::Solver<BedPlan> engine(std::move(engineConfig));
-    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
-    engine.solve(plan, calculator);
-}
-
 // One single-threaded solve driven by a caller-assembled plugin calculator.
 // on_new_best reports the calculator's own levels, the same way as the final
 // plan.score of Solver::solve(plan, calculator): the engine announces a new
@@ -123,6 +108,13 @@ void solveSingle(const Solver::Config& config, BedPlan& plan,
     optimaru::Solver<BedPlan> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     engine.solve(plan, calculator);
+}
+
+// The same with the default constraints: the calculator is this solve's own.
+void solveSingle(const Solver::Config& config, BedPlan& plan) {
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    solveSingle(config, plan, calculator);
 }
 
 }  // namespace

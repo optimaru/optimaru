@@ -18,7 +18,7 @@
 #include <vector>
 
 #include "ba/model/domain.hpp"
-#include "ba/score/calculation/incremental_calculator.hpp"
+#include "ba/constraints.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -267,7 +267,9 @@ void verifyConstraints() {
         addStay(plan, 0, 5, Gender::MALE, bed, "");
         checkScore("departmentSpecialtyCost: no specialty (zero)", ScoreCalculator::score(plan), 0,
                    0, 0);
-        BedAllocationIncrementalScoreCalculator calc;
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
+        ScoreCalculator::prepare(plan);
         optimaru::Editor<BedPlan> editor(plan, calc);
         const optimaru::Score incremental = editor.score();
         check(incremental.hard == 0 && incremental.soft == 0.0,
@@ -362,7 +364,9 @@ void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
 
-    BedAllocationIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    ScoreCalculator::prepare(plan);
     optimaru::Editor<BedPlan> editor(plan, calc);
     BedPlan shadow = plan;
 
@@ -512,7 +516,9 @@ void verifyEmptyNightStays() {
     addStay(plan, 5, 4, Gender::FEMALE, bed);
     addStay(plan, 0, 9, Gender::MALE, bed);
 
-    BedAllocationIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    ScoreCalculator::prepare(plan);
     optimaru::Editor<BedPlan> editor(plan, calc);
     BedPlan shadow = plan;
     check(ScoreCalculator::calculateEngineScore(shadow).hard == editor.score().hard,

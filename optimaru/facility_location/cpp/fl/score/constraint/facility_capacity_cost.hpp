@@ -1,35 +1,31 @@
 #ifndef FL_SCORE_CONSTRAINT_FACILITY_CAPACITY_COST_HPP
 #define FL_SCORE_CONSTRAINT_FACILITY_CAPACITY_COST_HPP
 
+#include <algorithm>
+#include <cstdint>
+
 #include "fl/score/constraint/common.hpp"
 
 namespace fl {
 
 // Hard, weight 1: facilityCapacityCost — the demand a facility carries beyond
 // its capacity. Raw cost per facility = max(0, assigned demand - capacity),
-// so 0 = within capacity. A facility nobody uses is never penalized; that
-// gate is `members.empty()`.
+// so 0 = within capacity. A facility nobody uses is never penalized, even with
+// a capacity below 0 (LoadConstraint does not ask about it).
 //
-// No delta contract: max(0, demand - capacity) is not a sum of per-member
-// terms (the clamp is what makes it non-additive), so the marginal cost of one
-// consumer depends on the whole unit. cost() is O(members) either way, so the
-// calculator's full re-cost path loses nothing.
-struct FacilityCapacityCost final : FlUnitConstraint {
+// max(0, demand - capacity) is no sum of per-member terms, so the marginal
+// cost of one consumer depends on what the others bring: FacilityLoads keeps
+// that, and the delta is two evaluations of the clamp.
+struct FacilityCapacityCost final
+    : optimaru::LoadConstraint<FacilityCapacityCost, FacilityLocationProblem, FacilityLoads> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit FacilityCapacityCost(double weight = kDefaultWeight)
-        : FlUnitConstraint("facilityCapacityCost", weight, kDefaultLevel) {}
-    void on_reset(const FacilityLocationProblem& problem) override {
-        detail::requirePrepared(problem);
-    }
-    double cost(const FacilityLocationProblem& problem, int unit,
-                const std::vector<int>& members) const override {
-        if (members.empty()) return 0.0;
-        std::int64_t demand = 0;
-        for (int consumer : members) demand += problem.consumers[consumer].demand;
-        const std::int64_t over = demand - problem.facilities[unit].capacity;
-        return over > 0 ? static_cast<double>(over) : 0.0;
+        : LoadConstraint("facilityCapacityCost", weight, kDefaultLevel) {}
+    std::int64_t load_cost(const FacilityLocationProblem& problem, int unit,
+                           std::int64_t load) const {
+        return std::max<std::int64_t>(0, load - problem.facilities[unit].capacity);
     }
 };
 

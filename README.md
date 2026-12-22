@@ -304,8 +304,8 @@ Then, in a real use case:
 | To add | You write | Guide |
 | --- | --- | --- |
 | A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/score/constraint/`, a line in `defaultConstraints()`, a spec class in a file of its own in `_constraints/`, listed in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
-| A move | one `MoveOperator` with `apply()` and `undo_last()`, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
-| A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
+| A move | one `MoveOperator` with `apply()` and `undo_last()`, or a `BatchMove` with `propose()` alone for a move that only gives entities new values, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
+| A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `UnitLoads`, `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
 | A ruin operator or a construction heuristic | a `RuinOperator` (alone, or paired with one repair as a move by `add_ruin_recreate_move()`), or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [A ruin and a repair as one move](docs/extending.md#a-ruin-and-a-repair-as-one-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
 
 Each use case also has a worked example in its own files, `docs/use-cases/<slug>/extending.md`
@@ -406,7 +406,8 @@ cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + 
   `solve_multistart()` (N independent starts, best wins); `request_stop()`
   ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
-  (`move/custom/operators.hpp`) or `RepairOperator` (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
+  (`move/custom/operators.hpp`), `BatchMove` (`move/custom/batch_move.hpp`: a move that is a
+  list of entities and their new values) or `RepairOperator` (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
   with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`, or pair one
   ruin with one repair as a move with `add_ruin_recreate_move`;
   `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
@@ -534,6 +535,8 @@ core/optimaru/
 │   │                             beside the greedy one (RepairPool)
 │   ├── custom/                   the use case's own moves: operators.hpp, the
 │   │                             plugin points (MoveOperator / RuinOperator),
+│   │                             batch_move.hpp, a move that is a list of
+│   │                             entities and their new values,
 │   │                             and move_extension.hpp, moves a build adds
 │   ├── small/                    the ordinary small moves, one file each:
 │   │                             change, swap, relocate, element swap, 2-opt,
@@ -569,6 +572,8 @@ core/optimaru/
 │       ├── context_global.hpp    base of globals that read one shared context
 │       ├── preview_pieces.hpp    ListPiece, PreviewedUnit: a move's candidate
 │       │                         lists
+│       ├── unit_loads.hpp        UnitLoads, LoadConstraint: a cost of a unit's
+│       │                         load (a capacity), an O(1) delta
 │       ├── occupancy_grid.hpp    members per (resource, time cell): the pairs
 │       │                         a join or leave makes or breaks
 │       ├── run_rows.hpp          runs of occupied positions, repriced one run

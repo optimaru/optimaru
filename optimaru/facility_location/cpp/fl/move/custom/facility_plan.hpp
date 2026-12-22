@@ -8,7 +8,7 @@
 //     consumers);
 //   - FacilityPlan, a reassignment planned off the editor: its census, the add step
 //     (a consumer to its nearest facility with room) and the pull step (a facility
-//     with room takes the consumers nearer to it), written to the editor in one batch;
+//     with room takes the consumers nearer to it), handed over as the changes it makes.
 // The moves are in headers of their own beside this one: OpenFacilityMove
 // (open_facility_move.hpp) is the pull step on its own: open a closed facility and let
 // it take the consumers nearer to it (Solver::Config::open_facility_moves, off by
@@ -18,14 +18,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <random>
 #include <utility>
 #include <vector>
 
 #include "fl/model/domain.hpp"
-#include "optimaru/move/custom/operators.hpp"
-#include "optimaru/solution/editor.hpp"
+#include "optimaru/move/custom/batch_move.hpp"
 
 namespace fl {
 
@@ -85,8 +85,7 @@ inline int pullReach(const FacilityLocationProblem& problem) {
 
 // A reassignment planned off the editor. load() takes the census of the
 // current assignment; place(), addToNearest() and pull() change the plan
-// only; commit() writes what changed to the editor in one batch, and undo()
-// puts it back. Its vectors are reused from one move to the next (no
+// only; propose() lists what changed. Its vectors are reused from one move to the next (no
 // allocation per move once they have grown).
 class FacilityPlan {
 public:
@@ -98,15 +97,27 @@ public:
         open_.assign(facilityCount, 0);
         load_.assign(facilityCount, 0);
         plan_.resize(consumerCount);
+        for (int c : touched_) isTouched_[c] = 0;
         touched_.clear();
+        isTouched_.resize(consumerCount, 0);
+        // Through locals: a store in the loop could otherwise change a member
+        // for all the compiler knows, and each would be read again every time.
+        std::int64_t smallest = std::numeric_limits<std::int64_t>::max();
+        const Consumer* const consumers = problem.consumers.data();
+        int* const plan = plan_.data();
+        std::int64_t* const load = load_.data();
+        char* const open = open_.data();
         for (int c = 0; c < consumerCount; ++c) {
-            const Consumer& consumer = problem.consumers[c];
-            plan_[c] = consumer.facility;
-            if (consumer.facility >= 0) {
-                open_[consumer.facility] = 1;
-                load_[consumer.facility] += consumer.demand;
+            const int facility = consumers[c].facility;
+            const std::int64_t demand = consumers[c].demand;
+            plan[c] = facility;
+            smallest = std::min(smallest, demand);
+            if (facility >= 0) {
+                open[facility] = 1;
+                load[facility] += demand;
             }
         }
+        smallestDemand_ = smallest;
     }
 
     bool isOpen(int facility) const { return open_[facility] != 0; }
@@ -134,7 +145,10 @@ public:
         if (from >= 0 && open_[from]) load_[from] -= demand;
         load_[facility] += demand;
         plan_[consumerIndex] = facility;
-        touched_.push_back(consumerIndex);
+        if (!isTouched_[consumerIndex]) {
+            isTouched_[consumerIndex] = 1;
+            touched_.push_back(consumerIndex);
+        }
     }
 
     // The add step's choice: the nearest facility with room for the consumer,
@@ -182,15 +196,17 @@ public:
             givers_.clear();
             for (int taker : takers_) {
                 const int* near = nearest.data() + static_cast<std::size_t>(taker) * reach;
-                for (int rank = 0; rank < reach; ++rank) {
+                const std::int64_t capacity = problem.facilities[taker].capacity;
+                std::int64_t room = capacity - load_[taker];
+                // No consumer at all fits below the smallest demand.
+                for (int rank = 0; rank < reach && room >= smallestDemand_; ++rank) {
                     const int c = near[rank];
                     const int from = plan_[c];
                     if (from == taker || from < 0) continue;
-                    if (load_[taker] + problem.consumers[c].demand >
-                        problem.facilities[taker].capacity)
-                        continue;
+                    if (problem.consumers[c].demand > room) continue;
                     if (problem.distanceOf(c, taker) >= problem.distanceOf(c, from)) continue;
                     place(problem, c, taker);
+                    room = capacity - load_[taker];
                     if (std::find(givers_.begin(), givers_.end(), from) == givers_.end())
                         givers_.push_back(from);
                 }
@@ -199,42 +215,24 @@ public:
         }
     }
 
-    // Writes the consumers whose facility the plan changed to the editor, in
-    // one batch, each also into `entities`; remembers them for undo().
-    void commit(optimaru::Editor<FacilityLocationProblem>& editor, std::vector<int>& entities) {
-        const FacilityLocationProblem& problem = editor.solution();
-        moved_.clear();
-        editor.begin_batch();
+    // The consumers whose facility the plan changed, with the new one, in the
+    // order they were first placed.
+    void propose(const FacilityLocationProblem& problem,
+                 std::vector<optimaru::EntityChange>& changes) const {
         for (int c : touched_) {
-            const int from = problem.consumers[c].facility;
-            if (from == plan_[c]) continue;  // back where it was, or already moved
-            moved_.push_back({c, from});
-            editor.assign(c, plan_[c]);
-            entities.push_back(c);
+            if (problem.consumers[c].facility != plan_[c]) changes.push_back({c, plan_[c]});
         }
-        editor.end_batch();
     }
-
-    // Puts back what the last commit() changed.
-    void undo(optimaru::Editor<FacilityLocationProblem>& editor) const {
-        editor.begin_batch();
-        for (const std::pair<int, int>& move : moved_) editor.assign(move.first, move.second);
-        editor.end_batch();
-    }
-
-    // Whether the plan moved anybody (some may be back where they were).
-    bool touchedAny() const { return !touched_.empty(); }
-    // Whether the last commit() changed anything.
-    bool committedAny() const { return !moved_.empty(); }
 
 private:
-    std::vector<char> open_;          // per facility, as planned
-    std::vector<std::int64_t> load_;  // per facility, as planned
-    std::vector<int> plan_;           // per consumer: its facility after the move
-    std::vector<int> touched_;        // consumers the plan moved (may repeat)
+    std::vector<char> open_;           // per facility, as planned
+    std::vector<std::int64_t> load_;   // per facility, as planned
+    std::int64_t smallestDemand_ = 0;  // over every consumer
+    std::vector<int> plan_;            // per consumer: its facility after the move
+    std::vector<int> touched_;         // consumers the plan moved, each once
+    std::vector<char> isTouched_;      // per consumer
     std::vector<int> takers_;
     std::vector<int> givers_;
-    std::vector<std::pair<int, int>> moved_;  // (consumer, facility before the move)
 };
 
 }  // namespace fl

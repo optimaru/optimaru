@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "fl/model/domain.hpp"
-#include "fl/score/calculation/incremental_calculator.hpp"
+#include "fl/constraints.hpp"
 #include "fl/score/calculation/score_calculator.hpp"
 #include "fl/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -225,7 +225,9 @@ void verifyIncremental(bool weighted = false) {
                                                     /*slack*/ 1);  // tight: over-capacity happens
     if (weighted) weighAndGiveDistances(p, 99);
 
-    FacilityLocationIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(p);
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<FacilityLocationProblem> editor(p, calc);
     FacilityLocationProblem shadow = p;
 

@@ -29,11 +29,11 @@ namespace fl {
 //   facilitySetupCost          soft, weight 2
 //   distanceFromFacilityCost   soft, weight 6
 //
-// This assembly scores bit-for-bit like ScoreCalculator::score and
-// the monolithic incremental calculator (both read the same kDefaultWeight
-// constants). It is also the domain's constraint catalog: constraint_info()
-// reads the defaults off it, so they live in the component constructors and
-// nowhere else.
+// A default solve searches on this assembly, and it scores bit-for-bit like
+// ScoreCalculator::score (which reads the same kDefaultWeight constants). It
+// is also the domain's constraint catalog: constraint_info() reads the
+// defaults off it, so they live in the component constructors and nowhere
+// else.
 //
 // `defaultConstraints()` hands the whole set back as a ConstraintAssembly, so
 // a caller states only what differs from it:

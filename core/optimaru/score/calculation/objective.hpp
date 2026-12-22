@@ -8,6 +8,12 @@
 
 namespace optimaru {
 
+// One entity and the value it gets (assignment shape; -1 = none).
+struct EntityChange {
+    int entity;
+    int value;
+};
+
 // ---------------------------------------------------------------------------
 // Objective
 // ---------------------------------------------------------------------------
@@ -54,7 +60,8 @@ public:
 
     // Optional move-evaluation transaction. An objective may snapshot only
     // the touched derived state and restore it after the engine performs the
-    // inverse variable writes for a rejected move.
+    // inverse variable writes for a rejected move. No score is read between
+    // begin_rollback() and end_trial(): the state is only whole again after it.
     virtual void begin_trial() {}
     virtual void begin_rollback() {}
     virtual void end_trial(bool /*accepted*/) {}
@@ -74,6 +81,15 @@ public:
     // no call for them.
     bool previews_changes() const { return previews_changes_; }
     virtual bool preview_change(int /*entity_index*/, int /*value*/, Score& /*out*/) {
+        return false;
+    }
+
+    // The same for several entities changed together (a swap, a move that
+    // empties a unit): the score once every change of `changes` is made. Each
+    // entity is listed at most once; one that already holds its value changes
+    // nothing. Asked only while previews_batches(), a plain flag too.
+    bool previews_batches() const { return previews_batches_; }
+    virtual bool preview_batch(const EntityChange* /*changes*/, int /*count*/, Score& /*out*/) {
         return false;
     }
 
@@ -136,9 +152,12 @@ protected:
     // Whether preview_change() is worth asking; set it when that is known (at
     // rebuild()). preview_change() may still decline.
     void set_previews_changes(bool previews) { previews_changes_ = previews; }
+    // The same for preview_batch().
+    void set_previews_batches(bool previews) { previews_batches_ = previews; }
 
 private:
     bool previews_changes_ = false;
+    bool previews_batches_ = false;
 };
 
 }  // namespace optimaru

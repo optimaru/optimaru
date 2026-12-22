@@ -342,6 +342,9 @@ private:
   the score stays current. Group several writes in `begin_batch()` / `end_batch()`.
 - `undo_last()` restores exactly what the last `apply()` changed.
 - Draw only from `rng`, through `optimaru/utils/random.hpp`, so a seeded solve repeats.
+- A move that only gives entities new values, as this one does, can be an `optimaru::BatchMove`
+  instead: it writes `propose()`, the list of changes, and the engine scores, writes and undoes it
+  ([Adding a move](extending.md#adding-a-move)).
 - Return `false` when there is no move to make, without changing anything. A small move then
   takes the step instead, so a move that is possible only now and then costs no steps. It still
   costs the time `apply()` spends looking: keep that search short.
@@ -369,14 +372,14 @@ A constraint on by default also goes into the use case's hand-written default ca
 (`score/calculation/score_calculator.cpp`, `score/calculation/incremental_calculator.cpp`), which `solve()` without picks
 uses; its plugin test checks that both agree. Vehicle routing, task assigning, employee
 scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment,
-max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight
-crew scheduling, maintenance scheduling, sports league scheduling and meeting scheduling have no
-incremental calculator: every solve scores on the constraint assembly, so a weight above
-0 turns the constraint on (those with a full recompute also add it there, the reference their
-plugin test compares with). The full list is in [Extending a use case](extending.md), and
-`docs/use-cases/<slug>/extending.md` walks through these steps in one use case's real files, from
-a Python pick to the default path ([bed allocation's](use-cases/bed-allocation/extending.md), for
-one).
+max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew
+scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility
+location and bed allocation have no incremental calculator: every solve scores on the
+constraint assembly, so a weight above 0 turns the constraint on (those with a full recompute
+also add it there, the reference their plugin test compares with). The full list is in
+[Extending a use case](extending.md), and `docs/use-cases/<slug>/extending.md` walks through
+these steps in one use case's real files, from a Python pick to a constraint that is on by
+default ([bed allocation's](use-cases/bed-allocation/extending.md), for one).
 
 ## Measured
 
