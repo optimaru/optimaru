@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
+
 ## 0.20.0
 
 Every use case has one scoring path: a solve without constraints runs on the same constraint
