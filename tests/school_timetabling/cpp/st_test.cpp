@@ -271,6 +271,22 @@ void verifyIncremental() {
             editor.assign(b, va);
             mispriced += served && (a == b || priced == editor.score()) ? 0 : 1;
         }
+        // Now and then a batch of three to five lessons, some of them to or
+        // from no place.
+        if (step % 5 == 0) {
+            std::vector<optimaru::EntityChange> batch;
+            const int size = 3 + static_cast<int>(rng() % 3);
+            for (int i = 0; i < size; ++i) {
+                const int lesson = (step + i * 5) % lessonCount;  // each once
+                const int value = rng() % 4 == 0 ? -1 : static_cast<int>(rng() % value_count);
+                batch.push_back({lesson, value});
+            }
+            Score priced;
+            const bool served = calc.preview_batch(batch.data(), size, priced);
+            for (const optimaru::EntityChange& change : batch)
+                editor.assign(change.entity, change.value);
+            mispriced += served && priced == editor.score() ? 0 : 1;
+        }
         // Full recompute on the same assignment.
         for (int i = 0; i < lessonCount; ++i) {
             shadow.lessons[i].slotRoom = t.lessons[i].slotRoom;
@@ -285,7 +301,7 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    check(mispriced == 0, "every change and swap was priced as it scored");
+    check(mispriced == 0, "every change, swap and batch was priced as it scored");
     std::printf("\n");
 }
 

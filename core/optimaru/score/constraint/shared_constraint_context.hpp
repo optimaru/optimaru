@@ -78,7 +78,9 @@ struct SharedConstraintContext {
     // assignment shape, optional: works out, before `moves` are made, what
     // every value a global names as its RawSource::previewed will be after
     // them. Called once per preview, in place of those globals' own previews,
-    // with the moves batch_preview_cost() takes. Only scratch may change.
+    // with the moves batch_preview_cost() takes (each entity once). Only
+    // scratch may change. A context whose globals name a previewed value must
+    // override it: nothing else writes those values.
     virtual void preview_moves(const EntityMove* /*moves*/, int /*count*/) {}
 
     // sequence shape, optional: prices a candidate unit for several of this

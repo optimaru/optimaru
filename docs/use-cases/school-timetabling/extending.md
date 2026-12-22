@@ -25,9 +25,9 @@ domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `constraints
 is the small model of the original quickstart: lessons on a combined slot-and-room value,
 seven fixed constraints on one shared context, no constraint registry, in
 `optimaru.school_timetabling.quickstart` (a request reaches it with `mode="quickstart"`) and
-benchmarked by track 1. This guide is not about it. Everything below is the canonical domain (`st::canon`, the `canonical_*` files),
-whose classes are the package's top level (`st.Timetable`, `st.Solver`, ...) and which
-carries the constraint catalog.
+benchmarked by track 1. This guide is not about it. Everything below is the canonical
+domain (`st::canon`, the `canonical_*` files), whose classes are the package's top level
+(`st.Timetable`, `st.Solver`, ...) and which carries the constraint catalog.
 
 ## How a timetable is scored
 
