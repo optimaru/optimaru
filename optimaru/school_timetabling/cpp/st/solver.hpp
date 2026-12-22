@@ -10,7 +10,7 @@
 namespace st {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/. It
-// wires up the incremental score calculator and delegates solving to
+// scores on the constraint assembly of constraints.hpp and delegates solving to
 // optimaru::Solver<Timetable>. On top of the built-in change/swap moves and
 // the engine's adaptive ruin-and-recreate (ALNS) it registers the same-group
 // nearby meter adopted on the quality bench, which makes classmates the

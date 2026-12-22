@@ -200,6 +200,11 @@ public:
             if (global_score_.back().source.sign != 1 && global_score_.back().source.sign != -1) {
                 throw std::logic_error(pointer->name + ": raw_source() sign must be 1 or -1");
             }
+            if (global_score_.back().source.previewed != nullptr &&
+                context_of(*pointer) == nullptr) {
+                throw std::logic_error(pointer->name +
+                                       ": a previewed source needs a shared context");
+            }
         }
         sources_.clear();
         linear_terms_.clear();
@@ -252,6 +257,7 @@ public:
                 if (level == 0) linear_hard_count_ = linear_terms_.size();
             }
         }
+        compile_previewed_linear();
         collect_violation_sources();
         member_change_contexts_.clear();
         if constexpr (Traits::shape == Shape::Assignment) {
@@ -377,15 +383,14 @@ public:
             }
             const PreviewPass pass(shared_context_list_, ++preview_pass_);
             Totals totals{hard_units_, medium_units_, soft_units_};
-            if (from >= 0) preview_member_change(from, entity_index, /*joined=*/false, totals);
-            if (value >= 0) preview_member_change(value, entity_index, /*joined=*/true, totals);
-            for (const GlobalScoreEntry& entry : global_score_) {
-                if (entry.weight == 0.0) continue;
-                const double raw = entry.constraint->change_preview_cost(*solution_, entity_index,
-                                                                         from, value);
-                accumulate(entry, global_contribution(entry, raw), totals.hard, totals.medium,
-                           totals.soft);
+            if (!unit_constraints_.empty()) {
+                if (from >= 0) preview_member_change(from, entity_index, /*joined=*/false, totals);
+                if (value >= 0) preview_member_change(value, entity_index, /*joined=*/true, totals);
             }
+            const EntityMove move{entity_index, from, value};
+            preview_globals(&move, 1, totals, [&](const GlobalConstraint<Solution>& global) {
+                return global.change_preview_cost(*solution_, entity_index, from, value);
+            });
             out = fold_score(totals.hard, totals.medium, totals.soft);
             return true;
         }
@@ -1052,7 +1057,7 @@ private:
             assert(slot.sign * static_cast<double>(*slot.value) == slot.entry->constraint->cost());
         }
 #endif
-        if (!linear_terms_.empty() && linear_totals(totals, magnitude)) return true;
+        if (!linear_terms_.empty() && linear_totals(linear_terms_, totals, magnitude)) return true;
         for (SourceSlot& slot : sources_) {
             const std::int64_t raw = slot.sign * *slot.value;
             if (raw == slot.raw && slot.fresh) continue;
@@ -2198,12 +2203,44 @@ private:
         return batch_units_[slot];
     }
     void preview_batch_globals(const EntityMove* moves, int count, Totals& totals) const {
+        preview_globals(moves, count, totals, [&](const GlobalConstraint<Solution>& global) {
+            return global.batch_preview_cost(*solution_, moves, count);
+        });
+    }
+    // Every global's contribution once `moves` are made; `raw_of` asks one
+    // global for its previewed raw cost.
+    template <typename RawOf>
+    void preview_globals(const EntityMove* moves, int count, Totals& totals,
+                         const RawOf& raw_of) const {
+        if (!previewed_linear_.empty() && preview_linear(moves, count, totals, raw_of)) return;
         for (const GlobalScoreEntry& entry : global_score_) {
             if (entry.weight == 0.0) continue;
-            const double raw = entry.constraint->batch_preview_cost(*solution_, moves, count);
-            accumulate(entry, global_contribution(entry, raw), totals.hard, totals.medium,
-                       totals.soft);
+            accumulate(entry, global_contribution(entry, raw_of(*entry.constraint)), totals.hard,
+                       totals.medium, totals.soft);
         }
+    }
+    // The same from previewed_linear_, in integers. False, and nothing added,
+    // when that sum would not be exact (linear_totals).
+    template <typename RawOf>
+    bool preview_linear(const EntityMove* moves, int count, Totals& totals,
+                        const RawOf& raw_of) const {
+        for (SharedConstraintContext* context : previewing_contexts_)
+            context->preview_moves(moves, count);
+        for (const AskedPreview& asked : asked_previews_) {
+            const double raw = raw_of(*asked.constraint);
+            // Too large for the integer sum: every global is asked (again).
+            if (!(std::fabs(raw) < 2147483648.0)) return false;
+            asked_values_[asked.at] = static_cast<std::int64_t>(raw);
+        }
+#ifndef NDEBUG
+        for (const GlobalScoreEntry& entry : global_score_) {
+            assert(entry.source.previewed == nullptr ||
+                   entry.source.sign * static_cast<double>(*entry.source.previewed) ==
+                           raw_of(*entry.constraint));
+        }
+#endif
+        std::int64_t magnitude = 0;
+        return linear_totals(previewed_linear_, totals, magnitude);
     }
     // The batch most often asked about, two entities trading their units: the
     // two unit batches are known without sorting the changes by unit. False,
@@ -2666,6 +2703,51 @@ private:
         std::int64_t whole_value = 0;
     };
 
+    struct LinearTerm {
+        const std::int64_t* value;
+        std::int64_t factor;
+    };
+    // The shared context a global's key names, or nullptr.
+    SharedConstraintContext* context_of(const GlobalConstraint<Solution>& global) const {
+        const char* const key = global.shared_context_key();
+        const auto it = key == nullptr ? shared_contexts_.end() : shared_contexts_.find(key);
+        return it == shared_contexts_.end() ? nullptr : it->second.get();
+    }
+    // The terms of a preview (previewed_linear_): linear_terms_ with each source
+    // read where its context leaves the previewed value, or, for one without,
+    // where the answer of its own preview is put (asked_values_). Only when
+    // the sources are linear, are all there is, and a context previews one.
+    void compile_previewed_linear() {
+        previewed_linear_.clear();
+        previewing_contexts_.clear();
+        asked_previews_.clear();
+        if (Traits::shape != Shape::Assignment || linear_terms_.empty() || !unsourced_.empty())
+            return;
+        for (const SourceSlot& slot : sources_) {
+            if (slot.entry->source.previewed == nullptr) continue;
+            SharedConstraintContext* const context = context_of(*slot.entry->constraint);
+            if (std::find(previewing_contexts_.begin(), previewing_contexts_.end(), context) ==
+                previewing_contexts_.end())
+                previewing_contexts_.push_back(context);
+        }
+        if (previewing_contexts_.empty()) return;
+        asked_values_.assign(sources_.size(), 0);
+        for (const int level : {0, 2}) {  // the order of linear_terms_
+            for (const SourceSlot& slot : sources_) {
+                if (slot.level != level) continue;
+                const std::int64_t* value = slot.entry->source.previewed;
+                std::int64_t sign = slot.sign;
+                if (value == nullptr) {
+                    const std::size_t at = asked_previews_.size();
+                    asked_previews_.push_back({slot.entry->constraint, at});
+                    value = &asked_values_[at];
+                    sign = 1;  // the answer is the raw cost itself
+                }
+                previewed_linear_.push_back({value, sign * slot.whole_weight});
+            }
+        }
+    }
+
     // Every source linear (linear_terms_): the hard and soft totals as the
     // per-slot path would give them, summed straight from the values in
     // integers, as a dedicated calculator would. With every value at most
@@ -2675,39 +2757,40 @@ private:
     // the unit total makes every partial sum of the ordered double loop exact
     // too, so the integer sum is what that loop gives. Otherwise false, and
     // the per-slot path scores (its slots refresh what moved meanwhile).
-    bool linear_totals(Totals& totals, std::int64_t& magnitude_out) const {
-        const LinearTerm* const begin = linear_terms_.data();
+    bool linear_totals(const std::vector<LinearTerm>& terms, Totals& totals,
+                       std::int64_t& magnitude_out) const {
+        const LinearTerm* const begin = terms.data();
         const LinearTerm* const middle = begin + linear_hard_count_;
-        const LinearTerm* const end = begin + linear_terms_.size();
-        // First the sizes, so that no product below can overflow: value ^
-        // (value >> 63) is |value| - 1 for a negative value, so all of them
-        // below 2^31 means each |value| <= 2^31.
+        const LinearTerm* const end = begin + terms.size();
+        // The sizes with the sums, in one pass: value ^ (value >> 63) is
+        // |value| - 1 for a negative value, so all of them below 2^31 means
+        // each |value| <= 2^31, each product is below 2^51, and fewer than
+        // 2^11 of them overflow no sum. Unsigned, so that the sums of larger
+        // values, thrown away below, may wrap.
         std::uint64_t bits = 0;
-        for (const LinearTerm* term = begin; term != end; ++term) {
-            const std::int64_t value = *term->value;
+        const auto product_of = [&bits](const LinearTerm& term) {
+            const std::int64_t value = *term.value;
             bits |= static_cast<std::uint64_t>(value ^ (value >> 63));
+            return static_cast<std::uint64_t>(term.factor) * static_cast<std::uint64_t>(value);
+        };
+        std::uint64_t hard = 0;
+        for (const LinearTerm* term = begin; term != middle; ++term) hard += product_of(*term);
+        std::uint64_t soft = 0;
+        std::uint64_t magnitude = 0;
+        for (const LinearTerm* term = middle; term != end; ++term) {
+            const std::uint64_t product = product_of(*term);
+            soft += product;
+            magnitude += static_cast<std::int64_t>(product) < 0 ? 0 - product : product;
         }
         if (bits >= (std::uint64_t{1} << 31)) return false;
-        // Each product below 2^51, fewer than 2^11 of them: no sum overflows.
-        std::int64_t hard = 0;
-        for (const LinearTerm* term = begin; term != middle; ++term) {
-            hard += term->factor * *term->value;
-        }
-        std::int64_t soft = 0;
-        std::int64_t magnitude = 0;
-        for (const LinearTerm* term = middle; term != end; ++term) {
-            const std::int64_t product = term->factor * *term->value;
-            soft += product;
-            magnitude += product < 0 ? -product : product;
-        }
         const double units = totals.soft;
         if (!(std::floor(units) == units &&
               std::fabs(units) + static_cast<double>(magnitude) < kExactDoubleLimit)) {
             return false;
         }
-        totals.soft = units + static_cast<double>(soft);
-        totals.hard.add(hard);
-        magnitude_out = magnitude;
+        totals.soft = units + static_cast<double>(static_cast<std::int64_t>(soft));
+        totals.hard.add(static_cast<std::int64_t>(hard));
+        magnitude_out = static_cast<std::int64_t>(magnitude);
         return true;
     }
 
@@ -2847,11 +2930,16 @@ private:
     mutable std::vector<SourceSlot> sources_;
     // When every source is hard or soft with a small whole weight: each one's
     // address and sign * weight, hard ones first (see linear_totals).
-    struct LinearTerm {
-        const std::int64_t* value;
-        std::int64_t factor;
-    };
     std::vector<LinearTerm> linear_terms_;
+    // The same for a preview (compile_previewed_linear).
+    struct AskedPreview {
+        const GlobalConstraint<Solution>* constraint;
+        std::size_t at;  // into asked_values_
+    };
+    std::vector<LinearTerm> previewed_linear_;
+    std::vector<SharedConstraintContext*> previewing_contexts_;
+    std::vector<AskedPreview> asked_previews_;
+    mutable std::vector<std::int64_t> asked_values_;
     std::size_t linear_hard_count_ = 0;
     static constexpr std::int64_t kLinearWeightLimit = std::int64_t{1} << 20;
     mutable std::vector<double> source_medium_, source_soft_;  // registration order

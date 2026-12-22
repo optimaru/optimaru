@@ -21,13 +21,13 @@ figure measured, on the release after 0.19.1, the first with one scoring path; a
 the solver moves the figures, not the steps.
 
 **Two domains, one package.** `optimaru.school_timetabling` holds two independent C++
-domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `score_calculator.cpp`)
+domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `constraints.hpp`)
 is the small model of the original quickstart: lessons on a combined slot-and-room value,
-seven fixed terms, no constraint registry, in `optimaru.school_timetabling.quickstart` (a
-request reaches it with `mode="quickstart"`) and benchmarked by track 1. This guide is not
-about it. Everything below is the canonical domain (`st::canon`, the `canonical_*` files),
-whose classes are the package's top level (`st.Timetable`, `st.Solver`, ...) and which
-carries the constraint catalog.
+seven fixed constraints on one shared context, no constraint registry, in
+`optimaru.school_timetabling.quickstart` (a request reaches it with `mode="quickstart"`) and
+benchmarked by track 1. This guide is not about it. Everything below is the canonical
+domain (`st::canon`, the `canonical_*` files), whose classes are the package's top level
+(`st.Timetable`, `st.Solver`, ...) and which carries the constraint catalog.
 
 ## How a timetable is scored
 

@@ -7,14 +7,15 @@
 
 namespace st {
 
-// The quickstart model's score as one monolithic function: six pairwise
+// The quickstart model's score as one function: six pairwise
 // terms plus teacherUnavailabilityCost. The quickstart model has no
 // constraint registry (quickstart.solve takes no constraints=); the
 // terms carry the same *Cost names as the canonical model where they mean the
 // same thing (teacherConflictCost, classConflictCost).
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute — the reference the constraint assembly
+// (constraints.hpp) is checked against in the tests, and the final
+// score of a solve.
 //
 // Constraints (Score):
 //   hard 1. roomConflictCost          -1 per lesson pair in the same

@@ -1,8 +1,9 @@
 // School-timetabling unit tests (engine test/ style: check() + non-zero exit on
 // any failure):
 //   (a) every constraint verified in isolation against hand-computed scores
-//   (b) incremental score == full recompute across a long random walk driven
-//       through the engine's Editor protocol (before/set/after)
+//   (b) the constraint assembly == full recompute across a long random walk
+//       driven through the engine's Editor protocol (before/set/after), and
+//       every change and swap priced before it is made
 //   (c) a small instance solved under ScoreChecks::ScoreChecks::Full
 //   (d) pinned lessons keep their assignment through a solve
 //   (e) the two search strategies (best-improvement descent, destroy-repair as
@@ -11,11 +12,12 @@
 #include <cmath>
 #include <cstdio>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "st/model/domain.hpp"
-#include "st/score/calculation/incremental_calculator.hpp"
+#include "st/constraints.hpp"
 #include "st/score/calculation/score_calculator.hpp"
 #include "st/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -217,7 +219,7 @@ Timetable buildRandomInstance(int lessonCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
+// (b) The constraint assembly == full recompute across a random walk of change and
 // swap moves (including unassignments), driven through the Editor so
 // the before/set/after hook contract is exercised exactly like in the engine.
 // -------------------------------------------------------------------------
@@ -225,7 +227,16 @@ void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     Timetable t = buildRandomInstance(/*lessonCount*/ 24, /*seed*/ 7);
 
-    SchoolTimetablingIncrementalScoreCalculator calc;
+    optimaru::DecomposedObjective<Timetable> calc;
+    addQuickstartConstraints(calc);
+    bool refused = false;
+    try {
+        calc.rebuild(t);
+    } catch (const std::logic_error&) {
+        refused = true;
+    }
+    check(refused, "the constraints refuse a table that is not prepared");
+    ScoreCalculator::prepare(t);
     optimaru::Editor<Timetable> editor(t, calc);
     Timetable shadow = t;
 
@@ -235,6 +246,7 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
+    int mispriced = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -242,15 +254,38 @@ void verifyIncremental() {
             // construction heuristic's starting state.
             const int lesson = static_cast<int>(rng() % lessonCount);
             const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            Score priced;
+            const bool served = calc.preview_change(lesson, value, priced);
             editor.assign(lesson, value);
+            mispriced += served && priced == editor.score() ? 0 : 1;
         } else {
             // SwapMove.
             const int a = static_cast<int>(rng() % lessonCount);
             const int b = static_cast<int>(rng() % lessonCount);
             const int va = t.lessons[a].slotRoom;
             const int vb = t.lessons[b].slotRoom;
+            const optimaru::EntityChange changes[2] = {{a, vb}, {b, va}};
+            Score priced;
+            const bool served = a == b || calc.preview_batch(changes, 2, priced);
             editor.assign(a, vb);
             editor.assign(b, va);
+            mispriced += served && (a == b || priced == editor.score()) ? 0 : 1;
+        }
+        // Now and then a batch of three to five lessons, some of them to or
+        // from no place.
+        if (step % 5 == 0) {
+            std::vector<optimaru::EntityChange> batch;
+            const int size = 3 + static_cast<int>(rng() % 3);
+            for (int i = 0; i < size; ++i) {
+                const int lesson = (step + i * 5) % lessonCount;  // each once
+                const int value = rng() % 4 == 0 ? -1 : static_cast<int>(rng() % value_count);
+                batch.push_back({lesson, value});
+            }
+            Score priced;
+            const bool served = calc.preview_batch(batch.data(), size, priced);
+            for (const optimaru::EntityChange& change : batch)
+                editor.assign(change.entity, change.value);
+            mispriced += served && priced == editor.score() ? 0 : 1;
         }
         // Full recompute on the same assignment.
         for (int i = 0; i < lessonCount; ++i) {
@@ -266,6 +301,7 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(mispriced == 0, "every change, swap and batch was priced as it scored");
     std::printf("\n");
 }
 

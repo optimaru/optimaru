@@ -33,9 +33,18 @@ GitHub Pages copy of the docs is indexed again.
   your own: `slot/slot_constraint.hpp` (`GroupableSlotConstraint`), `slot/slot_delta_group.hpp`,
   `teacher/teacher_mask_hub.hpp` (`TeacherMaskHub`, `TeacherDayMaskConstraint`),
   `detail::OwnerDayMasks` and `move/custom/hot_source.hpp` are gone; derive from
-  `SlotLoadConstraint` or `OccupancyMetricConstraint` (`occupancy.hpp`) instead. The quickstart
-  model (`school_timetabling.quickstart`) is not touched. The extending guide is measured again:
-  step 5 adds the term to the full recompute only.
+  `SlotLoadConstraint` or `OccupancyMetricConstraint` (`occupancy.hpp`) instead. The extending
+  guide is measured again: step 5 adds the term to the full recompute only.
+- **The quickstart model of school timetabling scores on constraints too.** Its calculator
+  (`SchoolTimetablingIncrementalScoreCalculator`, `st/score/calculation/incremental_calculator.hpp`)
+  is gone, and with it the last calculator written for one use case. Its seven constraints
+  (`st/constraints.hpp`) read one shared context, `LessonPairs`. The search makes the
+  same moves, so a seeded run of a given length ends on the same timetable; it takes 1.1
+  times the steps per second on the S and M schools of track 1 and 0.98 times on L.
+- **A shared context can price a preview for all its globals at once** (assignment shape).
+  `SharedConstraintContext::preview_moves()` works out the totals as they will be after the moves,
+  and a global names its own as `RawSource::previewed`; with whole weights a preview is then one
+  call and one integer sum.
 - **A constraint can name who breaks it** (`core/optimaru/score/constraint/violation_source.hpp`,
   assignment shape). A constraint that returns a `ViolationSource` from `violation_source()` tells
   guided moves which places are violated and which entity is behind each;

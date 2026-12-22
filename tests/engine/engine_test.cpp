@@ -4754,6 +4754,8 @@ struct TaSourceContext final : optimaru::SharedConstraintContext {
     std::int64_t used = 0;     // units with any member
     std::int64_t scaled = 0;   // squares * scale
     std::int64_t scale = 1;
+    std::int64_t squares_after = 0, used_after = 0, scaled_after = 0;  // preview_moves
+    int previews = 0;
     std::uint64_t built = ~std::uint64_t{0};
     void build(const std::vector<std::vector<int>>& members_per_unit) {
         if (built == generation) return;
@@ -4775,6 +4777,25 @@ struct TaSourceContext final : optimaru::SharedConstraintContext {
         used += (counts[unit] > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
         scaled = squares * scale;
     }
+    void preview_moves(const optimaru::EntityMove* moves, int count) override {
+        ++previews;
+        std::vector<std::int64_t> after = counts;
+        for (int i = 0; i < count; ++i) {
+            if (moves[i].from_unit >= 0) --after[moves[i].from_unit];
+            if (moves[i].to_unit >= 0) ++after[moves[i].to_unit];
+        }
+        squares_after = used_after = 0;
+        for (const std::int64_t load : after) {
+            squares_after += load * load;
+            used_after += load > 0 ? 1 : 0;
+        }
+        scaled_after = squares_after * scale;
+    }
+    const std::int64_t& after(std::int64_t TaSourceContext::* term) const {
+        return term == &TaSourceContext::squares ? squares_after
+               : term == &TaSourceContext::used  ? used_after
+                                                 : scaled_after;
+    }
 };
 
 struct TaSourced final : optimaru::GlobalConstraint<TaskAssignment> {
@@ -4790,6 +4811,7 @@ struct TaSourced final : optimaru::GlobalConstraint<TaskAssignment> {
     std::int64_t sign;
     bool sourced;
     std::int64_t scale;
+    bool previewed = true;  // raw_source() names the previewed value as well
     TaSourceContext* context = nullptr;
     const char* shared_context_key() const override { return TaSourceContext::kKey; }
     std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
@@ -4809,7 +4831,19 @@ struct TaSourced final : optimaru::GlobalConstraint<TaskAssignment> {
     double cost() const override { return static_cast<double>(sign * (context->*term)); }
     RawSource raw_source() const override {
         if (!sourced) return {};
-        return {&(context->*term), sign};
+        return {&(context->*term), sign, previewed ? &context->after(term) : nullptr};
+    }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const TaskAssignment& s, int entity, int from,
+                               int to) const override {
+        const optimaru::EntityMove move{entity, from, to};
+        return batch_preview_cost(s, &move, 1);
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const TaskAssignment&, const optimaru::EntityMove* moves,
+                              int count) const override {
+        context->preview_moves(moves, count);
+        return static_cast<double>(sign * context->after(term));
     }
 };
 
@@ -4822,6 +4856,7 @@ struct TaSourceSpec {
     std::int64_t sign;
     double exponent;
     bool unsourced = false;  // no raw source on either side
+    bool asked = false;      // a source without a previewed value
 };
 
 bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t scale,
@@ -4837,6 +4872,7 @@ bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t sca
                     std::make_unique<TaSourced>("s", spec.weight, spec.level, spec.term, spec.sign,
                                                 with_source && !spec.unsourced, scale);
             made->exponent = spec.exponent;
+            made->previewed = !spec.asked;
             (with_source ? sourced : plain)
                     .add(std::unique_ptr<optimaru::GlobalConstraint<TaskAssignment>>(
                             std::move(made)));
@@ -4854,6 +4890,26 @@ bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t sca
     };
     std::mt19937_64 rng(seed);
     bool agrees = plain.score() == sourced.score();
+    // A change and a pair of changes priced before they are made: the same on
+    // both sides, and what the score is afterwards.
+    bool previews = true;
+    auto preview = [&] {
+        const int first = static_cast<int>(rng() % 6);
+        const int second = (first + 1 + static_cast<int>(rng() % 5)) % 6;
+        const optimaru::EntityChange changes[2] = {{first, static_cast<int>(rng() % 5) - 1},
+                                                   {second, static_cast<int>(rng() % 5) - 1}};
+        for (const int count : {1, 2}) {
+            Score x, y;
+            previews &= count == 1 ? plain.preview_change(first, changes[0].value, x) &&
+                                             sourced.preview_change(first, changes[0].value, y)
+                                   : plain.preview_batch(changes, 2, x) &&
+                                             sourced.preview_batch(changes, 2, y);
+            const int was[2] = {a.assignment[first], a.assignment[second]};
+            for (int i = 0; i < count; ++i) set(changes[i].entity, changes[i].value);
+            previews &= x == y && x == sourced.score();
+            for (int i = 0; i < count; ++i) set(changes[i].entity, was[i]);
+        }
+    };
     for (int step = 0; step < 400; ++step) {
         const int task = static_cast<int>(rng() % 6);
         set(task, (rng() % 6 == 0) ? -1 : static_cast<int>(rng() % 4));
@@ -4871,8 +4927,10 @@ bool sourcedScoresAgree(const std::vector<TaSourceSpec>& specs, std::int64_t sca
             sourced.end_trial(false);
         }
         if (!(plain.score() == sourced.score())) agrees = false;
+        preview();
     }
     check(agrees, label);
+    check(previews, std::string(label) + " (previews)");
     return agrees;
 }
 
@@ -4907,6 +4965,11 @@ void testRawSource() {
                         {2.0, Level::Soft, squares, 1, 1.0},
                         {0.3, Level::Soft, squares, 1, 1.0, true}},
                        1, 5, "... and with a fractional one: equal");
+    // A source that names no previewed value is asked for its own preview.
+    sourcedScoresAgree({{3.0, Level::Hard, used, -1, 1.0, false, true},
+                        {2.0, Level::Soft, squares, 1, 1.0},
+                        {5.0, Level::Soft, used, -1, 1.0, false, true}},
+                       1, 6, "a source without a previewed value next to the others: equal");
 
     // shared_context: the context the globals share, or none.
     TaskAssignment s = buildTaskInstance();
@@ -4920,6 +4983,24 @@ void testRawSource() {
           "shared_context finds the context its key names");
     check(calc.shared_context<TaResetOnceLoads>() == nullptr,
           "and nothing for a key no global uses");
+
+    // One call to the context prices a preview, however many globals read it.
+    {
+        optimaru::DecomposedObjective<TaskAssignment> two;
+        two.emplace<TaSourced>("a", 1.0, Level::Hard, used, 1, true);
+        two.emplace<TaSourced>("b", 1.0, Level::Soft, squares, 1, true);
+        two.rebuild(s);
+        TaSourceContext& context = *two.shared_context<TaSourceContext>();
+        context.previews = 0;
+        Score out;
+#ifdef NDEBUG
+        const int calls = 1;
+#else
+        const int calls = 3;  // an assert compares both globals' own previews
+#endif
+        check(two.preview_change(0, 1, out) && out == Score{-4, -12.0} && context.previews == calls,
+              "a preview asks the context once");
+    }
 
     // A sign other than 1 or -1 is refused at reset.
     struct BadSign final : optimaru::GlobalConstraint<TaskAssignment> {
@@ -4939,6 +5020,24 @@ void testRawSource() {
         refused = true;
     }
     check(refused, "a raw_source sign of 2 is refused");
+    // So is a previewed value that no context works out.
+    struct NoContext final : optimaru::GlobalConstraint<TaskAssignment> {
+        NoContext() : GlobalConstraint("alone", 1.0, optimaru::Level::Soft) {}
+        std::int64_t value = 0;
+        void reset(const TaskAssignment&, const std::vector<std::vector<int>>&) override {}
+        void on_unit_changed(const TaskAssignment&, int, const std::vector<int>&) override {}
+        double cost() const override { return 0.0; }
+        RawSource raw_source() const override { return {&value, 1, &value}; }
+    };
+    optimaru::DecomposedObjective<TaskAssignment> alone;
+    alone.emplace<NoContext>();
+    refused = false;
+    try {
+        alone.rebuild(s);
+    } catch (const std::logic_error&) {
+        refused = true;
+    }
+    check(refused, "a previewed value without a shared context is refused");
     std::printf("\n");
 }
 

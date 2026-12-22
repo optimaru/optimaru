@@ -119,9 +119,17 @@ struct GlobalConstraint : ConstraintMetadata {
     // address must stay valid as long as the global belongs to the objective.
     // A raw cost computed when asked (a lazy view) must not use it. Default:
     // none, and cost() is asked at every score.
+    //
+    // `previewed`, optional, needs a shared context that answers
+    // SharedConstraintContext::preview_moves(): the address where that call
+    // leaves what `value` will hold after the moves, so that sign * *previewed
+    // is what change_preview_cost() and batch_preview_cost() return. When
+    // every global has a source and a whole weight below 2^20 with no shaping,
+    // a preview is then one call to the context and one integer sum.
     struct RawSource {
         const std::int64_t* value = nullptr;
         std::int64_t sign = 1;
+        const std::int64_t* previewed = nullptr;
     };
     virtual RawSource raw_source() const { return {}; }
 
