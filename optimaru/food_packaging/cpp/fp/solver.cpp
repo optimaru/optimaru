@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-#include "fp/score/calculation/incremental_calculator.hpp"
+#include "fp/constraints.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -85,7 +85,7 @@ bool anySharedOperator(const PackagingSchedule& schedule) {
     return false;
 }
 
-// The plugin path's Score: the calculator's three accumulators before the
+// The Score of a caller's assembly: the calculator's three accumulators before the
 // medium fold (level_scores()), each level rounded on its own. Decoding the
 // folded engine soft instead would file a soft total of 10^10 or more under
 // medium.
@@ -243,7 +243,9 @@ void Solver::solve(PackagingSchedule& schedule) {
         // each start gets its own calculator instance (they are stateful).
         auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
         const optimaru::Score best = engine.solve_multistart(schedule, [] {
-            return std::make_unique<FoodPackagingIncrementalScoreCalculator>();
+            auto calculator = std::make_unique<DecomposedCalculator>();
+            addDefaultConstraints(*calculator);
+            return calculator;
         });
 
         if (best >= config_.target_score) break;

@@ -18,23 +18,15 @@ namespace fp {
 // fold, so the component carries no 10^10 factor. hard() makes it 1 hard per
 // minute, soft() 1 soft per minute (outside the fold), and an explicit weight
 // is in units of the level in effect (medium by default).
-struct AfterIdealEndTimeCost final : detail::PerLineConstraint {
+struct AfterIdealEndTimeCost final : detail::LineTimesConstraint<AfterIdealEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
     explicit AfterIdealEndTimeCost(double weight = kDefaultWeight)
-        : detail::PerLineConstraint("afterIdealEndTimeCost", weight, kDefaultLevel) {}
-    double cost(const PackagingSchedule& schedule, int unit,
-                const std::vector<int>& /*members*/) const override {
-        if (detail::isPool(schedule, unit)) return 0.0;
-        std::int64_t late = 0;
-        detail::walkChain(schedule, unit, detail::jobsOfUnit(schedule, unit),
-                          [&](int jobIndex, Minutes /*startCleaning*/, Minutes /*startProduction*/,
-                              Minutes end) {
-                              const Job& job = schedule.jobs[jobIndex];
-                              if (job.idealEndTime < end) late += end - job.idealEndTime;
-                          });
-        return static_cast<double>(late);
+        : detail::LineTimesConstraint<AfterIdealEndTimeCost>("afterIdealEndTimeCost", weight,
+                                                             kDefaultLevel) {}
+    static std::int64_t of(const Line& /*line*/, const detail::LineTimes::State& times) {
+        return times.pastIdealEnd;
     }
 };
 

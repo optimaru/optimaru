@@ -1,6 +1,6 @@
 # Food packaging: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its five constraints are in the [guide](README.md).
@@ -10,15 +10,15 @@ the model and its five constraints are in the [guide](README.md).
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, five checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the picks; nothing in this constraint |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | both monolithic calculators and their headers |
+| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `beforeIdealEndTimeCost`, the minutes a job is done before its ideal
 end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it is
-due. Every snippet below was compiled and run, and every figure measured, on the
-development version after optimaru 0.19.1; a later change to the solver moves the
-figures, not the steps.
+due. Every snippet below was compiled and run, and every figure measured, on the release after
+0.19.1, the first with one scoring path. A later change to the solver moves the figures, not the
+steps.
 
 ## How a schedule is scored
 
@@ -27,20 +27,29 @@ sees them as one more list, the unassigned pool. The score is kept per **unit**:
 list, a line or the pool, with its jobs in production order as its **members**. A move
 changes one or two lists, and only those are scored again, each as a whole.
 
-There are two scoring paths, and they give the same score for the same schedule
-(`fp_plugin_test` checks it on 200 random list layouts):
+Every solve scores on an **assembly**: one component per constraint, `cpp/fp/score/constraint/`.
 
 | | `fp.solve(schedule)` | `fp.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/fp/score/calculation/score_calculator.cpp` and `cpp/fp/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fp/score/constraint/` |
 | Constraints | the five, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.8 million | 1.7 million |
+| Steps per second | 3.7 million | 3.7 million |
 | Parallel starts | `parallel_solver_count` | one start |
 | Operators of the lines | reassigned between search legs when lines share one (`run.operator_rounds`) | assigned once, one leg |
 
-The speeds are the demo plant (100 jobs, 5 lines), 500,000 steps, one thread of an
-Apple M4 Max; [step 6](#6-measure) has the script and a larger plant. Steps 1 to 4 work
-on the assembly. Step 5 moves a constraint to the monolithic calculators.
+The speeds are the demo plant (100 jobs, 5 lines), 2 million steps, one thread of an Apple M4 Max;
+[step 6](#6-measure) has the script and a larger plant.
+
+The five read one shared context, `LineTimes`
+([`line_times.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/line_times.hpp)). It
+walks a changed line once and keeps what all five need: the lateness past the two deadlines, the end
+of the last job, the minutes produced and the cleaning windows, after every job of the line. Before
+a move is made, the engine asks what the changed lines would cost (a **move preview**), and the
+context walks each candidate line once, from the first job that is not where it was. A move that is
+rejected is never written.
+
+`ScoreCalculator` (`cpp/fp/score/calculation/score_calculator.cpp`) computes the default score from
+nothing. It gives `calculate_score` and the final score of a default solve, and `fp_plugin_test`
+checks the default assembly against it on 200 random list layouts and over 1,500 random moves.
 
 ## 1. Change a constraint that exists
 
@@ -85,8 +94,8 @@ what the constraint reads:
 
 | The constraint | Build on | You write | Example to copy |
 | --- | --- | --- | --- |
-| reads the jobs of one line and their times | `detail::PerLineConstraint` (a `UnitConstraint` of the engine) and `detail::walkChain()` | `cost()` with a callback per job | [`after_ideal_end_time_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/after_ideal_end_time_cost.hpp) |
-| spans lines, or counts the jobs on no line | `FpGlobalConstraint` (the engine's `GlobalConstraint`) | `reset()`, `on_unit_changed()`, `cost()` | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
+| reads the jobs of one line and their times | `detail::PerLineConstraint` (a `UnitConstraint` of the engine) and `detail::walkChain()` | `cost()` with a callback per job | below |
+| spans lines, or counts the jobs on no line | `detail::LineTimesGlobal` (a `GlobalConstraint` of the engine that reads `LineTimes`) | `reset()`, `on_unit_changed()`, `cost()`, and the two preview functions of [step 4](#4-make-it-cheaper-per-move) | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
 
 The example reads one line, so it is one function. Four edits:
 
@@ -112,10 +121,10 @@ struct BeforeIdealEndTimeCost final : detail::PerLineConstraint {
     explicit BeforeIdealEndTimeCost(double weight = kDefaultWeight)
         : detail::PerLineConstraint("beforeIdealEndTimeCost", weight, kDefaultLevel) {}
     double cost(const PackagingSchedule& schedule, int unit,
-                const std::vector<int>& /*members*/) const override {
+                const std::vector<int>& members) const override {
         if (detail::isPool(schedule, unit)) return 0.0;
         std::int64_t early = 0;
-        detail::walkChain(schedule, unit, detail::jobsOfUnit(schedule, unit),
+        detail::walkChain(schedule, unit, members,
                           [&](int jobIndex, Minutes /*startCleaning*/, Minutes /*startProduction*/,
                               Minutes end) {
                               const Job& job = schedule.jobs[jobIndex];
@@ -135,10 +144,11 @@ lower-case first letter. Python derives `before_ideal_end_time_cost` from it.
 
 Three things here are this use case's own:
 
-- `cost()` does not read `members`. The engine hides the pinned jobs at the head of a
-  line and numbers the rest its own way, so `members` is neither the whole line nor a
-  list of job indices. `detail::jobsOfUnit(schedule, unit)` is the line as the schedule
-  holds it, in production order.
+- `cost()` reads the line from `members`, not from the schedule: a move preview asks for a list the
+  schedule does not hold yet. The engine hides the pinned jobs at the head of a line and numbers the
+  rest its own way, so `members` is neither the whole line nor a list of job indices.
+  `detail::walkChain()` takes it as it comes, walks the pinned jobs first and hands the callback job
+  indices.
 - `detail::walkChain()` gives the cleaning start, the production start and the end of
   every job. A constraint must not read `Job::endDateTime` and the other derived fields: the
   search does not keep them up to date.
@@ -161,7 +171,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/food_packaging/_constraints/before_ideal_end_time_cost.py`:
 
@@ -206,21 +216,21 @@ from optimaru.food_packaging.constraints import BeforeIdealEndTimeCost
 others = [spec for spec in get_constraints() if spec.name != "before_ideal_end_time_cost"]
 picks = [*others, BeforeIdealEndTimeCost(weight=1000)]
 config = fp.SolverConfig()
-config.stop.step_limit = 500_000
+config.stop.step_limit = 2_000_000
 config.run.random_seed = 1
 schedule = fp.generate_demo_data()
 fp.solve(schedule, config=config, constraints=picks)
 print(sum(fp.constraint_costs(schedule, picks)["before_ideal_end_time_cost"]["costs"]))
 ```
 
-On the demo plant that sum is 75,974 minutes. A default solve of the same length
-(`constraints=None`) leaves it at 190,327. The price is on the same soft level: the
-squared makespans grow from 97 to 148 million, because a job can only end later by
+On the demo plant that sum is 72,795 minutes. A default solve of the same length
+(`constraints=None`) leaves it at 185,821. The price is on the same soft level: the
+squared makespans grow from 97 to 150 million, because a job can only end later by
 queueing behind more jobs.
 
-What the engine does with the one function: when a move changes a line's list, it
-calls `cost()` for that line and replaces what the line contributed. Nothing else is
-asked of the constraint.
+What the engine does with the one function: for a move preview it writes out each changed line's
+candidate members and calls `cost()` on them; when the move is made it calls `cost()` again for the
+lines it changed and replaces what they contributed. Nothing else is asked of the constraint.
 
 ## 3. Check it
 
@@ -289,61 +299,84 @@ constraint list, and the docstrings of `_core.pyi` name the constraints.
 
 ## 4. Make it cheaper per move
 
-On the assembly a constraint with a weight pays one `cost()` call for a line each time the
-engine edits that line's list. A move is several edits, and a rejected move is undone with
-as many again: in 500,000 steps on the demo plant the example's `cost()` ran 2.07 million
-times at weight 1000, 4.1 times a step. Each call is one walk of the line. That is as
-cheap as a constraint of one line gets here: with the constraint at weight 1000 the
-assembly ran at 1.4 million steps per second, against 1.7 without it, and part of that is
-the search, which now has early ends to trade. A constraint at weight 0 is asked on no edit: only a rebuild of the
-objective costs it, and `constraint_costs()` when it reports, so the assembly with it runs
-as the assembly without it.
+The component of step 2 walks each candidate line itself, after `LineTimes` has walked it for the
+other five. The times are the same, so the term can be summed in that one walk. Measured with the
+constraint at weight 1000 (million steps per second):
+
+| The constraint as | demo | 300 jobs, 10 lines |
+| --- | --- | --- |
+| step 2: a walk of its own | 2.9 | 2.2 |
+| a field of the shared walk, below | 4.0 | 3.2 |
+| the five constraints without it, for reference | 3.7 | 2.6 |
+
+A solve with another constraint visits other schedules, so the last row is a reference, not a
+baseline. The first two make the same moves and end on the same score.
+
+**Sum it in the shared walk.** In
+[`line_times.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/line_times.hpp), a field
+of `LineTimes::State`:
+
+```cpp
+        std::int64_t beforeIdealEnd = 0;
+```
+
+and its term at the end of `Walker::step()`, where `state.end` is the end of the job:
+
+```cpp
+            state.beforeIdealEnd += std::max<Minutes>(0, job.idealEnd - state.end);
+```
+
+`State` is what the context keeps after every job, so a candidate line starts from the right sum
+without another line of code. The component then reads the field. Its base becomes
+`detail::LineTimesConstraint<BeforeIdealEndTimeCost>`, in the struct and in the constructor, and
+`cost()` gives way to:
+
+```cpp
+    static std::int64_t of(const Line& /*line*/, const detail::LineTimes::State& times) {
+        return times.beforeIdealEnd;
+    }
+```
+
+The base answers both `cost()` and the preview from it. The walk now adds the term in every solve,
+also where the constraint is not picked. That is one subtraction per job; a term that costs more
+than that is better left in a component of its own.
 
 What each kind of constraint costs:
 
-| The constraint is | Use | Per edit of a list | Example to copy |
+| The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
-| a sum over one line's jobs | `PerLineConstraint` and `walkChain()` | one walk of that line | step 2 |
-| a total over the lines | `FpGlobalConstraint` that keeps one number per line in `on_unit_changed()` | one pass over that line | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
-| about pairs of jobs on different lines | `FpGlobalConstraint` that keeps per-line state, marks the lines a move changed in `on_unit_changed()` and reprices only their pairs in `cost()` | the changed lines' jobs, and their pairs with the lines they meet, at every score | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/operator_cleaning_conflict_cost.hpp) |
+| a sum over one line's jobs, with work of its own | `PerLineConstraint` and `walkChain()` | the candidate line written out, and one walk of it | step 2 |
+| a sum over one line's jobs and their times | `LineTimesConstraint` and a field of `LineTimes::State` | a term in the walk all share | [`after_ideal_end_time_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/after_ideal_end_time_cost.hpp) |
+| a total over the lines | `LineTimesGlobal` that keeps one number per line in `on_unit_changed()` | one subtraction per changed line | [`unassigned_jobs_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/unassigned_jobs_cost.hpp) |
+| about pairs of jobs on different lines | `LineTimesGlobal` that keeps a number per pair of lines and reprices only the changed lines' pairs | the changed lines' pairs with the lines they meet | [`operator_cleaning_conflict_cost.hpp`](../../../optimaru/food_packaging/cpp/fp/score/constraint/operator_cleaning_conflict_cost.hpp) |
 
-**Leave out a constraint that cannot fire.** `operatorCleaningConflictCost` is the third
-kind, and the dearest of the five. It is 0 by construction when every line has an
-operator of its own, which is the demo plant: 5 lines, 5 operators. Picks without it ran
-at 2.3 million steps per second instead of 1.7, and ended on the same score. A new
-constraint over pairs should do as this one does: keep per-line state and compare only
-the lines a move changed (`detail::cleaningWindows()` and `detail::windowOverlap()` in
-`score/constraint/common.hpp`, which `incremental_calculator.cpp` uses too).
+**Answer the preview in a global.** The engine prices a move before it is made only when every global
+constraint in the assembly says what its total would be: `supports_preview()` and `preview_cost()`,
+or, without writing the candidate lists out, `supports_piecewise_preview()` and
+`piecewise_preview_cost()`. One global that does not answer sends the whole assembly back to
+applying every move, scoring it and undoing the rejected ones. The scores stay right; the
+speed does not: with that answer taken out of `unassignedJobsCost`, the demo plant ran at 1.2
+million steps per second instead of 3.7.
+
+**Leave out a constraint that cannot fire.** `operatorCleaningConflictCost` is 0 by construction
+when every line has an operator of its own, which is the demo plant: 5 lines, 5 operators. It
+says so with `costs_nothing()`, looked up once per solve, and the previews then do not ask it.
 
 **Compute once per solve.** A term that reads only facts can be a table built in
-`on_reset()`. Call `PerLineConstraint::on_reset()` first: it builds the scope.
-`on_reset()` ran 3 times in the 500,000 steps (at the start, when the best schedule is
-put back at the end, and for the final score). The engine also rebuilds after every
-rejected compound move, but this use case switches none of them on. Under
-`full_assert` it rebuilds on every step.
-
-**No move previews here.** The engine can ask an assembly what a move would score
-without applying it, by calling `cost()` on the candidate members. This assembly
-cannot answer: its constraints read the line from the schedule, which a preview has not
-changed, and neither global implements `supports_preview()`. So every move is applied,
-scored and, when rejected, undone, which is the 4.1 calls a step above.
+`on_reset()`. Call the base's `on_reset()` first: it builds the scope.
 
 **Keep raw costs whole numbers.** Every constraint here counts minutes, so sums stay exact
 and a hard total is never rounded. Return `static_cast<double>` of an integer count.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`fp.solve(schedule)` must score it, and `fp.solve(schedule)` scores with the monolithic
-calculators: about 1.6 times the steps per second of the assembly on the demo plant, and the
-only path that runs parallel starts and reassigns operators between legs.
-
-`fp_plugin_test` compares the default assembly with the monolithic calculators on
-random layouts and random moves, so it fails from the moment the weight is not 0 until
-both sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search follows
+the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`fp_plugin_test` compares the two on random layouts and random moves, so it fails from the moment
+the weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1000.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`, and it
+It must be a whole number, because the full recompute adds in `int64`, and it
 must keep the soft total below 10^10, where the medium level starts (`domain.hpp`).
 
 **2. The full recompute**, `cpp/fp/score/calculation/score_calculator.cpp` and its header. Include the
@@ -358,33 +391,19 @@ the constraint, add `kBeforeIdealEndWeight * beforeIdealEndTimeCost` to the soft
             breakdown.beforeIdealEndTimeCost += job.idealEndTime - job.endDateTime;
 ```
 
-**3. The incremental calculator**, `cpp/fp/score/calculation/incremental_calculator.cpp` and its
-header. It keeps one `LineState` per line and re-derives it with one walk
-(`deriveLine()`) after every edit. A per-line term is a field of `LineState`
-(`softEarly`) and a running total (`totalSoftEarly_`), in five functions: set to 0 and
-summed in `deriveLine()`, set to 0 and summed in `rebuild()`, subtracted in
-`before_list_edit()`, added in `after_list_edit()`, and weighted in `current_score()`.
-The line in `deriveLine()`:
-
-```cpp
-        if (end < job.idealEndTime) state.softEarly += job.idealEndTime - end;
-```
-
 `fp_plugin_test` has a check per component against `ConstraintBreakdown` in
 `verifyConstraintTotals()`; add the new member's.
 
-The default path ran at 2.5 million steps per second with the sixth constraint in it (2.8
-with five), and ended on the score the assembly gave at weight 1000. The solves differ,
-so the two speeds are not the cost of the term alone: with the constraint on, lines are
-longer.
+The default solve ran at 4.0 million steps per second with the sixth constraint in it, against
+3.7 with five: it visits other schedules, so the two speeds are not the cost of the term.
 
-**4. What else moves.** A constraint that is on by default changes every default score:
+**3. What else moves.** A constraint that is on by default changes every default score:
 
-- ten checks failed here beside the catalog row of step 3 and
+- twelve checks failed here beside the catalog row of step 3 and
   `test_constraint_info_reports_the_cpp_defaults`: five hand-computed scores in
-  `tests/food_packaging/cpp/fp_test.cpp`, three in `test_constraints.py` and two in
-  `test_models.py`. Their jobs end before their ideal end times, most of which are set
-  far in the future, and the expected scores did not count that;
+  `tests/food_packaging/cpp/fp_test.cpp`, four in `test_constraints.py`, two in
+  `test_models.py` and one in `test_initial_solution.py`. Their jobs end before their ideal end
+  times, most of which are set far in the future, and the expected results did not count that;
 - the tables and the "five" in [README.md](README.md), [python.md](python.md),
   [cpp.md](cpp.md), `constraints.py`, `__init__.py`, `_core.pyi`, `common.hpp` and
   `score_calculator.hpp`;
@@ -398,7 +417,7 @@ longer.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps with one seed:
 
 ```python
 import time
@@ -406,8 +425,8 @@ import time
 import optimaru.food_packaging as fp
 from optimaru.food_packaging.constraints import get_constraints
 
-steps = 500_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+steps = 2_000_000
+for label, picked in (("default", None), ("picks", get_constraints())):
     schedule = fp.generate_demo_data()  # solve() works in place, so every run gets a fresh plant
     config = fp.SolverConfig()
     config.stop.step_limit = steps
@@ -416,27 +435,26 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     start = time.perf_counter()
     fp.solve(schedule, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
+    print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. If they differ
-after a change, the two paths no longer score alike. That holds while no two lines
-share an operator; when they do, the default path searches in several legs and
-reassigns operators between them, and the assembly does not.
+Both lines end on the same score: same seed, same steps, same scoring. That holds while no two lines
+share an operator; when they do, the default solve searches in several legs and
+reassigns operators between them, and a solve with picks does not.
 
-| Million steps per second | Demo plant: 100 jobs, 5 lines | `generate_demo_data(10, 300)`: 300 jobs, 10 lines |
+| Measured, median of seven runs, by CPU time (million steps per second) | Demo plant: 100 jobs, 5 lines | `generate_demo_data(10, 300)`: 300 jobs, 10 lines |
 | --- | --- | --- |
-| default path, five constraints | 2.8 | 2.1 |
-| assembly, five constraints | 1.7 | 1.3 |
-| assembly, five + the constraint of step 2 at weight 0 | 1.8 | 1.3 |
-| assembly, five + the constraint at weight 1000 | 1.4 | 1.0 |
-| assembly, five constraints without `operator_cleaning_conflict_cost` (step 4) | 2.3 | 1.9 |
-| default path, six constraints (step 5) | 2.5 | 1.9 |
-| assembly, six constraints (step 5) | 1.4 | 1.0 |
+| default solve, five constraints | 3.7 | 2.5 |
+| picks, five constraints | 3.7 | 2.6 |
+| picks, five + the constraint of step 2 at weight 0 (`get_constraints()`) | 3.7 | 2.6 |
+| picks, five + the constraint of step 2 at weight 1000 | 2.9 | 2.2 |
+| picks, five + the constraint of step 4 at weight 1000 | 4.0 | 3.2 |
+| default solve, six constraints (step 5) | 4.0 | 3.3 |
 
-Each is the median of three runs, of 500,000 steps on the demo plant and 200,000 on
-the larger one. The second and third rows differ by noise only: a constraint at weight 0 is
-asked on no move.
+All rows were taken in one session on a machine that was not idle, which is why they count CPU time
+and not the wall time the script prints; read a difference of a few percent as noise. Compare two
+rates only when the two solves end on the same score: then they made the same moves, and the
+difference is the scoring.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:
@@ -449,7 +467,7 @@ for seed in range(1, 6):
 ```
 
 This use case has no C++ quality bench. Pass `constraints=None` to compare the default
-path after step 5, from two checkouts, each with its own build. Against CP-SAT:
+solve after step 5, from two checkouts, each with its own build. Against CP-SAT:
 `uv run food-packaging-compare --seconds 10 --workers 8` in
 `benchmarks/food-packaging/cpsat`
 ([README](../../../benchmarks/food-packaging/README.md)).
@@ -458,15 +476,15 @@ path after step 5, from two checkouts, each with its own build. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/fp/score/constraint/<subject>_cost.hpp` | new | | | weight |
+| `cpp/fp/score/constraint/<subject>_cost.hpp` | new | | base, `of()` | weight |
+| `cpp/fp/score/constraint/line_times.hpp` | | | the field and its term | |
 | `cpp/fp/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/before_ideal_end_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/food_packaging/cpp/fp_plugin_test.cpp` | | cases, counts | | breakdown check, catalog row |
 | `tests/food_packaging/test_constraint_specs.py` | | lists | | defaults |
 | `docs/use-cases/food-packaging/README.md`, `python.md`, `cpp.md` | | table row | | defaults |
 | `cpp/fp/score/calculation/score_calculator.cpp`, `cpp/fp/score/calculation/score_calculator.hpp` | | | | the term |
-| `cpp/fp/score/calculation/incremental_calculator.cpp`, `cpp/fp/score/calculation/incremental_calculator.hpp` | | | | the term |
-| `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py` | | | | expected scores |
+| `tests/food_packaging/cpp/fp_test.cpp`, `test_constraints.py`, `test_models.py`, `test_initial_solution.py` | | | | expected scores |
 | external-solver, `benchmarks/food-packaging` | | | | the same constraint, results |
 
 Moves and the construction heuristic are a different subject: see

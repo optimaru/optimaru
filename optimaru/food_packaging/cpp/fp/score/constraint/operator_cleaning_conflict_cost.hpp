@@ -1,9 +1,8 @@
 #ifndef FP_SCORE_CONSTRAINT_OPERATOR_CLEANING_CONFLICT_COST_HPP
 #define FP_SCORE_CONSTRAINT_OPERATOR_CLEANING_CONFLICT_COST_HPP
 
+#include <algorithm>
 #include <cstdint>
-#include <numeric>
-#include <utility>
 #include <vector>
 
 #include "fp/score/constraint/common.hpp"
@@ -21,68 +20,124 @@ namespace fp {
 // lines (two jobs on the same line share its operator too, but their windows
 // are strictly sequential, so they can never overlap).
 //
-// The cleaning windows of a line depend on that line's chain alone, so the
-// component keeps each line's windows and, per pair of lines sharing an
-// operator, their overlap. A notified line is marked; cost() re-derives the
-// marked lines' windows and re-prices only their pairs, two pointers over
-// two sorted window lists (detail::windowOverlap, which the monolithic
-// calculator uses too). A move costs the touched lines' lengths and their
-// same-operator partners, not a scan over every pair of jobs.
-struct OperatorCleaningConflictCost final : FpGlobalConstraint {
+// The cleaning windows of a line depend on that line's chain alone and come
+// from its shared walk (detail::LineTimes). The component keeps the overlap
+// of every pair of lines sharing an operator. A notified line is marked;
+// cost() re-prices only the marked lines' pairs, two pointers over two
+// sorted window lists (detail::windowOverlap), and a move preview prices the
+// candidate lines' pairs the same way. A move costs the touched lines'
+// lengths and their same-operator partners, not a scan over every pair of
+// jobs. Lines that share no operator cost nothing (costs_nothing): the
+// operators do not change between two resets.
+struct OperatorCleaningConflictCost final : detail::LineTimesGlobal {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit OperatorCleaningConflictCost(double weight = kDefaultWeight)
-        : FpGlobalConstraint("operatorCleaningConflictCost", weight, kDefaultLevel) {}
+        : detail::LineTimesGlobal("operatorCleaningConflictCost", weight, kDefaultLevel) {}
 
     void reset(const PackagingSchedule& schedule,
                const std::vector<std::vector<int>>& /*members_per_unit*/) override {
-        detail::requirePrepared(schedule);
-        schedule_ = &schedule;
-        const int lineCount = schedule.lineCount();
-        sameOperator_ = detail::sameOperatorLines(schedule);
-        windows_.resize(lineCount);
-        pairs_.assign(static_cast<std::size_t>(lineCount) * lineCount, 0);
-        marked_.assign(lineCount, 1);
-        markedLines_.resize(lineCount);
-        std::iota(markedLines_.begin(), markedLines_.end(), 0);
+        times_->prepare(schedule);
+        lineCount_ = schedule.lineCount();
+        pairs_.assign(static_cast<std::size_t>(lineCount_) * lineCount_, 0);
+        marked_.assign(static_cast<std::size_t>(lineCount_), 0);
+        markedLines_.clear();
         total_ = 0;
+        for (int line = 0; line < lineCount_; ++line) mark(line);
+        noneShared_ = markedLines_.empty();
     }
-    void on_unit_changed(const PackagingSchedule& schedule, int unit,
+    void on_unit_changed(const PackagingSchedule& /*schedule*/, int unit,
                          const std::vector<int>& /*members*/) override {
-        schedule_ = &schedule;
-        if (unit >= schedule.lineCount() || marked_[unit]) return;  // the pool has no windows
-        marked_[unit] = 1;
-        markedLines_.push_back(unit);
+        if (unit < lineCount_) mark(unit);  // the pool has no windows
     }
     double cost() const override {
-        if (markedLines_.empty()) return static_cast<double>(total_);
-        const PackagingSchedule& schedule = *schedule_;
-        const std::size_t lineCount = static_cast<std::size_t>(schedule.lineCount());
-        for (int line : markedLines_) detail::cleaningWindows(schedule, line, windows_[line]);
-        for (int line : markedLines_) {
-            for (int other : sameOperator_[line]) {
+        for (const int line : markedLines_) {
+            const detail::CleaningWindows& windows = times_->current(line).windows;
+            for (const int other : times_->sameOperator(line)) {
                 if (marked_[other] && other < line) continue;  // each marked pair once
-                std::int64_t& pair = pairs_[static_cast<std::size_t>(line) * lineCount + other];
-                total_ -= pair;
-                pair = detail::windowOverlap(windows_[line], windows_[other]);
-                pairs_[static_cast<std::size_t>(other) * lineCount + line] = pair;
-                total_ += pair;
+                const std::int64_t overlap =
+                        detail::windowOverlap(windows, times_->current(other).windows);
+                total_ += overlap - pair(line, other);
+                pair(line, other) = pair(other, line) = overlap;
             }
         }
-        for (int line : markedLines_) marked_[line] = 0;
+        for (const int line : markedLines_) marked_[line] = 0;
         markedLines_.clear();
         return static_cast<double>(total_);
     }
+    bool costs_nothing() const override { return noneShared_; }
+
+    // A move preview: the pairs of the candidate lines re-priced on their
+    // candidate windows, the pair of two candidate lines once.
+    bool supports_preview() const override { return true; }
+    double preview_cost(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
+                        int count) const override {
+        // holding() keeps one walk, so the windows are copied out of it.
+        if (candidates_.size() < static_cast<std::size_t>(count)) candidates_.resize(count);
+        for (int i = 0; i < count; ++i) {
+            const int line = changes[i].unit;
+            if (detail::isPool(schedule, line) || times_->sameOperator(line).empty()) continue;
+            candidates_[i] = times_->holding(line, *changes[i].members).windows;
+        }
+        return with(schedule, changes, count,
+                    [&](const optimaru::PreviewedUnit& change) -> const detail::CleaningWindows& {
+                        return candidates_[&change - changes];
+                    });
+    }
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_preview_cost(const PackagingSchedule& schedule,
+                                const optimaru::PreviewedUnit* changes, int count,
+                                double& out) const override {
+        // LineTimes keeps two candidate lines, and those only within a pass.
+        if (count > 2 || (count == 2 && times_->preview_pass == 0)) return false;
+        out = with(schedule, changes, count,
+                   [&](const optimaru::PreviewedUnit& change) -> const detail::CleaningWindows& {
+                       return times_->candidate(change.unit, change.pieces, change.piece_count)
+                               .windows;
+                   });
+        return true;
+    }
 
 private:
-    const PackagingSchedule* schedule_ = nullptr;
-    std::vector<std::vector<int>> sameOperator_;                             // per line
-    mutable std::vector<std::vector<std::pair<Minutes, Minutes>>> windows_;  // per line
+    void mark(int line) {
+        if (marked_[line] || times_->sameOperator(line).empty()) return;
+        marked_[line] = 1;
+        markedLines_.push_back(line);
+    }
+    std::int64_t& pair(int line, int other) const {
+        return pairs_[static_cast<std::size_t>(line) * lineCount_ + other];
+    }
+    template <typename WindowsOf>
+    double with(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
+                int count, WindowsOf&& windowsOf) const {
+        cost();  // the pairs as they are now
+        std::int64_t total = total_;
+        for (int i = 0; i < count; ++i) {
+            const int line = changes[i].unit;
+            if (detail::isPool(schedule, line) || times_->sameOperator(line).empty()) continue;
+            const detail::CleaningWindows& windows = windowsOf(changes[i]);
+            for (const int other : times_->sameOperator(line)) {
+                const auto* const end = changes + count;
+                const auto* const moved = std::find_if(
+                        changes, end, [&](const auto& change) { return change.unit == other; });
+                if (moved != end && moved < changes + i) continue;
+                total += (moved != end ? detail::windowOverlap(windows, windowsOf(*moved))
+                                       : detail::windowOverlap(windows,
+                                                               times_->current(other).windows)) -
+                         pair(line, other);
+            }
+        }
+        return static_cast<double>(total);
+    }
+
+    int lineCount_ = 0;
+    bool noneShared_ = false;
     mutable std::vector<std::int64_t> pairs_;  // line x line overlap, symmetric
-    mutable std::vector<char> marked_;         // per line: windows out of date
+    mutable std::vector<char> marked_;         // per line: its pairs are out of date
     mutable std::vector<int> markedLines_;
     mutable std::int64_t total_ = 0;
+    mutable std::vector<detail::CleaningWindows> candidates_;  // scratch, per changed line
 };
 
 }  // namespace fp

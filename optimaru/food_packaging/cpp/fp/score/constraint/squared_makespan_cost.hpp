@@ -10,25 +10,20 @@ namespace fp {
 // shortening the total. Raw cost per line = (end of its last job - line
 // start)^2 in minutes^2; an empty line (and the unassigned pool) costs 0.
 //
-// The squaring lives in cost() rather than in `exponent` on purpose: the
+// The squaring lives in the raw cost rather than in `exponent` on purpose: the
 // exponent shapes the raw cost of a unit before the weight, and here the
 // square is the constraint's own definition, so a caller can still shape it
 // further.
-struct SquaredMakespanCost final : detail::PerLineConstraint {
+struct SquaredMakespanCost final : detail::LineTimesConstraint<SquaredMakespanCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit SquaredMakespanCost(double weight = kDefaultWeight)
-        : detail::PerLineConstraint("squaredMakespanCost", weight, kDefaultLevel) {}
-    double cost(const PackagingSchedule& schedule, int unit,
-                const std::vector<int>& /*members*/) const override {
-        if (detail::isPool(schedule, unit)) return 0.0;
-        const std::vector<int>& jobs = detail::jobsOfUnit(schedule, unit);
-        if (jobs.empty()) return 0.0;
-        const Minutes end =
-                detail::walkChain(schedule, unit, jobs, [](int, Minutes, Minutes, Minutes) {});
-        const Minutes makespan = end - schedule.lines[unit].startDateTime;
-        return static_cast<double>(makespan * makespan);
+        : detail::LineTimesConstraint<SquaredMakespanCost>("squaredMakespanCost", weight,
+                                                           kDefaultLevel) {}
+    static std::int64_t of(const Line& line, const detail::LineTimes::State& times) {
+        const Minutes busy = times.end - line.startDateTime;  // 0 for an empty line
+        return busy * busy;
     }
 };
 

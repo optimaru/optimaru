@@ -62,7 +62,7 @@ constexpr Minutes kMaxChainMinutes = std::int64_t{1} << 31;
 // soft total. What IS enforced (ScoreCalculator::prepare) is that no sum can
 // leave int64: kMaxTime and kMaxChainMinutes below.
 //
-// The fold is declared ONCE, here: toEngineScore below packs the monolithic
+// The fold is declared ONCE, here: toEngineScore below packs the domain's
 // Score with it, and the MediumFoldOf<PackagingSchedule> specialization at the
 // end of this header hands the same constant to the decomposed calculator,
 // which keeps a separate medium accumulator. A medium constraint's weight is
@@ -126,8 +126,8 @@ struct Operator {
 // zero-length cleaning window, and minStartTime is consulted neither by
 // this derivation nor by any constraint.)
 // ScoreCalculator::updateShadowVariables materializes them onto the fields
-// below; during a solve the incremental calculator maintains the same values
-// internally per line (recomputed per touched list, O(list length)).
+// below; during a solve the constraints' shared context (detail::LineTimes) keeps the same
+// times per line, walked again for a touched line.
 struct Job {
     std::string id;
     std::string name;

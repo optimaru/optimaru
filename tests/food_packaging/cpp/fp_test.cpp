@@ -20,9 +20,15 @@
 //       and reaches 0hard
 //   (g) hard/medium/soft <-> engine hard/soft mapping roundtrip (the domain's
 //       medium fold, into_soft(10^10)) + input validation errors
+//   (h) move previews: every kind the engine asks equals the move applied and
+//       scored afresh, with pinned jobs, the pool and shared operators in
+//       play, for the default assembly, a shaped one and one with a
+//       component of one's own that only has cost()
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -32,7 +38,6 @@
 #include "fp/constraints.hpp"
 #include "fp/model/demo_data.hpp"
 #include "fp/model/domain.hpp"
-#include "fp/score/calculation/incremental_calculator.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
 #include "fp/solver.hpp"
 #include "optimaru/construct/construction.hpp"
@@ -269,7 +274,8 @@ void verifyIncremental() {
     ScoreCalculator::prepare(s);
 
     using Descriptor = optimaru::SolutionTraits<PackagingSchedule>;
-    FoodPackagingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     optimaru::Editor<PackagingSchedule> editor(s, calculator);
 
     std::mt19937_64 rng(123);
@@ -616,30 +622,22 @@ void verifyMappingAndValidation() {
         check(threw, "refresh validates a list changed after the first prepare");
     }
     {
-        // A missing cleanup pair: the plugin path throws like the monolithic
-        // ones, and a solve whose search could meet the pair is refused.
+        // A missing cleanup pair: the assembly throws like the full
+        // recompute, and a solve whose search could meet the pair is refused.
         PackagingSchedule s = baseSchedule(1);
         s.cleanupMinutes[PB * 3 + PA_S] = kMissingCleanup;
         addLine(s, 0, {{PB, 100}, {PA_S, 100}});
         ScoreCalculator::prepare(s);
-        bool pluginThrew = false;
+        bool assemblyThrew = false;
         try {
             DecomposedCalculator calculator;
             defaultConstraints().into(calculator);
             calculator.rebuild(s);
             calculator.score();
         } catch (const std::invalid_argument&) {
-            pluginThrew = true;
+            assemblyThrew = true;
         }
-        check(pluginThrew, "missing cleanup entry throws on the plugin path too");
-        bool incrementalThrew = false;
-        try {
-            FoodPackagingIncrementalScoreCalculator calculator;
-            calculator.rebuild(s);
-        } catch (const std::invalid_argument&) {
-            incrementalThrew = true;
-        }
-        check(incrementalThrew, "missing cleanup entry throws on the incremental path");
+        check(assemblyThrew, "missing cleanup entry throws in the assembly too");
         bool solveThrew = false;
         try {
             PackagingSchedule fresh = baseSchedule(1);
@@ -689,6 +687,172 @@ void verifyMappingAndValidation() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (h) Move previews == the move applied and scored afresh.
+// -------------------------------------------------------------------------
+using Lists = optimaru::SolutionTraits<PackagingSchedule>;
+
+// A component of one's own: the lateness past maxEndTime from walkChain(),
+// with no answer to a preview but cost() on the candidate members.
+struct WalkedLateness final : detail::PerLineConstraint {
+    WalkedLateness() : detail::PerLineConstraint("walkedLateness", 3.0, optimaru::Level::Soft) {}
+    double cost(const PackagingSchedule& schedule, int unit,
+                const std::vector<int>& members) const override {
+        std::int64_t late = 0;
+        detail::walkChain(schedule, unit, members, [&](int job, Minutes, Minutes, Minutes end) {
+            late += std::max<Minutes>(0, end - schedule.jobs[job].maxEndTime);
+        });
+        return static_cast<double>(late);
+    }
+};
+
+// One random preview of every kind the objective serves; `applied` becomes
+// the schedule after the move. False when the drawn move does not fit.
+bool previewAndApply(DecomposedCalculator& calculator, const PackagingSchedule& schedule,
+                     std::mt19937_64& rng, optimaru::Score& previewed, PackagingSchedule& applied) {
+    const int lists = Lists::list_count(schedule);
+    auto below = [&](int n) { return static_cast<int>(rng() % static_cast<std::uint64_t>(n)); };
+    auto sizeOf = [&](int l) { return Lists::list_size(schedule, l); };
+    applied = schedule;
+    auto take = [&](int l, int from, int count) {
+        std::vector<int> run;
+        for (int i = 0; i < count; ++i) run.push_back(Lists::remove_element(applied, l, from));
+        return run;
+    };
+    auto put = [&](int l, int at, const std::vector<int>& run) {
+        for (const int element : run) Lists::insert_element(applied, l, at++, element);
+    };
+    const int l1 = below(lists);
+    const int l2 = below(lists);
+    switch (below(5)) {
+        case 0: {  // segment move, within or between lists
+            if (sizeOf(l1) == 0) return false;
+            const int start = below(sizeOf(l1));
+            const int length = 1 + below(std::min(3, sizeOf(l1) - start));
+            const std::vector<int> run = take(l1, start, length);
+            const int at = below(Lists::list_size(applied, l2) + 1);
+            put(l2, at, run);
+            return calculator.preview_segment_move(l1, start, length, l2, at, previewed);
+        }
+        case 1: {  // swap two elements
+            if (sizeOf(l1) == 0 || sizeOf(l2) == 0) return false;
+            const int p1 = below(sizeOf(l1));
+            const int p2 = below(sizeOf(l2));
+            if (l1 == l2 && p1 == p2) return false;
+            const int e1 = Lists::element_at(schedule, l1, p1);
+            const int e2 = Lists::element_at(schedule, l2, p2);
+            take(l1, p1, 1);
+            put(l1, p1, {e2});
+            take(l2, p2, 1);
+            put(l2, p2, {e1});
+            return calculator.preview_swap(l1, p1, l2, p2, previewed);
+        }
+        case 2: {  // reverse a run
+            if (sizeOf(l1) < 2) return false;
+            const int first = below(sizeOf(l1) - 1);
+            const int last = first + 1 + below(sizeOf(l1) - first - 1);
+            Lists::reverse_segment(applied, l1, first, last);
+            return calculator.preview_reverse(l1, first, last, previewed);
+        }
+        case 3: {  // tail swap
+            if (l1 == l2) return false;
+            const int c1 = below(sizeOf(l1) + 1);
+            const int c2 = below(sizeOf(l2) + 1);
+            const std::vector<int> tail1 = take(l1, c1, sizeOf(l1) - c1);
+            const std::vector<int> tail2 = take(l2, c2, sizeOf(l2) - c2);
+            put(l1, c1, tail2);
+            put(l2, c2, tail1);
+            return calculator.preview_tail_swap(l1, c1, l2, c2, previewed);
+        }
+        default: {  // insert a job that is in no list
+            std::vector<char> placed(schedule.engineToJob.size(), 0);
+            for (int l = 0; l < lists; ++l)
+                for (int p = 0; p < sizeOf(l); ++p) placed[Lists::element_at(schedule, l, p)] = 1;
+            const auto free = std::find(placed.begin(), placed.end(), 0);
+            if (free == placed.end()) return false;
+            const int element = static_cast<int>(free - placed.begin());
+            const int at = below(sizeOf(l1) + 1);
+            put(l1, at, {element});
+            return calculator.preview_insert(l1, at, element, previewed);
+        }
+    }
+}
+
+void verifyPreviews() {
+    std::printf("== (h) Move previews == the move applied ==\n");
+    struct Case {
+        const char* label;
+        std::function<ConstraintAssembly()> assembly;
+    };
+    const std::vector<Case> cases = {
+            {"default assembly", [] { return defaultConstraints(); }},
+            {"shaped and re-weighted",
+             [] {
+                 ConstraintAssembly assembly = defaultConstraints();
+                 assembly.exponent("afterIdealEndTimeCost", 1.5);
+                 assembly.exponent("operatorCleaningConflictCost", 2.0);
+                 assembly.offset("unassignedJobsCost", 200.0);
+                 assembly.weight("maxEndTimeCost", 3.0);
+                 // Jumps at 0: the list is written out and cost() asked.
+                 assembly.offset("squaredMakespanCost", -5.0);
+                 return assembly;
+             }},
+            {"with a component that has only cost()",
+             [] {
+                 ConstraintAssembly assembly = defaultConstraints();
+                 assembly.emplace<WalkedLateness>();
+                 return assembly;
+             }},
+    };
+    for (const Case& c : cases) {
+        PackagingSchedule schedule = buildRandomInstance(/*jobCount*/ 30, /*seed*/ 11);
+        // Some jobs in no list, for preview_insert.
+        for (int l = 1; l < 4; ++l) schedule.lines[l].jobs.pop_back();
+        ScoreCalculator::prepare(schedule);
+        std::mt19937_64 rng(31);
+        DecomposedCalculator calculator;
+        c.assembly().into(calculator);
+        calculator.rebuild(schedule);
+        optimaru::Editor<PackagingSchedule> editor(schedule, calculator);
+        const auto listOf = [](const PackagingSchedule& s, int l) {
+            std::vector<int> elements;
+            for (int p = 0; p < Lists::list_size(s, l); ++p)
+                elements.push_back(Lists::element_at(s, l, p));
+            return elements;
+        };
+        check(calculator.has_previews(), std::string(c.label) + ": previews are served");
+        int asked = 0;
+        int mismatches = 0;
+        for (int i = 0; i < 3000; ++i) {
+            optimaru::Score previewed;
+            PackagingSchedule applied;
+            if (!previewAndApply(calculator, schedule, rng, previewed, applied)) continue;
+            ++asked;
+            DecomposedCalculator fresh;
+            c.assembly().into(fresh);
+            fresh.rebuild(applied);
+            if (!optimaru::scores_agree(previewed, fresh.score())) ++mismatches;
+            // Now and then make the move, through the editor as a search does,
+            // so the next previews start from lines the caches took up again.
+            if (i % 5 == 0) {
+                for (int l = 0; l < Lists::list_count(schedule); ++l) {
+                    if (listOf(schedule, l) == listOf(applied, l)) continue;
+                    editor.begin_list_edit(l);
+                    while (Lists::list_size(schedule, l) > 0) Lists::remove_element(schedule, l, 0);
+                    for (int p = 0; p < Lists::list_size(applied, l); ++p)
+                        Lists::insert_element(schedule, l, p, Lists::element_at(applied, l, p));
+                    editor.end_list_edit(l);
+                }
+                if (!optimaru::scores_agree(calculator.score(), fresh.score())) ++mismatches;
+            }
+        }
+        check(asked > 1500 && mismatches == 0,
+              std::string(c.label) + ": " + std::to_string(asked) +
+                      " previews of every kind == the move applied and scored afresh");
+    }
+    std::printf("\n");
+}
+
 }  // namespace
 
 // The engine finds the unassigned pool through the traits (a stopped
@@ -705,6 +869,7 @@ int main() {
     verifyOperatorAssignment();
     verifyDemo();
     verifyMappingAndValidation();
+    verifyPreviews();
 
     if (failures == 0) {
         std::printf("All food-packaging checks PASSED.\n");

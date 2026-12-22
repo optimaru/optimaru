@@ -10,6 +10,18 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Food packaging has one scoring path.** `solve(schedule)` without constraints now searches on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator is gone
+  (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
+  `calculate_score` and the final score). The five constraints read one shared walk of a line,
+  `fp::detail::LineTimes`, and price a move before it is made, so the assembly takes 1.25 to 1.56
+  times the steps per second of the old calculator on seven sizes, with and without shared operators,
+  on the same scores at the same step count. On the 20 benchmark instances and three seeds the default
+  solve is better on 19 runs, worse on 6 and equal on 35 at 2 seconds, and 14, 16 and 30 at 10
+  seconds. For components of your own: `detail::jobsOfUnit()` is gone, and `detail::walkChain()` takes
+  the `members` that `cost()` is given (a move preview asks for a list the schedule does not hold
+  yet). `detail::cleaningWindows()` and `detail::sameOperatorLines()` are gone too; `LineTimes` has
+  both. The extending guide is measured again: step 5 adds the term to the full recompute only.
 - **Project job scheduling has one scoring path.** `solve(schedule)` without constraints now searches
   on the default constraint assembly, as a solve with picks does, and its own incremental calculator
   is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
