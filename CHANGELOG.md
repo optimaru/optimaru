@@ -10,6 +10,16 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Meeting scheduling has one scoring path.** `solve(schedule)` without constraints now searches
+  on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives `calculate_score` and the final score). Every constraint prices a change
+  before it is made, and the attendance context keeps where each meeting sits in flat arrays, so
+  the assembly takes 1.08 to 1.74 times the steps per second of the old calculator on five sizes,
+  on the same scores at the same step count. On the 20 benchmark instances (two seeds) the
+  default solve is better on 13 runs, worse on none and equal on 27 at 2 seconds, and 3, 1 and 36
+  at 10 seconds. The extending guide is measured again: step 5 adds the term to the full
+  recompute only.
 - **Sports league scheduling has one scoring path.** `solve(schedule)` without constraints now
   searches on the default constraint assembly, as a solve with picks does, and its own incremental
   calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked

@@ -19,7 +19,12 @@ struct ConsecutiveMeetingsCost final : GrainOccupancyConstraint {
         : GrainOccupancyConstraint("consecutiveMeetingsCost", weight, kDefaultLevel) {}
 
 protected:
-    std::int64_t total(const GrainOccupancy& grains) const override { return grains.backToBack(); }
+    const std::int64_t& total(const GrainOccupancy& grains) const override {
+        return grains.backToBack();
+    }
+    std::int64_t total(const GrainOccupancy::Totals& totals) const override {
+        return totals.backToBack;
+    }
 };
 
 }  // namespace ms

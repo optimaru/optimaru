@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "ms/score/calculation/incremental_calculator.hpp"
+#include "ms/constraints.hpp"
 #include "ms/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -126,12 +126,14 @@ void Solver::solve(MeetingSchedule& schedule) {
     }
     optimaru::check_config(config_);
 
-    // Multi-start when parallel_solver_count > 1. Each start gets a calculator
-    // of its own (the calculators are stateful).
+    // Multi-start when parallel_solver_count > 1. Each start gets a default
+    // constraint assembly of its own (the calculators are stateful).
     runEngine(config_, schedule, std::max(1, config_.parallel_solver_count),
               [&schedule](optimaru::Solver<MeetingSchedule>& engine) {
                   engine.solve_multistart(schedule, [] {
-                      return std::make_unique<MeetingSchedulingIncrementalScoreCalculator>();
+                      auto calculator = std::make_unique<DecomposedCalculator>();
+                      addDefaultConstraints(*calculator);
+                      return calculator;
                   });
               });
 

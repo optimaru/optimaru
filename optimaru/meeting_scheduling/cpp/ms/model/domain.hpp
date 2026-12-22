@@ -29,7 +29,7 @@ namespace ms {
 // integers, so the double representation is exact up to 2^53.
 //
 // The fold is declared ONCE, here: ScoreCalculator::toScore packs the
-// monolithic totals with kMediumFold, and the MediumFoldOf<MeetingSchedule>
+// full recompute's totals with kMediumFold, and the MediumFoldOf<MeetingSchedule>
 // specialization at the end of this header hands the same constant to the
 // decomposed calculator, which keeps a separate medium accumulator. A medium
 // constraint's weight is therefore in medium units (both medium components:

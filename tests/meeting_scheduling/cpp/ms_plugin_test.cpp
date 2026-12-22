@@ -1,7 +1,7 @@
 // Plugin-assembly (ms/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 400 random
+//       reproduces the full recompute bit-for-bit on 400 random
 //       assignments (unassigned meetings included)
 //   (b) incremental score == full recompute across 2000 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -24,7 +24,7 @@
 //       random walk and a ScoreChecks::Full solve with repeated, shifted components
 //   (k) the shared contexts: GrainOccupancy and AttendanceArcs keep their totals
 //       whichever order a move's join and leave arrive in, the four attendance
-//       totals match the monolithic breakdown, and a constraint written on
+//       totals match the full recompute's breakdown, and a constraint written on
 //       AttendanceArcConstraint (the base the guide offers) prices the same as
 //       the built-in one over an Editor walk
 #include <algorithm>
@@ -134,10 +134,10 @@ Score scoreWith(DecomposedCalculator& calculator, MeetingSchedule& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetings*/ 14, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -154,11 +154,11 @@ void verifyAssemblyParity() {
                     unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.grainRoomCount());
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score recompute = ScoreCalculator::score(s);
+        if (!sameScore(plugin, recompute)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), recompute.str().c_str());
             }
         }
     }
@@ -185,12 +185,28 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
+    int previewMismatches = 0;
+    int nearby = 0;
     const int steps = 2000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
             const int assignment = static_cast<int>(rng() % assignmentCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            // Half of the placed ones move by up to three grains or to another
+            // room, so the old and the new place overlap or touch.
+            const int current = s.meetingAssignments[assignment].grainRoom;
+            const int shifted = current + (static_cast<int>(rng() % 7) - 3) * s.roomCount() +
+                                static_cast<int>(rng() % 3) - 1;
+            if (current >= 0 && value >= 0 && unit(rng) < 0.5 && shifted >= 0 &&
+                shifted < value_count) {
+                value = shifted;
+                ++nearby;
+            }
+            // The preview prices the change before it is made.
+            Score previewed;
+            const bool served = calculator.preview_change(assignment, value, previewed);
             editor.assign(assignment, value);
+            if (!served || !sameScore(previewed, editor.score())) ++previewMismatches;
         } else {
             const int a = static_cast<int>(rng() % assignmentCount);
             const int b = static_cast<int>(rng() % assignmentCount);
@@ -211,6 +227,8 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(previewMismatches == 0, "every change previewed as it scored once made");
+    check(nearby > 300, "the walk shifts meetings onto grains they already hold");
     std::printf("\n");
 }
 
@@ -410,7 +428,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -646,15 +664,14 @@ void verifyMediumLevel() {
                   breakdown.preferredAttendanceConflictCost == 2 && breakdown.hardTotal() == 0 &&
                   breakdown.softTotal() == 30,
           "the hand instance: 2 + 2 medium person-grains, 30 soft");
-    const Score monolithic = ScoreCalculator::score(s);
-    check(monolithic.hard == 0 && monolithic.soft == -30.0 - 4.0 * 1e6,
-          "monolithic: medium folded into soft x 1e6");
+    const Score recompute = ScoreCalculator::score(s);
+    check(recompute.hard == 0 && recompute.soft == -30.0 - 4.0 * 1e6,
+          "full recompute: medium folded into soft x 1e6");
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score engine = scoreWith(calculator, s);
-        check(sameScore(engine, monolithic),
-              "default assembly: the fold equals the monolithic score");
+        check(sameScore(engine, recompute), "default assembly: the fold equals the full recompute");
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && levels.medium == -4.0 && levels.soft == -30.0,
               "levelScores() reports the unfolded levels");
@@ -1091,7 +1108,7 @@ void verifyAttendanceArcsOrder() {
     check(sawTerm[0] && sawTerm[1] && sawTerm[2] && sawTerm[3],
           "the walk meets all four attendance terms");
     check(mismatches == 0, "400 moves heard in either order keep all four totals");
-    check(breakdownMismatches == 0, "the four totals match the monolithic breakdown");
+    check(breakdownMismatches == 0, "the four totals match the full recompute's breakdown");
     std::printf("\n");
 }
 
@@ -1146,12 +1163,15 @@ void verifyArcBaseAgainstContext() {
     const int assignmentCount = static_cast<int>(s.meetingAssignments.size());
     const int valueCount = s.grainRoomCount();
     int mismatches = 0;
+    int previewMismatches = 0;
     bool sawCost = false;
     for (int step = 0; step < 1000; ++step) {
         const int assignment = static_cast<int>(rng() % assignmentCount);
         const int value = rng() % 10 == 0 ? -1 : static_cast<int>(rng() % valueCount);
+        Score previewed;
+        const bool served = calculator.preview_change(assignment, value, previewed);
         editor.assign(assignment, value);
-        editor.score();
+        if (!served || !sameScore(previewed, editor.score())) ++previewMismatches;
         const double builtIn = totalOf(calculator, "requiredAttendanceConflictCost");
         const double written = totalOf(calculator, "arcRequiredConflict");
         if (builtIn != written) ++mismatches;
@@ -1159,6 +1179,7 @@ void verifyArcBaseAgainstContext() {
     }
     check(sawCost, "the walk meets required-attendance conflicts");
     check(mismatches == 0, "1000 moves: the base and the shared context price alike");
+    check(previewMismatches == 0, "the base answers change previews");
     std::printf("\n");
 }
 
