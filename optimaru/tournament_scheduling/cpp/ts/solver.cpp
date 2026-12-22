@@ -570,7 +570,8 @@ void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::C
 // that can take this assignment's day without breaking a hard constraint (not
 // already playing it, not unavailable on it). The current team occupies its
 // own cell, so it is excluded automatically; -1 falls back to the engine's
-// uniform draw when no feasible team exists.
+// uniform draw when no feasible team exists. It draws exactly as
+// solutionValueHint() above, which ts_plugin_test (k) checks: change both.
 std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSchedule& schedule,
                                                            const TeamDays* days) {
     const TournamentSchedule* solution = &schedule;

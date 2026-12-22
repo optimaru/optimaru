@@ -29,7 +29,10 @@ struct TeamUnavailabilityCost final : TeamDaysConstraint {
         // entry per fact, which is what the per-fact count means.
         daysByTeam_.assign(schedule.teamCount(), {});
         for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
-            if (penalty.team >= 0 && penalty.team < schedule.teamCount())
+            // The same filter as TeamDays::resetOnce, so the cost and the delta
+            // count the same facts.
+            if (penalty.team >= 0 && penalty.team < schedule.teamCount() && penalty.day >= 0 &&
+                penalty.day < schedule.dayCount())
                 daysByTeam_[penalty.team].push_back(penalty.day);
         }
         scoped_.clear();
