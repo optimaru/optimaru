@@ -285,9 +285,9 @@ defaults from `ms.constraint_info()`. Its test compares its catalog with
 ## 4. Make it cheaper per move
 
 Most moves change the cell of one meeting, and most of those are rejected. The assembly prices
-such a change without making it, and writes only a change the search keeps, and a swap of two
-meetings. Either way a constraint is asked once for the cell a meeting leaves and once for the
-cell it joins. What that call is depends on the base:
+such a change without making it and writes only the ones the search keeps; a swap of two meetings
+is written, and undone when it is rejected. Either way a constraint is asked once for the cell a
+meeting leaves and once for the cell it joins. What that call is depends on the base:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |

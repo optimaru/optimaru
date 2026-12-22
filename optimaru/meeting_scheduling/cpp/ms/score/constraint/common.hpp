@@ -128,23 +128,27 @@ inline void spanOf(const MeetingSchedule& schedule, int unit, int assignmentInde
 
 // The answer to the last change a shared context was asked to preview: its
 // constraints ask about one change in a row, each for its own total. A
-// context forgets it whenever an assignment moves.
+// context forgets it whenever an assignment moves. Written by a const preview:
+// an objective, and what it owns, belongs to one thread.
 template <typename Value>
 struct LastPreview {
-    Value value{};
+    const Value& value() const { return value_; }
 
-    // Whether `value` is the answer for this change; the caller fills it in
-    // when it is not.
-    bool asked(int assignmentIndex, int from, int to) {
-        if (assignment_ == assignmentIndex && from_ == from && to_ == to) return true;
+    // Whether value() is the answer for this change; the caller keeps it when
+    // it is not.
+    bool answers(int assignmentIndex, int from, int to) const {
+        return assignment_ == assignmentIndex && from_ == from && to_ == to;
+    }
+    void keep(int assignmentIndex, int from, int to, const Value& value) {
+        value_ = value;
         assignment_ = assignmentIndex;
         from_ = from;
         to_ = to;
-        return false;
     }
     void forget() { assignment_ = -1; }
 
 private:
+    Value value_{};
     int assignment_ = -1;
     int from_ = -1;
     int to_ = -1;
@@ -242,10 +246,10 @@ public:
     // is counted (either may be -1 = in none). Worked out once for the
     // constraints that ask about one change in a row.
     const Totals& totalsAfter(int assignmentIndex, int from, int to) const {
-        if (!after_.asked(assignmentIndex, from, to)) {
-            after_.value = previewed(assignmentIndex, from, to);
+        if (!after_.answers(assignmentIndex, from, to)) {
+            after_.keep(assignmentIndex, from, to, previewed(assignmentIndex, from, to));
         }
-        return after_.value;
+        return after_.value();
     }
 
     // Overlapping grains summed over the pairs of meetings in one room.
@@ -389,12 +393,16 @@ struct AssignmentPairConstraint : optimaru::MemberChangeGlobalConstraint<Meeting
     bool supports_change_preview() const override { return true; }
     double change_preview_cost(const MeetingSchedule& schedule, int entity, int from_unit,
                                int to_unit) const override {
-        // marginal() never sees the assignment it prices.
-        const int placed = std::exchange(placed_[entity], -1);
+        // marginal() never sees the assignment it prices; it is back where it
+        // was when this returns, or when marginal() throws.
+        struct PutBack {
+            int& place;
+            int was;
+            ~PutBack() { place = was; }
+        } const putBack{placed_[entity], std::exchange(placed_[entity], -1)};
         std::int64_t total = total_;
         if (from_unit >= 0) total -= marginal(schedule, entity, from_unit);
         if (to_unit >= 0) total += marginal(schedule, entity, to_unit);
-        placed_[entity] = placed;
         return static_cast<double>(total);
     }
 
@@ -410,7 +418,7 @@ protected:
 
 private:
     // assignment -> its current cell, or -1; mutable for change_preview_cost,
-    // which puts back what it takes out.
+    // which puts back what it takes out (an objective belongs to one thread).
     mutable std::vector<int> placed_;
     std::int64_t total_ = 0;
 };
@@ -516,12 +524,13 @@ public:
     // is counted (either may be -1 = in none); the arcs are walked once for
     // all four terms.
     std::int64_t totalAfter(Term term, int assignmentIndex, int from, int to) const {
-        if (!after_.asked(assignmentIndex, from, to)) {
-            after_.value = totals_;
-            if (from >= 0) add(after_.value, marginal(from, assignmentIndex), -1);
-            if (to >= 0) add(after_.value, marginal(to, assignmentIndex), 1);
+        if (!after_.answers(assignmentIndex, from, to)) {
+            Terms after = totals_;
+            if (from >= 0) add(after, marginal(from, assignmentIndex), -1);
+            if (to >= 0) add(after, marginal(to, assignmentIndex), 1);
+            after_.keep(assignmentIndex, from, to, after);
         }
-        return after_.value[term];
+        return after_.value()[term];
     }
 
 private:

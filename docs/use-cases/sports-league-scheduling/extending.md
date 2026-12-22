@@ -296,9 +296,9 @@ constraints". The notebook `examples/sports-league-scheduling.ipynb` prints the 
 ## 4. Make it cheaper per move
 
 Most moves change the round of one match, and most of those are rejected. The assembly prices
-such a change without making it, and writes only a change the search keeps, and a swap of two
-matches. Either way a constraint is asked once for the round a match leaves and once for the
-round it joins. What that call is depends on the constraint:
+such a change without making it and writes only the ones the search keeps; a swap of two matches
+is written, and undone when it is rejected. Either way a constraint is asked once for the round a
+match leaves and once for the round it joins. What that call is depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |

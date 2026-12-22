@@ -195,7 +195,7 @@ void verifyIncremental() {
             // Half of the placed ones move by up to three grains or to another
             // room, so the old and the new place overlap or touch.
             const int current = s.meetingAssignments[assignment].grainRoom;
-            const int shifted = current + static_cast<int>(rng() % 7 - 3) * s.roomCount() +
+            const int shifted = current + (static_cast<int>(rng() % 7) - 3) * s.roomCount() +
                                 static_cast<int>(rng() % 3) - 1;
             if (current >= 0 && value >= 0 && unit(rng) < 0.5 && shifted >= 0 &&
                 shifted < value_count) {
