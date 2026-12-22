@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -15,10 +16,10 @@
 #include "pdp/model/demo_data.hpp"
 #include "pdp/model/domain.hpp"
 #include "pdp/model/haversine.hpp"
-#include "pdp/score/calculation/incremental_calculator.hpp"
 #include "pdp/score/calculation/score_calculator.hpp"
 #include "pdp/solver.hpp"
 #include "optimaru/testing/check.hpp"
+#include "optimaru/testing/preview_parity.hpp"
 
 using namespace pdp;
 
@@ -146,7 +147,7 @@ void testCouplingConstraints() {
 }
 
 // A request left out costs its service minutes and 1 at least, on the
-// monolithic, the incremental and the plugin score alike; a plan whose indices
+// full recompute and on the default assembly alike; a plan whose indices
 // are out of range, or that pins a request on another vehicle than the one it
 // must ride, is refused.
 bool refuses(PdpRoutePlan plan, bool bySolve = false) {
@@ -180,9 +181,11 @@ void testUnassignedFloorAndPlanChecks() {
     check(ScoreCalculator::score(plan) == Score{0, -12, 0}, "120 seconds of service cost 2");
     plan.nodes[0].serviceDuration = 0;
     plan.nodes[1].serviceDuration = 0;
-    PdpIncrementalScoreCalculator incremental;
+    DecomposedCalculator incremental;
+    addDefaultConstraints(incremental);
     incremental.rebuild(plan);
-    check(incremental.current_score() == full, "incremental == full with a request at the floor");
+    check(fromEngineScore(incremental.score()) == full,
+          "default assembly == full with a request at the floor");
     DecomposedCalculator decomposed;
     addDefaultConstraints(decomposed);
     decomposed.rebuild(plan);
@@ -235,12 +238,14 @@ void testUnassignedFloorAndPlanChecks() {
 }
 
 void testIncrementalMatchesFullRecompute() {
-    std::printf("== Incremental calculator vs full recompute ==\n");
+    std::printf("== Default assembly vs full recompute ==\n");
     PdpRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/11);
     plan.rebuildUnassignedPool();
 
-    PdpIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     calculator.rebuild(plan);
+    const auto scoreNow = [&] { return fromEngineScore(calculator.score()); };
 
     using Descriptor = optimaru::SolutionTraits<PdpRoutePlan>;
     std::mt19937_64 rng(3);
@@ -259,10 +264,10 @@ void testIncrementalMatchesFullRecompute() {
 
         // Score in the transient half-assigned state too: the engine does
         // exactly this between a remove and the matching insert.
-        if (!(calculator.current_score() == ScoreCalculator::score(plan))) {
+        if (!(scoreNow() == ScoreCalculator::score(plan))) {
             ok = false;
             std::printf("    step %d (mid-move): incremental %s != full %s\n", step,
-                        calculator.current_score().str().c_str(), plan.score.str().c_str());
+                        scoreNow().str().c_str(), plan.score.str().c_str());
             break;
         }
 
@@ -272,7 +277,7 @@ void testIncrementalMatchesFullRecompute() {
         Descriptor::insert_element(plan, to, insert_at, element);
         calculator.after_list_edit(to);
 
-        const Score incremental = calculator.current_score();
+        const Score incremental = scoreNow();
         const Score full = ScoreCalculator::score(plan);
         if (!(incremental == full)) {
             ok = false;
@@ -281,6 +286,104 @@ void testIncrementalMatchesFullRecompute() {
         }
     }
     check(ok, "incremental == full recompute over 500 random list moves");
+    std::printf("\n");
+}
+
+// Every kind of move the engine previews: the previewed score is the score of
+// the move applied, and that is the score of a fresh assembly. On a plan that
+// uses every policy, group and binding, with every constraint at a weight.
+void testPreviews() {
+    std::printf("== Move previews == the move applied ==\n");
+    struct Case {
+        const char* label;
+        bool policies;
+        std::function<void(ConstraintAssembly&)> change;
+    };
+    const Case cases[] = {
+            {"default assembly", false, [](ConstraintAssembly&) {}},
+            {"every policy set", true, [](ConstraintAssembly&) {}},
+            {"every constraint on, shaped", true,
+             [](ConstraintAssembly& assembly) {
+                 for (const char* off : {"travelDistanceCost", "enclosingCircleRadiusCost",
+                                         "routeDurationCost", "latencyCost", "squaredOrderAgeCost"})
+                     assembly.weight(off, 1.0);
+                 assembly.exponent("maxEndTimeCost", 2.0);
+                 assembly.exponent("unassignedRequestsCost", 1.5);
+                 assembly.offset("maxTravelTimeCost", 60.0);
+                 assembly.level("sameVehicleCost", optimaru::Level::Soft);
+             }},
+            // An unclipped offset prices the vehicle without the limit too.
+            {"an unclipped offset", true,
+             [](ConstraintAssembly& assembly) {
+                 assembly.soft("maxStopsCost").clip("maxStopsCost", false);
+                 assembly.offset("maxStopsCost", 1.0);
+             }},
+    };
+    for (const Case& c : cases) {
+        PdpRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/11);
+        if (c.policies) {
+            for (Vehicle& vehicle : plan.vehicles) {
+                vehicle.maxTravelTime = 1800;
+                vehicle.maxRouteDuration = 3600;
+                vehicle.maxEndTime = vehicle.departureTime + 4000;
+                vehicle.maxStops = 9;
+                vehicle.minLoadRatio = 0.9;
+                vehicle.fixedCost = 250.0;
+                vehicle.maxRouteRadiusMeters = 2000.0;
+            }
+            plan.vehicles[1].maxStops = 0;  // one vehicle without the limit
+            plan.vehicles[2].pinnedNodeIndices = {plan.deliveries[3].pickupNodeIndex};
+            plan.deliveries[0].requiredVehicleIndex = 2;
+            plan.deliveries[5].requiredVehicleIndex = 0;
+            for (int d : {1, 2, 7}) plan.deliveries[static_cast<std::size_t>(d)].groupIndex = 0;
+            plan.profileRequests = {{{4, 6}, {8}}, {{}, {9, 10}}};
+            plan.vehicles[0].profileRequestsIndex = 0;
+            plan.vehicles[3].profileRequestsIndex = 1;
+        }
+        // The first two thirds of the requests on routes, the rest in the pool.
+        for (std::size_t d = 0; d < 17; ++d) {
+            std::vector<int>& route = plan.vehicles[d % plan.vehicles.size()].nodeIndices;
+            route.push_back(plan.deliveries[d].pickupNodeIndex);
+            route.push_back(plan.deliveries[d].dropoffNodeIndex);
+        }
+        plan.rebuildUnassignedPool();
+        const auto assemble = [&](DecomposedCalculator& into) {
+            ConstraintAssembly assembly = defaultConstraints();
+            c.change(assembly);
+            std::move(assembly).into(into);
+        };
+        DecomposedCalculator calculator;
+        assemble(calculator);
+        calculator.rebuild(plan);
+        check(calculator.has_previews(), std::string(c.label) + ": previews are served");
+        optimaru::Editor<PdpRoutePlan> editor(plan, calculator);
+        std::mt19937_64 rng(5);
+        const auto below = [&](int n) {
+            return static_cast<int>(rng() % static_cast<unsigned>(n));
+        };
+        using Lists = optimaru::SolutionTraits<PdpRoutePlan>;
+        optimaru::testing::PreviewParity parity;
+        for (int round = 0; round < 20; ++round) {
+            const auto part = optimaru::testing::run_preview_parity(editor, calculator, rng(), 200);
+            parity.previewed += part.previewed;
+            parity.mismatches += part.mismatches;
+            // The lists change shape between the rounds.
+            for (int i = 0; i < 6; ++i) {
+                const int from = below(Lists::list_count(plan));
+                if (Lists::list_size(plan, from) == 0) continue;
+                const int node = editor.remove(from, below(Lists::list_size(plan, from)));
+                const int to = below(Lists::list_count(plan));
+                editor.insert(to, below(Lists::list_size(plan, to) + 1), node);
+            }
+        }
+        DecomposedCalculator fresh;
+        assemble(fresh);
+        fresh.rebuild(plan);
+        check(parity.mismatches == 0 && parity.previewed > 2000 &&
+                      optimaru::scores_agree(calculator.score(), fresh.score()),
+              std::string(c.label) + ": " + std::to_string(parity.previewed) +
+                      " previews == the moves applied, and the last score == a fresh assembly");
+    }
     std::printf("\n");
 }
 
@@ -448,7 +551,7 @@ PdpRoutePlan buildLine(const std::vector<Seconds>& homes,
 }
 
 // No search at all, so these are the construction's own decisions. The default
-// (monolithic) score has no requiredVehicleCost, so the checks look at the
+// ScoreCalculator score has no requiredVehicleCost, so the checks look at the
 // routes.
 void testConstructionRespectsRequiredVehicle() {
     std::printf("== Construction and the required vehicle ==\n");
@@ -528,6 +631,7 @@ int main() {
     testCouplingConstraints();
     testUnassignedFloorAndPlanChecks();
     testIncrementalMatchesFullRecompute();
+    testPreviews();
     testSolveIntegrity();
     testFullAssert();
     testPairOperatorsMatter();

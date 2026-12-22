@@ -2,7 +2,7 @@
 #define PDP_CONSTRAINTS_HPP
 
 // ---------------------------------------------------------------------------
-// Constraint plugins — umbrella header
+// Constraint components — umbrella header
 // ---------------------------------------------------------------------------
 // One component per file under score/constraint/, named after its struct
 // (VehicleCapacityCost -> score/constraint/vehicle_capacity_cost.hpp); common.hpp

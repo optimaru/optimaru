@@ -552,24 +552,9 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
         # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
         config.stop.target_score = (0, -(2**63), -(2**63))
     solver = _core.Solver(config)
-    has_route_policy = any(
-        v.max_travel_time
-        or v.max_route_duration
-        or v.max_end_time
-        or v.max_stops
-        or v.min_load_ratio
-        or v.fixed_cost
-        or v.max_route_radius_meters
-        or v.pinned_stops
-        for v in request.model_input.vehicles
-    ) or any(d.required_vehicle for d in request.model_input.deliveries)
-    if constraints is None and not has_route_policy:
-        # Request groups and profile request lists need no entry above: Solver.solve itself
-        # scores a plan with either on the default constraints.
+    if constraints is None:
         solver.solve(plan)
     else:
-        if constraints is None:
-            constraints = get_constraints()
         solver.solve_with_constraints(plan, constraints)
 
     routes: dict[str, list[PdpStop]] = {}

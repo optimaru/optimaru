@@ -3,23 +3,25 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <numeric>
 #include <vector>
 
 #include "pdp/model/domain.hpp"
 #include "pdp/score/calculation/score_calculator.hpp"
+#include "pdp/score/constraint/route_walks.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace pdp {
 
 // ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
+// The constraint components
 // ---------------------------------------------------------------------------
-// The PDPTW constraints, split into one small component each on the engine's
-// DecomposedObjective — an optional assembly path NEXT TO
-// ScoreCalculator::score and the monolithic incremental calculator,
-// which stay the tuned default path for the seven core constraints.
+// The PDPTW constraints, one small component each on the engine's
+// DecomposedObjective. Every solve is scored on an assembly of them: the
+// default one (pdp/constraints.hpp) or the caller's. ScoreCalculator::score is
+// the full recompute the default assembly is checked against.
 //
 // Unit choice: with the sequence shape the calculator's unit is one list,
 // i.e. one vehicle; members are its nodes IN ROUTE ORDER. The solution
@@ -35,10 +37,10 @@ namespace pdp {
 // (RequestCouplingConstraint below).
 //
 // A component never reads the Node derived fields (vehicleIndex,
-// arrivalTime): walkRoute below re-derives the arrival chain from the unit's
-// own member order, which is what makes each cost a pure function of
-// (solution, unit, members) as the engine's contract requires. The sequence path
-// re-costs a touched route whole, so no delta contract is needed.
+// arrivalTime): they describe the routes as they were last scored, not the
+// candidate the engine asks about. The figures of a route come from the shared
+// RouteWalks (RouteWalksConstraint below), or from walkRoute, which re-derives
+// the arrival chain from the unit's own member order.
 //
 // Naming: one header per component, named after its struct
 // (MaxTravelTimeCost -> max_travel_time_cost.hpp). The registry name is the
@@ -98,18 +100,77 @@ inline bool isPool(const PdpRoutePlan& plan, int unit) {
 // pool, which is no vehicle. constraint_costs() reports the scope as
 // "units", so the Python score() charges the same vehicles. The two
 // components that DO price the pool (requiredVehicleCost,
-// squaredOrderAgeCost) stay on PdpUnitConstraint and evaluate every list.
+// squaredOrderAgeCost) stay on PdpUnitConstraint.
+//
+// A component whose cost is 0 on a vehicle whatever its route (a limit the
+// vehicle does not set) says so in costsNothingOn(); the scope then leaves
+// that vehicle out, so no move or preview asks the component there. That
+// changes no score while the shaping gives 0 for a raw 0 (offset 0, or the
+// threshold: clip), which is checked at every reset; with a literal offset
+// every vehicle stays in the scope. constraint_costs() reports every vehicle
+// either way (reported_units()). A component that needs its own on_reset()
+// calls this one last when costsNothingOn() reads what it sets up.
 struct PerVehicleConstraint : PdpUnitConstraint {
     using PdpUnitConstraint::PdpUnitConstraint;
 
     void on_reset(const PdpRoutePlan& plan) override {
-        vehicles_.resize(plan.vehicles.size());
-        std::iota(vehicles_.begin(), vehicles_.end(), 0);
+        all_.resize(plan.vehicles.size());
+        std::iota(all_.begin(), all_.end(), 0);
+        vehicles_.clear();
+        const bool narrow = offset == 0.0 || clip;
+        for (std::size_t v = 0; v < plan.vehicles.size(); ++v) {
+            if (!narrow || !costsNothingOn(plan.vehicles[v]))
+                vehicles_.push_back(static_cast<int>(v));
+        }
     }
     const std::vector<int>* scoped_units() const override { return &vehicles_; }
+    const std::vector<int>* reported_units() const override { return &all_; }
+
+protected:
+    // True when the component costs 0 on this vehicle whatever route it drives.
+    virtual bool costsNothingOn(const Vehicle& /*vehicle*/) const { return false; }
 
 private:
-    std::vector<int> vehicles_;
+    std::vector<int> all_;       // every vehicle: the scope constraint_costs() reports
+    std::vector<int> vehicles_;  // the vehicles evaluated
+};
+
+// A per-vehicle component whose raw cost is read off the figures of a route
+// (RouteWalks): its cost() and its answer to a move preview are Cost::of()
+// them.
+template <typename Cost>
+struct RouteWalksConstraint : PerVehicleConstraint {
+    using PerVehicleConstraint::PerVehicleConstraint;
+
+    const char* shared_context_key() const override { return RouteWalks::kKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<RouteWalks>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        walks_ = &optimaru::shared_context_as<RouteWalks>(context);
+    }
+    void on_reset(const PdpRoutePlan& plan) override {
+        PerVehicleConstraint::on_reset(plan);
+        walks_->prepare(plan);
+    }
+
+    double cost(const PdpRoutePlan& plan, int unit,
+                const std::vector<int>& members) const override {
+        if (isPool(plan, unit)) return 0.0;
+        return static_cast<double>(Cost::of(plan.vehicles[unit], walks_->holding(unit, members)));
+    }
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_cost(const PdpRoutePlan& plan, int unit, const optimaru::ListPiece* pieces,
+                        int count, double& out) const override {
+        out = isPool(plan, unit)
+                      ? 0.0
+                      : static_cast<double>(Cost::of(plan.vehicles[unit],
+                                                     walks_->candidate(unit, pieces, count)));
+        return true;
+    }
+
+private:
+    RouteWalks* walks_ = nullptr;
 };
 
 // The arrival chain of one route, re-derived from its member order:
@@ -157,6 +218,8 @@ inline Meters routeMeters(const PdpRoutePlan& plan, int vehicleIndex,
     return total + vehicle.endLeg(meters, previousLocation);
 }
 
+// The driving, the end time and the summed latency of one route, for a
+// component that needs them beside what RouteWalks does not keep.
 inline RouteMetrics routeMetrics(const PdpRoutePlan& plan, int vehicleIndex,
                                  const std::vector<int>& members) {
     const Vehicle& vehicle = plan.vehicles[vehicleIndex];
@@ -198,71 +261,85 @@ inline double haversineMeters(const Location& a, const Location& b) {
 // ---------------------------------------------------------------------------
 // Request-coupling global constraints
 // ---------------------------------------------------------------------------
-// Shared base of the three constraints that judge a request's pickup against its
-// dropoff. It tracks where each node currently sits and at which position —
-// the solution's own derived fields cannot be used, because on a leave
-// notification they are already stale — and re-scores whole routes on every
-// change, which keeps positions exact without a delta argument.
+// Shared base of the constraints that judge the two stops of a request
+// together: requestCost() of every request, summed. Where the stops are comes
+// from RouteWalks, which also says which requests a change or a previewed
+// move touches: only those are priced again.
 struct RequestCouplingConstraint : PdpGlobalConstraint {
     using PdpGlobalConstraint::PdpGlobalConstraint;
 
     // The penalty units of one request given where its two nodes sit
-    // (unit == -1 means "in no route").
+    // (unit == -1 means "in no route"). A function of its arguments: it is
+    // asked for places a request does not have (a previewed move).
     virtual std::int64_t requestCost(const PdpRoutePlan& plan, const Delivery& delivery,
                                      int pickupUnit, int pickupPosition, int dropoffUnit,
                                      int dropoffPosition) const = 0;
 
+    const char* shared_context_key() const override { return detail::RouteWalks::kKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<detail::RouteWalks>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        walks_ = &optimaru::shared_context_as<detail::RouteWalks>(context);
+    }
+
     void reset(const PdpRoutePlan& plan,
-               const std::vector<std::vector<int>>& members_per_unit) override {
+               const std::vector<std::vector<int>>& /*members_per_unit*/) override {
+        walks_->prepare(plan);
         plan_ = &plan;
-        unitOf_.assign(plan.nodes.size(), -1);
-        positionOf_.assign(plan.nodes.size(), -1);
-        for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
-            if (detail::isPool(plan, static_cast<int>(unit))) continue;
-            record(static_cast<int>(unit), members_per_unit[unit]);
-        }
-        recompute();
+        seen_ = kNone;
     }
+    // The context marks the changed lists; cost() asks it what moved.
+    void on_unit_changed(const PdpRoutePlan& /*plan*/, int /*unit*/,
+                         const std::vector<int>& /*members*/) override {}
 
-    void on_unit_changed(const PdpRoutePlan& plan, int unit,
-                         const std::vector<int>& members) override {
-        plan_ = &plan;
-        // Clear whatever used to sit in this unit, then record it anew.
-        for (std::size_t node = 0; node < unitOf_.size(); ++node) {
-            if (unitOf_[node] == unit) {
-                unitOf_[node] = -1;
-                positionOf_[node] = -1;
+    double cost() const override {
+        const std::uint64_t now = walks_->version();
+        if (seen_ != now) {
+            if (seen_ != kNone && seen_ + 1 == now) {
+                total_ += changeOf(walks_->lastMoved());
+            } else {
+                total_ = 0;
+                for (std::size_t d = 0; d < plan_->deliveries.size(); ++d)
+                    total_ += costAt(static_cast<int>(d), walks_->placesOf(static_cast<int>(d)));
             }
+            seen_ = now;
         }
-        if (!detail::isPool(plan, unit)) record(unit, members);
-        recompute();
+        return static_cast<double>(total_);
     }
 
-    double cost() const override { return static_cast<double>(total_); }
+    bool supports_preview() const override { return true; }
+    double preview_cost(const PdpRoutePlan& /*plan*/, const optimaru::PreviewedUnit* changes,
+                        int count) const override {
+        const double now = cost();
+        return now + static_cast<double>(changeOf(walks_->moved(changes, count)));
+    }
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_preview_cost(const PdpRoutePlan& plan, const optimaru::PreviewedUnit* changes,
+                                int count, double& out) const override {
+        out = preview_cost(plan, changes, count);
+        return true;
+    }
 
 private:
-    void record(int unit, const std::vector<int>& members) {
-        for (std::size_t p = 0; p < members.size(); ++p) {
-            const std::size_t node = static_cast<std::size_t>(members[p]);
-            unitOf_[node] = unit;
-            positionOf_[node] = static_cast<int>(p);
-        }
+    static constexpr std::uint64_t kNone = ~std::uint64_t{0};
+
+    std::int64_t costAt(int delivery, const detail::RequestPlaces& at) const {
+        return requestCost(*plan_, plan_->deliveries[static_cast<std::size_t>(delivery)],
+                           at.pickupUnit, at.pickupPosition, at.dropoffUnit, at.dropoffPosition);
+    }
+    std::int64_t changeOf(const std::vector<detail::RouteWalks::MovedRequest>& moved) const {
+        std::int64_t change = 0;
+        for (const detail::RouteWalks::MovedRequest& request : moved)
+            change += costAt(request.delivery, request.after) -
+                      costAt(request.delivery, request.before);
+        return change;
     }
 
-    void recompute() {
-        total_ = 0;
-        for (const Delivery& delivery : plan_->deliveries) {
-            const std::size_t pickup = static_cast<std::size_t>(delivery.pickupNodeIndex);
-            const std::size_t dropoff = static_cast<std::size_t>(delivery.dropoffNodeIndex);
-            total_ += requestCost(*plan_, delivery, unitOf_[pickup], positionOf_[pickup],
-                                  unitOf_[dropoff], positionOf_[dropoff]);
-        }
-    }
-
+    detail::RouteWalks* walks_ = nullptr;
     const PdpRoutePlan* plan_ = nullptr;
-    std::vector<int> unitOf_;      // node -> its vehicle, or -1
-    std::vector<int> positionOf_;  // node -> its position in that route
-    std::int64_t total_ = 0;
+    mutable std::uint64_t seen_ = kNone;  // the version total_ stands for
+    mutable std::int64_t total_ = 0;
 };
 
 }  // namespace pdp

@@ -291,8 +291,7 @@ PYBIND11_MODULE(_core, m) {
             py::arg("plan"),
             "Recompute the derived fields (vehicle_index, arrival_time) and the "
             "hard / medium / soft score (also stores plan.score). The score is the "
-            "one solve(plan) stores: the seven core constraints, or the default constraints "
-            "when the plan has a group of two or more requests.");
+            "one solve(plan) stores: the default constraints at their default weights.");
 
     m.def("build_random_instance", &buildRandomInstance, py::arg("request_count"),
           py::arg("vehicle_count"), py::arg("seed") = 0,
@@ -389,15 +388,7 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
             .def(
-                    "solve",
-                    [](Solver& solver, PdpRoutePlan& plan) {
-                        solver.solve(plan);
-                        // A plan with groups or profile requests was scored
-                        // with the default constraints (Solver::solve), derived
-                        // fields included; the core score would leave their
-                        // constraints out of plan.score.
-                        if (!needsConstraintAssembly(plan)) ScoreCalculator::score(plan);
-                    },
+                    "solve", [](Solver& solver, PdpRoutePlan& plan) { solver.solve(plan); },
                     py::arg("plan"),
                     // Released for the solve: with parallel_solver_count > 1 the
                     // workers copy, call and destroy the on_new_best wrapper, each
@@ -409,9 +400,9 @@ PYBIND11_MODULE(_core, m) {
             // own instance (a fresh copy of the default component) with its own
             // knobs.
             //
-            // updateShadowVariables, not score: the plugin solve already
+            // updateShadowVariables, not score: the solve already
             // stored the score THIS calculator computed, and a full recompute
-            // would overwrite it with the monolithic default one.
+            // would overwrite it with the default one.
             //
             // The picks go through withAlwaysOnConstraints: a plan with
             // forbidden requests is scored on profileForbiddenRequestCost

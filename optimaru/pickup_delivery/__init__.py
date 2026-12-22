@@ -127,19 +127,15 @@ def solve(
         from optimaru.pickup_delivery.constraints import get_constraints
         pdp.solve(plan, constraints=get_constraints())
 
-    A plan with request groups (two requests or more share a `Delivery.group_index`) is
-    scored with the default constraints even when ``constraints`` is None:
-    `request_group_cost` is one of them, and it is not among the seven core constraints a plan is
-    otherwise scored on. That is the whole default set, so the vehicle limits, pinned stops
-    and required vehicles of such a plan are scored too. The engine does this itself, so
-    `Solver(config).solve(plan)` and `calculate_score(plan)` read such a plan the same way.
-    So is a plan whose profiles list requests (`PdpRoutePlan.profile_requests`). A list
-    passed as ``constraints`` is used as it is, with one exception:
+    The default constraints include the vehicle limits, pinned stops, required vehicles,
+    request groups and profile request lists of the plan; `Solver(config).solve(plan)` and
+    `calculate_score(plan)` score on them too. A list passed as ``constraints`` is used as
+    it is, with one exception:
     `profile_forbidden_request_cost` is scored on a plan with forbidden requests whether the
     list holds it or not, and a plan with preferred requests needs
     `profile_preferred_request_cost` in the list (ValueError otherwise).
-    ``parallel_solver_count`` applies on every path: with constraints, each start scores on
-    its own copy of them.
+    With ``parallel_solver_count`` above 1 each start scores on its own copy of the
+    constraints.
 
     The score is on the result: ``plan.score``. `solve_request` is the same solve for
     a `models` request (JSON in, JSON out).

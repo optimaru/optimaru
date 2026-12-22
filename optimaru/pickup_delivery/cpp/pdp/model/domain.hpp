@@ -47,8 +47,8 @@ using Matrix = std::vector<std::vector<std::int64_t>>;
 // the bounds are identical here (|soft| = driving seconds, |medium| = service
 // minutes of unassigned requests).
 //
-// The fold is declared ONCE, here: toEngineScore below packs the monolithic
-// Score with it, and the MediumFoldOf<PdpRoutePlan> specialization at the end
+// The fold is declared ONCE, here: toEngineScore below packs a
+// three-level Score with it, and the MediumFoldOf<PdpRoutePlan> specialization at the end
 // of this header hands the same constant to the decomposed calculator, which
 // keeps a separate medium accumulator. A medium constraint's weight is
 // therefore in medium units (unassignedRequestsCost: 1), never 10^9.
@@ -177,9 +177,8 @@ struct Vehicle {
     // The closing leg from the last stop to the end depot in `matrix` (one of
     // this vehicle's profile), or 0 for an open route. Callers charge it only
     // for a route with stops: an idle vehicle drives nothing, even when its
-    // two depots differ. Every scoring path charges the closing leg through
-    // this one helper so the monolithic, incremental and plugin costs cannot
-    // drift.
+    // two depots differ. The components and the full recompute charge the
+    // closing leg through this one helper, so they cannot drift.
     std::int64_t endLeg(const Matrix& matrix, int lastLocation) const {
         return returnsToDepot() ? matrix[static_cast<std::size_t>(lastLocation)]
                                         [static_cast<std::size_t>(endLocationIndex)]
@@ -232,9 +231,9 @@ struct PdpRoutePlan {
                std::binary_search(entry->forbiddenRequestIndices.begin(),
                                   entry->forbiddenRequestIndices.end(), deliveryIndex);
     }
-    // Whether some vehicle's entry forbids a request / prefers one. A plan with
-    // either is scored with the constraint assembly, which holds the two
-    // profile request constraints; the core constraints do not read the lists.
+    // Whether some vehicle's entry forbids a request / prefers one. The two
+    // profile request constraints score the lists; ScoreCalculator::score does
+    // not read them.
     bool hasForbiddenRequests() const {
         for (const Vehicle& vehicle : vehicles) {
             const ProfileRequests* entry = profileRequestsOf(vehicle);
@@ -274,8 +273,8 @@ struct PdpRoutePlan {
     // rounded down, and 1 at least. Without the floor a request whose two
     // services take under a minute together (the default is 0 seconds) would
     // cost nothing to leave out, and leaving every request out would beat any
-    // route on the soft level. The monolithic, the incremental and the plugin
-    // score all read it here, so they cannot drift.
+    // route on the soft level. The component and the full recompute both
+    // read it here, so they cannot drift.
     std::int64_t unassignedPenalty(const Delivery& delivery) const {
         const Node& pickup = nodes[static_cast<std::size_t>(delivery.pickupNodeIndex)];
         const Node& dropoff = nodes[static_cast<std::size_t>(delivery.dropoffNodeIndex)];

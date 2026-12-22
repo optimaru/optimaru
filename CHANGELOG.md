@@ -10,6 +10,24 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Pickup and delivery has one scoring path.** `solve(plan)` without constraints now scores on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator
+  (`PdpIncrementalScoreCalculator`, `pdp/score/calculation/incremental_calculator.hpp`) is
+  gone. **This changes what a compiled plan is scored on:** `Solver.solve(plan)`, `pdp.solve(plan)`
+  and `calculate_score(plan)` used to score seven constraints and leave out the vehicle limits, load
+  targets, fixed costs, pinned stops and required vehicles of the plan, unless it had a request
+  group or a profile request list. They score all of them now. `solve_request` always did, so its
+  results differ only by the speed. A plan that sets none of these scores as before. The components
+  read one shared context, `pdp::detail::RouteWalks`, price a move before it is made, and are not
+  asked on a vehicle whose limit is not set. Against the old calculator the assembly takes 0.96 to
+  1.01 times the steps per second on four sizes, on the same scores at the same step count; on the
+  20 benchmark instances and three seeds the default solve is better on 1 run, worse on 1 and equal
+  on 58 at 2 seconds, and equal on all 60 at 10 seconds. A plan with vehicle limits, which was
+  scored on the assembly before, takes 1.9 to 2.7 times the steps per second: better on 16 runs,
+  worse on none and equal on 44 at 2 seconds, and 10, 0 and 50 at 10 seconds. For components of your
+  own: `requestCost()` of a `RequestCouplingConstraint` is asked for places a request does not have
+  yet (a move preview), so read its arguments and not the plan's routes. The extending guide is
+  measured again: step 5 adds the term to the full recompute only.
 - **Order picking has one scoring path.** `solve(solution)` without constraints now searches on the
   default constraint assembly, as a solve with picks does, and its own incremental calculator is
   gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives

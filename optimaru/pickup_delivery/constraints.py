@@ -1,11 +1,11 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`Solver(cfg).solve(plan)`) enables the seven core PDPTW constraints;
-the per-vehicle route-policy constraints cost 0 while their parameter is 0. Travel
-distance, route duration, latency, the enclosing-circle radius and the squared order
-age are opt-in objectives with default weight 0.
-This module is the alternative path next to it: pick constraints, change weights, change
-levels, shape the cost, and pass the list to `solve_with_constraints`.
+`Solver(cfg).solve(plan)` scores a plan on the default constraints; a constraint about a
+vehicle limit, a pinned stop, a required vehicle, a group or a profile's request lists
+costs 0 while the plan sets none. Travel distance, route duration, latency, the
+enclosing-circle radius and the squared order age are opt-in objectives with default
+weight 0. With this module you pick constraints, change weights, change levels, shape the
+cost, and pass the list to `solve_with_constraints`.
 
 A constraint list reads one way: one class call per constraint::
 
@@ -74,7 +74,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `pdp.list_constraints()`. Module-level instance names use the same snake_case,
 so they match the strings `list_constraints()` prints.
 
-`parallel_solver_count` applies on the plugin path: every start scores on its own copy
+`parallel_solver_count` applies with a list too: every start scores on its own copy
 of the picks (in C++, only the `Solver::solve` overload that takes one caller-owned
 calculator stays a single start). The request-level move/ruin operators read
 the plan, not the calculator, so they still run. They only propose placements that keep

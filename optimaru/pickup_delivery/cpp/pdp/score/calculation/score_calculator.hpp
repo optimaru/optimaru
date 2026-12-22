@@ -10,7 +10,7 @@ namespace pdp {
 // ---------------------------------------------------------------------------
 // The PDPTW constraints (the full-recompute reference implementation)
 // ---------------------------------------------------------------------------
-// Applies the seven core pickup-and-delivery constraints, at the components'
+// Applies the seven constraints every plan has, at the components'
 // kDefaultWeight (pdp/score/constraint/*.hpp):
 //
 //   HARD   pairedRequestCost        both nodes of a request are routed, or
@@ -26,9 +26,11 @@ namespace pdp {
 //                                   toEngineScore)
 //   SOFT   travelTimeCost           total driving seconds
 //
-// The route-policy, pinning, binding and opt-in components of the default
-// assembly cost 0 on a plan that sets none of their parameters, which is when
-// the assembly and this calculator agree bit for bit.
+// The vehicle limits, pinning, binding, groups, profile requests and the
+// opt-in components are the default assembly's alone. They cost 0 on a plan
+// that sets none of their parameters, which is when the assembly and this
+// calculator agree bit for bit. A solve and calculateScore() (pdp/solver.hpp)
+// score on the assembly; this is the reference the tests hold it to.
 //
 // The first three are what make this a PDP rather than a VRP, and they are
 // where a naive element-granular local search burns its budget — hence the

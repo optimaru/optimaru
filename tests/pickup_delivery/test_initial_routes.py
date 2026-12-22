@@ -422,15 +422,15 @@ def test_pinned_stops_keep_their_order_when_they_are_late_themselves(seed):
     assert stops_of(search(model_input, seed), "v")[:2] == ["ap", "bp"]
 
 
-@pytest.mark.parametrize("plugin_path", [False, True])
-def test_a_required_vehicle_outside_the_plan_is_refused_by_the_engine(plugin_path):
+@pytest.mark.parametrize("with_picks", [False, True])
+def test_a_required_vehicle_outside_the_plan_is_refused_by_the_engine(with_picks):
     places = {"v": 0, "w": 0, "ap": 1, "ad": 2}
     plan = pdp.models.to_plan(line_input([vehicle("v"), vehicle("w")], [bound("a", "w")], places))
     plan.vehicles = plan.vehicles[:1]
     solver = pdp._core.Solver(pdp._core.SolverConfig())
 
     with pytest.raises(ValueError, match=r"requiredVehicleIndex 1 is out of range -1\.\.0"):
-        if plugin_path:
+        if with_picks:
             solver.solve_with_constraints(plan, get_constraints())
         else:
             solver.solve(plan)

@@ -16,8 +16,8 @@ namespace pdp {
 
 namespace {
 
-// The monolithic score is the core of the default assembly, so it reads the
-// same constants the components carry. Integral, so every level is computed
+// The default assembly is checked against this score, so it reads the same
+// constants the components carry. Integral, so every level is computed
 // in int64 (the medium weight is in medium units; toEngineScore folds it).
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(VehicleCapacityCost::kDefaultWeight);
 constexpr auto kTimeWindowWeight = static_cast<std::int64_t>(MaxEndTimeCost::kDefaultWeight);
@@ -35,7 +35,7 @@ static_assert(kCapacityWeight == VehicleCapacityCost::kDefaultWeight &&
                       kPrecedenceWeight == PickupBeforeDropoffCost::kDefaultWeight &&
                       kUnassignedWeight == UnassignedRequestsCost::kDefaultWeight &&
                       kTravelWeight == TravelTimeCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
                       PairedRequestCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -43,7 +43,7 @@ static_assert(VehicleCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       PickupBeforeDropoffCost::kDefaultLevel == optimaru::Level::Hard &&
                       UnassignedRequestsCost::kDefaultLevel == optimaru::Level::Medium &&
                       TravelTimeCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes the components' levels");
+              "the full recompute assumes the components' levels");
 
 }  // namespace
 

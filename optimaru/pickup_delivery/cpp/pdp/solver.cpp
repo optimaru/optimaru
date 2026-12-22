@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "pdp/constraints.hpp"
-#include "pdp/score/calculation/incremental_calculator.hpp"
 #include "pdp/move/custom/request_insertion.hpp"
 #include "pdp/move/custom/request_moves.hpp"
 #include "pdp/move/custom/pair_relocate_move.hpp"
@@ -513,7 +512,7 @@ void registerMoves(optimaru::Solver<PdpRoutePlan>& engine, const Solver::Config&
     if (config.pair_ruin) engine.add_ruin_operator(std::make_unique<PairRuin>(groups));
 }
 
-// The domain Score of a plugin calculator, read from its three accumulators
+// The domain Score of a calculator, read from its three accumulators
 // (level_scores(), before the medium fold) rather than decoded from the folded
 // engine soft, which would file a soft total of 10^9 or more under medium.
 Score levelScoreOf(const optimaru::DecomposedObjective<PdpRoutePlan>& calculator) {
@@ -529,25 +528,8 @@ void Solver::solve(PdpRoutePlan& plan) {
     // Refused before anything in the plan is touched, the pool included.
     checkRequiredVehicles(plan);
     checkProfileRequests(plan);
-    const std::shared_ptr<const RequestGroups> groups = requestGroupsOf(plan);
-    checkRequestGroups(plan, *groups);
+    checkRequestGroups(plan, *requestGroupsOf(plan));
     optimaru::check_config(config_);
-    // The seven core constraints do not price groups or profile requests, and
-    // on them a split group or a forbidden request would end as a feasible
-    // plan. Such a plan is scored with the whole default assembly instead,
-    // every start on one of its own.
-    if (needsConstraintAssembly(plan)) {
-        // The same pool handling as the core path below: without the pair
-        // construction, the engine's own construction places every stop.
-        if (!config_.pair_construction_heuristic || plan.vehicles.empty())
-            plan.unassignedNodeIndices.clear();
-        solve(plan, [] {
-            auto calculator = std::make_unique<DecomposedCalculator>();
-            addDefaultConstraints(*calculator);
-            return calculator;
-        });
-        return;
-    }
     // The pair construction's start is this solver's own unless the caller
     // routed something: the construction portfolio
     // (construct/construction_extension.hpp) may replace it.
@@ -556,37 +538,15 @@ void Solver::solve(PdpRoutePlan& plan) {
             config_.construction_prebuilt ||
             std::all_of(plan.vehicles.begin(), plan.vehicles.end(),
                         [](const Vehicle& vehicle) { return vehicle.nodeIndices.empty(); });
-    // Empty pool so the construction heuristic places every stop itself.
-    if (config_.pair_construction_heuristic && !plan.vehicles.empty())
-        constructPairs(plan, config_.first_fit_decreasing, *groups);
-    else
+    // Without the pair construction the engine's own construction places every
+    // stop, so the pool starts empty.
+    if (!config_.pair_construction_heuristic || plan.vehicles.empty())
         plan.unassignedNodeIndices.clear();
-
-    if (plan.vehicles.empty() || plan.nodes.empty()) {
-        ScoreCalculator::score(plan);
-        return;
-    }
-
-    // Parallel starts of this solver's own search: the request-level operators
-    // are registered per engine, so the engine's multi-start would run without
-    // them. Each start is this whole solve again, on its copy, with one start
-    // (so it takes the single-start path below).
-    if (config_.parallel_solver_count > 1) {
-        const auto solveOne = [](const Config& config, PdpRoutePlan& candidate, int) {
-            Solver(config).solve(candidate);
-        };
-        optimaru::solve_parallel_starts(own, plan, solveOne);
-        return;
-    }
-
-    optimaru::Settings engineConfig = buildEngineConfig(own, plan);
-    PdpIncrementalScoreCalculator calculator;
-    optimaru::Solver<PdpRoutePlan> engine(std::move(engineConfig));
-    if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_, plan, groups);
-    engine.solve(plan, calculator);
-
-    plan.score = ScoreCalculator::score(plan);
+    Solver(own).solve(plan, [] {
+        auto calculator = std::make_unique<DecomposedCalculator>();
+        addDefaultConstraints(*calculator);
+        return calculator;
+    });
 }
 
 void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePlan>& calculator) {
@@ -612,7 +572,7 @@ void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePla
         }
         // The request-level operators only read the plan (which request a
         // node belongs to, the windows, the vehicle limits), never the
-        // calculator, so the plugin path keeps them — they are what makes a
+        // calculator, so any assembly keeps them — they are what makes a
         // PDP search work.
         optimaru::Solver<PdpRoutePlan> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
@@ -621,7 +581,7 @@ void Solver::solve(PdpRoutePlan& plan, optimaru::DecomposedObjective<PdpRoutePla
     }
 
     // Refresh the node derived fields (vehicleIndex / arrivalTime) on the
-    // best solution — the plugin components derive their own chain and never
+    // best solution — the components derive their own chain and never
     // write these — then score it with the caller's constraint assembly,
     // leaving the calculator primed on it so constraint_totals() explains
     // exactly this score.
@@ -663,9 +623,8 @@ Score calculateScore(PdpRoutePlan& plan) {
     // The profile request indices are read as indices before anything else;
     // a binding the profile forbids is scored as it stands, like the rest.
     checkProfileRequestIndices(plan);
-    if (!needsConstraintAssembly(plan)) return ScoreCalculator::score(plan);
-    // As solve(plan) ends on a plan with groups or profile requests: the derived fields, then the
-    // three levels of the default assembly.
+    // As solve(plan) ends: the derived fields, then the three levels of the
+    // default assembly.
     ScoreCalculator::updateShadowVariables(plan);
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);

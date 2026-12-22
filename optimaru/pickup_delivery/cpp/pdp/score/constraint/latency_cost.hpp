@@ -9,15 +9,14 @@ namespace pdp {
 // the stops wait for their vehicle. Raw cost per vehicle = the sum over its
 // stops of max(0, arrival - departureTime) in seconds; 0 for an unused
 // vehicle (and for the pool list).
-struct LatencyCost final : detail::PerVehicleConstraint {
+struct LatencyCost final : detail::RouteWalksConstraint<LatencyCost> {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit LatencyCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("latencyCost", weight, kDefaultLevel) {}
-    double cost(const PdpRoutePlan& p, int u, const std::vector<int>& m) const override {
-        if (detail::isPool(p, u)) return 0;
-        return static_cast<double>(detail::routeMetrics(p, u, m).latency);
+        : detail::RouteWalksConstraint<LatencyCost>("latencyCost", weight, kDefaultLevel) {}
+    static std::int64_t of(const Vehicle& /*vehicle*/, const detail::RouteWalks::Totals& route) {
+        return route.latency;
     }
 };
 

@@ -10,16 +10,22 @@ namespace pdp {
 // cost per vehicle = max(0, driving seconds - maxTravelTime) while
 // maxTravelTime > 0; 0 = within the limit, or no limit set (the pool list
 // costs 0).
-struct MaxTravelTimeCost final : detail::PerVehicleConstraint {
+struct MaxTravelTimeCost final : detail::RouteWalksConstraint<MaxTravelTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxTravelTimeCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("maxTravelTimeCost", weight, kDefaultLevel) {}
-    double cost(const PdpRoutePlan& p, int u, const std::vector<int>& m) const override {
-        if (detail::isPool(p, u) || p.vehicles[u].maxTravelTime <= 0) return 0;
-        return static_cast<double>(std::max<Seconds>(
-                0, detail::routeMetrics(p, u, m).driving - p.vehicles[u].maxTravelTime));
+        : detail::RouteWalksConstraint<MaxTravelTimeCost>("maxTravelTimeCost", weight,
+                                                          kDefaultLevel) {}
+    static std::int64_t of(const Vehicle& vehicle, const detail::RouteWalks::Totals& route) {
+        return vehicle.maxTravelTime > 0
+                       ? std::max<Seconds>(0, route.driving - vehicle.maxTravelTime)
+                       : 0;
+    }
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        return vehicle.maxTravelTime <= 0;
     }
 };
 

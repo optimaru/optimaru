@@ -1175,8 +1175,8 @@ void testGroupWithNoRoomWaits() {
           "and the five other requests are routed");
 
     // The same through solve(plan), which has no calculator to be told about:
-    // a plan with groups is scored with the default assembly there too. On the
-    // seven core constraints the three requests would be routed apart and look fine.
+    // the same default assembly there. Without requestGroupCost the three
+    // requests would be routed apart and look fine.
     PdpRoutePlan core = buildRandomInstance(8, 3, /*seed=*/9);
     for (Vehicle& vehicle : core.vehicles) vehicle.maxStops = 4;
     for (int d : {0, 1, 2}) core.deliveries[static_cast<std::size_t>(d)].groupIndex = 0;
@@ -1190,8 +1190,7 @@ void testGroupWithNoRoomWaits() {
     std::printf("\n");
 }
 
-// calculateScore() reads a plan the way solve(plan) scores it. The seven core
-// rules do not know groups, so on them a split group looks fine.
+// calculateScore() reads a plan the way solve(plan) scores it, groups included.
 void testCalculateScore() {
     std::printf("== Request groups: calculateScore ==\n");
     PdpRoutePlan plan = buildRandomInstance(18, 3, /*seed=*/13);
@@ -1217,19 +1216,18 @@ void testCalculateScore() {
     const Score split = calculateScore(plan);
     check(split.hard <= -1000 && !split.feasible() && plan.score == split,
           "a split group is priced and stored in plan.score (" + split.str() + ")");
-    PdpRoutePlan onCoreRules = plan;
-    check(ScoreCalculator::score(onCoreRules).hard > split.hard,
-          "which the seven core constraints leave out (" + onCoreRules.score.str() + ")");
+    PdpRoutePlan withoutGroups = plan;
+    check(ScoreCalculator::score(withoutGroups).hard > split.hard,
+          "which ScoreCalculator::score leaves out (" + withoutGroups.score.str() + ")");
 
-    // Without a group of two or more, it is the core score: a group of one
-    // changes nothing.
+    // A group of one changes nothing.
     PdpRoutePlan free = buildRandomInstance(18, 3, /*seed=*/13);
     free.deliveries[0].groupIndex = 0;
     config.step_limit = 1000;
     Solver(config).solve(free);
     PdpRoutePlan again = free;
     check(!free.hasRequestGroups() && calculateScore(free) == ScoreCalculator::score(again),
-          "a plan without groups scores on the seven core constraints");
+          "a plan without groups scores as the full recompute does");
     std::printf("\n");
 }
 
