@@ -1,6 +1,6 @@
 # Flight crew scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its six constraints are in the [guide](README.md).
@@ -10,15 +10,16 @@ the model and its six constraints are in the [guide](README.md).
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | three C++ test cases, five checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the monolithic calculators |
+| [4](#4-make-it-cheaper-per-move) | Know what it costs per move | the header |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `unavailabilityBufferCost`, the seats whose flight lands on the day
 before a day the crew member is unavailable, or leaves on the day after one. It keeps a free day on
-both sides of time off. Every snippet below was compiled and run, and every figure measured, on
-optimaru 0.4.3; a later change to the solver moves the figures, not the steps. Paths that start with
-`cpp/` are under `optimaru/flight_crew_scheduling/`.
+both sides of time off. Every snippet below was compiled and run, and every figure measured in one
+session, on the release after 0.19.1, the first with one scoring path; a later change to the solver
+moves the figures, not the steps. Paths that start with `cpp/` are under
+`optimaru/flight_crew_scheduling/`.
 
 ## How a schedule is scored
 
@@ -28,19 +29,27 @@ score is kept per **unit**: one employee, with the seats assigned to them as its
 swap moves one or two seats, so only the employees they leave and join are scored
 again.
 
-There are two scoring paths, and they give the same score for the same schedule
-(`fcs_plugin_test` checks it on 500 random assignments):
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/fcs/score/constraint/`:
 
 | | `fc.solve(schedule)` | `fc.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/fcs/score/calculation/score_calculator.cpp` and `cpp/fcs/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fcs/score/constraint/` |
-| Constraints | the six, at their defaults | the ones you list, with your knobs |
-| Steps per second | 4.4 million | 1.6 million |
+| Assembly | the default one, `defaultConstraints()`: the six, at their defaults | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fcs/score/calculation/score_calculator.cpp` | your assembly's |
+| Steps per second | 4.1 million | 4.2 million with the six defaults (the same assembly; the difference is noise) |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the six written out by hand. `fcs_plugin_test` compares it with the
+default assembly on 500 random assignments, and `fcs_test` with the default assembly kept up
+move by move over a random walk.
+
+Four of the constraints read an employee's itinerary as a whole. They share one context,
+`Itineraries` in `cpp/fcs/score/constraint/common.hpp`: it keeps every employee's flights
+sorted by departure and walks a changed itinerary once, for all four, before they are asked. A
+move that is undone, as most are, restores the counts instead of walking again.
+
 The speeds are a generated instance (112 seats, 40 crew members, 28 flights), 2 million
-steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4
-work on the assembly. Step 5 moves a constraint to the monolithic calculators.
+steps, one thread of an Apple M4 Max, in CPU time; [step 6](#6-measure) has the script.
 
 ## 1. Change a constraint that exists
 
@@ -109,16 +118,18 @@ applied by the engine.
 
 All six constraints are unit constraints: each is a function of one employee's seats.
 [`score/constraint/common.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/common.hpp)
-has two bases. Pick the base by what the constraint reads:
+has two bases, and both give the constraint an exact delta. Pick the base by what the constraint
+reads:
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
 | one seat and its employee, yes or no | `PerAssignmentConstraint` | `violated(schedule, assignmentIndex, employeeIndex)` |
-| the employee's itinerary as a whole (order, overlaps, first, last) | `ItineraryConstraint` | `select(stats)`, which returns one field of `ItineraryStats` |
+| the employee's itinerary as a whole (order, overlaps, first, last) | `ItineraryConstraint` | nothing but the constructor, which names one count: `&ItineraryStats::conflictPairs` |
 
-`ItineraryStats` is filled by `ScoreCalculator::itineraryStats()`, which the monolithic
-calculators call too. A new itinerary constraint adds its field and its loop there, or derives
-from `FcsUnitConstraint` and writes its own `cost()`. The example judges one seat, so it
+`ItineraryStats` is filled by `ScoreCalculator::itineraryStats()`, which the full recompute
+calls too. A new itinerary constraint adds its field and its loop there, and the field to
+`difference()` in `Itineraries` (`common.hpp`), or derives from `FcsUnitConstraint` and writes
+its own `cost()`. The example judges one seat, so it
 is one function. Four edits:
 
 **1. The component**, `optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/unavailability_buffer_cost.hpp`:
@@ -163,7 +174,8 @@ The name passed to the base, `"unavailabilityBufferCost"`, is the struct name wi
 lower-case first letter. Python derives `unavailability_buffer_cost` from it.
 
 The defaults live in these two constants and nowhere else: Python reads them through
-`fc.constraint_info()`, the monolithic calculators through `cpp/fcs/score/calculation/monolithic_weights.hpp`.
+`fc.constraint_info()`, the full recompute at the top of
+`cpp/fcs/score/calculation/score_calculator.cpp`.
 `kDefaultLevel` is `Hard` or `Soft`. This use case has no medium level, and a pick with
 `level="medium"` is refused with `ValueError`. A hard constraint returns whole numbers, because
 a hard contribution is rounded per employee.
@@ -182,7 +194,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/flight_crew_scheduling/_constraints/unavailability_buffer_cost.py`:
 
@@ -231,13 +243,14 @@ fc.solve(schedule, config=config, constraints=picks)
 print(sum(fc.constraint_costs(schedule, picks)["unavailability_buffer_cost"]["costs"]))
 ```
 
-On the generated instance that sum is 0. A default solve of the same length
-(`constraints=None`) leaves it at 4. Both end on `0hard/-6000soft`.
+On the generated instance that sum is 0 and the solve ends on `0hard/-6000soft`. A default
+solve of the same length (`constraints=None`) leaves it at 1, on `0hard/-4000soft`: the free
+days cost two flights that no longer start or end at home.
 
 What the base gave you: `cost()` of an employee is the number of their seats for which
-`violated()` is true, and `delta_cost()` is `violated()` for the one seat that moved. So
-when a seat changes hands the engine calls `violated()` once for the employee it leaves
-and once for the one it joins. The constraint is already incremental.
+`violated()` is true, and what one seat adds is `violated()` for that seat. So when a seat
+changes hands the engine needs that one answer for the employee it leaves and one for the
+employee it joins, never the rest of their seats. The constraint is already incremental.
 
 ## 3. Check it
 
@@ -290,9 +303,8 @@ fc.solve(generate_schedule(), time_limit_seconds=1, random_seed=1, constraints=p
 
 While the default weight is 0, this solve is the only check of the constraint's incremental
 score. `fcs_plugin_test` walks 3,000 random moves on the default assembly, but the engine
-leaves a constraint at weight 0 out of every move, so the walk never calls its
-`delta_cost()`: with `delta_cost()` made wrong on purpose, both C++ tests still passed
-and the solve above failed.
+leaves a constraint at weight 0 out of the score of every move, so a wrong delta would not show
+there.
 
 **The tables.** The constraint tables in [README.md](README.md) and
 [python.md](python.md) must equal `fc.constraint_info()`; add the row. The notebook
@@ -300,140 +312,109 @@ and the solve above failed.
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every constraint, one call for the employee a seat leaves
-and one for the employee it joins. What that call is depends on the constraint:
+A move costs, for every constraint with a weight, one answer for the employee a seat leaves
+and one for the employee it joins. What that answer takes depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a yes or no per seat | `PerAssignmentConstraint` | one `violated()` call | step 2 |
-| a sum over pairs of one employee's seats | `supports_delta()` and `delta_cost()` next to the full `cost()` | one pass over the employee's other seats | [`flight_conflict_cost.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/flight_conflict_cost.hpp) |
-| anything else about one itinerary (order, first, last) | `ItineraryConstraint` with `select()` alone | the itinerary sorted and `itineraryStats()` run again | [`transfer_between_two_flights_cost.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/transfer_between_two_flights_cost.hpp) |
+| a yes or no per seat | `PerAssignmentConstraint` | one array read | step 2 |
+| about one itinerary (order, overlaps, first, last) | `ItineraryConstraint` with its field of `ItineraryStats` | one walk over the employee's flights, shared by all of them | [`transfer_between_two_flights_cost.hpp`](../../../optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/transfer_between_two_flights_cost.hpp) |
+| anything else about one employee | `FcsUnitConstraint` with `cost()`, then `supports_delta()` and `delta_cost()` if it is a sum over seats or pairs | `cost()` over all their seats, or your delta | none here |
 | anything that spans employees | `optimaru::MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | none here; bed allocation's [`mixed_gender_room_cost.hpp`](../../../optimaru/bed_allocation/cpp/ba/score/constraint/mixed_gender_room_cost.hpp) |
 
-A unit constraint with `cost()` alone is correct: the engine then recomputes the whole
+The first two bases need no work here. Their constraints are priced together, in one call per
+join or leave, by a compiled delta group (`FcsDeltaGroup` in `common.hpp`), which a new
+constraint on either base joins by itself. The example is of the first kind, as cheap per move
+as a constraint gets.
+
+A unit constraint with `cost()` alone is correct too: the engine then recomputes the whole
 employee on every change. `delta_cost()` returns what one seat adds given the others,
 and must equal `cost(with the seat) - cost(without it)` exactly. `full_assert` (step 3)
-checks that it does.
+checks that it does. To see what the base is worth, the example was also written that way, on
+`FcsUnitConstraint` with a `cost()` that loops over the seats:
 
-The third row is where the assembly spends its time: each of the three constraints without a
-delta sorts the employee's seats and recomputes all four statistics to read one. The
-same 2 million steps ran at 5.6 million steps per second with only the three constraints that
-have a delta picked (skill, conflict, unavailability), at 2.9 with
-`TransferBetweenTwoFlightsCost` added, at 2.1 with `FirstAssignmentNotDepartingFromHomeCost`
-too, and at 1.5 with all six. (Other picks lead the search to other schedules, so read
-these as sizes.) So give a constraint a delta if it is a sum over seats or over pairs.
+| Picked, at 2 million steps | Steps per second |
+| --- | --- |
+| the six | 4.05 million |
+| the six and the example on `PerAssignmentConstraint`, weight 100 | 3.97 million |
+| the six and the example with `cost()` alone, weight 100 | 3.34 million |
+| only skill, conflict and unavailability | 5.41 million |
 
-The example is of the first kind, as cheap per move as a constraint gets here. What is left
-is the `violated()` call itself.
+The example costs about 2%, which is less than two runs of one build differ by; without a delta
+it costs 16%. The last row leads the search to other schedules, so read it as a size.
 
-**Compute once per solve.** The facts never change during a solve, so a term that
-reads only facts can be a table. `on_reset()` runs before the first score:
-
-```cpp
-    // One table per solve: violated() below is then an array read.
-    void on_reset(const FlightCrewSchedule& schedule) override {
-        PerAssignmentConstraint::on_reset(schedule);
-        const int employeeCount = static_cast<int>(schedule.employees.size());
-        assignmentCount_ = static_cast<int>(schedule.flightAssignments.size());
-        table_.assign(static_cast<std::size_t>(employeeCount) * assignmentCount_, 0);
-        for (int employee = 0; employee < employeeCount; ++employee) {
-            for (int assignment = 0; assignment < assignmentCount_; ++assignment) {
-                table_[cell(assignment, employee)] = nextToDayOff(schedule, assignment, employee);
-            }
-        }
-    }
-    bool violated(const FlightCrewSchedule& /*schedule*/, int assignmentIndex,
-                  int employeeIndex) const override {
-        return table_[cell(assignmentIndex, employeeIndex)] != 0;
-    }
-```
-
-`nextToDayOff()` is the test of step 2, moved unchanged to a private static function.
-`cell()` is `employeeIndex * assignmentCount_ + assignmentIndex`, and `table_` is a
-`std::vector<char>`.
-
-With the constraint at weight 100 the assembly ran at 1.58 million steps per second before
-and 1.54 after: no gain. The default path, which this change does not touch, read 4.39
-and 4.33 in the same two runs, so the difference is noise. A crew member has few days
-off, and two lookups in a set that small were never the cost. A table pays when the
-term walks a list or compares strings: the skill and unavailability constraints read tables
-that `ScoreCalculator::prepare()` builds for both scoring paths (`employeeSkillFlat`,
-`employeeUnavailableFlat`).
-
-`on_reset()` ran twice in a solve, at the start and for the final score, whether the
-solve took 200,000 steps or 2 million. Under `full_assert` it runs at every check, so
-the table is rebuilt every step there; 20,000 checked steps took 0.34 seconds. An
-override must call `PerAssignmentConstraint::on_reset()`, which checks `prepare()`.
+**Compute once per solve.** The facts never change during a solve, so a term that reads only
+facts can be a table. For a `PerAssignmentConstraint` the delta group already does that: when
+the solve starts it asks `violated()` once for every seat and employee and keeps the answers. So
+`violated()` may walk a list or a set, as the example does, but it must read facts only, never
+who holds which seat. The tables that `ScoreCalculator::prepare()` builds (`employeeSkillFlat`,
+`employeeUnavailableFlat`) serve the full recompute as well. A constraint on another base
+fills its own table in `on_reset()`, which runs before the first score.
 
 **Say which units the constraint can charge.** `scoped_units()` returns the units the constraint is
 ever non-zero for, and the engine skips it on the others. None of the six constraints scopes.
-This one could name the crew members who have a day off (10 of the 40 here). Tried, that
-ran at 1.52 million steps per second: no gain. It also changes a score: `clip=False` with
-an offset would charge only those ten, where the six constraints and their CP-SAT counterparts
-charge every employee. So the example does not scope.
+This one could name the crew members who have a day off (10 of the 40 here), but that changes a
+score: `clip=False` with an offset would charge only those ten, where the six constraints and
+their CP-SAT counterparts charge every employee. So the example does not scope.
 
 **Keep raw costs whole numbers.** Every constraint here counts seats or pairs, so sums stay
-exact. Return `static_cast<double>` of an integer count.
+exact. The delta group says so to the engine (`has_integral_raw_deltas()`), which folds its hard
+costs without rounding. Both bases return counts, so a new constraint on them keeps to it.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`fc.solve(schedule)` must score it, and `fc.solve(schedule)` scores with the monolithic
-calculators: 2.8 times the steps per second of the assembly, and the only path that
-runs parallel starts.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The default
+assembly takes the weight from the component, so `fc.solve(schedule)` counts it from then on.
+What is missing is the term in `ScoreCalculator::score()`, the full recompute that gives the
+default solve its final score.
 
-`fcs_plugin_test` compares the default assembly with the monolithic calculators on
-random assignments, so it fails from the moment the weight is not 0 until both sides
-agree.
+`fcs_plugin_test` compares the two on random assignments, so it fails from the moment the
+weight is not 0 until both agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 100.0;`.
-A soft weight may be any number; the monolithic calculators keep soft weights as
-doubles. A hard weight must be whole, because they add the hard level in `int64`.
+A soft weight may be any number; the full recompute keeps soft weights as doubles. A hard
+weight must be whole, because it adds the hard level in `int64`.
 
-**2. One definition of the test.** The six constraints keep the definition of each raw cost in
-`ScoreCalculator`, where the components and both calculators read it. Do the same:
+**2. One definition of the test.** The constraints keep the definition of each raw cost in
+`ScoreCalculator`, where the components and the full recompute read it. Do the same:
 declare `nextToUnavailableDay(schedule, assignmentIndex, employeeIndex)` in
 `cpp/fcs/score/calculation/score_calculator.hpp` next to `unavailableEmployee()`, move the body of
-`nextToDayOff()` to `cpp/fcs/score/calculation/score_calculator.cpp`, and let the component's table call it.
+`violated()` to `cpp/fcs/score/calculation/score_calculator.cpp`, and let `violated()` call it.
 
-**3. The weight and the level**, in `cpp/fcs/score/calculation/monolithic_weights.hpp`: include the header,
-add the level to the second `static_assert`, and read the weight off the component as
-`constexpr double kUnavailabilityBufferWeight = UnavailabilityBufferCost::kDefaultWeight;`.
-
-**4. The term, in both calculators.** `ScoreCalculator::score()` counts
-`nextToUnavailableDay()` in its loop over the seats, next to the two per-seat constraints, and
-adds the count times the weight to `score.soft`. `cpp/fcs/score/calculation/incremental_calculator.cpp`
-keeps a counter (declared in `incremental_calculator.hpp`, set to 0 in `rebuild()`),
-lowers it in `retract()`, adds it in `score()`, and raises it in `insert()`:
+**3. The term**, in `score_calculator.cpp`. At the top, add the level to the second
+`static_assert` and read the weight off the component:
 
 ```cpp
-    if (ScoreCalculator::nextToUnavailableDay(*schedule_, assignmentIndex, employeeIndex))
-        ++nextToUnavailable_;
+constexpr double kUnavailabilityBufferWeight = UnavailabilityBufferCost::kDefaultWeight;
 ```
 
-That is all for a per-seat constraint. The default path ran at 4.26 million steps per second
-with the seventh constraint in it, against 4.36 without: about 2% less, which is also what two
-runs of one build differ by. A constraint about the itinerary needs no counter of its own
-there: once its count is a field of `ItineraryStats`, `refreshEmployee()` and the two
-`score()` functions only carry one more total.
+In `ScoreCalculator::score()`, count it in the loop over the seats, next to the two per-seat
+constraints, and add the count times the weight to `score.soft`:
 
-**5. What else moves.** A constraint that is on by default changes the default set and every
+```cpp
+        if (nextToUnavailableDay(schedule, i, employee)) ++nextToUnavailable;
+```
+
+That is all. The default solve ran at 4.01 million steps per second with the seventh
+constraint in it, against 4.05 without. A constraint about the itinerary has its count in
+`ItineraryStats` already; there `score()` carries one more total.
+
+**4. What else moves.** A constraint that is on by default changes the default set and every
 default score:
 
 - in `fcs_plugin_test.cpp`, the default set listed by hand in `verifyAssemblyBuilder()`
   (`byHand.emplace<UnavailabilityBufferCost>()`) and the catalog row of step 3, now
-  `rowIs<UnavailabilityBufferCost>(rows[6], "unavailabilityBufferCost", Level::Soft, 100.0)`.
-  With these two and the term, `fcs_plugin_test` passes again;
+  `rowIs<UnavailabilityBufferCost>(rows[6], "unavailabilityBufferCost", Level::Soft, 100.0)`;
 - the same row in `test_constraint_info_reports_the_cpp_defaults`:
   `("soft", 100.0, True, False, True)`;
 - the hand-computed scores. One case of `tests/flight_crew_scheduling/cpp/fcs_test.cpp`
   fails, "employeeUnavailabilityCost available (zero)": it flies the day after a day off
   and expected `0hard/0soft`, and now gets `0hard/-100soft`. No other C++ or Python
-  expectation moved. `fcs_test` checks every default constraint by hand against the monolithic
-  score, so give the new one a positive and a zero case there;
+  expectation moved. `fcs_test` checks every default constraint by hand against the full
+  recompute, so give the new one a positive and a zero case there;
 - the tables and the "six" in [README.md](README.md), [python.md](python.md),
-  `constraints.py`, `__init__.py`, `common.hpp`, `incremental_calculator.hpp`, and the
-  lists of constraints in `constraints.hpp`, `score_calculator.hpp` and `_core.pyi`;
+  `constraints.py`, `__init__.py` and `common.hpp`, and the lists of constraints in
+  `constraints.hpp`, `score_calculator.hpp` and `_core.pyi`;
 - the CP-SAT model the benchmark compares against, `external_solver.flight_crew_scheduling`
   in [external-solver](https://github.com/optimaru/external-solver): one plugin per constraint,
   which subclasses the spec of step 2 and adds `build()`. Without it,
@@ -442,39 +423,42 @@ default score:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** A seeded solve with a step limit, without picks and with the defaults
+picked:
 
 ```python
 import time
 
 steps = 2_000_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("get_constraints", get_constraints())):
     schedule = generate_schedule()  # step 1
     config = fc.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    start = time.perf_counter()
+    start = time.process_time()
     fc.solve(schedule, config=config, constraints=picked)
-    seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
+    seconds = time.process_time() - start
+    print(f"{label:16s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
 Both lines end on the same score: same seed, same steps, same scoring. If they differ
-after a change, the two paths no longer score alike. A step is what `stop.step_limit`
-counts; the moves that polish a ruin-and-recreate kick are not counted, on either path.
+after a change, the default assembly and `get_constraints()` no longer agree. A step is what
+`stop.step_limit` counts; the moves that polish a ruin-and-recreate kick are not counted.
 
-| Measured on the generated instance, median of three runs | Steps per second |
+| Measured on the generated instance, median of five runs | Steps per second |
 | --- | --- |
-| default path, six constraints | 4.36 million |
-| assembly, six constraints | 1.57 million |
-| assembly, six + the constraint of step 2 at weight 100 | 1.58 million |
-| assembly, six + the constraint with the table of step 4, at weight 100 | 1.54 million |
-| default path, seven constraints (step 5) | 4.26 million |
-| assembly, seven constraints (step 5) | 1.57 million |
+| default solve, six constraints | 4.05 million |
+| `get_constraints()`, six constraints | 4.20 million |
+| six + the constraint of step 2 at weight 100 | 3.97 million |
+| `get_constraints()` with the constraint at its default weight 0 | 3.94 million |
+| default solve, seven constraints (step 5) | 4.01 million |
 
-Two runs of one build differed by 2 to 3%. The gap between the two paths is real; the
-differences among the assembly rows are not.
+Each state of the tree is its own build of the extension, and the builds took turns so that the
+load of the machine fell on all of them alike. Runs of one build differed by up to 8%, so the
+differences among these rows are noise. The old incremental calculator, measured in the same
+turns, ran the default solve at 4.05 million too, and a solve with the six picked, which it
+did not serve, ran at 1.40 million.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:
@@ -491,21 +475,19 @@ solves the C++ demo instance for 10 seconds and prints every new best. Against C
 `uv run flight-crew-scheduling-compare --seconds 10 --workers 8` in
 `benchmarks/flight-crew-scheduling/cpsat`
 ([README](../../../benchmarks/flight-crew-scheduling/README.md)). Both run the default
-path, so they show a constraint after step 5.
+set, so they show a constraint after step 5.
 
 ## What each step touched
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/fcs/score/constraint/<subject>_cost.hpp` | new | | table | weight, shared test |
+| `cpp/fcs/score/constraint/<subject>_cost.hpp` | new | | | weight, shared test |
 | `cpp/fcs/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/unavailability_buffer_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/flight_crew_scheduling/cpp/fcs_plugin_test.cpp` | | cases, counts | | the default set |
 | `tests/flight_crew_scheduling/test_constraint_specs.py` | | lists | | the row |
 | `docs/use-cases/flight-crew-scheduling/README.md`, `python.md` | | table row | | defaults |
-| `cpp/fcs/score/calculation/score_calculator.hpp`, `cpp/fcs/score/calculation/score_calculator.cpp` | | | | the test, the term |
-| `cpp/fcs/score/calculation/monolithic_weights.hpp` | | | | weight, level |
-| `cpp/fcs/score/calculation/incremental_calculator.hpp`, `cpp/fcs/score/calculation/incremental_calculator.cpp` | | | | the counter |
+| `cpp/fcs/score/calculation/score_calculator.hpp`, `cpp/fcs/score/calculation/score_calculator.cpp` | | | | the test, the weight, the term |
 | `tests/flight_crew_scheduling/cpp/fcs_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/flight-crew-scheduling` | | | | the same constraint, results |
 

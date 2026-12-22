@@ -71,7 +71,7 @@ is a reward and all six are scored by default (`default_enabled`);
 constraints over one employee's itinerary, so `exponent` shapes each employee's raw cost.
 
 The defaults are declared once, as each component's `kDefaultWeight` / `kDefaultLevel`;
-the monolithic calculators read the same constants.
+the full recompute reads the same constants.
 
 Besides `weight`, `level` and `exponent`, every constraint takes `offset` and `clip`
 (keyword-only), and may be picked several times. Each employee's raw cost `x` is shaped as
@@ -106,7 +106,7 @@ start a pair, and all ties at the later end count. first/last also count all tie
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=flight_crew_scheduling
 cmake --build build -j4
 ./build/flight_crew_scheduling/fcs_test         # per-constraint hand checks + random walk + ScoreChecks::Full + pinned
-./build/flight_crew_scheduling/fcs_plugin_test  # plugin assembly == monolith, raw costs by hand, catalog, overrides
+./build/flight_crew_scheduling/fcs_plugin_test  # default assembly == full recompute, raw costs by hand, catalog, overrides
 ./build/flight_crew_scheduling/fcs_demo 10   # the demo instance, 10 s solve
 
 OPTIMARU_USE_CASES=flight_crew_scheduling uv sync      # builds only this use case's C++ extension
@@ -124,14 +124,10 @@ seats, ~50 crew members) and reaches feasible (hard 0) within 10 s.
   `required_skill_cost.hpp`, `flight_conflict_cost.hpp`,
   `transfer_between_two_flights_cost.hpp`, `employee_unavailability_cost.hpp`,
   `first_assignment_not_departing_from_home_cost.hpp`,
-  `last_assignment_not_arriving_at_home_cost.hpp` (+ `common.hpp`);
+  `last_assignment_not_arriving_at_home_cost.hpp` (+ `common.hpp`, with the itineraries they share);
   `optimaru/flight_crew_scheduling/cpp/fcs/constraints.hpp` assembles the default set (`defaultConstraints()`)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/score_calculator.cpp` — full recompute (the reference)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/incremental_calculator.cpp` — before/after hooks, per-crew-member
-  O(delta) incremental scoring
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/monolithic_weights.hpp` — the component defaults both monolithic
-  calculators read, with compile-time checks that the hard weights are whole
-  numbers and the levels match the components
+- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/score_calculator.cpp` — full recompute: the reference the assembly is
+  checked against, and the final score of a default solve
 - `optimaru/flight_crew_scheduling/cpp/fcs/solver.cpp` — engine wrapper (LA + ALNS)
 - `optimaru/flight_crew_scheduling/` — pybind11 package `optimaru.flight_crew_scheduling` (with the pydantic v2 mirror;
   see [`python.md`](python.md) for usage)
@@ -176,7 +172,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 
