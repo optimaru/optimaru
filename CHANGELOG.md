@@ -10,6 +10,42 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **School timetabling has one scoring path.** `solve(table)` without constraints now scores on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator
+  (`CanonicalIncrementalScoreCalculator`,
+  `st/score/calculation/canonical_incremental_calculator.hpp`) is gone. `ScoreCalculator` stays as
+  the full recompute the assembly is checked against, and gives `calculate_score` and the final
+  score. The constraints about classes, teachers and rooms read one shared context,
+  `st::canon::Occupancy`, and every constraint prices a change or a swap before it is made. The
+  default solve makes other choices than before, so a seeded run ends on another timetable: at
+  2 million steps on schools of 6, 15, 30 and 60 classes and 130 seeds it is better on 253 runs,
+  worse on 264 and equal on 3, with the same average score on every size, at 0.96 to 1.08 times the
+  old calculator's steps per second. While hard violations are left the steps are slower: the first
+  400,000 on 30 and 60 classes take 1.3 to 1.4 times the CPU time (0.13 s against 0.10 s), so a
+  solve that is cut off that early does not gain: in the same CPU time it is better on 27 runs and
+  worse on 33. **A solve with picks is much better:** it takes twice the steps per second on 6
+  classes, and on 30 and 60 classes 1 million steps end better on all 32 runs, without a hard
+  violation on 28 of them where the old search left some on all 32; the old search is still behind
+  on 30 of the 32 when it gets more CPU time.
+  Partial timetabling (`unassigned_lessons_cost` on soft) places more: on 30 classes with one day
+  taken out, 2 million steps leave the penalty at 29% of what it was. A soft constraint without a
+  field in `ObjectiveWeights` is scored at its default weight, no longer left out. For components of
+  your own: `slot/slot_constraint.hpp` (`GroupableSlotConstraint`), `slot/slot_delta_group.hpp`,
+  `teacher/teacher_mask_hub.hpp` (`TeacherMaskHub`, `TeacherDayMaskConstraint`),
+  `detail::OwnerDayMasks` and `move/custom/hot_source.hpp` are gone; derive from
+  `SlotLoadConstraint` or `OccupancyMetricConstraint` (`occupancy.hpp`) instead. The quickstart
+  model (`school_timetabling.quickstart`) is not touched. The extending guide is measured again:
+  step 5 adds the term to the full recompute only.
+- **A constraint can name who breaks it** (`core/optimaru/score/constraint/violation_source.hpp`,
+  assignment shape). A constraint that returns a `ViolationSource` from `violation_source()` tells
+  guided moves which places are violated and which entity is behind each;
+  `DecomposedObjective::violating_entity(rng)` draws from those of every hard constraint, and
+  `names_violations()` says whether there is one.
+- **A `BatchMove` can compare several proposals.** `candidates()` says how many times `propose()` is
+  called in a step; the best scored is the move. Without it a step draws one, as before.
+- **A preview on the assignment shape has a number too**: `SharedConstraintContext::preview_pass` is
+  set while the constraints price a change or a batch, so a context can work an answer out once for
+  all of them.
 - **Pickup and delivery has one scoring path.** `solve(plan)` without constraints now scores on the
   default constraint assembly, as a solve with picks does, and its own incremental calculator
   (`PdpIncrementalScoreCalculator`, `pdp/score/calculation/incremental_calculator.hpp`) is

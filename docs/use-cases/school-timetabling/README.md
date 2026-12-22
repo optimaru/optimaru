@@ -28,7 +28,7 @@ st.solve(converted.table, time_limit_seconds=5.0, random_seed=42)
 print(converted.table.score, st.convert_solution(converted)["status"])
 ```
 
-`solve(table, ...)` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`optimaru.school_timetabling.SolverConfig`) and `constraints` (see below), like every use case's `solve`. A request also carries `mode` (`"canonical"`, the default, or `"quickstart"`, the approximate model of `optimaru.school_timetabling.quickstart`), `weights` (the fast path's soft weights) and `initial_solution` (below). The C++ side builds and tests with:
+`solve(table, ...)` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`optimaru.school_timetabling.SolverConfig`) and `constraints` (see below), like every use case's `solve`. A request also carries `mode` (`"canonical"`, the default, or `"quickstart"`, the approximate model of `optimaru.school_timetabling.quickstart`), `weights` (the soft weights of a solve without `constraints=`) and `initial_solution` (below). The C++ side builds and tests with:
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=school_timetabling && cmake --build build -j
@@ -111,8 +111,8 @@ The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/school_timetabling/cpp/st/canonical_solver.hpp` + `optimaru/school_timetabling/cpp/st/canonical_solver.cpp` (the default canonical model; `solver.hpp` is the seven-term quickstart model).
 
 **Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`). `SmartClassSwapMove`, `ReassignMove` and `UnassignMove` live in `optimaru/school_timetabling/cpp/st/move/custom/` and are registered in `optimaru/school_timetabling/cpp/st/canonical_solver.cpp` — add a new move as another file there. A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
+(weights in `Solver::Config`). `SmartClassSwapMove`, `ReassignMove` and `UnassignMove` live in `optimaru/school_timetabling/cpp/st/move/custom/` and are registered in `optimaru/school_timetabling/cpp/st/canonical_solver.cpp` — add a new move as another file there. All three only give lessons new slots, so they are an `optimaru::BatchMove<Timetable>`: `propose()` lists the changes, `candidates()` says how many proposals a step compares, and the engine prices them before anything is written. A move that does more is a
+`optimaru::MoveOperator<…>`. Either is registered with `engine.add_move_operator(...)` next
 to the engine construction in `optimaru/school_timetabling/cpp/st/canonical_solver.cpp`; a ruin for LNS is a
 `RuinOperator` registered with `engine.add_ruin_operator(...)`.
 
@@ -123,7 +123,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

@@ -1,6 +1,6 @@
 # School timetabling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint that is on in every solve.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its seventeen constraints are in [python.md](python.md).
@@ -8,18 +8,17 @@ the model and its seventeen constraints are in [python.md](python.md).
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
-| [2](#2-a-new-constraint-from-two-functions) | Add a constraint, off by default | one header, one line of C++, one Python class |
+| [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, one line of C++, one Python class |
 | [3](#3-check-it) | Prove it right | one C++ test case, the catalog checks in five test files |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight field, the two monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on in every solve | the weight field, the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `specialRoomLastPeriodCost`, the special rooms (lab, gym, music room,
 ...) that lessons take in the last period of a day. It keeps those rooms free at the end of the day
-for the clubs that use them after school. Every snippet below was compiled and run on optimaru 0.5.1
-(the Python calls since brought to the 0.13 API: `solve` on the converted `Timetable`), and every
-figure measured on optimaru 0.4.3; a later change to the solver moves the figures, not the
-steps.
+for the clubs that use them after school. Every snippet below was compiled and run, and every
+figure measured, on the release after 0.19.1, the first with one scoring path; a later change to
+the solver moves the figures, not the steps.
 
 **Two domains, one package.** `optimaru.school_timetabling` holds two independent C++
 domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `score_calculator.cpp`)
@@ -39,29 +38,26 @@ The score is kept per **unit**: one timeslot, with the lessons assigned to it as
 **members**. A move changes one or two lessons, so only the slots they leave and join
 are scored again.
 
-There are two scoring paths:
+Every solve scores on an **assembly**: one component per constraint, `cpp/st/score/constraint/`,
+kept current move by move.
 
 | | `st.solve(table)` | `st.solve(table, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/st/score/calculation/canonical_score_calculator.cpp` and `cpp/st/score/calculation/canonical_incremental_calculator.cpp` | the assembly: one component per constraint, under `cpp/st/score/constraint/` |
 | Constraints | the seventeen, soft weights from `config.cost.weights` | the ones you list, with your knobs |
-| Steps per second | 1.31 million | 0.32 million |
+| Steps per second | 1.36 million | 1.34 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
-The speeds are the M school of `school_timetabling_cpsat/gen_canonical.py` in
-`benchmarks/school-timetabling/cpsat` (12
+The search is the same for both, so a seeded solve with `get_constraints()` ends on the timetable
+of the default solve of the same length. The speeds are the M school of
+`school_timetabling_cpsat/gen_canonical.py` in `benchmarks/school-timetabling/cpsat` (12
 classes, 408 lessons, 34 slots), 2 million steps, one thread of an Apple M4 Max;
 [step 6](#6-measure) has the script. With `constraints=` Python builds a
 `st.DecomposedCalculator` and hands it to `st.Solver(config).solve(table, calculator)`.
 
-For the same timetable the two paths give the same score: `st_canonical_plugin_test`
-checks the default assembly against the monolith on 500 random assignments and 3,000
-random moves, bit for bit. They do not search alike, though. The violation-guided
-lesson choice reads the monolith's hot sets on one path and the assembly's penalized
-slots on the other, so the same seed and step count end on different timetables (on
-the M school after 2 million steps: 1266 on the default path, 1164 on the assembly).
-Each path alone repeats exactly. Steps 1 to 4 work on the assembly. Step 5 moves a
-constraint into the monolithic calculators.
+`ScoreCalculator` (`cpp/st/score/calculation/canonical_score_calculator.cpp`) computes the default
+score from nothing. It gives `calculate_score` and the final score of a default solve, and
+`st_canonical_plugin_test` checks the default assembly against it on 500 random assignments and
+over 3,000 random moves, bit for bit.
 
 ## 1. Change a constraint that exists
 
@@ -105,30 +101,25 @@ print(score(raw, picks))                                   # the score those pic
 The knobs (`weight`, `level`, `exponent`, `offset`, `clip`), picking a constraint twice, and
 partial timetabling (`unassigned_lessons_cost` demoted to soft) are described in
 [`constraints.py`](../../../optimaru/school_timetabling/constraints.py) and
-[python.md](python.md#plugin-constraint-assembly-constraints). On the default path,
+[python.md](python.md#plugin-constraint-assembly-constraints). To change nothing but soft weights,
 `config.cost.weights.teacher_gap_cost = 40` (a request's `weights={"teacher_gap_cost": 40}`)
-changes a soft weight without leaving the fast path. Stop here if the constraint you need is one of the seventeen.
+does it without a list, and keeps the parallel starts. Stop here if the constraint you need is one of the seventeen.
 
-## 2. A new constraint from two functions
+## 2. A new constraint from one function
 
 A constraint is a component: a struct in its own header that returns a **raw cost**, a
 number that is positive for a violation and 0 for none. Weight and level are applied
-by the engine. This use case has no base that asks for one function. The existing
-components sit in families that share state, and a new constraint should not join one by
-accident:
+by the engine. The existing components are of four kinds:
 
-| Family | Base | Members | Shared state |
-| --- | --- | --- | --- |
-| `score/constraint/slot/` | `GroupableSlotConstraint` | the six per-slot constraints (conflicts, disallowed slots, room capacity, avoided and non-preferred periods) | one `SlotDeltaGroup` evaluates all six per member change |
-| `score/constraint/global/` | `MemberChangeGlobalConstraint` | per course, per block group, unassigned lessons, the two structural constraints | own totals, kept in `on_member_changed()` |
-| `score/constraint/teacher/` | `TeacherDayMaskConstraint` | the five per-(teacher, day) mask constraints | one `TeacherMaskHub` per assembly, a shared context that hears each change once; each constraint reads one of its metrics |
-| `score/constraint/class_gap_cost.hpp` | `MemberChangeGlobalConstraint` | `classGapCost` | its own class-day masks |
+| Kind | Base | Members |
+| --- | --- | --- |
+| one lesson on one slot | `CanonUnitConstraint` with `sums_member_facts()` | avoided and non-preferred periods |
+| what a slot takes of a class, a teacher or a room type | `SlotLoadConstraint`, which reads the shared context `Occupancy` | class and teacher conflicts, room capacity, disallowed slots |
+| the shape of a day or a week | `OccupancyMetricConstraint`: one total of `Occupancy` | the five `teacher/` constraints, `classGapCost` |
+| anything else across slots | `MemberChangeGlobalConstraint`: own totals, kept in `on_member_changed()` | per course, per block group, unassigned lessons, the two structural constraints |
 
-The example reads only the slot and the lessons on it, so it is a plain
-`CanonUnitConstraint` with `cost()` and `delta_cost()`. Do not derive it from
-`GroupableSlotConstraint`: `SlotDeltaGroup::add()` knows the six by type, marks the
-group unsupported for anything else, and the engine then drops the group for all six.
-[Step 4](#4-make-it-cheaper-per-move) has the measurement. Four edits:
+The example reads only the slot and the lessons on it, so it is a
+`CanonUnitConstraint`, and `cost()` is all it needs. Four edits:
 
 **1. The component**, `optimaru/school_timetabling/cpp/st/score/constraint/special_room_last_period_cost.hpp`:
 
@@ -158,11 +149,6 @@ struct SpecialRoomLastPeriodCost final : CanonUnitConstraint {
         for (int i : members) rooms += roomsOf(table.lessons[i]);
         return static_cast<double>(rooms);
     }
-    bool supports_delta() const override { return true; }
-    double delta_cost(const Timetable& table, int unit, const std::vector<int>& /*members*/,
-                      int entity) const override {
-        return lastOfDay(table, unit) ? static_cast<double>(roomsOf(table.lessons[entity])) : 0.0;
-    }
 
 private:
     // No later period of the same day exists (days may differ in length).
@@ -185,8 +171,7 @@ private:
 #endif  // ST_SCORE_CONSTRAINT_SPECIAL_ROOM_LAST_PERIOD_COST_HPP
 ```
 
-`delta_cost()` is what one lesson adds to a slot given the other lessons; it must
-equal `cost(with it) - cost(without it)` exactly. The name passed to the base,
+The name passed to the base,
 `"specialRoomLastPeriodCost"`, is the struct name with a lower-case first letter; Python
 derives `special_room_last_period_cost` from it. That one name is the constraint's name in
 every layer: the catalog, `constraint_costs()`, the `penalties` keys and the `weights`
@@ -195,8 +180,8 @@ keys.
 The defaults live in the two constants and nowhere else; Python reads them through
 `st.constraint_info()`. `kDefaultLevel` is `Hard` or `Soft`: this use case has no medium
 level, and `level="medium"` raises `ValueError`. A hard constraint's weight must be a whole
-number, because the monolithic calculators add the hard total in `int64` (a
-`static_assert` in both files checks it once the constraint is in them). Every component
+number, because the full recompute adds the hard total in `int64` (a
+`static_assert` there checks it once the constraint is in it). Every component
 requires `ScoreCalculator::prepare(table)` to have run, hence `requirePrepared` in
 `on_reset()`.
 
@@ -259,16 +244,16 @@ result = st.convert_solution(converted, constraints=picks)
 print(result["penalties"]["special_room_last_period_cost"])
 ```
 
-On the M school that count is 9. A default solve of the same length
-(`constraints=None`) leaves it at 22. The new key is in every result's `penalties`
+On the M school that count is 7. A default solve of the same length
+(`constraints=None`) leaves it at 18. The new key is in every result's `penalties`
 from this step on, which is a change of the response.
 
-The fast path's soft weights, `st.ObjectiveWeights`, have no field for the constraint
-yet; it gets one in [step 5](#5-put-it-on-the-default-path), with its terms in the monolithic
-calculators. Until then the default path does not score it: its `objective_value` weighs the
-count at the component default (0 here), and a request's `weights` refuses any other value for it
-(`ValueError: ['special_room_last_period_cost'] not on the default path`). A solve with
-`constraints=` scores it at the weight you pick, as above.
+`st.ObjectiveWeights`, the soft weights of a solve without `constraints=`, has no field for the
+constraint yet; it gets one in [step 5](#5-turn-it-on-by-default). Until then such a solve scores it
+at the component default (0 here), its `objective_value` weighs the count at the same, and a
+request's `weights` refuses any other value for it (`ValueError:
+['special_room_last_period_cost'] cannot be reweighted here`). A solve with `constraints=` scores
+it at the weight you pick, as above.
 
 ## 3. Check it
 
@@ -332,9 +317,10 @@ st.solve(st.convert_problem(problem).table, time_limit_seconds=5, random_seed=1,
 ```
 
 Run it with the constraint picked at a weight above 0. The parity checks of
-`st_canonical_plugin_test` compare the default assembly with the monolith, where the
-constraint sits at weight 0 and scores nothing, so they do not test it. With `delta_cost()`
-returning 0 on purpose, the call above raised it.
+`st_canonical_plugin_test` compare the default assembly with the full recompute, where the
+constraint sits at weight 0 and scores nothing, so they do not test it. A checked solve makes the
+same moves as an unchecked one: with the same seed and a step limit both end on the same
+timetable.
 
 **The tables and the CP-SAT model.** The constraint table in [python.md](python.md) and
 the file list of "Adding a hard or soft cost" in [README.md](README.md#extending) name
@@ -348,97 +334,87 @@ for like.
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every constraint, one call for the slot a lesson leaves and
-one for the slot it joins, unless the constraint belongs to a compiled group. What that call
-is depends on the constraint:
+Most changes a search tries are rejected. When every constraint can say what a change would cost
+before it is made (a **preview**), the engine writes only the changes it keeps. That holds for one
+lesson (`supports_change_preview()`) and for several at once, a swap or a whole block
+(`supports_batch_preview()`). One constraint that cannot say, such as the example with `cost()`
+alone, sends every move of the solve back to being made, scored and undone. What a constraint is
+asked depends on what it is:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a sum of per-lesson terms on one slot | `CanonUnitConstraint` with `delta_cost()` | one `delta_cost` call | step 2 |
-| one of the six per-slot constraints | `GroupableSlotConstraint`, a branch in `SlotDeltaGroup` | one `evaluate()` for all six | [`slot/slot_delta_group.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/slot/slot_delta_group.hpp) |
-| per course, per block group, per class and day | `MemberChangeGlobalConstraint`: own totals in `on_member_changed()` | what your update costs | [`global/course_max_periods_per_day_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/global/course_max_periods_per_day_cost.hpp) |
-| a metric of a teacher's busy periods in a day | `TeacherDayMaskConstraint` and a new `TeacherMaskHub::Metric` | one fold per mask change, shared by the family | [`teacher/teacher_gap_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_gap_cost.hpp) |
+| a sum of one term per lesson, a fact of the problem | `CanonUnitConstraint` with `delta_cost()` and `sums_member_facts()` | two numbers of a table that all such constraints share | [`slot/avoided_period_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/slot/avoided_period_cost.hpp) |
+| a function of what a slot takes of a class, a teacher or a room type | `SlotLoadConstraint`: `Occupancy::marginal()` and `batched()` with your cost of one count | one count per class, teacher or room of the lesson | [`slot/room_capacity_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/slot/room_capacity_cost.hpp) |
+| a metric of the periods a teacher or a class is busy in | `OccupancyMetricConstraint` and a new `Occupancy::Metric`, folded in `foldTeacherDay()`, `foldTeacherWeek()` or `foldClassDay()` | one fold per day that changes, worked out once for all such constraints | [`teacher/teacher_gap_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_gap_cost.hpp) |
+| anything else across slots | `MemberChangeGlobalConstraint`: own totals in `on_member_changed()`, and previews with `change_preview_cost()` and `batch_preview_cost()` | what your update costs | [`global/course_max_periods_per_day_cost.hpp`](../../../optimaru/school_timetabling/cpp/st/score/constraint/global/course_max_periods_per_day_cost.hpp) |
 
-A unit constraint with `cost()` alone is correct: the engine then recomputes the whole
-slot on every change. `full_assert` (step 3) checks that `delta_cost()` matches it.
-
-Two things cut the cost of the example.
-
-**Compute once per solve.** The facts never change during a solve, so the "last
-period" test and each lesson's room count can be tables. `on_reset()` runs when the
-objective is rebuilt: once at the start of a solve on this assignment-shaped use case,
-and on every step under `full_assert`:
+The example is a sum of one term per lesson, so it can state what one lesson adds:
 
 ```cpp
-    // Two tables per solve: cost() and delta_cost() below are then array reads.
-    void on_reset(const Timetable& table) override {
-        detail::requirePrepared(table);
-        last_.assign(table.slotCount(), 0);
-        lastSlots_.clear();
-        for (int slot = 0; slot < table.slotCount(); ++slot) {
-            if (!lastOfDay(table, slot)) continue;
-            last_[slot] = 1;
-            lastSlots_.push_back(slot);
-        }
-        rooms_.resize(table.lessons.size());
-        for (std::size_t i = 0; i < table.lessons.size(); ++i)
-            rooms_[i] = roomsOf(table.lessons[i]);
-    }
-    // The engine asks this constraint about the last periods only.
-    const std::vector<int>* scoped_units() const override { return &lastSlots_; }
-    double delta_cost(const Timetable& /*table*/, int unit, const std::vector<int>& /*members*/,
+    // What one lesson adds to its slot: a fact of the problem, whoever else is there.
+    bool sums_member_facts() const override { return true; }
+    double delta_cost(const Timetable& table, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
-        return last_[unit] != 0 ? static_cast<double>(rooms_[entity]) : 0.0;
+        return lastOfDay(table, unit) ? static_cast<double>(roomsOf(table.lessons[entity])) : 0.0;
     }
 ```
 
-`cost()` reads the same two tables, and the members `std::vector<char> last_`,
-`std::vector<int> lastSlots_` and `std::vector<std::int64_t> rooms_` follow the two
-helpers of step 2.
+`delta_cost()` must equal `cost(with the lesson) - cost(without it)` exactly, and it must read
+the problem's facts only, not where any lesson is now: the engine looks every term up once, when
+a solve starts, and adds the weighted terms of all such constraints into one table. So the two
+loops of the helpers cost a move nothing. The `full_assert` solve of step 3 checks the delta, and a
+seeded solve ends on the same objective as before (1428 with the constraint at weight 20), as it
+must. In million steps per second on the M school:
 
-**Say which units the constraint can charge.** `scoped_units()` returns the slots the constraint is
-ever non-zero for (here the five last periods of 34), and the engine skips it on all
-others. The skip is exact only if the constraint is 0 outside the list. The list is also the
-set of slots the constraint evaluates, so a pick with `clip=False` and an offset charges only
-those slots.
+| | The constraint at weight 20 |
+| --- | --- |
+| step 2, `cost()` alone | 0.37 |
+| with the delta | 1.30 |
+| the seventeen without it, for reference | 1.34 |
 
-With the constraint at weight 20 the assembly went from 0.376 to 0.388 million steps per
-second, and the solve ended on the same objective (1401), as it must. The gain is small
-because the step-2 loop was short. Two other routes were measured and lost:
+A solve with another constraint visits other timetables, so the last row is a reference, not a
+baseline.
 
-| Assembly on the M school, 2 million steps | default constraints | + the constraint at weight 20 |
-| --- | --- | --- |
-| step 4: table and scope | 0.319 million | 0.388 million |
-| the constraint as a seventh member of `SlotDeltaGroup`, no scope | 0.302 million | 0.361 million |
-| the constraint derived from `GroupableSlotConstraint` without a group branch | 0.233 million | 0.279 million |
+**Name who breaks a hard constraint.** While a hard constraint is violated, the search draws most
+of the lessons it moves from the ones behind a violation. It asks every hard constraint in the
+assembly for them through `violation_source()`: how many places are violated, and a lesson behind
+one of them. `Occupancy` keeps the clashes, the full rooms, the misplaced lessons and the overlong
+days; `courseMaxPeriodsPerDayCost` and `blockAdjacencyCost` keep their own with the same helper,
+`OwnerViolations`. A hard constraint without a source is still solved. The search draws from the
+slots a unit constraint without one is violated on only while no constraint names a place, and
+does not aim at a violated global without one. The example is soft and needs none.
 
-The last row is the trap of step 2: `delta_group_count` drops from 1 to 0 and the six
-per-slot constraints fall back to one call each. `st.default_calculator()` shows the count
-after `score(table)`.
+**A constraint at weight 0 costs a move nothing.** `get_constraints()` now returns eighteen
+constraints, and a solve with them ran at 1.37 million steps per second, as fast as the
+seventeen, even with `cost()` alone.
 
 **Keep raw costs whole numbers.** Every constraint here counts lessons, rooms or periods, so
 sums stay exact and a hard total is never rounded.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`st.solve(table)` must score it, and that path scores with the monolithic calculators:
-more steps per second than the assembly (four times as many on the M school with seed 1,
-1.4 to 3.2 times in the other runs of 0.5.1;
-[python.md](python.md#plugin-constraint-assembly-constraints) has the measurement), and
-the only path that runs parallel starts. `st_canonical_plugin_test` compares the default
-assembly with the monolithic calculators (checks (a), (b), (e) and (g)), so it fails from the moment the weight is
-not 0 until both sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
+follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`st_canonical_plugin_test` compares the two (checks (a), (b), (e) and (g)), so it fails from the
+moment the weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 5.0;`. A
 soft weight may be fractional; a hard one must be whole.
 
-**2. The fast path's weight field.** `config.cost.weights` (a request's `weights`) sets the soft weights of
-the monolithic calculators through `ObjectiveWeights` (`cpp/st/score/calculation/objective_weights.hpp`).
+**2. The weight field.** `config.cost.weights` (a request's `weights`) sets the soft weights of a
+solve without `constraints=` through `ObjectiveWeights`
+(`cpp/st/score/calculation/objective_weights.hpp`).
 Add the field, which reads the default from the component:
 
 ```cpp
     double specialRoomLastPeriodCost = SpecialRoomLastPeriodCost::kDefaultWeight;
+```
+
+then, in `cpp/st/canonical_solver.cpp`, a line in `weightedDefaults()`, which puts the weights on
+the default assembly:
+
+```cpp
+                             .weight("specialRoomLastPeriodCost", weights.specialRoomLastPeriodCost)
 ```
 
 and, in `cpp/bindings.cpp`, the field in `kWeightFields`, an argument of the
@@ -449,37 +425,21 @@ no field.
 
 **3. The full recompute**, `canonical_score_calculator.hpp` and `.cpp`: a `Breakdown`
 member named like the constraint, its term at the end of `Breakdown::softPenalty()`, and the
-count in the room-demand loop of `computeBreakdown()`. Both calculators need the "last
-period" table, so it became a helper, `ScoreCalculator::lastPeriodSlots(table)`, the
-loop of step 2 over every slot.
-
-**4. The incremental calculator**, `canonical_incremental_calculator.hpp` and `.cpp`: a
-running total `lastRooms_` and the table `lastSlot_`, both set in `rebuild()`.
-`insert()` and `retract()` already walk the lesson's room demand for
-`roomCapacityCost`, so the term is one line in each loop, in `insert()`
+count in the room-demand loop of `computeBreakdown()`, with the component's `lastOfDay()` made
+public:
 
 ```cpp
-        if (lastSlot_[slot] != 0) lastRooms_ += demand;
+            if (SpecialRoomLastPeriodCost::lastOfDay(table, s))
+                b.specialRoomLastPeriodCost += lesson.roomTypeDemand[type];
 ```
 
-and in `retract()`:
+The soft total is a sum of doubles and the parity checks compare bit for bit, so keep the order of
+the terms the catalog order. A hard constraint goes into `Breakdown::hardTotal()` instead.
 
-```cpp
-        if (lastSlot_[slot] != 0) lastRooms_ -= demand;
-```
+With these, a default solve with `full_assert=True` passed. It ran at 1.47 million steps per second
+with the eighteenth constraint in it at weight 5.
 
-`score()` adds `w.specialRoomLastPeriodCost * static_cast<double>(lastRooms_)` last, in
-the same order as `softPenalty()`: the soft total is a sum of doubles, and the parity
-checks compare bit for bit. A hard constraint goes into `Breakdown::hardTotal()` and the
-`hard` sum of `score()` instead; the hot sets that guide the default path's lesson
-choice are optional for it.
-
-With these, `ctest` passed again (after the catalog check of step 3 expects weight 5 and
-on by default; `rowIs()` serves now), and a default-path solve with `full_assert=True`
-passed. The default path ran at 1.34 million steps per second with the eighteenth constraint
-in it, and on the M school it left 15 special rooms in the last period instead of 22.
-
-**5. What else moves.** A constraint that is on by default changes every default score. Up
+**4. What else moves.** A constraint that is on by default changes every default score. Up
 to ten Python tests failed, all for one reason: they weigh `penalties` with a hand-written dict
 of default weights that still holds 0 for the constraint (`DEFAULT_WEIGHTS` in
 `test_constraints.py`, the dicts in `test_solve.py`), or expect the opt-in catalog row. The
@@ -507,41 +467,40 @@ Then also:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps with one seed:
 
 ```python
 import time
 
 problem = generate("M")
 steps = 2_000_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("picks", get_constraints())):
     config = st.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    start = time.perf_counter()
     converted = st.convert_problem(problem)
+    start = time.process_time()
     st.solve(converted.table, config=config, constraints=picked)
-    seconds = time.perf_counter() - start
+    seconds = time.process_time() - start
     result = st.convert_solution(converted, constraints=picked)
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  objective {result['objective_value']}")
+    print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  objective {result['objective_value']}")
 ```
 
-Each line repeats its objective run after run. Unlike other use cases, the two lines do
-not end on the same objective (see [how a timetable is scored](#how-a-timetable-is-scored)),
-so compare a path with itself: a change that should not alter the search must leave
-that path's objective as it was. The rate also changes as the search moves on (on the
-default path 100,000 steps ran at 4.6 million per second, 1.6 million steps at 1.0
-million), so compare rates at the same step count and objective.
-The timing includes the conversion of the problem, a few milliseconds.
+Both lines end on the same objective: same seed, same steps, same scoring. Compare two rates only
+when the two solves end on the same objective: then they made the same moves, and the difference is
+the scoring. (The last line is faster only because its search visits other timetables.) The rate also changes as the search moves on, so compare at the same step count. The
+figures are CPU time, the median of five runs. The first three lines made the same moves, and so did
+the next two.
 
-| Measured on the M school, median of three | Steps per second |
+| Measured on the M school, 2 million steps | Million steps per second |
 | --- | --- |
-| default path, seventeen constraints | 1.31 million |
-| assembly, seventeen constraints | 0.32 million |
-| assembly, the constraint of step 2 at weight 20 | 0.376 million |
-| assembly, the constraint with the table and scope of step 4 | 0.388 million |
-| default path, eighteen constraints (step 5) | 1.34 million |
+| default solve, seventeen constraints | 1.36 |
+| picks, seventeen constraints | 1.34 |
+| picks, seventeen constraints and the constraint of step 2 at weight 0 | 1.37 |
+| picks, seventeen constraints and the constraint of step 2 at weight 20 | 0.37 |
+| picks, the same with the delta of step 4 | 1.30 |
+| default solve, eighteen constraints (step 5) | 1.47 |
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare scores
 at the same budget over several seeds, before and after. The canonical domain is
@@ -568,15 +527,14 @@ nothing about a canonical constraint. Partial timetabling is track 3
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/st/score/constraint/<subject>_cost.hpp` | new | | table, scope | weight |
+| `cpp/st/score/constraint/<subject>_cost.hpp` | new | | `delta_cost`, `sums_member_facts` | weight |
 | `cpp/st/canonical_constraints.hpp` | include, `add` | | | |
-| `cpp/st/score/calculation/objective_weights.hpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
+| `cpp/st/score/calculation/objective_weights.hpp`, `cpp/st/canonical_solver.cpp`, `cpp/bindings.cpp`, `_core.pyi` | | | | weight field |
 | `_constraints/special_room_last_period_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/school_timetabling/cpp/st_canonical_plugin_test.cpp` | | case, catalog | | catalog row |
 | `tests/school_timetabling/test_*.py` (four files) | | names, counts, weight dicts | | expected scores |
 | `docs/use-cases/school-timetabling/python.md`, `README.md` | | table row | | defaults |
-| `cpp/st/score/calculation/canonical_score_calculator.cpp` (+ `.hpp`) | | | | the term, the helper |
-| `cpp/st/score/calculation/canonical_incremental_calculator.cpp` (+ `.hpp`) | | | | the term |
+| `cpp/st/score/calculation/canonical_score_calculator.cpp` (+ `.hpp`) | | | | the term |
 | `benchmarks/school-timetabling/cpsat` | | the plugin, `validate.py` | | results |
 
 Moves and the construction heuristic are a different subject: see

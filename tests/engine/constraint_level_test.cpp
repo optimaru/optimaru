@@ -3572,17 +3572,26 @@ void testViolationSources() {
               level == Level::Soft ? "a soft constraint names nobody"
                                    : "a constraint at weight 0 names nobody");
     }
+    // Against a plain list of flags, on more keys than one block holds.
+    constexpr std::size_t kKeys = 5000;
     optimaru::ViolatedKeys keys;
-    keys.reset(4);
-    keys.set(2, true);
-    keys.set(0, true);
-    keys.set(2, true);
-    keys.set(2, false);
-    keys.set(3, true);
-    keys.set(1, false);
-    check(keys.size() == 2 && keys.contains(0) && keys.contains(3) && !keys.contains(2) &&
-                  keys[0] + keys[1] == 3,
-          "ViolatedKeys keeps the violated ones, each once");
+    keys.reset(kKeys);
+    std::vector<char> flags(kKeys, 0);
+    bool agree = keys.size() == 0;
+    for (int round = 0; round < 40; ++round) {
+        for (int i = 0; i < 200; ++i) {
+            const std::size_t key = rng() % kKeys;
+            flags[key] = static_cast<char>(rng() % 2);
+            keys.set(key, flags[key] != 0);
+        }
+        std::size_t index = 0;
+        for (std::size_t key = 0; key < kKeys; ++key) {
+            agree = agree && keys.contains(key) == (flags[key] != 0);
+            if (flags[key] != 0) agree = agree && keys[index++] == static_cast<int>(key);
+        }
+        agree = agree && keys.size() == index;
+    }
+    check(agree, "ViolatedKeys lists the violated keys in ascending order");
     std::printf("\n");
 }
 
@@ -3876,6 +3885,16 @@ void testLowestBit() {
                  optimaru::detail::lowest_bit_by_halving(word) == bit;
     }
     check(ok, "lowest_bit and its portable form agree on every bit");
+    ok = optimaru::bit_count(0) == 0 && optimaru::detail::bit_count_by_halves(0) == 0;
+    for (int round = 0; round < 100; ++round) {
+        const std::uint64_t word = rng() & rng();
+        int count = 0;
+        for (int bit = 0; bit < 64; ++bit) count += static_cast<int>(word >> bit & 1);
+        ok = ok && optimaru::bit_count(word) == count &&
+             optimaru::detail::bit_count_by_halves(word) == count;
+    }
+    ok = ok && optimaru::detail::bit_count_by_halves(~std::uint64_t{0}) == 64;
+    check(ok, "bit_count and its portable form count the set bits");
 }
 
 template <typename S>

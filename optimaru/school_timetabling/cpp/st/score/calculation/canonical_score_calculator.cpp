@@ -181,7 +181,7 @@ Breakdown ScoreCalculator::computeBreakdown(Timetable& table) {
     const int slotCount = table.slotCount();
     const int dayCount = table.dayCount;
 
-    // Occupancy counters (the incremental calculator maintains the same
+    // Occupancy counters (the shared Occupancy maintains the same
     // shapes move by move).
     std::vector<int> classSlotCnt(static_cast<std::size_t>(table.classCount) * slotCount, 0);
     std::vector<int> teacherSlotCnt(static_cast<std::size_t>(table.teacherCount) * slotCount, 0);

@@ -498,9 +498,12 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
 }
 
 // Whether `lesson` sits in a violated place, worked out from the solution: the
-// hard total falls when it is taken out (an unassigned lesson aside).
+// conflicts, the room excess, ... fall when it is taken out.
 bool standsInViolation(Timetable table, int lesson) {
-    const auto placed = [](Breakdown b) { return b.hardTotal() - b.unassignedLessonsCost; };
+    // Taking a lesson out of a whole block breaks it, so the blocks are left out.
+    const auto placed = [](const Breakdown& b) {
+        return b.hardTotal() - b.unassignedLessonsCost - b.blockAdjacencyCost;
+    };
     if (table.lessons[lesson].slot < 0) return false;
     // A broken block may cost as much without this member: any member counts.
     const int group = table.lessons[lesson].blockGroup;
@@ -641,6 +644,27 @@ void verifyFullAssertSolve() {
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
               "solver-reported score == full recompute");
     }
+    std::printf("\n");
+}
+
+// The violation-guided choices read the solution and not how the search came
+// to it: a solve whose moves are priced before they are made and one that
+// makes, checks and undoes every one of them end on the same timetable.
+void verifySameSearchWhenChecked() {
+    const auto solved = [](optimaru::ScoreChecks checks) {
+        Timetable t = buildRandomInstance(/*courseCount*/ 8, /*seed*/ 11);
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(600);
+        config.step_limit = 4000;
+        config.seed = 3;
+        config.score_checks = checks;
+        Solver(config).solve(t);
+        std::vector<int> slots;
+        for (const Lesson& lesson : t.lessons) slots.push_back(lesson.slot);
+        return slots;
+    };
+    check(solved(optimaru::ScoreChecks::Off) == solved(optimaru::ScoreChecks::Full),
+          "the search is the same under ScoreChecks::Full");
     std::printf("\n");
 }
 
@@ -912,6 +936,7 @@ int main() {
     verifySoftConstraints();
     verifyIncremental();
     verifyFullAssertSolve();
+    verifySameSearchWhenChecked();
     verifyBlockScenario();
     verifyMergedLessonScenario();
     verifyTeamTeachingScenario();

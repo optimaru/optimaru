@@ -30,7 +30,8 @@ struct CourseMaxPeriodsPerDayCost final : MemberChangeGlobalConstraint {
         total_ = 0;
         lessonsOf_.assign(static_cast<std::size_t>(table.courseCount), {});
         for (int i = 0; i < lessonCount; ++i) lessonsOf_[courseOf_[i]].push_back(i);
-        crowdedDays_.reset(table, OwnerViolations::Place::Day, lessonsOf_);
+        slotOf_.assign(table.lessons.size(), -1);
+        crowdedDays_.reset(table, OwnerViolations::Place::Day, slotOf_, lessonsOf_);
         for (std::size_t unit = 0; unit < members_per_unit.size(); ++unit) {
             for (int entity : members_per_unit[unit])
                 apply(static_cast<int>(unit), entity, /*joined=*/true);
@@ -87,6 +88,11 @@ private:
         return count_[static_cast<std::size_t>(course) * dayCount_ + day];
     }
     void apply(int unit, int entity, bool joined) {
+        if (joined) {
+            slotOf_[entity] = unit;
+        } else if (slotOf_[entity] == unit) {
+            slotOf_[entity] = -1;
+        }
         const int course = courseOf_[entity];
         const int day = dayOfSlot_[unit];
         int& count = count_[static_cast<std::size_t>(course) * dayCount_ + day];
@@ -102,6 +108,7 @@ private:
     std::vector<int> count_;               // (courseKey, day) -> assigned lessons
     std::int64_t total_ = 0;
     std::vector<std::vector<int>> lessonsOf_;  // courseKey -> its lessons
+    std::vector<int> slotOf_;                  // lesson -> slot (-1 = unassigned)
     OwnerViolations crowdedDays_;
     mutable std::vector<DayChange> changes_;
 };

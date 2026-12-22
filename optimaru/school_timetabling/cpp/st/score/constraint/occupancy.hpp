@@ -79,10 +79,12 @@ class OwnerViolations final : public optimaru::ViolationSource {
 public:
     enum class Place { Slot, Day, Week };
 
-    // `lessonsOf` (per owner) must outlive the source.
-    void reset(const Timetable& table, Place place,
+    // `slotOf` (per lesson, -1 = unassigned) and `lessonsOf` (per owner) are the
+    // caller's, kept current by it, and must outlive the source.
+    void reset(const Timetable& table, Place place, const std::vector<int>& slotOf,
                const std::vector<std::vector<int>>& lessonsOf) {
         table_ = &table;
+        slotOf_ = &slotOf;
         place_ = place;
         lessonsOf_ = &lessonsOf;
         width_ = place == Place::Slot  ? static_cast<std::size_t>(table.slotCount())
@@ -102,21 +104,33 @@ public:
     std::size_t violation_count() const override { return keys_.size(); }
     int violating_entity(std::size_t index, std::mt19937_64& rng) const override {
         const auto key = static_cast<std::size_t>(keys_[index]);
+        const std::vector<int>& lessons = (*lessonsOf_)[key / width_];
         const int place = static_cast<int>(key % width_);
-        int picked = -1;
-        std::uint64_t seen = 0;
-        for (const int lesson : (*lessonsOf_)[key / width_]) {
-            const int slot = table_->lessons[static_cast<std::size_t>(lesson)].slot;
-            if (slot < 0 || (place_ == Place::Slot && slot != place) ||
-                (place_ == Place::Day && table_->dayOfSlot[slot] != place))
-                continue;
-            if (++seen == 1 || rng() % seen == 0) picked = lesson;
-        }
-        return picked;
+        if (place_ == Place::Slot)
+            return pick(lessons, rng, [&](int slot) { return slot == place; });
+        if (place_ == Place::Week) return pick(lessons, rng, [](int slot) { return slot >= 0; });
+        return pick(lessons, rng,
+                    [&](int slot) { return slot >= 0 && table_->dayOfSlot[slot] == place; });
     }
 
 private:
+    // One of the lessons whose slot is `there`, at random; counted first, so
+    // that one draw decides.
+    template <typename There>
+    int pick(const std::vector<int>& lessons, std::mt19937_64& rng, There there) const {
+        const int* slotOf = slotOf_->data();
+        int count = 0;
+        for (const int lesson : lessons) count += there(slotOf[lesson]) ? 1 : 0;
+        if (count == 0) return -1;
+        int left = count == 1 ? 0 : static_cast<int>(rng() % static_cast<std::uint64_t>(count));
+        for (const int lesson : lessons) {
+            if (there(slotOf[lesson]) && left-- == 0) return lesson;
+        }
+        return -1;
+    }
+
     const Timetable* table_ = nullptr;
+    const std::vector<int>* slotOf_ = nullptr;
     const std::vector<std::vector<int>>* lessonsOf_ = nullptr;
     Place place_ = Place::Slot;
     std::size_t width_ = 1;
@@ -225,12 +239,12 @@ public:
         week_.assign(static_cast<std::size_t>(table.teacherCount), 0);
         totals_.fill(0);
         using Place = OwnerViolations::Place;
-        classClashes_.reset(table, Place::Slot, classes_.lessonsOf());
-        teacherClashes_.reset(table, Place::Slot, teachers_.lessonsOf());
-        fullRooms_.reset(table, Place::Slot, rooms_.lessonsOf());
-        longDays_.reset(table, Place::Day, teachers_.lessonsOf());
-        longRuns_.reset(table, Place::Day, teachers_.lessonsOf());
-        longWeeks_.reset(table, Place::Week, teachers_.lessonsOf());
+        classClashes_.reset(table, Place::Slot, slotOf_, classes_.lessonsOf());
+        teacherClashes_.reset(table, Place::Slot, slotOf_, teachers_.lessonsOf());
+        fullRooms_.reset(table, Place::Slot, slotOf_, rooms_.lessonsOf());
+        longDays_.reset(table, Place::Day, slotOf_, teachers_.lessonsOf());
+        longRuns_.reset(table, Place::Day, slotOf_, teachers_.lessonsOf());
+        longWeeks_.reset(table, Place::Week, slotOf_, teachers_.lessonsOf());
         misplaced_.reset(lessons);
         slotOf_.assign(lessons, -1);
         pass_ = 0;
@@ -389,9 +403,12 @@ private:
         const int after = bits::popcount(change.after);
         totals[kMaxPeriods] += ScoreCalculator::max0(after - limits.maxPerDay) -
                                ScoreCalculator::max0(before - limits.maxPerDay);
-        totals[kMaxConsecutivePeriods] +=
-                ScoreCalculator::runExcessOf(change.after, limits.maxConsecutive) -
-                ScoreCalculator::runExcessOf(change.before, limits.maxConsecutive);
+        // No run is longer than the day's busy periods.
+        if (after > limits.maxConsecutive || before > limits.maxConsecutive) {
+            totals[kMaxConsecutivePeriods] +=
+                    ScoreCalculator::runExcessOf(change.after, limits.maxConsecutive) -
+                    ScoreCalculator::runExcessOf(change.before, limits.maxConsecutive);
+        }
         totals[kGap] +=
                 ScoreCalculator::gapOf(change.after) - ScoreCalculator::gapOf(change.before);
         const int workday = (change.after != 0 ? 1 : 0) - (change.before != 0 ? 1 : 0);
@@ -417,6 +434,19 @@ private:
     // The days whose busy periods the moves change for the owners of `loads`.
     void collectDays(const SlotLoads& loads, const std::vector<std::uint16_t>& masks,
                      const optimaru::EntityMove* moves, int count) const {
+        days_.clear();
+        if (count == 1) {
+            // A lesson's owners are distinct, so each change stands alone.
+            const optimaru::EntityMove& move = moves[0];
+            for (const SlotLoads::Share& share : loads.of(move.entity)) {
+                const std::size_t first = days_.size();
+                if (move.from_unit >= 0 && loads.at(share.owner, move.from_unit) == share.amount)
+                    flip(masks, share.owner, move.from_unit, first);
+                if (move.to_unit >= 0 && loads.at(share.owner, move.to_unit) == 0)
+                    flip(masks, share.owner, move.to_unit, first);
+            }
+            return;
+        }
         net_.clear();
         for (int i = 0; i < count; ++i) {
             for (const SlotLoads::Share& share : loads.of(moves[i].entity)) {
@@ -424,23 +454,24 @@ private:
                 if (moves[i].to_unit >= 0) addNet(share.owner, moves[i].to_unit, share.amount);
             }
         }
-        days_.clear();
         for (const Net& net : net_) {
             if (net.amount == 0) continue;
             const int now = loads.at(net.owner, net.slot);
-            if ((now > 0) == (now + net.amount > 0)) continue;
-            const int day = slotDay_[net.slot];
-            DayChange* found = nullptr;
-            for (DayChange& change : days_) {
-                if (change.owner == net.owner && change.day == day) found = &change;
-            }
-            if (found == nullptr) {
-                const std::uint16_t mask = masks[dayCell(net.owner, day)];
-                days_.push_back({net.owner, day, mask, mask});
-                found = &days_.back();
-            }
-            found->after = static_cast<std::uint16_t>(found->after ^ slotBit_[net.slot]);
+            if ((now > 0) != (now + net.amount > 0)) flip(masks, net.owner, net.slot, 0);
         }
+    }
+    // A period of the owner turns busy or free: its day is one entry of days_,
+    // looked for from `first` on.
+    void flip(const std::vector<std::uint16_t>& masks, int owner, int slot,
+              std::size_t first) const {
+        const int day = slotDay_[slot];
+        for (std::size_t i = first; i < days_.size(); ++i) {
+            if (days_[i].owner != owner || days_[i].day != day) continue;
+            days_[i].after = static_cast<std::uint16_t>(days_[i].after ^ slotBit_[slot]);
+            return;
+        }
+        const std::uint16_t mask = masks[dayCell(owner, day)];
+        days_.push_back({owner, day, mask, static_cast<std::uint16_t>(mask ^ slotBit_[slot])});
     }
     void preview(const optimaru::EntityMove* moves, int count) const {
         change_.fill(0);

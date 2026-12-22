@@ -33,7 +33,7 @@ struct BlockAdjacencyCost final : MemberChangeGlobalConstraint {
             for (int entity : members_per_unit[unit]) slotOf_[entity] = static_cast<int>(unit);
         }
         violation_.assign(table.blockGroupCount, 0);
-        broken_.reset(table, OwnerViolations::Place::Week, table.blockMembers);
+        broken_.reset(table, OwnerViolations::Place::Week, slotOf_, table.blockMembers);
         total_ = 0;
         for (int group = 0; group < table.blockGroupCount; ++group) refresh(table, group);
     }

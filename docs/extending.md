@@ -78,7 +78,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). School timetabling still has an `incremental_calculator.cpp` next to it that its default solve scores on; every other use case solves on the constraint assembly |
+| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Every use case solves on the constraint assembly; only school timetabling's quickstart model, which has no constraint registry, scores on an `incremental_calculator.cpp` of its own |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -306,6 +306,9 @@ While every constraint can price a batch before it is made (*Change previews*, u
 [The component](#2-the-component)), a rejected `BatchMove` never touches the solution; otherwise it
 is written and undone like any other. Facility location's three moves are the examples
 ([`fl/move/custom/close_facility_move.hpp`](../optimaru/facility_location/cpp/fl/move/custom/close_facility_move.hpp)).
+A move that compares several proposals and makes the best also writes `candidates()`: called once at
+the start of a step, it draws what the proposals share and returns how many to compare
+([`st/move/custom/smart_class_swap.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap.hpp)).
 A move that has to see the score between its own writes stays a `MoveOperator`.
 
 The contract of a `MoveOperator` (a `BatchMove` has only the points on `rng` and on
@@ -808,6 +811,18 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   A global writes `batch_preview_cost(solution, moves, count)`. `LoadConstraint` answers both. An
   assembly with a compiled delta group, or with one constraint that has not opted in, writes and
   undoes such moves, and still previews single changes.
+- **Naming who breaks a hard constraint (assignment shape, optional).** A guided move or an
+  `entity_hint` asks `DecomposedObjective::violating_entity(rng)` for an entity behind a hard
+  violation, and `names_violations()` whether there is one. The objective draws one place at random
+  from those the hard constraints name: a constraint returns a `ViolationSource` from
+  `violation_source()`, which counts its violated places and names an entity of each
+  ([`score/constraint/violation_source.hpp`](../core/optimaru/score/constraint/violation_source.hpp)).
+  Keep the places in a `ViolatedKeys`, updated next to the cost; it lists them in ascending order, so
+  the draw does not depend on how the search came to the solution. While no constraint names a
+  place, the objective draws a member of a unit whose hard cost is above 0: a unit constraint
+  without a source then still guides, a global without one does not. School timetabling's `Occupancy`
+  ([`st/score/constraint/occupancy.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/occupancy.hpp))
+  names the clashes, the full rooms and the overlong days.
 - **Rewards and structural constraints.** A reward sets `reward = true;` in its
   constructor (its raw cost must be `<= 0`, and it can never be hard). A
   structural constraint that must keep its level sets `level_flippable = false;`.
@@ -857,8 +872,8 @@ off this assembly. You then choose between two kinds of constraint:
   `default_enabled=False`. Vehicle routing's `LatencyCost` and
   `RouteDurationCost` work this way. A unit constraint at weight 0 costs a move
   nothing: the engine leaves it out of every move, costs it at a reset, and
-  costs it again when `constraint_costs()` reports it (school timetabling and
-  employee scheduling still evaluate one that is compiled into a shared delta
+  costs it again when `constraint_costs()` reports it (employee
+  scheduling still evaluates one that is compiled into a shared delta
   group with the rest of its group; for a global, see
   `idle_at_weight_zero()` in step 2). This is the right choice for most new
   constraints, and step 4 doesn't apply.
@@ -878,8 +893,7 @@ reference `<ns>_plugin_test` checks the default assembly against, bit for bit. A
 cost there, multiplied by the component's `kDefaultWeight` (read the constant; don't copy the
 number): the test fails until both sides match.
 
-School timetabling still solves without picks on an incremental calculator of its own,
-`incremental_calculator.cpp`; there the cost goes into both calculators. Step 5 of a use case's extending guide
+Step 5 of a use case's extending guide
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one) says what else changes.
 
 ### 5. The Python spec
@@ -1188,7 +1202,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in the full recompute, `score_calculator.cpp` (vehicle routing has none; school timetabling has an `incremental_calculator.cpp` to follow too)
+- [ ] if on by default: the same cost in the full recompute, `score_calculator.cpp` (vehicle routing has none)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

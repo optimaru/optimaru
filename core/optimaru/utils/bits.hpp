@@ -20,6 +20,13 @@ inline int lowest_bit_by_halving(std::uint64_t word) {
     }
     return index;
 }
+// bit_count() in halves, likewise.
+inline int bit_count_by_halves(std::uint64_t word) {
+    word -= (word >> 1) & 0x5555555555555555u;
+    word = (word & 0x3333333333333333u) + ((word >> 2) & 0x3333333333333333u);
+    word = (word + (word >> 4)) & 0x0f0f0f0f0f0f0f0fu;
+    return static_cast<int>((word * 0x0101010101010101u) >> 56);
+}
 }  // namespace detail
 
 // The index of the lowest set bit; `word` must not be 0. C++17 has no <bit>.
@@ -28,6 +35,15 @@ inline int lowest_bit(std::uint64_t word) {
     return __builtin_ctzll(word);
 #else
     return detail::lowest_bit_by_halving(word);
+#endif
+}
+
+// How many bits are set.
+inline int bit_count(std::uint64_t word) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_popcountll(word);
+#else
+    return detail::bit_count_by_halves(word);
 #endif
 }
 
