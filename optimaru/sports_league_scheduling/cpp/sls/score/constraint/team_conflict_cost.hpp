@@ -65,7 +65,7 @@ protected:
         for (int other : homeHosts) {
             if (other != matchIndex && schedule.matches[other].awayTeam == match.awayTeam) ++both;
         }
-        for (int other : homeVisits) {
+        for (int other : homeVisits) {  // the match itself is never one of them
             if (schedule.matches[other].homeTeam == match.awayTeam) ++both;
         }
         return withHome + withAway - both;

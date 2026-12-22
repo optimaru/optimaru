@@ -78,9 +78,12 @@ void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
 // assembly is violated it stands down (-1, a uniform pick).
 class CostliestMatch {
 public:
-    CostliestMatch(const DecomposedCalculator& calculator, const RoundBuckets& buckets,
+    CostliestMatch(DecomposedCalculator& calculator, const RoundBuckets& buckets,
                    std::size_t matchCount)
-        : buckets_(&buckets), matchCount_(matchCount) {
+        : calculator_(&calculator), buckets_(&buckets), matchCount_(matchCount) {
+        for (const auto& constraint : calculator.unit_constraint_list()) {
+            hardUnits_ |= constraint->is_hard() && constraint->weight != 0.0;
+        }
         for (const auto& constraint : calculator.global_constraint_list()) {
             if (constraint->is_hard() && constraint->weight != 0.0)
                 hard_.push_back(constraint.get());
@@ -90,9 +93,7 @@ public:
     int operator()(std::mt19937_64& rng, int sample) const {
         const auto matchCount = static_cast<std::uint64_t>(matchCount_);
         if (matchCount == 0) return -1;
-        for (const auto* constraint : hard_) {
-            if (constraint->cost() > 0.0) return -1;
-        }
+        if (infeasible()) return -1;
         int best = static_cast<int>(rng() % matchCount);
         for (int i = 1; i < sample; ++i) {
             const int candidate = static_cast<int>(rng() % matchCount);
@@ -102,8 +103,21 @@ public:
     }
 
 private:
+    // The hard constraints of the default assembly are globals, which know
+    // their totals. A hard unit constraint (a pick) keeps none, so the score
+    // is asked then.
+    bool infeasible() const {
+        if (hardUnits_) return calculator_->score().hard < 0;
+        for (const auto* constraint : hard_) {
+            if (constraint->cost() > 0.0) return true;
+        }
+        return false;
+    }
+
+    DecomposedCalculator* calculator_;
     const RoundBuckets* buckets_;
     std::size_t matchCount_;
+    bool hardUnits_ = false;
     std::vector<const optimaru::GlobalConstraint<LeagueSchedule>*> hard_;
 };
 
@@ -117,8 +131,9 @@ void search(const Solver::Config& config, LeagueSchedule& schedule,
     // context (an assembly with no per-match or round-index pair constraint has
     // none, and no guidance), kept from the reset at solve start on.
     RoundBuckets* buckets = calculator.shared_context<RoundBuckets>();
-    if (config.costliest_match_sample > 1 && buckets != nullptr) {
-        buckets->trackMatchCosts();
+    const bool guided = config.costliest_match_sample > 1 && buckets != nullptr;
+    if (guided) {
+        buckets->trackMatchCosts(true);
         const auto costliest = std::make_shared<const CostliestMatch>(calculator, *buckets,
                                                                       schedule.matches.size());
         const int sample = config.costliest_match_sample;
@@ -131,6 +146,8 @@ void search(const Solver::Config& config, LeagueSchedule& schedule,
     optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
     engine.solve(schedule, calculator);
+    // The caller keeps the calculator, and only the guidance reads the costs.
+    if (guided) buckets->trackMatchCosts(false);
 }
 
 }  // namespace

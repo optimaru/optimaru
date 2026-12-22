@@ -175,7 +175,7 @@ struct MatchTerm {
 // (visiting), usually one or none. The round-index pair constraints read these
 // lists.
 //
-// On request (trackMatchCosts, before the calculator's reset) it also keeps
+// On request (trackMatchCosts, which the next reset applies) it also keeps
 // each match's guidance cost: what the match carries of the assembly's soft
 // constraints at their weights, its own terms plus every pair term it takes
 // part in, credited to both matches of the pair. The solver's guided selection
@@ -186,7 +186,7 @@ class RoundBuckets final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "sls.round_buckets";
 
-    void trackMatchCosts() { tracking_ = true; }
+    void trackMatchCosts(bool tracking) { tracking_ = tracking; }
     bool tracksMatchCosts() const { return tracking_; }
     void addMatchTerm(const MatchTerm& term, const optimaru::ConstraintMetadata& metadata) {
         terms_.push_back({&term, &metadata, 0.0});
@@ -283,6 +283,8 @@ private:
     bool tracking_ = false;
     std::vector<Term> terms_;      // every per-match term bound to this context
     std::vector<Term> liveTerms_;  // the soft ones at a non-zero weight, while tracking
+    // Exact at whole weights; at fractional ones it carries the rounding of its
+    // updates, which only the guidance sees.
     std::vector<double> matchCost_;
 };
 
