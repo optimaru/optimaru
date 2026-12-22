@@ -200,9 +200,10 @@ class SolverConfig:
         nearby_probability: float
         """Probability of drawing the swap partner from the nearby neighbors."""
         costliest_match_sample: int
-        """Random sample size when picking a match to move — the one with the largest current
-        travel penalty among them is chosen (tournament selection). 1 means uniform random.
-        While infeasible it automatically falls back to uniform random."""
+        """Random sample size when picking a match to move — the one that carries the most of
+        the soft constraints at their weights (the caller's constraints when given) is chosen
+        (tournament selection). 1 means uniform random.
+        While a hard constraint is violated it falls back to uniform random."""
 
     selection: Selection
     """What a small move moves: nearby candidates and this use case's hints."""

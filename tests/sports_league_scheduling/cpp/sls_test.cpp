@@ -13,11 +13,11 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sls/constraints.hpp"
 #include "sls/model/domain.hpp"
-#include "sls/score/calculation/incremental_calculator.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -306,9 +306,12 @@ void verifyConstraints() {
         check(expected.hard == -1, "the reversed fixture on the next index still counts");
         check(dates.maxRoundIndex == 5 && dates.roundIndexExists.size() == 6,
               "date-like round indices keep the tables dense");
-        SportsLeagueIncrementalScoreCalculator calculator;
+        ScoreCalculator::prepare(dates);
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         calculator.rebuild(dates);
-        check(calculator.score() == actual, "incremental agrees on date-like round indices");
+        check(calculator.score() == actual,
+              "the default assembly agrees on date-like round indices");
     }
 
     // A round outside the rounds list is refused, and so is a schedule whose
@@ -360,15 +363,22 @@ LeagueSchedule buildRandomInstance(int matchCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
+// (b) The default assembly's score == full recompute across a random walk of
+// change and swap moves (including unassignments), driven through the Editor
+// so the before/set/after hook contract is exercised exactly like in the
+// engine.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     LeagueSchedule s = buildRandomInstance(/*matchCount*/ 40, /*seed*/ 7);
 
-    SportsLeagueIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(s);  // the components require it
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    // The guided selection's per-match cost, kept up by the shared context.
+    RoundBuckets* buckets = calc.shared_context<RoundBuckets>();
+    check(buckets != nullptr, "the default assembly has the round buckets");
+    buckets->trackMatchCosts(true);
     optimaru::Editor<LeagueSchedule> editor(s, calc);
     LeagueSchedule shadow = s;
 
@@ -406,23 +416,78 @@ void verifyIncremental() {
                             incremental.str().c_str(), full.str().c_str());
             }
         }
-        // The per-match guidance signal must track the same deltas: summed
-        // over all matches it is the (weighted) soft total with the three
-        // hop-pair terms counted twice (once per match of each pair).
+        // The per-match guidance signal, summed over all matches, is the
+        // (weighted) soft total with the three hop-pair terms counted twice
+        // (once per match of each pair).
         const Breakdown b = ScoreCalculator::computeBreakdown(shadow);
         const std::int64_t expectedCost = b.softTotal() +
                                           kSoftWeight<HomeToAwayHopCost> * b.homeToAwayHopCost +
                                           kSoftWeight<AwayToAwayHopCost> * b.awayToAwayHopCost +
                                           kSoftWeight<AwayToHomeHopCost> * b.awayToHomeHopCost;
-        std::int64_t actualCost = 0;
-        for (int i = 0; i < matchCount; ++i) actualCost += calc.matchCost(i);
+        double trackedCost = 0.0;
+        for (int i = 0; i < matchCount; ++i) trackedCost += buckets->matchCost(i);
+        const auto actualCost = static_cast<std::int64_t>(trackedCost);
         if (actualCost != expectedCost && ++costMismatches <= 3) {
             std::printf("  COST MISMATCH @step %d: sum=%lld expected=%lld\n", step,
                         static_cast<long long>(actualCost), static_cast<long long>(expectedCost));
         }
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(mismatches == 0,
+          std::to_string(steps) + " random moves, default assembly == full recompute");
     check(costMismatches == 0, "per-match travel cost tracks the soft breakdown");
+    std::printf("\n");
+}
+
+// The same per-match cost on a caller's assembly: reweighted, dropped and
+// re-levelled constraints count at the weights and levels they are given, and
+// a hard unit constraint sends the guidance back to uniform picks.
+void verifyPickedMatchCosts() {
+    std::printf("== (b2) Per-match cost of a caller's constraints ==\n");
+    LeagueSchedule s = buildRandomInstance(/*matchCount*/ 40, /*seed*/ 11);
+    ScoreCalculator::prepare(s);
+    const auto picksInto = [](DecomposedCalculator& calculator) {
+        ConstraintAssembly picks = defaultConstraints();
+        picks.weight("awayToAwayHopCost", 3.0)
+                .weight("homeToAwayHopCost", 0.0)
+                .soft("teamConflictCost")
+                .weight("teamConflictCost", 5.0)
+                .hard("workdayClassicMatchesCost");
+        picks.into(calculator);
+    };
+    DecomposedCalculator calc;
+    picksInto(calc);
+    RoundBuckets* buckets = calc.shared_context<RoundBuckets>();
+    buckets->trackMatchCosts(true);
+    optimaru::Editor<LeagueSchedule> editor(s, calc);
+
+    std::mt19937_64 rng(321);
+    int mismatches = 0;
+    for (int step = 0; step < 2000; ++step) {
+        const int match = static_cast<int>(rng() % s.matches.size());
+        editor.assign(match, static_cast<int>(rng() % (s.rounds.size() + 1)) - 1);
+        LeagueSchedule shadow = s;
+        const Breakdown b = ScoreCalculator::computeBreakdown(shadow);
+        const std::int64_t expected =
+                b.startToAwayHopCost + b.awayToEndHopCost +
+                2 * (3 * b.awayToAwayHopCost + b.awayToHomeHopCost + 5 * b.teamConflictCost);
+        double tracked = 0.0;
+        for (std::size_t i = 0; i < s.matches.size(); ++i) {
+            tracked += buckets->matchCost(static_cast<int>(i));
+        }
+        if (tracked != static_cast<double>(expected)) ++mismatches;
+    }
+    check(mismatches == 0, "2000 moves: the cost follows the caller's weights and levels");
+
+    LeagueSchedule solved = buildRandomInstance(/*matchCount*/ 40, /*seed*/ 11);
+    Solver::Config config;
+    config.seed = 5;
+    config.step_limit = 5000;
+    config.score_checks = optimaru::ScoreChecks::Full;
+    DecomposedCalculator solveCalc;
+    picksInto(solveCalc);
+    Solver(config).solve(solved, solveCalc);
+    check(!solveCalc.shared_context<RoundBuckets>()->tracksMatchCosts(),
+          "a guided solve with a hard unit constraint, and the tracking off after it");
     std::printf("\n");
 }
 
@@ -497,6 +562,7 @@ void verifyFeasibleSolve() {
 int main() {
     verifyConstraints();
     verifyIncremental();
+    verifyPickedMatchCosts();
     verifyFullAssertSolve();
     verifyFeasibleSolve();
 

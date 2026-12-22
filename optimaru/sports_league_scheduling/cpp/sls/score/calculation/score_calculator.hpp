@@ -35,8 +35,8 @@ struct Breakdown {
 
 // The ten sports-league-scheduling constraints.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute: the final score of a default solve, and the
+// reference the default assembly is checked against in the tests.
 //
 // Constraints (Score; round adjacency is by Round::index), each at
 // its component's default weight:

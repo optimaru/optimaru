@@ -94,8 +94,8 @@ def test_list_constraints_matches_the_spec_names():
         assert spec.name in available
 
 
-def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring."""
+def test_default_constraints_reproduce_the_full_recompute():
+    """A cost function assembled from all default specs must equal ``calculate_score``."""
     schedule = build_schedule()
     sl.solve(schedule, time_limit_seconds=0.6, random_seed=1, constraints=get_constraints())
     recomputed = sl.calculate_score(schedule)

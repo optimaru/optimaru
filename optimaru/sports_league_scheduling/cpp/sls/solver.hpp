@@ -11,8 +11,7 @@
 namespace sls {
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/.
-// It wires up the
-// incremental score calculator and delegates solving to
+// It assembles the default constraints and delegates solving to
 // optimaru::Solver<LeagueSchedule>, with the engine's built-in change/swap
 // moves and adaptive ruin-and-recreate (ALNS) enabled.
 class Solver {
@@ -45,10 +44,9 @@ public:
 
         // Travel-guided entity selection: every move picks this many random
         // matches and moves the one currently carrying the most travel (plus
-        // classic-match) penalty — tournament selection on the incremental
-        // calculator's per-match soft cost. 1 (or 0) selects uniformly.
-        // The guidance stands down while the solution is infeasible (see
-        // SportsLeagueIncrementalScoreCalculator::costliestMatch).
+        // classic-match) penalty — tournament selection on the per-match soft
+        // cost the RoundBuckets context keeps. 1 (or 0) selects uniformly.
+        // The guidance stands down while the solution is infeasible.
         int costliest_match_sample = 4;
     };
 
@@ -66,12 +64,10 @@ public:
     // the calculator is left primed on the final solution, so
     // constraint_totals() explains exactly that score.
     //
-    // Two knobs do not apply on this path: parallel_solver_count (the
-    // caller-owned calculator cannot be cloned across workers) and
-    // costliest_match_sample (the travel-guided entity recommender reads the
-    // monolithic calculator's per-match travel costs). The search is the
-    // engine's construction heuristic + late-acceptance local search + ALNS
-    // kicks.
+    // One knob does not apply on this path: parallel_solver_count (the
+    // caller-owned calculator cannot be cloned across workers). The search is
+    // the default solve's, costliest_match_sample included: a match's cost is
+    // then what it carries of the caller's soft constraints at their weights.
     void solve(LeagueSchedule& schedule, optimaru::DecomposedObjective<LeagueSchedule>& calculator);
 
 private:

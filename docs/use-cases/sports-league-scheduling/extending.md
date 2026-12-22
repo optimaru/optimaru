@@ -1,6 +1,6 @@
 # Sports league scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its ten constraints are in the [guide](README.md).
@@ -11,14 +11,14 @@ the model and its ten constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | three C++ test cases, five checks that count or list the catalog |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `workdayAwayTripCost`, the kilometres between the two teams' homes for
 every match played in a round that is neither a weekend nor a holiday. It moves the long away trips
-to the weekends. Every snippet below was compiled and run, and every figure measured, on optimaru
-0.4.3; the paragraph on weight 0 of step 4 and the first four rows of the table of step 6 on
-0.5.1. A later change to the solver moves the figures, not the steps.
+to the weekends. Every snippet below was compiled and run, and every figure measured, on the
+release after 0.19.1, the first with one scoring path. A later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 
@@ -29,25 +29,26 @@ matches, so only the rounds they leave and join are scored again. Most constrain
 compare matches on the same or the next round index (`Round.index`), which no single
 unit owns: three of the ten constraints keep one cost per round, seven keep one total.
 
-There are two scoring paths, and they give the same score for the same schedule
-(`sls_plugin_test` checks it on 500 random assignments):
+Every solve scores on an **assembly**: one component per constraint, `cpp/sls/score/constraint/`,
+kept current move by move.
 
 | | `sl.solve(schedule)` | `sl.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/sls/score/calculation/score_calculator.cpp` and `cpp/sls/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/sls/score/constraint/` |
 | Constraints | the ten, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.6 million | 1.3 million |
+| Steps per second | 3.30 million | 3.20 million |
 | Parallel starts | `parallel_solver_count` | one start |
-| The match a move takes | the costliest of `selection.costliest_match_sample` random ones (4) | a random one |
 
-The last row is why the two paths do not make the same moves: the default path
-reads what each match costs off the monolithic calculator and moves the expensive
-ones first. With `config.selection.costliest_match_sample = 1` it draws like the
-assembly, and a seeded solve of the same length then ends on the same score on both.
+The search is the same for both. Each move takes the costliest of
+`selection.costliest_match_sample` random matches (4), a match's cost being what it carries of
+the soft constraints at their weights, yours included. A seeded solve with
+`get_constraints()` therefore ends on the score of the default solve of the same length.
 
 The speeds are the demo league (14 teams, 32 rounds, 182 matches), 5 million steps,
-one thread of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work
-on the assembly. Step 5 moves a constraint to the monolithic calculators.
+one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
+
+`ScoreCalculator` (`cpp/sls/score/calculation/score_calculator.cpp`) computes the default score from
+nothing. It gives `calculate_score` and the final score of a default solve, and `sls_plugin_test`
+checks the default assembly against it on 500 random assignments.
 
 ## 1. Change a constraint that exists
 
@@ -105,7 +106,7 @@ has a base for each kind of constraint. Pick the base by what the constraint com
 | The constraint is | Base | You write |
 | --- | --- | --- |
 | a sum of one term per match, read off the match and its own round | `PerMatchConstraint` | `matchCost(schedule, unit, matchIndex)` |
-| a sum over pairs of matches on the same or the next round index | `RoundIndexPairConstraint` | `marginal(schedule, matchIndex, index)` |
+| a sum over pairs of matches on the same or the next round index | `RoundIndexPairConstraint` | `forEachPair(schedule, matchIndex, index, sink)` |
 | a penalty on a team's run of home (or away) round indices | `TeamSideRunConstraint` | `teamOf(match)` |
 | anything else | `optimaru::MemberChangeGlobalConstraint<LeagueSchedule>` | `reset()`, `on_member_changed()`, `cost()` |
 
@@ -167,7 +168,7 @@ the constraint in the comment above `defaultConstraints()`, and add one line at 
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 The catalog lists the unit constraints first and the globals after them, each group
 in `emplace` order, so the constraint is the fourth name of `sl.list_constraints()`.
 
@@ -221,13 +222,14 @@ sl.solve(schedule, config=config, constraints=picks)
 print(sum(sl.constraint_costs(schedule, picks)["workday_away_trip_cost"]["costs"]))
 ```
 
-On the demo league that sum is 130,898 km. A default solve of the same length
-(`constraints=None`) leaves it at 146,540 km. Only 9 of the 32 rounds are weekends,
+On the demo league that sum is 127,370 km. A default solve of the same length
+(`constraints=None`) leaves it at 143,522 km. Only 9 of the 32 rounds are weekends,
 so most trips stay on workdays whatever the weight.
 
 What the base gave you: `cost()` of a round is the sum of `matchCost` over its
-matches, and when a match moves the engine calls `matchCost` once for the round it
-leaves and once for the round it joins. The constraint is already incremental.
+matches, and a move asks `matchCost` once for the round a match leaves and once for the
+round it joins, before the match is moved. The constraint is already incremental. The base also adds
+the term to the cost of the match that the choice of the next match reads.
 
 ## 3. Check it
 
@@ -293,88 +295,64 @@ constraints". The notebook `examples/sports-league-scheduling.ipynb` prints the 
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every constraint, one call for the round a match leaves
-and one for the round it joins. What that call is depends on the constraint:
+Most moves change the round of one match, and most of those are rejected. The assembly prices
+such a change without making it, and writes only a change the search keeps, and a swap of two
+matches. Either way a constraint is asked once for the round a match leaves and once for the
+round it joins. What that call is depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
 | a sum of per-match terms | `PerMatchConstraint` | one `matchCost` call | step 2 |
-| a sum over pairs of matches on the same or the next round index | `RoundIndexPairConstraint`: the base keeps the matches of every round index, you write `marginal()` | one pass over the matches of the round indices the match can pair with | [`team_conflict_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/team_conflict_cost.hpp), [`home_to_away_hop_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/home_to_away_hop_cost.hpp) |
+| a sum over pairs of matches on the same or the next round index | `RoundIndexPairConstraint`: a shared context, `RoundBuckets`, keeps the matches each team hosts and visits on every round index; you hand each pair to `sink` in `forEachPair()` | one pass over the two teams' matches on the round indices the match can pair with | [`team_conflict_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/team_conflict_cost.hpp), [`home_to_away_hop_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/home_to_away_hop_cost.hpp) |
 | a run of round indices per team | `TeamSideRunConstraint` | a walk over the run through the round index that turned occupied or empty (`optimaru::RunRows`); nothing when it stays occupied | [`consecutive_home_matches_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/consecutive_home_matches_cost.hpp) |
 | anything else across rounds | `optimaru::MemberChangeGlobalConstraint<LeagueSchedule>`: keep your own counters in `on_member_changed()` | what your update costs | [`repeat_match_on_next_day_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/repeat_match_on_next_day_cost.hpp) |
 
-A global's update must be exactly reversible: the engine undoes a rejected move by
-sending the opposite joins and leaves. `RoundIndexPairConstraint` gets that by adding
-the marginal before a match enters its bucket and subtracting it after the match
-left. `full_assert` (step 3) checks it.
+**Answer previews.** One constraint at a non-zero weight that cannot price a change before it is
+made sends every move back to being written and undone. The three bases answer. A global of your
+own opts in with `supports_change_preview()` and writes
+`change_preview_cost(schedule, match, from_unit, to_unit)`, its total after the change, as
+`repeat_match_on_next_day_cost.hpp` does. The match is still in the round it leaves when
+this is asked, so leave it out of what you count.
+
+A global's update must also be exactly reversible: the engine undoes a rejected swap by
+sending the opposite joins and leaves. `full_assert` (step 3) checks both.
 
 The example is in the first row, and one call per round is as cheap as a constraint gets.
-Two things were tried on top of it, and neither moved the rate.
 
-**Compute once per solve.** The facts never change during a solve, so a term that
-reads only facts can be a table. `on_reset()` runs once, when the solve starts:
-
-```cpp
-    // One table per solve: matchCost() below is then two array reads.
-    void on_reset(const LeagueSchedule& schedule) override {
-        PerMatchConstraint::on_reset(schedule);
-        tripKm_.resize(schedule.matches.size());
-        for (std::size_t m = 0; m < tripKm_.size(); ++m) {
-            const Match& match = schedule.matches[m];
-            tripKm_[m] = static_cast<double>(schedule.distance(match.awayTeam, match.homeTeam));
-        }
-    }
-    double matchCost(const LeagueSchedule& schedule, int unit, int matchIndex) const override {
-        return schedule.rounds[unit].weekendOrHoliday ? 0.0 : tripKm_[matchIndex];
-    }
-
-private:
-    std::vector<double> tripKm_;  // per match: dist(away, home)
-```
-
-With the constraint at weight 1 the assembly ran at 1.24 million steps per second before
-and 1.26 million after, and the solve ended on the same score, as it must. That is
-no gain this machine can show: each figure is the median of eleven runs that spread
-from 1.14 to 1.30 million. The term was three reads and is now two; a term that
-walks a list or a map gains more. Under `full_assert` the engine rebuilds on every
-step, so `on_reset()` runs every step there.
+**Compute once per solve.** The facts never change during a solve, so a term that walks a list
+or a map can be a table, built in `on_reset()` (call the base's first) and read in `matchCost`.
+The example is three array reads and gains nothing from one.
 
 **Say which units the constraint can charge.** `scoped_units()` returns the units a constraint
-is ever non-zero for, and the engine skips it on the others. Returning the 23
-workday rounds of the demo gave 1.29 million in a session where the table alone
-gave 1.30, and it changes what a caller sees: `sl.constraint_costs()` then lists
-the constraint's `units`, and a pick with `clip=False` charges the 23 rounds instead of
-all 32. None of the ten constraints is scoped, and the example is not either.
+is ever non-zero for, and the engine skips it on the others. It changes what a caller sees:
+`sl.constraint_costs()` then lists the constraint's `units`, and a pick with `clip=False` charges
+those rounds instead of all 32. None of the ten constraints is scoped, and the example is not either.
 
 **A constraint at weight 0 costs a move nothing.** The assembly asks a unit constraint
 at weight 0 only when a solve starts and when `sl.constraint_costs()` reports it:
-`get_constraints()` now returns eleven constraints, and a solve with them ran at 1.34
-million steps per second, as the ten did. A global at weight 0 is still sent every change,
-unless it declares `idle_at_weight_zero()` (see
+`get_constraints()` now returns eleven constraints, and a solve with them ran at 3.18
+million steps per second, against 3.20 with the ten. A global at weight 0 is still sent every
+change, unless it declares `idle_at_weight_zero()` (see
 [`global_constraint.hpp`](../../../core/optimaru/score/constraint/global_constraint.hpp));
-the example is a unit constraint and needs nothing. `sl.solve(schedule)` is not affected.
+the example is a unit constraint and needs nothing.
 
 **Keep raw costs whole numbers.** Every constraint here counts matches or kilometres, so
 sums stay exact and a hard total is never rounded. Return `static_cast<double>` of
 an integer.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`sl.solve(schedule)` must score it, and `sl.solve(schedule)` scores with the
-monolithic calculators: twice the steps per second of the assembly, the only path
-that runs parallel starts, and the only one that picks the costliest match.
-
-`sls_plugin_test` compares the default assembly with the monolithic calculators on
-random assignments, so it fails from the moment the weight is not 0 until both
-sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
+follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`sls_plugin_test` compares the two on random assignments, so it fails from the moment the
+weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-The monolithic calculators read it as `kSoftWeight<WorkdayAwayTripCost>`, which
+The full recompute reads it as `kSoftWeight<WorkdayAwayTripCost>`, which
 fails to compile if the weight is not a whole number or the level is not soft
 (`kHardWeight<>` for a hard constraint; both are in `common.hpp`).
 
-**2. The full recompute.** `Breakdown` in `cpp/sls/score/calculation/score_calculator.hpp`
+**2. The term.** `Breakdown` in `cpp/sls/score/calculation/score_calculator.hpp`
 has one member per constraint, named like the constraint: add
 `std::int64_t workdayAwayTripCost = 0;`. In `cpp/sls/score/calculation/score_calculator.cpp`, add
 `kSoftWeight<WorkdayAwayTripCost> * workdayAwayTripCost` to `Breakdown::softTotal()`,
@@ -386,36 +364,9 @@ and the term to the loop over the matches in `computeBreakdown()`:
             b.workdayAwayTripCost += schedule.distance(match.awayTeam, match.homeTeam);
 ```
 
-**3. The incremental calculator**, `cpp/sls/score/calculation/incremental_calculator.cpp`, keeps one
-running total per constraint. Declare `std::int64_t workdayTrip_ = 0;` in
-`cpp/sls/score/calculation/incremental_calculator.hpp`, set it to 0 in `rebuild()`, add
-`kWorkdayTripWeight * workdayTrip_` to the soft level in `score()`, and keep it in
-`insert()` (and, with `-=` twice, in `retract()`):
+The default solve ran at 2.99 million steps per second with the eleventh constraint in it.
 
-```cpp
-constexpr std::int64_t kWorkdayTripWeight = kSoftWeight<WorkdayAwayTripCost>;
-```
-
-```cpp
-    // soft 11: the away trip to a round outside weekends/holidays.
-    if (!schedule_->rounds[round].weekendOrHoliday) {
-        const int d = schedule_->distance(match.awayTeam, match.homeTeam);
-        workdayTrip_ += d;
-        matchCost_[matchIndex] += kWorkdayTripWeight * d;
-    }
-```
-
-The last line is this use case's own: `matchCost_` is the soft cost each match
-carries, which the default path reads to pick the match to move. Leave it out and
-the scores still agree, but `sls_test` fails ("per-match travel cost tracks the soft
-breakdown"), and the search no longer sees the new cost when it picks.
-
-That is all for a per-match constraint: the default path ran at 2.48 million steps per
-second with the eleventh constraint in it. A constraint over pairs of matches scans the buckets
-of the neighbouring round indices in `insert()` and `retract()`, as the three hop
-constraints do, and credits each pair to both matches in `matchCost_`.
-
-**4. What else moves.** A constraint that is on by default changes every default score.
+**3. What else moves.** A constraint that is on by default changes every default score.
 With the edits above the parity checks pass and these fail:
 
 - `sls_test`: six hand-computed scores, "startToAwayHopCost", the three
@@ -430,7 +381,7 @@ With the edits above the parity checks pass and these fail:
   `test_constraints.py`;
 - the tables, the score formula and the "ten" in [README.md](README.md),
   [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`,
-  `score_calculator.hpp`, `incremental_calculator.hpp` and `common.hpp`;
+  `score_calculator.hpp` and `common.hpp`;
 - the CP-SAT model the benchmark compares against,
   `external_solver.sports_league_scheduling` in
   [external-solver](https://github.com/optimaru/external-solver): a plugin class that
@@ -440,7 +391,7 @@ With the edits above the parity checks pass and these fail:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps with one seed:
 
 ```python
 import time
@@ -449,39 +400,36 @@ import optimaru.sports_league_scheduling as sl
 from optimaru.sports_league_scheduling.constraints import get_constraints
 
 steps = 5_000_000
-lines = (("default path", None, 4), ("default path, uniform pick", None, 1), ("assembly", get_constraints(), 4))
-for label, picked, sample in lines:
+for label, picked, sample in (
+    ("default", None, 4),
+    ("default, uniform pick", None, 1),
+    ("picks", get_constraints(), 4),
+):
     schedule = sl.generate_demo_data()
     config = sl.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    config.selection.costliest_match_sample = sample  # 4 is the default; the assembly does not use it
+    config.selection.costliest_match_sample = sample  # 4 is the default
     start = time.perf_counter()
     sl.solve(schedule, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:27s} {steps / seconds / 1e6:5.2f} M steps/s  soft {schedule.score.soft}")
+    print(f"{label:22s} {steps / seconds / 1e6:5.2f} M steps/s  soft {schedule.score.soft}")
 ```
 
-The last two lines end on the same soft score: same seed, same steps, same moves,
-same scoring. If they differ after a change, the two paths no longer score alike.
-The first line makes other moves, so it ends elsewhere.
+The first and the last line end on the same soft score. The second makes other moves, so it
+ends elsewhere.
 
-| Measured on the demo league, 5 million steps | Steps per second |
+| Measured on the demo league, 5 million steps | Million steps per second |
 | --- | --- |
-| default path, ten constraints | 2.65 million |
-| default path, ten constraints, `selection.costliest_match_sample = 1` | 2.63 million |
-| assembly, ten constraints | 1.34 million |
-| assembly, ten constraints and the constraint of step 2 at weight 0 | 1.34 million |
-| assembly, ten constraints and the constraint of step 2 at weight 1 | 1.24 million |
-| assembly, the same with the table of step 4 | 1.26 million |
-| default path, eleven constraints (step 5) | 2.48 million |
-| default path, eleven constraints, `selection.costliest_match_sample = 1` | 2.51 million |
-| assembly, eleven constraints (step 5) | 1.26 million |
+| default solve, ten constraints | 3.30 |
+| default solve, ten constraints, `selection.costliest_match_sample = 1` | 3.54 |
+| picks, ten constraints | 3.20 |
+| picks, ten constraints and the constraint of step 2 at weight 0 | 3.18 |
+| picks, ten constraints and the constraint of step 2 at weight 1 | 3.04 |
+| default solve, eleven constraints (step 5) | 2.99 |
 
-Each figure is the median of three runs, the two around step 4 of eleven. The first four
-rows were taken on 0.5.1, the others on 0.4.3. Other work on the machine moved single runs
-by up to 8%.
+Each figure is the median of five runs.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after: solve
@@ -491,20 +439,19 @@ C++ demo league for ten seconds and prints every new best. Against CP-SAT:
 `uv run sports-league-scheduling-compare --seconds 10 --workers 8` in
 `benchmarks/sports-league-scheduling/cpsat`
 ([README](../../../benchmarks/sports-league-scheduling/README.md)). The last two run
-the default path only, so they measure a constraint after step 5.
+the default solve only, so they measure a constraint after step 5.
 
 ## What each step touched
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/sls/score/constraint/<subject>_cost.hpp` | new | | table | weight |
+| `cpp/sls/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
 | `cpp/sls/constraints.hpp` | include, `emplace`, comment | | | comment |
 | `_constraints/workday_away_trip_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/sports_league_scheduling/cpp/sls_plugin_test.cpp` | | three cases, count, catalog rows | | builder case, catalog row |
 | `tests/sports_league_scheduling/test_constraint_specs.py`, `test_constraints.py` | | list, `CATALOG`, cases with the constraint picked | | default scores |
 | `docs/use-cases/sports-league-scheduling/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/sls/score/calculation/score_calculator.hpp`, `cpp/sls/score/calculation/score_calculator.cpp` | | | | `Breakdown` member, the term |
-| `cpp/sls/score/calculation/incremental_calculator.hpp`, `cpp/sls/score/calculation/incremental_calculator.cpp` | | | | the running total, `matchCost_` |
 | `tests/sports_league_scheduling/cpp/sls_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/sports-league-scheduling` | | | | the same constraint, results |
 

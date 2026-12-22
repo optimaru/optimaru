@@ -62,18 +62,25 @@ public:
         assert(slot >= 0 && "RunRows: more leaves than joins at a position");
         const bool isOccupied = slot > 0;
         if (wasOccupied == isOccupied) return Cost{};
-        int first = position;
-        while (first > 0 && counts_[base + static_cast<std::size_t>(first) - 1] > 0) --first;
-        int last = position;
-        while (last + 1 < positions_ && counts_[base + static_cast<std::size_t>(last) + 1] > 0)
-            ++last;
-        const int left = position - first;
-        const int right = last - position;
-        const Cost merged = cost(first, left + 1 + right);
-        Cost parts{};
-        if (left > 0) parts += cost(first, left);
-        if (right > 0) parts += cost(position + 1, right);
-        return isOccupied ? merged - parts : parts - merged;
+        const Cost gain = filled(base, position, /*emptied=*/-1, cost);
+        return isOccupied ? gain : -gain;
+    }
+
+    // What change(row, from, -1) and change(row, to, 1) would return together,
+    // with nothing changed: one member of the row moves from position `from`
+    // to `to`. Either may be -1: the member only joins, or only leaves.
+    template <typename RunCost>
+    auto preview_move(int row, int from, int to, const RunCost& cost) const
+            -> decltype(cost(0, 1)) {
+        decltype(cost(0, 1)) total{};
+        if (from == to) return total;
+        const std::size_t base = at(row, 0);
+        const bool empties = from >= 0 && counts_[base + static_cast<std::size_t>(from)] == 1;
+        if (empties) total -= filled(base, from, /*emptied=*/-1, cost);
+        if (to >= 0 && counts_[base + static_cast<std::size_t>(to)] == 0) {
+            total += filled(base, to, empties ? from : -1, cost);
+        }
+        return total;
     }
 
     // The summed cost of one row's runs, from scratch.
@@ -96,6 +103,27 @@ public:
     }
 
 private:
+    // The summed run cost with `position` occupied less the cost with it empty,
+    // whatever its count, in the row that starts at `base`. `emptied` is a
+    // position taken as empty (-1 = none).
+    template <typename RunCost>
+    auto filled(std::size_t base, int position, int emptied, const RunCost& cost) const
+            -> decltype(cost(0, 1)) {
+        const auto occupied = [&](int p) {
+            return p != emptied && counts_[base + static_cast<std::size_t>(p)] > 0;
+        };
+        int first = position;
+        while (first > 0 && occupied(first - 1)) --first;
+        int last = position;
+        while (last + 1 < positions_ && occupied(last + 1)) ++last;
+        const int left = position - first;
+        const int right = last - position;
+        auto gain = cost(first, left + 1 + right);
+        if (left > 0) gain -= cost(first, left);
+        if (right > 0) gain -= cost(position + 1, right);
+        return gain;
+    }
+
     std::size_t at(int row, int position) const {
         return static_cast<std::size_t>(row) * static_cast<std::size_t>(positions_) +
                static_cast<std::size_t>(position);
