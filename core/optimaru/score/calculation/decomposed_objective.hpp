@@ -1593,7 +1593,21 @@ private:
     // Store a unit's new raw cost for one constraint (cell `idx` = unit row
     // base + entry.c) and fold the weighted, shaped (and, for hard, rounded)
     // difference into the running totals.
+    // A soft cost without shaping, the common case on every move, is folded
+    // here; the rest in apply_shaped_raw. Both do the same arithmetic
+    // (weighted_cost at exponent 1 is weight * raw).
     void apply_raw(int unit, const UnitDispatchEntry& entry, std::size_t idx, double raw) {
+        if (entry.is_hard || entry.is_medium || entry.shifted || entry.exponent != 1.0 ||
+            entry.weight == 0.0) {
+            apply_shaped_raw(unit, entry, idx, raw);
+            return;
+        }
+        cache_raw_[idx] = raw;
+        const double value = checked_soft_contribution(entry.weight * raw, entry.constraint->name);
+        soft_units_ += value - cache_soft_[idx];
+        cache_soft_[idx] = value;
+    }
+    void apply_shaped_raw(int unit, const UnitDispatchEntry& entry, std::size_t idx, double raw) {
         cache_raw_[idx] = raw;
         const double value = unit_contribution(entry, raw);
         const std::string& name = entry.constraint->name;

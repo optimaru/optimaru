@@ -18,10 +18,24 @@ struct ItineraryStats {
     std::int64_t lastNotHome = 0;         // lastAssignmentNotArrivingAtHomeCost
 };
 
-// The flight-crew-scheduling score as one monolithic function.
-//
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// One assignment as its employee's itinerary reads it: the flight's times and
+// airports side by side, so a walk over an itinerary stays in one array.
+struct Leg {
+    Minutes departure;
+    Minutes arrival;
+    int departureAirport;
+    int arrivalAirport;
+    int assignment;  // index into FlightCrewSchedule::flightAssignments
+};
+// The order of an itinerary: by departure time, then assignment index.
+inline bool operator<(const Leg& a, const Leg& b) {
+    if (a.departure != b.departure) return a.departure < b.departure;
+    return a.assignment < b.assignment;
+}
+
+// The flight-crew-scheduling score written out by hand: a full recompute. It
+// gives the final score of a solve and calculate_score, and is the reference
+// the default constraint assembly is checked against in the tests.
 //
 // Constraints (Score), the default assembly of fcs/constraints.hpp at
 // the components' kDefaultWeight:
@@ -64,7 +78,7 @@ public:
     // scoring; score/solve call it.
     static void prepare(FlightCrewSchedule& schedule);
 
-    // --- shared building blocks (also used by the incremental calculator) --
+    // --- shared building blocks (also used by the constraint components) --
 
     // Unary constraint predicates for one (assignment, employee) pairing.
     static bool missingRequiredSkill(const FlightCrewSchedule& schedule, int assignmentIndex,
@@ -72,15 +86,12 @@ public:
     static bool unavailableEmployee(const FlightCrewSchedule& schedule, int assignmentIndex,
                                     int employeeIndex);
 
-    // Sorts assignment indices by (departure time, assignment index).
-    static void sortByDeparture(const FlightCrewSchedule& schedule,
-                                std::vector<int>& assignmentIndices);
+    static Leg legOf(const FlightCrewSchedule& schedule, int assignmentIndex);
 
-    // Computes the pairwise stats for one employee's assignments; the list
-    // must already be sorted by sortByDeparture. O(n^2) worst case (n = the
-    // employee's assignment count, small in practice).
-    static ItineraryStats itineraryStats(const FlightCrewSchedule& schedule, int employeeIndex,
-                                         const std::vector<int>& sortedAssignments);
+    // Computes the pairwise stats of one itinerary, whose legs must already
+    // be sorted. `home` is the employee's home airport. O(n^2) worst case
+    // (n = the employee's assignment count, small in practice).
+    static ItineraryStats itineraryStats(int home, const std::vector<Leg>& sorted);
 };
 
 }  // namespace fcs

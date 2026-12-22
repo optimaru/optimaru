@@ -21,10 +21,8 @@ struct TransferBetweenTwoFlightsCost final : ItineraryConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TransferBetweenTwoFlightsCost(double weight = kDefaultWeight)
-        : ItineraryConstraint("transferBetweenTwoFlightsCost", weight, kDefaultLevel) {}
-    std::int64_t select(const ItineraryStats& stats) const override {
-        return stats.transferMismatches;
-    }
+        : ItineraryConstraint("transferBetweenTwoFlightsCost", weight, kDefaultLevel,
+                              &ItineraryStats::transferMismatches) {}
 };
 
 }  // namespace fcs

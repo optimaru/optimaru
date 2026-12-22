@@ -208,19 +208,19 @@ void printSchedule(const FlightCrewSchedule& schedule) {
 
     std::printf("\n  [per-employee itineraries]\n");
     for (int e = 0; e < static_cast<int>(schedule.employees.size()); ++e) {
-        std::vector<int> itinerary;
+        std::vector<Leg> itinerary;
         for (int i = 0; i < static_cast<int>(schedule.flightAssignments.size()); ++i) {
-            if (schedule.flightAssignments[i].employee == e) itinerary.push_back(i);
+            if (schedule.flightAssignments[i].employee == e)
+                itinerary.push_back(ScoreCalculator::legOf(schedule, i));
         }
         if (itinerary.empty()) continue;
-        ScoreCalculator::sortByDeparture(schedule, itinerary);
+        std::sort(itinerary.begin(), itinerary.end());
         const Employee& employee = schedule.employees[e];
         std::printf("    %-12s (home %s):", employee.name.c_str(),
                     schedule.airports[employee.homeAirport].code.c_str());
-        for (const int i : itinerary) {
-            const Flight& flight = schedule.flights[schedule.flightAssignments[i].flight];
-            std::printf(" %s->%s", schedule.airports[flight.departureAirport].code.c_str(),
-                        schedule.airports[flight.arrivalAirport].code.c_str());
+        for (const Leg& leg : itinerary) {
+            std::printf(" %s->%s", schedule.airports[leg.departureAirport].code.c_str(),
+                        schedule.airports[leg.arrivalAirport].code.c_str());
         }
         std::printf("\n");
     }

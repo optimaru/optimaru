@@ -6,9 +6,42 @@
 #include <string>
 #include <unordered_map>
 
-#include "fcs/score/calculation/monolithic_weights.hpp"
+#include "fcs/constraints.hpp"
 
 namespace fcs {
+
+namespace {
+
+// The full recompute is the default assembly (fcs/constraints.hpp), so it
+// reads the constants the components carry, and the checks below fail to
+// compile when one leaves the level it is summed into here. The hard weights
+// are integral, so the hard level is computed exactly, in int64; the soft
+// weights stay doubles.
+constexpr auto kRequiredSkillWeight = static_cast<std::int64_t>(RequiredSkillCost::kDefaultWeight);
+constexpr auto kFlightConflictWeight =
+        static_cast<std::int64_t>(FlightConflictCost::kDefaultWeight);
+constexpr auto kTransferWeight =
+        static_cast<std::int64_t>(TransferBetweenTwoFlightsCost::kDefaultWeight);
+constexpr auto kUnavailabilityWeight =
+        static_cast<std::int64_t>(EmployeeUnavailabilityCost::kDefaultWeight);
+constexpr double kFirstNotHomeWeight = FirstAssignmentNotDepartingFromHomeCost::kDefaultWeight;
+constexpr double kLastNotHomeWeight = LastAssignmentNotArrivingAtHomeCost::kDefaultWeight;
+
+static_assert(kRequiredSkillWeight == RequiredSkillCost::kDefaultWeight &&
+                      kFlightConflictWeight == FlightConflictCost::kDefaultWeight &&
+                      kTransferWeight == TransferBetweenTwoFlightsCost::kDefaultWeight &&
+                      kUnavailabilityWeight == EmployeeUnavailabilityCost::kDefaultWeight,
+              "the full recompute assumes integral hard weights");
+static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
+                      FlightConflictCost::kDefaultLevel == optimaru::Level::Hard &&
+                      TransferBetweenTwoFlightsCost::kDefaultLevel == optimaru::Level::Hard &&
+                      EmployeeUnavailabilityCost::kDefaultLevel == optimaru::Level::Hard &&
+                      FirstAssignmentNotDepartingFromHomeCost::kDefaultLevel ==
+                              optimaru::Level::Soft &&
+                      LastAssignmentNotArrivingAtHomeCost::kDefaultLevel == optimaru::Level::Soft,
+              "the full recompute assumes the component levels");
+
+}  // namespace
 
 void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
@@ -100,18 +133,13 @@ bool ScoreCalculator::unavailableEmployee(const FlightCrewSchedule& schedule, in
     return false;
 }
 
-void ScoreCalculator::sortByDeparture(const FlightCrewSchedule& schedule,
-                                      std::vector<int>& assignmentIndices) {
-    std::sort(assignmentIndices.begin(), assignmentIndices.end(), [&schedule](int a, int b) {
-        const Minutes da = schedule.departureOf(a);
-        const Minutes db = schedule.departureOf(b);
-        if (da != db) return da < db;
-        return a < b;
-    });
+Leg ScoreCalculator::legOf(const FlightCrewSchedule& schedule, int assignmentIndex) {
+    return {schedule.departureOf(assignmentIndex), schedule.arrivalOf(assignmentIndex),
+            schedule.departureAirportOf(assignmentIndex),
+            schedule.arrivalAirportOf(assignmentIndex), assignmentIndex};
 }
 
-ItineraryStats ScoreCalculator::itineraryStats(const FlightCrewSchedule& schedule,
-                                               int employeeIndex, const std::vector<int>& sorted) {
+ItineraryStats ScoreCalculator::itineraryStats(int home, const std::vector<Leg>& sorted) {
     ItineraryStats stats;
     const int n = static_cast<int>(sorted.size());
     if (n == 0) return stats;
@@ -119,24 +147,23 @@ ItineraryStats ScoreCalculator::itineraryStats(const FlightCrewSchedule& schedul
     // hard 2: flightConflictCost — overlapping pairs. Sorted by departure, so
     // the inner loop stops at the first non-overlapping departure.
     for (int i = 0; i < n; ++i) {
-        const Minutes arrI = schedule.arrivalOf(sorted[i]);
-        const Minutes depI = schedule.departureOf(sorted[i]);
+        const Minutes arrI = sorted[i].arrival;
+        const Minutes depI = sorted[i].departure;
         for (int j = i + 1; j < n; ++j) {
-            const Minutes depJ = schedule.departureOf(sorted[j]);
+            const Minutes depJ = sorted[j].departure;
             if (depJ >= arrI) break;  // departures only grow from here
-            if (depI < schedule.arrivalOf(sorted[j])) ++stats.conflictPairs;
+            if (depI < sorted[j].arrival) ++stats.conflictPairs;
         }
     }
 
     // Group by equal departure time: [groupStart, groupEnd).
-    const int home = schedule.employees[employeeIndex].homeAirport;
     int groupStart = 0;
     int prevGroupStart = -1;  // previous group's bounds
     int prevGroupEnd = -1;
     while (groupStart < n) {
-        const Minutes dep = schedule.departureOf(sorted[groupStart]);
+        const Minutes dep = sorted[groupStart].departure;
         int groupEnd = groupStart + 1;
-        while (groupEnd < n && schedule.departureOf(sorted[groupEnd]) == dep) ++groupEnd;
+        while (groupEnd < n && sorted[groupEnd].departure == dep) ++groupEnd;
 
         // hard 3: transferBetweenTwoFlightsCost — a pair (a, b) is
         // departure-consecutive iff a is ALONE on its departure time and b is
@@ -144,11 +171,10 @@ ItineraryStats ScoreCalculator::itineraryStats(const FlightCrewSchedule& schedul
         // satisfies dep(a) <= dep(c) < dep(b), which rules the
         // pair out).
         if (prevGroupStart >= 0 && prevGroupEnd - prevGroupStart == 1) {
-            const int a = sorted[prevGroupStart];
-            const int arrAirport = schedule.arrivalAirportOf(a);
+            const Leg& a = sorted[prevGroupStart];
+            const int arrAirport = a.arrivalAirport;
             for (int k = groupStart; k < groupEnd; ++k) {
-                if (schedule.departureAirportOf(sorted[k]) != arrAirport)
-                    ++stats.transferMismatches;
+                if (sorted[k].departureAirport != arrAirport) ++stats.transferMismatches;
             }
         }
 
@@ -156,14 +182,14 @@ ItineraryStats ScoreCalculator::itineraryStats(const FlightCrewSchedule& schedul
         // the FIRST departure-time group counts.
         if (groupStart == 0) {
             for (int k = groupStart; k < groupEnd; ++k) {
-                if (schedule.departureAirportOf(sorted[k]) != home) ++stats.firstNotHome;
+                if (sorted[k].departureAirport != home) ++stats.firstNotHome;
             }
         }
         // soft 6: lastAssignmentNotArrivingAtHomeCost — every member of the
         // LAST departure-time group counts.
         if (groupEnd == n) {
             for (int k = groupStart; k < groupEnd; ++k) {
-                if (schedule.arrivalAirportOf(sorted[k]) != home) ++stats.lastNotHome;
+                if (sorted[k].arrivalAirport != home) ++stats.lastNotHome;
             }
         }
 
@@ -179,13 +205,13 @@ Score ScoreCalculator::score(FlightCrewSchedule& schedule) {
 
     std::int64_t missingSkill = 0;
     std::int64_t unavailable = 0;
-    std::vector<std::vector<int>> byEmployee(schedule.employees.size());
+    std::vector<std::vector<Leg>> byEmployee(schedule.employees.size());
     for (int i = 0; i < static_cast<int>(schedule.flightAssignments.size()); ++i) {
         const int employee = schedule.flightAssignments[i].employee;
         if (employee < 0) continue;  // unassigned contributes nothing
         if (missingRequiredSkill(schedule, i, employee)) ++missingSkill;
         if (unavailableEmployee(schedule, i, employee)) ++unavailable;
-        byEmployee[employee].push_back(i);
+        byEmployee[employee].push_back(legOf(schedule, i));
     }
 
     std::int64_t conflictPairs = 0;
@@ -194,8 +220,9 @@ Score ScoreCalculator::score(FlightCrewSchedule& schedule) {
     std::int64_t lastNotHome = 0;
     for (int e = 0; e < static_cast<int>(byEmployee.size()); ++e) {
         if (byEmployee[e].empty()) continue;
-        sortByDeparture(schedule, byEmployee[e]);
-        const ItineraryStats stats = itineraryStats(schedule, e, byEmployee[e]);
+        std::sort(byEmployee[e].begin(), byEmployee[e].end());
+        const ItineraryStats stats =
+                itineraryStats(schedule.employees[e].homeAirport, byEmployee[e]);
         conflictPairs += stats.conflictPairs;
         transfers += stats.transferMismatches;
         firstNotHome += stats.firstNotHome;
