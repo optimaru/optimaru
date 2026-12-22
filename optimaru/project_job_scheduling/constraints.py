@@ -1,8 +1,8 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`pjs.solve(schedule)`) enables all four constraints at the default weights.
-This module is the alternative path next to it: pick constraints, change weights, change
-levels, shape the cost, and pass the list to `solve(schedule, constraints=...)`.
+`pjs.solve(schedule)` scores all four constraints at the default weights. This module is how to
+score something else: pick constraints, change weights, change levels, shape the cost, and pass
+the list to `solve(schedule, constraints=...)`.
 
 A constraint list reads one way: one class call per constraint::
 

@@ -10,6 +10,18 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Project job scheduling has one scoring path.** `solve(schedule)` without constraints now searches
+  on the default constraint assembly, as a solve with picks does, and its own incremental calculator
+  is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
+  `calculate_score` and the final score). The four constraints read one shared context,
+  `pjs::ScheduleDates`, which follows a change through the jobs it really shifts, in precedence order.
+  The assembly takes 0.97 times the steps per second of the old calculator on the demo instance and
+  1.00 to 1.06 times on four larger sizes, on the same scores at the same step count. On the 20
+  benchmark instances and four seeds the default solve is better on 2 runs, worse on none and equal on
+  78 at 2 seconds, and equal on all 80 at 10 seconds. In the engine, an assembly without unit
+  constraints no longer saves and folds units it has nothing to ask about. For components of your own:
+  `ScheduleAggregateConstraint` has no `needsDates` argument any more. The extending guide is measured
+  again: step 5 adds the term to the full recompute only.
 - **Facility location has one scoring path, and the engine prices several changes before making
   them.** `solve(problem)` without constraints now searches on the default constraint assembly, as a
   solve with picks does, and its own incremental calculator is gone (`ScoreCalculator` stays as the

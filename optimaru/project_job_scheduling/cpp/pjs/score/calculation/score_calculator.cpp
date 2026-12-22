@@ -16,7 +16,7 @@ namespace pjs {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so every level is computed
 // exactly in int64. The medium weight is in medium units; toEngineScore folds the medium level
 // (kMediumFold).
@@ -30,12 +30,12 @@ static_assert(kNonRenewableWeight == NonRenewableResourceCapacityCost::kDefaultW
                       kRenewableWeight == RenewableResourceCapacityCost::kDefaultWeight &&
                       kProjectDelayWeight == ProjectDelayCost::kDefaultWeight &&
                       kMakespanWeight == MakespanCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(NonRenewableResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       RenewableResourceCapacityCost::kDefaultLevel == optimaru::Level::Hard &&
                       ProjectDelayCost::kDefaultLevel == optimaru::Level::Medium &&
                       MakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator scores each term on its default "
+              "the full recompute scores each term on its default "
               "level");
 
 }  // namespace

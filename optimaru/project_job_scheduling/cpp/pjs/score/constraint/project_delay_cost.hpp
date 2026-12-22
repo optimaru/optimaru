@@ -17,22 +17,13 @@ namespace pjs {
 // the engine's soft level as `medium * 10^9`); hard() makes it 1 hard per
 // day, soft() 1 soft per day (outside the fold), and an explicit weight
 // is in units of the level in effect (medium by default).
-struct ProjectDelayCost final : ScheduleAggregateConstraint {
+struct ProjectDelayCost final : ScheduleDatesConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
     explicit ProjectDelayCost(double weight = kDefaultWeight)
-        : ScheduleAggregateConstraint("projectDelayCost", weight, kDefaultLevel) {}
-    double evaluate(const ProjectJobSchedule& schedule, const std::vector<int>& /*startDate*/,
-                    const std::vector<int>& endDate) const override {
-        std::int64_t delay = 0;
-        for (int a = 0; a < schedule.allocationCount(); ++a) {
-            if (schedule.jobTypeOf(a) != JobType::SINK) continue;
-            const int late = endDate[a] - schedule.projectCriticalPathEndDateOf(a);
-            if (late > 0) delay += late;
-        }
-        return static_cast<double>(delay);
-    }
+        : ContextGlobalConstraint("projectDelayCost", weight, kDefaultLevel) {}
+    double cost() const override { return static_cast<double>(context().projectDelay()); }
 };
 
 }  // namespace pjs

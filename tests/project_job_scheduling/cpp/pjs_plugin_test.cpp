@@ -1,7 +1,7 @@
 // Plugin-assembly (pjs/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 300 random
+//       reproduces the full recompute bit-for-bit on 300 random
 //       assignments (unassigned allocations included)
 //   (b) incremental score == full recompute across 1500 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -165,10 +165,10 @@ Score scoreWith(DecomposedCalculator& calculator, ProjectJobSchedule& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
                                                /*standardPerProject*/ 6,
                                                /*seed*/ 7,
@@ -189,11 +189,11 @@ void verifyAssemblyParity() {
                     unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.value_count());
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!(plugin == monolithic)) {
+        const Score recomputed = ScoreCalculator::score(s);
+        if (!(plugin == recomputed)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
+                            plugin.str().c_str(), recomputed.str().c_str());
             }
         }
     }
@@ -254,56 +254,46 @@ void verifyIncremental() {
     std::printf("\n");
 }
 
-// The constraints share one date chain: it is derived at most once per
-// score however many of them read it, and never when only constraints that
-// opt out of the dates are picked.
+// The constraints share one ScheduleDates, which looks only at the allocations
+// a change can move, and once per score however many constraints read it.
+// Undoing a change and making the next one is one look.
 void verifySharedDates() {
-    std::printf("== Shared date chain (ScheduleDates) ==\n");
-    ProjectJobSchedule s = buildRandomInstance(/*projects*/ 2,
-                                               /*standardPerProject*/ 6,
-                                               /*seed*/ 11,
-                                               /*delayRangeSize*/ 12);
+    std::printf("== Shared dates (ScheduleDates) ==\n");
+    // source -> a -> b -> sink, and a second project beside it.
+    ProjectJobSchedule s = makeBase(10, /*renewable*/ true, 0);
+    const int source = addJob(s, JobType::SOURCE, 0, 0, {}, 0);
+    const int a = addJob(s, JobType::STANDARD, 2, 1, {source}, 0);
+    const int b = addJob(s, JobType::STANDARD, 2, 1, {a}, 0);
+    addJob(s, JobType::SINK, 0, 0, {b}, 0);
+    for (int i = 0; i < 6; ++i) addJob(s, JobType::STANDARD, 1, 1, {}, 0);
     ScoreCalculator::prepare(s);
-    std::vector<int> movable;
-    for (int a = 0; a < s.allocationCount(); ++a) {
-        if (s.jobTypeOf(a) == JobType::STANDARD) movable.push_back(a);
-    }
-    auto walk = [&](DecomposedCalculator& calculator, int steps) {
-        optimaru::Editor<ProjectJobSchedule> editor(s, calculator);
-        std::mt19937_64 rng(5);
-        for (int step = 0; step < steps; ++step) {
-            const int a = movable[rng() % movable.size()];
-            editor.assign(a, static_cast<int>(rng() % s.value_count()));
-            static_cast<void>(editor.score());
-        }
+
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    optimaru::Editor<ProjectJobSchedule> editor(s, calculator);
+    static_cast<void>(editor.score());
+    ScheduleDates* dates = calculator.shared_context<ScheduleDates>();
+    check(dates != nullptr, "the assembly holds one ScheduleDates");
+    if (dates == nullptr) return;
+    const auto looksOf = [&](const auto& change) {
+        const std::uint64_t before = dates->recomputed();
+        change();
+        static_cast<void>(editor.score());
+        static_cast<void>(editor.score());
+        return static_cast<int>(dates->recomputed() - before);
     };
-
-    DecomposedCalculator all;
-    auto makespan = std::make_unique<MakespanCost>();
-    auto delay = std::make_unique<ProjectDelayCost>();
-    auto renewable = std::make_unique<RenewableResourceCapacityCost>();
-    const ScheduleAggregateConstraint& reader = *makespan;
-    const ScheduleAggregateConstraint& other = *delay;
-    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(makespan)));
-    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(delay)));
-    all.add(std::unique_ptr<PjsGlobalConstraint>(std::move(renewable)));
-    all.emplace<NonRenewableResourceCapacityCost>();
-    const int steps = 200;
-    walk(all, steps);
-    check(&reader.dates() == &other.dates(), "the date readers share one ScheduleDates");
-    check(reader.dates().derivations() > 0 &&
-                  reader.dates().derivations() <= static_cast<std::uint64_t>(steps) + 1,
-          "three date readers derive the chain at most once per score, " +
-                  std::to_string(reader.dates().derivations()) + " times in " +
-                  std::to_string(steps) + " scores");
-
-    DecomposedCalculator modesOnly;
-    auto modes = std::make_unique<NonRenewableResourceCapacityCost>();
-    const ScheduleAggregateConstraint& modesReader = *modes;
-    modesOnly.add(std::unique_ptr<PjsGlobalConstraint>(std::move(modes)));
-    walk(modesOnly, steps);
-    check(modesReader.dates().derivations() == 0,
-          "a pick that reads only modes never derives the chain");
+    check(looksOf([&] { editor.assign(a, s.valueOf(3, 0)); }) == 3,
+          "a delay of the first job looks at it, the next job and the sink");
+    check(looksOf([&] {
+              editor.assign(a, s.valueOf(0, 0));
+              editor.assign(b, s.valueOf(4, 0));
+          }) == 3,
+          "two changes before a score are one look");
+    check(looksOf([&] {
+              editor.assign(a, s.valueOf(1, 0));
+              editor.assign(a, s.valueOf(0, 0));
+          }) == 1,
+          "a change that is undone moves nothing downstream");
     std::printf("\n");
 }
 
@@ -483,7 +473,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(s.score == recomputed, "plugin-reported score == monolithic full recompute");
+        check(s.score == recomputed, "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -657,7 +647,7 @@ void verifyMediumLevel() {
     // The (g) hand schedule: raw 4 + 3 hard, 1 day of project delay, makespan
     // 2 -> 7hard/-1medium/-2soft.
     ProjectJobSchedule s = handSchedule(10, 10, 1);
-    const Score monolithic = ScoreCalculator::score(s);
+    const Score recomputed = ScoreCalculator::score(s);
     {
         ScoreCalculator::prepare(s);
         DecomposedCalculator calculator;
@@ -666,9 +656,9 @@ void verifyMediumLevel() {
         const optimaru::Score engine = calculator.score();
         check(engine.hard == -7 && engine.soft == -2.0 - 1.0 * static_cast<double>(kMediumUnit),
               "default: medium folded into soft x 10^9");
-        const optimaru::Score adapter = toEngineScore(monolithic);
+        const optimaru::Score adapter = toEngineScore(recomputed);
         check(engine.hard == adapter.hard && engine.soft == adapter.soft,
-              "default: the fold equals the monolithic Score adapter");
+              "default: the fold equals the domain's Score adapter");
         check(levelsAre(calculator.level_scores(), -7, -1.0, -2.0),
               "levelScores() reports the unfolded levels");
     }

@@ -604,14 +604,9 @@ optimaru/<use case>/
         │   ├── calculation/
         │   │   ├── score_calculator.*   full (reference) score
         │   │   └── incremental_calculator.*
-        │   │                        tuned incremental score (default path;
-        │   │                        vehicle routing, task assigning,
-        │   │                        employee scheduling, knapsack, box
-        │   │                        sizing, bin packing, assembly line
-        │   │                        balancing, quadratic assignment,
-        │   │                        max-cut, semiconductor scheduling and
-        │   │                        conference scheduling have none: they
-        │   │                        score on the constraint assembly)
+        │   │                        only food packaging, order picking,
+        │   │                        pickup-delivery and school timetabling:
+        │   │                        what their default solve scores on
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;
@@ -856,10 +851,10 @@ In the other request-based use cases, pass the compiled problem to
 (a `MoveOperator` registered in the use case's `solver.cpp`, or the engine's ready-made
 Kempe chain move for values that conflict pairwise), a ruin operator,
 changing the construction, and adding a hard or soft cost (a component under
-`score/constraint/`, the assembly, the fast default path, the Python spec, tests and
+`score/constraint/`, the assembly, the full recompute, the Python spec, tests and
 docs). Each use case has `extending.md` next to its guide: one new constraint taken
-through that use case's own files in six steps, from a pick in Python to the
-default fast path, with the steps per second measured on the way.
+through that use case's own files in six steps, from a pick in Python to a
+constraint every solve scores by default, with the steps per second measured on the way.
 
 ## How the extensions are built
 

@@ -28,9 +28,9 @@ cmake -B build -DOPTIMARU_USE_CASES=project_job_scheduling && cmake --build buil
 ctest --test-dir build
 ```
 
-`pjs_test` hand-checks the monolithic score, incremental ==
+`pjs_test` hand-checks the full recompute, incremental ==
 full recompute and a ScoreChecks::Full solve; `pjs_plugin_test` checks the default assembly ==
-the monolith, the raw costs by hand (one positive and one zero case per constraint), the
+the full recompute, the raw costs by hand (one positive and one zero case per constraint), the
 catalog and the medium knobs.
 
 ## Constraints
@@ -200,7 +200,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

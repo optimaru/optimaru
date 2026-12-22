@@ -26,7 +26,7 @@
 #include <vector>
 
 #include "pjs/model/domain.hpp"
-#include "pjs/score/calculation/incremental_calculator.hpp"
+#include "pjs/constraints.hpp"
 #include "pjs/move/custom/moves.hpp"
 #include "pjs/move/custom/serial_schedule.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
@@ -323,7 +323,8 @@ void verifyIncremental() {
                                                /*delayRangeSize*/ 40);
     ScoreCalculator::prepare(t);
 
-    ProjectJobSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<ProjectJobSchedule> editor(t, calc);
     ProjectJobSchedule shadow = t;
 
@@ -513,7 +514,8 @@ void verifySerialScheduleMove() {
         int applied = 0;
         for (std::uint64_t seed = 0; seed < 40; ++seed) {
             ProjectJobSchedule t = s;
-            ProjectJobSchedulingIncrementalScoreCalculator calc;
+            DecomposedCalculator calc;
+            addDefaultConstraints(calc);
             optimaru::Editor<ProjectJobSchedule> editor(t, calc);
             MoveDriver driver(editor);
             SerialScheduleMove move;
@@ -557,7 +559,8 @@ void verifySerialScheduleMove() {
             if (t.allocations[a].modeDelay < 0) t.allocations[a].modeDelay = t.valueOf(a % 7, 0);
         }
 
-        ProjectJobSchedulingIncrementalScoreCalculator calc;
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
         optimaru::Editor<ProjectJobSchedule> editor(t, calc);
         MoveDriver driver(editor);
         ProjectJobSchedule shadow = t;
