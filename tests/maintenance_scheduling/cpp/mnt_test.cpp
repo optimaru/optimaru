@@ -22,8 +22,8 @@
 #include <vector>
 
 #include "mnt/model/demo_data.hpp"
+#include "mnt/constraints.hpp"
 #include "mnt/model/domain.hpp"
-#include "mnt/score/calculation/incremental_calculator.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "mnt/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -255,7 +255,8 @@ void verifyIncremental() {
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
-    MaintenanceSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<MaintenanceSchedule> editor(s, calc);
     MaintenanceSchedule shadow = s;
 
@@ -299,7 +300,7 @@ void verifyIncremental() {
 
 // -------------------------------------------------------------------------
 // (b2) The hot (tag, day) set the solver's entity_hint samples from is
-// maintained incrementally inside insert/retract, so — like the score itself
+// kept by the TagDays context, change by change, so — like the score itself
 // — it has to survive a random walk. It must be exactly the set of cells
 // occupied by two or more jobs (the cells that carry a tagConflictCost).
 // -------------------------------------------------------------------------
@@ -308,7 +309,8 @@ void verifyHotTagCells() {
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 11);
     ScoreCalculator::prepare(s);
 
-    MaintenanceSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<MaintenanceSchedule> editor(s, calc);
 
     std::mt19937_64 rng(4242);
@@ -340,7 +342,7 @@ void verifyHotTagCells() {
         for (std::size_t cell = 0; cell < counts.size(); ++cell) {
             if (counts[cell] >= 2) expected.push_back(static_cast<int>(cell));
         }
-        std::vector<int> actual = calc.hotTagCells();
+        std::vector<int> actual = calc.shared_context<TagDays>()->hotCells();
         std::sort(actual.begin(), actual.end());
         if (actual != expected) {
             if (++mismatches <= 3) {
@@ -355,8 +357,6 @@ void verifyHotTagCells() {
     check(mismatches == 0, std::to_string(steps) + " random moves, hot set == brute force");
     check(sawHot > steps / 10,
           "the walk actually produced tag conflicts (" + std::to_string(sawHot) + " steps)");
-    check(calc.hasHotTagCells() == !calc.hotTagCells().empty(),
-          "hasHotTagCells agrees with the set");
     std::printf("\n");
 }
 

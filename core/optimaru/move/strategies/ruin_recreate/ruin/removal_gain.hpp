@@ -7,6 +7,7 @@
 #include "optimaru/solution/solution_traits.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/move/custom/operators.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 
 namespace optimaru {
 
@@ -19,9 +20,9 @@ Score removal_gain(OperatorContext<Solution>& ctx, int e) {
     Editor<Solution>& editor = ctx.editor;
     if constexpr (Traits::shape == Shape::Assignment) {
         int old = Traits::value_of(editor.solution(), e);
-        editor.assign(e, -1);
-        Score gain = editor.score();
-        editor.assign(e, old);
+        bool applied = false;
+        const Score gain = score_change(editor, e, -1, &applied);
+        if (applied) editor.assign(e, old);
         return gain;
     } else {
         int l = ctx.element_list[e], p = ctx.element_position[e];

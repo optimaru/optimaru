@@ -68,11 +68,11 @@ public:
     // if it keeps it. Returns false when the move IS applied on return and
     // `score` is the applied score; the caller undoes a rejection (undo).
     //
-    // An assignment move is always applied. A sequence move is applied when
-    // the objective declines its preview, or when ScoreChecks::Full applies it
-    // to check the preview against the applied score (ScoreMismatchError on a
-    // mismatch): one evaluate_with_preview with a no-op undo, so every preview
-    // in the engine is verified by the same lines.
+    // A swap of two entities' values is always applied. A change of one
+    // (score_change) and a sequence move (evaluate_with_preview with a no-op
+    // undo) are applied when the objective declines the preview, or when
+    // ScoreChecks::Full applies them to check the preview against the applied
+    // score (ScoreMismatchError on a mismatch).
     //
     // `kind` is the small move to draw (kinds(); the step's move table,
     // move/move_table.hpp, draws it), or -1 to draw one by MoveMix weights
@@ -83,6 +83,11 @@ public:
                 int kind = -1) {
         if constexpr (Traits::shape == Shape::Assignment) {
             move = draw_assignment_move(editor, rng, kind);
+            if (move.entity_count == 1) {  // a change, not applied yet
+                bool applied = false;
+                score = score_change(editor, move.entities[0], move.value, &applied);
+                return !applied;
+            }
             score = editor.score();
             return false;
         } else {
@@ -125,8 +130,7 @@ public:
         if constexpr (Traits::shape == Shape::Sequence) {
             ListMoves<Solution>::apply(editor, draw_.index, move.list);
         } else {
-            (void)editor;
-            (void)move;
+            editor.assign(move.entities[0], move.value);  // only a change is previewed
         }
     }
 
@@ -149,8 +153,8 @@ public:
 private:
     MoveDraw<Solution> draw_;
 
-    // Pick a movable entity, then change or swap by MoveMix weights, and apply
-    // the move.
+    // Pick a movable entity, then change or swap by MoveMix weights. A swap is
+    // applied, a change only drawn.
     SampledMove draw_assignment_move(Editor<Solution>& editor, std::mt19937_64& rng, int kind) {
         Solution& solution = editor.solution();
         const SelectionSettings& select = draw_.config.selection;
@@ -174,7 +178,7 @@ private:
         // A given kind needs no draw.
         if (kind >= 0 ? swap_weight <= 0.0
                       : (random_unit(rng) * total < change_weight || total <= 0)) {
-            apply_change(editor, draw_, rng, move);
+            draw_change(solution, draw_, rng, move);
         } else {
             apply_swap(editor, draw_, rng, move);
         }

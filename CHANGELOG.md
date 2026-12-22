@@ -10,6 +10,23 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Maintenance scheduling has one scoring path, and the engine prices a change before making
+  it.** `solve(schedule)` without constraints now searches on the default constraint assembly, as
+  a solve with picks does, and its own incremental calculator is gone (`ScoreCalculator` stays as
+  the full recompute the assembly is checked against, and gives `calculate_score` and the final
+  score). On the assignment shape the engine now asks the objective for the score of a changed
+  value (`Objective::preview_change()`) and writes the change only when the search keeps it, or
+  when a constraint at a non-zero weight cannot say. Unit constraints with a `delta_cost()`, delta
+  groups and globals opt in with `supports_change_preview()`; one that does not keeps working
+  as it is. A solve with maintenance picks takes 5.7
+  million steps per second on the `large` instance, up from 3.8. The old default calculator took
+  about 1.2 times the steps per second of the assembly, and the two searches now visit different
+  schedules for one seed, so they were compared over seeds: on the 20 benchmark instances and ten
+  seeds the default solve after the change is better on 90 runs, worse on 85 and equal on 25 at 2
+  seconds, and 81, 95 and 24 at 10 seconds, no difference that a sign test can tell from chance
+  (p = 0.76 and 0.33). A use case whose constraints do not answer previews searches as before,
+  move for move. The extending guide is measured again: step 5 adds the term to the full
+  recompute only.
 - **Task assigning has one scoring path.** `solve(solution)` without constraints now searches on
   the default constraint assembly, as a solve with picks does, and its own incremental calculator
   is gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and

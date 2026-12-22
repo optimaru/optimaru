@@ -77,7 +77,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling and flight crew scheduling have no incremental calculator: every solve scores on the constraint assembly) |
+| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling and maintenance scheduling have no incremental calculator: every solve scores on the constraint assembly) |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -696,7 +696,7 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   ([`score/constraint/occupancy_grid.hpp`](../core/optimaru/score/constraint/occupancy_grid.hpp)):
   `join()` and `leave()` return the pairs a member makes or breaks in one pass
   over its own cells. Bed allocation's `NightOccupancy`, meeting scheduling's
-  `GrainOccupancy` and maintenance scheduling's `DayOverlapGlobalConstraint`
+  `GrainOccupancy` and maintenance scheduling's `CrewDays`
   keep their counts there. A rule that charges how unevenly a load is spread
   (shifts per employee, games per team) keeps the sum and the sum of squares
   of the loads as members join and leave and prices them with
@@ -728,6 +728,20 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   (`DisruptionCost`, distance from a reference plan) is; such a constraint is
   built from its pick by the shared binding, not added to a use case's
   assembly.
+- **Change previews (assignment shape, optional).** Most changes a search tries are rejected.
+  When every constraint at a non-zero weight can price a change before it is made, the
+  objective answers `preview_change()`, and the changes the small moves, the descent, the
+  construction and the ruin's removal gains try are written only when they are kept. A unit
+  constraint with a `delta_cost()`, a delta group (`UnitConstraintDeltaGroup`) and a global
+  constraint opt in with `supports_change_preview()`. The delta is then asked while the entity
+  is still in the unit it would leave and not yet in the one it would join: it must not read the
+  entity's own assignment, which the solution and every shared context still hold as it was. A
+  global also writes `change_preview_cost(solution, entity, from_unit, to_unit)`, what
+  `cost()` would return after the change. One constraint that cannot say makes the engine apply
+  and undo as before. `ScoreChecks::Full` compares each preview with the applied score.
+  Maintenance scheduling's `DayOverlapConstraint`
+  ([`mnt/score/constraint/common.hpp`](../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/common.hpp))
+  previews from the day counts in its context.
 - **Rewards and structural constraints.** A reward sets `reward = true;` in its
   constructor (its raw cost must be `<= 0`, and it can never be hard). A
   structural constraint that must keep its level sets `level_flippable = false;`.
@@ -799,8 +813,8 @@ scores with the hand-written monolithic calculators, `score_calculator.cpp` and
 calculators agree bit for bit, so it fails until both sides match. Vehicle
 routing, task assigning, employee scheduling, knapsack, box sizing, bin
 packing, assembly line balancing, quadratic assignment, max-cut,
-semiconductor scheduling, conference scheduling, tournament scheduling and flight crew
-scheduling have no incremental calculator: every solve scores on the default assembly, so a
+semiconductor scheduling, conference scheduling, tournament scheduling, flight crew
+scheduling and maintenance scheduling have no incremental calculator: every solve scores on the default assembly, so a
 cost there is on by default once it is in `defaultConstraints()` with `kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
 `score_calculator.cpp`, as the reference the default assembly is checked
 against, so add the cost there too. The guides of
@@ -1121,7 +1135,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling and flight crew scheduling have the full recompute only)
+- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling and maintenance scheduling have the full recompute only)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

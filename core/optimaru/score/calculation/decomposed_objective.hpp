@@ -255,6 +255,7 @@ public:
                 if (context->hears_member_changes()) member_change_contexts_.push_back(context);
             }
         }
+        this->set_previews_changes(changes_can_be_previewed());
         globals_previewed_ = globals_serve_previews();
         globals_previewed_for_ = global_constraints_.size();
         delta_group_ptrs_.clear();
@@ -341,6 +342,35 @@ public:
                                             members_[new_unit]);
                 }
             }
+        }
+    }
+
+    // The unit the entity leaves and the one it joins, each priced by the
+    // deltas a real change would fold, and every global by its own preview.
+    bool preview_change(int entity_index, int value, Score& out) override {
+        if constexpr (Traits::shape != Shape::Assignment) {
+            (void)entity_index, (void)value, (void)out;
+            return false;
+        } else {
+            if (!this->previews_changes() || changes_previewed_for_ != global_constraints_.size())
+                return false;
+            const int from = Traits::value_of(*solution_, entity_index);
+            if (from == value) {
+                out = score();
+                return true;
+            }
+            Totals totals{hard_units_, medium_units_, soft_units_};
+            if (from >= 0) preview_member_change(from, entity_index, /*joined=*/false, totals);
+            if (value >= 0) preview_member_change(value, entity_index, /*joined=*/true, totals);
+            for (const GlobalScoreEntry& entry : global_score_) {
+                if (entry.weight == 0.0) continue;
+                const double raw = entry.constraint->change_preview_cost(*solution_, entity_index,
+                                                                         from, value);
+                accumulate(entry, global_contribution(entry, raw), totals.hard, totals.medium,
+                           totals.soft);
+            }
+            out = fold_score(totals.hard, totals.medium, totals.soft);
+            return true;
         }
     }
 
@@ -1752,7 +1782,70 @@ private:
             global->on_unit_changed(*solution_, unit, m);
         }
     }
-    // Previews are a sequence shape feature and need every global's cooperation.
+    // What touch_unit_member_changed would add to the totals, with nothing
+    // written: the same deltas, folded with the same arithmetic.
+    void preview_member_change(int unit, int entity, bool joined, Totals& totals) {
+        const std::vector<int>& m = members_[unit];
+        for (UnitConstraintDeltaGroup<Solution>* group : delta_group_ptrs_) {
+            group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
+        }
+        const std::size_t base = static_cast<std::size_t>(unit) * unit_constraints_.size();
+        const double sign = joined ? 1.0 : -1.0;
+        const UnitDispatchEntry* const end = dispatch_live_end(unit);
+        begin_share_pass();
+        for (const UnitDispatchEntry* entry = dispatch_begin(unit); entry != end; ++entry) {
+            const std::size_t idx = base + entry->c;
+            const std::string& name = entry->constraint->name;
+            if (entry->kind == kGroupedHardInt) {
+                const double change = entry->weight * (sign * grouped_delta_buffer_[entry->c]);
+                const double cell = static_cast<double>(cache_hard_[idx]) + change;
+                if (!(std::fabs(cell) < kMaxHardContribution)) {
+                    throw_contribution_overflow(name, cell, true);
+                }
+                totals.hard.add(static_cast<long long>(change));
+                continue;
+            }
+            // None is live while changes are previewed (has_full_recost_).
+            assert(!is_full_recost(entry->kind));
+            const auto delta = [&] {
+                return entry->constraint->delta_cost(*solution_, unit, m, entity);
+            };
+            const double d = entry->kind == kGroupedApply   ? grouped_delta_buffer_[entry->c]
+                             : entry->kind == kVirtualDelta ? delta()
+                                                            : shared_value(*entry, delta);
+            if (d == 0.0) continue;
+            const double value = unit_contribution(*entry, cache_raw_[idx] + sign * d);
+            if (entry->is_hard) {
+                totals.hard.add(round_hard_contribution(value, name) - cache_hard_[idx]);
+            } else if (kMediumFold.has_medium() && entry->is_medium) {
+                totals.medium += medium_contribution(value, name) - cache_soft_[idx];
+            } else {
+                totals.soft += checked_soft_contribution(value, name) - cache_soft_[idx];
+            }
+        }
+    }
+    // Whether preview_change() can price a change: everything a move would ask
+    // (a constraint at weight 0 is not) has a delta or a preview that holds
+    // before the change. Sampled at reset, after the dispatch is compiled.
+    bool changes_can_be_previewed() {
+        changes_previewed_for_ = global_constraints_.size();
+        if (Traits::shape != Shape::Assignment || has_full_recost_) return false;
+        for (std::size_t c = 0; c < unit_constraints_.size(); ++c) {
+            if (unit_knobs(c).weight != 0.0 && !grouped_delta_[c] &&
+                !unit_constraints_[c]->supports_change_preview()) {
+                return false;
+            }
+        }
+        for (const auto& group : delta_groups_) {
+            if (!group->supports_change_preview()) return false;
+        }
+        for (const GlobalScoreEntry& entry : global_score_) {
+            if (entry.weight != 0.0 && !entry.constraint->supports_change_preview()) return false;
+        }
+        return true;
+    }
+
+    // List previews are a sequence shape feature and need every global's cooperation.
     // The preview_* bodies behind this gate are compiled for every shape, so
     // they may only use what both shapes have (members_, no list Traits calls).
     bool previews_served() const {
@@ -2354,6 +2447,9 @@ private:
     std::vector<char> integral_grouped_delta_;  // in a group with has_integral_raw_deltas()
     std::vector<double> grouped_delta_buffer_;
     bool delta_groups_dirty_ = true;
+    // How many globals previews_changes() was sampled with, at the last reset
+    // (a unit constraint added later needs a reset before any score).
+    std::size_t changes_previewed_for_ = 0;
     bool has_full_recost_ = false;  // some dispatch entry is kFullRecost (compile_unit_dispatch)
     // Share classes ("Repeats share the raw cost"), per unit constraint:
     // the class, and per class the pass its value belongs to and the value.

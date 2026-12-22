@@ -17,7 +17,7 @@ namespace mnt {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so both levels are computed in
 // int64 exactly.
 constexpr auto kCrewWeight = static_cast<std::int64_t>(CrewConflictCost::kDefaultWeight);
@@ -33,14 +33,14 @@ static_assert(kCrewWeight == CrewConflictCost::kDefaultWeight &&
                       kBeforeIdealWeight == BeforeIdealEndDateCost::kDefaultWeight &&
                       kAfterIdealWeight == AfterIdealEndDateCost::kDefaultWeight &&
                       kTagWeight == TagConflictCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(CrewConflictCost::kDefaultLevel == optimaru::Level::Hard &&
                       MinStartDateCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaxEndDateCost::kDefaultLevel == optimaru::Level::Hard &&
                       BeforeIdealEndDateCost::kDefaultLevel == optimaru::Level::Soft &&
                       AfterIdealEndDateCost::kDefaultLevel == optimaru::Level::Soft &&
                       TagConflictCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator assumes the default levels");
+              "the full recompute assumes the default levels");
 
 }  // namespace
 

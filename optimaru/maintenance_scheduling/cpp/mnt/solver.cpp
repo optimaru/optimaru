@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "mnt/score/calculation/incremental_calculator.hpp"
+#include "mnt/constraints.hpp"
 #include "mnt/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -145,7 +145,11 @@ void Solver::solve(MaintenanceSchedule& schedule) {
     // The single calculator instance of this solve. Created before the engine
     // so the guided-selection hooks can bind to it; the engine resets it on
     // the working solution at solve start.
-    MaintenanceSchedulingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    // The two contexts the hooks read; the default assembly binds both.
+    const CrewDays* crewDays = calculator.shared_context<CrewDays>();
+    const TagDays* tagDays = calculator.shared_context<TagDays>();
 
     // Guided value selection: a change move draws the date half of the
     // composite value uniformly from [lo, top] — the job's own start window,
@@ -163,8 +167,8 @@ void Solver::solve(MaintenanceSchedule& schedule) {
         const int free_crew_candidates = config_.free_crew_candidates;
         const MaintenanceSchedule* s = &schedule;
         engineConfig.selection.value_hint = [windows, probability, crewCount, free_crew_candidates,
-                                             s, &calculator](std::mt19937_64& rng,
-                                                             int jobIndex) -> int {
+                                             s,
+                                             crewDays](std::mt19937_64& rng, int jobIndex) -> int {
             if (probability < 1.0) {
                 if (optimaru::random_unit(rng) >= probability)
                     return -1;  // fall back to the engine's uniform draw
@@ -182,7 +186,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
                 const int end = static_cast<int>(
                         s->endDateFor(s->jobs[jobIndex].durationInDays, dateIndex) - s->dayBase);
                 for (int attempt = 0; attempt < free_crew_candidates; ++attempt) {
-                    if (calculator.crewFree(crewIndex, begin, end)) break;
+                    if (crewDays->isFree(crewIndex, begin, end)) break;
                     crewIndex = static_cast<int>(rng() % crewCount);
                 }
             }
@@ -193,7 +197,7 @@ void Solver::solve(MaintenanceSchedule& schedule) {
     // Violation-guided entity selection: with probability hot_job_probability
     // the moved job is drawn from the jobs currently sitting in a
     // tagConflictCost — the dominant soft term. A hot (tag, day) cell is
-    // picked from the calculator's live hot set, then a job carrying that tag
+    // picked from the live set TagDays keeps, then a job carrying that tag
     // and covering that day. Once tagConflictCost is 0 the hot set is empty
     // and this falls back to uniform exploration by itself.
     std::shared_ptr<const std::vector<std::vector<int>>> tagJobs;
@@ -209,12 +213,13 @@ void Solver::solve(MaintenanceSchedule& schedule) {
                 config_.hot_job_probability *
                 static_cast<double>(std::numeric_limits<std::uint64_t>::max()));
         const MaintenanceSchedule* s = &schedule;
-        engineConfig.selection.entity_hint = [&calculator, tagJobs, hotThreshold,
+        engineConfig.selection.entity_hint = [tagDays, tagJobs, hotThreshold,
                                               s](std::mt19937_64& rng) -> int {
             // Cheap first: with no tagConflictCost there is nothing to guide
             // toward.
-            if (!calculator.hasHotTagCells() || rng() >= hotThreshold) return -1;
-            const int cell = calculator.hotTagCell(rng);
+            const std::vector<int>& hot = tagDays->hotCells();
+            if (hot.empty() || rng() >= hotThreshold) return -1;
+            const int cell = hot[rng() % hot.size()];
             const int tag = cell / s->dayCount;  // one division, not two
             const std::int64_t day = s->dayBase + (cell - tag * s->dayCount);
             const std::vector<int>& members = (*tagJobs)[tag];
@@ -249,10 +254,11 @@ void Solver::solve(MaintenanceSchedule& schedule,
     requirePlaceable(schedule);
     optimaru::check_config(config_);
     if (!schedule.jobs.empty()) {
-        // No guided value/entity hooks here: both read the monolithic
-        // calculator's live occupancy and hot-cell state, which a
-        // caller-assembled plugin does not expose. The built-in move mix plus
-        // the ALNS kicks remain.
+        // No guided value/entity hooks here: they aim at the default
+        // constraints (a start inside the job's date window, a crew that is
+        // free, a job in a tag conflict), which the caller's picks may leave
+        // out or price differently. The built-in move mix plus the ALNS kicks
+        // remain.
         optimaru::Settings engineConfig = buildEngineConfig(config_, schedule);
 
         optimaru::Solver<MaintenanceSchedule> engine(std::move(engineConfig));

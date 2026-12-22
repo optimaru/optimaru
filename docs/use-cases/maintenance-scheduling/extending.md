@@ -1,6 +1,6 @@
 # Maintenance scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its six constraints are in the [guide](README.md).
@@ -9,16 +9,16 @@ the model and its six constraints are in the [guide](README.md).
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, five checks that count or list the catalog |
+| [3](#3-check-it) | Prove it right | two C++ test cases, six checks that count or list the catalog |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | both monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `weekendSpanCost`, the Saturdays and Sundays a job stays open across,
 between its first and its last working day. A job left open over a weekend keeps its site out of
 service on days nobody works on it. Every snippet below was compiled and run, and every figure
-measured, on optimaru 0.4.3; the speeds of the assembly (in the table below, in step 4 and in
-the table of step 6) on 0.5.1. A later change to the solver moves the figures, not the steps.
+measured, on the release after 0.19.1, the first with one scoring path. A later change to the
+solver moves the figures, not the steps.
 
 ## How a schedule is scored
 
@@ -28,23 +28,25 @@ A job is assigned a crew and a start date, packed into one value, `crewDate` (se
 **members**. An unassigned job belongs to no unit and scores nothing. A move changes
 one or two jobs, so only the cells they leave and join are scored again.
 
-There are two scoring paths, and they give the same score for the same schedule
-(`mnt_plugin_test` checks it on 400 random assignments):
+Every solve scores on an **assembly**: one component per constraint, `cpp/mnt/score/constraint/`,
+kept current move by move.
 
 | | `mnt.solve(schedule)` | `mnt.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/mnt/score/calculation/score_calculator.cpp` and `cpp/mnt/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/mnt/score/constraint/` |
 | Constraints | the six, at their defaults | the ones you list, with your knobs |
-| Steps per second | 5.8 million | 3.8 million |
+| Steps per second | 5.24 million | 5.70 million |
 | Parallel starts | `parallel_solver_count` | one start |
 | Guided moves | `selection.window_value_probability`, `selection.hot_job_probability` | none |
 
 The speeds are the benchmark's `large` instance (48 jobs, 5 crews, 80 start dates),
 2 million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
-The guided moves (a start date from the job's own window, a job from a tag conflict)
-read live state of the monolithic calculator, so the assembly searches without them
-([`solver.cpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/solver.cpp)). Steps 1
-to 4 work on the assembly. Step 5 moves a constraint to the monolithic calculators.
+The guided moves (a start date from the job's own window, a job from a tag conflict) aim at the
+six defaults, which your picks may leave out or price differently, so a solve with picks
+searches without them ([`solver.cpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/solver.cpp)).
+
+`ScoreCalculator` (`cpp/mnt/score/calculation/score_calculator.cpp`) computes the default score from
+nothing. It gives `calculate_score` and the final score of a default solve, and `mnt_plugin_test`
+checks the default assembly against it on 400 random assignments.
 
 ## 1. Change a constraint that exists
 
@@ -89,14 +91,14 @@ has two bases, one per kind of constraint here. Pick by what the constraint comp
 
 | The constraint | Base | You write | Example to copy |
 | --- | --- | --- | --- |
-| a sum of one term per job, from the job and its cell (crew, start date, end date) | `PerJobConstraint` | `jobCost(schedule, unit, jobIndex)` | [`before_ideal_end_date_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/before_ideal_end_date_cost.hpp) |
-| jobs that share an owner (a crew, a tag) on the same day, which spans cells | `DayOverlapGlobalConstraint` | `ownerCount()`, `ownersOf()` | [`tag_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/tag_conflict_cost.hpp) |
+| a sum of one term per job, from the job and its cell (crew, start date, end date) | `PerJobConstraint` | `jobCost(job, days)` | [`before_ideal_end_date_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/before_ideal_end_date_cost.hpp) |
+| jobs that share an owner (a crew, a tag) on the same day, which spans cells | `DayOverlapConstraint<Days>` | nothing but the constructor for crews (`CrewDays`) and tags (`TagDays`); for another owner, a context like them | [`tag_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/tag_conflict_cost.hpp) |
 
 The four date constraints use the first, the two conflict constraints the second. A constraint that
 fits neither is the engine's `UnitConstraint` or `GlobalConstraint` directly ([Extending a use
-case](../../extending.md)). `detail::occupancyOf()` in `common.hpp` gives the `[start, end)` days a
-job covers in a cell; the end date is exclusive and skips weekends, so a five-day job from a Monday
-ends on the Saturday.
+case](../../extending.md)). `days` is the `[start, end)` run of calendar days the job covers in the
+cell; the end date is exclusive and skips weekends, so a five-day job from a Monday ends on the
+Saturday.
 
 The example is a term per job. Four edits:
 
@@ -122,11 +124,8 @@ struct WeekendSpanCost final : PerJobConstraint {
 
     explicit WeekendSpanCost(double weight = kDefaultWeight)
         : PerJobConstraint("weekendSpanCost", weight, kDefaultLevel) {}
-    double jobCost(const MaintenanceSchedule& schedule, int unit, int jobIndex) const override {
-        std::int64_t startDate = 0;
-        std::int64_t endDate = 0;
-        detail::occupancyOf(schedule, unit, jobIndex, startDate, endDate);
-        return static_cast<double>(endDate - startDate - schedule.jobs[jobIndex].durationInDays);
+    std::int64_t jobCost(const Job& job, detail::JobDays days) const override {
+        return days.length() - job.durationInDays;
     }
 };
 
@@ -144,8 +143,7 @@ is `Hard` or `Soft`; the domain maps 1:1 onto the engine's score (`int64` hard, 
 soft) and has no medium level to fold. The weight is in units of that level, and the
 soft weights of the six constraints make a ladder: a day early costs 1, a tag-conflict day
 1,000, a day late 1,000,000. A new soft constraint takes its place on that ladder by its
-weight. A hard constraint returns whole numbers, because a hard contribution is rounded per
-cell, and every constraint here counts days, so the soft total stays exact as well.
+weight. `jobCost` returns whole days, so both totals stay exact.
 
 **2. The assembly**, `cpp/mnt/constraints.hpp`: include the header, and add one
 line at the end of `defaultConstraints()`:
@@ -156,7 +154,7 @@ line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 `list_constraints()` lists the per-job constraints first and the two global ones after them,
 wherever the `emplace` line sits.
 
@@ -212,9 +210,9 @@ On the `large` instance that sum is 56. A default solve of the same length
 as much as ten days of finishing early.
 
 What the base gave you: `cost()` of a cell is the sum of `jobCost` over its jobs, and
-`delta_cost()` is `jobCost` of the job that joins or leaves. When a job moves, the
-engine calls `jobCost` once for the cell it leaves and once for the cell it joins. The
-constraint is already incremental.
+`delta_cost()` is `jobCost` of the job that joins or leaves. The constraint also joins the other
+per-job constraints in one group, `JobDeltaGroup`, which looks up the job's days once for all of
+them, and which prices a change before it is made. The constraint is already incremental.
 
 ## 3. Check it
 
@@ -244,7 +242,7 @@ cmake -B build -DOPTIMARU_USE_CASES=maintenance_scheduling && cmake --build buil
 ctest --test-dir build --output-on-failure
 ```
 
-**The counts.** A seventh constraint fails five checks that count or list the catalog.
+**The counts.** A seventh constraint fails six checks that count or list the catalog.
 Update them:
 
 - `mnt_plugin_test.cpp`: `constraint_totals().size() == 6` in
@@ -254,7 +252,9 @@ Update them:
 - `tests/maintenance_scheduling/test_constraint_specs.py`:
   `test_list_constraints_matches_the_spec_names` (the list),
   `test_module_level_instances_keep_every_default` (the instances) and
-  `test_constraint_info_reports_the_cpp_defaults` (the rows).
+  `test_constraint_info_reports_the_cpp_defaults` (the rows);
+- `tests/maintenance_scheduling/test_parameter_costs.py`:
+  `test_a_parameter_left_at_its_default_needs_no_cost` (the length of `get_constraints()`).
 
 `test_offset_zero_reproduces_the_plain_scores` picks every default, so it covers the new
 constraint without a change.
@@ -279,85 +279,56 @@ constraint list.
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every constraint, one call for each cell a job leaves
-and each it joins, and as many again when a rejected move is undone. In 2 million
-steps on the `large` instance the example's `jobCost` ran 10.4 million times at weight
-10, 5.2 times a step. A unit constraint at weight 0 is asked only when a solve starts and
-when `mnt.constraint_costs()` reports it, so it costs a move nothing: `get_constraints()`,
-which includes the example at weight 0, ran at 3.83 million steps per second, as the six
-did.
+Most moves change one job, and most of those are rejected. The assembly prices such a change
+without making it: the group calls `jobCost` once for the cell the job would leave and once for
+the cell it would join, and the two conflict constraints read the jobs on those days from their
+counts. Only a change the search keeps, and a swap of two jobs, is written. In 2 million steps on
+the `large` instance the example's `jobCost` ran 7.1 million times at weight 10, 3.5
+times a step. In this use case a constraint at weight 0 is still priced with the rest of its
+group: `get_constraints()`, which includes the example at weight 0, ran at 5.57 million steps per
+second, and the six at 5.70.
 
-What one call costs depends on the constraint:
+What one move costs depends on the constraint:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
-| a sum of per-job terms | `PerJobConstraint` | one `jobCost` call | step 2 |
-| a pair count over jobs that share an owner on a day | `DayOverlapGlobalConstraint`: the base keeps a count per (owner, day) | the days of the job, times its owners | [`crew_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/crew_conflict_cost.hpp) |
-| any other statistic across cells | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs | `DayOverlapGlobalConstraint` in [`common.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/common.hpp) |
-| several per-job constraints that read the same facts | one compiled evaluator for the group (`delta_group_key()`, `create_delta_group()`); not used here | one pass for the group | employee scheduling's [`assignment_delta_group.hpp`](../../../optimaru/employee_scheduling/cpp/es/score/constraint/assignment_delta_group.hpp) |
+| a sum of per-job terms | `PerJobConstraint` | one `jobCost` call for each cell | step 2 |
+| a pair count over jobs that share a crew or a tag on a day | `DayOverlapConstraint`: a shared context keeps a count per (crew, day) or (tag, day) | the days of the job, times its tags | [`crew_conflict_cost.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/crew_conflict_cost.hpp) |
+| any other statistic across cells | `MemberChangeGlobalConstraint`: keep your own totals in `on_member_changed()` | what your update costs, and see the next paragraph | [Extending a use case](../../extending.md#2-the-component) |
+
+**Answer previews.** One constraint at a non-zero weight that cannot price a change before it is
+made sends every move back to being written and undone. `PerJobConstraint` and
+`DayOverlapConstraint` answer. A global of your own opts in with `supports_change_preview()` and
+writes `change_preview_cost(schedule, job, from_unit, to_unit)`, its total after the change;
+`overlapAfter()` in [`common.hpp`](../../../optimaru/maintenance_scheduling/cpp/mnt/score/constraint/common.hpp)
+is the example.
 
 A pair constraint written as a unit constraint with `cost()` alone would be wrong here, not
 just slow: two jobs of one crew that start on different dates sit in different cells,
 so the overlap is not inside one unit. That is why both conflict constraints are global.
 
-**Compute once per solve.** The facts never change during a solve, so a term that
-reads only facts can be a table. `on_reset()` runs when the objective is rebuilt:
-twice per solve here, at the start and for the final score. The example's term reads
-the job's duration and its start date, so the table is jobs times start dates:
-
-```cpp
-    // One table per rebuild: jobCost() below is then an array read.
-    void on_reset(const MaintenanceSchedule& schedule) override {
-        PerJobConstraint::on_reset(schedule);
-        dateCount_ = static_cast<std::size_t>(schedule.dateCount());
-        table_.assign(schedule.jobs.size() * dateCount_, 0.0);
-        for (std::size_t job = 0; job < schedule.jobs.size(); ++job) {
-            const int duration = schedule.jobs[job].durationInDays;
-            for (std::size_t date = 0; date < dateCount_; ++date) {
-                const std::int64_t span = schedule.endDateFor(duration, static_cast<int>(date)) -
-                                          schedule.startDates[date];
-                table_[job * dateCount_ + date] = static_cast<double>(span - duration);
-            }
-        }
-    }
-    double jobCost(const MaintenanceSchedule& schedule, int unit, int jobIndex) const override {
-        const std::size_t date = static_cast<std::size_t>(schedule.dateIndexOf(unit));
-        return table_[static_cast<std::size_t>(jobIndex) * dateCount_ + date];
-    }
-
-private:
-    std::size_t dateCount_ = 0;
-    std::vector<double> table_;  // jobs x start dates
-```
-
-With the constraint at weight 10 the assembly went from 3.47 to 3.53 million steps per
-second, and the solve ended on the same score, as it must. The gain is small: the term was
-already a few array reads (`occupancyOf()` reads `startDates` and `endDateByDur`); a
-term that walks the job's days or its tags gains more.
+**Compute once per solve.** The facts never change during a solve, so a term that walks a
+job's days or its tags can be a table, built in `on_reset()` (which runs when the objective is
+rebuilt) and read in `jobCost`. The example is two subtractions and gains nothing from one.
 
 **Say which cells the constraint can charge.** `scoped_units()` returns the units a constraint is
 ever non-zero for, and the engine skips it on the others. `PerJobConstraint` keeps
 the default, `nullptr`: every cell. A constraint about one crew could return its cells.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`mnt.solve(schedule)` must score it, and `mnt.solve(schedule)` scores with the
-monolithic calculators: 1.5 times the steps per second of the assembly, the only
-path that runs parallel starts, and the one with guided moves.
-
-`mnt_plugin_test` compares the default assembly with the monolithic calculators on
-random assignments, so it fails from the moment the weight is not 0 until both sides
-agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
+follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`mnt_plugin_test` compares the two on random assignments, so it fails from the moment the
+weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 10.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
-**2. The term, twice.** Both calculators read the weight off the component, as they do
-for the six: include the header, add `constexpr auto kWeekendWeight =
+**2. The term.** `cpp/mnt/score/calculation/score_calculator.cpp` reads the weight off the component,
+as it does for the six: include the header, add `constexpr auto kWeekendWeight =
 static_cast<std::int64_t>(WeekendSpanCost::kDefaultWeight);`, and add the weight and the
-level to the two `static_assert`s. `ScoreCalculator::score()` in
-`cpp/mnt/score/calculation/score_calculator.cpp` is the full recompute. In its loop over the jobs, after
+level to the two `static_assert`s. In the loop over the jobs in `ScoreCalculator::score()`, after
 the ideal-date terms, with `std::int64_t weekendSpan = 0;` declared before the loop:
 
 ```cpp
@@ -367,30 +338,14 @@ the ideal-date terms, with `std::int64_t weekendSpan = 0;` declared before the l
 
 and `+ kWeekendWeight * weekendSpan` in `score.soft`.
 
-`cpp/mnt/score/calculation/incremental_calculator.cpp` is what a move pays: `insert()` adds a job's terms
-when it joins a cell and `retract()` takes them out when it leaves. Add a running total
-`std::int64_t weekendSpan_ = 0;` to `incremental_calculator.hpp` next to `afterIdeal_`,
-zero it in `rebuild()`, and:
-
-```cpp
-    // soft 7: the weekend days between the job's first and last working day.
-    weekendSpan_ += endDate - startDate - job.durationInDays;
-```
-
-in `insert()`, the same line with `-=` in `retract()`, and `+ kWeekendWeight *
-weekendSpan_` in `score()`. A constraint over pairs goes into the per-day counters of the same
-two functions instead, as `crewOverlap_` and `tagOverlap_` do.
-
-The default path ran at 6.05 million steps per second with the seventh constraint in it
-(5.78 with six). The constraint changes where the search goes, and that moves the speed more
-than the term costs. With the guidance off it ended on the score the assembly gave at
-weight 10.
+The default solve ran at 5.22 million steps per second with the seventh constraint in it
+(5.24 with six). With the guidance off it ended on the score the picks gave at weight 10.
 
 **3. What else moves.** A constraint that is on by default changes every default score:
 
 - six checks failed here. `mnt_plugin_test.cpp`: the catalog row of step 3, and
   `verifyAssemblyBuilder()`, whose assembly "listed by hand" has six constraints.
-  `mnt_test.cpp`, the hand-computed scores of the monolithic calculators: "crewConflictCost
+  `mnt_test.cpp`, the hand-computed scores: "crewConflictCost
   overlap counts weekend days" (two six-day jobs from a Friday, soft 0 becomes -40) and
   "endDate skips weekend (after)" (-1,000,000 becomes -1,000,020).
   `test_constraint_specs.py`: `test_constraint_info_reports_the_cpp_defaults`, and
@@ -411,7 +366,7 @@ weight 10.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps with one seed:
 
 ```python
 import time
@@ -421,15 +376,15 @@ from optimaru.maintenance_scheduling.constraints import get_constraints
 
 steps = 2_000_000
 for label, picked, guided in (
-    ("default path", None, True),
+    ("default", None, True),
     ("default, unguided", None, False),
-    ("assembly", get_constraints(), True),
+    ("picks", get_constraints(), True),
 ):
     config = mnt.SolverConfig()
     config.stop.step_limit = steps
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
-    if not guided:  # the assembly has no guided moves
+    if not guided:  # a solve with picks has no guided moves
         config.selection.window_value_probability = 0.0
         config.selection.hot_job_probability = 0.0
     schedule = mnt.generate_demo_data("LARGE", 20_454)
@@ -439,24 +394,20 @@ for label, picked, guided in (
     print(f"{label:18s} {steps / seconds / 1e6:5.2f} M steps/s  {result.score}")
 ```
 
-The last two lines end on the same score: with the guidance off, the default path
-searches like the assembly, so same seed, same steps, same scoring. If they differ
-after a change, the two paths no longer score alike. The first line is the default
-path as it ships; it ends elsewhere because it searches differently.
+The last two lines end on the same score: with the guidance off, the default solve
+is the solve with the default picks. The first line is the default solve as it ships; it ends
+elsewhere because it searches differently.
 
 | Measured on `large` | Million steps per second |
 | --- | --- |
-| default path, six constraints | 5.78 |
-| default path, six constraints, guidance off | 6.32 |
-| assembly, six constraints | 3.83 |
-| assembly, six + the constraint of step 2 at weight 0 | 3.83 |
-| assembly, six + the constraint at weight 10 | 3.47 |
-| assembly, six + the constraint at weight 10, with the table of step 4 | 3.53 |
-| default path, seven constraints (step 5) | 6.05 |
-| default path, seven constraints, guidance off | 6.58 |
+| default solve, six constraints | 5.24 |
+| default solve, six constraints, guidance off | 5.68 |
+| picks, six constraints | 5.70 |
+| picks, six + the constraint of step 2 at weight 0 | 5.57 |
+| picks, six + the constraint at weight 10 | 5.49 |
+| default solve, seven constraints (step 5) | 5.22 |
 
-Each is the median of three runs of 2 million steps on one thread of an Apple M4 Max. The
-four assembly rows were taken on 0.5.1, the default-path rows on 0.4.3.
+Each is the median of five runs of 2 million steps on one thread of an Apple M4 Max.
 `large` is `mnt.generate_demo_data("LARGE", 20_454)`, the `large` instance of
 [`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling).
 
@@ -471,7 +422,7 @@ for seed in range(1, 6):
 
 This use case has no C++ quality bench (`mnt_demo` solves the demo for a number of
 seconds and checks hard 0). Run the loop from two checkouts, each with its own build,
-with `constraints=None` for the default path after step 5 or your picks before it.
+with `constraints=None` for the default solve after step 5 or your picks before it.
 Against CP-SAT: `uv run maintenance-scheduling-compare --seconds 10 --workers 8` in
 `benchmarks/maintenance-scheduling/cpsat`
 ([README](../../../benchmarks/maintenance-scheduling/README.md)).
@@ -480,13 +431,13 @@ Against CP-SAT: `uv run maintenance-scheduling-compare --seconds 10 --workers 8`
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/mnt/score/constraint/<subject>_cost.hpp` | new | | table | weight |
+| `cpp/mnt/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
 | `cpp/mnt/constraints.hpp` | include, `emplace` | | | the list in the comment |
 | `_constraints/weekend_span_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/maintenance_scheduling/cpp/mnt_plugin_test.cpp` | | cases, counts | | catalog row, builder |
-| `tests/maintenance_scheduling/test_constraint_specs.py` | | lists | | defaults |
+| `tests/maintenance_scheduling/test_constraint_specs.py`, `test_parameter_costs.py` | | lists, count | | defaults |
 | `docs/use-cases/maintenance-scheduling/README.md`, `python.md` | | table row | | defaults, score |
-| `cpp/mnt/score/calculation/score_calculator.cpp`, `cpp/mnt/score/calculation/incremental_calculator.cpp`, `incremental_calculator.hpp` | | | | the term |
+| `cpp/mnt/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/maintenance_scheduling/cpp/mnt_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/maintenance-scheduling` | | | | the same constraint, results |
 

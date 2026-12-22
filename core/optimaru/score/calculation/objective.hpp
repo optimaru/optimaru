@@ -63,6 +63,20 @@ public:
     virtual void before_list_edit(int /*list_index*/) {}
     virtual void after_list_edit(int /*list_index*/) {}
 
+    // --- assignment shape: change previews (optional) ----------------------------
+    // The score with `entity_index` holding `value` and everything else as it
+    // is, without touching the solution or the objective's state. Return true
+    // and fill `out` when that score is exact; false to have the engine
+    // assign, score and undo instead. Most changes a search tries are
+    // rejected, so a preview saves the undo and every write. Verified against
+    // the applied score under ScoreChecks::Full. Asked only while
+    // previews_changes(), a plain flag, so an objective without previews pays
+    // no call for them.
+    bool previews_changes() const { return previews_changes_; }
+    virtual bool preview_change(int /*entity_index*/, int /*value*/, Score& /*out*/) {
+        return false;
+    }
+
     // --- sequence shape: move previews (optional) ---------------------------------
     // Whether the six preview hooks below answer for the current working
     // solution. A strategy that is only worth running on previews (the
@@ -117,6 +131,14 @@ public:
     virtual bool preview_insert(int /*list*/, int /*pos*/, int /*element*/, Score& /*out*/) {
         return false;
     }
+
+protected:
+    // Whether preview_change() is worth asking; set it when that is known (at
+    // rebuild()). preview_change() may still decline.
+    void set_previews_changes(bool previews) { previews_changes_ = previews; }
+
+private:
+    bool previews_changes_ = false;
 };
 
 }  // namespace optimaru

@@ -15,12 +15,10 @@ struct MinStartDateCost final : PerJobConstraint {
 
     explicit MinStartDateCost(double weight = kDefaultWeight)
         : PerJobConstraint("minStartDateCost", weight, kDefaultLevel) {}
-    double jobCost(const MaintenanceSchedule& schedule, int unit, int jobIndex) const override {
-        const Job& job = schedule.jobs[jobIndex];
-        if (job.minStartDate == kNoDate) return 0.0;
-        const std::int64_t startDate = schedule.startDates[schedule.dateIndexOf(unit)];
-        return startDate < job.minStartDate ? static_cast<double>(job.minStartDate - startDate)
-                                            : 0.0;
+    std::int64_t jobCost(const Job& job, detail::JobDays days) const override {
+        return job.minStartDate != kNoDate && days.start < job.minStartDate
+                       ? job.minStartDate - days.start
+                       : 0;
     }
 };
 

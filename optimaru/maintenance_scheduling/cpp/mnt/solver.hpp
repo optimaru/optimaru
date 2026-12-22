@@ -91,8 +91,7 @@ public:
     // Three knobs do not apply on this path: parallel_solver_count (the
     // caller-owned calculator cannot be cloned across workers) and the two
     // guided-selection hooks (window_value_probability / hot_job_probability),
-    // which read the monolithic calculator's live occupancy and hot-cell
-    // state. The search is the engine's construction heuristic +
+    // which aim at the default constraints. The search is the engine's construction heuristic +
     // late-acceptance local search + ALNS kicks.
     void solve(MaintenanceSchedule& schedule,
                optimaru::DecomposedObjective<MaintenanceSchedule>& calculator);

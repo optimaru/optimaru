@@ -369,8 +369,8 @@ A constraint on by default also goes into the use case's hand-written default ca
 (`score/calculation/score_calculator.cpp`, `score/calculation/incremental_calculator.cpp`), which `solve()` without picks
 uses; its plugin test checks that both agree. Vehicle routing, task assigning, employee
 scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment,
-max-cut, semiconductor scheduling, conference scheduling, tournament scheduling and flight
-crew scheduling have no incremental calculator: every solve scores on the constraint assembly, so a weight above
+max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight
+crew scheduling and maintenance scheduling have no incremental calculator: every solve scores on the constraint assembly, so a weight above
 0 turns the constraint on (those with a full recompute also add it there, the reference their
 plugin test compares with). The full list is in [Extending a use case](extending.md), and
 `docs/use-cases/<slug>/extending.md` walks through these steps in one use case's real files, from

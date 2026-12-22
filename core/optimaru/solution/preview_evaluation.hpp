@@ -41,6 +41,26 @@ Score evaluate_with_preview(Editor<Solution>& editor, Preview&& preview, Apply&&
     return actual;
 }
 
+// The score with `entity` holding `value` (assignment shape). Previewed when the
+// objective can say, and the solution is then untouched; otherwise the value is
+// assigned and left in place. `applied` reports which. Whoever tries several
+// values may simply go on to the next one and assign the value it wants at the
+// end. Under ScoreChecks::Full the change is always applied and a preview
+// checked against it.
+template <typename Solution>
+Score score_change(Editor<Solution>& editor, int entity, int value, bool* applied = nullptr) {
+    Score previewed;
+    const bool served = editor.objective().previews_changes() &&
+                        editor.objective().preview_change(entity, value, previewed);
+    if (served) editor.count_work();
+    if (applied != nullptr) *applied = !served || editor.score_checks() == ScoreChecks::Full;
+    if (served && editor.score_checks() != ScoreChecks::Full) return previewed;
+    editor.assign(entity, value);
+    const Score actual = editor.score();
+    if (served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
+    return actual;
+}
+
 }  // namespace optimaru
 
 #endif  // OPTIMARU_SOLUTION_PREVIEW_EVALUATION_HPP

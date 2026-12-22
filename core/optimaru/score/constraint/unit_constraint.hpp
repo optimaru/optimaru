@@ -47,6 +47,9 @@ struct UnitConstraintDeltaGroup {
     virtual const std::vector<std::size_t>& indexes() const = 0;
     virtual bool is_beneficial() const { return true; }
     virtual bool has_integral_raw_deltas() const { return false; }
+    // UnitConstraint::supports_change_preview() for the whole group: evaluate()
+    // may be asked about a change that has not been made. Default: no.
+    virtual bool supports_change_preview() const { return false; }
     virtual void on_reset(const Solution& solution) = 0;
     virtual void evaluate(const Solution& solution, int unit, const std::vector<int>& members,
                           int entity, double* deltas) = 0;
@@ -106,6 +109,16 @@ struct UnitConstraint : ConstraintMetadata {
                               const std::vector<int>& /*members*/, int /*entity*/) const {
         return 0.0;
     }
+    // Optional (assignment shape): whether delta_cost() may be asked about a
+    // change that has NOT been made: the objective then prices a candidate
+    // change as the delta of the unit the entity would leave (it is still
+    // among `members`) and of the unit it would join (it is not yet), and
+    // writes nothing (Objective::preview_change). Answer true when the delta
+    // follows from its arguments and reads neither the entity's own assignment
+    // (the solution, and any shared context, still hold the old one) nor
+    // anything derived from it. One constraint at a non-zero weight that
+    // answers false makes the engine apply and undo every change. Default: no.
+    virtual bool supports_change_preview() const { return false; }
 
     // Optional sequence shape piecewise preview contract. The objective serves the
     // engine's move previews (see Objective) by re-costing

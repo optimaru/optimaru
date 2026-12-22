@@ -71,6 +71,11 @@
 //       reset on a level that counts toward the hard score
 //       (SignedCostLevelError, both wordings), unit and global, and
 //       constraint_costs() reports it (signed_cost)
+//   (v) assignment change previews: preview_change() equals the score of the
+//       applied change on random walks, hard exactly and soft to rounding (to
+//       and from no unit, the same unit; plain, repeated, grouped, shaped, weight-0 and medium
+//       constraints, a global), writes nothing, and declines when a component
+//       cannot say
 //   (t) constraint_totals() / constraint_costs() report the knobs sampled at
 //       the last reset, the ones score() uses, after a component
 //       was edited without a reset
@@ -231,6 +236,7 @@ struct ConflictCost final : optimaru::UnitConstraint<S> {
         }
         return c;
     }
+    bool supports_change_preview() const override { return true; }
 };
 
 // Medium: tasks beyond two on one worker. No delta contract (the clamp), so
@@ -285,6 +291,7 @@ struct TaskCostCost final : optimaru::UnitConstraint<S> {
     double delta_cost(const S& s, int unit, const std::vector<int>&, int entity) const override {
         return static_cast<double>(s.cost[entity][unit]);
     }
+    bool supports_change_preview() const override { return true; }
 };
 
 // Soft reward (raw <= 0): tasks on worker 0, at a fractional default weight.
@@ -1647,6 +1654,7 @@ struct TaskDeltaGroup final : optimaru::UnitConstraintDeltaGroup<S> {
     }
     const std::vector<std::size_t>& indexes() const override { return owned; }
     bool has_integral_raw_deltas() const override { return true; }
+    bool supports_change_preview() const override { return true; }
     void on_reset(const S&) override {}
     void evaluate(const S& s, int unit, const std::vector<int>&, int entity,
                   double* deltas) override {
@@ -3182,6 +3190,135 @@ void testWeightZeroBesideTheOthers() {
     std::printf("\n");
 }
 
+// --- (v) ---------------------------------------------------------------------
+
+// Medium global: tasks held by no worker. Answers change previews when told to.
+template <typename S>
+struct UnplacedTasksCost final : optimaru::MemberChangeGlobalConstraint<S> {
+    static constexpr double kDefaultWeight = 1.0;
+    static constexpr Level kDefaultLevel = Level::Medium;
+    explicit UnplacedTasksCost(bool previews)
+        : optimaru::MemberChangeGlobalConstraint<S>("unplacedTasksCost", kDefaultWeight,
+                                                    kDefaultLevel),
+          previews(previews) {}
+    bool previews;
+    int unplaced = 0;
+    void reset(const S& s, const std::vector<std::vector<int>>&) override {
+        unplaced = static_cast<int>(std::count(s.assignment.begin(), s.assignment.end(), -1));
+    }
+    void on_member_changed(const S&, int, const std::vector<int>&, int, bool joined) override {
+        unplaced += joined ? -1 : 1;
+    }
+    double cost() const override { return unplaced; }
+    bool supports_change_preview() const override { return previews; }
+    double change_preview_cost(const S&, int, int from_unit, int to_unit) const override {
+        return unplaced + (to_unit < 0 ? 1 : 0) - (from_unit < 0 ? 1 : 0);
+    }
+};
+
+// A delta that says nothing about previews.
+template <typename S>
+struct PlainDeltaCost final : optimaru::UnitConstraint<S> {
+    PlainDeltaCost() : optimaru::UnitConstraint<S>("plainDeltaCost", 1.0, Level::Soft) {}
+    double cost(const S&, int, const std::vector<int>& members) const override {
+        return static_cast<double>(members.size());
+    }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const S&, int, const std::vector<int>&, int) const override { return 1.0; }
+};
+
+template <typename S>
+optimaru::ConstraintAssembly<S> previewable(bool globalPreviews = true) {
+    auto assembly = groupedRepeats<S>();
+    assembly.template emplace<ConflictCost<S>>(3.0);
+    auto conflictSquares = std::make_unique<ConflictCost<S>>(0.3);
+    conflictSquares->set_level(Level::Soft);
+    conflictSquares->set_exponent(2.0);
+    assembly.add_instance(std::move(conflictSquares));
+    assembly.template emplace_instance<ConflictCost<S>>(0.0);
+    assembly.template emplace<TaskCostCost<S>>(0.7);
+    assembly.template emplace_instance<TaskCostCost<S>>(1.1);
+    auto mediumCost = std::make_unique<TaskCostCost<S>>(2.0);
+    mediumCost->set_level(Level::Medium);
+    assembly.add_instance(std::move(mediumCost));
+    assembly.template emplace<UnplacedTasksCost<S>>(globalPreviews);
+    return assembly;
+}
+
+template <typename S>
+void changePreviewWalk(const std::string& label) {
+    S s = assignmentA<S>();
+    optimaru::DecomposedObjective<S> calc;
+    previewable<S>().into(calc);
+    calc.rebuild(s);
+    std::mt19937_64 rng(41);
+    bool served = true, exact = true, untouched = true;
+    for (int step = 0; step < 3000; ++step) {
+        const int t = static_cast<int>(rng() % 6);
+        const int w = (rng() % 5 == 0) ? -1 : static_cast<int>(rng() % 4);
+        const Score before = calc.score();
+        const S held = s;
+        Score previewed;
+        served &= calc.preview_change(t, w, previewed);
+        const Score after = calc.score();
+        untouched &= s.assignment == held.assignment && after.hard == before.hard &&
+                     after.soft == before.soft;
+        calc.before_assign(t);
+        s.assignment[t] = w;
+        calc.after_assign(t);
+        const Score applied = calc.score();
+        exact &= previewed.hard == applied.hard &&
+                 std::fabs(previewed.soft - applied.soft) <=
+                         1e-9 * std::max(1.0, std::fabs(applied.soft));
+    }
+    check(served, label + ": every change is previewed");
+    check(exact, label + ": the preview is the applied score over 3000 changes");
+    check(untouched, label + ": a preview changes neither the solution nor the score");
+}
+
+void testChangePreviews() {
+    std::printf("== (v) Assignment change previews ==\n");
+    changePreviewWalk<SoftFoldTasks>("IntoSoft");
+    changePreviewWalk<HardFoldTasks>("BelowHard");
+
+    const auto declines = [](optimaru::ConstraintAssembly<SoftFoldTasks> assembly) {
+        SoftFoldTasks s = assignmentA<SoftFoldTasks>();
+        optimaru::DecomposedObjective<SoftFoldTasks> calc;
+        assembly.into(calc);
+        calc.rebuild(s);
+        Score out;
+        return !calc.preview_change(0, 1, out);
+    };
+    check(!declines(previewable<SoftFoldTasks>()), "the assembly itself answers");
+    check(declines(previewable<SoftFoldTasks>(/*globalPreviews=*/false)),
+          "a global that does not preview: declined");
+    {
+        auto assembly = previewable<SoftFoldTasks>(false);
+        assembly.weight("unplacedTasksCost", 0.0);
+        check(!declines(std::move(assembly)), "the same global at weight 0 is not asked");
+    }
+    {
+        auto assembly = previewable<SoftFoldTasks>();
+        assembly.emplace<OverloadCost<SoftFoldTasks>>();
+        check(declines(std::move(assembly)), "a constraint without a delta: declined");
+    }
+    {
+        auto assembly = previewable<SoftFoldTasks>();
+        assembly.emplace<PlainDeltaCost<SoftFoldTasks>>();
+        check(declines(std::move(assembly)), "a delta that has not opted in: declined");
+    }
+    {
+        auto assembly = previewable<SoftFoldTasks>();
+        assembly.emplace_instance<TaskCostCost<SoftFoldTasks>>();
+        auto charge = std::make_unique<TaskCostCost<SoftFoldTasks>>();
+        charge->set_offset(-2.0);
+        assembly.add_instance(std::move(charge));
+        check(declines(std::move(assembly)),
+              "a shaping that jumps at 0 (re-costed in full): declined");
+    }
+    std::printf("\n");
+}
+
 int main() {
     testLevelMetadata();
     testMediumFold();
@@ -3206,6 +3343,7 @@ int main() {
     testWeightZeroBesideTheOthers();
     testSignedCostLevel();
     testReportedKnobsAreSampledAtReset();
+    testChangePreviews();
     if (failures == 0) {
         std::printf("All constraint-level tests PASSED.\n");
         return 0;
