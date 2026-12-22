@@ -51,14 +51,14 @@ class _ObjectiveWeightsBase(StrictModel):
     """Body of `ObjectiveWeightsModel`. The fields are generated from the constraint catalog."""
 
     def to_core(self) -> "_core.canon.ObjectiveWeights":
-        # The monolithic fast path's ObjectiveWeights has a field for the soft terms it
-        # scores. A term only in the catalog (not on the default path yet) is dropped at its
-        # default weight and refused at any other, the same rule as a request's ``weights``; the
-        # plugin path skips this mirror and weighs such a term at its pick's weight.
-        return convert._fast_path_weights(self.model_dump())
+        # ObjectiveWeights has a field for the soft terms a solve without constraints= can
+        # reweight. A term only in the catalog (no field yet) is dropped at its default weight
+        # and refused at any other, the same rule as a request's ``weights``; a solve with
+        # constraints= skips this mirror and weighs such a term at its pick's weight.
+        return convert._default_solve_weights(self.model_dump())
 
 
-#: Soft-weight mirror of the fast path. **The fields are not written by hand** —
+#: Soft-weight mirror of `ObjectiveWeights`. **The fields are not written by hand** —
 #: names and defaults come from the soft rows of `constraint_info()` (the C++
 #: components' kDefaultLevel / kDefaultWeight), descriptions from the specs. A
 #: new soft component brings its weight field along, so the lists have nowhere
@@ -76,15 +76,15 @@ ObjectiveWeightsModel = _create_model(
     "ObjectiveWeightsModel",
     __base__=_ObjectiveWeightsBase,
     __doc__=(
-        "Soft-weight mirror of the fast path (`ObjectiveWeights`, `SolverConfig.cost.weights`), keyed by the soft "
-        "constraint names. The fields are generated from the soft rows of `constraint_info()`."
+        "Soft weights of a solve without constraints= (`ObjectiveWeights`, `SolverConfig.cost.weights`), keyed by the "
+        "soft constraint names. The fields are generated from the soft rows of `constraint_info()`."
     ),
     **_objective_weight_fields,
 )
 
 
 class CostGroup(StrictModel):
-    """``config.cost`` of canonical mode: the fast path's soft weights."""
+    """``config.cost`` of canonical mode: the soft weights of a solve without constraints=."""
 
     weights: ObjectiveWeightsModel = Field(default_factory=ObjectiveWeightsModel)
 
@@ -92,8 +92,8 @@ class CostGroup(StrictModel):
 class SolveConfig(SolveConfigBase):
     """Serializable mirror of `SolverConfig` (`to_core()`) and of `quickstart.SolverConfig` (`to_quickstart()`).
 
-    The common engine settings are the same in both; ``cost.weights`` (the fast path's
-    soft weights, keyed by the soft constraint names) applies to the canonical config
+    The common engine settings are the same in both; ``cost.weights`` (the
+    soft weights of a solve without constraints=, keyed by the soft constraint names) applies to the canonical config
     only — the quickstart config has no such setting.
 
     ``acceptance.late_acceptance_size`` 0 is automatic: ``clamp(4 * lesson count, 400, 3200)`` on
@@ -104,7 +104,7 @@ class SolveConfig(SolveConfigBase):
     cost: CostGroup = Field(default_factory=lambda: CostGroup())
 
     def to_core(self) -> "_core.canon.SolverConfig":
-        """The `SolverConfig` (canonical model), with the fast path's soft weights."""
+        """The `SolverConfig` (canonical model), with its soft weights."""
         cfg = self._apply_to(_core.canon.SolverConfig())
         cfg.cost.weights = self.cost.weights.to_core()
         return cfg
@@ -231,7 +231,7 @@ def parameter_uses(problem: "TimetableProblemModel | dict") -> list[ParameterUse
 
     `problem` is a `TimetableProblemModel` or the `TimetableProblem` dict `convert_problem` reads.
     `solve_request` refuses a ``constraints=`` selection that holds none of a parameter's costs
-    (`optimaru._constraint.require_costs`); the default fast path scores every cost. The table
+    (`optimaru._constraint.require_costs`); a solve without it scores every cost. The table
     is in docs/use-cases/README.md ("Parameters and their costs")."""
     if isinstance(problem, BaseModel):
         problem = problem.model_dump(mode="json")
@@ -320,8 +320,9 @@ class TimetableRequest(SolveRequest):
     """The timetabling problem with the settings of one solve (see `SolveRequest` for the shared ones).
 
     ``mode`` picks the model: ``"canonical"`` (every constraint, the package's top level) or
-    ``"quickstart"`` (the approximate `quickstart` domain). ``weights`` are the fast path's
-    soft weights (`SolverConfig.cost.weights`) by constraint name, canonical model only.
+    ``"quickstart"`` (the approximate `quickstart` domain). ``weights`` are the soft
+    weights (`SolverConfig.cost.weights`) by constraint name, for a solve without ``constraints=``,
+    canonical model only.
     ``initial_solution`` is where the search starts (`with_initial_solution`).
     """
 
@@ -330,7 +331,7 @@ class TimetableRequest(SolveRequest):
         default="canonical", description="canonical: every constraint; quickstart: the approximate domain."
     )
     weights: dict[str, float] | None = Field(
-        default=None, description="Soft weights by constraint name, for the default fast path (canonical mode)."
+        default=None, description="Soft weights by constraint name, for a solve without constraints= (canonical mode)."
     )
     initial_solution: TimetableResultModel | StartingSolutionModel | None = Field(
         default=None,
@@ -394,8 +395,8 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     not changed.
 
     ``constraints`` is the selection `solve` takes (canonical model only): a list of specs
-    (`constraints.get_constraints`); None keeps the monolithic fast path, which scores every
-    constraint. With a selection, the request's ``weights`` must stay at the defaults (a
+    (`constraints.get_constraints`); None takes the default set, every constraint at its
+    default weight. With a selection, the request's ``weights`` must stay at the defaults (a
     selection carries its own weights), the search is single-start, and a parameter set away
     from its default whose costs the selection leaves out is refused with ValueError
     (`parameter_uses`). Only a selection that demotes `unassigned_lessons_cost` to soft
@@ -435,7 +436,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     config = SolverConfig()
     apply_solver_parameters(config, request.solver_parameters)
     if request.weights is not None:
-        config.cost.weights = convert._fast_path_weights(request.weights)
+        config.cost.weights = convert._default_solve_weights(request.weights)
     converted = convert.convert_problem(problem)
     if lessons is not None:  # a bad starting timetable is reported first, as before 0.13
         convert.inject_solution(converted, lessons)

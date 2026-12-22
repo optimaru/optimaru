@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_TEACHER_TEACHER_GAP_COST_HPP
 #define ST_SCORE_CONSTRAINT_TEACHER_TEACHER_GAP_COST_HPP
 
-#include "st/score/constraint/teacher/teacher_mask_hub.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -9,12 +9,12 @@ namespace st::canon {
 // inside a teacher's day (last - first + 1 - count over the DISTINCT busy
 // periods, via the shared gapOf), summed over (teacher, day); 0 = every
 // teacher's day is one compact run.
-struct TeacherGapCost final : TeacherDayMaskConstraint {
+struct TeacherGapCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 20.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit TeacherGapCost(double weight = kDefaultWeight)
-        : TeacherDayMaskConstraint("teacherGapCost", weight, kDefaultLevel, TeacherMaskHub::kGap) {}
+        : OccupancyMetricConstraint("teacherGapCost", weight, kDefaultLevel, Occupancy::kGap) {}
 };
 
 }  // namespace st::canon

@@ -1,9 +1,9 @@
-"""A soft constraint without a field in the fast path's `st.ObjectiveWeights`.
+"""A soft constraint without a field in `st.ObjectiveWeights`.
 
-A new soft component joins the catalog before it goes onto the default path, and gets its
+A new soft component joins the catalog before it is on by default, and gets its
 `ObjectiveWeights` field only then (extending.md, step 5). In between it must not break a
-solve: with ``constraints=`` it is scored at its own weight, and on the default path the
-monolithic calculators do not score it, as in the other use cases before that step.
+solve: with ``constraints=`` it is scored at its own weight, and without at its default
+weight, which ``weights`` cannot change.
 
 Giving a constraint a field takes C++, so these tests hide the field of one constraint that
 has one (`non_preferred_period_cost`) from the Python side instead, where the weights are read.
@@ -44,7 +44,7 @@ def test_a_constraint_with_a_field_reads_it():
 def test_a_constraint_without_a_field_takes_its_default(without_field):
     custom = st.ObjectiveWeights(teacher_gap_cost=7, non_preferred_period_cost=4)
     weights = convert._soft_weights(custom)
-    assert weights[HIDDEN] == default_weights()[HIDDEN]  # not the field's 4: the fast path has no such field
+    assert weights[HIDDEN] == default_weights()[HIDDEN]  # not the field's 4: there is no such field
     assert weights["teacher_gap_cost"] == 7  # a constraint with a field keeps it
     assert list(weights) == list(default_weights())
 
@@ -56,23 +56,23 @@ def test_a_selection_maps_names_and_refuses_unknown_ones():
         convert._soft_weights({"teacher_gap": 1})  # a misspelt name is not taken for a missing field
 
 
-def test_both_paths_solve_without_the_field(problem, without_field):
+def test_a_solve_with_and_without_constraints_goes_without_the_field(problem, without_field):
     # With constraints=, the pick's own weight scores it.
     picks = [*[spec for spec in get_constraints() if spec.name != HIDDEN], NonPreferredPeriodCost(weight=4)]
     result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3, constraints=picks)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, dict(default_weights(), **{HIDDEN: 4}))
-    # The default path: the rescore weighs it at its component default.
+    # Without constraints=: the rescore weighs it at its component default.
     result = solve_dict(problem, time_limit_seconds=1.0, random_seed=3)
     assert result["status"] == "FEASIBLE"
     assert result["objective_value"] == _weighted(result, default_weights())
 
 
-def test_a_weight_the_fast_path_cannot_apply_raises(problem, without_field):
+def test_a_weight_that_cannot_be_applied_raises(problem, without_field):
     # The full default dict (what a server sends) is accepted: the hidden weight is at its default.
     result = solve_dict(problem, time_limit_seconds=0.5, random_seed=3, weights=default_weights())
     assert result["lessons"]
-    with pytest.raises(ValueError, match="not on the default path"):
+    with pytest.raises(ValueError, match="cannot be reweighted here"):
         solve_dict(problem, time_limit_seconds=0.1, weights={HIDDEN: 3})
 
 
@@ -85,7 +85,7 @@ def test_the_pydantic_config_follows_the_same_rule(without_field):
         .cost.weights.teacher_gap_cost
         == 2.5
     )
-    with pytest.raises(ValueError, match="not on the default path"):
+    with pytest.raises(ValueError, match="cannot be reweighted here"):
         SolveConfig(cost={"weights": ObjectiveWeightsModel(**{HIDDEN: 8})}).to_core()
 
 
@@ -97,7 +97,7 @@ def test_the_pydantic_config_follows_the_same_rule(without_field):
         (-1, ValueError, "weight must be finite and >= 0"),
     ],
 )
-def test_an_off_path_weight_is_checked_like_any_weight(without_field, bad, error, match):
-    """A bool, NaN or a negative value raises the usual error, not "not on the default path"."""
+def test_a_weight_without_a_field_is_checked_like_any_weight(without_field, bad, error, match):
+    """A bool, NaN or a negative value raises the usual error, not "cannot be reweighted here"."""
     with pytest.raises(error, match=match):
-        convert._fast_path_weights({HIDDEN: bad})
+        convert._default_solve_weights({HIDDEN: bad})

@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_SLOT_CLASS_CONFLICT_COST_HPP
 #define ST_SCORE_CONSTRAINT_SLOT_CLASS_CONFLICT_COST_HPP
 
-#include "st/score/constraint/slot/slot_constraint.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -9,13 +9,12 @@ namespace st::canon {
 // pairs of same-class lessons on it (C(n, 2) per (classGroup, slot)
 // occupancy cell; a merged parallel group is one occupancy unit), so 0 = no
 // class has two lessons at once.
-struct ClassConflictCost final : GroupableSlotConstraint {
+struct ClassConflictCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit ClassConflictCost(double weight = kDefaultWeight)
-        : GroupableSlotConstraint("classConflictCost", weight, kDefaultLevel) {}
-    void on_reset(const Timetable& table) override { detail::requirePrepared(table); }
+        : SlotLoadConstraint("classConflictCost", weight, kDefaultLevel) {}
     double cost(const Timetable& table, int /*unit*/,
                 const std::vector<int>& members) const override {
         std::int64_t pairs = 0;
@@ -27,15 +26,24 @@ struct ClassConflictCost final : GroupableSlotConstraint {
         }
         return static_cast<double>(pairs);
     }
-    bool supports_delta() const override { return true; }
-    double delta_cost(const Timetable& table, int /*unit*/, const std::vector<int>& members,
+    double delta_cost(const Timetable& /*table*/, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
-        const int classGroup = table.lessons[entity].classGroupId;
-        std::int64_t pairs = 0;
-        for (int i : members) {
-            if (i != entity && table.lessons[i].classGroupId == classGroup) ++pairs;
-        }
-        return static_cast<double>(pairs);
+        return static_cast<double>(
+                occupancy().marginal(occupancy().classes(), unit, entity, pairsAmong));
+    }
+    double batch_delta_cost(const Timetable& /*table*/, int unit,
+                            const std::vector<int>& /*members*/,
+                            const optimaru::UnitBatch& batch) const override {
+        return static_cast<double>(
+                occupancy().batched(occupancy().classes(), unit, batch, pairsAmong));
+    }
+    const optimaru::ViolationSource* violation_source() const override {
+        return &occupancy().classClashes();
+    }
+
+private:
+    static std::int64_t pairsAmong(int /*owner*/, int lessons) {
+        return ScoreCalculator::pairs(lessons);
     }
 };
 

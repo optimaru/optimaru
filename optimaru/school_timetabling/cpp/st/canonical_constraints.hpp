@@ -2,22 +2,18 @@
 #define ST_CANONICAL_CONSTRAINTS_HPP
 
 // ---------------------------------------------------------------------------
-// Canonical constraint plugins — umbrella header
+// Canonical constraints — umbrella header
 // ---------------------------------------------------------------------------
-// One component per file under score/constraint/, <subject>_cost.hpp, grouped by
-// what they share:
-//   slot/     the per-slot family. They stay together because the calculator
-//             compiles every present member into ONE SlotDeltaGroup evaluate
-//             per member change — that structural fast path is why the plugin
-//             path can stand next to the monolithic calculator at all.
-//   global/   the rules whose state spans slots (per course, block group),
-//             the unassigned-lesson count and the two structural constraints.
-//   teacher/  the per-(teacher, day) mask family, sharing ONE TeacherMaskHub
-//             projection per assembly instead of five private copies.
-// common.hpp holds what all of them need; class_gap_cost.hpp keeps its own
-// class-keyed mask instance.
+// One component per file under score/constraint/, <subject>_cost.hpp:
+//   slot/     what one slot tells: conflicts, disallowed slots, room capacity,
+//             avoided and non-preferred periods;
+//   teacher/  the shape of a teacher's days and week, each one total of the
+//             shared Occupancy (occupancy.hpp), like class_gap_cost.hpp;
+//   global/   the ones whose state spans slots (per course, block group), the
+//             unassigned-lesson count and the two structural constraints.
+// common.hpp holds what all of them need.
 //
-// Including this header still gives the whole set. Adding a component is a
+// Including this header gives the whole set. Adding a component is a
 // file plus a line here (and a line in buildDefaultSet below when it belongs
 // to the default assembly).
 
@@ -34,17 +30,15 @@
 #include "st/score/constraint/global/global_constraint.hpp"
 #include "st/score/constraint/global/parallel_groups_cost.hpp"
 #include "st/score/constraint/global/unassigned_lessons_cost.hpp"
+#include "st/score/constraint/occupancy.hpp"
 #include "st/score/constraint/slot/avoided_period_cost.hpp"
 #include "st/score/constraint/slot/class_conflict_cost.hpp"
 #include "st/score/constraint/slot/disallowed_slot_cost.hpp"
 #include "st/score/constraint/slot/non_preferred_period_cost.hpp"
 #include "st/score/constraint/slot/room_capacity_cost.hpp"
-#include "st/score/constraint/slot/slot_constraint.hpp"
-#include "st/score/constraint/slot/slot_delta_group.hpp"
 #include "st/score/constraint/slot/teacher_conflict_cost.hpp"
 #include "st/score/constraint/teacher/teacher_free_day_cost.hpp"
 #include "st/score/constraint/teacher/teacher_gap_cost.hpp"
-#include "st/score/constraint/teacher/teacher_mask_hub.hpp"
 #include "st/score/constraint/teacher/teacher_max_consecutive_periods_cost.hpp"
 #include "st/score/constraint/teacher/teacher_max_periods_cost.hpp"
 #include "st/score/constraint/teacher/teacher_workday_cost.hpp"
@@ -57,8 +51,7 @@ namespace st::canon {
 // The full canonical set, every component at its kDefaultWeight /
 // kDefaultLevel: nine hard constraints at weight 1, the six soft ones at
 // 20/3/30/10/5/1, and the two structural ones (always 0). It scores
-// bit-for-bit like ScoreCalculator::score and the monolithic
-// incremental calculator at their default ObjectiveWeights.
+// bit-for-bit like ScoreCalculator::score at the default ObjectiveWeights.
 //
 // `defaultConstraints()` hands the set back as a ConstraintAssembly, so a
 // caller states only what differs from it:
@@ -70,8 +63,8 @@ namespace st::canon {
 //         .soft("unassignedLessonsCost")   // partial timetabling
 //         .into(calc);
 //
-// The five teacher-mask members read ONE TeacherMaskHub, the shared context
-// the calculator they join owns (repeats and later additions included).
+// The members about classes, teachers and rooms read ONE Occupancy, the shared
+// context the calculator they join owns (repeats and later additions included).
 namespace detail {
 
 struct DefaultSet {

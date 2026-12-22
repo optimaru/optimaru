@@ -2,6 +2,7 @@
 #define ST_SCORE_CONSTRAINT_GLOBAL_BLOCK_ADJACENCY_COST_HPP
 
 #include "st/score/constraint/global/global_constraint.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -32,6 +33,7 @@ struct BlockAdjacencyCost final : MemberChangeGlobalConstraint {
             for (int entity : members_per_unit[unit]) slotOf_[entity] = static_cast<int>(unit);
         }
         violation_.assign(table.blockGroupCount, 0);
+        broken_.reset(table, OwnerViolations::Place::Week, table.blockMembers);
         total_ = 0;
         for (int group = 0; group < table.blockGroupCount; ++group) refresh(table, group);
     }
@@ -42,28 +44,58 @@ struct BlockAdjacencyCost final : MemberChangeGlobalConstraint {
         if (group >= 0) refresh(table, group);
     }
     double cost() const override { return static_cast<double>(total_); }
+    RawSource raw_source() const override { return {&total_, 1}; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const Timetable& table, int entity, int from,
+                               int to) const override {
+        const optimaru::EntityMove move{entity, from, to};
+        return batch_preview_cost(table, &move, 1);
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const Timetable& table, const optimaru::EntityMove* moves,
+                              int count) const override {
+        std::int64_t total = total_;
+        for (int i = 0; i < count; ++i) {
+            const int group = groupOf_[moves[i].entity];
+            if (group < 0) continue;
+            // Each block once, at the first of its moved lessons.
+            bool first = true;
+            for (int j = 0; j < i && first; ++j) first = groupOf_[moves[j].entity] != group;
+            if (first) total += violationOf(table, group, moves, count) - violation_[group];
+        }
+        return static_cast<double>(total);
+    }
+    const optimaru::ViolationSource* violation_source() const override { return &broken_; }
 
 private:
-    void refresh(const Timetable& table, int group) {
+    // The block's violation once the moves are made. Shared with the full
+    // recompute (ScoreCalculator::blockViolation), missing-member charge
+    // included.
+    std::int64_t violationOf(const Timetable& table, int group, const optimaru::EntityMove* moves,
+                             int count) const {
         scratch_.clear();
         for (int i : table.blockMembers[group]) {
-            const int slot = slotOf_[i];
+            int slot = slotOf_[i];
+            for (int k = 0; k < count; ++k) {
+                if (moves[k].entity == i) slot = moves[k].to_unit;
+            }
             if (slot >= 0) {
                 scratch_.emplace_back(table.dayOfSlot[slot], table.periodOfSlot[slot]);
             }
         }
-        // The missing-member charge lives in the shared helper, so this path,
-        // the monolithic incremental calculator and computeBreakdown cannot
-        // drift apart — st_canonical_plugin_test (a)/(b) gate exactly that.
-        const std::int64_t violation =
-                ScoreCalculator::blockViolation(scratch_, table.blockMembers[group].size());
+        return ScoreCalculator::blockViolation(scratch_, table.blockMembers[group].size());
+    }
+    void refresh(const Timetable& table, int group) {
+        const std::int64_t violation = violationOf(table, group, nullptr, 0);
         total_ += violation - violation_[group];
         violation_[group] = violation;
+        broken_.set(group, 0, violation > 0);
     }
     std::vector<int> slotOf_;              // lesson -> slot (-1 = unassigned)
     std::vector<std::int32_t> groupOf_;    // lesson -> block group (-1 = none)
     std::vector<std::int64_t> violation_;  // current raw cost per group
-    std::vector<std::pair<int, int>> scratch_;
+    mutable std::vector<std::pair<int, int>> scratch_;
+    OwnerViolations broken_;
     std::int64_t total_ = 0;
 };
 

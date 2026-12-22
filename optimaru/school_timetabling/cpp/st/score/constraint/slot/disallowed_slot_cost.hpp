@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_SLOT_DISALLOWED_SLOT_COST_HPP
 #define ST_SCORE_CONSTRAINT_SLOT_DISALLOWED_SLOT_COST_HPP
 
-#include "st/score/constraint/slot/slot_constraint.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -11,13 +11,12 @@ namespace st::canon {
 // table by the conversion layer), so 0 = every lesson sits on a time it may
 // use. Engine-only: the CP-SAT reference never creates a variable for a
 // forbidden time.
-struct DisallowedSlotCost final : GroupableSlotConstraint {
+struct DisallowedSlotCost final : SlotLoadConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit DisallowedSlotCost(double weight = kDefaultWeight)
-        : GroupableSlotConstraint("disallowedSlotCost", weight, kDefaultLevel) {}
-    void on_reset(const Timetable& table) override { detail::requirePrepared(table); }
+        : SlotLoadConstraint("disallowedSlotCost", weight, kDefaultLevel) {}
     double cost(const Timetable& table, int unit, const std::vector<int>& members) const override {
         std::int64_t hits = 0;
         for (int i : members) {
@@ -25,10 +24,13 @@ struct DisallowedSlotCost final : GroupableSlotConstraint {
         }
         return static_cast<double>(hits);
     }
-    bool supports_delta() const override { return true; }
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const Timetable& table, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
         return table.lessons[entity].allowedSlot[unit] == 0 ? 1.0 : 0.0;
+    }
+    const optimaru::ViolationSource* violation_source() const override {
+        return &occupancy().misplacedLessons();
     }
 };
 

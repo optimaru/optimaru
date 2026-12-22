@@ -59,8 +59,7 @@ def test_a_teacher_listed_twice_clashes_alike_on_every_path():
     table.set_assignment([0, 1])
     assert st.calculate_score(table).hard == -1
     assert sum(st.constraint_costs(table)["teacher_conflict_cost"]["costs"]) == 1.0
-    # The fast path, the grouped deltas of the default set, and the component's own delta (a name
-    # picked twice leaves the group), each checked against a full recompute at every step.
+    # The default set, the same as picks, and a name picked twice, each checked against a full recompute at every step.
     twice = [st.TeacherConflictCost(), st.TeacherConflictCost(), st.UnassignedLessonsCost()]
     for constraints, hard in ((None, -1), (get_constraints(), -1), (twice, -2)):
         solved = repeated_teacher_table()

@@ -23,7 +23,6 @@ target_compile_options(st_test PRIVATE -Wall -Wextra)
 # domain above stays byte-identical for the evaluate.py cross-check.
 add_library(st_canon
     st/score/calculation/canonical_score_calculator.cpp
-    st/score/calculation/canonical_incremental_calculator.cpp
     st/canonical_solver.cpp
 )
 target_include_directories(st_canon PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -34,10 +33,9 @@ add_executable(st_canonical_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st
 target_link_libraries(st_canonical_test PRIVATE st_canon)
 target_compile_options(st_canonical_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (st/canonical_constraints.hpp): the same hard and
-# soft constraints decomposed into one component each on the engine's
-# DecomposedObjective, checked bit-for-bit against the monolithic
-# calculators.
+# The constraint assembly (st/canonical_constraints.hpp): the hard and soft
+# constraints, one component each on the engine's DecomposedObjective, checked
+# bit-for-bit against the full recompute.
 add_executable(st_canonical_plugin_test ${OPTIMARU_TESTS_DIR}/school_timetabling/cpp/st_canonical_plugin_test.cpp)
 target_link_libraries(st_canonical_plugin_test PRIVATE st_canon)
 target_compile_options(st_canonical_plugin_test PRIVATE -Wall -Wextra)

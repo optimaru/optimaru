@@ -346,10 +346,10 @@ class canon:
     """
 
     class ObjectiveWeights:
-        """Soft weights of the monolithic fast path (`SolverConfig.weights`),
+        """Soft weights of a solve without constraints= (`config.cost.weights`),
         keyed by the soft constraint names; the defaults are the components'
         kDefaultWeight (20/3/30/10/5/1). 0 drops the term. Never part of the
-        model and never read by the plugin path. The constructor and the
+        model and never read by a solve with constraints. The constructor and the
         field setters take a real number, finite and >= 0, like a constraint
         pick's weight knob (TypeError for a bool or a non-number, ValueError
         otherwise)."""
@@ -454,7 +454,7 @@ class canon:
     @overload
     @staticmethod
     def calculate_score(table: canon.Timetable, weights: canon.ObjectiveWeights) -> Score:
-        """The same with the soft terms at `weights` (the fast path's weights)."""
+        """The same with the soft terms at `weights` (`config.cost.weights`)."""
 
     @staticmethod
     def prepare(table: canon.Timetable) -> None:
@@ -636,8 +636,8 @@ class canon:
             """``config.cost``: What a solution is scored on, beyond the constraints passed to solve()."""
 
             weights: canon.ObjectiveWeights
-            """The soft weights of the monolithic fast path, solve(table) only (the
-            model carries none; the plugin path's components carry their own)."""
+            """The soft weights of the default constraints, solve(table) only (the
+            model carries none; a calculator's constraints carry their own)."""
 
         cost: Cost
         """What a solution is scored on, beyond the constraints passed to solve()."""
@@ -742,15 +742,15 @@ class canon:
         def __init__(self, config: canon.SolverConfig = ...) -> None: ...
         @overload
         def solve(self, table: canon.Timetable) -> None:
-            """Fast path through the monolithic incremental calculator (default)."""
+            """Solves on the default constraints, the soft ones at `config.cost.weights`."""
         @overload
         def solve(self, table: canon.Timetable, calculator: canon.DecomposedCalculator) -> None:
-            """Plugin-assembly path: both the search and the final `table.score`
+            """Solves on the constraints of `calculator`: both the search and the final `table.score`
             use `calculator` (the weights come from the assembly — config.cost.weights
             is ignored). Single start: parallel_solver_count is ignored.
 
             When the assembly demotes `unassigned_lessons_cost` to soft or drops
             it, the unassign moves switch on — only then can the search leave a
             lesson at slot -1 (the assignment-shape move mix's value range is [0,
-            slot_count)). With it hard, every lesson takes a slot exactly as on
-            the default path."""
+            slot_count)). With it hard, every lesson takes a slot exactly as in
+            solve(table)."""

@@ -1,7 +1,6 @@
 """Plugin constraint assembly: pick lists + the `constraints=` path of solve() and solve_request().
 
-The monolithic fast path (default, constraints=None) is unchanged; for the
-plugin path this pins down (1) the default assembly scores like the monolith
+This pins down (1) the default assembly scores like the full recompute
 and solve results match the canonical rescore, (2) weight overrides reach both
 the search score and the result's objective_value, (3) dropping a component
 works, (4) bad names raise ValueError, (5) the CP-SAT reference uses the very
@@ -65,8 +64,8 @@ def test_list_constraints_matches_core_registry():
     assert [spec.name for spec in st.get_constraints()] == names
 
 
-def test_default_assembly_matches_monolithic_score(problem):
-    """(1) Default assembly == monolith: bit-identical scores over random assignments."""
+def test_default_assembly_matches_the_full_recompute(problem):
+    """(1) Default assembly == full recompute: bit-identical scores over random assignments."""
     converted = st.convert_problem(problem)
     st.prepare(converted.table)
     calculator = st.default_calculator()  # all 17, the component default weights
@@ -82,7 +81,7 @@ def test_default_assembly_matches_monolithic_score(problem):
 
 def test_plugin_solve_default_assembly_parity(problem):
     """(1) Default-assembly solve: hard 0, and penalties/objective_value match
-    the canonical rescore (monolithic breakdown)."""
+    the canonical rescore (the full recompute)."""
     result = solve_dict(
         problem,
         constraints=st.get_constraints(),
@@ -94,7 +93,7 @@ def test_plugin_solve_default_assembly_parity(problem):
     assert result["notes"] == []
     assert len(result["lessons"]) == 40
 
-    # Inject the result into a fresh conversion and rescore on the monolithic path — must match exactly.
+    # Inject the result into a fresh conversion and rescore with the full recompute — must match exactly.
     converted = st.convert_problem(problem)
     st.inject_solution(converted, result["lessons"])
     rescore = st.calculate_score(converted.table)

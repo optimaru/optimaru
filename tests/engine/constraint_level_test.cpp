@@ -79,7 +79,9 @@
 //       them keeps the score of batches, accepted and rejected, equal to a
 //       fresh objective's; preview_batch() does the same for several changes
 //       at once, and a BatchMove ends on the same plan whether its moves are
-//       previewed, checked in full or written
+//       previewed, checked in full or written, with the best of its
+//       candidates as the move; violating_entity() names who the hard
+//       constraints name
 //   (t) constraint_totals() / constraint_costs() report the knobs sampled at
 //       the last reset, the ones score() uses, after a component
 //       was edited without a reset
@@ -3371,8 +3373,11 @@ void batchPreviewWalk(const std::string& label) {
 // Empties one worker into another.
 class EmptyWorkerMove final : public optimaru::BatchMove<SoftFoldTasks> {
 public:
-    explicit EmptyWorkerMove(int& proposed) : proposed_(proposed) {}
+    EmptyWorkerMove(int& proposed, int candidates) : proposed_(proposed), candidates_(candidates) {}
     const char* name() const override { return "emptyWorker"; }
+    int candidates(const SoftFoldTasks& /*s*/, std::mt19937_64& /*rng*/) override {
+        return candidates_;
+    }
     bool propose(const SoftFoldTasks& s, std::mt19937_64& rng,
                  std::vector<optimaru::EntityChange>& changes) override {
         const int from = static_cast<int>(rng() % 4), to = static_cast<int>(rng() % 4);
@@ -3384,6 +3389,7 @@ public:
 
 private:
     int& proposed_;
+    int candidates_;
 };
 
 struct BatchMoveRun {
@@ -3391,7 +3397,7 @@ struct BatchMoveRun {
     Score score;
     int proposed = 0;
 };
-BatchMoveRun solveWithBatchMove(optimaru::ScoreChecks checks, bool previews) {
+BatchMoveRun solveWithBatchMove(optimaru::ScoreChecks checks, bool previews, int candidates) {
     SoftFoldTasks s = assignmentA<SoftFoldTasks>();
     auto assembly = batchPreviewable<SoftFoldTasks>();
     // Costs nothing, but cannot price a change before it is made.
@@ -3405,7 +3411,7 @@ BatchMoveRun solveWithBatchMove(optimaru::ScoreChecks checks, bool previews) {
     config.custom_moves.share = 0.5;
     BatchMoveRun run;
     optimaru::Solver<SoftFoldTasks> solver(config);
-    solver.add_move_operator(std::make_unique<EmptyWorkerMove>(run.proposed));
+    solver.add_move_operator(std::make_unique<EmptyWorkerMove>(run.proposed, candidates));
     solver.solve(s, calc);
     calc.rebuild(s);
     run.score = calc.score();
@@ -3413,14 +3419,171 @@ BatchMoveRun solveWithBatchMove(optimaru::ScoreChecks checks, bool previews) {
     return run;
 }
 void testBatchMove() {
-    const BatchMoveRun previewed = solveWithBatchMove(optimaru::ScoreChecks::Off, true);
-    const BatchMoveRun checked = solveWithBatchMove(optimaru::ScoreChecks::Full, true);
-    const BatchMoveRun written = solveWithBatchMove(optimaru::ScoreChecks::Full, false);
-    check(previewed.proposed > 100, "a BatchMove takes its share of the steps");
-    check(checked.assignment == previewed.assignment && checked.proposed == previewed.proposed,
-          "ScoreChecks::Full: every preview is the applied score, and the search is the same");
-    check(written.assignment == previewed.assignment && written.proposed == previewed.proposed,
-          "beside a constraint without previews the moves are written, and the search is the same");
+    // One candidate a step, and the best of four.
+    for (const int candidates : {1, 4}) {
+        const std::string label = ", " + std::to_string(candidates) + " a step";
+        const BatchMoveRun previewed =
+                solveWithBatchMove(optimaru::ScoreChecks::Off, true, candidates);
+        const BatchMoveRun checked =
+                solveWithBatchMove(optimaru::ScoreChecks::Full, true, candidates);
+        const BatchMoveRun written =
+                solveWithBatchMove(optimaru::ScoreChecks::Full, false, candidates);
+        check(previewed.proposed > 100, "a BatchMove takes its share of the steps" + label);
+        check(checked.assignment == previewed.assignment && checked.proposed == previewed.proposed,
+              "ScoreChecks::Full: every preview is the applied score, and the search is the same" +
+                      label);
+        check(written.assignment == previewed.assignment && written.proposed == previewed.proposed,
+              "beside a constraint without previews the moves are written, and the search is the "
+              "same" + label);
+    }
+
+    // The move is the best candidate, whether they are previewed or written.
+    for (const bool previews : {true, false}) {
+        SoftFoldTasks s = assignmentA<SoftFoldTasks>();
+        auto assembly = batchPreviewable<SoftFoldTasks>();
+        if (!previews) assembly.emplace<PlainDeltaCost<SoftFoldTasks>>();
+        optimaru::DecomposedObjective<SoftFoldTasks> calc;
+        assembly.into(calc);
+        optimaru::Editor<SoftFoldTasks> editor(s, calc);
+        const std::vector<int> start = s.assignment;
+        // Every task to every worker, in turn: the best of all 24 changes.
+        class EveryChange final : public optimaru::BatchMove<SoftFoldTasks> {
+        public:
+            const char* name() const override { return "everyChange"; }
+            int candidates(const SoftFoldTasks& /*s*/, std::mt19937_64& /*rng*/) override {
+                next_ = 0;
+                return 24;
+            }
+            bool propose(const SoftFoldTasks& s, std::mt19937_64& /*rng*/,
+                         std::vector<optimaru::EntityChange>& changes) override {
+                seen_same_ = seen_same_ && (first_.empty() || first_ == s.assignment);
+                first_ = s.assignment;
+                changes.push_back({next_ / 4, next_ % 4});
+                return next_++ % 5 != 0;  // some draws fail
+            }
+            std::vector<int> first_;
+            bool seen_same_ = true;
+
+        private:
+            int next_ = 0;
+        } move;
+        Score best{std::numeric_limits<std::int64_t>::min(), 0.0};
+        for (int i = 0; i < 24; ++i) {
+            if (i % 5 == 0) continue;
+            const int held = s.assignment[i / 4];
+            editor.assign(i / 4, i % 4);
+            best = std::max(best, editor.score());
+            editor.assign(i / 4, held);
+        }
+        const optimaru::Neighborhoods nearby;
+        const std::vector<int> no_lists;
+        optimaru::OperatorContext<SoftFoldTasks> context{editor, nearby, no_lists, no_lists};
+        std::mt19937_64 rng(1);
+        std::vector<int> entities;
+        const std::string label = previews ? ", previewed" : ", written";
+        check(move.apply(context, rng, entities) && entities.size() == 1 && move.seen_same_,
+              "every candidate starts from the same solution" + label);
+        Score score;
+        const bool previewed = move.previewed(score);
+        check(previewed == previews && (!previewed || same(score, best)) &&
+                      (!previewed || s.assignment == start),
+              "the candidates are previewed when the constraints can say" + label);
+        if (previewed) move.apply_previewed(context);
+        check(same(editor.score(), best), "the best candidate is the move" + label);
+        if (!previewed) {
+            move.undo_last(context);
+            check(s.assignment == start, "undo_last() takes the best candidate back");
+        }
+    }
+}
+
+// A constraint that keeps its violated places: the tasks on a worker they may
+// not go to, each its own place.
+struct ForbiddenPairCost final : optimaru::UnitConstraint<SoftFoldTasks>,
+                                 optimaru::ViolationSource {
+    ForbiddenPairCost(double weight, Level level)
+        : UnitConstraint("forbiddenPairCost", weight, level) {}
+    static bool forbidden(int worker, int task) { return worker == task % 4; }
+    double cost(const SoftFoldTasks& /*s*/, int unit,
+                const std::vector<int>& members) const override {
+        double c = 0;
+        for (int t : members) c += forbidden(unit, t) ? 1.0 : 0.0;
+        return c;
+    }
+    void on_reset(const SoftFoldTasks& s) override { solution_ = &s; }
+    const optimaru::ViolationSource* violation_source() const override { return this; }
+    std::vector<int> violating() const {
+        std::vector<int> tasks;
+        for (int t = 0; t < 6; ++t)
+            if (forbidden(solution_->assignment[t], t)) tasks.push_back(t);
+        return tasks;
+    }
+    std::size_t violation_count() const override { return violating().size(); }
+    int violating_entity(std::size_t index, std::mt19937_64& /*rng*/) const override {
+        return violating()[index];
+    }
+
+private:
+    const SoftFoldTasks* solution_ = nullptr;
+};
+
+void testViolationSources() {
+    std::printf("== Violating entities ==\n");
+    std::mt19937_64 rng(3);
+    // The entities named in 400 draws, in order.
+    const auto named = [&rng](const optimaru::DecomposedObjective<SoftFoldTasks>& calc) {
+        std::vector<int> entities;
+        for (int i = 0; i < 400; ++i) {
+            const int entity = calc.violating_entity(rng);
+            if (std::find(entities.begin(), entities.end(), entity) == entities.end())
+                entities.push_back(entity);
+        }
+        std::sort(entities.begin(), entities.end());
+        return entities;
+    };
+    const auto build = [](optimaru::DecomposedObjective<SoftFoldTasks>& calc, double weight,
+                          Level level, bool conflicts) {
+        calc.add(std::make_unique<ForbiddenPairCost>(weight, level));
+        // The same places again, and a hard constraint that names none.
+        calc.add(std::make_unique<ForbiddenPairCost>(weight, level));
+        if (conflicts) calc.emplace<ConflictCost<SoftFoldTasks>>();
+    };
+    SoftFoldTasks s;
+    s.assignment = {0, 1, 1, 3, 2, 2};  // 0, 1 and 3 are forbidden; 1-2 and 4-5 conflict
+    optimaru::DecomposedObjective<SoftFoldTasks> calc;
+    build(calc, 1.0, Level::Hard, true);
+    calc.rebuild(s);
+    check(calc.names_violations() && named(calc) == std::vector<int>{0, 1, 3},
+          "the entities the hard constraints name");
+    s.assignment = {1, 0, 0, 2, 3, 3};  // nothing forbidden; 1-2 and 4-5 conflict
+    calc.rebuild(s);
+    check(calc.names_violations() && named(calc) == std::vector<int>{1, 2, 4, 5},
+          "none named: the members of the penalized units");
+    s.assignment = {1, 0, 1, 0, 1, 2};
+    calc.rebuild(s);
+    check(!calc.names_violations() && calc.violating_entity(rng) == -1, "no violation: none");
+    s.assignment = {0, 1, 1, 3, 2, 2};
+    for (const auto& [weight, level] :
+         {std::pair<double, Level>{1.0, Level::Soft}, std::pair<double, Level>{0.0, Level::Hard}}) {
+        optimaru::DecomposedObjective<SoftFoldTasks> off;
+        build(off, weight, level, false);
+        off.rebuild(s);
+        check(!off.names_violations() && off.violating_entity(rng) == -1,
+              level == Level::Soft ? "a soft constraint names nobody"
+                                   : "a constraint at weight 0 names nobody");
+    }
+    optimaru::ViolatedKeys keys;
+    keys.reset(4);
+    keys.set(2, true);
+    keys.set(0, true);
+    keys.set(2, true);
+    keys.set(2, false);
+    keys.set(3, true);
+    keys.set(1, false);
+    check(keys.size() == 2 && keys.contains(0) && keys.contains(3) && !keys.contains(2) &&
+                  keys[0] + keys[1] == 3,
+          "ViolatedKeys keeps the violated ones, each once");
+    std::printf("\n");
 }
 
 // One fact per task and worker (UnitConstraint::sums_member_facts), or the same
@@ -3839,6 +4002,7 @@ void testChangePreviews() {
     factTableWalk<SoftFoldTasks>("IntoSoft, over the cap", true);
     factTableWalk<HardFoldTasks>("BelowHard, over the cap", true);
     testBatchMove();
+    testViolationSources();
     testCountingDeltaGroup();
     testGlobalsAlone();
     testLowestBit();

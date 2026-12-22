@@ -56,7 +56,7 @@ def test_a_selection_without_the_cost_is_refused(field, cost):
         solve_dict(full_problem(), constraints=without(cost), **QUICK)
 
 
-def test_fast_path_weights_of_zero_are_no_refusal():
+def test_config_weights_of_zero_are_no_refusal():
     solve_dict(full_problem(), weights={"avoided_period_cost": 0, "teacher_free_day_cost": 0}, **QUICK)
 
 

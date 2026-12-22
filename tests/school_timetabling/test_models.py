@@ -187,9 +187,9 @@ def test_core_objective_weights_refuse_bools_and_non_numbers(bad):
     assert weights.class_gap_cost == 4.0
 
 
-def test_a_term_the_fast_path_does_not_know_is_left_out_of_to_core(monkeypatch):
-    """A soft term without an ObjectiveWeights field is left out by to_core at its default (the plugin
-    path weighs it); another value raises (test_weight_fields.py)."""
+def test_a_term_without_a_weight_field_is_left_out_of_to_core(monkeypatch):
+    """A soft term without an ObjectiveWeights field is left out by to_core at its default (a pick
+    weighs it); another value raises (test_weight_fields.py)."""
     from optimaru.school_timetabling import convert
     from optimaru.school_timetabling.models import ObjectiveWeightsModel
 

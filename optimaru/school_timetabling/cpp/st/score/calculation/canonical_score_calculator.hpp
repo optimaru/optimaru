@@ -13,8 +13,8 @@ namespace st::canon {
 struct ObjectiveWeights;  // st/score/calculation/objective_weights.hpp
 
 // Raw per-constraint costs of one assignment (unweighted, positive =
-// violation), one member per constraint, named like its registry name. The
-// monolithic calculator's full recompute; the default plugin assembly
+// violation), one member per constraint, named like its registry name. What the
+// full recompute counts; the default assembly
 // reports the same numbers through constraint_costs(). The soft members
 // reproduce teacher_scheduling/validate.py's compute_penalties exactly
 // (Timetable.penalties). hardTotal() is what the hard score negates (each
@@ -52,9 +52,8 @@ struct Breakdown {
 };
 
 // Full-recompute scoring for the canonical domain — the reference the
-// incremental calculator is checked against (in the tests and under
-// ScoreChecks::Full). All mask/pair/block helpers are shared with the incremental
-// calculator so the two agree by construction.
+// default assembly is checked against in the tests. The mask/pair/block
+// helpers are shared with the constraints, so the two agree by construction.
 //
 // The constraints follow benchmarks/school-timetabling/cpsat/teacher_scheduling
 // exactly (raw cost per constraint; 0 = no violation):
@@ -113,7 +112,7 @@ public:
     // malformed input. Must run before scoring; score/solve call it.
     static void prepare(Timetable& table);
 
-    // --- shared building blocks (also used by the incremental calculator) ---
+    // --- shared building blocks (also used by the constraints) ---
 
     // Unordered pairs among n items: C(n, 2).
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }

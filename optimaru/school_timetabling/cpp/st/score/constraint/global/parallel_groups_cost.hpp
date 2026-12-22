@@ -32,6 +32,16 @@ struct ParallelGroupsCost final : MemberChangeGlobalConstraint {
                            const std::vector<int>& /*members*/, int /*entity*/,
                            bool /*joined*/) override {}
     double cost() const override { return 0.0; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const Timetable& /*table*/, int /*entity*/, int /*from*/,
+                               int /*to*/) const override {
+        return 0.0;
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const Timetable& /*table*/, const optimaru::EntityMove* /*moves*/,
+                              int /*count*/) const override {
+        return 0.0;
+    }
 };
 
 }  // namespace st::canon

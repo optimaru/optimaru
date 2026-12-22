@@ -17,16 +17,16 @@ void fail(const std::string& message) {
     throw std::invalid_argument("st::canon::prepare: " + message);
 }
 
-// The hard default weights, read off the components: the monolithic totals
-// read kDefaultWeight instead of re-typing the numbers, so the two paths
-// cannot drift apart. Integral, so the hard total stays integer arithmetic.
+// The hard default weights, read off the components: the full recompute
+// reads kDefaultWeight instead of re-typing the numbers, so it cannot drift
+// from the assembly. Integral, so the hard total stays integer arithmetic.
 template <typename Component>
 constexpr std::int64_t hardWeight() {
     static_assert(Component::kDefaultLevel == optimaru::Level::Hard,
                   "a hard total term must be a hard constraint");
     static_assert(static_cast<double>(static_cast<std::int64_t>(Component::kDefaultWeight)) ==
                           Component::kDefaultWeight,
-                  "the monolithic calculator assumes integral hard weights");
+                  "the full recompute assumes integral hard weights");
     return static_cast<std::int64_t>(Component::kDefaultWeight);
 }
 

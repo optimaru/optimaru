@@ -164,7 +164,7 @@ def _default_rows():
 
 
 def test_weight_none_means_the_component_default(problem):
-    """weight=None scores like the explicit C++ defaults, and both equal the monolithic score."""
+    """weight=None scores like the explicit C++ defaults, and both equal the full recompute."""
     converted = st.convert_problem(problem)
     table = converted.table
     st.inject_solution(converted, solve_dict(problem, time_limit_seconds=1.0, random_seed=3)["lessons"])
@@ -177,8 +177,8 @@ def test_weight_none_means_the_component_default(problem):
     assert st.DecomposedCalculator(explicit).score(table).soft == mono.soft
 
 
-def test_default_assembly_matches_monolithic_score(problem):
-    """A calculator assembled from the default list must score like the monolith."""
+def test_default_assembly_matches_the_full_recompute(problem):
+    """A calculator assembled from the default list must score like the full recompute."""
     converted = st.convert_problem(problem)
     st.prepare(converted.table)
     calculator = st.DecomposedCalculator(get_constraints())
@@ -508,7 +508,7 @@ PICKS = {
 @pytest.mark.parametrize("picks", list(PICKS.values()), ids=list(PICKS))
 def test_full_assert_solves_with_repeats_and_offsets(problem, picks):
     """ScoreChecks::Full re-checks the incremental score after every move; the repeated
-    teacher-mask instances share the calculator's one TeacherMaskHub."""
+    teacher instances share the calculator's one Occupancy."""
     converted = st.convert_problem(problem)
     config = st.SolverConfig()
     config.run.full_assert = True

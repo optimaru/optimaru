@@ -25,6 +25,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/constraint/constraint_metadata.hpp"
 #include "optimaru/score/constraint/preview_pieces.hpp"
+#include "optimaru/score/constraint/violation_source.hpp"
 #include "optimaru/score/constraint/shared_constraint_context.hpp"
 
 namespace optimaru {
@@ -168,6 +169,13 @@ struct UnitConstraint : ConstraintMetadata {
             change += delta_cost(solution, unit, members, batch.joined[i]);
         return change;
     }
+
+    // Optional (assignment shape): the places where the constraint is violated
+    // and who is behind them (violation_source.hpp), kept current like the
+    // cost, for violation-guided moves. Asked after each reset, and read only
+    // while the constraint is hard at a non-zero weight. It must live as long
+    // as the constraint's objective. Default: none.
+    virtual const ViolationSource* violation_source() const { return nullptr; }
 
     // Optional sequence shape piecewise preview contract. The objective serves the
     // engine's move previews (see Objective) by re-costing

@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_SLOT_AVOIDED_PERIOD_COST_HPP
 #define ST_SCORE_CONSTRAINT_SLOT_AVOIDED_PERIOD_COST_HPP
 
-#include "st/score/constraint/slot/slot_constraint.hpp"
+#include "st/score/constraint/common.hpp"
 
 namespace st::canon {
 
@@ -9,12 +9,12 @@ namespace st::canon {
 // preference unit of its lessons whose subject avoids the slot's period
 // (avoided_periods; a merged lesson counts once per member course, like
 // validate.py); 0 = no lesson sits in an avoided period.
-struct AvoidedPeriodCost final : GroupableSlotConstraint {
+struct AvoidedPeriodCost final : CanonUnitConstraint {
     static constexpr double kDefaultWeight = 5.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit AvoidedPeriodCost(double weight = kDefaultWeight)
-        : GroupableSlotConstraint("avoidedPeriodCost", weight, kDefaultLevel) {}
+        : CanonUnitConstraint("avoidedPeriodCost", weight, kDefaultLevel) {}
     void on_reset(const Timetable& table) override { detail::requirePrepared(table); }
     double cost(const Timetable& table, int unit, const std::vector<int>& members) const override {
         const std::uint16_t bit = detail::periodBit(table, unit);
@@ -27,7 +27,7 @@ struct AvoidedPeriodCost final : GroupableSlotConstraint {
         }
         return static_cast<double>(hits);
     }
-    bool supports_delta() const override { return true; }
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const Timetable& table, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
         const std::uint16_t bit = detail::periodBit(table, unit);

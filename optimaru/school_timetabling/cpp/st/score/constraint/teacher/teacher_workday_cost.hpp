@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_TEACHER_TEACHER_WORKDAY_COST_HPP
 #define ST_SCORE_CONSTRAINT_TEACHER_TEACHER_WORKDAY_COST_HPP
 
-#include "st/score/constraint/teacher/teacher_mask_hub.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -9,13 +9,13 @@ namespace st::canon {
 // (teacher, day) pairs with any lesson: one point per day a teacher has to
 // come in. 0 only for a timetable without lessons — the term pulls each
 // teacher's lessons onto fewer days.
-struct TeacherWorkdayCost final : TeacherDayMaskConstraint {
+struct TeacherWorkdayCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 3.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit TeacherWorkdayCost(double weight = kDefaultWeight)
-        : TeacherDayMaskConstraint("teacherWorkdayCost", weight, kDefaultLevel,
-                                   TeacherMaskHub::kWorkday) {}
+        : OccupancyMetricConstraint("teacherWorkdayCost", weight, kDefaultLevel,
+                                    Occupancy::kWorkday) {}
 };
 
 }  // namespace st::canon

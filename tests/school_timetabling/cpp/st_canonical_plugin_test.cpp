@@ -1,10 +1,10 @@
 // Plugin-assembly (st/canonical_constraints.hpp) tests, engine test/ style:
 // check() + a non-zero exit on any failure.
 //   (a) the full default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute's score bit-for-bit on 500 random
 //       assignments (including unassigned lessons)
 //   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
+//       through the engine's Editor protocol
 //   (c) partial assemblies: removing one component removes exactly that
 //       term, on hand-computed instances
 //   (d) weight / level overrides: teacherMaxPeriodsCost demoted to soft,
@@ -14,7 +14,7 @@
 //   (f) unassignedLessonsCost demoted to soft turns "leave it unassigned"
 //       into a move the search can make (partial timetabling), and leaves it
 //       alone while it is hard
-//   (g) the plugin-path solve reaches hard 0 on the CP-SAT-sample-scale
+//   (g) the solve of an assembly reaches hard 0 on the CP-SAT-sample-scale
 //       school within a 20-second budget
 //   (h) raw costs by hand: one positive and one zero case per constraint,
 //       read through constraint_costs()
@@ -28,7 +28,7 @@
 //       included) and kept on soft, incremental == a fresh recompute over a
 //       random walk and a
 //       ScoreChecks::Full solve with repeated, shifted components — the repeated
-//       teacher-mask instances sharing the assembly's one TeacherMaskHub
+//       teacher-mask instances sharing the assembly's one Occupancy
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -45,7 +45,6 @@
 
 #include "st/canonical_constraints.hpp"
 #include "st/model/canonical_domain.hpp"
-#include "st/score/calculation/canonical_incremental_calculator.hpp"
 #include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/canonical_solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -98,7 +97,7 @@ int addLesson(Timetable& t, int classId, int courseKey, std::vector<int> teacher
     return static_cast<int>(t.lessons.size()) - 1;
 }
 
-// The default assembly at the given soft weights: what the monolithic path
+// The default assembly at the given soft weights: what the default solve
 // scores with these ObjectiveWeights (the model carries no weights).
 ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
     return defaultConstraints()
@@ -112,7 +111,7 @@ ConstraintAssembly weightedDefaults(const ObjectiveWeights& w) {
 
 // The full set minus one component (by registry name; empty = all
 // seventeen), soft weights from `w`. Built component by component, so the
-// mask family's members find their one TeacherMaskHub through the
+// occupancy's members find their one Occupancy through the
 // calculator, as defaultConstraints()'s do.
 void assembleExcept(DecomposedCalculator& calc, const ObjectiveWeights& w,
                     const std::string& skip) {
@@ -207,11 +206,11 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (a) Full default assembly == monolithic full recompute, bit for bit, on
+// (a) Full default assembly == full recompute, bit for bit, on
 // 500 random assignments (10% of the slots unassigned).
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Full assembly == monolithic, 500 random rounds ==\n");
+    std::printf("== (a) Default assembly == full recompute, 500 random rounds ==\n");
     Timetable t = buildRandomInstance(/*courseCount*/ 16, /*seed*/ 7);
     ScoreCalculator::prepare(t);
     std::printf("  instance: %d lessons, %d slots, %d block groups\n",
@@ -242,15 +241,14 @@ void verifyAssemblyParity() {
         }
     }
     check(mismatches == 0,
-          std::to_string(rounds) + " random assignments, assembly == monolithic bit-for-bit");
+          std::to_string(rounds) + " random assignments, assembly == full recompute bit-for-bit");
 
     // The same at non-default (and non-integer) soft weights: the assembly
-    // re-weighted by name scores like the monolithic calculators given the
-    // same ObjectiveWeights (full recompute and the incremental calculator).
+    // re-weighted by name scores like the full recompute given the same
+    // ObjectiveWeights.
     const ObjectiveWeights custom{7.0, 2.5, 11.0, 4.0, 9.0, 3.0};
     DecomposedCalculator weighted;
     weightedDefaults(custom).into(weighted);
-    CanonicalIncrementalScoreCalculator monolithic(custom);
     int weightedMismatches = 0;
     for (int round = 0; round < 100; ++round) {
         for (int i = 0; i < lessonCount; ++i) {
@@ -258,17 +256,13 @@ void verifyAssemblyParity() {
         }
         const Score full = ScoreCalculator::computeBreakdown(t).toScore(custom);
         weighted.rebuild(t);
-        monolithic.rebuild(t);
         const Score assembled = weighted.score();
-        const Score incremental = monolithic.score();
-        if (assembled.hard != full.hard || assembled.soft != full.soft ||
-            incremental.hard != full.hard || incremental.soft != full.soft) {
+        if (assembled.hard != full.hard || assembled.soft != full.soft) {
             ++weightedMismatches;
         }
     }
     check(weightedMismatches == 0,
-          "100 random assignments at custom soft weights: assembly == "
-          "monolithic (full and incremental)");
+          "100 random assignments at custom soft weights: assembly == full recompute");
 
     // The per-constraint breakdown must add up to the score it explains.
     double hardTotal = 0.0;
@@ -284,7 +278,7 @@ void verifyAssemblyParity() {
 // -------------------------------------------------------------------------
 // (b) Incremental score == full recompute across a Editor-driven
 // random walk of change and swap moves (including unassignments) — the
-// before/set/after hook contract, on the plugin path.
+// before/set/after hook contract.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Plugin incremental == full, 3000 director moves ==\n");
@@ -478,7 +472,7 @@ void verifyOverrides() {
 }
 
 // -------------------------------------------------------------------------
-// (e) ScoreChecks::Full solve on the plugin path: the engine cross-checks the
+// (e) ScoreChecks::Full solve of an assembly: the engine cross-checks the
 // decomposed incremental score against a full reset + recompute after every
 // move (custom move operators included) and throws ScoreMismatchError on
 // any divergence.
@@ -511,10 +505,10 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         // Both sides at the default weights, so the plugin score must equal
-        // the monolithic full recompute bit-for-bit.
+        // the full recompute bit-for-bit.
         const Score recomputed = ScoreCalculator::computeBreakdown(t).toScore(ObjectiveWeights{});
         check(final.hard == recomputed.hard && final.soft == recomputed.soft,
-              "plugin-reported score == monolithic full recompute");
+              "plugin-reported score == full recompute");
         check(calc.score().hard == final.hard && calc.score().soft == final.soft,
               "calculator left primed on the final solution");
     }
@@ -525,7 +519,7 @@ void verifyFullAssertSolve() {
 // (f) CP-SAT-sample-scale demo school (the st_canonical_test (e) instance):
 // 5 days (7/7/7/7/6 periods = 34 slots), 6 classes x 34 weekly periods, 15
 // teachers, special rooms, art double periods, the merged tech group, team
-// teaching and pinned homeroom hours — solved on the plugin path.
+// teaching and pinned homeroom hours — solved with an assembly.
 // -------------------------------------------------------------------------
 struct DemoSchool {
     Timetable t;
@@ -634,7 +628,7 @@ void verifySampleScaleSolve() {
     config.time_limit = std::chrono::seconds(20);
     config.target_score = Score{0, -std::numeric_limits<double>::infinity()};
     config.seed = 1;
-    config.weights = ObjectiveWeights{};  // ignored on the plugin path
+    config.weights = ObjectiveWeights{};  // ignored for a caller's assembly
 
     DecomposedCalculator calc;
     addDefaultConstraints(calc);
@@ -650,7 +644,7 @@ void verifySampleScaleSolve() {
     checkCount("sample-scale hard total", b.hardTotal(), 0);
     check(seconds <= 20.5, "finished within the 20s budget");
     check(d.t.score.hard == -b.hardTotal() && d.t.score.soft == -b.softPenalty(ObjectiveWeights{}),
-          "plugin score matches the monolithic recompute");
+          "plugin score matches the full recompute");
 
     bool hrPinned = true;
     for (int i : d.hrLessons) hrPinned = hrPinned && d.t.lessons[i].slot == 0;
@@ -810,13 +804,13 @@ void verifyRawCostsByHand() {
                 addLesson(t, 1, 1, {2}, slotOf(0, 1));
             });
     {
-        // The same instance on every path: monolithic full, plugin full and
-        // the plugin's incremental deltas (a solve under ScoreChecks::Full).
+        // The same instance every way: the full recompute, the assembly rebuilt and
+        // the assembly's incremental deltas (a solve under ScoreChecks::Full).
         Timetable t = makeGrid(kGridRaw);
         addLesson(t, 0, 0, {0, 0}, slotOf(0, 1));
         addLesson(t, 1, 1, {0}, slotOf(0, 1));
         addLesson(t, 1, 2, {0, 1, 1});
-        checkCount("teacherConflictCost: repeated teacher, monolithic",
+        checkCount("teacherConflictCost: repeated teacher, full recompute",
                    ScoreCalculator::computeBreakdown(t).teacherConflictCost, 3);
         Solver::Config config;
         config.step_limit = 3000;
@@ -835,7 +829,8 @@ void verifyRawCostsByHand() {
         if (!corrupted) {
             const Breakdown breakdown = ScoreCalculator::computeBreakdown(t);
             check(t.score.hard == breakdown.toScore(ObjectiveWeights{}).hard,
-                  "teacherConflictCost: repeated teacher, plugin == monolithic after the solve");
+                  "teacherConflictCost: repeated teacher, incremental == full recompute after the "
+                  "solve");
             // Each lesson alone on a slot keeps only its own pairs: 1 + 0 + 1.
             checkCount("teacherConflictCost: repeated teacher, what a solve cannot remove",
                        breakdown.teacherConflictCost, 2);
