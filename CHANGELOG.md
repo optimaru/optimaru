@@ -136,8 +136,8 @@ default, which shortens the gap to the best known on the Gehring & Homberger and
   `sums_member_facts()`: the engine looks every term up once per solve and adds the weighted terms of
   all such constraints into one table, so ten of bed allocation's twelve constraints cost a move two
   reads together. The assembly took about a quarter of the old calculator's steps per second before;
-  it now takes 0.92 times on the smallest instance measured and 1.03 times on the largest, on the
-  same scores at the same step count. On the 20 benchmark instances and four seeds the default solve
+  it now takes about 0.9 times those of 0.19.1 (0.88 to 0.92 on the `medium` and `xlarge` benchmark
+  instances, both built with one compiler), on the same scores at the same step count. On the 20 benchmark instances and four seeds the default solve
   is better on 19 runs, worse on 10 and equal on 51 at 2 seconds, and 13, 17 and 50 at 10 seconds, no
   difference that a sign test can tell from chance (p = 0.14 and 0.58). `PerStayRoomGroup`, the delta
   group that did this for one use case, is gone. The extending guide is measured again: step 5 adds
