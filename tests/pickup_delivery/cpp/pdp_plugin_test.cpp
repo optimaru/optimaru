@@ -1,15 +1,15 @@
-// Plugin-assembly (pdp/constraints.hpp) tests, engine test/ style: check() + a
+// Constraint assembly (pdp/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 300 random route
+//       reproduces ScoreCalculator::score bit-for-bit on 300 random route
 //       layouts (unassigned visits included)
 //   (b) incremental score == full recompute across 1500 random sequence moves
-//       driven through the engine's Editor protocol (plugin path)
+//       driven through the engine's Editor protocol
 //   (c) partial assemblies: each component isolates its own term
 //   (d) weight / level overrides
 //   (e) constraint_totals() explains exactly the reported score
 //   (f) a 2-second solve(plan, calculator) under ScoreChecks::Full; the score it
-//       reports == a monolithic ScoreCalculator recompute of the final solution
+//       reports == a ScoreCalculator recompute of the final solution
 //   (g) the pair move takes a misplaced bound request to its vehicle
 //   (h) pinned stops and bound requests hold when other hard constraints are broken
 //   (i) every component's raw cost by hand: one positive and one zero case
@@ -80,10 +80,10 @@ void randomizeRoutes(PdpRoutePlan& plan, std::mt19937_64& rng, double poolRate) 
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == ScoreCalculator::score ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
 
     DecomposedCalculator calculator;
@@ -94,12 +94,12 @@ void verifyAssemblyParity() {
     const int rounds = 300;
     for (int round = 0; round < rounds; ++round) {
         randomizeRoutes(plan, rng, /*poolRate=*/0.10);
-        const Score plugin = scoreWith(calculator, plan);
-        const Score monolithic = ScoreCalculator::score(plan);
-        if (!(plugin == monolithic)) {
+        const Score assembled = scoreWith(calculator, plan);
+        const Score full = ScoreCalculator::score(plan);
+        if (!(assembled == full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: assembly=%s full=%s\n", round,
+                            assembled.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -112,7 +112,7 @@ void verifyAssemblyParity() {
 // mutations, driven through the Editor.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
-    std::printf("== (b) Plugin incremental == full recompute ==\n");
+    std::printf("== (b) Incremental == full recompute ==\n");
     PdpRoutePlan plan = buildRandomInstance(20, 4, /*seed=*/11);
     plan.rebuildUnassignedPool();
 
@@ -257,10 +257,10 @@ void verifyConstraintTotals() {
 }
 
 // -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
+// (f) ScoreChecks::Full solve.
 // -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
-    std::printf("== (f) FULL_ASSERT plugin solve ==\n");
+    std::printf("== (f) FULL_ASSERT solve ==\n");
     PdpRoutePlan plan = buildRandomInstance(14, 3, /*seed=*/9);
     plan.rebuildUnassignedPool();
 
@@ -282,13 +282,13 @@ void verifyFullAssertSolve() {
         corrupted = true;
         std::printf("  ScoreCorruptionError: %s\n", e.what());
     }
-    check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
+    check(!corrupted, "2s FULL_ASSERT solve without score corruption");
     if (!corrupted) {
         // ScoreCalculator::score() stores its result in plan.score, so keep the
-        // score the plugin solve reported before recomputing.
+        // score the solve reported before recomputing.
         const Score reported = plan.score;
         const Score recomputed = ScoreCalculator::score(plan);
-        check(reported == recomputed, "plugin-reported score == monolithic full recompute");
+        check(reported == recomputed, "the reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -709,8 +709,8 @@ void verifyMediumLevel() {
     PdpRoutePlan plan = buildHandInstance();
     plan.vehicles[0].nodeIndices = {0, 1};
     plan.rebuildUnassignedPool();
-    const Score monolithic = ScoreCalculator::score(plan);
-    check(monolithic.hard == 0 && monolithic.medium == -2 && monolithic.soft == -200,
+    const Score full = ScoreCalculator::score(plan);
+    check(full.hard == 0 && full.medium == -2 && full.soft == -200,
           "the hand plan drops 2 medium minutes");
 
     {
@@ -720,9 +720,8 @@ void verifyMediumLevel() {
         const optimaru::Score engine = calculator.score();
         check(engine.hard == 0 && engine.soft == -200.0 - 2.0 * static_cast<double>(kMediumUnit),
               "default: medium folded into soft x 10^9");
-        check(engine.hard == toEngineScore(monolithic).hard &&
-                      engine.soft == toEngineScore(monolithic).soft,
-              "default: the fold equals the monolithic Score adapter");
+        check(engine.hard == toEngineScore(full).hard && engine.soft == toEngineScore(full).soft,
+              "default: the fold equals the three-level Score adapter");
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && levels.medium == -2.0 && levels.soft == -200.0,
               "levelScores() reports the unfolded levels");
@@ -1371,9 +1370,9 @@ int main() {
     verifyProfileRequests();
 
     if (failures == 0) {
-        std::printf("All pickup-delivery plugin checks PASSED.\n");
+        std::printf("All pickup-delivery constraint checks PASSED.\n");
         return 0;
     }
-    std::printf("%d pickup-delivery plugin check(s) FAILED.\n", failures);
+    std::printf("%d pickup-delivery constraint check(s) FAILED.\n", failures);
     return 1;
 }

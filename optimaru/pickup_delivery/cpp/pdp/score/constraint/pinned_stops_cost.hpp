@@ -34,6 +34,11 @@ struct PinnedStopsCost final : detail::PerVehicleConstraint {
         }
         return misplaced;
     }
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        return vehicle.pinnedNodeIndices.empty();
+    }
 };
 
 }  // namespace pdp

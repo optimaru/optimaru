@@ -82,10 +82,7 @@ flippable onto any of the three levels (`level="hard"`, `"medium"` or `"soft"`, 
 `Level`), none is a reward, and every one at a weight above 0 is scored by default
 (`default_enabled`); the five opt-in objectives
 (weight 0) are measured but move no score until given a weight. The route-policy
-constraints cost 0 while their vehicle field is 0. The seven core constraints
-(`vehicle_capacity_cost`, `max_end_time_cost`, the three coupling constraints,
-`unassigned_requests_cost`, `travel_time_cost`) are also the monolithic
-`ScoreCalculator`, which reads the same constants.
+constraints cost 0 while their vehicle field is 0.
 
 **The medium level.** `unassigned_requests_cost` is the domain's medium level. The
 domain declares its fold once (`kMediumFold = intoSoft(10^9)` in `domain.hpp`):
@@ -310,26 +307,29 @@ between 0.1% and 0.5%, which is the spread between seeds; without the engine's
 kick it is 0.7%. The Li & Lim results at 30 s are in
 [`benchmarks/pickup-delivery`](../../../benchmarks/pickup-delivery/cpsat/PUBLIC_BENCHMARKS.md).
 
-## Scoring: two implementations, checked against each other
+## Scoring: the assembly, and a full recompute to check it
 
-`ScoreCalculator::score` is the full recompute and the readable
-statement of the constraints (`calculateScore(plan)` in `pdp/solver.hpp` is this
-call for a plan without request groups, and the default constraint assembly for a
-plan with them, which is how `Solver::solve(plan)` scores each).
-`PdpIncrementalScoreCalculator` is what the
-engine calls during search: per-route terms (capacity peak, lateness, driving)
-are re-derived per touched route, while the coupling terms are maintained
-per *request*, since they read both stops of a request and those may sit in
-different routes.
+Every solve is scored on an assembly of the components in the table above:
+`solve(plan)` on the default set, which is `defaultConstraints()` in
+`pdp/constraints.hpp`, a solve with `constraints=` on the picks.
+`calculateScore(plan)` in `pdp/solver.hpp` scores a finished plan on the default set
+too. `ScoreCalculator::score` is the full recompute of the seven constraints every plan
+has (`vehicle_capacity_cost`, `max_end_time_cost`, the three coupling constraints,
+`unassigned_requests_cost`, `travel_time_cost`), written as plainly as possible: the
+tests hold the assembly to it, bit for bit, on plans that set nothing else.
 
-The subtle part is ownership. A composite move re-homes a stop with the
-destination list's hook pair, which runs *before* the source list's — so
-"release everything that was in my list" has to check that the index still
-points at this list, or it strands a stop that is in fact routed. Getting that
-wrong produced a score that disagreed with the recompute by exactly one
-coupling penalty; `ScoreChecks::Full` caught it, and `pdp_test` now covers it
-directly, including the transient half-assigned states the engine passes
-through mid-move.
+The components share one view of the plan, `detail::RouteWalks`
+(`pdp/score/constraint/route_walks.hpp`). It keeps the walk of every route stop by stop,
+so a changed or a previewed route is walked from its first change on, and it says which
+requests a change moves, so the coupling constraints price those again and no others. A
+move is priced before it is made, on the same walks.
+
+The subtle part is when to look. One move may edit two routes, and the engine asks for
+the cost of the first route before the second edit is made. A route can be walked at
+that moment; the places of the stops cannot be settled, because a stop carried from one
+route to the other would be seen in neither or in both. So the places are taken up for
+all changed routes together, when a coupling constraint is asked for its cost. `pdp_test`
+covers both, the half-made states in the middle of a move included.
 
 ## Build & run
 
@@ -339,7 +339,7 @@ cmake -B build -DOPTIMARU_USE_CASES=pickup_delivery && cmake --build build -j
 ./build/pickup_delivery/pdp_demo 60 6 10               # 60 requests, 6 vehicles, 10s
 ./build/pickup_delivery/pdp_demo 60 6 10 --stop-moves-only   # control: the engine's stop moves only
 ./build/pickup_delivery/pdp_test
-./build/pickup_delivery/pdp_plugin_test    # assembly == monolith, raw costs by hand, catalog, medium level
+./build/pickup_delivery/pdp_plugin_test    # assembly == full recompute, raw costs by hand, catalog, medium level
 ./build/pickup_delivery/pdp_request_moves_test   # insertion scan == brute force, the request moves in a solve
 ```
 
@@ -397,19 +397,11 @@ Two requests of a group that are bound to different vehicles, each by its
 `required_vehicle` or by a pinned stop, are refused (`ValueError`): such a group
 could never be whole.
 
-Every entry point scores a grouped plan with the default constraints, since the
-seven core constraints do not include this one: `solve_request`, `pdp.solve(plan)`,
-`Solver(config).solve(plan)` and the C++ `Solver::solve(plan)`, whenever some
-group holds two requests or more (a request alone in its group changes nothing).
-That is a solve on the constraint assembly, as when a vehicle limit is set: the
-whole default set is scored. `parallel_solver_count` runs that
-many starts there as on the core constraints, each start on a set of its own (on a
-generated instance of 100 requests, half of them in groups of three, four
-starts end 2.1% shorter than one in the same 4 s: 5 seeds, shorter in 4 and
-equal in 1).
-`calculate_score(plan)` (C++ `calculateScore`) reads such a plan the same
-way, so it returns the score the solve stored and prices a split group on a plan
-built by hand.
+The constraint is one of the defaults, so every entry point scores it: `solve_request`,
+`pdp.solve(plan)`, `Solver(config).solve(plan)` and the C++ `Solver::solve(plan)`. A
+request alone in its group changes nothing. `calculate_score(plan)` (C++
+`calculateScore`) reads a plan the same way, so it returns the score the solve stored and
+prices a split group on a plan built by hand.
 With `construction.pair_heuristic` off the engine's own construction places
 stops one at a time and may start with a group split, which the search then has
 to mend; through `solve(plan)` it starts from an empty pool, while a list passed
@@ -445,9 +437,8 @@ A profile may consist of these lists alone and drive as another profile does
   lists of one profile. A request whose `required_vehicle` drives on a profile that
   forbids it is refused, and so is a vehicle that pins a stop of a request its
   profile forbids.
-- Every entry point scores a plan with such lists on the default constraints, as it
-  does a plan with request groups: the constraint assembly, which takes fewer steps
-  per second than the seven core constraints. On a compiled plan the lists are
+- Both constraints are among the defaults, so every entry point scores them. On a
+  compiled plan the lists are
   `pdp.ProfileRequests(forbidden_request_indices, preferred_request_indices)`
   entries in `PdpRoutePlan(..., profile_requests=[...])`, which a vehicle names by
   `profile_requests_index`. Both constraints are engine-only: the CP-SAT reference
@@ -529,7 +520,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

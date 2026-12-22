@@ -604,8 +604,8 @@ optimaru/<use case>/
         │   ├── calculation/
         │   │   ├── score_calculator.*   full (reference) score
         │   │   └── incremental_calculator.*
-        │   │                        only pickup-delivery and school timetabling:
-        │   │                        what their default solve scores on
+        │   │                        only school timetabling: what its default
+        │   │                        solve scores on
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;

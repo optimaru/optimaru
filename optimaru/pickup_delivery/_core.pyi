@@ -208,8 +208,8 @@ class PdpRoutePlan:
 def calculate_score(plan: PdpRoutePlan) -> Score:
     """Recompute the derived fields and the score (also stores plan.score).
 
-    The score is the one solve(plan) stores: the seven core constraints, or the default
-    constraints when the plan has a group of two or more requests or a profile request list.
+    The score is the one solve(plan) stores: the default constraints at their default
+    weights.
     """
 
 def build_random_instance(request_count: int, vehicle_count: int, seed: int = 0) -> PdpRoutePlan:
@@ -438,12 +438,9 @@ class Solver:
     vehicle.node_indices, the unassigned pool, the derived fields and plan.score."""
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, plan: PdpRoutePlan) -> None:
-        """Solve on the seven core constraints, or on the default constraints when two
-        requests or more share a group or a profile lists requests (request_group_cost and
-        the two profile request costs are not core constraints; every parallel start then
-        has a set of its own). The core constraints do not include required_vehicle_cost,
-        pinned_stops_cost or the vehicle limits either: for a plan without groups
-        that uses any of those, call solve_with_constraints."""
+        """Solve on the default constraints at their default weights, the vehicle limits,
+        pinned stops and required vehicles included. Every parallel start has a set of its
+        own."""
     def solve_with_constraints(self, plan: PdpRoutePlan, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.pickup_delivery.constraints). The given list replaces the default set;

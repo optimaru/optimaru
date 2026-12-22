@@ -28,8 +28,8 @@ struct ProfilePreferredRequestCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("profilePreferredRequestCost", weight, kDefaultLevel) {}
 
     void on_reset(const PdpRoutePlan& plan) override {
-        PerVehicleConstraint::on_reset(plan);
         table_.build(plan, detail::ProfileRequestTable::Kind::Unmatched);
+        PerVehicleConstraint::on_reset(plan);
     }
 
     double cost(const PdpRoutePlan& p, int u, const std::vector<int>& m) const override {
@@ -43,6 +43,9 @@ struct ProfilePreferredRequestCost final : detail::PerVehicleConstraint {
         out = !table_.active() || detail::isPool(p, u) ? 0.0 : table_.count(u, pieces, count);
         return true;
     }
+
+protected:
+    bool costsNothingOn(const Vehicle& /*vehicle*/) const override { return !table_.active(); }
 
 private:
     detail::ProfileRequestTable table_;

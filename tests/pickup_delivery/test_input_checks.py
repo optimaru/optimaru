@@ -68,14 +68,14 @@ def test_an_unassigned_request_costs_its_service_minutes_and_one_at_least(servic
     assert pdp.constraint_costs(plan)["unassigned_requests_cost"]["costs"] == [3 * each]
 
 
-def test_requests_without_service_time_are_routed_on_both_solve_paths():
+def test_requests_without_service_time_are_routed_from_a_request_and_from_a_plan():
     """The default request (service 0): leaving everything out no longer beats every route."""
-    solution = solve_request(_request(_input()))  # the constraint assembly (max_stops defaults to 20)
+    solution = solve_request(_request(_input()))  # max_stops defaults to 20
     assert solution.unassigned == []
     assert solution.feasible and solution.score.startswith("0hard/0medium/-")
 
     plan = to_plan(_input())
-    pdp.Solver(_steps(3000)).solve(plan)  # the seven core constraints (compiled vehicles have no max_stops)
+    pdp.Solver(_steps(3000)).solve(plan)
     assert plan.unassigned_delivery_ids() == []
     assert plan.score.medium == 0 and plan.score.soft < 0
     assert _levels(plan.score) == _levels(pdp.calculate_score(plan))

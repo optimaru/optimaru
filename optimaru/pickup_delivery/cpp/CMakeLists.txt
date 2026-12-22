@@ -4,7 +4,6 @@
 add_library(pdp_core
     pdp/model/haversine.cpp
     pdp/score/calculation/score_calculator.cpp
-    pdp/score/calculation/incremental_calculator.cpp
     pdp/move/custom/request_insertion.cpp
     pdp/move/custom/request_moves.cpp
     pdp/solver.cpp
@@ -25,10 +24,8 @@ add_executable(pdp_test ${OPTIMARU_TESTS_DIR}/pickup_delivery/cpp/pdp_test.cpp)
 target_link_libraries(pdp_test PRIVATE pdp_core)
 target_compile_options(pdp_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (pdp/constraints.hpp): the same constraint set
-# decomposed into one component each on the engine's
-# DecomposedObjective, checked bit-for-bit against
-# ScoreCalculator::score.
+# The constraint components and the default assembly (pdp/constraints.hpp),
+# checked bit-for-bit against ScoreCalculator::score.
 add_executable(pdp_plugin_test ${OPTIMARU_TESTS_DIR}/pickup_delivery/cpp/pdp_plugin_test.cpp)
 target_link_libraries(pdp_plugin_test PRIVATE pdp_core)
 target_compile_options(pdp_plugin_test PRIVATE -Wall -Wextra)

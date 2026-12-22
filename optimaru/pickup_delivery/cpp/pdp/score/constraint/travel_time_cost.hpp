@@ -9,16 +9,14 @@ namespace pdp {
 // whole route, start depot -> nodes..., plus the leg to the end depot when
 // the route has one. Raw cost per vehicle = those driving seconds; a
 // vehicle that stays parked drives nothing and costs 0 (so does the pool).
-struct TravelTimeCost final : detail::PerVehicleConstraint {
+struct TravelTimeCost final : detail::RouteWalksConstraint<TravelTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit TravelTimeCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("travelTimeCost", weight, kDefaultLevel) {}
-    double cost(const PdpRoutePlan& plan, int unit,
-                const std::vector<int>& members) const override {
-        if (detail::isPool(plan, unit)) return 0.0;
-        return static_cast<double>(detail::walkRoute(plan, unit, members, [](int, Seconds) {}));
+        : detail::RouteWalksConstraint<TravelTimeCost>("travelTimeCost", weight, kDefaultLevel) {}
+    static std::int64_t of(const Vehicle& /*vehicle*/, const detail::RouteWalks::Totals& route) {
+        return route.driving;
     }
 };
 

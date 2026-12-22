@@ -10,17 +10,20 @@ namespace pdp {
 // Vehicle::maxEndTime. Raw cost per vehicle = max(0, endTime - maxEndTime)
 // seconds while maxEndTime > 0; 0 = back in time, or no limit set (the pool
 // list costs 0). A stop's own time window is maxEndTimeCost.
-struct VehicleMaxEndTimeCost final : detail::PerVehicleConstraint {
+struct VehicleMaxEndTimeCost final : detail::RouteWalksConstraint<VehicleMaxEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit VehicleMaxEndTimeCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("vehicleMaxEndTimeCost", weight, kDefaultLevel) {}
-    double cost(const PdpRoutePlan& p, int u, const std::vector<int>& m) const override {
-        if (detail::isPool(p, u) || p.vehicles[u].maxEndTime <= 0) return 0;
-        return static_cast<double>(std::max<Seconds>(
-                0, detail::routeMetrics(p, u, m).endTime - p.vehicles[u].maxEndTime));
+        : detail::RouteWalksConstraint<VehicleMaxEndTimeCost>("vehicleMaxEndTimeCost", weight,
+                                                              kDefaultLevel) {}
+    static std::int64_t of(const Vehicle& vehicle, const detail::RouteWalks::Totals& route) {
+        return vehicle.maxEndTime > 0 ? std::max<Seconds>(0, route.endTime - vehicle.maxEndTime)
+                                      : 0;
     }
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override { return vehicle.maxEndTime <= 0; }
 };
 
 }  // namespace pdp

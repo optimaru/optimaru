@@ -47,6 +47,8 @@ struct RequestGroupCost final : PdpGlobalConstraint {
 
     double cost() const override { return static_cast<double>(placement_.apart()); }
 
+    bool costs_nothing() const override { return placement_.empty(); }
+
     bool supports_preview() const override { return true; }
     double preview_cost(const PdpRoutePlan& /*plan*/, const optimaru::PreviewedUnit* changes,
                         int count) const override {

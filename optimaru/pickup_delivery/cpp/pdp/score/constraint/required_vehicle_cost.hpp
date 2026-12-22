@@ -22,6 +22,15 @@ struct RequiredVehicleCost final : PdpUnitConstraint {
     explicit RequiredVehicleCost(double weight = kDefaultWeight)
         : PdpUnitConstraint("requiredVehicleCost", weight, kDefaultLevel) {}
 
+    // Nothing to ask on a plan that binds no request.
+    void on_reset(const PdpRoutePlan& plan) override {
+        idle_ = (offset == 0.0 || clip) &&
+                std::none_of(plan.deliveries.begin(), plan.deliveries.end(),
+                             [](const Delivery& d) { return d.requiredVehicleIndex >= 0; });
+    }
+    const std::vector<int>* scoped_units() const override { return idle_ ? &none_ : nullptr; }
+    const std::vector<int>* reported_units() const override { return nullptr; }
+
     double cost(const PdpRoutePlan& p, int u, const std::vector<int>& m) const override {
         double misplaced = 0;
         for (int nodeIndex : m) {
@@ -33,6 +42,10 @@ struct RequiredVehicleCost final : PdpUnitConstraint {
         }
         return misplaced;
     }
+
+private:
+    bool idle_ = false;
+    std::vector<int> none_;
 };
 
 }  // namespace pdp

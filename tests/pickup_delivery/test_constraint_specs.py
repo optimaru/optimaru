@@ -131,8 +131,8 @@ def test_route_policy_costs_are_exposed():
     assert costs["max_route_radius_cost"]["costs"][0] > 0
 
 
-def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring."""
+def test_default_constraints_reproduce_the_default_score():
+    """A cost function assembled from all default specs scores as `calculate_score` does."""
     plan = solve(get_constraints())
     recomputed = pdp.calculate_score(plan)
     assert plan.score.hard == recomputed.hard
@@ -415,21 +415,21 @@ def test_the_medium_level_folds_into_soft():
     plan = _half_served_plan()
     raw = pdp.constraint_costs(plan)
     assert raw["unassigned_requests_cost"]["costs"] == [10.0]
-    monolithic = pdp.calculate_score(plan)
-    assert (monolithic.hard, monolithic.medium) == (0, -10)
-    assert score(raw) == (0, monolithic.soft - 10 * MEDIUM_UNIT)
+    full = pdp.calculate_score(plan)
+    assert (full.hard, full.medium) == (0, -10)
+    assert score(raw) == (0, full.soft - 10 * MEDIUM_UNIT)
     others = [spec for spec in get_constraints() if spec.name != "unassigned_requests_cost"]
     assert score(raw, [*others, UnassignedRequestsCost(level="hard")]) == (
         -10,
-        monolithic.soft,
+        full.soft,
     )
     assert score(raw, [*others, UnassignedRequestsCost(level="soft")]) == (
         0,
-        monolithic.soft - 10,
+        full.soft - 10,
     )
     assert score(raw, [*others, UnassignedRequestsCost(weight=3)]) == (
         0,
-        monolithic.soft - 30 * MEDIUM_UNIT,
+        full.soft - 30 * MEDIUM_UNIT,
     )
 
 
@@ -465,8 +465,8 @@ def _solve_reporting(run):
     return plan, reported
 
 
-def test_the_plugin_solve_reports_each_level_unfolded():
-    """plan.score and on_new_best on the plugin path read the calculator's levels, not a decoded fold.
+def test_a_solve_with_picks_reports_each_level_unfolded():
+    """plan.score and on_new_best of a solve with picks read the calculator's levels, not a decoded fold.
 
     With unassigned_requests_cost demoted to soft, nothing is medium, so a soft
     total of 10^9 or more must stay soft in the final score and in every new best."""
@@ -494,15 +494,15 @@ def test_the_plugin_solve_reports_each_level_unfolded():
 @pytest.mark.parametrize(
     "run",
     [
-        pytest.param(lambda solver, plan: solver.solve(plan), id="monolithic"),
+        pytest.param(lambda solver, plan: solver.solve(plan), id="default"),
         pytest.param(
             lambda solver, plan: solver.solve_with_constraints(plan, get_constraints()),
-            id="plugin",
+            id="picks",
         ),
     ],
 )
 def test_on_new_best_ends_on_the_final_score(run):
-    """Each path reports strictly improving new bests in the levels of its final plan.score."""
+    """Both entry points report strictly improving new bests in the levels of the final plan.score."""
     plan, reported = _solve_reporting(run)
     assert reported[-1] == (plan.score.hard, plan.score.medium, plan.score.soft)
     folded = [(hard, medium * MEDIUM_UNIT + soft) for hard, medium, soft in reported]

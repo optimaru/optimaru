@@ -1,6 +1,6 @@
 # Pickup and delivery: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its twenty-four constraints are in the [guide](README.md).
@@ -11,14 +11,15 @@ the model and its twenty-four constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, a catalog row, two lists in the tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `rideTimeCost`, the seconds each request spends on board, from leaving
 its pickup to reaching its dropoff. `travel_time_cost` prices the driving and `latency_cost` the
 time from the vehicle's departure to each stop; no constraint prices how long the goods or
-passengers ride. Every snippet below was compiled and run, and every figure measured, on optimaru
-0.5.1; a later change to the solver moves the figures, not the steps.
+passengers ride. Every snippet below was compiled and run, and every figure measured,
+on the release after 0.19.1, the first with one scoring path. A later change to the solver moves
+the figures, not the steps.
 
 ## How a plan is scored
 
@@ -31,35 +32,38 @@ constraint that has to see both stops of a request wherever they are (the three 
 constraints, `unassigned_requests_cost`, `request_group_cost`) is a global constraint
 and is told about every changed route.
 
-There are two scoring paths. The first scores seven of the twenty-four constraints, so
-the two agree only on a plan that sets no vehicle limit, pins nothing, binds no
-request, groups none and lists no profile requests (`pdp_plugin_test` checks that on 300 random route layouts
-and over 1,500 random list moves):
+Every solve scores on an **assembly**: one component per constraint, `cpp/pdp/score/constraint/`.
 
 | | `pdp.solve(plan)` | `pdp.solve(plan, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/pdp/score/calculation/score_calculator.cpp` and `cpp/pdp/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/pdp/score/constraint/` |
-| Constraints | the seven core constraints: `vehicle_capacity_cost`, `max_end_time_cost`, the three coupling constraints, `unassigned_requests_cost`, `travel_time_cost` | the ones you list, with your knobs |
-| Steps per second | 87.3 thousand | 71.2 thousand |
+| Constraints | the twenty-four, at their defaults | the ones you list, with your knobs |
+| Steps per second | 91.7 thousand | 92.6 thousand |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(plan, calculator)`: one start) |
 
 The speeds are the generated instance `pdp.build_random_instance(100, 10, seed=7)`
 (100 requests, so 200 stops, and 10 vehicles), 300,000 steps, one thread of an
-Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work on the
-assembly. Step 5 moves a constraint to the monolithic calculators. Three things to know:
+Apple M4 Max; [step 6](#6-measure) has the script. With one seed and a step limit the two make the
+same moves and end on the same plan.
 
-- `pdp.solve(plan)` scores a plan with a [request group](README.md#request-groups)
-  on the whole default assembly, and `solve_request` does so for a request that sets
-  a vehicle limit, a load target or a fixed cost, pins a stop or binds a request. Those solves run the assembly
-  path, at its speed.
-- Neither path previews a move. The four coupling globals have no preview contract,
-  and one such global makes the assembly apply, score and undo every candidate; the
-  monolithic incremental calculator has none either. So a step is about one applied
-  move: [step 4](#4-make-it-cheaper-per-move) counts what that asks of a constraint.
-- With one seed and a step limit a solve repeats exactly, and the default path and
-  the assembly of the default constraints make the same decisions, so they end on the same
-  score (`-16066soft` on the generated instance). That makes the pair a check as well
-  as a timing.
+Fifteen of the twenty-four read one shared context, `RouteWalks`
+([`route_walks.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/route_walks.hpp)).
+It keeps the walk of every route stop by stop: the driving, the end time, the lateness, the load.
+Before a move is made, the engine asks what the changed routes would cost (a **move preview**) and
+hands over each candidate route as pieces of the routes that exist. The context walks a candidate
+once, from the first stop that differs, and the eleven constraints that read a figure of a route
+all read that walk. It also says which requests the move touches, so the four coupling globals
+price those again and no others. A move that is rejected is never written.
+
+A constraint that costs nothing on a vehicle whatever it drives (a limit the vehicle does not set)
+says so in `costsNothingOn()`, and the engine never asks it there. So the limits a plan does not
+use take no time.
+
+`ScoreCalculator` (`cpp/pdp/score/calculation/score_calculator.cpp`) computes, from nothing, the
+seven constraints every plan has: `vehicle_capacity_cost`, `max_end_time_cost`, the three coupling
+constraints, `unassigned_requests_cost` and `travel_time_cost`. It is there to check the assembly:
+`pdp_plugin_test` compares the two on 300 random route layouts and over 1,500 random list moves, on
+plans that set no vehicle limit, pin nothing, bind no request, group none and list no profile
+requests.
 
 ## 1. Change a constraint that exists
 
@@ -120,7 +124,8 @@ Pick the base by what the constraint reads:
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
-| one route, and is 0 for the pool | `detail::PerVehicleConstraint` | `cost()` |
+| a figure of one route the shared walk keeps (driving, end time, lateness, load, stops) | `detail::RouteWalksConstraint` | `of(vehicle, totals)` |
+| anything else of one route, and is 0 for the pool | `detail::PerVehicleConstraint` | `cost()` |
 | one route, and prices the pool too (`required_vehicle_cost`, `squared_order_age_cost`) | `PdpUnitConstraint` | `cost()`, the pool included |
 | both stops of each request, wherever they sit | `RequestCouplingConstraint` | `requestCost(plan, delivery, pickupUnit, pickupPosition, dropoffUnit, dropoffPosition)` |
 | anything else across routes (`request_group_cost`) | `PdpGlobalConstraint` | `reset()`, `on_unit_changed()`, `cost()` |
@@ -202,7 +207,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no solve changes and the monolithic calculators stay as they are. The
+weight, so no solve changes and the full recompute stays as it is. The
 catalog lists the unit constraints first and the globals after them, so the new
 constraint comes after `profilePreferredRequestCost` whatever line it is emplaced on.
 
@@ -256,9 +261,9 @@ raw = pdp.constraint_costs(plan, picks)
 print(sum(raw["ride_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-On the generated plan that prints 90,777 seconds on board and 19,763 of driving. A
-default solve of the same length (`constraints=None`) leaves 225,157 seconds on board
-and drives 16,066: at weight 0.1 the search drives 23% more to cut the ride time by
+On the generated plan that prints 99,762 seconds on board and 19,769 of driving. A
+default solve of the same length (`constraints=None`) leaves 247,373 seconds on board
+and drives 15,926: at weight 0.1 the search drives 24% more to cut the ride time by
 60%.
 
 What the base gave you: the engine calls `cost()` for the routes a move changes and
@@ -327,43 +332,43 @@ constraint list.
 
 ## 4. Make it cheaper per move
 
-On the assembly every candidate move is applied, scored and undone (see
-[How a plan is scored](#how-a-plan-is-scored)). Applying it reloads the routes it
-changed and calls `cost()` of every unit constraint on each of them that has a weight; then
-every global is told about each changed route. A unit constraint at weight 0 is left out:
-only a rebuild of the objective (below) costs it, and `constraint_costs()` when it
-reports. Counted with a throwaway counter in the example on the generated plan, over
-300,000 steps: 5.3 calls of `cost()` per step at weight 0.1, and at weight 0 thirty in the
-whole solve, all from the three rebuilds. So a constraint left at weight 0 costs a move
-nothing, and what a picked constraint costs is what its `cost()` and its updates cost:
+Before a move is made, every constraint with a weight is asked for the cost of each route the move
+would change (see [How a plan is scored](#how-a-plan-is-scored)). The component of step 2 has the
+candidate route written out for it and walks it from the depot; the ones that read `RouteWalks`
+share one walk that starts at the first changed stop. Counted with a throwaway counter in the
+example on the generated plan, over 300,000 steps: 5.1 calls of `cost()` per step at weight 0.1,
+and 30 in the whole solve at weight 0, all from rebuilds of the score. So a constraint left at
+weight 0 costs a move nothing.
 
-| The constraint is | Use | Per applied move | Example to copy |
+What each kind of constraint costs:
+
+| The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
-| a function of the arrival times along a route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of each changed route | step 2, [`latency_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/latency_cost.hpp) |
-| a function of the stops alone (load, counts) | the same base, one pass over `members` | one pass over each changed route | [`vehicle_capacity_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/vehicle_capacity_cost.hpp), [`max_stops_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/max_stops_cost.hpp) |
-| a per-request term over both stops | `RequestCouplingConstraint`: `requestCost()` | a pass over all nodes and all requests per changed route | [`paired_request_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/paired_request_cost.hpp) |
-| anything across routes that you can keep up to date | `PdpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()` | what your update costs | [`request_group_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/request_group_cost.hpp) (on `optimaru::GroupPlacement`) |
+| a figure of the route that `RouteWalks` keeps (driving, end time, lateness, load, stops) | `detail::RouteWalksConstraint` and a static `of(vehicle, totals)` | one shared walk from the first changed stop | [`latency_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/latency_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/vehicle_capacity_cost.hpp) |
+| another sum along the walk | the same, and a field of `RouteWalks::State` and `Totals` that `step()` adds to | the same walk | `latency` in [`route_walks.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/route_walks.hpp) |
+| any other function of one route | `detail::PerVehicleConstraint` with `cost()` over `members` | each changed route written out, and one walk of it | step 2 |
+| a term per request over both stops | `RequestCouplingConstraint`: `requestCost()` | one call per request the move touches, before and after | [`paired_request_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/paired_request_cost.hpp) |
+| anything else across routes | `PdpGlobalConstraint` with `supports_preview()` and `preview_cost()` | what your preview costs | [`request_group_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/request_group_cost.hpp) (on `optimaru::GroupPlacement`) |
 
-`request_group_cost.hpp` also has the preview contract (`supports_preview()`,
-`preview_cost()`, and a piecewise answer of 0 for a plan with no group). It is the
-only constraint here that has one, and it buys nothing until every global at a weight
-above 0 has one too: one global without it switches the previews off for the whole
-assembly. No unit constraint of this use case answers from pieces (`piecewise_cost()`),
-for the same reason. `full_assert` (step 3) checks a preview against the applied
-score whenever one is served.
+`requestCost()` is asked for places a request does not have yet, so read its arguments and not the
+plan's routes.
 
-**Compute what you can once per rebuild.** `on_reset()` runs when the objective is
-rebuilt. A sequence-shaped objective is also rebuilt when a compound move is
-rejected and the routes are put back from a snapshot (`SolutionSnapshot::restore` in
-the engine's `solution/snapshot.hpp`). The moves that do that (route elimination, ruin
-and recreate as a move, the iterated local search) are off here by default, or need
-previews: the counter saw 3 calls of `on_reset()`
-in 300,000 steps. With `strategies.route_elimination_weight = 0.1` it saw 2,997 in 30,000. So
-a table built in `on_reset()` is cheap with the defaults and is paid every ten steps
-when such a move is switched on; keep it to a pass over the requests. A rebuild costs
-every constraint on every route, the ones at weight 0 included, so with such a move on a
-constraint at weight 0 is no longer free: one call of `cost()` per step there, ten per
-rebuild.
+**Say where the constraint costs nothing.** When a vehicle field switches the constraint on,
+override `costsNothingOn(vehicle)`; the scope then leaves the other vehicles out, as in
+[`max_route_radius_cost.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/score/constraint/max_route_radius_cost.hpp).
+Ride time has no such field: every vehicle can cost something.
+
+**Answer the preview in a global.** The engine prices a move before it is made only when every global
+constraint in the assembly says what its total would be: `supports_preview()` and `preview_cost()`,
+or, without writing the candidate routes out, `supports_piecewise_preview()` and
+`piecewise_preview_cost()`. One global that does not answer sends the whole assembly back to
+applying every move, scoring it and undoing the rejected ones. The scores stay right; the speed does
+not. `full_assert` (step 3) checks every preview against the applied score.
+
+**Compute what you can once per rebuild.** `on_reset()` runs when the score is rebuilt: 3 times
+in 300,000 steps here, and 2,986 times in 30,000 with `strategies.route_elimination_weight = 0.1`,
+since a rejected route elimination puts the routes back from a snapshot. So a table built in
+`on_reset()` is cheap with the defaults; keep it to a pass over the requests.
 
 **The example.** Step 2 keeps the requests on board in a `std::vector` it allocates
 in each call, and looks each dropoff's pickup up in it. One slot per request, sized
@@ -402,38 +407,35 @@ private:
     mutable std::vector<Seconds> leftAt_;  // request -> when it left its pickup
 ```
 
-`cost()` returns what it returned before, and the solves end on the same scores. The
-assembly's steps per second at weight 0.1, the weight of the step-2 solve, in thousands:
+The slots have to be clear again after every call, because the next call can be a preview of
+another route. `cost()` returns what it returned before, and the solves end on the same scores.
+In thousand steps per second:
 
 | | At weight 0.1 |
 | --- | --- |
-| step 2 | 61.7 |
-| with the slots | 66.1 |
+| step 2 | 81.0 |
+| with the slots | 85.8 |
+| the twenty-four constraints without it, for reference | 92.6 |
 
-At weight 0.1 the search is not the one of the twenty-one constraints alone (71.2), so
-compare the two rows only. At weight 0 the constraint is asked on no move, with the slots
-or without, and the assembly runs as the twenty-one do.
+A solve with another constraint visits other plans, so the last row is a reference, not a
+baseline. What the constraint still costs is its walk: ride time looks from every dropoff back to
+its pickup, which is not a sum the shared walk could carry.
 
-**Scope and whole numbers.** `scoped_units()` returns the units a constraint is ever
-non-zero for (`PerVehicleConstraint`: the vehicles, never the pool), and the engine
-skips it on the others. Return `static_cast<double>` of an integer count: seconds,
+**Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count: seconds,
 minutes and demand units keep sums exact.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). On pickup
-and delivery that makes it the eighth core constraint: `pdp.solve(plan)` scores with the
-monolithic calculators, which run 1.2 times the steps per second of the
-assembly. `pdp_plugin_test`
-compares the default assembly with `ScoreCalculator::score` on random route layouts
-(`verifyAssemblyParity()`) and over random list moves (`verifyIncremental()`), and
-`verifyMediumLevel()` compares the two folds of one plan ("default: the fold equals the
-monolithic Score adapter"); all three fail from the moment the weight is not 0 until
-both sides agree.
-`pdp_test` holds the incremental calculator to `ScoreCalculator::score`.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search follows
+the weight by itself, since it scores on the assembly. The full recompute must follow too when the
+constraint costs something on a plan that sets nothing, as this one does: `pdp_plugin_test`
+compares the two on random route layouts (`verifyAssemblyParity()`) and over random list moves
+(`verifyIncremental()`), and `verifyMediumLevel()` compares the two folds of one plan ("default:
+the fold equals the three-level Score adapter"); all three fail from the moment the weight is not
+0 until both sides agree. `pdp_test` compares them too.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`.
+It must be a whole number, because the full recompute adds in `int64`.
 
 **2. The full recompute**, `cpp/pdp/score/calculation/score_calculator.cpp`. Include the header, read
 the weight off the component into a `kRideWeight` next to `kTravelWeight`, add
@@ -458,43 +460,10 @@ position at hand:
     }
 ```
 
-**3. The incremental calculator**, `cpp/pdp/score/calculation/incremental_calculator.hpp` and
-`cpp/pdp/score/calculation/incremental_calculator.cpp`. It keeps the per-route terms of each vehicle
-(`RouteTerms`), re-derived in one walk of a changed route (`evaluateRoute()`), and
-the coupling terms per request. Ride time is a per-route term: a `ride` field in
-`RouteTerms`, a `rideTotal_` kept like `drivingTotal_` in `rebuild()`,
-`before_list_edit()` and `after_list_edit()`, the soft level of `current_score()`,
-and in the walk, with an `int position = 0` counted along it:
+The default solve ran at 80.6 thousand steps per second with the constraint in it at weight 1,
+against 91.7 without: it visits other plans, so the two speeds are not the cost of the term.
 
-```cpp
-        // rideTimeCost: + the dropoff's arrival, - the pickup's departure, for
-        // a request whose two stops are both here, pickup first. The node
-        // index of this list is current (after_list_edit sets it first).
-        const auto partner = static_cast<std::size_t>(node.pickup ? delivery.dropoffNodeIndex
-                                                                  : delivery.pickupNodeIndex);
-        const bool carried =
-                nodeList_[partner] == vehicleIndex &&
-                (node.pickup ? nodePos_[partner] > position : nodePos_[partner] < position);
-
-        previousDeparture = std::max(arrival, node.minStartTime) + node.serviceDuration;
-        previousLocation = node.locationIndex;
-        if (carried) terms.ride += node.pickup ? -previousDeparture : arrival;
-        ++position;
-```
-
-The walk reads the calculator's node index (`nodeList_`, `nodePos_`) to find out
-whether a stop's partner is on this route and on which side, so it needs no table of
-its own: the dropoff adds its arrival and the pickup takes off its departure. The
-index of the route being walked is current, because `after_list_edit()` sets it
-before it calls `evaluateRoute()`. `pdp_test` held it to the full recompute over 500
-random list moves and through a `FULL_ASSERT` solve.
-
-With the eighth constraint the default path ran at 84.6 thousand steps per second, where
-seven constraints ran at 87.3. That is not all the term: with ride time priced the search
-goes elsewhere, and the two runs end on different plans. The assembly with the constraint
-at weight 1 ran at 62.2.
-
-**4. What else moves.** A constraint that is on by default changes every default score.
+**3. What else moves.** A constraint that is on by default changes every default score.
 With the example at weight 1 these failed, and are expected to:
 
 - the catalog checks of step 3 again: the row's weight and `default_enabled` in
@@ -507,15 +476,15 @@ With the example at weight 1 these failed, and are expected to:
   100 s (soft -300 where they expect -200); in
   `tests/pickup_delivery/test_pdp.py`,
   `test_routes_are_open_unless_the_vehicle_has_an_end_depot` (`-50soft` where it
-  expects `-30soft`);
+  expects `-30soft`) and `test_travel_distance_cost_reads_the_distance_matrix`;
 - `pdp_request_moves_test`, "the request moves reach better plans in the same number
   of steps": on five seeds of a default solve it asks the solve with the request moves
   to win more often than the one without (`ruin_recreate.request_ruin` and `custom_moves.bundle`
-  off). With ride time priced it won two and lost three;
-- the usage examples, the constraint tables, the score text and the "seven core
-  constraints" in [README.md](README.md), [python.md](python.md), `constraints.py`,
+  off). With ride time priced it does not;
+- the usage examples, the constraint tables, the score text and the list of what the
+  full recompute scores in [README.md](README.md), [python.md](python.md), `constraints.py`,
   `__init__.py`, `_core.pyi`, `bindings.cpp`, `solver.hpp`, `score_calculator.hpp`,
-  `incremental_calculator.hpp`, `common.hpp`, `constraints.hpp`, and `CHANGELOG.md`;
+  `common.hpp`, `constraints.hpp`, and `CHANGELOG.md`;
 - the CP-SAT model, kept in the benchmark
   ([`cpsat/pickup_delivery_cpsat/model/constraints.py`](../../../benchmarks/pickup-delivery/cpsat/pickup_delivery_cpsat/model/constraints.py)):
   a plugin subclassing the spec, with its defaults from `constraint_info()`, added to `REGISTRY`;
@@ -527,8 +496,8 @@ With the example at weight 1 these failed, and are expected to:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed, on the
-generated instance of step 1:
+**Steps per second.** The same number of steps with one seed, on the generated instance of
+step 1:
 
 ```python
 import time
@@ -537,7 +506,7 @@ import optimaru.pickup_delivery as pdp
 from optimaru.pickup_delivery.constraints import get_constraints
 
 steps = 300_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("picks", get_constraints())):
     plan = pdp.build_random_instance(request_count=100, vehicle_count=10, seed=7)  # solve() works in place
     config = pdp.SolverConfig()
     config.stop.step_limit = steps
@@ -546,32 +515,24 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     start = time.perf_counter()
     pdp.solve(plan, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e3:5.1f} k steps/s  {plan.score}")
+    print(f"{label:8s} {steps / seconds / 1e3:5.1f} k steps/s  {plan.score}")
 ```
 
-Both lines end on the same score, `0hard/0medium/-15501soft`: same seed, same steps,
-same scoring. If they differ after a change, the two paths no longer score alike.
-Each figure below is the median of three runs of the script, each the median of three
-solves. On a shared machine one solve can come out much slower than the others (75 against
-89 once here); repeat a figure that looks off.
+Both lines end on the same score, `0hard/0medium/-15926soft`: same seed, same steps, same scoring.
 
-| Measured on the generated instance, in thousand steps per second | |
+| Measured, median of seven runs, by CPU time (thousand steps per second) | Generated instance |
 | --- | --- |
-| default path, seven constraints | 87.3 |
-| assembly, twenty-one constraints | 71.2 |
-| assembly, twenty-one + the constraint of step 2 at weight 0 | 71.4 |
-| assembly, the constraint of step 2 at weight 0.1 | 61.7 |
-| assembly, the constraint with the slots of step 4, at weight 0.1 | 66.1 |
-| default path, eight constraints (step 5) | 84.6 |
+| default solve, twenty-four constraints | 91.7 |
+| picks, twenty-four constraints | 92.6 |
+| picks, twenty-four + the constraint of step 2 at weight 0 (`get_constraints()`) | 93.9 |
+| picks, twenty-four + the constraint of step 2 at weight 0.1 | 81.0 |
+| picks, twenty-four + the constraint with the slots of step 4 at weight 0.1 | 85.8 |
+| default solve, twenty-five constraints (step 5) | 80.6 |
 
-The second and third rows differ by noise only: a unit constraint at weight 0 is asked on
-no move. That holds for the five opt-in objectives that `get_constraints()` carries at
-weight 0 as well.
-These figures were measured before `travel_distance_cost` and the two profile request
-constraints joined the catalog: at weight 0 the first is asked on no move, and on a plan
-whose profiles list no requests the other two answer every move with 0 without reading
-the route, so the assembly of twenty-four runs as the twenty-one did.
-
+All rows were taken in one session on a machine that was not idle, which is why they count CPU time
+and not the wall time the script prints; read a difference of a few percent as noise. Compare two
+rates only when the two solves end on the same score: then they made the same moves, and the
+difference is the scoring.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 plans at the same budget over several seeds, before and after: the score, and the
@@ -585,8 +546,8 @@ for seed in range(1, 6):
     print(seed, plan.score, sum(raw["ride_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-For a constraint on the default path (step 5), `./build/pickup_delivery/pdp_demo 60 6 10`
-(requests, vehicles, seconds) solves a generated instance on that path and prints
+For a constraint that is on by default (step 5), `./build/pickup_delivery/pdp_demo 60 6 10`
+(requests, vehicles, seconds) solves a generated instance and prints
 every new best: build the tree before and after the change into two build
 directories and run the two binaries in turn. The comments on `Solver::Config` in
 [`solver.hpp`](../../../optimaru/pickup_delivery/cpp/pdp/solver.hpp) show
@@ -604,9 +565,8 @@ defaults.
 | `_constraints/ride_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/pickup_delivery/cpp/pdp_plugin_test.cpp` | | cases, catalog row | | catalog row, expected soft scores |
 | `tests/pickup_delivery/test_constraint_specs.py` | | lists | | `EXPECTED_INFO` |
-| `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, "seven core constraints" |
+| `docs/use-cases/pickup-delivery/README.md`, `python.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text |
 | `cpp/pdp/score/calculation/score_calculator.cpp` | | | | the term |
-| `cpp/pdp/score/calculation/incremental_calculator.hpp`, `cpp/pdp/score/calculation/incremental_calculator.cpp` | | | | the term, its total |
 | `tests/pickup_delivery/cpp/pdp_test.cpp`, `pdp_request_moves_test.cpp`, `test_pdp.py` | | | | expected scores |
 | `benchmarks/pickup-delivery/cpsat` (the model, its parity tests in `tests/`, the lists) | | | | the same constraint, the lists |
 

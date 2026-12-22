@@ -25,6 +25,11 @@ struct MaxRouteRadiusCost final : detail::PerVehicleConstraint {
                     furthest, detail::haversineMeters(home, p.locations[p.nodes[i].locationIndex]));
         return std::max(0.0, furthest - p.vehicles[u].maxRouteRadiusMeters);
     }
+
+protected:
+    bool costsNothingOn(const Vehicle& vehicle) const override {
+        return vehicle.maxRouteRadiusMeters <= 0;
+    }
 };
 
 }  // namespace pdp
