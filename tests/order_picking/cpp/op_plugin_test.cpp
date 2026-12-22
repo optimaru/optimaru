@@ -1,15 +1,15 @@
 // Plugin-assembly (op/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 300 random list
+//       reproduces the full recompute bit-for-bit on 300 random list
 //       layouts (unassigned pick tasks included)
 //   (b) incremental score == full recompute across 2000 random sequence moves
-//       driven through the engine's Editor protocol (plugin path)
+//       driven through the engine's Editor protocol
 //   (c) partial assemblies: each component in isolation, hand-computed
 //   (d) weight / level overrides
 //   (e) constraint_totals() explains exactly the reported score
 //   (f) a 2-second solve(solution, calculator) under ScoreChecks::Full; the score it
-//       reports == a monolithic ScoreCalculator recompute of the final solution
+//       reports == a ScoreCalculator recompute of the final solution
 //   (g) the defaultConstraints() builder: named edits == by-hand assembly
 //   (h) each component's raw cost, hand-calculated: a positive and a zero
 //       case per constraint (raw 0 = no violation; orderSplitByTrolleyCost
@@ -25,7 +25,7 @@
 //       solve with repeated, shifted components
 //   (k) other layouts (a grid of another size, named locations with a
 //       distance table): the distance components by hand, the default
-//       assembly == the monolithic score on random lists, and a solve under
+//       assembly == the full recompute on random lists, and a solve under
 //       ScoreChecks::Full that leaves the calculator on the final solution
 #include <algorithm>
 #include <chrono>
@@ -113,11 +113,11 @@ Score scoreWith(DecomposedCalculator& calculator, OrderPickingSolution& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute, on random
+// (a) The default assembly == the full recompute, on random
 // trolley layouts (some picks deliberately left unassigned).
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     OrderPickingSolution s = buildDemoData();
 
     DecomposedCalculator calculator;
@@ -137,11 +137,11 @@ void verifyAssemblyParity() {
             s.trolleys[trolley].pickTaskIndices.push_back(t);
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score full = ScoreCalculator::score(s);
+        if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -353,7 +353,7 @@ void verifyConstraintTotals() {
 }
 
 // -------------------------------------------------------------------------
-// (f) ScoreChecks::Full solve on the plugin path.
+// (f) ScoreChecks::Full solve.
 // -------------------------------------------------------------------------
 void verifyFullAssertSolve() {
     std::printf("== (f) FULL_ASSERT plugin solve ==\n");
@@ -383,8 +383,7 @@ void verifyFullAssertSolve() {
         // score the plugin solve reported before recomputing.
         const Score reported = s.score;
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(reported, recomputed),
-              "plugin-reported score == monolithic full recompute");
+        check(sameScore(reported, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -423,11 +422,11 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the monolith.
+    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the monolithic score");
+          "defaultConstraints() alone == the full recompute");
 
     // A typo must not quietly leave the cost function as it was.
     bool threw = false;
@@ -933,7 +932,7 @@ void verifyLayouts() {
             if (!sameScore(scoreWith(calculator, *s), ScoreCalculator::score(*s))) ++mismatches;
         }
         check(mismatches == 0,
-              std::string(kind) + ": default assembly == monolithic score on 100 random lists");
+              std::string(kind) + ": default assembly == full recompute on 100 random lists");
 
         for (Trolley& trolley : s->trolleys) trolley.pickTaskIndices.clear();
         Solver::Config config;
@@ -953,7 +952,7 @@ void verifyLayouts() {
         check(!corrupted && reported.feasible() && s->warehouse.active == nullptr &&
                       sameScore(reported, calculator.score()) &&
                       sameScore(reported, ScoreCalculator::score(*s)),
-              std::string(kind) + ": 1s FULL_ASSERT plugin solve, score == monolithic recompute, " +
+              std::string(kind) + ": 1s FULL_ASSERT plugin solve, score == full recompute, " +
                       reported.str());
     }
     std::printf("\n");

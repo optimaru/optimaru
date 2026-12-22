@@ -15,7 +15,6 @@
 #include "op/model/demo_data.hpp"
 #include "op/model/domain.hpp"
 #include "op/model/layout.hpp"
-#include "op/score/calculation/incremental_calculator.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"

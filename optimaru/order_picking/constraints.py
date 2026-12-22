@@ -1,8 +1,8 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`op.solve(solution)`) enables all four constraints at their default
-weights. This module is the alternative path next to it: pick constraints, change weights,
-change levels, shape the cost, and pass the list to `solve(solution, constraints=...)`.
+`op.solve(solution)` scores all four constraints at the default weights. This module is how to
+score something else: pick constraints, change weights, change levels, shape the cost, and pass
+the list to `solve(solution, constraints=...)`.
 
 A constraint list reads one way: one class call per constraint::
 
@@ -61,10 +61,11 @@ mechanically, so there is no hand-maintained alias table — check them with
 `op.list_constraints()`. Module-level instance names use the same snake_case,
 so they match the strings `list_constraints()` prints.
 
-Two knobs do not apply on the plugin path: `parallel_solver_count`
-(a caller-owned calculator cannot be cloned into workers) and `custom_moves.order_consolidate`
-(that operator reads the monolithic calculator's live volume table). Details are in
-the comments of `cpp/op/solver.hpp`.
+One knob does not apply to a solve with picks: `parallel_solver_count` (a caller-owned
+calculator cannot be cloned into workers). `custom_moves.order_consolidate` applies when at
+least one of the four built-in constraints is picked: the move reads the table they share.
+It only proposes merges that keep every trolley within its buckets, whatever the picks say of
+`trolley_capacity_cost`.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select

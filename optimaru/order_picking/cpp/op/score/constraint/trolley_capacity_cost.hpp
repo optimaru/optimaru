@@ -1,6 +1,9 @@
 #ifndef OP_SCORE_CONSTRAINT_TROLLEY_CAPACITY_COST_HPP
 #define OP_SCORE_CONSTRAINT_TROLLEY_CAPACITY_COST_HPP
 
+#include <algorithm>
+#include <cstdint>
+
 #include "op/score/constraint/common.hpp"
 
 namespace op {
@@ -12,40 +15,16 @@ namespace op {
 // whole number of buckets, because buckets are never shared between orders;
 // that rounding is exactly what makes splitting an order across trolleys
 // waste capacity.
-struct TrolleyCapacityCost final : OpUnitConstraint {
+struct TrolleyCapacityCost final : detail::TrolleyLoadsConstraint<TrolleyCapacityCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TrolleyCapacityCost(double weight = kDefaultWeight)
-        : OpUnitConstraint("trolleyCapacityCost", weight, kDefaultLevel) {}
-    void on_reset(const OrderPickingSolution& solution) override {
-        volume_.assign(solution.orders.size(), 0);
+        : detail::TrolleyLoadsConstraint<TrolleyCapacityCost>("trolleyCapacityCost", weight,
+                                                              kDefaultLevel) {}
+    static std::int64_t of(const Trolley& trolley, const detail::TrolleyLoads::Totals& totals) {
+        return std::max<std::int64_t>(0, totals.buckets - trolley.bucketCount);
     }
-    double cost(const OrderPickingSolution& solution, int unit,
-                const std::vector<int>& members) const override {
-        const Trolley& trolley = solution.trolleys[unit];
-        touched_.clear();
-        for (int pickIndex : members) {
-            const PickTask& task = solution.pickTasks[pickIndex];
-            if (volume_[task.orderIndex] == 0) touched_.push_back(task.orderIndex);
-            volume_[task.orderIndex] += task.volume;
-        }
-        std::int64_t requiredBuckets = 0;
-        for (int orderIndex : touched_) {
-            requiredBuckets += ScoreCalculator::calculateOrderRequiredBuckets(
-                    volume_[orderIndex], trolley.bucketCapacity);
-            volume_[orderIndex] = 0;  // leave the scratch zeroed
-        }
-        return requiredBuckets > trolley.bucketCount
-                       ? static_cast<double>(requiredBuckets - trolley.bucketCount)
-                       : 0.0;
-    }
-
-private:
-    // Per-order volume scratch, sized once per reset and always left zeroed
-    // (cost() is const by contract; the calculator drives one solve).
-    mutable std::vector<std::int64_t> volume_;
-    mutable std::vector<int> touched_;
 };
 
 }  // namespace op

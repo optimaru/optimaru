@@ -43,9 +43,9 @@ struct ConstraintTotals {
     }
 };
 
-// The constraints as a full recompute — the reference
-// the incremental calculator is checked against (in the tests and under
-// ScoreChecks::ScoreChecks::Full).
+// The constraints as a full recompute: the reference the default assembly is
+// checked against in the tests, calculate_score and the final score of a
+// default solve.
 //
 // Constraints (Score), the default assembly of op/constraints.hpp at
 // the components' kDefaultWeight (see ConstraintTotals):

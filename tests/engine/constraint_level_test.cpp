@@ -100,6 +100,7 @@
 
 #include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/preview_slots.hpp"
 #include "optimaru/score/constraint/unit_loads.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver.hpp"
@@ -3585,6 +3586,44 @@ struct CountedPairsCost final : optimaru::UnitConstraint<Loads> {
     }
 };
 
+// PreviewSlots keeps what was worked out for two lists of one preview, and
+// for_each_piece_change names the runs that leave a list and the pieces that
+// join it.
+void testPreviewHelpers() {
+    std::printf("[preview helpers]\n");
+    optimaru::PreviewSlots<int> slots;
+    slots.claim(1, 4).value = 40;
+    slots.claim(1, 5).value = 50;
+    check(slots.claim(1, 4).value == 40 && !slots.claim(1, 4).fresh &&
+                  slots.claim(1, 5).value == 50 && !slots.claim(1, 5).fresh,
+          "two lists of one preview are kept");
+    check(slots.claim(1, 6).fresh && slots.claim(1, 6).fresh && slots.claim(1, 4).value == 40,
+          "a third is worked out every time and displaces neither");
+    check(slots.claim(2, 4).fresh, "the next preview works a list out again");
+    check(slots.claim(0, 4).fresh && slots.claim(0, 4).fresh, "nothing is kept outside a preview");
+    slots.clear();
+    check(slots.claim(2, 4).fresh, "nothing is kept after clear()");
+
+    std::vector<std::pair<int, int>> left;
+    int joined = 0;
+    auto changes = [&](const std::vector<optimaru::ListPiece>& pieces) {
+        left.clear();
+        joined = 0;
+        optimaru::for_each_piece_change(
+                3, 10, pieces.data(), static_cast<int>(pieces.size()),
+                [&](int begin, int end) { left.emplace_back(begin, end); },
+                [&](const optimaru::ListPiece& piece) { joined += piece.size(); });
+    };
+    using Runs = std::vector<std::pair<int, int>>;
+    changes({{3, 0, 2, false}, {3, 6, 10, false}, {3, 2, 6, true}});
+    check(left.empty() && joined == 0, "a list that is only rearranged has no change");
+    changes({{3, 7, 9, false}, {1, 0, 3, true}, {3, 2, 4, false}, {-1, 8, 9, false}});
+    check(left == Runs{{0, 2}, {4, 7}, {9, 10}} && joined == 4,
+          "the runs no piece takes leave, the pieces from elsewhere join");
+    changes({});
+    check(left == Runs{{0, 10}} && joined == 0, "an emptied list loses everything");
+}
+
 void testCountingDeltaGroup() {
     const auto build = [] {
         LoadAssembly assembly;
@@ -3803,6 +3842,7 @@ void testChangePreviews() {
     testCountingDeltaGroup();
     testGlobalsAlone();
     testLowestBit();
+    testPreviewHelpers();
 
     const auto declines = [](optimaru::ConstraintAssembly<SoftFoldTasks> assembly) {
         SoftFoldTasks s = assignmentA<SoftFoldTasks>();

@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "op/model/layout.hpp"
-#include "op/score/calculation/incremental_calculator.hpp"
+#include "op/constraints.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -37,7 +37,7 @@ namespace {
 //     that can host the whole order, else (nothing can) its smallest holder
 //     alone is folded into its largest. Every relocated pick goes in at its
 //     cheapest-insertion position. Merges that would create a bucket shortage
-//     are gated out in O(1) via the calculator's live bucket-demand table
+//     are gated out in O(1) via the constraints' shared bucket table
 //     rather than being applied and rolled back.
 //  2. Relocate / swap a whole order — the endgame moves, once every order
 //     already sits on a single trolley.
@@ -56,8 +56,8 @@ namespace {
 // the full target search reaches on every seed).
 class OrderConsolidateMove final : public optimaru::MoveOperator<OrderPickingSolution> {
 public:
-    explicit OrderConsolidateMove(const OrderPickingIncrementalScoreCalculator* calculator)
-        : calculator_(calculator) {}
+    // `loads` is the calculator's context: it lives as long as the calculator.
+    explicit OrderConsolidateMove(const detail::TrolleyLoads* loads) : loads_(loads) {}
 
     const char* name() const override { return "orderConsolidate"; }
 
@@ -66,9 +66,10 @@ public:
         OrderPickingSolution& s = ctx.editor.solution();
         const int orderCount = static_cast<int>(s.orders.size());
 
+        loads_->settle();
         candidates_.clear();
         for (int o = 0; o < orderCount; ++o) {
-            if (calculator_->distinctTrolleyCount(o) > 1) candidates_.push_back(o);
+            if (loads_->trolleysOf(o) > 1) candidates_.push_back(o);
         }
         // Try a few random split orders through the feasibility gate; when
         // none can be merged anywhere, fall back to the order-level moves.
@@ -119,16 +120,16 @@ private:
     }
 
     // Whether moving `addedVolume` more of `order` onto `trolley` keeps the
-    // trolley within its buckets — O(1) from the calculator's live tables.
+    // trolley within its buckets — O(1) from the constraints' shared tables.
     bool fits(const OrderPickingSolution& s, int order, int trolley,
               std::int64_t addedVolume) const {
         const Trolley& holder = s.trolleys[trolley];
-        const std::int64_t held = calculator_->orderVolumeOnTrolley(order, trolley);
+        const std::int64_t held = loads_->volumeOn(order, trolley);
         const std::int64_t delta =
                 ScoreCalculator::calculateOrderRequiredBuckets(held + addedVolume,
                                                                holder.bucketCapacity) -
                 ScoreCalculator::calculateOrderRequiredBuckets(held, holder.bucketCapacity);
-        return calculator_->requiredBucketsOnTrolley(trolley) + delta <= holder.bucketCount;
+        return loads_->bucketsNeeded(trolley) + delta <= holder.bucketCount;
     }
 
     // Merge the order onto one trolley: the best holder that can take the
@@ -145,8 +146,8 @@ private:
         std::int64_t largestHolderVolume = -1;
         std::int64_t totalVolume = 0;
         for (int t = 0; t < trolleyCount; ++t) {
-            if (calculator_->pickCountOnTrolley(order, t) == 0) continue;
-            const std::int64_t volume = calculator_->orderVolumeOnTrolley(order, t);
+            if (loads_->picksOn(order, t) == 0) continue;
+            const std::int64_t volume = loads_->volumeOn(order, t);
             totalVolume += volume;
             if (volume > largestHolderVolume) {
                 largestHolderVolume = volume;
@@ -160,8 +161,8 @@ private:
         int target = -1;
         std::int64_t targetVolume = -1;
         for (int t = 0; t < trolleyCount; ++t) {
-            const std::int64_t volume = calculator_->orderVolumeOnTrolley(order, t);
-            if (calculator_->pickCountOnTrolley(order, t) == 0 || volume <= targetVolume) continue;
+            const std::int64_t volume = loads_->volumeOn(order, t);
+            if (loads_->picksOn(order, t) == 0 || volume <= targetVolume) continue;
             if (fits(s, order, t, totalVolume - volume)) {
                 targetVolume = volume;
                 target = t;
@@ -178,7 +179,7 @@ private:
             const int start = static_cast<int>(rng() % static_cast<std::uint64_t>(trolleyCount));
             for (int i = 0; i < trolleyCount; ++i) {
                 const int t = start + i < trolleyCount ? start + i : start + i - trolleyCount;
-                if (calculator_->pickCountOnTrolley(order, t) != 0) continue;
+                if (loads_->picksOn(order, t) != 0) continue;
                 if (fits(s, order, t, totalVolume)) {
                     target = t;
                     break;
@@ -192,8 +193,8 @@ private:
             target = largestHolder;
             std::int64_t donorVolume = std::numeric_limits<std::int64_t>::max();
             for (int t = 0; t < trolleyCount; ++t) {
-                if (t == target || calculator_->pickCountOnTrolley(order, t) == 0) continue;
-                const std::int64_t volume = calculator_->orderVolumeOnTrolley(order, t);
+                if (t == target || loads_->picksOn(order, t) == 0) continue;
+                const std::int64_t volume = loads_->volumeOn(order, t);
                 if (volume < donorVolume) {
                     donorVolume = volume;
                     smallestDonor = t;
@@ -208,8 +209,7 @@ private:
         moved_.clear();
         saved_.clear();
         for (int t = 0; t < trolleyCount; ++t) {
-            if (t == target || calculator_->pickCountOnTrolley(order, t) == 0 ||
-                (!full && t != smallestDonor))
+            if (t == target || loads_->picksOn(order, t) == 0 || (!full && t != smallestDonor))
                 continue;
             detachOrder(ctx, order, t);
         }
@@ -237,10 +237,10 @@ private:
 
         for (int attempt = 0; attempt < 6; ++attempt) {
             const int order = static_cast<int>(rng() % static_cast<std::uint64_t>(orderCount));
-            if (calculator_->distinctTrolleyCount(order) != 1)
+            if (loads_->trolleysOf(order) != 1)
                 continue;  // split orders belong to the consolidation branch
             const int source = holderOf(order, trolleyCount);
-            const std::int64_t volume = calculator_->orderVolumeOnTrolley(order, source);
+            const std::int64_t volume = loads_->volumeOn(order, source);
 
             if ((rng() & 1u) == 0u) {
                 // Relocate: the whole order onto the first trolley with room,
@@ -264,10 +264,10 @@ private:
             // Swap: exchange this order with another whole order sitting on a
             // different trolley, when both trolleys can take the exchange.
             const int other = static_cast<int>(rng() % static_cast<std::uint64_t>(orderCount));
-            if (other == order || calculator_->distinctTrolleyCount(other) != 1) continue;
+            if (other == order || loads_->trolleysOf(other) != 1) continue;
             const int otherSource = holderOf(other, trolleyCount);
             if (otherSource == source) continue;
-            const std::int64_t otherVolume = calculator_->orderVolumeOnTrolley(other, otherSource);
+            const std::int64_t otherVolume = loads_->volumeOn(other, otherSource);
             if (!swapFits(s, source, volume, otherVolume) ||
                 !swapFits(s, otherSource, otherVolume, volume))
                 continue;
@@ -289,7 +289,7 @@ private:
     // one).
     int holderOf(int order, int trolleyCount) const {
         for (int t = 0; t < trolleyCount; ++t) {
-            if (calculator_->pickCountOnTrolley(order, t) != 0) return t;
+            if (loads_->picksOn(order, t) != 0) return t;
         }
         return 0;
     }
@@ -303,7 +303,7 @@ private:
         const std::int64_t delta =
                 ScoreCalculator::calculateOrderRequiredBuckets(inVolume, holder.bucketCapacity) -
                 ScoreCalculator::calculateOrderRequiredBuckets(outVolume, holder.bucketCapacity);
-        return calculator_->requiredBucketsOnTrolley(trolley) + delta <= holder.bucketCount;
+        return loads_->bucketsNeeded(trolley) + delta <= holder.bucketCount;
     }
 
     // Removes every pick of `order` from `from` into moved_, recording the
@@ -377,7 +377,7 @@ private:
         return true;
     }
 
-    const OrderPickingIncrementalScoreCalculator* calculator_;
+    const detail::TrolleyLoads* loads_;
     std::vector<int> candidates_;
     std::vector<int> moved_;
     std::vector<std::pair<int, std::vector<int>>> saved_;
@@ -389,8 +389,7 @@ namespace {
 
 // Shared engine wiring for both solve() overloads: termination, late
 // acceptance, the sequence move mix, the ALNS knobs and the distance-nearby
-// selection (all pure problem-fact lookups, so they apply to the plugin path
-// too).
+// selection.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const OrderPickingSolution& solution) {
     optimaru::Settings engineConfig = optimaru::settings_from(config);
@@ -437,10 +436,12 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
 // (core/optimaru/move/move_table.hpp). To add a move:
 // write it in move/custom/ and register it here, behind a switch of the Config.
 static void registerMoves(optimaru::Solver<OrderPickingSolution>& engine,
-                          const Solver::Config& config,
-                          OrderPickingIncrementalScoreCalculator& calculator) {
-    if (config.order_consolidate_moves) {
-        engine.add_move_operator(std::make_unique<OrderConsolidateMove>(&calculator));
+                          const Solver::Config& config, const DecomposedCalculator& calculator) {
+    // Null when no component of the assembly reads the trolleys' loads (a
+    // caller's own set of others): then nothing keeps the tables the move reads.
+    const auto* loads = calculator.shared_context<detail::TrolleyLoads>();
+    if (config.order_consolidate_moves && loads != nullptr) {
+        engine.add_move_operator(std::make_unique<OrderConsolidateMove>(loads));
     }
 }
 
@@ -453,7 +454,7 @@ void Solver::solve(OrderPickingSolution& solution) {
     optimaru::check_config(config_);
 
     // Independent parallel starts (the school-timetabling pattern): the
-    // order-consolidation operator binds to its worker's calculator, so the
+    // order-consolidation operator reads its worker's calculator, so the
     // engine's built-in multi-start — which runs the threads with the
     // built-in moves only — cannot be used. Each start is a single-start
     // Solver of its own.
@@ -485,7 +486,8 @@ void Solver::solve(OrderPickingSolution& solution) {
         // Construction heuristic (cheapest insertion) + late-acceptance local
         // search (+ ALNS kicks), with the order-consolidation operator joining
         // the built-in move mix under adaptive selection.
-        OrderPickingIncrementalScoreCalculator calculator;
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         optimaru::Solver<OrderPickingSolution> engine(std::move(engineConfig));
         if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, calculator);
@@ -503,12 +505,9 @@ void Solver::solve(OrderPickingSolution& solution,
     optimaru::check_config(config_);
     checkLayout(solution);
     if (!solution.pickTasks.empty() && !solution.trolleys.empty()) {
-        // No OrderConsolidateMove here: that operator reads the monolithic
-        // calculator's live per-(trolley, order) volume table, which a
-        // caller-assembled plugin does not expose. The built-in sequence move mix
-        // plus the ALNS kicks remain.
         const ActiveDistances distances(solution);
         optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config_, solution));
+        registerMoves(engine, config_, calculator);
         engine.solve(solution, calculator);
     }
 

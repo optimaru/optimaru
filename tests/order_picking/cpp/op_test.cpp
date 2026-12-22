@@ -23,10 +23,10 @@
 #include <string>
 #include <vector>
 
+#include "op/constraints.hpp"
 #include "op/model/demo_data.hpp"
 #include "op/model/domain.hpp"
 #include "op/model/layout.hpp"
-#include "op/score/calculation/incremental_calculator.hpp"
 #include "op/score/calculation/score_calculator.hpp"
 #include "op/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -294,7 +294,8 @@ void verifyIncrementalAgainstFull() {
     const int taskCount = static_cast<int>(s.pickTasks.size());
     const int trolleyCount = static_cast<int>(s.trolleys.size());
 
-    OrderPickingIncrementalScoreCalculator calculator;
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
     optimaru::Editor<OrderPickingSolution> editor(s, calculator);
 
     std::mt19937_64 rng(42);
@@ -573,7 +574,8 @@ void verifyLayouts() {
         check(totals.distanceFromPreviousPickTaskCost == 188 &&
                       totals.distanceFromLastPickTaskToPathOriginCost == 174,
               "custom grid: the two distance constraints, 188 + 174");
-        OrderPickingIncrementalScoreCalculator incremental;
+        DecomposedCalculator incremental;
+        addDefaultConstraints(incremental);
         incremental.rebuild(s);
         check(incremental.score().soft == -1362.0, "custom grid: incremental score -1362");
         checkLayout(s);
