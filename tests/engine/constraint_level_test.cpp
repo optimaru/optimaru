@@ -107,6 +107,7 @@
 #include "optimaru/python/names.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "optimaru/testing/check.hpp"
+#include "optimaru/utils/bits.hpp"
 
 using optimaru::Level;
 using optimaru::MediumFold;
@@ -3618,6 +3619,63 @@ void testCountingDeltaGroup() {
     check(ok, "a group that counts for itself follows rejected moves");
 }
 
+// An assembly with no unit constraint has no unit cell to save or put back:
+// accepted and rejected moves, alone and in a batch, leave the globals right.
+void testGlobalsAlone() {
+    const auto build = [] {
+        LoadAssembly assembly;
+        auto unplaced = std::make_unique<UnplacedTasksCost<Loads>>(false);
+        unplaced->set_level(Level::Soft);
+        assembly.add_instance(std::move(unplaced));
+        return assembly;
+    };
+    Loads s;
+    LoadCalc calc;
+    build().into(calc);
+    calc.rebuild(s);
+    std::mt19937_64 rng(6);
+    const int tasks = static_cast<int>(s.assignment.size());
+    bool ok = true;
+    for (int step = 0; step < 2000; ++step) {
+        const bool rejected = rng() % 2 == 0;
+        const bool batched = rng() % 2 == 0;
+        const int moves = 1 + static_cast<int>(rng() % 3);
+        std::vector<std::pair<int, int>> undo;
+        if (rejected) calc.begin_trial();
+        if (batched) calc.begin_batch();
+        for (int i = 0; i < moves; ++i) {
+            const int task = static_cast<int>(rng() % tasks);
+            undo.emplace_back(task, s.assignment[task]);
+            move(calc, s, task, static_cast<int>(rng() % 4) - 1);
+        }
+        if (batched) calc.end_batch();
+        ok = ok && identical(calc.score(), freshScore(build, s));
+        if (rejected) {
+            calc.begin_rollback();
+            if (batched) calc.begin_batch();
+            for (std::size_t i = undo.size(); i-- > 0;)
+                move(calc, s, undo[i].first, undo[i].second);
+            if (batched) calc.end_batch();
+            calc.end_trial(false);
+        }
+        ok = ok && identical(calc.score(), freshScore(build, s));
+    }
+    check(ok, "globals alone follow accepted and rejected moves, batched or not");
+}
+
+void testLowestBit() {
+    bool ok = true;
+    std::mt19937_64 rng(7);
+    for (int bit = 0; bit < 64; ++bit) {
+        const std::uint64_t above = bit == 63 ? 0 : (rng() << bit << 1);
+        for (const std::uint64_t word :
+             {std::uint64_t{1} << bit, (std::uint64_t{1} << bit) | above})
+            ok = ok && optimaru::lowest_bit(word) == bit &&
+                 optimaru::detail::lowest_bit_by_halving(word) == bit;
+    }
+    check(ok, "lowest_bit and its portable form agree on every bit");
+}
+
 template <typename S>
 void changePreviewWalk(const std::string& label) {
     S s = assignmentA<S>();
@@ -3743,6 +3801,8 @@ void testChangePreviews() {
     factTableWalk<HardFoldTasks>("BelowHard, over the cap", true);
     testBatchMove();
     testCountingDeltaGroup();
+    testGlobalsAlone();
+    testLowestBit();
 
     const auto declines = [](optimaru::ConstraintAssembly<SoftFoldTasks> assembly) {
         SoftFoldTasks s = assignmentA<SoftFoldTasks>();

@@ -604,14 +604,9 @@ optimaru/<use case>/
         │   ├── calculation/
         │   │   ├── score_calculator.*   full (reference) score
         │   │   └── incremental_calculator.*
-        │   │                        tuned incremental score (default path;
-        │   │                        vehicle routing, task assigning,
-        │   │                        employee scheduling, knapsack, box
-        │   │                        sizing, bin packing, assembly line
-        │   │                        balancing, quadratic assignment,
-        │   │                        max-cut, semiconductor scheduling and
-        │   │                        conference scheduling have none: they
-        │   │                        score on the constraint assembly)
+        │   │                        only food packaging, order picking,
+        │   │                        pickup-delivery and school timetabling:
+        │   │                        what their default solve scores on
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;

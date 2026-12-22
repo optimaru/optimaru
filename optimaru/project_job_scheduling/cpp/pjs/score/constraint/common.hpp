@@ -89,6 +89,8 @@ struct ScheduleAggregateConstraint : ScheduleDatesConstraint {
     }
 
 private:
+    // The version value_ was taken at. A context's version is at least 1 once
+    // it is reset, so 0 = not yet.
     mutable std::uint64_t seen_ = 0;
     mutable double value_ = 0.0;
 };

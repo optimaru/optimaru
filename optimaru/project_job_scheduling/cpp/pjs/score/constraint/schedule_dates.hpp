@@ -41,6 +41,10 @@ inline void requirePrepared(const ProjectJobSchedule& schedule) {
 //
 // Unassigned allocations (modeDelay == -1) pass dates through with delay 0 and
 // duration 0 and use no resource.
+//
+// Jobs, modes, capacities and precedences are read once per calculator reset:
+// they do not change between two resets. An entity of this use case is an
+// allocation, so on_member_changed() gets an allocation index.
 class ScheduleDates final : public optimaru::ResetOnceContext {
 public:
     static constexpr const char* kKey = "pjs.dates";
