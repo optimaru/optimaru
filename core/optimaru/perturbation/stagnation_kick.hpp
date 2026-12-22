@@ -18,7 +18,7 @@
 #include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
-#include "optimaru/move/select/scheme.hpp"
+#include "optimaru/select/scheme.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 

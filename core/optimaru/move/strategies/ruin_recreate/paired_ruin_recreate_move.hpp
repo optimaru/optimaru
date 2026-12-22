@@ -17,7 +17,7 @@
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/removal_gain.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin_recreate_step.hpp"
-#include "optimaru/move/select/scheme.hpp"
+#include "optimaru/select/scheme.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/solution/snapshot.hpp"
 #include "optimaru/solution/solution_traits.hpp"

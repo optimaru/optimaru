@@ -12,7 +12,7 @@
 
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/custom/operators.hpp"
-#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/solution/element_index.hpp"

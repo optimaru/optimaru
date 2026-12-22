@@ -538,17 +538,18 @@ core/optimaru/
 │   │                             batch_move.hpp, a move that is a list of
 │   │                             entities and their new values,
 │   │                             and move_extension.hpp, moves a build adds
-│   ├── small/                    the ordinary small moves, one file each:
-│   │                             change, swap, relocate, element swap, 2-opt,
-│   │                             Or-opt, 2-opt*, CROSS-exchange; list_move, the
-│   │                             sequence moves' preview / apply / undo;
-│   │                             kempe_chain, the Kempe chain move a use case
-│   │                             registers (never drawn by default); move_mix,
-│   │                             the weighted draw among them, and move_draw,
-│   │                             where they draw from
-│   └── select/                   adaptive operator selection among ruins and
-│                                 repairs: MoveOutcome, roulette wheel,
-│                                 segmented roulette, alpha-UCB, uniform
+│   └── small/                    the ordinary small moves, one file each:
+│                                 change, swap, relocate, element swap, 2-opt,
+│                                 Or-opt, 2-opt*, CROSS-exchange; list_move, the
+│                                 sequence moves' preview / apply / undo;
+│                                 kempe_chain, the Kempe chain move a use case
+│                                 registers (never drawn by default); move_mix,
+│                                 the weighted draw among them, and move_draw,
+│                                 where they draw from
+├── select/                       5., 6. which ruin and repair to draw next,
+│                                 learned from how they did: MoveOutcome,
+│                                 roulette wheel, segmented roulette, alpha-UCB,
+│                                 uniform
 ├── score/                        7. the incremental score
 │   ├── score.hpp                 Score, ScoreChecks, ScoreMismatchError
 │   ├── levels.hpp                Level (hard / medium / soft), MediumFold

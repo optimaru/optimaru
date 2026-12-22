@@ -181,12 +181,6 @@ In the engine (`core/`):
 | `optimaru/search/strategies/ruin_recreate_move.hpp` | `optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp` |
 | `optimaru/search/strategies/ruin_recreate_step.hpp` | `optimaru/move/strategies/ruin_recreate/ruin_recreate_step.hpp` |
 | `optimaru/search/strategies/strategies.hpp` | `optimaru/move/strategies/strategies.hpp` |
-| `optimaru/select/alpha_ucb.hpp` | `optimaru/move/select/alpha_ucb.hpp` |
-| `optimaru/select/roulette_wheel.hpp` | `optimaru/move/select/roulette_wheel.hpp` |
-| `optimaru/select/scheme.hpp` | `optimaru/move/select/scheme.hpp` |
-| `optimaru/select/schemes.hpp` | `optimaru/move/select/schemes.hpp` |
-| `optimaru/select/segmented_roulette_wheel.hpp` | `optimaru/move/select/segmented_roulette_wheel.hpp` |
-| `optimaru/select/uniform.hpp` | `optimaru/move/select/uniform.hpp` |
 
 ## The edit, build, test loop
 

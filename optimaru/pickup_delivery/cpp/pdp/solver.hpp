@@ -10,7 +10,7 @@
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/settings.hpp"
-#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/solver_config.hpp"
 
 namespace pdp {

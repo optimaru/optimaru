@@ -12,9 +12,9 @@
 
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solution/editor.hpp"
-// The plugin point only, never the move/select/schemes.hpp umbrella: that
+// The plugin point only, never the select/schemes.hpp umbrella: that
 // one includes settings.hpp, which includes this header's scheme back.
-#include "optimaru/move/select/scheme.hpp"
+#include "optimaru/select/scheme.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/count.hpp"
 #include "optimaru/utils/random.hpp"
 

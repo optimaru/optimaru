@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
-#ifndef OPTIMARU_MOVE_SELECT_SCHEMES_HPP
-#define OPTIMARU_MOVE_SELECT_SCHEMES_HPP
+#ifndef OPTIMARU_SELECT_SCHEMES_HPP
+#define OPTIMARU_SELECT_SCHEMES_HPP
 
 // ---------------------------------------------------------------------------
 // Adaptive operator selection — umbrella header
 // ---------------------------------------------------------------------------
-// The plugin point lives in move/select/scheme.hpp, with one scheme per file
+// The plugin point lives in select/scheme.hpp, with one scheme per file
 // next to it. This header gives the whole set plus the factory.
 //
 // Adding a scheme is a file there, a line here, an enum value and a case in
@@ -16,11 +16,11 @@
 #include <memory>
 
 #include "optimaru/settings.hpp"
-#include "optimaru/move/select/alpha_ucb.hpp"
-#include "optimaru/move/select/scheme.hpp"
-#include "optimaru/move/select/uniform.hpp"
-#include "optimaru/move/select/roulette_wheel.hpp"
-#include "optimaru/move/select/segmented_roulette_wheel.hpp"
+#include "optimaru/select/alpha_ucb.hpp"
+#include "optimaru/select/scheme.hpp"
+#include "optimaru/select/uniform.hpp"
+#include "optimaru/select/roulette_wheel.hpp"
+#include "optimaru/select/segmented_roulette_wheel.hpp"
 
 namespace optimaru {
 
@@ -53,4 +53,4 @@ inline std::unique_ptr<OperatorSelectionScheme> make_operator_selection_scheme(
 
 }  // namespace optimaru
 
-#endif  // OPTIMARU_MOVE_SELECT_SCHEMES_HPP
+#endif  // OPTIMARU_SELECT_SCHEMES_HPP
