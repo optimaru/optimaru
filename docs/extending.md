@@ -711,9 +711,9 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   ([`preview_slots.hpp`](../core/optimaru/score/constraint/preview_slots.hpp)), so that every
   component that asks about the list gets the same walk; order picking's
   [`trolley_loads.hpp`](../optimaru/order_picking/cpp/op/score/constraint/trolley_loads.hpp) is an
-  example. School timetabling's five
-  teacher-mask constraints read one such context
-  ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_mask_hub.hpp)).
+  example. School timetabling's
+  constraints about classes, teachers and rooms read one such context, `Occupancy`
+  ([`occupancy.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/occupancy.hpp)).
   A global whose raw cost is an `int64` total that the context keeps current
   with no call (a member of a struct of totals, its sign 1 or -1) returns its
   address from `raw_source()`: the objective then reads the totals at each

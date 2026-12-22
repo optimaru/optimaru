@@ -113,7 +113,9 @@ private:
     std::vector<EntityChange> candidate_;
     std::vector<EntityChange> tried_before_;
     std::vector<EntityChange> changes_;
-    std::vector<EntityChange> before_;  // what undo_last() writes, when the move was written
+    // What undo_last() writes back. Out of date while previewed_: a previewed
+    // move was not written, so nothing takes it back.
+    std::vector<EntityChange> before_;
     Score score_;
     bool previewed_ = false;
 };

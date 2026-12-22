@@ -48,7 +48,7 @@ public:
             seed_ = static_cast<int>(rng() % lessonCount);
         if (!movable(table, seed_)) return 0;
         swaps_ = !violated || optimaru::random_unit(rng) < 0.25;
-        changes_ = violated;
+        movesAlone_ = violated;
         return violated ? 1 : candidateCount_;
     }
 
@@ -57,7 +57,7 @@ public:
         const int slot = table.lessons[seed_].slot;
         if (swaps_) {
             const std::vector<int>& mates = lessonsOfClass_[classOf_[seed_]];
-            for (int attempt = 0; attempt < (changes_ ? 8 : 3); ++attempt) {
+            for (int attempt = 0; attempt < (movesAlone_ ? 8 : 3); ++attempt) {
                 const int mate = mates[rng() % mates.size()];
                 if (!movable(table, mate) || table.lessons[mate].slot == slot) continue;
                 changes.push_back({seed_, table.lessons[mate].slot});
@@ -65,7 +65,7 @@ public:
                 return true;
             }
         }
-        if (!changes_) return false;
+        if (!movesAlone_) return false;
         const std::vector<int>& slots = (*allowedSlots_)[seed_];
         if (slots.empty()) return false;
         const int value = slots[rng() % slots.size()];
@@ -86,8 +86,8 @@ private:
     const DecomposedCalculator& calculator_;
     // What the candidates of a step share.
     int seed_ = -1;
-    bool swaps_ = true;     // may swap the seed with a classmate
-    bool changes_ = false;  // may move the seed alone
+    bool swaps_ = true;        // may swap the seed with a classmate
+    bool movesAlone_ = false;  // may move the seed alone
 };
 
 }  // namespace st::canon

@@ -891,8 +891,8 @@ public:
     // for violation-guided move selection. O(1) maintenance per touched unit.
     const std::vector<int>& penalized_units() const { return penalized_; }
 
-    // Whether a hard constraint is violated in a place the assembly can name
-    // (violating_entity).
+    // Whether a hard constraint is violated somewhere violating_entity() can
+    // draw from: a place a constraint names, or a penalized unit.
     bool names_violations() const {
         if (!penalized_.empty()) return true;
         return std::any_of(
