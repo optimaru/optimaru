@@ -924,9 +924,14 @@ private:
     // the unit total, `magnitude` then the sum of the sources' soft
     // magnitudes; false when it is the registration-order double sum.
     bool source_totals(Totals& totals, std::int64_t& magnitude) const {
+#ifndef NDEBUG
+        // A source must be what cost() reports, on either path below.
+        for (const SourceSlot& slot : sources_) {
+            assert(slot.sign * static_cast<double>(*slot.value) == slot.entry->constraint->cost());
+        }
+#endif
         if (!linear_terms_.empty() && linear_totals(totals, magnitude)) return true;
         for (SourceSlot& slot : sources_) {
-            assert(slot.sign * static_cast<double>(*slot.value) == slot.entry->constraint->cost());
             const std::int64_t raw = slot.sign * *slot.value;
             if (raw == slot.raw && slot.fresh) continue;
             if (slot.whole_weight != 0 && slot.fresh && step_whole(slot, raw)) continue;
@@ -2136,33 +2141,31 @@ private:
         const LinearTerm* const begin = linear_terms_.data();
         const LinearTerm* const middle = begin + linear_hard_count_;
         const LinearTerm* const end = begin + linear_terms_.size();
+        // First the sizes, so that no product below can overflow: value ^
+        // (value >> 63) is |value| - 1 for a negative value, so all of them
+        // below 2^31 means each |value| <= 2^31.
         std::uint64_t bits = 0;
-        std::int64_t hard = 0;
-        for (const LinearTerm* term = begin; term != middle; ++term) {
+        for (const LinearTerm* term = begin; term != end; ++term) {
             const std::int64_t value = *term->value;
             bits |= static_cast<std::uint64_t>(value ^ (value >> 63));
-            hard += term->factor * value;
+        }
+        if (bits >= (std::uint64_t{1} << 31)) return false;
+        // Each product below 2^51, fewer than 2^11 of them: no sum overflows.
+        std::int64_t hard = 0;
+        for (const LinearTerm* term = begin; term != middle; ++term) {
+            hard += term->factor * *term->value;
         }
         std::int64_t soft = 0;
         std::int64_t magnitude = 0;
         for (const LinearTerm* term = middle; term != end; ++term) {
-            const std::int64_t value = *term->value;
-            bits |= static_cast<std::uint64_t>(value ^ (value >> 63));
-            const std::int64_t product = term->factor * value;
+            const std::int64_t product = term->factor * *term->value;
             soft += product;
             magnitude += product < 0 ? -product : product;
         }
-        // value ^ (value >> 63) is |value| - 1 for a negative value: below
-        // 2^31 - 1 for every value means each |value| <= 2^31.
-        if (bits >= (std::uint64_t{1} << 31)) return false;
         const double units = totals.soft;
         if (!(std::floor(units) == units &&
               std::fabs(units) + static_cast<double>(magnitude) < kExactDoubleLimit)) {
             return false;
-        }
-        for (const LinearTerm* term = begin; term != end; ++term) {
-            assert(static_cast<double>(term->factor) * static_cast<double>(*term->value) ==
-                   static_cast<double>(term->factor * *term->value));
         }
         totals.soft = units + static_cast<double>(soft);
         totals.hard.add(hard);
@@ -2172,7 +2175,8 @@ private:
 
     // A global's weight when its contribution is weight * raw with no shaping
     // (exponent 1, offset 0: shape_cost returns the raw cost as it is) and
-    // the weight a whole number of modest size; 0 otherwise.
+    // the weight a whole number of modest size; 0 otherwise. clip need not
+    // be checked: at offset 0 shape_cost ignores it.
     static std::int64_t whole_weight_of(const GlobalScoreEntry& entry) {
         const double weight = entry.weight;
         if (entry.exponent != 1.0 || entry.offset != 0.0) return 0;
@@ -2300,6 +2304,8 @@ private:
     std::vector<SharedConstraintContext*> member_change_contexts_;
     std::vector<GlobalScoreEntry> global_score_;  // all globals, registration order
     // The raw-source pass (SourceSlot): mutable, it is a cache of score().
+    // Scoring state that score() (const) updates: an objective is scored by
+    // one thread at a time, as all of its state assumes.
     mutable std::vector<SourceSlot> sources_;
     // When every source is hard or soft with a small whole weight: each one's
     // address and sign * weight, hard ones first (see linear_totals).

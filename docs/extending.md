@@ -683,8 +683,8 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   below 2^20, the score is summed in integers, as a hand-written calculator
   would; the result is the same as the per-global sum, bit for bit. Globals
   without a source are asked for their `cost()` next to the sources, as
-  before. A total
-  that is a lazy view, refreshed in `cost()`, must not be a source. Conference
+  before. A total that is a lazy view, refreshed in `cost()`, must not be a
+  source. Conference
   scheduling's 37 components are sources
   ([`cs/score/constraint/common.hpp`](../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)).
   The solver reaches a context it needs outside the score (conference

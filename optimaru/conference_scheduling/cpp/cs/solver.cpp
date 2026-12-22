@@ -1,6 +1,7 @@
 #include "cs/solver.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -147,6 +148,8 @@ void Solver::solve(ConferenceSchedule& schedule) {
     DecomposedCalculator calculator;
     addDefaultConstraints(calculator);
     const BreakdownProjection* tallies = calculator.shared_context<BreakdownProjection>();
+    // Every default component reads the tallies, so the hint always binds.
+    assert(tallies != nullptr);
     for (int segment = 0; segment < segments; ++segment) {
         optimaru::Settings segmentConfig = engineConfig;
         if (segments > 1) {
