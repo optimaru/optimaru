@@ -18,8 +18,11 @@ struct MeetingOverlapCost final : GrainOccupancyConstraint {
         : GrainOccupancyConstraint("meetingOverlapCost", weight, kDefaultLevel) {}
 
 protected:
-    std::int64_t total(const GrainOccupancy& grains) const override {
+    const std::int64_t& total(const GrainOccupancy& grains) const override {
         return grains.calendarPairs();
+    }
+    std::int64_t total(const GrainOccupancy::Totals& totals) const override {
+        return totals.calendarPairs;
     }
 };
 

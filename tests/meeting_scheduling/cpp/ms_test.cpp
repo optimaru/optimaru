@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "ms/model/demo_data.hpp"
+#include "ms/constraints.hpp"
 #include "ms/model/domain.hpp"
-#include "ms/score/calculation/incremental_calculator.hpp"
 #include "ms/score/calculation/score_calculator.hpp"
 #include "ms/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -357,7 +357,9 @@ void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     MeetingSchedule s = buildRandomInstance(/*meetingCount*/ 18, /*seed*/ 7);
 
-    MeetingSchedulingIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(s);  // the components require it
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<MeetingSchedule> editor(s, calc);
     MeetingSchedule shadow = s;
 

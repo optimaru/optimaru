@@ -9,7 +9,7 @@ namespace ms {
 
 // Per-constraint violation totals (raw, unweighted, counted positive).
 // Each member is named after its constraint's registry name
-// (ms/score/constraint/<subject>_cost.hpp). Used by the monolithic score, the C++
+// (ms/score/constraint/<subject>_cost.hpp). Used by the full recompute, the C++
 // tests (hand-computed per-constraint cases) and the demo output; Python reads the same
 // per-constraint values through constraint_costs().
 struct Breakdown {

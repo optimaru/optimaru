@@ -16,7 +16,12 @@ struct RoomConflictCost final : GrainOccupancyConstraint {
         : GrainOccupancyConstraint("roomConflictCost", weight, kDefaultLevel) {}
 
 protected:
-    std::int64_t total(const GrainOccupancy& grains) const override { return grains.roomPairs(); }
+    const std::int64_t& total(const GrainOccupancy& grains) const override {
+        return grains.roomPairs();
+    }
+    std::int64_t total(const GrainOccupancy::Totals& totals) const override {
+        return totals.roomPairs;
+    }
 };
 
 }  // namespace ms

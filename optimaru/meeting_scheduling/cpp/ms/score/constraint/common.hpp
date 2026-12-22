@@ -1,6 +1,7 @@
 #ifndef MS_SCORE_CONSTRAINT_COMMON_HPP
 #define MS_SCORE_CONSTRAINT_COMMON_HPP
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -22,9 +23,9 @@ namespace ms {
 // Plugin-style constraint components (the school-timetabling pattern)
 // ---------------------------------------------------------------------------
 // The twelve meeting-scheduling constraints, one small component each on
-// the engine's DecomposedObjective — an optional assembly path NEXT TO
-// the monolithic MeetingSchedulingIncrementalScoreCalculator, which stays the
-// tuned default fast path.
+// the engine's DecomposedObjective, which every solve searches on. All of them
+// answer change previews (supports_change_preview), so the engine prices a
+// changed value without making the change.
 //
 // Unit choice: with the assignment shape the calculator's unit is the VALUE,
 // i.e. one composite grainRoom — a (starting time grain, room) cell; members
@@ -51,8 +52,8 @@ namespace ms {
 // room_conflict_cost). Its default level and weight are declared ONCE, as
 // `kDefaultLevel` / `kDefaultWeight`; the constructor takes the weight first
 // and defaults it to kDefaultWeight. constraint_info() and the CP-SAT
-// reference read them from there, and the monolithic calculators read the
-// same constants (score_calculator.cpp / incremental_calculator.cpp).
+// reference read them from there, and the full recompute reads the same
+// constants (score_calculator.cpp).
 //
 // Score levels: hard, medium and soft. This domain
 // keeps the engine's Score and declares how its medium level folds
@@ -79,34 +80,31 @@ namespace ms {
 // weight stays in units of the level in effect.
 //
 // Every component requires ScoreCalculator::prepare(schedule) to have run
-// (the solve() overload and the monolithic path both call it).
+// (every solve and constraint_costs() call it).
 
 using DecomposedCalculator = optimaru::DecomposedObjective<MeetingSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<MeetingSchedule>;
 using MsUnitConstraint = optimaru::UnitConstraint<MeetingSchedule>;
 
-// A component's kDefaultWeight as an exact integer, for the monolithic
-// calculators (Breakdown's weighted totals and the incremental calculator),
-// which are the default assembly computed in int64. Fails to compile if a
-// default weight stops being integral or if a component leaves the level the
-// monolith sums it into.
+// A component's kDefaultWeight as an exact integer, for the full recompute
+// (Breakdown's weighted totals), which is the default assembly computed in
+// int64. Fails to compile if a default weight stops being integral or if a
+// component leaves the level the recompute sums it into.
 template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t monolithicWeight() {
+constexpr std::int64_t fullRecomputeWeight() {
     static_assert(Component::kDefaultLevel == kLevel,
-                  "the monolithic calculators sum this constraint into "
-                  "another level");
+                  "the full recompute sums this constraint into another level");
     constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
     static_assert(weight == Component::kDefaultWeight,
-                  "the monolithic calculators assume integral default "
-                  "weights");
+                  "the full recompute assumes integral default weights");
     return weight;
 }
 template <typename Component>
-constexpr std::int64_t kHardWeight = monolithicWeight<Component, optimaru::Level::Hard>();
+constexpr std::int64_t kHardWeight = fullRecomputeWeight<Component, optimaru::Level::Hard>();
 template <typename Component>
-constexpr std::int64_t kMediumWeight = monolithicWeight<Component, optimaru::Level::Medium>();
+constexpr std::int64_t kMediumWeight = fullRecomputeWeight<Component, optimaru::Level::Medium>();
 template <typename Component>
-constexpr std::int64_t kSoftWeight = monolithicWeight<Component, optimaru::Level::Soft>();
+constexpr std::int64_t kSoftWeight = fullRecomputeWeight<Component, optimaru::Level::Soft>();
 
 namespace detail {
 
@@ -127,6 +125,30 @@ inline void spanOf(const MeetingSchedule& schedule, int unit, int assignmentInde
     end = start +
           schedule.meetings[schedule.meetingAssignments[assignmentIndex].meeting].durationInGrains;
 }
+
+// The answer to the last change a shared context was asked to preview: its
+// constraints ask about one change in a row, each for its own total. A
+// context forgets it whenever an assignment moves.
+template <typename Value>
+struct LastPreview {
+    Value value{};
+
+    // Whether `value` is the answer for this change; the caller fills it in
+    // when it is not.
+    bool asked(int assignmentIndex, int from, int to) {
+        if (assignment_ == assignmentIndex && from_ == from && to_ == to) return true;
+        assignment_ = assignmentIndex;
+        from_ = from;
+        to_ = to;
+        return false;
+    }
+    void forget() { assignment_ = -1; }
+
+private:
+    int assignment_ = -1;
+    int from_ = -1;
+    int to_ = -1;
+};
 
 }  // namespace detail
 
@@ -157,6 +179,7 @@ struct PerAssignmentConstraint : MsUnitConstraint {
                       const std::vector<int>& /*members*/, int entity) const override {
         return assignmentCost(schedule, unit, entity);
     }
+    bool supports_change_preview() const override { return true; }
 };
 
 // ---------------------------------------------------------------------------
@@ -178,6 +201,7 @@ public:
     // Rebuilt once per calculator reset, from the assignments' current cells.
     void resetOnce(const MeetingSchedule& schedule) {
         if (!claimReset()) return;
+        after_.forget();
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
         rooms_.reset(schedule.roomCount(), schedule.occupancySpan);
@@ -199,6 +223,7 @@ public:
     // and a leave counts only while it is counted in that cell, so the order
     // in which a move's join and leave arrive does not matter.
     void on_member_changed(int unit, int assignmentIndex, bool joined) override {
+        after_.forget();
         if (!joined) {
             if (placed_[assignmentIndex] == unit) leave(unit, assignmentIndex);
             return;
@@ -207,14 +232,58 @@ public:
         join(unit, assignmentIndex);
     }
 
+    // The three totals.
+    struct Totals {
+        std::int64_t roomPairs;
+        std::int64_t calendarPairs;
+        std::int64_t backToBack;
+    };
+    // The totals with the assignment in cell `to` instead of `from`, where it
+    // is counted (either may be -1 = in none). Worked out once for the
+    // constraints that ask about one change in a row.
+    const Totals& totalsAfter(int assignmentIndex, int from, int to) const {
+        if (!after_.asked(assignmentIndex, from, to)) {
+            after_.value = previewed(assignmentIndex, from, to);
+        }
+        return after_.value;
+    }
+
     // Overlapping grains summed over the pairs of meetings in one room.
-    std::int64_t roomPairs() const { return roomPairs_; }
+    const std::int64_t& roomPairs() const { return roomPairs_; }
     // Overlapping grains summed over every pair of meetings.
-    std::int64_t calendarPairs() const { return calendarPairs_; }
+    const std::int64_t& calendarPairs() const { return calendarPairs_; }
     // The pairs of meetings where one ends at the grain the other starts.
-    std::int64_t backToBack() const { return backToBack_; }
+    const std::int64_t& backToBack() const { return backToBack_; }
 
 private:
+    Totals previewed(int assignmentIndex, int from, int to) const {
+        Totals totals{roomPairs_, calendarPairs_, backToBack_};
+        int left = -1;  // the grains the assignment leaves: none
+        int leftEnd = -1;
+        // The other meetings that end, or start, at a grain offset.
+        const auto endsAt = [&](int grain) { return ends_[grain] - (grain == leftEnd ? 1 : 0); };
+        const auto startsAt = [&](int grain) { return starts_[grain] - (grain == left ? 1 : 0); };
+        if (from >= 0) {
+            runOf(from, assignmentIndex, left, leftEnd);
+            const int length = leftEnd - left;
+            totals.roomPairs -= rooms_.sum(schedule_->roomIndexOf(from), left, leftEnd) - length;
+            totals.calendarPairs -= calendar_.sum(0, left, leftEnd) - length;
+            totals.backToBack -= endsAt(left) + startsAt(leftEnd);
+        }
+        if (to >= 0) {
+            int first = 0;
+            int end = 0;
+            runOf(to, assignmentIndex, first, end);
+            // The assignment itself is still counted on the grains it leaves.
+            const int own = std::max(0, std::min(end, leftEnd) - std::max(first, left));
+            const int room = schedule_->roomIndexOf(to);
+            const bool sameRoom = from >= 0 && room == schedule_->roomIndexOf(from);
+            totals.roomPairs += rooms_.sum(room, first, end) - (sameRoom ? own : 0);
+            totals.calendarPairs += calendar_.sum(0, first, end) - own;
+            totals.backToBack += endsAt(first) + startsAt(end);
+        }
+        return totals;
+    }
     void runOf(int unit, int assignmentIndex, int& first, int& end) const {
         int start = 0;
         detail::spanOf(*schedule_, unit, assignmentIndex, start, end);
@@ -253,24 +322,35 @@ private:
     std::int64_t roomPairs_ = 0;
     std::int64_t calendarPairs_ = 0;
     std::int64_t backToBack_ = 0;
+    mutable detail::LastPreview<Totals> after_;
 };
 
 // Shared base of the three constraints whose whole cost is one GrainOccupancy total:
 // the subclass names the total. The context hears every change, so the
-// component is sent none (notified_through_context).
+// component is sent none (notified_through_context), and the objective reads
+// the total in place (raw_source).
 struct GrainOccupancyConstraint
     : optimaru::ContextGlobalConstraint<MeetingSchedule, GrainOccupancy> {
     using ContextGlobalConstraint::ContextGlobalConstraint;
 
-    virtual std::int64_t total(const GrainOccupancy& grains) const = 0;
+    virtual const std::int64_t& total(const GrainOccupancy& grains) const = 0;
+    // The same total after a change.
+    virtual std::int64_t total(const GrainOccupancy::Totals& totals) const = 0;
+
     double cost() const override { return static_cast<double>(total(context())); }
+    RawSource raw_source() const override { return {&total(context()), 1}; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const MeetingSchedule& /*schedule*/, int entity, int from_unit,
+                               int to_unit) const override {
+        return static_cast<double>(total(context().totalsAfter(entity, from_unit, to_unit)));
+    }
 };
 
 // ---------------------------------------------------------------------------
 // Cross-cell pair constraints
 // ---------------------------------------------------------------------------
-// Shared base of the four constraints that compare two placed assignments through
-// their attendees. It
+// Base of a new constraint that compares placed assignments pair by pair (no
+// built-in constraint needs it: the seven global ones read the two contexts). It
 // tracks where each assignment currently sits — the solution's own variable
 // cannot be read for that, because on a leave notification it already holds
 // the NEW value — and asks the subclass for the marginal of one placement
@@ -306,6 +386,18 @@ struct AssignmentPairConstraint : optimaru::MemberChangeGlobalConstraint<Meeting
 
     double cost() const override { return static_cast<double>(total_); }
 
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const MeetingSchedule& schedule, int entity, int from_unit,
+                               int to_unit) const override {
+        // marginal() never sees the assignment it prices.
+        const int placed = std::exchange(placed_[entity], -1);
+        std::int64_t total = total_;
+        if (from_unit >= 0) total -= marginal(schedule, entity, from_unit);
+        if (to_unit >= 0) total += marginal(schedule, entity, to_unit);
+        placed_[entity] = placed;
+        return static_cast<double>(total);
+    }
+
 protected:
     // The cell assignment `assignmentIndex` currently occupies, or -1 — never
     // including the assignment whose marginal is being computed.
@@ -317,7 +409,9 @@ protected:
                                   int unit) const = 0;
 
 private:
-    std::vector<int> placed_;  // assignment -> its current cell, or -1
+    // assignment -> its current cell, or -1; mutable for change_preview_cost,
+    // which puts back what it takes out.
+    mutable std::vector<int> placed_;
     std::int64_t total_ = 0;
 };
 
@@ -385,16 +479,16 @@ public:
 
     void resetOnce(const MeetingSchedule& schedule) {
         if (!claimReset()) return;
+        after_.forget();
         detail::requirePrepared(schedule);
         schedule_ = &schedule;
-        arcsByMeeting_.assign(schedule.meetings.size(), {});
-        for (std::size_t i = 0; i < schedule.conflictArcs.size(); ++i) {
-            const ConflictArc& arc = schedule.conflictArcs[i];
-            arcsByMeeting_[arc.meeting1].push_back(static_cast<int>(i));
-            if (arc.meeting2 != arc.meeting1)
-                arcsByMeeting_[arc.meeting2].push_back(static_cast<int>(i));
+        arcsOf_.assign(schedule.meetings.size(), {});
+        for (const ConflictArc& arc : schedule.conflictArcs) {
+            if (arc.meeting1 == arc.meeting2) continue;
+            addArc(arc.meeting1, arc.meeting2, arc);
+            addArc(arc.meeting2, arc.meeting1, arc);
         }
-        placed_.assign(schedule.meetingAssignments.size(), -1);
+        placed_.assign(schedule.meetingAssignments.size(), Place{});
         totals_.fill(0);
         for (int index = 0; index < static_cast<int>(schedule.meetingAssignments.size()); ++index) {
             const int unit = schedule.meetingAssignments[index].grainRoom;
@@ -406,76 +500,111 @@ public:
     // Order-proof as GrainOccupancy: a join first takes the assignment out of
     // the cell it is counted in, a leave counts only from that cell.
     void on_member_changed(int unit, int assignmentIndex, bool joined) override {
+        after_.forget();
         if (!joined) {
-            if (placed_[assignmentIndex] == unit) leave(unit, assignmentIndex);
+            if (placed_[assignmentIndex].unit == unit) leave(unit, assignmentIndex);
             return;
         }
-        if (placed_[assignmentIndex] >= 0) leave(placed_[assignmentIndex], assignmentIndex);
+        if (placed_[assignmentIndex].unit >= 0) {
+            leave(placed_[assignmentIndex].unit, assignmentIndex);
+        }
         join(unit, assignmentIndex);
     }
 
-    std::int64_t total(Term term) const { return totals_[term]; }
+    const std::int64_t& total(Term term) const { return totals_[term]; }
+    // The total with the assignment in cell `to` instead of `from`, where it
+    // is counted (either may be -1 = in none); the arcs are walked once for
+    // all four terms.
+    std::int64_t totalAfter(Term term, int assignmentIndex, int from, int to) const {
+        if (!after_.asked(assignmentIndex, from, to)) {
+            after_.value = totals_;
+            if (from >= 0) add(after_.value, marginal(from, assignmentIndex), -1);
+            if (to >= 0) add(after_.value, marginal(to, assignmentIndex), 1);
+        }
+        return after_.value[term];
+    }
 
 private:
     using Terms = std::array<std::int64_t, kTermCount>;
 
+    // Another meeting with an attendee in common, seen from one meeting.
+    struct Arc {
+        int partner;  // its assignment
+        std::int64_t required;
+        std::int64_t preferred;
+        std::int64_t requiredAndPreferred;
+        std::int64_t attendance;
+    };
+    // Where an assignment is counted.
+    struct Place {
+        int unit = -1;  // -1 = nowhere
+        int start = 0;  // its grain indexes, [start, end)
+        int end = 0;
+        int room = 0;
+        const TimeGrain* grain = nullptr;
+    };
+
+    void addArc(int meeting, int partnerMeeting, const ConflictArc& arc) {
+        const int partner = schedule_->assignmentOfMeeting[partnerMeeting];
+        if (partner < 0) return;
+        arcsOf_[meeting].push_back({partner, arc.requiredWeight, arc.preferredWeight,
+                                    arc.reqPrefForward + arc.reqPrefReverse, arc.attendanceWeight});
+    }
+    Place placeOf(int unit, int assignmentIndex) const {
+        Place place;
+        place.unit = unit;
+        detail::spanOf(*schedule_, unit, assignmentIndex, place.start, place.end);
+        place.room = schedule_->roomIndexOf(unit);
+        place.grain = &schedule_->timeGrains[schedule_->timeGrainPosOf(unit)];
+        return place;
+    }
+
+    static void add(Terms& totals, const Terms& terms, std::int64_t sign) {
+        for (int t = 0; t < kTermCount; ++t) totals[t] += sign * terms[t];
+    }
+
     void join(int unit, int assignmentIndex) {
-        const Terms terms = marginal(unit, assignmentIndex);
-        for (int t = 0; t < kTermCount; ++t) totals_[t] += terms[t];
-        placed_[assignmentIndex] = unit;
+        add(totals_, marginal(unit, assignmentIndex), 1);
+        placed_[assignmentIndex] = placeOf(unit, assignmentIndex);
     }
     void leave(int unit, int assignmentIndex) {
-        placed_[assignmentIndex] = -1;
-        const Terms terms = marginal(unit, assignmentIndex);
-        for (int t = 0; t < kTermCount; ++t) totals_[t] -= terms[t];
+        placed_[assignmentIndex].unit = -1;
+        add(totals_, marginal(unit, assignmentIndex), -1);
     }
 
     // What `assignmentIndex` placed in `unit` adds to each term, against every
-    // other placed meeting it shares an attendee with (never itself: its own
-    // placement is not recorded while this runs).
+    // other placed meeting it shares an attendee with (never itself).
     Terms marginal(int unit, int assignmentIndex) const {
         const MeetingSchedule& schedule = *schedule_;
         const int meeting = schedule.meetingAssignments[assignmentIndex].meeting;
-        int start = 0;
-        int end = 0;
-        detail::spanOf(schedule, unit, assignmentIndex, start, end);
-        const std::int64_t length = end - start;
+        const Place own = placeOf(unit, assignmentIndex);
+        const std::int64_t length = own.end - own.start;
         Terms terms{schedule.selfRequiredPairs[meeting] * length,
                     schedule.selfPreferredPairs[meeting] * length,
                     schedule.selfRequiredPreferred[meeting] * length, 0};
-        const int room = schedule.roomIndexOf(unit);
-        const TimeGrain& grain = schedule.timeGrains[schedule.timeGrainPosOf(unit)];
-        for (int arcIndex : arcsByMeeting_[meeting]) {
-            const ConflictArc& arc = schedule.conflictArcs[arcIndex];
-            const int partnerMeeting = arc.meeting1 == meeting ? arc.meeting2 : arc.meeting1;
-            if (partnerMeeting == meeting) continue;
-            const int partnerAssignment = schedule.assignmentOfMeeting[partnerMeeting];
-            if (partnerAssignment < 0) continue;
-            const int partnerUnit = placed_[partnerAssignment];
-            if (partnerUnit < 0) continue;
-            int partnerStart = 0;
-            int partnerEnd = 0;
-            detail::spanOf(schedule, partnerUnit, partnerAssignment, partnerStart, partnerEnd);
+        for (const Arc& arc : arcsOf_[meeting]) {
+            const Place& other = placed_[arc.partner];
+            if (other.unit < 0) continue;
             const std::int64_t overlap =
-                    ScoreCalculator::overlapGrains(start, end, partnerStart, partnerEnd);
-            terms[Required] += arc.requiredWeight * overlap;
-            terms[Preferred] += arc.preferredWeight * overlap;
-            terms[RequiredAndPreferred] += (arc.reqPrefForward + arc.reqPrefReverse) * overlap;
-            if (arc.attendanceWeight == 0 || room == schedule.roomIndexOf(partnerUnit)) continue;
-            const int order = ScoreCalculator::compareTimeGrains(
-                    grain, schedule.timeGrains[schedule.timeGrainPosOf(partnerUnit)]);
+                    ScoreCalculator::overlapGrains(own.start, own.end, other.start, other.end);
+            terms[Required] += arc.required * overlap;
+            terms[Preferred] += arc.preferred * overlap;
+            terms[RequiredAndPreferred] += arc.requiredAndPreferred * overlap;
+            if (arc.attendance == 0 || own.room == other.room) continue;
+            const int order = ScoreCalculator::compareTimeGrains(*own.grain, *other.grain);
             if (order == 0) continue;
-            const int firstEnd = order < 0 ? end : partnerEnd;
-            const int secondStart = order < 0 ? partnerStart : start;
-            if (secondStart - firstEnd <= 2) terms[RoomChange] += arc.attendanceWeight;
+            const int firstEnd = order < 0 ? own.end : other.end;
+            const int secondStart = order < 0 ? other.start : own.start;
+            if (secondStart - firstEnd <= 2) terms[RoomChange] += arc.attendance;
         }
         return terms;
     }
 
     const MeetingSchedule* schedule_ = nullptr;
-    std::vector<std::vector<int>> arcsByMeeting_;
-    std::vector<int> placed_;  // assignment -> the cell it is counted in, or -1
+    std::vector<std::vector<Arc>> arcsOf_;  // by meeting
+    std::vector<Place> placed_;             // by assignment
     Terms totals_{};
+    mutable detail::LastPreview<Terms> after_;
 };
 
 // Shared base of the four built-in attendance constraints: the subclass names its
@@ -486,6 +615,12 @@ struct AttendanceTermConstraint
                              AttendanceArcs::Term term)
         : ContextGlobalConstraint(std::move(name), weight, level), term_(term) {}
     double cost() const override { return static_cast<double>(context().total(term_)); }
+    RawSource raw_source() const override { return {&context().total(term_), 1}; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const MeetingSchedule& /*schedule*/, int entity, int from_unit,
+                               int to_unit) const override {
+        return static_cast<double>(context().totalAfter(term_, entity, from_unit, to_unit));
+    }
 
 private:
     AttendanceArcs::Term term_;

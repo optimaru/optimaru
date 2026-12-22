@@ -35,9 +35,9 @@ namespace ms {
 // All twelve constraints at their default weights — each component at its
 // own kDefaultLevel / kDefaultWeight (the medium pair at weight 1 in medium
 // units; the domain's kMediumFold puts them on the engine's soft level). This
-// assembly scores bit-for-bit like ScoreCalculator::score and the
-// monolithic incremental calculator. It is also the catalog behind
-// constraint_info() (the Python bindings), in this order.
+// assembly is what a default solve searches on, and it scores bit-for-bit like
+// ScoreCalculator::score. It is also the catalog behind constraint_info() (the
+// Python bindings), in this order.
 //
 // `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
 // so a caller states only what differs from it:

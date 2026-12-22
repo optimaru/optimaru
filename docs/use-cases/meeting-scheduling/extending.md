@@ -1,6 +1,6 @@
 # Meeting scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its twelve constraints are in the [guide](README.md).
@@ -11,14 +11,15 @@ the model and its twelve constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, the catalog check and one count in the C++ test, six Python tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `lateStartCost`, for every meeting the time grains between the first
 grain of the day it starts on and its starting grain. It fills the mornings first and keeps the
 afternoons free. (The existing `meetingEndTimeCost` fills the first days of the calendar instead.)
-Every snippet below was compiled and run, and every figure measured, on the development version
-after optimaru 0.19.1; a later change to the solver moves the figures, not the steps.
+Every snippet below was compiled and run, and every figure measured, on the
+release after 0.19.1, the first with one scoring path. A later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 
@@ -30,21 +31,22 @@ again. Five of the twelve constraints judge a meeting against its own cell and a
 constraints. The other seven compare meetings in different cells and are **global**:
 each keeps one total for the whole schedule.
 
-There are two scoring paths, and they give the same score for the same schedule.
-Both are checked against the full recompute, `ScoreCalculator::score()`: the default
-assembly on 400 random schedules (`ms_plugin_test`), the incremental calculator over
-3,000 random moves (`ms_test`).
+Every solve scores on an **assembly**: one component per constraint, `cpp/ms/score/constraint/`,
+kept current move by move.
 
 | | `ms.solve(schedule)` | `ms.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ms/score/calculation/score_calculator.cpp` and `cpp/ms/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ms/score/constraint/` |
 | Constraints | the twelve, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.95 million | 1.95 million |
+| Steps per second | 3.11 million | 3.15 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
-The speeds are the demo instance (24 meetings, 480 cells), 2 million steps, one thread
-of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work on the
-assembly. Step 5 moves a constraint to the monolithic calculators.
+The search is the same for both, so a seeded solve with `get_constraints()` ends on the score of
+the default solve of the same length. The speeds are the demo instance (24 meetings, 480 cells),
+5 million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
+
+`ScoreCalculator` (`cpp/ms/score/calculation/score_calculator.cpp`) computes the default score from
+nothing. It gives `calculate_score` and the final score of a default solve, and `ms_plugin_test`
+checks the default assembly against it on 400 random schedules and over 2,000 random moves.
 
 ## 1. Change a constraint that exists
 
@@ -158,7 +160,7 @@ one line at the end of `defaultConstraints()`:
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/meeting_scheduling/_constraints/late_start_cost.py`:
 
@@ -217,7 +219,7 @@ On the demo instance that sum is 214 grains. A default solve of the same length
 What the base gave you: `cost()` of a cell is the sum of `assignmentCost` over the
 meetings that start there, and when a meeting moves the engine calls `assignmentCost`
 once for the cell it leaves and once for the cell it joins. The constraint is already
-incremental.
+incremental, and it prices a move before the move is made.
 
 ## 3. Check it
 
@@ -282,8 +284,10 @@ defaults from `ms.constraint_info()`. Its test compares its catalog with
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every picked constraint, one call for the cell a meeting
-leaves and one for the cell it joins. What that call is depends on the base:
+Most moves change the cell of one meeting, and most of those are rejected. The assembly prices
+such a change without making it, and writes only a change the search keeps, and a swap of two
+meetings. Either way a constraint is asked once for the cell a meeting leaves and once for the
+cell it joins. What that call is depends on the base:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -319,10 +323,19 @@ the grains two meetings overlap:
 The two marginal bases keep their total from joins and leaves alone
 (`optimaru::MemberChangeGlobalConstraint`), so `marginal()` must give the same number
 when a meeting leaves a cell as when it joined. `full_assert` (step 3) checks it.
+
 `GrainOccupancy` in `common.hpp` counts the meetings over every grain of every room and
 of the calendar (the engine's `OccupancyGrid`), and the meetings starting and ending at
 each grain. It hears each join and leave itself, before the constraints. A new constraint
-over those counts adds its total there and a `GrainOccupancyConstraint` that reports it.
+over those counts adds its total there twice, kept in `join()` and `leave()` and worked out for a
+change in `previewed()`, and a `GrainOccupancyConstraint` that reports both.
+
+**Answer previews.** One constraint at a non-zero weight that cannot price a change before it is
+made sends every move back to being written and undone. The four bases answer. A global of your
+own opts in with `supports_change_preview()` and writes
+`change_preview_cost(schedule, assignmentIndex, from_unit, to_unit)`, its total after the change,
+as `AssignmentPairConstraint` does. The meeting is still in the cell it leaves when this is
+asked, so leave it out of what you count.
 
 Two more things cut the cost of a constraint that is already incremental.
 
@@ -364,8 +377,8 @@ private:
     std::vector<int> grainsIntoDay_;
 ```
 
-With the constraint at weight 5 the assembly went from 1.06 to 1.74 million steps per
-second, and the solve ended on the same score, as it must. Call the base's
+With the constraint at weight 5 a solve went from 1.63 to 2.95 million steps per
+second, and it ended on the same score, as it must. Call the base's
 `on_reset()`: it refuses a schedule that `ScoreCalculator::prepare()` has not seen.
 Under `full_assert` the engine rebuilds after every score, so `on_reset()` runs every
 step there.
@@ -375,33 +388,29 @@ constraint whose weight is 0 out of every move, and computes it only when it reb
 score (when the solve starts) and when `constraint_costs()` reports its raw cost.
 `get_constraints()` holds the new constraint at its default weight 0, and
 `ms.solve(schedule, constraints=get_constraints())` runs as fast as the twelve without it,
-even with the loop of step 2: 1.91 million steps per second with it and 1.95 without it, on
+even with the loop of step 2: 3.15 million steps per second with it and 3.15 without it, on
 the same score. The constraints that read a shared context are the exception: once one of
-them is picked, at any weight, the context hears every move and keeps all its totals. For
-the three that read `GrainOccupancy` that is one pass over the moved meeting's grains; for
+them is picked, at any weight, the context hears every move that is written and updates all
+its totals. For the three that read `GrainOccupancy` that is one pass over the moved meeting's grains; for
 the four attendance constraints that read `AttendanceArcs`, one pass over its arcs.
 
 **Keep raw costs whole numbers.** Every constraint here counts grains, seats or people, so
 sums stay exact and a hard total is never rounded. Return `static_cast<double>` of an
 integer count.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`ms.solve(schedule)` must score it, and `ms.solve(schedule)` scores with the
-monolithic calculators: one and a half times the steps per second of the assembly, and the only
-path that runs parallel starts.
-
-`ms_plugin_test` compares the default assembly with `ScoreCalculator::score()`, and
-`ms_test` compares the incremental calculator with it. So from the moment the weight
-is not 0 one of the two fails, until all three agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
+follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`ms_plugin_test` compares the two on random schedules, so it fails from the moment the
+weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`
-(`kSoftWeight<>`, `kMediumWeight<>` and `kHardWeight<>` in `common.hpp` do not compile
-otherwise, nor when the constraint is on another level than the one it is summed into).
+The full recompute reads it as `kSoftWeight<LateStartCost>`, which fails to compile if the
+weight is not a whole number or the level is not soft (`kMediumWeight<>` and `kHardWeight<>`
+for the other levels; all three are in `common.hpp`).
 
-**2. The full recompute.** A member of `Breakdown` in
+**2. The term.** A member of `Breakdown` in
 `cpp/ms/score/calculation/score_calculator.hpp`, and in `cpp/ms/score/calculation/score_calculator.cpp` its
 weight in `Breakdown::softTotal()` (or `hardTotal()`, `mediumTotal()`) and its term in
 the first loop of `computeBreakdown()`, which has the cell's grain position `pos`:
@@ -424,45 +433,10 @@ the first loop of `computeBreakdown()`, which has the cell's grain position `pos
         b.lateStartCost += grainsIntoDay[pos];
 ```
 
-**3. The incremental calculator.** It keeps one running total per constraint. Declare the
-total and the table in `cpp/ms/score/calculation/incremental_calculator.hpp`:
+The full recompute calls the component's own `grainsIntoDay()`, so the table has one definition.
+The default solve ran at 2.98 million steps per second with the thirteenth constraint in it.
 
-```cpp
-    std::vector<int> grainsIntoDay_;    // per grain pos: LateStartCost::grainsIntoDay
-```
-
-```cpp
-    std::int64_t lateStartCost_ = 0;                               // soft 13
-```
-
-and in `cpp/ms/score/calculation/incremental_calculator.cpp` reset the total and build the table in
-`rebuild()`, add the term in `insert()`, subtract it in `retract()`, and weigh the
-total in `score()`:
-
-```cpp
-    grainsIntoDay_ = LateStartCost::grainsIntoDay(solution);
-```
-
-```cpp
-    lateStartCost_ += grainsIntoDay_[pos];
-```
-
-```cpp
-                              kSoftWeight<RoomChangeCost> * roomChangeCost_ +
-                              kSoftWeight<LateStartCost> * lateStartCost_;
-```
-
-That is all for a per-meeting constraint: the default path ran at 2.81 million steps per
-second with the thirteenth constraint in it. Both calculators call the component's own
-`grainsIntoDay()`, so the table has one definition.
-
-A constraint over pairs is more work. The pair constraints are kept from occupancy counters per
-grain (`roomGrainCnt_`, `personReqCnt_`, `startCnt_` and the others), which
-`insert()` and `retract()` read before and after their own marks; a new pair constraint
-needs its counters there, and its sum in `computeBreakdown()`.
-
-**4. What else moves.** With the weight at 1 and the three calculators in agreement,
-these still failed:
+**3. What else moves.** With the weight at 1 and the term in place, these still failed:
 
 - the check of step 3 on `rows[5]` and the rows of the two Python tests that state
   the weight 0 (`test_constraint_info_reports_the_cpp_defaults`,
@@ -485,7 +459,7 @@ Beyond the failures:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second.** The same number of steps with one seed:
 
 ```python
 import time
@@ -493,8 +467,8 @@ import time
 import optimaru.meeting_scheduling as ms
 from optimaru.meeting_scheduling.constraints import get_constraints
 
-steps = 2_000_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+steps = 5_000_000
+for label, picked in (("default", None), ("picks", get_constraints())):
     schedule = ms.generate_demo_data()
     config = ms.SolverConfig()
     config.stop.step_limit = steps
@@ -503,20 +477,21 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     start = time.perf_counter()
     ms.solve(schedule, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
+    print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines end on the same score: same seed, same steps, same scoring.
 
-| Measured on the demo instance, median of three runs | Steps per second |
+| Measured on the demo instance, 5 million steps | Million steps per second |
 | --- | --- |
-| default path, twelve constraints | 2.95 million |
-| assembly, twelve constraints | 1.95 million |
-| assembly, twelve + the constraint of step 2 at weight 5 | 1.06 million |
-| assembly, twelve + the constraint with the table of step 4 at weight 5 | 1.74 million |
-| default path, thirteen constraints (step 5) | 2.81 million |
-| assembly, thirteen constraints (step 5) | 1.78 million |
+| default solve, twelve constraints | 3.11 |
+| picks, twelve constraints | 3.15 |
+| picks, twelve constraints and the constraint of step 2 at weight 0 | 3.15 |
+| picks, twelve constraints and the constraint of step 2 at weight 5 | 1.63 |
+| picks, twelve constraints and the constraint with the table of step 4 at weight 5 | 2.95 |
+| default solve, thirteen constraints (step 5) | 2.98 |
+
+Each figure is the median of five runs.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after:
@@ -528,7 +503,7 @@ cmake --build build --target ms_quality_bench
 ./build/meeting_scheduling/ms_quality_bench /tmp/ms/large.mstxt 1 10     # instance, seed, seconds
 ```
 
-`ms_quality_bench` runs the default path only, so it measures a constraint after step 5.
+`ms_quality_bench` runs the default solve only, so it measures a constraint after step 5.
 It prints the final hard, medium and soft totals, every non-zero `Breakdown` member
 and a moves-per-second estimate. It generates nothing: `dump_instances.py` writes the
 instances of the CP-SAT comparison, `small`, `medium`, `demo` (the demo data), `large`
@@ -544,14 +519,13 @@ what such a comparison reports. Against CP-SAT:
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/ms/score/constraint/<subject>_cost.hpp` | new | | table | weight |
+| `cpp/ms/score/constraint/<subject>_cost.hpp` | new | | table, preview | weight |
 | `cpp/ms/constraints.hpp` | include, `emplace` | | | |
 | `_constraints/late_start_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/meeting_scheduling/cpp/ms_plugin_test.cpp` | | cases, catalog, count | | the row, the medium hand instance |
 | `tests/meeting_scheduling/test_constraint_specs.py` | | six tests | | the row, the weights |
 | `docs/use-cases/meeting-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
 | `cpp/ms/score/calculation/score_calculator.hpp`, `cpp/ms/score/calculation/score_calculator.cpp` | | | | member, weight, term |
-| `cpp/ms/score/calculation/incremental_calculator.hpp`, `cpp/ms/score/calculation/incremental_calculator.cpp` | | | | total, table, term |
 | `tests/meeting_scheduling/cpp/ms_test.cpp` | | | | a case by hand |
 | `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp` | | | | breakdown row |
 | external-solver, `benchmarks/meeting-scheduling` | | the plugin | | results |

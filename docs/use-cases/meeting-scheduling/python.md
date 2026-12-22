@@ -125,7 +125,7 @@ soft = -(medium penalty × 1e6 + raw soft penalty)     # MEDIUM_SCALE == 1e6
 Level priority is preserved as long as the raw soft penalty (sum of grain indices,
 100×adjacent pairs, 10×overlapping grains, capacity differences, room changes) stays
 below 1e6 — always the case on realistic instances. The fold is declared once in C++
-(`kMediumFold = intoSoft(1e6)` in `optimaru/meeting_scheduling/cpp/ms/model/domain.hpp`); both calculators and
+(`kMediumFold = intoSoft(1e6)` in `optimaru/meeting_scheduling/cpp/ms/model/domain.hpp`); the constraint assembly, the full recompute and
 `constraints.score()` (via the `medium_fold` on every `constraint_costs()` entry) apply it.
 
 ## Caveats
@@ -141,7 +141,7 @@ below 1e6 — always the case on realistic instances. The fold is declared once 
 ## Solver defaults and quality bench
 
 The default search settings were tuned with `benchmarks/meeting-scheduling/cpp/ms_quality_bench.cpp`
-(monolithic incremental fast path, 10 s / single thread, 6-12 seeds interleaved
+(the default solve of its day, 10 s / single thread, 6-12 seeds interleaved
 A/B; absolute values are from one Apple Silicon macOS machine and vary per machine).
 The objective is `medium penalty × 1e6 + raw soft` (given hard 0; lower is better).
 The bench generates nothing now: it solves the instances of the CP-SAT comparison, which
@@ -158,8 +158,6 @@ Adopted defaults (full history in the comments of `optimaru/meeting_scheduling/c
 - `strategies.ruin_recreate_weight = 2e-4`, `strategies.ruin_recreate_max_ruin = 12`
   — destroy-repair is also drawn as an ordinary move judged by the acceptor. A per-step
   probability of 2e-4 was a flat, size-independent peak (1e-4/3e-4/5e-4 all worse).
-- The incremental calculator's delta path is vectorized with a two-pass sum/increment
-  plus a pre-decoded cache (score semantics unchanged; moves/s only, +25-35%).
 
 Mean of seeds 101..106 in the 2026-08-18 round (10 s):
 
