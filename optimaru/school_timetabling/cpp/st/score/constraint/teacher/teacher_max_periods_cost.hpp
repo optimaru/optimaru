@@ -1,7 +1,7 @@
 #ifndef ST_SCORE_CONSTRAINT_TEACHER_TEACHER_MAX_PERIODS_COST_HPP
 #define ST_SCORE_CONSTRAINT_TEACHER_TEACHER_MAX_PERIODS_COST_HPP
 
-#include "st/score/constraint/teacher/teacher_mask_hub.hpp"
+#include "st/score/constraint/occupancy.hpp"
 
 namespace st::canon {
 
@@ -11,13 +11,17 @@ namespace st::canon {
 // (maxPerWeek < 0 = unlimited). One component, matching the single
 // teacher-workload rule of the CP-SAT reference; 0 = every teacher within
 // both caps.
-struct TeacherMaxPeriodsCost final : TeacherDayMaskConstraint {
+struct TeacherMaxPeriodsCost final : OccupancyMetricConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TeacherMaxPeriodsCost(double weight = kDefaultWeight)
-        : TeacherDayMaskConstraint("teacherMaxPeriodsCost", weight, kDefaultLevel,
-                                   TeacherMaskHub::kMaxPeriods) {}
+        : OccupancyMetricConstraint("teacherMaxPeriodsCost", weight, kDefaultLevel,
+                                    Occupancy::kMaxPeriods) {}
+
+    const optimaru::ViolationSource* violation_source() const override {
+        return &context().overloadedTeachers();
+    }
 };
 
 }  // namespace st::canon

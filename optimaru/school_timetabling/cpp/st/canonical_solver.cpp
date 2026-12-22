@@ -2,14 +2,12 @@
 
 #include <algorithm>
 #include <memory>
-#include <type_traits>
 #include <random>
 #include <utility>
 #include <vector>
 
-#include "st/score/calculation/canonical_incremental_calculator.hpp"
+#include "st/canonical_constraints.hpp"
 #include "st/score/calculation/canonical_score_calculator.hpp"
-#include "st/move/custom/hot_source.hpp"
 #include "st/move/custom/reassign.hpp"
 #include "st/move/custom/smart_class_swap.hpp"
 #include "st/move/custom/unassign.hpp"
@@ -28,20 +26,17 @@ namespace st::canon {
 
 namespace {
 
-// Guided-search tables shared by both solve() overloads; the smart operator
-// needs them after the engine config is built.
+// Guided-search tables the custom moves need after the engine config is built.
 struct GuidedSetup {
     std::shared_ptr<std::vector<std::vector<int>>> allowedSlots;
     std::shared_ptr<std::vector<int>> classOf;
     std::vector<std::vector<int>> lessonsOfClass;
 };
 
-// Everything of the engine configuration that does not depend on which
-// calculator drives the search: termination, late acceptance, the move mix,
-// the adaptive LNS, allowed-slot value guidance, same-class nearby
-// neighborhoods and the FFD construction order. The entity recommender
-// (violation-guided selection) binds to the concrete calculator, so each
-// solve() overload wires it separately.
+// The engine configuration: termination, late acceptance, the move mix, the
+// adaptive LNS, allowed-slot value guidance, same-class nearby neighborhoods
+// and the FFD construction order. solve() adds the violation-guided selection,
+// which reads the calculator.
 GuidedSetup configureEngine(const Solver::Config& config, const Timetable& table,
                             optimaru::Settings& engineConfig) {
     engineConfig = optimaru::settings_from(config);
@@ -127,30 +122,58 @@ GuidedSetup configureEngine(const Solver::Config& config, const Timetable& table
     return setup;
 }
 
+// Does the assembly treat "unassigned" as a modelling choice?
+// unassignedLessonsCost demoted to soft is exactly the CP-SAT reference's
+// UnassignedLessonsCost(level='soft') contract: unmet periods become a (heavy)
+// penalty instead of an infeasible model. An assembly without it at all
+// says the same thing even louder — it puts no price on unassigned lessons.
+bool allowsUnassigned(const DecomposedCalculator& calculator) {
+    // Every instance counts: a constraint picked several times may hold a
+    // hard and a soft unassignedLessonsCost, and one hard instance is enough
+    // to make every unassignment a hard loss.
+    for (const auto& global : calculator.global_constraint_list()) {
+        if (dynamic_cast<const UnassignedLessonsCost*>(global.get()) != nullptr &&
+            global->level == optimaru::Level::Hard) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The use case's own moves (in Python: config.custom_moves), each an entry of the
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
 // write it in move/custom/ and register it here, behind a switch of the Config.
-// `hot` tells the moves which lessons break a hard constraint: the monolithic
-// calculator itself, or a DecomposedHotSource over a constraint assembly.
-template <typename HotSource>
+// Which lessons break a hard constraint the moves ask the calculator
+// (violating_entity).
 void registerMoves(optimaru::Solver<Timetable>& engine, const Solver::Config& config,
-                   const GuidedSetup& setup, HotSource* hot, bool allowUnassigned) {
+                   const GuidedSetup& setup, const DecomposedCalculator& calculator) {
     if (config.smart_class_swap_moves) {
-        engine.add_move_operator(std::make_unique<SmartClassSwapMove<HotSource>>(
+        engine.add_move_operator(std::make_unique<SmartClassSwapMove>(
                 setup.lessonsOfClass, *setup.classOf, setup.allowedSlots,
-                config.smart_class_swap_candidates, hot));
+                config.smart_class_swap_candidates, calculator));
     }
-    if constexpr (std::is_same_v<HotSource, DecomposedHotSource>) {
-        if (allowUnassigned) {
-            engine.add_move_operator(std::make_unique<UnassignMove<HotSource>>(hot));
-            // The way back in. Without it the search only ever drops (dropping is
-            // guided by the hot lessons, re-placing is not) and the run ends with
-            // far more unassigned than the instance requires.
-            engine.add_move_operator(std::make_unique<ReassignMove<HotSource>>(
-                    setup.allowedSlots, config.reassign_candidates));
-        }
+    // Unassigning is only worth a share of the steps when the assembly prices it
+    // as a soft penalty; with unassignedLessonsCost hard, it is always a loss.
+    if (allowsUnassigned(calculator)) {
+        engine.add_move_operator(std::make_unique<UnassignMove>(calculator));
+        // The way back in. Without it the search only ever drops (dropping is
+        // guided by the violating lessons, re-placing is not) and the run ends
+        // with far more unassigned than the instance requires.
+        engine.add_move_operator(
+                std::make_unique<ReassignMove>(setup.allowedSlots, config.reassign_candidates));
     }
+}
+
+// The default assembly with the soft weights of the config.
+ConstraintAssembly weightedDefaults(const ObjectiveWeights& weights) {
+    return std::move(defaultConstraints()
+                             .weight("teacherGapCost", weights.teacherGapCost)
+                             .weight("teacherWorkdayCost", weights.teacherWorkdayCost)
+                             .weight("teacherFreeDayCost", weights.teacherFreeDayCost)
+                             .weight("classGapCost", weights.classGapCost)
+                             .weight("avoidedPeriodCost", weights.avoidedPeriodCost)
+                             .weight("nonPreferredPeriodCost", weights.nonPreferredPeriodCost));
 }
 
 }  // namespace
@@ -164,10 +187,10 @@ void Solver::solve(Timetable& table) {
     optimaru::check_config(config_);
 
     // Independent parallel starts: start i runs this solve() on its own copy
-    // with seed + i, one start and a calculator of its own — the
-    // guided-selection hooks below read live calculator state, so the engine's
-    // built-in multi-start (which shares the config across threads) cannot be
-    // used. The best final score wins.
+    // with seed + i, one start and a calculator of its own — the guided
+    // selection reads live calculator state, so the engine's built-in
+    // multi-start (which shares the config across threads) cannot be used. The
+    // best final score wins.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(config_, table,
                                         [](const Config& config, Timetable& candidate, int) {
@@ -176,32 +199,9 @@ void Solver::solve(Timetable& table) {
         return;
     }
 
-    optimaru::Settings engineConfig;
-    const GuidedSetup setup = configureEngine(config_, table, engineConfig);
-
-    // The single calculator instance of this (single-start) solve. Created
-    // before the engine so the guided-selection hooks can bind to it; the
-    // engine resets it on the working solution at solve start.
-    CanonicalIncrementalScoreCalculator calculator(config_.weights);
-
-    // Violation-guided entity selection (the es guided-moves pattern): with
-    // probability hot_lesson_probability the moved lesson is drawn from the
-    // lessons currently involved in a hard violation. Once feasible there are
-    // no hot lessons, so this falls back to uniform exploration by itself.
-    if (config_.hot_lesson_probability > 0.0) {
-        const double probability = config_.hot_lesson_probability;
-        engineConfig.selection.entity_hint = [&calculator,
-                                              probability](std::mt19937_64& rng) -> int {
-            if (optimaru::random_unit(rng) >= probability) return -1;
-            return calculator.hotLesson(rng);
-        };
-    }
-
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
-    optimaru::Solver<Timetable> engine(std::move(engineConfig));
-    if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_, setup, &calculator, /*allowUnassigned=*/false);
-    engine.solve(table, calculator);
+    DecomposedCalculator calculator;
+    weightedDefaults(config_.weights).into(calculator);
+    solve(table, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
     table.score = ScoreCalculator::score(table, config_.weights);
@@ -219,24 +219,23 @@ void Solver::solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& c
     optimaru::Settings engineConfig;
     const GuidedSetup setup = configureEngine(config_, table, engineConfig);
 
-    // Violation-guided entity selection, fed by the decomposed calculator's
-    // penalized units instead of the monolithic hot sets (see
-    // DecomposedHotSource). Falls back to uniform exploration once feasible.
-    DecomposedHotSource hotSource(&calculator);
+    // Violation-guided entity selection: with probability
+    // hot_lesson_probability the moved lesson is drawn from the lessons behind
+    // a hard violation. Once feasible there are none, so this falls back to
+    // uniform exploration by itself.
     if (config_.hot_lesson_probability > 0.0) {
         const double probability = config_.hot_lesson_probability;
-        engineConfig.selection.entity_hint = [&hotSource,
+        engineConfig.selection.entity_hint = [&calculator,
                                               probability](std::mt19937_64& rng) -> int {
             if (optimaru::random_unit(rng) >= probability) return -1;
-            return hotSource.hotLesson(rng);
+            return calculator.violating_entity(rng);
         };
     }
 
+    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
     optimaru::Solver<Timetable> engine(std::move(engineConfig));
     if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    // Unassigning is only worth a slot in the move mix when the assembly prices it as a soft
-    // penalty; with unassignedLessonsCost hard, it is always a hard loss.
-    registerMoves(engine, config_, setup, &hotSource, allowsUnassigned(calculator));
+    registerMoves(engine, config_, setup, calculator);
     engine.solve(table, calculator);
 
     // Score the final solution with the caller's constraint assembly (custom

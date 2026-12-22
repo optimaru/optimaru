@@ -78,13 +78,10 @@ CI publishes all three tables; the tables below cover tracks 1 and 2.
 - That both implementations share the same semantics is pinned separately by
   a parity gate (`cpsat/tests/test_engine_parity.py`, and the 44 hand-computed
   cases of the C++ `st_canonical_test`).
-- Engine numbers use the default **monolithic incremental calculator** (fast
-  path). The plugin-assembly path with the same semantics
-  (`optimaru.school_timetabling.solve(..., constraints=)`) runs at 37–62% of the
-  monolith's steps per second (medians by size: three seeds of a step-limited
-  solve of S, M and L), so it does not represent these numbers — the benchmark
-  and CI always use the fast path. See the plugin section of
-  [`docs/use-cases/school-timetabling/python.md`](../../docs/use-cases/school-timetabling/python.md).
+- The engine numbers here were measured up to 0.19.1, on the incremental calculator the
+  default solve had then. Since the release after it, the default solve scores on the
+  constraint assembly, as a solve with `constraints=` does, at 0.96 to 1.08 times the old
+  calculator's speed over 2 million steps and on timetables of the same quality (see `CHANGELOG.md`).
 
 ## Track 1 on the Python-generated instances (2026-11-30)
 

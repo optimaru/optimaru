@@ -30,21 +30,34 @@ struct UnassignedLessonsCost final : MemberChangeGlobalConstraint {
     void reset(const Timetable& table,
                const std::vector<std::vector<int>>& members_per_unit) override {
         detail::requirePrepared(table);
-        lessonCount_ = static_cast<std::int64_t>(table.lessons.size());
-        assigned_ = 0;
+        unassigned_ = static_cast<std::int64_t>(table.lessons.size());
         for (const std::vector<int>& members : members_per_unit)
-            assigned_ += static_cast<std::int64_t>(members.size());
+            unassigned_ -= static_cast<std::int64_t>(members.size());
     }
     void on_member_changed(const Timetable& /*table*/, int /*unit*/,
                            const std::vector<int>& /*members*/, int /*entity*/,
                            bool joined) override {
-        assigned_ += joined ? 1 : -1;
+        unassigned_ += joined ? -1 : 1;
     }
-    double cost() const override { return static_cast<double>(lessonCount_ - assigned_); }
+    double cost() const override { return static_cast<double>(unassigned_); }
+    RawSource raw_source() const override { return {&unassigned_, 1}; }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const Timetable& table, int entity, int from,
+                               int to) const override {
+        const optimaru::EntityMove move{entity, from, to};
+        return batch_preview_cost(table, &move, 1);
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const Timetable& /*table*/, const optimaru::EntityMove* moves,
+                              int count) const override {
+        std::int64_t unassigned = unassigned_;
+        for (int i = 0; i < count; ++i)
+            unassigned += (moves[i].to_unit < 0 ? 1 : 0) - (moves[i].from_unit < 0 ? 1 : 0);
+        return static_cast<double>(unassigned);
+    }
 
 private:
-    std::int64_t lessonCount_ = 0;
-    std::int64_t assigned_ = 0;
+    std::int64_t unassigned_ = 0;
 };
 
 }  // namespace st::canon

@@ -6,7 +6,7 @@
 namespace st::canon {
 
 // ---------------------------------------------------------------------------
-// Cross-slot global constraints (assignment member-change fast path: the
+// Cross-slot global constraints (kept from member changes: the
 // calculator delivers every lesson join/leave, including the inverse writes
 // of a rolled-back move, so exactly reversible aggregates stay consistent)
 // ---------------------------------------------------------------------------

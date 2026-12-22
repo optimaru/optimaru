@@ -63,10 +63,10 @@ __all__ = [
 # soft ones, in catalog order.
 _DEFAULTS = {row.name: row.default_weight for row in constraint_info()}
 _SOFT_DEFAULTS = default_weights()
-# The fields of the fast path's canon.ObjectiveWeights: the soft constraints the monolithic
-# calculators score. A soft component joins the catalog first and gets its field when it goes
-# onto the default path (extending.md, step 5), so the fields may be fewer than the soft names,
-# never other names: a field the catalog does not know is a misspelt binding.
+# The fields of canon.ObjectiveWeights: the soft constraints a solve without constraints= can
+# reweight. A soft component joins the catalog first and gets its field when it goes on by
+# default (extending.md, step 5), so the fields may be fewer than the soft names, never other
+# names: a field the catalog does not know is a misspelt binding.
 _WEIGHT_FIELDS = frozenset(name for name, value in vars(canon.ObjectiveWeights).items() if isinstance(value, property))
 if not _WEIGHT_FIELDS <= _SOFT_DEFAULTS.keys():
     raise RuntimeError(
@@ -79,10 +79,10 @@ def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None"
     """The weight of every soft constraint, keyed by name in catalog order.
 
     An `ObjectiveWeights` (None = the defaults) gives its field to each soft
-    constraint that has one. A soft constraint without a field is not on the
-    default path yet (the monolithic calculators do not score it, and
-    `st_canonical_plugin_test` fails once its default weight is not 0); it takes
-    its component default weight, the value its field will have. A mapping is a
+    constraint that has one. A soft constraint without a field takes its
+    component default weight, the one it is solved with and the value its field
+    will have (`st_canonical_plugin_test` fails once that is not 0 while the full
+    recompute does not count it). A mapping is a
     selection's weights: a soft constraint it leaves out weighs 0, and a key that
     is not a soft constraint raises ValueError."""
     if weights is None:
@@ -98,27 +98,27 @@ def _soft_weights(weights: "canon.ObjectiveWeights | Mapping[str, float] | None"
     return {name: float(weights.get(name, 0.0)) for name in _SOFT_DEFAULTS}
 
 
-def _fast_path_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
-    """The fast path's `ObjectiveWeights` for soft weights keyed by constraint name.
+def _default_solve_weights(weights: Mapping[str, Any]) -> "canon.ObjectiveWeights":
+    """The `ObjectiveWeights` of a solve without constraints= for soft weights keyed by constraint name.
 
     The one rule for a request's ``weights`` and `models.ObjectiveWeightsModel.to_core()`. A
     name that is not a soft constraint raises ValueError. A field takes its value
-    (`ObjectiveWeights` checks it). A soft constraint without a field is not scored
-    on this path: its value is checked like any weight (a bool, NaN, infinity or a
+    (`ObjectiveWeights` checks it). A soft constraint without a field is always
+    solved at its default weight: its value is checked like any weight (a bool, NaN, infinity or a
     negative number raises), dropped at its default weight (so a full default dict
     passes), and any other value, which would be ignored, raises ValueError."""
     unknown = sorted(set(weights) - _SOFT_DEFAULTS.keys())
     if unknown:
         raise ValueError(f"unknown soft weight(s) {unknown}; the weights are keyed by {list(_SOFT_DEFAULTS)}")
-    off_path = []
+    fixed = []
     for name, value in weights.items():
         if name in _WEIGHT_FIELDS:
             continue
         checked, _, _ = _check_knobs(name, value, None, 1.0)
         if checked != _SOFT_DEFAULTS[name]:
-            off_path.append(name)
-    if off_path:
-        raise ValueError(f"{off_path} not on the default path (no ObjectiveWeights field); pick them with constraints=")
+            fixed.append(name)
+    if fixed:
+        raise ValueError(f"{fixed} cannot be reweighted here (no ObjectiveWeights field); pick them with constraints=")
     return canon.ObjectiveWeights(**{name: value for name, value in weights.items() if name in _WEIGHT_FIELDS})
 
 
@@ -496,7 +496,7 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     """What a selection weighs in a result: (soft weight by constraint name, unassigned-lesson weight).
 
     Each pick's ``weight=None`` is its component's default weight (the C++
-    kDefaultWeight, `constraint_info()`), as on the fast path. A picked soft constraint
+    kDefaultWeight, `constraint_info()`), as in a solve without constraints. A picked soft constraint
     takes its effective weight, the sum of them for one picked several times (exactly
     their linear contribution, ``w1 * c + w2 * c``), and one left out 0. Like a pick's
     exponent, an offset / clip shapes the search score only; ``constraints.score(
@@ -557,7 +557,7 @@ def convert_solution(
     the hard rescore at the components' default weights.
 
     ``constraints`` is the selection the table was solved with (`solve(constraints=...)`),
-    or None for the fast path. With it, objective_value weighs each soft constraint as the
+    or None for the default constraints. With it, objective_value weighs each soft constraint as the
     selection does (`selection_weights`) and ``weights`` must be None. A selection that
     demotes unassigned_lessons_cost to soft (partial timetabling) makes unassigned periods
     **a result, not a search failure**: they leave the hard total (status is decided by the
@@ -570,7 +570,7 @@ def convert_solution(
     enterprise = []
     if constraints is not None:
         if weights is not None:
-            raise ValueError("give weights (the fast path) or constraints (a selection), not both")
+            raise ValueError("give weights (for the default constraints) or constraints (a selection), not both")
         constraints = list(constraints)  # read twice: a generator would be used up
         weights, unassigned_weight = selection_weights(constraints)
         # Only a build that scores them gets here with one (selection_weights refuses them otherwise).

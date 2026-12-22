@@ -62,8 +62,10 @@ struct SharedConstraintContext {
     virtual void on_member_changed(int /*unit*/, int /*entity*/, bool /*joined*/) {}
 
     // Non-zero while the objective prices one move preview (every candidate
-    // unit's piecewise_cost(), then every global's piecewise_preview_cost()),
-    // and a different number for every preview; 0 outside one. A unit has one
+    // unit's piecewise_cost(), then every global's piecewise_preview_cost(); on
+    // the assignment shape the deltas of the units, then every global's
+    // change_preview_cost() or batch_preview_cost()), and a different number
+    // for every preview; 0 outside one. A unit has one
     // candidate per preview, so what a context works out for a candidate unit
     // (a walk over its pieces, say) may be kept under this number and handed
     // to every component that asks about the same unit in the same preview,

@@ -165,7 +165,7 @@ def test_solve_weights_override(problem):
 
 
 def test_solve_weights_take_non_integer_values(problem):
-    """The fast path's soft weights are plain numbers, as on the selection path."""
+    """`config.cost.weights` are plain numbers, like a pick's weight."""
     result = solve_dict(
         problem, time_limit_seconds=2.0, random_seed=3, stop_at_first_feasible=True, weights={"teacher_gap_cost": 2.5}
     )
@@ -182,12 +182,12 @@ def test_solve_weights_refuse_the_old_keys(problem, old):
 
 
 def test_weights_and_constraints_do_not_mix(problem):
-    """A selection carries its own weights: the fast path's weights next to it would be ignored, so they raise."""
-    with pytest.raises(ValueError, match="fast path"):
+    """A selection carries its own weights: `config.cost.weights` next to it would be ignored, so they raise."""
+    with pytest.raises(ValueError, match="without constraints="):
         solve_dict(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": 1}, constraints=st.get_constraints())
     cfg = st.SolverConfig()
     cfg.cost.weights = st.ObjectiveWeights(teacher_gap_cost=1)
-    with pytest.raises(ValueError, match="fast path"):
+    with pytest.raises(ValueError, match="without constraints="):
         st.solve(
             st.convert_problem(problem).table, time_limit_seconds=0.1, config=cfg, constraints=st.get_constraints()
         )
@@ -209,7 +209,7 @@ def test_solve_weights_refuse_non_finite_and_negative_values(problem, bad):
         solve_dict(problem, time_limit_seconds=0.1, weights={"teacher_gap_cost": bad})
 
 
-def test_fast_path_weights_refuse_bools():
+def test_config_weights_refuse_bools():
     with pytest.raises(TypeError, match="teacher_gap_cost: weight must be a number, not True"):
         st.ObjectiveWeights(teacher_gap_cost=True)
 

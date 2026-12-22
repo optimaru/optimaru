@@ -10,6 +10,7 @@
 //       structural property each feature promises
 //   (e) a CP-SAT-sample-scale school (6 classes, 15 teachers, 34 slots)
 //       reaches hard 0 within 20 seconds
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -20,8 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "st/canonical_constraints.hpp"
 #include "st/model/canonical_domain.hpp"
-#include "st/score/calculation/canonical_incremental_calculator.hpp"
 #include "st/score/calculation/canonical_score_calculator.hpp"
 #include "st/canonical_solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -496,6 +497,60 @@ Timetable buildRandomInstance(int courseCount, std::uint64_t seed) {
     return t;
 }
 
+// Whether `lesson` sits in a violated place, worked out from the solution: the
+// conflicts, the room excess, ... fall when it is taken out.
+bool standsInViolation(Timetable table, int lesson) {
+    // Taking a lesson out of a whole block breaks it, so the blocks are left out.
+    const auto placed = [](const Breakdown& b) {
+        return b.hardTotal() - b.unassignedLessonsCost - b.blockAdjacencyCost;
+    };
+    if (table.lessons[lesson].slot < 0) return false;
+    // A broken block may cost as much without this member: any member counts.
+    const int group = table.lessons[lesson].blockGroup;
+    if (group >= 0) {
+        std::vector<std::pair<int, int>> places;
+        for (int member : table.blockMembers[group]) {
+            const int slot = table.lessons[member].slot;
+            if (slot >= 0) places.emplace_back(table.dayOfSlot[slot], table.periodOfSlot[slot]);
+        }
+        if (ScoreCalculator::blockViolation(places, table.blockMembers[group].size()) > 0)
+            return true;
+    }
+    const std::int64_t with = placed(ScoreCalculator::computeBreakdown(table));
+    // On its slot every period it shares with another lesson stays busy, so a
+    // teacher's day may stay too long without it: that day is a violation too.
+    for (int teacher : table.lessons[lesson].teachers) {
+        const int day = table.dayOfSlot[table.lessons[lesson].slot];
+        unsigned mask = 0;
+        std::set<int> slots;
+        for (const Lesson& other : table.lessons) {
+            if (other.slot < 0 || std::find(other.teachers.begin(), other.teachers.end(),
+                                            teacher) == other.teachers.end())
+                continue;
+            slots.insert(other.slot);
+            if (table.dayOfSlot[other.slot] == day)
+                mask |= 1U << (table.periodOfSlot[other.slot] - 1);
+        }
+        const int week = static_cast<int>(slots.size());
+        if (st::bits::popcount(mask) > table.teacherMaxPerDay[teacher] ||
+            ScoreCalculator::runExcessOf(mask, table.teacherMaxConsecutive[teacher]) > 0 ||
+            (table.teacherMaxPerWeek[teacher] >= 0 && week > table.teacherMaxPerWeek[teacher]))
+            return true;
+    }
+    table.lessons[lesson].slot = -1;
+    return placed(ScoreCalculator::computeBreakdown(table)) < with;
+}
+
+// violating_entity() names a lesson in a violated place while there is one and
+// none otherwise.
+bool namesTheViolations(Timetable& table, const DecomposedCalculator& calc, std::mt19937_64& rng) {
+    const Breakdown costs = ScoreCalculator::computeBreakdown(table);
+    const bool violated = costs.hardTotal() > costs.unassignedLessonsCost;
+    if (calc.names_violations() != violated) return false;
+    const int lesson = calc.violating_entity(rng);
+    return violated ? lesson >= 0 && standsInViolation(table, lesson) : lesson < 0;
+}
+
 // -------------------------------------------------------------------------
 // (b) Incremental score == full recompute across a random walk of change and
 // swap moves (including unassignments), driven through the Editor so
@@ -508,7 +563,8 @@ void verifyIncremental() {
     std::printf("  instance: %d lessons, %d slots, %d block groups\n",
                 static_cast<int>(t.lessons.size()), t.slotCount(), t.blockGroupCount);
 
-    CanonicalIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<Timetable> editor(t, calc);
     Timetable shadow = t;
 
@@ -518,7 +574,7 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
-    int hotMismatches = 0;
+    int guidanceMismatches = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -542,7 +598,7 @@ void verifyIncremental() {
         for (int i = 0; i < lessonCount; ++i) shadow.lessons[i].slot = t.lessons[i].slot;
         const Score full = ScoreCalculator::computeBreakdown(shadow).toScore(ObjectiveWeights{});
         const Score incremental = editor.score();
-        if (!calc.hotSetsConsistent()) ++hotMismatches;
+        if (!namesTheViolations(shadow, calc, rng)) ++guidanceMismatches;
         if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
@@ -551,7 +607,7 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
-    check(hotMismatches == 0, "hot violation sets match the occupancy counters at every step");
+    check(guidanceMismatches == 0, "a violating lesson is named at every violated step");
     std::printf("\n");
 }
 
@@ -588,6 +644,27 @@ void verifyFullAssertSolve() {
         check(final.hard == recomputed.hard && std::fabs(final.soft - recomputed.soft) < 1e-9,
               "solver-reported score == full recompute");
     }
+    std::printf("\n");
+}
+
+// The violation-guided choices read the solution and not how the search came
+// to it: a solve whose moves are priced before they are made and one that
+// makes, checks and undoes every one of them end on the same timetable.
+void verifySameSearchWhenChecked() {
+    const auto solved = [](optimaru::ScoreChecks checks) {
+        Timetable t = buildRandomInstance(/*courseCount*/ 8, /*seed*/ 11);
+        Solver::Config config;
+        config.time_limit = std::chrono::seconds(600);
+        config.step_limit = 4000;
+        config.seed = 3;
+        config.score_checks = checks;
+        Solver(config).solve(t);
+        std::vector<int> slots;
+        for (const Lesson& lesson : t.lessons) slots.push_back(lesson.slot);
+        return slots;
+    };
+    check(solved(optimaru::ScoreChecks::Off) == solved(optimaru::ScoreChecks::Full),
+          "the search is the same under ScoreChecks::Full");
     std::printf("\n");
 }
 
@@ -859,6 +936,7 @@ int main() {
     verifySoftConstraints();
     verifyIncremental();
     verifyFullAssertSolve();
+    verifySameSearchWhenChecked();
     verifyBlockScenario();
     verifyMergedLessonScenario();
     verifyTeamTeachingScenario();

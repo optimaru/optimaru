@@ -27,6 +27,7 @@
 #include "optimaru/score/levels.hpp"
 #include "optimaru/score/constraint/cost_shaping.hpp"
 #include "optimaru/score/constraint/preview_pieces.hpp"
+#include "optimaru/score/constraint/violation_source.hpp"
 #include "optimaru/score/constraint/shared_constraint_context.hpp"
 #include "optimaru/score/constraint/constraint_metadata.hpp"
 #include "optimaru/score/constraint/unit_constraint.hpp"
@@ -251,6 +252,7 @@ public:
                 if (level == 0) linear_hard_count_ = linear_terms_.size();
             }
         }
+        collect_violation_sources();
         member_change_contexts_.clear();
         if constexpr (Traits::shape == Shape::Assignment) {
             for (SharedConstraintContext* context : shared_context_list_) {
@@ -373,6 +375,7 @@ public:
                 out = score();
                 return true;
             }
+            const PreviewPass pass(shared_context_list_, ++preview_pass_);
             Totals totals{hard_units_, medium_units_, soft_units_};
             if (from >= 0) preview_member_change(from, entity_index, /*joined=*/false, totals);
             if (value >= 0) preview_member_change(value, entity_index, /*joined=*/true, totals);
@@ -398,6 +401,7 @@ public:
             if (!this->previews_batches() || changes_previewed_for_ != global_constraints_.size())
                 return false;
             if (facts_pending_) build_fact_table();
+            const PreviewPass pass(shared_context_list_, ++preview_pass_);
             Totals totals{hard_units_, medium_units_, soft_units_};
             if (count == 2 && preview_swap(changes, totals)) {
                 out = fold_score(totals.hard, totals.medium, totals.soft);
@@ -886,6 +890,34 @@ public:
     // Units whose weighted hard cost is currently > 0, as an unordered list,
     // for violation-guided move selection. O(1) maintenance per touched unit.
     const std::vector<int>& penalized_units() const { return penalized_; }
+
+    // Whether a hard constraint is violated somewhere violating_entity() can
+    // draw from: a place a constraint names, or a penalized unit.
+    bool names_violations() const {
+        if (!penalized_.empty()) return true;
+        return std::any_of(
+                violation_sources_.begin(), violation_sources_.end(),
+                [](const ViolationSource* source) { return source->violation_count() > 0; });
+    }
+    // An entity behind a hard violation, for violation-guided move selection:
+    // of one place drawn among those the hard constraints name
+    // (UnitConstraint / GlobalConstraint::violation_source), or while they
+    // name none, a member of a penalized unit. -1 when there is none.
+    int violating_entity(std::mt19937_64& rng) const {
+        std::size_t total = 0;
+        for (const ViolationSource* source : violation_sources_) total += source->violation_count();
+        if (total > 0) {
+            std::size_t index = rng() % total;
+            for (const ViolationSource* source : violation_sources_) {
+                const std::size_t count = source->violation_count();
+                if (index < count) return source->violating_entity(index, rng);
+                index -= count;
+            }
+        }
+        if (penalized_.empty()) return -1;
+        const std::vector<int>& members = members_[penalized_[rng() % penalized_.size()]];
+        return members.empty() ? -1 : members[rng() % members.size()];
+    }
 
 private:
     // Level sanity, checked at every reset because the metadata is mutable
@@ -1604,6 +1636,19 @@ private:
                 group.parts = false;
             }
         }
+    }
+
+    void collect_violation_sources() {
+        violation_sources_.clear();
+        const auto collect = [this](const auto& constraint) {
+            if (constraint.level != Level::Hard || constraint.weight == 0.0) return;
+            const ViolationSource* source = constraint.violation_source();
+            if (source != nullptr && std::find(violation_sources_.begin(), violation_sources_.end(),
+                                               source) == violation_sources_.end())
+                violation_sources_.push_back(source);
+        };
+        for (const auto& constraint : unit_constraints_) collect(*constraint);
+        for (const auto& constraint : global_constraints_) collect(*constraint);
     }
 
     void reset_delta_groups(const Solution& solution) {
@@ -2890,8 +2935,10 @@ private:
     double medium_units_ = 0.0;          // medium penalties, BEFORE the fold
     double soft_units_ = 0.0;
     std::vector<HardTotal> unit_hard_;  // per unit: weighted hard total (> 0 when penalizing)
-    std::vector<int> penalized_;        // units with unit_hard_ > 0 (unordered)
-    std::vector<int> penalized_pos_;    // index in penalized_, or -1
+    // Of the hard constraints at a weight, each once (several may share one).
+    std::vector<const ViolationSource*> violation_sources_;
+    std::vector<int> penalized_;      // units with unit_hard_ > 0 (unordered)
+    std::vector<int> penalized_pos_;  // index in penalized_, or -1
     int batch_depth_ = 0;
     std::vector<char> dirty_units_;
     std::vector<int> dirty_unit_list_;

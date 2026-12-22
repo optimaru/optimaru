@@ -26,6 +26,7 @@
 #include "optimaru/score/constraint/constraint_metadata.hpp"
 #include "optimaru/score/constraint/preview_pieces.hpp"
 #include "optimaru/score/constraint/shared_constraint_context.hpp"
+#include "optimaru/score/constraint/violation_source.hpp"
 
 namespace optimaru {
 
@@ -158,6 +159,13 @@ struct GlobalConstraint : ConstraintMetadata {
     // only when no constraint at a non-zero weight answers true; true, the default, is always
     // safe.
     virtual bool tells_alike_lists_apart() const { return true; }
+
+    // Optional (assignment shape): the places where the constraint is violated
+    // and who is behind them (violation_source.hpp), kept current like the
+    // cost, for violation-guided moves. Asked after each reset, and read only
+    // while the constraint is hard at a non-zero weight. It must live as long
+    // as the constraint's objective. Default: none.
+    virtual const ViolationSource* violation_source() const { return nullptr; }
 
     // The sign contract of UnitConstraint::raw_cost_can_be_negative, for the
     // single total.

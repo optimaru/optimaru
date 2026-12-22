@@ -18,7 +18,7 @@ namespace st::canon {
 //   - a value_hint that only proposes slots from the moved lesson's
 //     allowedSlot table, so disallowed slots are never even suggested;
 //   - an entity_hint preferring lessons involved in a hard violation
-//     (the incremental calculator's hot sets — es guided-moves pattern);
+//     (DecomposedObjective::violating_entity — es guided-moves pattern);
 //   - same-class nearby neighborhoods biasing swap partners to classmates
 //     (class-conflict-neutral swaps) and driving the LNS related ruin;
 //   - a SmartClassSwapMove operator (best-of-k classmate swap in the soft
@@ -67,8 +67,8 @@ public:
 
         // Violation-guided entity selection (the es guided-moves pattern):
         // with this probability the moved lesson is drawn from the lessons
-        // currently involved in a hard violation (the hard hot sets in the
-        // incremental calculator). Falls back to uniform selection once
+        // currently behind a hard violation
+        // (DecomposedObjective::violating_entity). Falls back to uniform selection once
         // feasible. 0 disables the hook entirely.
         double hot_lesson_probability = 0.7;
 
@@ -107,7 +107,7 @@ public:
         // small instances from over-focusing.
         double same_class_nearby_probability = 0.5;
 
-        // The soft weights of the monolithic fast path, solve(table) only
+        // The soft weights of the default constraints, solve(table) only
         // (the model carries none). Default: the soft components'
         // kDefaultWeight. solve(table, calculator) ignores them — the
         // assembly's components carry their own weights.
@@ -117,18 +117,18 @@ public:
     Solver() = default;
     explicit Solver(Config config) : config_(std::move(config)) {}
 
-    // Solves in place on the monolithic calculator (hard at the components'
+    // Solves in place on the default assembly (hard at the components'
     // kDefaultWeight, soft at config_.weights): mutates lessons[*].slot and
     // stores the best score found in table.score. Pinned lessons keep their
     // assignment.
     void solve(Timetable& table);
 
-    // Solves with a caller-assembled plugin calculator (see
+    // Solves with a caller-assembled calculator (see
     // st/canonical_constraints.hpp): pick components and weights, then pass
     // the assembly here (the es Solver pattern). The same guided search
     // applies — value guidance from the allowedSlot tables, violation
     // guidance (entity recommender + the smart same-class swap operator)
-    // from the calculator's penalized_units()/members_per_unit(). Weights come
+    // from what the assembly's hard constraints name. Weights come
     // from the assembly, NOT from config_.weights. The
     // final table.score is computed by THIS calculator and the calculator is
     // left primed on the final solution, so constraint_totals() explains

@@ -1,9 +1,9 @@
 """Canonical constraint specs — an API to build the cost function from plugins.
 
-The default fast path (the monolithic incremental calculator) scores every
-canonical constraint at its default weight. This module is the optional path
-next to it: pick constraints one by one, change their weights, flip their
-hard/soft level, shape their cost, drop some, then pass the selection to
+A solve without ``constraints=`` scores every canonical constraint at its
+default weight. This module changes that: pick constraints one by one, change
+their weights, flip their hard/soft level, shape their cost, drop some, then
+pass the selection to
 ``solve(table, constraints=...)``, ``models.solve_request(request, constraints=...)``
 or ``DecomposedCalculator``.
 

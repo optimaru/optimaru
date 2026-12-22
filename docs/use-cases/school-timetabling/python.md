@@ -44,8 +44,8 @@ for lesson in result["lessons"]:
 `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`,
 `on_new_best`, `config` (a `SolverConfig`, or `models.SolveConfig(...).to_core()`) and
 `constraints` (below). `config.cost.weights` (a `st.ObjectiveWeights` keyed by the soft
-constraint names; the model itself carries no weights) changes the soft weights of the
-default fast path; pass the same `weights=` to `convert_solution` so that `objective_value`
+constraint names; the model itself carries no weights) changes the soft weights of a
+solve without `constraints=`; pass the same `weights=` to `convert_solution` so that `objective_value`
 uses them. A table whose lessons already hold slots is a warm start: `inject_solution`
 writes an earlier result (or another backend's) onto `converted.table`, and `solve` starts
 from it. The pydantic models live in `optimaru.school_timetabling.models`.
@@ -58,7 +58,7 @@ from it. The pydantic models live in `optimaru.school_timetabling.models`.
 (`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
 `full_assert`, `solver_parameters`) and this use case's three more: `mode` (`"canonical"`, the
 default, or `"quickstart"`, which solves the [quickstart model](#quickstart-mode-modequickstart)),
-`weights` (the fast path's soft weights by constraint name, canonical model only) and
+`weights` (the soft weights by constraint name for a solve without `constraints=`, canonical model only) and
 `initial_solution` (an earlier `TimetableResultModel`, or any `{"lessons": [...]}` whose lessons
 carry a `course_id` and a `slot`). It converts the problem, writes the starting solution onto it
 (`inject_solution`), solves with `solve`, and returns a `models.TimetableResultModel`, the same
@@ -135,10 +135,11 @@ seven terms are named `room_conflict_cost`, `teacher_conflict_cost`,
 
 ## Plugin constraint assembly (`constraints=`)
 
-The default cost function is the monolithic incremental calculator (fast
-path), which scores every constraint above. Passing `constraints=` switches to
-the **plugin path** next to it: pick constraints per component, change their
-weights, move them between hard and soft and drop some.
+A solve scores every constraint above at its default weight. `constraints=`
+changes that: pick constraints per component, change their weights, move them
+between hard and soft and drop some. Both score on the same components at the
+same speed, and a seeded solve with `get_constraints()` ends on the timetable
+of the default solve of the same length.
 
 ```python
 from optimaru import school_timetabling as st
@@ -180,8 +181,8 @@ Rules:
 
 - Every spec and `add` take the five knobs: `weight` (None = the component
   default: 1 for hard, 20/3/30/10/5/1 for the soft ones — never
-  `config.cost.weights` or a request's `weights`, which belong to the fast path and
-  must stay at the defaults next to `constraints=`),
+  `config.cost.weights` or a request's `weights`, which belong to a solve
+  without `constraints=` and must stay at the defaults next to it),
   `level` (None keeps the default level, otherwise "hard" or "soft", or a
   `Level`; this use case has no medium level, so "medium" raises `ValueError`),
   `exponent` (sign-preserving power shaping) and the keyword-only `offset`
@@ -200,7 +201,7 @@ Rules:
   `"<name>#2"`); `st.DecomposedCalculator.add` adds another instance too. Every pick also takes `offset` / `clip`; `offset=0` is the plain
   shaping. Each repeated pick carries its own level: `[TeacherGapCost(), TeacherGapCost(level="hard",
   offset=2)]` charges every gap on soft and the gaps beyond two on hard.
-- The default assembly matches the monolithic score **bit for bit** (gated by
+- The default assembly matches the full recompute **bit for bit** (gated by
   `tests/school_timetabling/test_constraints.py` and the C++ `st_canonical_plugin_test`).
 - `penalties` in the result (`convert_solution`, `solve_request`) are always the canonical rescore (raw
   soft counts, independent of the assembly); `objective_value` uses the
@@ -232,21 +233,8 @@ Rules:
   component default 1, cheap enough to drop a lesson to save one gap. Do not
   use `stop_at_first_feasible` with this assembly: a solution that drops
   everything is hard 0 too and the search would stop there.
-- The plugin path is single-start (`parallel_solver_count` is ignored; a
-  caller-owned calculator cannot be cloned). When performance comes first, keep
-  the default fast path.
-- Thanks to structural optimisations (compiled delta groups for the per-slot
-  family, shared projections for the teacher-mask family), the plugin path
-  runs at a quarter to two thirds of the monolith's steps per second; the rest
-  of the gap is the fixed cost of the generic assembly dispatch. Measured on
-  the track-2 schools (`gen_canonical.py` in
-  `benchmarks/school-timetabling/cpsat/school_timetabling_cpsat/`) with
-  one thread and seeds 1 to 3 (S and M 2 million steps, L 4 million, where
-  both paths end feasible), the assembly's median rate was 46% of the
-  monolith's on S, 62% on M and 37% on L, and one seed alone ranged from 25%
-  (M, seed 1) to 71% (L, seed 1). The rate of both paths moves with the
-  search, and the two paths do not search alike, so compare them over several
-  seeds.
+- A solve with `constraints=` is single-start (`parallel_solver_count` is ignored; a
+  caller-owned calculator cannot be cloned).
 
 ## Names and weights
 
@@ -255,16 +243,16 @@ Rules:
   hard, not flippable), so `list_constraints()` holds 17 names.
 - The C++ registry names are the struct names (`teacherGapCost`).
 - The canonical model carries no weights; `weight=None` is the component
-  default everywhere. The fast path's `st.ObjectiveWeights` /
+  default everywhere. `st.ObjectiveWeights` /
   `st.SolverConfig.cost.weights` / a request's `weights` / `models.ObjectiveWeightsModel`
   are keyed by the soft constraint names (`teacher_gap_cost`, ...) and take
   any finite number >= 0 (a bool, NaN, infinity or a negative weight raises,
   as for a constraint pick's weight). A soft constraint added to the catalog
-  gets its `ObjectiveWeights` field when it goes onto the default path
+  gets its `ObjectiveWeights` field when it is turned on by default
   ([extending.md](extending.md), step 5). Until then it solves with
-  `constraints=` at its pick's weight, the default path does not score it
-  (`objective_value` weighs it at its component default), and a request's `weights`
-  and `models.ObjectiveWeightsModel` refuse another value for it.
+  `constraints=` at its pick's weight and without at its component default,
+  and a request's `weights` and `models.ObjectiveWeightsModel` refuse another
+  value for it.
 - `Timetable.penalties` keys are the soft constraint names; partial
   timetabling reports `unassigned_lessons_cost`.
 - `st.constraint_costs(table)` is the per-constraint surface;
@@ -329,5 +317,5 @@ A request that sets a field which acts only through a cost, while its constraint
 every such cost out, is refused with `ValueError` naming the field and the costs to add;
 a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
 and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request` with `constraints=`; the
-default fast path scores every cost); a compiled problem is solved as given.
+It is checked where the input is the JSON model (`solve_request` with `constraints=`; a
+solve without it scores every cost); a compiled problem is solved as given.

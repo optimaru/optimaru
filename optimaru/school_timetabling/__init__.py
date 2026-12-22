@@ -21,9 +21,8 @@ returns it, and `convert_solution` turns the result back into the canonical
 problem with the settings of one solve) and returns a `models.TimetableResultModel`;
 `with_initial_solution(request, result)` resumes from an earlier result.
 
-The cost function defaults to the monolithic incremental calculator (fast path, every
-constraint at its default weight; `config.cost.weights` re-weights the soft ones);
-``constraints=`` picks it instead (see `optimaru.school_timetabling.constraints`)::
+The cost function is the default constraints (each at its default weight;
+`config.cost.weights` re-weights the soft ones); ``constraints=`` picks it instead (see `optimaru.school_timetabling.constraints`)::
 
     from optimaru.school_timetabling.constraints import TeacherGapCost, get_constraints
 
@@ -154,7 +153,7 @@ __all__ = [
 
 
 def _check_selection_weights(constraints, weights) -> None:
-    """Refuse fast-path soft weights other than the defaults next to a selection: a selection carries its own.
+    """Refuse `config.cost.weights` other than the defaults next to a selection: a selection carries its own.
 
     `weights` is a `ObjectiveWeights` (`config.cost.weights`), or None.
     """
@@ -162,7 +161,7 @@ def _check_selection_weights(constraints, weights) -> None:
         return
     if _soft_weights(weights) != _soft_weights():
         raise ValueError(
-            "weights / config.cost.weights apply to the default fast path only; with constraints=, give each pick its weight"
+            "weights / config.cost.weights apply to a solve without constraints= only; with it, give each pick its weight"
         )
 
 
@@ -195,8 +194,8 @@ def solve(
     `optimaru.school_timetabling.constraints`): a list of specs, such as
     ``get_constraints([...])``; only the listed constraints are scored, an empty list
     raises ValueError, and a constraint picked several times is one instance per pick.
-    None keeps the monolithic incremental calculator's fast path, which scores every
-    constraint at its default weight (the soft ones at ``config.cost.weights``). With a
+    None takes the default set: every constraint at its default weight (the soft
+    ones at ``config.cost.weights``). With a
     selection the search runs on the assembled `DecomposedCalculator`: a pick's
     ``weight=None`` is the component default (``config.cost.weights`` must then stay at
     the defaults: ValueError otherwise), and the search is single-start

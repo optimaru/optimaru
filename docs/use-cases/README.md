@@ -133,8 +133,8 @@ is not changed. What comes back:
   request's own fields under another name. A school timetabling request,
   `TimetableRequest`, holds the problem as a `TimetableProblemModel` and has three
   more fields: `mode` (`"canonical"` or `"quickstart"`, the approximate model of
-  `optimaru.school_timetabling.quickstart`), `weights` (the fast path's soft
-  weights) and `initial_solution`; its compiled problem is the `Timetable` that
+  `optimaru.school_timetabling.quickstart`), `weights` (the soft weights
+  of a solve without `constraints=`) and `initial_solution`; its compiled problem is the `Timetable` that
   `convert_problem` builds from the problem dict.
 
 `Solver(config).solve(problem)` and `solve_with_constraints(problem, picks)`
@@ -604,8 +604,8 @@ optimaru/<use case>/
         │   ├── calculation/
         │   │   ├── score_calculator.*   full (reference) score
         │   │   └── incremental_calculator.*
-        │   │                        only school timetabling: what its default
-        │   │                        solve scores on
+        │   │                        only school timetabling: its quickstart
+        │   │                        model
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;
