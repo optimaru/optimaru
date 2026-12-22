@@ -24,7 +24,7 @@
 #include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
 #include "optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp"
-#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"
 #include "optimaru/utils/random.hpp"
 

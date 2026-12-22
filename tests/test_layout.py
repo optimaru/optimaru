@@ -63,13 +63,17 @@ def test_cpp_draws_are_portable():
 def test_the_engine_top_level_holds_the_solver_and_folders():
     """core/optimaru/ keeps the solver, its settings and its config at the top; everything
     else is in a folder per step of a solve (construct/, solution/, stop/, perturbation/, move/,
-    score/, accept/) or beside the loop (analysis/, python/, utils/, testing/), as the README's
-    engine tree shows."""
+    score/, accept/) or beside the loop (select/, analysis/, python/, utils/, testing/), as the README's
+    engine tree shows. A folder is added or moved here on purpose only."""
     tracked = subprocess.run(["git", "ls-files", "core/optimaru"], cwd=ROOT, capture_output=True, text=True)
     if tracked.returncode != 0:
         pytest.skip("not a git checkout")
     top = {path.split("/")[2] for path in tracked.stdout.splitlines() if path.count("/") == 2}
     assert top == {"solver.hpp", "settings.hpp", "solver_config.hpp"}, top
+    folders = {path.split("/")[2] for path in tracked.stdout.splitlines() if path.count("/") > 2}
+    steps = {"construct", "solution", "stop", "perturbation", "move", "score", "accept"}
+    beside = {"select", "analysis", "python", "utils", "testing"}
+    assert folders == steps | beside, folders
 
 
 def test_a_use_case_keeps_only_its_sources_under_cpp():

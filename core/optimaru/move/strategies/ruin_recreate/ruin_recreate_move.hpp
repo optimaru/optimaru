@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "optimaru/solution/solution_traits.hpp"
-#include "optimaru/move/select/scheme.hpp"
+#include "optimaru/select/scheme.hpp"
 #include "optimaru/solution/element_index.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"

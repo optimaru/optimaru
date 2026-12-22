@@ -40,7 +40,7 @@
 #include "optimaru/move/strategies/ruin_recreate/ruin/pool.hpp"
 #include "optimaru/move/strategies/ruin_recreate/paired_ruin_recreate_move.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin_recreate_move.hpp"
-#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/move/strategies/strategies.hpp"
 #include "optimaru/stop/stop_condition.hpp"
 #include "optimaru/utils/worker_threads.hpp"

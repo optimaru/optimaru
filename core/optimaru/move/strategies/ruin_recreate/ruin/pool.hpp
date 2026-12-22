@@ -14,7 +14,7 @@
 #include "optimaru/move/strategies/ruin_recreate/ruin/route.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/sisr.hpp"
 #include "optimaru/move/strategies/ruin_recreate/ruin/worst.hpp"
-#include "optimaru/move/select/schemes.hpp"
+#include "optimaru/select/schemes.hpp"
 #include "optimaru/settings.hpp"
 
 namespace optimaru {

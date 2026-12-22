@@ -560,14 +560,14 @@ Documentation site:
   Container loading's `PackingCache` moved out of `cl/score/packing.cpp` into
   `packing_cache.hpp`/`.cpp`. No code changed.
 - **Engine layout follows the solve.** The folders of `core/optimaru/` are now the steps of
-  `docs/how-it-solves.md`, one to one: `construct/` (it also holds `placement.hpp`, the one
+  `docs/how-it-solves.md`: `construct/` (it also holds `placement.hpp`, the one
   element at its best place, formerly in `insert/`), `solution/`, `stop/`, `perturbation/`
   (`stagnation_kick.hpp`, formerly `search/perturbation/`), `move/`, `score/` and `accept/`.
-  `move/` replaces `search/` and the top-level `select/`: `move_table.hpp`; `strategies/`, with
+  `move/` replaces `search/`: `move_table.hpp`; `strategies/`, with
   `strategies/ruin_recreate/` holding the destroy-repair moves, `ruin/` (formerly `search/ruin/`)
   and `recreate/` (`repair.hpp`, `repair_pool.hpp`, formerly in `insert/`); `custom/`
-  (`operators.hpp`, `move_extension.hpp`); `small/` (formerly `search/moves/`, with
-  `move_mix.hpp` and `move_draw.hpp`); and `select/`. `score/` keeps the score and its levels at
+  (`operators.hpp`, `move_extension.hpp`); and `small/` (formerly `search/moves/`, with
+  `move_mix.hpp` and `move_draw.hpp`). `select/` stays where it was. `score/` keeps the score and its levels at
   its root, `score/calculation/` holds `Objective` and `DecomposedObjective`, and
   `score/constraint/` the constraint bases, their helpers, `cost_shaping.hpp`,
   `disruption_cost.hpp` and the assembly. `placement_analysis.hpp` is
@@ -581,7 +581,7 @@ Documentation site:
   `search/ruin/` is `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is
   `move/strategies/` (the ruin-and-recreate moves, `ruin_recreate_step.hpp` and
   `paired_ruin_recreate_move.hpp` in its `ruin_recreate/`), `search/perturbation/` is
-  `perturbation/`, `select/` is `move/select/`, `score/objective.hpp` and
+  `perturbation/`, `score/objective.hpp` and
   `score/decomposed_objective.hpp` are in `score/calculation/`, and the other moved
   `score/*.hpp` (the constraint bases, their helpers, `cost_shaping.hpp`, `disruption_cost.hpp`,
   `constraint_assembly.hpp`, `constraint_metadata.hpp`) are in `score/constraint/`.
