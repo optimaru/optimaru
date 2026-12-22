@@ -16,7 +16,7 @@ namespace fp {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so every level is computed in
 // int64, exactly. The medium weights are in
 // medium units; toEngineScore folds the medium level (kMediumFold).
@@ -32,13 +32,13 @@ static_assert(kMaxEndWeight == MaxEndTimeCost::kDefaultWeight &&
                       kAfterIdealEndWeight == AfterIdealEndTimeCost::kDefaultWeight &&
                       kUnassignedWeight == UnassignedJobsCost::kDefaultWeight &&
                       kMakespanWeight == SquaredMakespanCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 static_assert(MaxEndTimeCost::kDefaultLevel == optimaru::Level::Hard &&
                       OperatorCleaningConflictCost::kDefaultLevel == optimaru::Level::Hard &&
                       AfterIdealEndTimeCost::kDefaultLevel == optimaru::Level::Medium &&
                       UnassignedJobsCost::kDefaultLevel == optimaru::Level::Medium &&
                       SquaredMakespanCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator scores each term on its default "
+              "the full recompute scores each term on its default "
               "level");
 
 }  // namespace

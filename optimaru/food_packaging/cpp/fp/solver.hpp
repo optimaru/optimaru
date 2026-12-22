@@ -27,7 +27,7 @@ void assignMissingOperators(PackagingSchedule& schedule);
 bool improveOperatorAssignment(PackagingSchedule& schedule);
 
 // Thin domain-side wrapper around the generic engine in core/optimaru/. It
-// wires up the incremental score calculator and delegates the job-list
+// scores on the default constraint assembly and delegates the job-list
 // variable to optimaru::Solver<PackagingSchedule> with the engine's sequence
 // moves (relocate/swap/2-opt/or-opt/tail-swap) and adaptive
 // ruin-and-recreate (ALNS) enabled.
@@ -131,9 +131,9 @@ public:
 
         // New-best callback with the hard/medium/soft score, in the same levels
         // as the final schedule.score of the solve() overload in use: the
-        // default path decodes the engine score (exact while |soft| < 10^10,
-        // the range in which the fold keeps the level order); the plugin path
-        // reads the calculator's three levels before the medium fold, so a
+        // default solve decodes the engine score (exact while |soft| < 10^10,
+        // the range in which the fold keeps the level order); a solve with an assembly of the
+        // caller's reads the calculator's three levels before the medium fold, so a
         // soft total of 10^10 or more stays on soft there. With multiple
         // legs/starts, step counts restart per leg and only worker 0 reports.
         std::function<void(std::int64_t, const Score&)> on_new_best;
@@ -161,7 +161,7 @@ public:
     //
     // Two knobs do not apply on this path: parallel_solver_count and
     // operator_rounds. Both need a fresh calculator per start / per leg, and a
-    // caller-owned assembly cannot be cloned; the plugin path runs one leg,
+    // caller-owned assembly cannot be cloned; this overload runs one leg,
     // one start, with the same move mix, nearby selection and ALNS kicks.
     void solve(PackagingSchedule& schedule,
                optimaru::DecomposedObjective<PackagingSchedule>& calculator);

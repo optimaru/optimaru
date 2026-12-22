@@ -6,7 +6,7 @@ Assigns packaging jobs (Job) to production lines (Line) **in order** — every p
 inserts a cleanup time that depends on the previous product, and the cleaning windows of
 lines run by the same operator must not overlap.
 
-- `optimaru/food_packaging/cpp/` — domain + constraints (full/incremental) + solver wrapper + demo/tests.
+- `optimaru/food_packaging/cpp/` — domain + constraints + solver wrapper + demo/tests.
   Uses the engine in `core/optimaru/` (header-only) as-is. `optimaru/food_packaging/cpp/fp/score/constraint/` holds
   one component per constraint (`max_end_time_cost.hpp`, `after_ideal_end_time_cost.hpp`,
   `squared_makespan_cost.hpp`, `operator_cleaning_conflict_cost.hpp`,
@@ -44,7 +44,7 @@ Python names are those of the pydantic mirror, `optimaru.food_packaging.models`.
 |---|---|
 | Job order: `LineModel.job_ids` (decision) | an ordered list of jobs per line, the engine's sequence shape. Jobs in no list are unassigned; the engine sees them as one more list, the unassigned pool |
 | Operator: `LineModel.operator_id` (decision) | reassigned by the solver wrapper with hill climbing between engine legs (alternating optimization) |
-| Job times: `JobModel.start_cleaning_date_time` / `start_production_date_time` / `end_date_time`, and `line_id` (derived output) | derived from list positions, O(length) incremental recompute per line |
+| Job times: `JobModel.start_cleaning_date_time` / `start_production_date_time` / `end_date_time`, and `line_id` (derived output) | derived from list positions; a changed line is walked once for all constraints |
 | Pinning: `JobModel.pinned` | a pinned job keeps its line and position; the pinned jobs of a line must be its prefix, which is hidden from the engine view |
 | Score: `score_hard` / `score_medium` / `score_soft` | three levels, hard / medium / soft; internally `engine.soft = medium * 10^10 + soft`, the domain's medium fold (see the domain header comments) |
 
@@ -119,7 +119,7 @@ global total).
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=food_packaging && cmake --build build -j4
 ./build/food_packaging/fp_test          # constraint hand checks + incremental==full + ScoreChecks::Full + demo feasible
-./build/food_packaging/fp_plugin_test   # plugin assembly == monolith, raw costs by hand, catalog, medium knobs
+./build/food_packaging/fp_plugin_test   # default assembly == full recompute, raw costs by hand, catalog, medium knobs
 ./build/food_packaging/fp_demo [sec]    # the demo plant (5 lines, 100 jobs), default 10 s
 
 OPTIMARU_USE_CASES=food_packaging uv sync && uv run pytest -q tests/food_packaging
@@ -164,7 +164,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

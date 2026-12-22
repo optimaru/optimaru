@@ -19,53 +19,70 @@ namespace fp {
 // Global rather than a unit constraint on the pool list, even though this domain
 // models the unassigned pool as one extra list: a job can also be in NO list
 // at all (that is the state a solution starts in, before the construction
-// heuristic runs), and the monolithic calculator counts it exactly the same
-// way. "Not on a line" is therefore the condition, and it is not a property of
-// any single unit.
+// heuristic runs), and the full recompute counts it exactly the same way. "Not on a line" is
+// therefore the condition, and it is not a property of any single unit.
 //
-// It keeps the assigned minutes per line unit, so a touched list costs
-// O(its jobs) and the total is one subtraction.
-struct UnassignedJobsCost final : FpGlobalConstraint {
+// It keeps the minutes each line produces, read off the line's shared walk
+// (detail::LineTimes), so a touched list costs one subtraction.
+struct UnassignedJobsCost final : detail::LineTimesGlobal {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Medium;
 
     explicit UnassignedJobsCost(double weight = kDefaultWeight)
-        : FpGlobalConstraint("unassignedJobsCost", weight, kDefaultLevel) {}
+        : detail::LineTimesGlobal("unassignedJobsCost", weight, kDefaultLevel) {}
 
     void reset(const PackagingSchedule& schedule,
                const std::vector<std::vector<int>>& /*members_per_unit*/) override {
-        detail::requirePrepared(schedule);
-        totalMinutes_ = 0;
-        for (const Job& job : schedule.jobs) totalMinutes_ += job.durationMinutes;
-        assignedPerLine_.assign(schedule.lineCount(), 0);
-        assignedMinutes_ = 0;
-        for (int line = 0; line < schedule.lineCount(); ++line) {
-            assignedPerLine_[line] = minutesOn(schedule, line);
-            assignedMinutes_ += assignedPerLine_[line];
-        }
+        times_->prepare(schedule);
+        notOnLines_ = 0;
+        for (const Job& job : schedule.jobs) notOnLines_ += job.durationMinutes;
+        perLine_.assign(static_cast<std::size_t>(schedule.lineCount()), 0);
+        for (int line = 0; line < schedule.lineCount(); ++line) take(line);
     }
-
     void on_unit_changed(const PackagingSchedule& schedule, int unit,
                          const std::vector<int>& /*members*/) override {
-        if (detail::isPool(schedule, unit)) return;  // the pool is "not on a line" either way
-        const std::int64_t minutes = minutesOn(schedule, unit);
-        assignedMinutes_ += minutes - assignedPerLine_[unit];
-        assignedPerLine_[unit] = minutes;
+        if (!detail::isPool(schedule, unit)) take(unit);  // the pool is "not on a line"
     }
+    double cost() const override { return static_cast<double>(notOnLines_); }
 
-    double cost() const override { return static_cast<double>(totalMinutes_ - assignedMinutes_); }
+    // A move preview: the candidate lines' minutes in place of their current
+    // ones.
+    bool supports_preview() const override { return true; }
+    double preview_cost(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
+                        int count) const override {
+        return with(schedule, changes, count, [&](const optimaru::PreviewedUnit& change) {
+            return times_->holding(change.unit, *change.members).state.minutes;
+        });
+    }
+    bool supports_piecewise_preview() const override { return true; }
+    bool piecewise_preview_cost(const PackagingSchedule& schedule,
+                                const optimaru::PreviewedUnit* changes, int count,
+                                double& out) const override {
+        out = with(schedule, changes, count, [&](const optimaru::PreviewedUnit& change) {
+            return times_->candidate(change.unit, change.pieces, change.piece_count).state.minutes;
+        });
+        return true;
+    }
 
 private:
-    static std::int64_t minutesOn(const PackagingSchedule& schedule, int line) {
-        std::int64_t minutes = 0;
-        for (int jobIndex : detail::jobsOfUnit(schedule, line))
-            minutes += schedule.jobs[jobIndex].durationMinutes;
-        return minutes;
+    void take(int line) {
+        const std::int64_t minutes = times_->current(line).state.minutes;
+        notOnLines_ -= minutes - perLine_[line];
+        perLine_[line] = minutes;
+    }
+    template <typename MinutesOf>
+    double with(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
+                int count, MinutesOf&& minutesOf) const {
+        std::int64_t total = notOnLines_;
+        for (int i = 0; i < count; ++i) {
+            if (detail::isPool(schedule, changes[i].unit)) continue;
+            total -= minutesOf(changes[i]) - perLine_[changes[i].unit];
+        }
+        return static_cast<double>(total);
     }
 
-    std::int64_t totalMinutes_ = 0;
-    std::int64_t assignedMinutes_ = 0;
-    std::vector<std::int64_t> assignedPerLine_;
+    std::int64_t notOnLines_ = 0;
+    std::vector<std::int64_t> perLine_;  // minutes each line produces
 };
 
 }  // namespace fp

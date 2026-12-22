@@ -1,7 +1,7 @@
 // Plugin-assembly (fp/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 200 random list
+//       reproduces the full recompute bit-for-bit on 200 random list
 //       layouts (unassigned jobs included)
 //   (b) incremental score == full recompute across 1500 random sequence moves
 //       driven through the engine's Editor protocol (plugin path)
@@ -84,10 +84,10 @@ void randomizeLists(PackagingSchedule& s, std::mt19937_64& rng, double poolRate)
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 30);
     ScoreCalculator::prepare(s);
 
@@ -100,11 +100,11 @@ void verifyAssemblyParity() {
     for (int round = 0; round < rounds; ++round) {
         randomizeLists(s, rng, /*poolRate*/ 0.10);
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score recomputed = ScoreCalculator::score(s);
+        if (!sameScore(plugin, recomputed)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), recomputed.str().c_str());
             }
         }
     }
@@ -190,10 +190,10 @@ void verifyIncremental(const std::vector<int>& operators = {}) {
 
 // -------------------------------------------------------------------------
 // (c) constraint_totals(): the per-constraint breakdown adds up, and each
-// component isolates exactly its own term of the monolithic breakdown.
+// component isolates exactly its own term of the full recompute's breakdown.
 // -------------------------------------------------------------------------
 void verifyConstraintTotals() {
-    std::printf("== (c) Per-component totals vs the monolithic breakdown ==\n");
+    std::printf("== (c) Per-component totals vs the full recompute's breakdown ==\n");
     PackagingSchedule s = generateDemoData(/*lines*/ 4, /*jobs*/ 24);
     ScoreCalculator::prepare(s);
     std::mt19937_64 rng(5);
@@ -348,7 +348,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -597,8 +597,8 @@ void verifyMediumLevel() {
     PackagingSchedule s = handSchedule(1);
     addLine(s, 0, {{PA_S, 200, 200, BIG}, {PA_S, 150, 250, BIG}});
     addJob(s, {PB, 50});
-    const Score monolithic = ScoreCalculator::score(s);
-    check(sameScore(monolithic, Score{0, -150, -122500}),
+    const Score recomputed = ScoreCalculator::score(s);
+    check(sameScore(recomputed, Score{0, -150, -122500}),
           "the hand schedule: 0hard/-150medium/-122500soft");
 
     {
@@ -610,9 +610,9 @@ void verifyMediumLevel() {
         check(engine.hard == 0 &&
                       engine.soft == -122500.0 - 150.0 * static_cast<double>(kMediumUnit),
               "default: medium folded into soft x 10^10");
-        const optimaru::Score adapter = toEngineScore(monolithic);
+        const optimaru::Score adapter = toEngineScore(recomputed);
         check(engine.hard == adapter.hard && engine.soft == adapter.soft,
-              "default: the fold equals the monolithic Score adapter");
+              "default: the fold equals the full recompute's Score adapter");
         check(levelsAre(calculator.level_scores(), 0, -150.0, -122500.0),
               "levelScores() reports the unfolded levels");
     }

@@ -3,7 +3,6 @@
 
 add_library(fp_core
     fp/score/calculation/score_calculator.cpp
-    fp/score/calculation/incremental_calculator.cpp
     fp/solver.cpp
     fp/model/demo_data.cpp
 )
@@ -21,7 +20,7 @@ target_compile_options(fp_test PRIVATE -Wall -Wextra)
 
 # Plugin-assembly path (fp/constraints.hpp): the same constraints decomposed into
 # one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the monolithic calculators.
+# bit-for-bit against the full recompute.
 add_executable(fp_plugin_test ${OPTIMARU_TESTS_DIR}/food_packaging/cpp/fp_plugin_test.cpp)
 target_link_libraries(fp_plugin_test PRIVATE fp_core)
 target_compile_options(fp_plugin_test PRIVATE -Wall -Wextra)

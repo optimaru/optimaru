@@ -62,7 +62,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` must score the same as the default solve."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -256,9 +256,9 @@ def test_the_medium_level_folds_into_soft():
     raw = fp.constraint_costs(schedule)
     assert raw["after_ideal_end_time_cost"]["costs"] == [100.0, 0.0]  # the line, then the pool
     assert raw["unassigned_jobs_cost"]["costs"] == [50.0]  # global: one total
-    monolithic = fp.calculate_score(schedule)
-    assert (monolithic.hard, monolithic.medium, monolithic.soft) == (0, -150, -122500)
-    soft = monolithic.soft
+    recomputed = fp.calculate_score(schedule)
+    assert (recomputed.hard, recomputed.medium, recomputed.soft) == (0, -150, -122500)
+    soft = recomputed.soft
     assert score(raw) == (0, soft - 150 * MEDIUM_UNIT)
     others = [spec for spec in get_constraints() if spec.name != "after_ideal_end_time_cost"]
     assert score(raw, [*others, AfterIdealEndTimeCost(level="hard")]) == (-100, soft - 50 * MEDIUM_UNIT)

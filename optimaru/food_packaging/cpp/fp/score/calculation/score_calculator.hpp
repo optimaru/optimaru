@@ -27,7 +27,7 @@ struct ConstraintBreakdown {
 };
 
 // The food-packaging constraints recomputed from scratch over
-// the job lists — the reference the incremental calculator is verified
+// the job lists — the reference the default assembly is verified
 // against.
 //
 // Constraints (hard / medium / soft, all penalize), the default assembly of

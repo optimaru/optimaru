@@ -10,23 +10,14 @@ namespace fp {
 // jobs of max(0, end - maxEndTime), so 0 = every job on the line ends by its
 // deadline. Unassigned jobs are silent here; unassignedJobsCost is the term
 // that prices them.
-struct MaxEndTimeCost final : detail::PerLineConstraint {
+struct MaxEndTimeCost final : detail::LineTimesConstraint<MaxEndTimeCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit MaxEndTimeCost(double weight = kDefaultWeight)
-        : detail::PerLineConstraint("maxEndTimeCost", weight, kDefaultLevel) {}
-    double cost(const PackagingSchedule& schedule, int unit,
-                const std::vector<int>& /*members*/) const override {
-        if (detail::isPool(schedule, unit)) return 0.0;
-        std::int64_t late = 0;
-        detail::walkChain(schedule, unit, detail::jobsOfUnit(schedule, unit),
-                          [&](int jobIndex, Minutes /*startCleaning*/, Minutes /*startProduction*/,
-                              Minutes end) {
-                              const Job& job = schedule.jobs[jobIndex];
-                              if (job.maxEndTime < end) late += end - job.maxEndTime;
-                          });
-        return static_cast<double>(late);
+        : detail::LineTimesConstraint<MaxEndTimeCost>("maxEndTimeCost", weight, kDefaultLevel) {}
+    static std::int64_t of(const Line& /*line*/, const detail::LineTimes::State& times) {
+        return times.pastMaxEnd;
     }
 };
 
