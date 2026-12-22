@@ -310,8 +310,8 @@ Then, in a real use case:
 
 Each use case also has a worked example in its own files, `docs/use-cases/<slug>/extending.md`
 ([bed allocation's](docs/use-cases/bed-allocation/extending.md), for one): a constraint changed
-from Python, then a new one written as a component, tested, made cheaper per move and moved to the
-default fast path, with the steps per second measured at each stage.
+from Python, then a new one written as a component, tested, made cheaper per move and turned on by
+default, with the steps per second measured at each stage.
 [`CONTRIBUTING.md`](CONTRIBUTING.md) has the setup and the rules for a pull request, and
 [`docs/extending.md`](docs/extending.md) the full contracts. Coming from another solver or modeling
 tool? [`docs/coming-from-another-solver.md`](docs/coming-from-another-solver.md) maps its concepts

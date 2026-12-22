@@ -368,18 +368,13 @@ A use case is the same code in fixed places. For a use case `<uc>` with the C++ 
 | `LevelLoadMove` and `add_move_operator` | `optimaru/<uc>/cpp/<ns>/move/custom/`, registered in `registerMoves()` in `solver.cpp`, with a switch in the `custom_moves` group (`optimaru/_config.py`) |
 | the checks in `main()` | `tests/<uc>/cpp/<ns>_plugin_test.cpp` and `tests/<uc>/test_constraint_specs.py` |
 
-A constraint on by default also goes into the use case's hand-written default calculators
-(`score/calculation/score_calculator.cpp`, `score/calculation/incremental_calculator.cpp`), which `solve()` without picks
-uses; its plugin test checks that both agree. Vehicle routing, task assigning, employee
-scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment,
-max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew
-scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility
-location and bed allocation have no incremental calculator: every solve scores on the
-constraint assembly, so a weight above 0 turns the constraint on (those with a full recompute
-also add it there, the reference their plugin test compares with). The full list is in
-[Extending a use case](extending.md), and `docs/use-cases/<slug>/extending.md` walks through
-these steps in one use case's real files, from a Python pick to a constraint that is on by
-default ([bed allocation's](use-cases/bed-allocation/extending.md), for one).
+A constraint with a weight above 0 is on by default, because every solve scores on the constraint
+assembly. It also goes into the use case's full recompute
+(`score/calculation/score_calculator.cpp`), the reference its plugin test compares the assembly
+with. The exceptions are in [Extending a use case](extending.md), and
+`docs/use-cases/<slug>/extending.md` walks through these steps in one use case's real files, from a
+Python pick to a constraint that is on by default
+([bed allocation's](use-cases/bed-allocation/extending.md), for one).
 
 ## Measured
 

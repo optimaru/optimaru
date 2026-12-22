@@ -12,7 +12,7 @@ a constraint written as one plain function, checked, then made incremental, a
 global constraint, and a move, each step measured. To see a cost added from start to
 finish in one use case, read that use case's `use-cases/<slug>/extending.md`
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one): it takes a new
-constraint from a pick in Python to the default fast path in six steps and measures
+constraint from a pick in Python to every default solve in six steps and measures
 the steps per second at each.
 
 A problem that is none of the use cases does not need C++ at first:
@@ -40,8 +40,8 @@ Python then picks it: `solve(problem, constraints=get_constraints([..., MyRuleCo
 It also shows in the rows of `recommend_placements` and `explain_placements` with no step of its
 own: they score the same objective `constraint_costs` builds
 ([`placement_binding.hpp`](../core/optimaru/python/placement_binding.hpp)).
-A cost that should be **on by default** adds one more step, the fast path
-([step 4](#4-default-fast-path-on-by-default-costs-only)).
+A cost that should be **on by default** adds one more step, the full recompute
+([step 4](#4-the-full-recompute-on-by-default-costs-only)).
 
 **Only a move:**
 
@@ -78,7 +78,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The fast default-path calculators | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp`, `incremental_calculator.cpp` (vehicle routing, task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility location and bed allocation have no incremental calculator: every solve scores on the constraint assembly) |
+| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Food packaging, order picking, pickup-delivery and school timetabling still have an `incremental_calculator.cpp` next to it that their default solve scores on; every other use case solves on the constraint assembly |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -864,33 +864,19 @@ off this assembly. You then choose between two kinds of constraint:
 parameters, built by the constraint factory in its `bindings.cpp`. Its guide describes
 that variant.)
 
-### 4. Default fast path (on-by-default costs only)
+### 4. The full recompute (on-by-default costs only)
 
-In a use case that still has an incremental calculator, `solve()` without picks
-scores with the hand-written monolithic calculators, `score_calculator.cpp` and
-`incremental_calculator.cpp`, not with the plugin assembly. Add the same raw cost to both,
-multiplied by the component's `kDefaultWeight` (read the constant; don't copy the number).
-`<ns>_plugin_test` checks that the default assembly and the monolithic
-calculators agree bit for bit, so it fails until both sides match. Vehicle
-routing, task assigning, employee scheduling, knapsack, box sizing, bin
-packing, assembly line balancing, quadratic assignment, max-cut,
-semiconductor scheduling, conference scheduling, tournament scheduling, flight crew
-scheduling, maintenance scheduling, sports league scheduling, meeting scheduling,
-facility location and bed allocation have no incremental calculator: every solve scores on the
-default assembly, so a cost there is on by default once it is in `defaultConstraints()` with
-`kDefaultWeight > 0`. All but vehicle routing keep their full recompute,
-`score_calculator.cpp`, as the reference the default assembly is checked
-against, so add the cost there too. The guides of
-[vehicle routing](use-cases/vehicle-routing/extending.md#5-turn-it-on-by-default),
-[task assigning](use-cases/task-assigning/extending.md#5-put-it-on-the-default-path),
-[employee scheduling](use-cases/employee-scheduling/extending.md#5-put-it-on-the-default-path),
-[knapsack](use-cases/knapsack/extending.md#5-put-it-on-the-default-path),
-[box sizing](use-cases/box-sizing/extending.md#5-put-it-on-the-default-path),
-[bin packing](use-cases/bin-packing/extending.md#5-put-it-on-the-default-path),
-[assembly line balancing](use-cases/assembly-line-balancing/extending.md#5-put-it-on-the-default-path),
-[quadratic assignment](use-cases/quadratic-assignment/extending.md#5-put-it-on-the-default-path)
-and [max-cut](use-cases/max-cut/extending.md#5-put-it-on-the-default-path)
-say what else that changes.
+`solve()` without picks scores on the default assembly, so a cost is on by default once it is in
+`defaultConstraints()` with `kDefaultWeight > 0`. Every use case but vehicle routing also keeps a
+full recompute, `score_calculator.cpp`, which gives the score of a finished solution and is the
+reference `<ns>_plugin_test` checks the default assembly against, bit for bit. Add the same raw
+cost there, multiplied by the component's `kDefaultWeight` (read the constant; don't copy the
+number): the test fails until both sides match.
+
+Food packaging, order picking, pickup-delivery and school timetabling still solve without picks on
+an incremental calculator of their own, `incremental_calculator.cpp`; there the cost goes into both
+calculators. Step 5 of a use case's extending guide
+([bed allocation's](use-cases/bed-allocation/extending.md), for one) says what else changes.
 
 ### 5. The Python spec
 
@@ -923,7 +909,7 @@ declares no defaults: they come from `constraint_info()`. Callers can now write
 
 - **C++ (`tests/<uc>/cpp/<ns>_plugin_test.cpp`).** A hand-calculated positive case
   and a zero case. Incremental equals full recompute on random moves with the
-  constraint picked. For an on-by-default cost, the monolith still agrees with
+  constraint picked. For an on-by-default cost, the full recompute still agrees with
   the plugin assembly.
 - **Python (`tests/<uc>/test_constraint_specs.py`).** Update the expected
   `list_constraints()` list and the `constraint_info()` rows. Add a case
@@ -1198,7 +1184,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in both monolithic calculators (vehicle routing has none; task assigning, employee scheduling, knapsack, box sizing, bin packing, assembly line balancing, quadratic assignment, max-cut, semiconductor scheduling, conference scheduling, tournament scheduling, flight crew scheduling, maintenance scheduling, sports league scheduling, meeting scheduling, facility location and bed allocation have the full recompute only)
+- [ ] if on by default: the same cost in the full recompute, `score_calculator.cpp` (vehicle routing has none; food packaging, order picking, pickup-delivery and school timetabling have an `incremental_calculator.cpp` to follow too)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

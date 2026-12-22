@@ -67,7 +67,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` must score the same as the default solve."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard
@@ -260,8 +260,8 @@ def test_the_medium_level_folds_into_soft():
         "project_delay_cost": [2.0],
         "makespan_cost": [3.0],
     }
-    monolithic = pjs.calculate_score(schedule)
-    assert (monolithic.hard, monolithic.medium, monolithic.soft) == (0, -2, -3)
+    recomputed = pjs.calculate_score(schedule)
+    assert (recomputed.hard, recomputed.medium, recomputed.soft) == (0, -2, -3)
     assert score(raw) == (0, -3 - 2 * MEDIUM_UNIT)
     others = [spec for spec in get_constraints() if spec.name != "project_delay_cost"]
     assert score(raw, [*others, ProjectDelayCost(level="hard")]) == (-2, -3)
@@ -388,7 +388,7 @@ def test_the_plugin_solve_reports_each_level_unfolded():
 @pytest.mark.parametrize(
     "run",
     [
-        pytest.param(lambda solver, schedule: solver.solve(schedule), id="monolithic"),
+        pytest.param(lambda solver, schedule: solver.solve(schedule), id="default"),
         pytest.param(
             lambda solver, schedule: solver.solve_with_constraints(schedule, get_constraints()),
             id="plugin",

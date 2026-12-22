@@ -5,7 +5,7 @@
 
 namespace pjs {
 
-// The project-job-scheduling constraints as one monolithic calculator.
+// The project-job-scheduling constraints as one full recompute.
 //
 // score does a full recompute — the reference the incremental
 // calculator is checked against (in the tests and under ScoreChecks::Full).

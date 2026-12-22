@@ -258,6 +258,9 @@ public:
             }
         }
         plan_fact_table();
+        // Without a unit constraint (every cost spans the units), a move has no
+        // cell to keep, save or put back: only the globals and contexts hear it.
+        units_idle_ = unit_constraints_.empty() && unit_change_globals_.empty();
         this->set_previews_changes(changes_can_be_previewed());
         this->set_previews_batches(this->previews_changes() && batches_can_be_previewed());
         globals_previewed_ = globals_serve_previews();
@@ -1755,11 +1758,19 @@ private:
     // marginal term; the rest fall back to a full unit re-cost.
     void touch_unit_member_changed(int unit, int entity, bool joined, bool notify_globals) {
         moved_since_reset_ = true;
-        save_unit_for_trial(unit);
+        if (!units_idle_) save_unit_for_trial(unit);
         for (SharedConstraintContext* context : member_change_contexts_) {
             context->on_member_changed(unit, entity, joined);
         }
         const std::vector<int>& m = members_[unit];
+        if (units_idle_) {
+            if (notify_globals) {
+                for (GlobalConstraint<Solution>* global : member_change_globals_) {
+                    global->on_member_changed(*solution_, unit, m, entity, joined);
+                }
+            }
+            return;
+        }
         if (rollback_active_) {
             // end_trial() puts the unit's cells and the totals back as they
             // were saved. The globals fold the inverse themselves, and so does
@@ -2886,6 +2897,7 @@ private:
     std::vector<int> dirty_unit_list_;
     bool trial_active_ = false;
     bool rollback_active_ = false;
+    bool units_idle_ = false;  // a move changes no unit's cost, sampled at reset
     std::vector<char> saved_units_;
     // preview_batch(): the changes that change something, and the units they
     // touch (batch_slot_[unit] = its place in batch_units_, or -1).

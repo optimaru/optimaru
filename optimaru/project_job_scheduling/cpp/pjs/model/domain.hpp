@@ -31,7 +31,7 @@ namespace pjs {
 // allocationCount * (maxDelay + maxDuration), far below those limits for any
 // realistic instance.
 //
-// The fold is declared ONCE, here: toEngineScore below packs the monolithic
+// The fold is declared ONCE, here: toEngineScore below packs the domain's
 // Score with it, and the MediumFoldOf<ProjectJobSchedule> specialization at
 // the end of this header hands the same constant to the decomposed
 // calculator, which keeps a separate medium accumulator. The medium
@@ -150,13 +150,12 @@ struct Job {
 // those jobs but never produces an out-of-range mode. -1 means unassigned
 // (neither a mode nor a delay).
 //
-// The dates are derived state: the score calculators recompute
-// predecessorsDoneDate/startDate/endDate in topological order (the
-// incremental calculator re-propagates only the successor subgraph of a
-// changed allocation). An unassigned allocation passes dates through with delay 0 / duration 0 and
-// contributes no resource usage. The fields below hold the last full recompute
-// (ScoreCalculator::score fills them; Solver::solve leaves them
-// consistent with the final assignment).
+// The dates are derived state: the full recompute derives
+// predecessorsDoneDate/startDate/endDate in topological order, and a solve
+// follows them through the successors of a changed allocation (ScheduleDates). An unassigned
+// allocation passes dates through with delay 0 / duration 0 and contributes no resource usage. The
+// fields below hold the last full recompute (ScoreCalculator::score fills them; Solver::solve
+// leaves them consistent with the final assignment).
 struct Allocation {
     std::string id;
     int job = 0;  // index into ProjectJobSchedule::jobs
@@ -236,7 +235,7 @@ struct ProjectJobSchedule {
 // range is the (delay x executionMode) grid. is_pinned:
 // SOURCE/SINK allocations are always pinned, STANDARD ones when the user
 // flags them. value_count reads maxModeCount, so ScoreCalculator::prepare must
-// have run (Solver::solve and both calculators call it).
+// have run (Solver::solve and ScoreCalculator call it).
 // ---------------------------------------------------------------------------
 template <>
 struct optimaru::SolutionTraits<pjs::ProjectJobSchedule> {

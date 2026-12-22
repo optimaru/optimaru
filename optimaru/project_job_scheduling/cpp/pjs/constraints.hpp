@@ -24,8 +24,7 @@ namespace pjs {
 // ---------------------------------------------------------------------------
 // The full constraint set at the components' default weights and levels
 // (kDefaultWeight / kDefaultLevel; constraint_info() reads them off this
-// assembly). It scores bit-for-bit like ScoreCalculator::score and
-// the monolithic incremental calculator.
+// assembly). It scores bit-for-bit like ScoreCalculator::score.
 //
 // `defaultConstraints()` hands the whole set back as a ConstraintAssembly,
 // so a caller states only what differs from it:

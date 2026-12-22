@@ -8,7 +8,7 @@
 #include <random>
 #include <utility>
 
-#include "pjs/score/calculation/incremental_calculator.hpp"
+#include "pjs/constraints.hpp"
 #include "pjs/move/custom/moves.hpp"
 #include "pjs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
@@ -149,10 +149,10 @@ void Solver::solve(ProjectJobSchedule& schedule) {
         return;
     }
 
-    ProjectJobSchedulingIncrementalScoreCalculator calculator;
-    // The final score below is the monolithic recompute, whose integral
-    // levels the fold decodes exactly (see domain.hpp), so each new best is
-    // reported decoded from the engine score.
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    // The default weights are whole numbers, so the fold decodes exactly (see
+    // domain.hpp) and each new best is reported from the engine score.
     runEngine(config_, schedule, calculator, fromEngineScore);
 
     // The authoritative final score (and derived dates): a full recompute on

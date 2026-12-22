@@ -12,23 +12,13 @@ namespace pjs {
 // (or there is no SINK at all). One penalty for the whole schedule, not one
 // per project, so shortening any project other than the last one is free on
 // this term. The exponent shapes that value.
-struct MakespanCost final : ScheduleAggregateConstraint {
+struct MakespanCost final : ScheduleDatesConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit MakespanCost(double weight = kDefaultWeight)
-        : ScheduleAggregateConstraint("makespanCost", weight, kDefaultLevel) {}
-    double evaluate(const ProjectJobSchedule& schedule, const std::vector<int>& /*startDate*/,
-                    const std::vector<int>& endDate) const override {
-        std::int64_t makespan = 0;
-        bool seenSink = false;
-        for (int a = 0; a < schedule.allocationCount(); ++a) {
-            if (schedule.jobTypeOf(a) != JobType::SINK) continue;
-            makespan = seenSink ? std::max<std::int64_t>(makespan, endDate[a]) : endDate[a];
-            seenSink = true;
-        }
-        return static_cast<double>(makespan);
-    }
+        : ContextGlobalConstraint("makespanCost", weight, kDefaultLevel) {}
+    double cost() const override { return static_cast<double>(context().makespan()); }
 };
 
 }  // namespace pjs
