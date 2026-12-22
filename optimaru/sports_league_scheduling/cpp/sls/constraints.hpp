@@ -32,8 +32,8 @@ namespace sls {
 // The full set at the default weights, each component at its own
 // kDefaultWeight / kDefaultLevel: four hard rules at weight 1, the five
 // travel hops in plain kilometres and workdayClassicMatchesCost at x 1'000.
-// This assembly scores bit-for-bit like ScoreCalculator::score and
-// the monolithic incremental calculator. Its info() is the domain's
+// Every solve without picks scores on this assembly, bit-for-bit like
+// ScoreCalculator::score. Its info() is the domain's
 // constraint catalog (the Python constraint_info()); the catalog order is
 // the assembly's: the three unit constraints (startToAwayHopCost,
 // awayToEndHopCost, workdayClassicMatchesCost) first, then the seven globals

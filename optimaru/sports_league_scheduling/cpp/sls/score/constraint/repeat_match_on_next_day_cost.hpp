@@ -53,6 +53,26 @@ struct RepeatMatchOnNextDayCost final : optimaru::MemberChangeGlobalConstraint<L
 
     double cost() const override { return static_cast<double>(total_); }
 
+    // The match is still counted on its old index, in its own pair's cell and
+    // no other this reads.
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const LeagueSchedule& schedule, int entity, int from_unit,
+                               int to_unit) const override {
+        const Match& match = schedule.matches[entity];
+        const int from = from_unit >= 0 ? schedule.roundIndexOf(from_unit) : -1;
+        const int to = to_unit >= 0 ? schedule.roundIndexOf(to_unit) : -1;
+        std::int64_t total = total_;
+        if (from >= 0) {
+            total -= ownIndicator(match.reversePairId, from);
+            total -= crossings(match.pairId, from, /*counted=*/1);
+        }
+        if (to >= 0) {
+            total += ownIndicator(match.reversePairId, to);
+            total += crossings(match.pairId, to, /*counted=*/to == from ? 1 : 0);
+        }
+        return static_cast<double>(total);
+    }
+
 private:
     void apply(const LeagueSchedule& schedule, int matchIndex, int index, bool joined) {
         const Match& match = schedule.matches[matchIndex];
@@ -79,12 +99,13 @@ private:
 
     // How many matches on the PREVIOUS index flip their indicator because
     // this match's pair count on `index` crosses 0 <-> 1.
-    std::int64_t crossings(int pair, int index) const {
+    // `counted` is how often the match itself is in that count.
+    std::int64_t crossings(int pair, int index, std::int64_t counted = 0) const {
         if (pair < 0 || index - 1 < 0) return 0;
         // On a join the counter has not been incremented yet, on a leave it
         // has already been decremented, so "currently zero" is the crossing
         // condition in both directions.
-        if (pairAt_[cell(pair, index)] != 0) return 0;
+        if (pairAt_[cell(pair, index)] != counted) return 0;
         return reverseAt_[cell(pair, index - 1)];
     }
 

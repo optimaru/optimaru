@@ -5026,6 +5026,30 @@ void testRunRows() {
         for (int r = 0; r < 4; ++r) fresh += runs.rowCost(r, cost);
         if (fresh != total) ++mismatches;
     }
+    // Each member holds one position of its row or none, and moves between them.
+    optimaru::RunRows moves;
+    moves.reset(4, 12);
+    std::vector<int> held(24, -1);
+    int previewMismatches = 0;
+    int bothFlip = 0;
+    for (int step = 0; step < 3000; ++step) {
+        const int member = static_cast<int>(rng() % held.size());
+        const int row = member % 4;
+        const int from = held[member];
+        const int to = static_cast<int>(rng() % 13) - 1;
+        if (from >= 0 && to >= 0 && from != to && moves.count(row, from) == 1 &&
+            moves.count(row, to) == 0) {
+            ++bothFlip;
+        }
+        const std::int64_t previewed = moves.preview_move(row, from, to, cost);
+        std::int64_t applied = 0;
+        if (from >= 0) applied += moves.change(row, from, -1, cost);
+        if (to >= 0) applied += moves.change(row, to, +1, cost);
+        if (previewed != applied) ++previewMismatches;
+        held[member] = to;
+    }
+    check(previewMismatches == 0, "3000 previewed moves cost what the leave and the join then do");
+    check(bothFlip > 500, "many of them empty one position and fill another");
     check(flips > 500, "the walk turns positions occupied and empty");
     check(mismatches == 0, "3000 changes keep the total of every row priced from scratch");
     optimaru::RunRows filled;

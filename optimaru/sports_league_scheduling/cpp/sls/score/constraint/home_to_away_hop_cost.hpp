@@ -18,23 +18,18 @@ struct HomeToAwayHopCost final : RoundIndexPairConstraint {
         : RoundIndexPairConstraint("homeToAwayHopCost", weight, kDefaultLevel) {}
 
 protected:
-    std::int64_t marginal(const LeagueSchedule& schedule, int matchIndex,
-                          int index) const override {
+    void forEachPair(const LeagueSchedule& schedule, int matchIndex, int index,
+                     PairSink& sink) const override {
         const Match& match = schedule.matches[matchIndex];
-        std::int64_t kilometres = 0;
-        // As the earlier match of the pair.
-        for (int later : at(index + 1)) {
-            const Match& next = schedule.matches[later];
-            if (next.awayTeam == match.homeTeam)
-                kilometres += schedule.distance(match.homeTeam, next.homeTeam);
+        // As the earlier match of the pair: its host visits on the next index.
+        for (int later : visiting(match.homeTeam, index + 1)) {
+            sink.pair(later, schedule.distance(match.homeTeam, schedule.matches[later].homeTeam));
         }
-        // As the later match of the pair.
-        for (int earlier : at(index - 1)) {
-            const Match& previous = schedule.matches[earlier];
-            if (match.awayTeam == previous.homeTeam)
-                kilometres += schedule.distance(previous.homeTeam, match.homeTeam);
+        // As the later match of the pair: its visitor hosted on the index before.
+        for (int earlier : hosting(match.awayTeam, index - 1)) {
+            sink.pair(earlier,
+                      schedule.distance(schedule.matches[earlier].homeTeam, match.homeTeam));
         }
-        return kilometres;
     }
 };
 

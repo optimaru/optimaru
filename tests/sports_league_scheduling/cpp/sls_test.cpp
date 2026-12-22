@@ -13,11 +13,11 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sls/constraints.hpp"
 #include "sls/model/domain.hpp"
-#include "sls/score/calculation/incremental_calculator.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "sls/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -306,9 +306,12 @@ void verifyConstraints() {
         check(expected.hard == -1, "the reversed fixture on the next index still counts");
         check(dates.maxRoundIndex == 5 && dates.roundIndexExists.size() == 6,
               "date-like round indices keep the tables dense");
-        SportsLeagueIncrementalScoreCalculator calculator;
+        ScoreCalculator::prepare(dates);
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
         calculator.rebuild(dates);
-        check(calculator.score() == actual, "incremental agrees on date-like round indices");
+        check(calculator.score() == actual,
+              "the default assembly agrees on date-like round indices");
     }
 
     // A round outside the rounds list is refused, and so is a schedule whose
@@ -360,15 +363,22 @@ LeagueSchedule buildRandomInstance(int matchCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
+// (b) The default assembly's score == full recompute across a random walk of
+// change and swap moves (including unassignments), driven through the Editor
+// so the before/set/after hook contract is exercised exactly like in the
+// engine.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     LeagueSchedule s = buildRandomInstance(/*matchCount*/ 40, /*seed*/ 7);
 
-    SportsLeagueIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(s);  // the components require it
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
+    // The guided selection's per-match cost, kept up by the shared context.
+    RoundBuckets* buckets = calc.shared_context<RoundBuckets>();
+    check(buckets != nullptr, "the default assembly has the round buckets");
+    buckets->trackMatchCosts();
     optimaru::Editor<LeagueSchedule> editor(s, calc);
     LeagueSchedule shadow = s;
 
@@ -406,22 +416,24 @@ void verifyIncremental() {
                             incremental.str().c_str(), full.str().c_str());
             }
         }
-        // The per-match guidance signal must track the same deltas: summed
-        // over all matches it is the (weighted) soft total with the three
-        // hop-pair terms counted twice (once per match of each pair).
+        // The per-match guidance signal, summed over all matches, is the
+        // (weighted) soft total with the three hop-pair terms counted twice
+        // (once per match of each pair).
         const Breakdown b = ScoreCalculator::computeBreakdown(shadow);
         const std::int64_t expectedCost = b.softTotal() +
                                           kSoftWeight<HomeToAwayHopCost> * b.homeToAwayHopCost +
                                           kSoftWeight<AwayToAwayHopCost> * b.awayToAwayHopCost +
                                           kSoftWeight<AwayToHomeHopCost> * b.awayToHomeHopCost;
-        std::int64_t actualCost = 0;
-        for (int i = 0; i < matchCount; ++i) actualCost += calc.matchCost(i);
+        double trackedCost = 0.0;
+        for (int i = 0; i < matchCount; ++i) trackedCost += buckets->matchCost(i);
+        const auto actualCost = static_cast<std::int64_t>(trackedCost);
         if (actualCost != expectedCost && ++costMismatches <= 3) {
             std::printf("  COST MISMATCH @step %d: sum=%lld expected=%lld\n", step,
                         static_cast<long long>(actualCost), static_cast<long long>(expectedCost));
         }
     }
-    check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(mismatches == 0,
+          std::to_string(steps) + " random moves, default assembly == full recompute");
     check(costMismatches == 0, "per-match travel cost tracks the soft breakdown");
     std::printf("\n");
 }

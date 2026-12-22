@@ -5,8 +5,8 @@ Derived from the Timefold Quickstarts `sports-league-scheduling` example
 on the generic C++ engine in `core/optimaru/`. Assigns a round (`Round`) to
 every match (`Match`) of the league (one assignment variable: `Match::round`).
 
-- `optimaru/sports_league_scheduling/cpp/` — domain (`sls::LeagueSchedule`), full-recompute scorer, O(delta)
-  incremental scorer, a thin solver wrapper (LA + ALNS), demo (`sls_demo`),
+- `optimaru/sports_league_scheduling/cpp/` — domain (`sls::LeagueSchedule`), full-recompute scorer,
+  a thin solver wrapper (LA + ALNS), demo (`sls_demo`),
   tests (`sls_test`, `sls_plugin_test`).
 - `optimaru/sports_league_scheduling/cpp/sls/score/constraint/` — one component per constraint (+ `common.hpp`):
   `team_conflict_cost.hpp`, `consecutive_home_matches_cost.hpp`,
@@ -102,7 +102,7 @@ CP-SAT reference takes integral offsets.
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=sports_league_scheduling && cmake --build build -j4
 ./build/sports_league_scheduling/sls_test         # constraint hand checks + incremental==full over 3000 moves + ScoreChecks::Full solve
-./build/sports_league_scheduling/sls_plugin_test  # plugin assembly == monolith, raw costs by hand, catalog, overrides
+./build/sports_league_scheduling/sls_plugin_test  # plugin assembly == full recompute, raw costs by hand, catalog, overrides
 ./build/sports_league_scheduling/sls_demo 10      # the demo league (14 teams/32 rounds/182 matches), 10 s solve, checks 0hard
 
 OPTIMARU_USE_CASES=sports_league_scheduling uv sync && uv run pytest -q tests/sports_league_scheduling
@@ -145,7 +145,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

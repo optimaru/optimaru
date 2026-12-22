@@ -10,6 +10,20 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Sports league scheduling has one scoring path.** `solve(schedule)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives `calculate_score` and the final score). The round-index pair constraints read
+  one shared context, `RoundBuckets`, and every constraint prices a change before it is made, so
+  the assembly takes 1.07 to 1.18 times the steps per second of the old calculator on four of five
+  league sizes and 0.91 times on the smallest (6 teams), on the same scores at the same step count.
+  On the 20 benchmark instances (two seeds) the default solve is better on 11 runs, worse on 8 and
+  equal on 21 at 2 seconds, and 18, 12 and 10 at 10 seconds. A solve with picks now also moves the
+  costliest of a few drawn matches (`costliest_match_sample`), priced by the caller's own soft
+  constraints: with the default picks it ends where the default solve does, at 3.2 million steps per
+  second on the demo league, up from 1.3. `RunRows::preview_move()` prices a member's move within a
+  row before it is made. The extending guide is measured again: step 5 adds the term to the full
+  recompute only.
 - **Maintenance scheduling has one scoring path, and the engine prices a change before making
   it.** `solve(schedule)` without constraints now searches on the default constraint assembly, as
   a solve with picks does, and its own incremental calculator is gone (`ScoreCalculator` stays as

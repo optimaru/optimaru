@@ -125,7 +125,7 @@ std::int64_t ScoreCalculator::runPenalty(const std::vector<int>& cnt) {
     return penalty;
 }
 
-// The monolithic score is the default assembly (sls/constraints.hpp), so the
+// The full recompute is the default assembly (sls/constraints.hpp), so the
 // weighted totals read the same kDefaultWeight constants the components carry
 // (kHardWeight / kSoftWeight check that each one is integral and on the level
 // it is summed into).

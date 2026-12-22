@@ -1,10 +1,14 @@
 #include "sls/solver.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <random>
 #include <utility>
+#include <vector>
 
-#include "sls/score/calculation/incremental_calculator.hpp"
+#include "sls/constraints.hpp"
 #include "sls/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -65,6 +69,70 @@ void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
     }
 }
 
+// Travel-guided entity selection (the "worst" removal of ALNS, applied to move
+// selection): the moved match is the costliest of `sample` randomly drawn
+// matches, a match's cost being what it carries of the assembly's soft
+// constraints at their weights, kept up by the RoundBuckets context. Hard
+// violations are gone within milliseconds here, so the guidance that pays off
+// is toward the matches carrying the travel; while a hard constraint of the
+// assembly is violated it stands down (-1, a uniform pick).
+class CostliestMatch {
+public:
+    CostliestMatch(const DecomposedCalculator& calculator, const RoundBuckets& buckets,
+                   std::size_t matchCount)
+        : buckets_(&buckets), matchCount_(matchCount) {
+        for (const auto& constraint : calculator.global_constraint_list()) {
+            if (constraint->is_hard() && constraint->weight != 0.0)
+                hard_.push_back(constraint.get());
+        }
+    }
+
+    int operator()(std::mt19937_64& rng, int sample) const {
+        const auto matchCount = static_cast<std::uint64_t>(matchCount_);
+        if (matchCount == 0) return -1;
+        for (const auto* constraint : hard_) {
+            if (constraint->cost() > 0.0) return -1;
+        }
+        int best = static_cast<int>(rng() % matchCount);
+        for (int i = 1; i < sample; ++i) {
+            const int candidate = static_cast<int>(rng() % matchCount);
+            if (buckets_->matchCost(candidate) > buckets_->matchCost(best)) best = candidate;
+        }
+        return best;
+    }
+
+private:
+    const RoundBuckets* buckets_;
+    std::size_t matchCount_;
+    std::vector<const optimaru::GlobalConstraint<LeagueSchedule>*> hard_;
+};
+
+// One single-start search on `calculator`; the caller scores the result.
+void search(const Solver::Config& config, LeagueSchedule& schedule,
+            DecomposedCalculator& calculator) {
+    optimaru::Settings engineConfig;
+    configureEngine(config, schedule, engineConfig);
+
+    // The guidance reads the per-match costs of the calculator's RoundBuckets
+    // context (an assembly with no per-match or round-index pair constraint has
+    // none, and no guidance), kept from the reset at solve start on.
+    RoundBuckets* buckets = calculator.shared_context<RoundBuckets>();
+    if (config.costliest_match_sample > 1 && buckets != nullptr) {
+        buckets->trackMatchCosts();
+        const auto costliest = std::make_shared<const CostliestMatch>(calculator, *buckets,
+                                                                      schedule.matches.size());
+        const int sample = config.costliest_match_sample;
+        engineConfig.selection.entity_hint = [costliest, sample](std::mt19937_64& rng) {
+            return (*costliest)(rng, sample);
+        };
+    }
+
+    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
+    optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    engine.solve(schedule, calculator);
+}
+
 }  // namespace
 
 void Solver::solve(LeagueSchedule& schedule) {
@@ -88,31 +156,9 @@ void Solver::solve(LeagueSchedule& schedule) {
         return;
     }
 
-    optimaru::Settings engineConfig;
-    configureEngine(config_, schedule, engineConfig);
-
-    // The calculator of this (single-start) solve, created before the engine
-    // so the guidance hook below can bind to it; the engine resets it on the
-    // working solution at solve start.
-    SportsLeagueIncrementalScoreCalculator calculator;
-
-    // Travel-guided entity selection (the "worst" removal of ALNS, applied to
-    // move selection): the moved match is the most expensive of
-    // costliest_match_sample randomly drawn matches. Hard violations are gone
-    // within milliseconds here — the whole 30s budget goes into travel — so
-    // the guidance that pays off is toward the matches actually carrying the
-    // travel, not toward violations.
-    if (config_.costliest_match_sample > 1) {
-        const int sample = config_.costliest_match_sample;
-        engineConfig.selection.entity_hint = [&calculator, sample](std::mt19937_64& rng) -> int {
-            return calculator.costliestMatch(rng, sample);
-        };
-    }
-
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
-    optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
-    if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    engine.solve(schedule, calculator);
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    search(config_, schedule, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
     schedule.score = ScoreCalculator::score(schedule);
@@ -123,15 +169,7 @@ void Solver::solve(LeagueSchedule& schedule,
     ScoreCalculator::refresh(schedule);  // intern pair ids / index tables, check the rounds
     optimaru::check_config(config_);
     if (!schedule.matches.empty() && schedule.roundCount() != 0) {
-        // No travel-guided entity recommender here: it reads the monolithic
-        // calculator's per-match travel costs, which a caller-assembled
-        // plugin does not expose. The built-in move mix plus the ALNS kicks
-        // remain.
-        optimaru::Settings engineConfig;
-        configureEngine(config_, schedule, engineConfig);
-        optimaru::Solver<LeagueSchedule> engine(std::move(engineConfig));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        engine.solve(schedule, calculator);
+        search(config_, schedule, calculator);
     }
 
     // Score the final solution with the caller's constraint assembly (custom
