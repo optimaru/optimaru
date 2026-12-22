@@ -344,8 +344,8 @@ The example costs about 2%, which is less than two runs of one build differ by; 
 it costs 16%. The last row leads the search to other schedules, so read it as a size.
 
 **Compute once per solve.** The facts never change during a solve, so a term that reads only
-facts can be a table. For a `PerAssignmentConstraint` the delta group already does that: when
-the solve starts it asks `violated()` once for every seat and employee and keeps the answers. So
+facts can be a table. For a `PerAssignmentConstraint` the delta group already does that: at each
+reset, so when the solve starts, it asks `violated()` once for every seat and employee and keeps the answers. So
 `violated()` may walk a list or a set, as the example does, but it must read facts only, never
 who holds which seat. The tables that `ScoreCalculator::prepare()` builds (`employeeSkillFlat`,
 `employeeUnavailableFlat`) serve the full recompute as well. A constraint on another base

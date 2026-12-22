@@ -83,8 +83,9 @@ public:
     const std::vector<std::size_t>& indexes() const override { return indexes_; }
     // Counts of assignments and of pairs.
     bool has_integral_raw_deltas() const override { return true; }
-    // Whether an assignment breaks a per-assignment rule with an employee is a
-    // fact of the problem: all of them are looked up once.
+    // Whether an assignment breaks a per-assignment constraint with an employee
+    // is a fact of the problem: a reset (the start of a solve) looks all of
+    // them up, and the moves read the table.
     void on_reset(const FlightCrewSchedule& schedule) override;
     void evaluate(const FlightCrewSchedule& schedule, int unit, const std::vector<int>& members,
                   int entity, double* deltas) override;
@@ -199,7 +200,7 @@ public:
         if (last_[employee].entity == entity) return last_[employee].marginal;
         std::vector<Leg> legs = sorted_[employee];
         const Leg& leg = legs_[static_cast<std::size_t>(entity)];
-        const std::size_t held = placeOf(legs, entity);
+        const std::size_t held = placeOf(legs, entity);  // the size: priced as a join
         if (held < legs.size()) removeAt(legs, held);
         const ItineraryStats without = ScoreCalculator::itineraryStats(home_[employee], legs);
         insertAt(legs, placeFor(legs, leg), leg);
@@ -319,9 +320,12 @@ private:
 inline void FcsDeltaGroup::add(std::size_t index, const FcsUnitConstraint& constraint) {
     if (const auto* itinerary = dynamic_cast<const ItineraryConstraint*>(&constraint)) {
         itinerary_.push_back({index, itinerary});
+    } else if (const auto* single = dynamic_cast<const PerAssignmentConstraint*>(&constraint)) {
+        perAssignment_.push_back({index, single});
     } else {
-        perAssignment_.push_back(
-                {index, &dynamic_cast<const PerAssignmentConstraint&>(constraint)});
+        throw std::logic_error(constraint.name +
+                               ": the group fcs.assignment_deltas takes constraints on "
+                               "PerAssignmentConstraint or ItineraryConstraint only");
     }
     indexes_.push_back(index);
 }

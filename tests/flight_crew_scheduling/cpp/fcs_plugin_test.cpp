@@ -927,12 +927,12 @@ void verifyItineraries() {
 
     std::mt19937_64 rng(29);
     int wrong = 0;
-    int moved = 0;
     for (int round = 0; round < 2000; ++round) {
         const int entity = static_cast<int>(rng() % count);
         const int from = s.flightAssignments[entity].employee;
         move(entity, static_cast<int>(rng() % 4) - 1);
-        moved = rng() % 3 == 0 ? static_cast<int>(rng() % count) : entity;  // or another one
+        const int moved =
+                rng() % 3 == 0 ? static_cast<int>(rng() % count) : entity;  // or another one
         for (int unit = 0; unit < 3; ++unit) {
             const ItineraryStats with = statsOf(unit, moved, -1);
             const ItineraryStats without = statsOf(unit, -1, moved);
@@ -946,6 +946,10 @@ void verifyItineraries() {
             }
         }
         if (rng() % 2 == 0) move(entity, from);  // a rejected move
+        if (round % 500 == 499) {                // and a reset in the middle
+            ++kept.generation;
+            kept.resetOnce(s);
+        }
     }
     check(wrong == 0, "every marginal over 2000 moves, half of them undone");
     std::printf("\n");
