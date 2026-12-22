@@ -87,7 +87,8 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
             previous = &picks_[pick];
             change(pick, +1);
         }
-        totals.back = meters(*previous, start);
+        // An empty trolley never leaves its start, whatever the table says of it.
+        totals.back = members.empty() ? 0 : meters(*previous, start);
         takeChanges([&](int /*order*/, std::int64_t volume, int /*count*/) {
             totals.buckets +=
                     ScoreCalculator::calculateOrderRequiredBuckets(volume, facts.bucketCapacity);
@@ -122,7 +123,7 @@ struct TrolleyLoads final : optimaru::ResetOnceContext {
                     meters(*previous, first) + (piece.reversed ? inside.backward : inside.forward);
             previous = &last;
         }
-        totals.back = meters(*previous, start);
+        totals.back = previous == &start ? 0 : meters(*previous, start);
 
         optimaru::for_each_piece_change(
                 trolley, static_cast<int>(now.picks.size()), pieces, count,
@@ -189,10 +190,8 @@ private:
     }
     // Where the walk starts and ends, as a pick of no order.
     static Pick startOf(const Trolley& trolley) { return {trolley.location, -1, 0}; }
-    // An empty trolley never leaves its start, whatever the table says of it.
     std::int64_t meters(const Pick& from, const Pick& to) const {
-        return &from == &to ? 0
-                            : calculateDistance(solution_->warehouse, from.location, to.location);
+        return calculateDistance(solution_->warehouse, from.location, to.location);
     }
 
     // What the walk from one pick on to the next adds.

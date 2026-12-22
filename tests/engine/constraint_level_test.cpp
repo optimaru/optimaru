@@ -98,9 +98,9 @@
 #include <utility>
 #include <vector>
 
-#include "optimaru/score/constraint/preview_slots.hpp"
 #include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/preview_slots.hpp"
 #include "optimaru/score/constraint/unit_loads.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/solver.hpp"

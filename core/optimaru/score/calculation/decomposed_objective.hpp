@@ -2255,7 +2255,7 @@ private:
     // dropped as they are added). Fixed capacity keeps a preview free of heap
     // allocation: no move needs more than five pieces.
     struct PreviewRun {
-        static constexpr int kCapacity = 6;
+        static constexpr int kCapacity = kMaxPreviewPieces;
         int unit = -1;
         int count = 0;
         ListPiece pieces[kCapacity];

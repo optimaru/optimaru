@@ -40,6 +40,9 @@ struct ListPiece {
     bool detached() const { return list < 0; }
 };
 
+// The most pieces the engine gives one previewed list.
+constexpr int kMaxPreviewPieces = 6;
+
 // One list of a previewed move: the unit, its candidate contents as pieces of
 // the current lists, and (for constraints without the piecewise contract) the
 // same contents materialized. `members` is null while nothing needs it: the

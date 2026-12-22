@@ -61,15 +61,14 @@ private:
 template <typename OnLeft, typename OnJoined>
 inline void for_each_piece_change(int list, int size, const ListPiece* pieces, int count,
                                   OnLeft&& on_left, OnJoined&& on_joined) {
-    constexpr int kMaxKept = 8;  // a preview has at most six pieces
-    const ListPiece* kept[kMaxKept];
+    assert(count <= kMaxPreviewPieces);
+    const ListPiece* kept[kMaxPreviewPieces];
     int kept_count = 0;
     for (int p = 0; p < count; ++p) {
         if (pieces[p].list != list || pieces[p].detached()) {
             on_joined(pieces[p]);
             continue;
         }
-        assert(kept_count < kMaxKept);
         int at = kept_count++;
         for (; at > 0 && kept[at - 1]->begin > pieces[p].begin; --at) kept[at] = kept[at - 1];
         kept[at] = &pieces[p];

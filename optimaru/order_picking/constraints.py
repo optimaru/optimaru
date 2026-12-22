@@ -64,6 +64,8 @@ so they match the strings `list_constraints()` prints.
 One knob does not apply to a solve with picks: `parallel_solver_count` (a caller-owned
 calculator cannot be cloned into workers). `custom_moves.order_consolidate` applies when at
 least one of the four built-in constraints is picked: the move reads the table they share.
+It only proposes merges that keep every trolley within its buckets, whatever the picks say of
+`trolley_capacity_cost`.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select
