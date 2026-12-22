@@ -30,7 +30,7 @@ namespace fl {
 // empty it, either by redistributing its consumers over the facilities that
 // are already open (so the move pays no new setup cost at all) or by
 // migrating them together to one alternative site. The acceptor then judges
-// the complete trade — exactly one score evaluation, not a sequence of
+// the complete trade, priced once as a whole, not a sequence of
 // individually-worse ones.
 //
 // Cost is O(consumers + facilities) per move (one census plus a short walk

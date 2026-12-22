@@ -60,7 +60,8 @@ public:
 
     // Optional move-evaluation transaction. An objective may snapshot only
     // the touched derived state and restore it after the engine performs the
-    // inverse variable writes for a rejected move.
+    // inverse variable writes for a rejected move. No score is read between
+    // begin_rollback() and end_trial(): the state is only whole again after it.
     virtual void begin_trial() {}
     virtual void begin_rollback() {}
     virtual void end_trial(bool /*accepted*/) {}

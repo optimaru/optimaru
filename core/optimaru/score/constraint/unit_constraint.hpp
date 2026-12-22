@@ -59,6 +59,10 @@ struct UnitConstraintDeltaGroup {
     // may be asked about a change that has not been made. Default: no.
     virtual bool supports_change_preview() const { return false; }
     virtual void on_reset(const Solution& solution) = 0;
+    // The raw delta of every member constraint for `entity` joining or leaving
+    // `unit`. A group that does not answer previews is asked exactly once per
+    // join and leave, the undoing of a rejected move included, so it may keep
+    // counts of its own here; one that does answer them must only read.
     virtual void evaluate(const Solution& solution, int unit, const std::vector<int>& members,
                           int entity, double* deltas) = 0;
 };
@@ -121,7 +125,7 @@ struct UnitConstraint : ConstraintMetadata {
     // delta_cost() is that term: it follows from the problem's facts, the
     // unit and the entity, whoever else is in the unit and whatever the plan
     // holds. Answering true is all such a constraint does to be cheap: the
-    // objective then looks up every term once, at the first move of a solve,
+    // objective then looks up every term once, at the first trial of a solve,
     // and adds the weighted terms of all these constraints into one table per
     // (entity, unit), so ten of them cost a move what one does
     // (DecomposedObjective::build_fact_table). It also stands for the three

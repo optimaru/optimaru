@@ -4,6 +4,8 @@
 #ifndef OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 #define OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 
+#include <cassert>
+#include <cstddef>
 #include <random>
 #include <vector>
 
@@ -47,6 +49,7 @@ public:
         changes_.clear();
         if (!propose(ctx.editor.solution(), rng, changes_) || changes_.empty()) return false;
         for (const EntityChange& change : changes_) entities.push_back(change.entity);
+        assert(keeps_the_contract(ctx.editor.solution()));
         bool applied = false;
         score_ = score_batch(ctx.editor, changes_.data(), count(), &applied, &before_);
         previewed_ = !applied;
@@ -65,6 +68,16 @@ public:
 
 private:
     int count() const { return static_cast<int>(changes_.size()); }
+    // Each entity once, none pinned (a debug build's check).
+    bool keeps_the_contract(const Solution& solution) const {
+        for (std::size_t i = 0; i < changes_.size(); ++i) {
+            if (entity_is_pinned<SolutionTraits<Solution>>(solution, changes_[i].entity))
+                return false;
+            for (std::size_t j = 0; j < i; ++j)
+                if (changes_[j].entity == changes_[i].entity) return false;
+        }
+        return true;
+    }
 
     std::vector<EntityChange> changes_;
     std::vector<EntityChange> before_;  // what undo_last() writes, when the move was written

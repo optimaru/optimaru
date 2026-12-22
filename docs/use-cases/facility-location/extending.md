@@ -323,8 +323,8 @@ adds:
 ```
 
 `delta_cost()` must equal `cost(with the consumer) - cost(without it)` exactly, and it must read
-the problem's facts only, not where anybody is now: the engine looks every term up once, at the
-first move of a solve, and adds the weighted terms of all such constraints into one table. The
+the problem's facts only, not where anybody is now: the engine looks every term up once, when
+a solve starts, and adds the weighted terms of all such constraints into one table. The
 `full_assert` solve of step 3 checks it, and a seeded solve ends on the same score as before, as it
 must.
 

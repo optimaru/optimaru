@@ -210,8 +210,8 @@ On the demo instance that sum is 143. A default solve of the same length
 (`constraints=None`) leaves it at 150.
 
 What the base gave you: `cost()` of a bed is the sum of `roomCost` over its stays, and
-`sums_member_facts()` tells the engine that each term is a fact of the problem. At the first move of
-a solve the engine calls every `roomCost` once per stay and room, and adds the weighted terms of all
+`sums_member_facts()` tells the engine that each term is a fact of the problem. When a solve
+starts the engine calls every `roomCost` once per stay and room, and adds the weighted terms of all
 the constraints on this base into one table. A move then reads two entries of that table, for the bed
 the stay leaves and the bed it joins, however many constraints are in it.
 

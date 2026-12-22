@@ -3454,7 +3454,7 @@ private:
 // batches, previewed, kept and rejected; the score, the totals, the raw costs
 // and the penalized units agree throughout.
 template <typename S>
-void factTableWalk(const std::string& label) {
+void factTableWalk(const std::string& label, bool capped = false) {
     const auto build = [](bool facts, optimaru::DecomposedObjective<S>& calc) {
         optimaru::ConstraintAssembly<S> picks;
         const auto add = [&](double weight, Level level, bool half = false, bool scoped = false) {
@@ -3482,6 +3482,7 @@ void factTableWalk(const std::string& label) {
     optimaru::DecomposedObjective<S> table, plain;
     build(true, table);
     build(false, plain);
+    if (capped) table.set_max_fact_cells(1);  // the same constraints by their deltas
     table.rebuild(s);
     plain.rebuild(twin);
     const auto agree = [&] {
@@ -3540,6 +3541,81 @@ void factTableWalk(const std::string& label) {
     check(previews, label + ": ... previews as they do, and as the moves score");
     check(moves, label + ": ... scores and reports as they do after 2000 moves");
     check(rejected, label + ": ... and after the rejected ones");
+}
+
+// Pairs of tasks on one worker, priced by a group that keeps the head count of
+// every worker itself: evaluate() takes the task in or out as it is asked, so
+// it must be asked about the undoing of a rejected move too.
+struct CountingPairGroup final : optimaru::UnitConstraintDeltaGroup<Loads> {
+    std::vector<std::size_t> owned;
+    std::vector<int> heads;
+    void add(std::size_t index, const optimaru::UnitConstraint<Loads>&) override {
+        owned.push_back(index);
+    }
+    const std::vector<std::size_t>& indexes() const override { return owned; }
+    bool has_integral_raw_deltas() const override { return true; }
+    void on_reset(const Loads& s) override {
+        heads.assign(16, 0);
+        for (int worker : s.assignment) {
+            if (worker >= 0) ++heads[worker];
+        }
+    }
+    void evaluate(const Loads& s, int unit, const std::vector<int>&, int entity,
+                  double* deltas) override {
+        const bool joined = s.assignment[entity] == unit;
+        const int others = joined ? heads[unit]++ : --heads[unit];
+        for (std::size_t index : owned) deltas[index] = others;
+    }
+};
+struct CountedPairsCost final : optimaru::UnitConstraint<Loads> {
+    CountedPairsCost() : optimaru::UnitConstraint<Loads>("countedPairsCost", 1.0, Level::Hard) {}
+    double cost(const Loads&, int, const std::vector<int>& members) const override {
+        return static_cast<double>(members.size() * (members.size() - 1) / 2);
+    }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const Loads&, int, const std::vector<int>& members,
+                      int entity) const override {
+        return static_cast<double>(members.size()) -
+               static_cast<double>(std::count(members.begin(), members.end(), entity));
+    }
+    const char* delta_group_key() const override { return "test.counted-pairs"; }
+    std::unique_ptr<optimaru::UnitConstraintDeltaGroup<Loads>> create_delta_group() const override {
+        return std::make_unique<CountingPairGroup>();
+    }
+};
+
+void testCountingDeltaGroup() {
+    const auto build = [] {
+        LoadAssembly assembly;
+        assembly.emplace<CountedPairsCost>();
+        assembly.emplace_instance<CountedPairsCost>();
+        return assembly;
+    };
+    Loads s;
+    LoadCalc calc;
+    build().into(calc);
+    calc.rebuild(s);
+    check(calc.delta_group_count() == 1, "the counting constraints share one group");
+    std::mt19937_64 rng(5);
+    const int tasks = static_cast<int>(s.assignment.size());
+    bool ok = true;
+    for (int step = 0; step < 2000; ++step) {
+        const int task = static_cast<int>(rng() % tasks);
+        const int from = s.assignment[task];
+        const int to = static_cast<int>(rng() % 4) - 1;
+        if (to == from) continue;
+        const bool rejected = rng() % 2 == 0;
+        if (rejected) calc.begin_trial();
+        move(calc, s, task, to);
+        static_cast<void>(calc.score());
+        if (rejected) {
+            calc.begin_rollback();
+            move(calc, s, task, from);
+            calc.end_trial(false);
+        }
+        ok = ok && identical(calc.score(), freshScore(build, s));
+    }
+    check(ok, "a group that counts for itself follows rejected moves");
 }
 
 template <typename S>
@@ -3663,7 +3739,10 @@ void testChangePreviews() {
     batchPreviewWalk<HardFoldTasks>("BelowHard");
     factTableWalk<SoftFoldTasks>("IntoSoft");
     factTableWalk<HardFoldTasks>("BelowHard");
+    factTableWalk<SoftFoldTasks>("IntoSoft, over the cap", true);
+    factTableWalk<HardFoldTasks>("BelowHard, over the cap", true);
     testBatchMove();
+    testCountingDeltaGroup();
 
     const auto declines = [](optimaru::ConstraintAssembly<SoftFoldTasks> assembly) {
         SoftFoldTasks s = assignmentA<SoftFoldTasks>();

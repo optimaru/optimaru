@@ -769,14 +769,15 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
 - **One term per member (assignment shape).** A unit constraint whose cost is a sum of one term per
   member, each a fact of the problem (the distance of a consumer from its facility, a skill a worker
   lacks for a job), writes `delta_cost()`, that term, and `sums_member_facts()`, which returns true.
-  At the first move of a solve the engine looks up every term once and adds the weighted terms of all
-  such constraints into one table per entity and unit, so ten of them cost a move what one costs;
-  units whose terms are all equal (the beds of a room) share a column. The delta must follow from the
-  problem's facts, the unit and the entity alone: a term that reads the plan would be frozen at the
-  value it had. The declaration also stands for the delta and both kinds of previews below. A
-  constraint that is shaped (an exponent, an offset), one on the hard level (or a medium level that
-  folds into it) with a term that is not whole, and all of them on a problem with more than 4 million
-  entity-unit pairs are asked for their delta instead. Bed allocation's `PerStayConstraint`
+  At the first trial of a solve the engine looks up every term once and adds the weighted terms of
+  all such constraints into one table per entity and unit, so ten of them cost a move what one
+  costs; units whose terms are all equal (the beds of a room) share a column. The delta must follow
+  from the problem's facts, the unit and the entity alone: a term that reads the plan would be
+  frozen at the value it had. The declaration also stands for the delta and both kinds of previews
+  below. A constraint that is shaped (an exponent, an offset), and one on the hard level (or a medium
+  level that folds into it) with a term that is not whole, is asked for its delta instead. So are all
+  of them on a problem with more than 2 million entity-unit pairs, where the table would pass 50 MB
+  for each parallel start. Bed allocation's `PerStayConstraint`
   ([`ba/score/constraint/common.hpp`](../optimaru/bed_allocation/cpp/ba/score/constraint/common.hpp)),
   the base of ten of its twelve constraints, is the example.
 - **Change previews (assignment shape, optional).** Most changes a search tries are rejected.

@@ -11,8 +11,8 @@ namespace fl {
 // Raw cost per facility = the summed weighted distance of its consumers,
 // each term rounded to an integer (0 for an unused facility).
 //
-// A pure sum of per-member terms, so the exact delta is one precomputed matrix
-// lookup: the calculator maintains it incrementally in O(1) per move.
+// A pure sum of per-member terms, each a fact of the problem, so a move reads
+// it from the engine's table (sums_member_facts).
 struct DistanceFromFacilityCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 6.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;

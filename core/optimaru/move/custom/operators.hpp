@@ -59,7 +59,8 @@ struct OperatorContext {
 //    when no move is possible in the current state, without having changed
 //    anything: a use case's move then hands the step to a small move (a
 //    built-in strategy's step is skipped).
-//  - undo_last() exactly reverts the last successful apply(). It is called at
+//  - undo_last() exactly reverts the last successful apply(), and reads no
+//    score while it does. It is called at
 //    most once per apply, before any other call.
 //  - A move that knows its score without making it says so: previewed() gives
 //    that score, the solution is then untouched, and the engine calls

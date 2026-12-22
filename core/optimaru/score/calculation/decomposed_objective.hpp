@@ -263,7 +263,11 @@ public:
         globals_previewed_ = globals_serve_previews();
         globals_previewed_for_ = global_constraints_.size();
         delta_group_ptrs_.clear();
-        for (const auto& group : delta_groups_) delta_group_ptrs_.push_back(group.get());
+        counting_groups_.clear();
+        for (const auto& group : delta_groups_) {
+            delta_group_ptrs_.push_back(group.get());
+            if (!group->supports_change_preview()) counting_groups_.push_back(group.get());
+        }
         hard_units_ = HardTotal();
         medium_units_ = 0.0;
         soft_units_ = 0.0;
@@ -432,6 +436,7 @@ public:
         // restore themselves through the inverse list notifications, and a
         // snapshot beside them would only duplicate that work.
         if (Traits::shape != Shape::Assignment && !has_full_recost_) return;
+        if (facts_pending_) build_fact_table();
         trial_active_ = true;
         rollback_active_ = false;
         saved_unit_list_.clear();
@@ -508,6 +513,7 @@ public:
     }
 
     Score score() override {
+        assert(!rollback_active_);  // the totals are put back by end_trial()
         const Totals totals = totals_with_globals();
         return fold_score(totals.hard, totals.medium, totals.soft);
     }
@@ -662,8 +668,15 @@ public:
         return true;
     }
 
+    // The most (entity, unit) pairs the table of member facts may have; above
+    // it those constraints go by their deltas. 0 turns the table off. Read at
+    // the next reset.
+    void set_max_fact_cells(std::size_t cells) { max_fact_cells_ = cells; }
+
     // Weighted total per constraint, for score explanation ("which constraint
-    // costs how much"). Cheap: sums the existing cache. Like score()
+    // costs how much"). Sums the existing cache; a constraint in the fact table
+    // keeps none during a solve, so after a move it is re-costed on every unit.
+    // Like score()
     // and constraint_costs(), it uses the knobs sampled at the last reset
     // (SampledKnobs): an edit to a component after the reset takes effect,
     // and is checked (validate_level), at the next one.
@@ -1749,7 +1762,12 @@ private:
         const std::vector<int>& m = members_[unit];
         if (rollback_active_) {
             // end_trial() puts the unit's cells and the totals back as they
-            // were saved; only the globals fold the inverse themselves.
+            // were saved. The globals fold the inverse themselves, and so does
+            // a group that may count the changes it is asked about; its
+            // answer is not needed.
+            for (UnitConstraintDeltaGroup<Solution>* group : counting_groups_) {
+                group->evaluate(*solution_, unit, m, entity, grouped_delta_buffer_.data());
+            }
             if (notify_globals) {
                 for (GlobalConstraint<Solution>* global : member_change_globals_) {
                     global->on_member_changed(*solution_, unit, m, entity, joined);
@@ -1877,9 +1895,11 @@ private:
     // constraint does, and so do all of them on a problem of more than
     // kMaxFactCells pairs.
     //
-    // Built at the first move or preview after a reset, not by the reset: an
-    // objective that only scores one plan never needs it.
-    static constexpr std::size_t kMaxFactCells = std::size_t{1} << 22;
+    // Built at the first trial or preview after a reset, not by the reset: an
+    // objective that scores one plan, or a few changes to it (the placement
+    // analysis), goes by the deltas and never pays for a table. At the cap it
+    // takes 50 MB (24 bytes a pair), and as much again while it is built.
+    static constexpr std::size_t kMaxFactCells = std::size_t{1} << 21;
     struct Fact {
         long long hard = 0;
         double medium = 0.0;
@@ -1900,13 +1920,13 @@ private:
         totals.medium += sign * fact.medium;
         totals.soft += sign * fact.soft;
     }
-    // At a reset: no table yet, and whether the first move has one to build.
+    // At a reset: no table yet, and whether the first trial has one to build.
     void plan_fact_table() {
         in_facts_.assign(unit_constraints_.size(), 0);
         has_facts_ = facts_pending_ = false;
         facts_.clear();
         if (Traits::shape != Shape::Assignment || unit_count_ == 0 || entity_pos_.empty()) return;
-        if (entity_pos_.size() > kMaxFactCells / static_cast<std::size_t>(unit_count_)) return;
+        if (entity_pos_.size() > max_fact_cells_ / static_cast<std::size_t>(unit_count_)) return;
         for (std::size_t c = 0; c < unit_constraints_.size(); ++c) facts_pending_ |= wants_facts(c);
     }
     bool wants_facts(std::size_t c) const {
@@ -1970,7 +1990,12 @@ private:
                         return false;
                     }
                     if (hard) {
-                        column[entity].hard += static_cast<long long>(term);
+                        long long& sum = column[entity].hard;
+                        sum += static_cast<long long>(term);
+                        if (!(std::fabs(static_cast<double>(sum)) < hard_limit)) {
+                            in_facts_[c] = 0;
+                            return false;
+                        }
                     } else {
                         (medium ? column[entity].medium : column[entity].soft) += term;
                     }
@@ -1979,8 +2004,8 @@ private:
             std::size_t hash = 0;
             for (const Fact& fact : column) {
                 for (const std::size_t part :
-                     {std::hash<long long>{}(fact.hard), std::hash<double>{}(fact.medium),
-                      std::hash<double>{}(fact.soft)})
+                     {std::hash<long long>{}(fact.hard), std::hash<double>{}(fact.medium + 0.0),
+                      std::hash<double>{}(fact.soft + 0.0)})  // -0.0 == 0.0
                     hash = hash * 1099511628211u + part;
             }
             int found = -1;
@@ -2784,6 +2809,9 @@ private:
     bool mixed_medium_ = false;
     std::vector<std::unique_ptr<UnitConstraintDeltaGroup<Solution>>> delta_groups_;
     std::vector<UnitConstraintDeltaGroup<Solution>*> delta_group_ptrs_;  // dense view
+    // Those that do not answer previews: evaluate() may keep counts, so it is
+    // called for every change, the undoing of a rejected one included.
+    std::vector<UnitConstraintDeltaGroup<Solution>*> counting_groups_;
     std::vector<UnitDispatchEntry> dispatch_;     // per unit: compiled entries, contiguous
     std::vector<std::size_t> dispatch_start_;     // unit -> [start, end) into dispatch_
     std::vector<std::size_t> dispatch_live_end_;  // unit -> end of its entries with a weight
@@ -2833,7 +2861,8 @@ private:
     std::vector<char> linear_;    // per unit constraint: weight * change is its cells' change
     std::vector<char> in_facts_;  // per unit constraint: its terms are in the fact table
     bool has_facts_ = false;
-    bool facts_pending_ = false;    // the first move builds the table
+    bool facts_pending_ = false;  // the first trial or preview builds the table
+    std::size_t max_fact_cells_ = kMaxFactCells;
     std::vector<Fact> facts_;       // by fact_cell
     std::vector<int> fact_column_;  // per unit: its column of facts_
     std::size_t fact_columns_ = 0;
