@@ -10,6 +10,23 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Order picking has one scoring path.** `solve(solution)` without constraints now searches on the
+  default constraint assembly, as a solve with picks does, and its own incremental calculator is
+  gone (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives
+  `calculate_score` and the final score). The four constraints read one shared context,
+  `op::detail::TrolleyLoads`, and price a move before it is made, so the assembly takes 1.16 to 2.57
+  times the steps per second of the old calculator on five sizes, on the same scores at the same
+  step count. On the 20 benchmark instances and three seeds the default solve is better on 3 runs,
+  worse on none and equal on 57 at 2 seconds, and equal on all 60 at 10 seconds. The whole-order
+  move (`custom_moves.order_consolidate`) reads the same context, so a solve with picks now has it
+  too, unless none of the four built-in constraints is picked. For components of your own: a move
+  preview asks `cost()` for a list the solution does not hold yet, so read the `members` it is
+  given. The extending guide is measured again: step 5 adds the term to the full recompute only.
+- **Two helpers for shared contexts of the sequence shape**
+  (`core/optimaru/score/constraint/preview_slots.hpp`): `PreviewSlots<T>` keeps what a context worked
+  out for the lists of one move preview, so that every component that asks gets the same walk, and
+  `for_each_piece_change()` calls back for the runs that leave a list or join it, for a cost that does
+  not read the order.
 - **Food packaging has one scoring path.** `solve(schedule)` without constraints now searches on the
   default constraint assembly, as a solve with picks does, and its own incremental calculator is gone
   (`ScoreCalculator` stays as the full recompute the assembly is checked against, and gives

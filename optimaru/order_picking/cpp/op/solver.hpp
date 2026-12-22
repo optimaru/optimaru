@@ -79,10 +79,10 @@ public:
     // the calculator is left primed on the final solution, so
     // constraint_totals() explains exactly that score.
     //
-    // Two knobs do not apply on this path: parallel_solver_count (the
-    // caller-owned calculator cannot be cloned across workers) and
-    // order_consolidate_moves (that operator reads the monolithic calculator's
-    // live per-(trolley, order) volume table).
+    // One knob does not apply on this path: parallel_solver_count (the
+    // caller-owned calculator cannot be cloned across workers).
+    // order_consolidate_moves needs one of the four built-in components in the
+    // assembly: they keep the (order, trolley) tables it reads.
     void solve(OrderPickingSolution& solution,
                optimaru::DecomposedObjective<OrderPickingSolution>& calculator);
 

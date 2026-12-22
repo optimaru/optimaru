@@ -12,7 +12,7 @@ namespace op {
 
 namespace {
 
-// The monolithic totals are the default assembly, so they read the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry (integral and on the summed level, checked
 // at compile time by kHardWeight / kSoftWeight).
 constexpr std::int64_t kCapacityWeight = kHardWeight<TrolleyCapacityCost>;

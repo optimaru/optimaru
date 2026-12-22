@@ -3,7 +3,6 @@
 
 add_library(op_core
     op/score/calculation/score_calculator.cpp
-    op/score/calculation/incremental_calculator.cpp
     op/solver.cpp
     op/model/demo_data.cpp
     op/model/layout.cpp
@@ -20,9 +19,9 @@ add_executable(op_test ${OPTIMARU_TESTS_DIR}/order_picking/cpp/op_test.cpp)
 target_link_libraries(op_test PRIVATE op_core)
 target_compile_options(op_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (op/constraints.hpp): the same provider decomposed into
-# one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the monolithic calculators.
+# The constraint assembly (op/constraints.hpp): one component per constraint on
+# the engine's DecomposedObjective, checked
+# bit-for-bit against the full recompute.
 add_executable(op_plugin_test ${OPTIMARU_TESTS_DIR}/order_picking/cpp/op_plugin_test.cpp)
 target_link_libraries(op_plugin_test PRIVATE op_core)
 target_compile_options(op_plugin_test PRIVATE -Wall -Wextra)

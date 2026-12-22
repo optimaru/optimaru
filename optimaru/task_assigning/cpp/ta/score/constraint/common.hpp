@@ -13,6 +13,7 @@
 #include "ta/score/calculation/score_calculator.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
 #include "optimaru/score/constraint/context_global.hpp"
+#include "optimaru/score/constraint/preview_slots.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 
 namespace ta {
@@ -141,7 +142,7 @@ struct TaskChains final : optimaru::ResetOnceContext {
             }
         }
         programs_.assign(static_cast<std::size_t>(employeeCount), Program{});
-        for (Slot& slot : slots_) slot.pass = 0;
+        slots_.clear();
     }
 
     // Every term of `members` as the chain of `employee`.
@@ -157,22 +158,11 @@ struct TaskChains final : optimaru::ResetOnceContext {
     // current lists: walked on the first call of a preview, kept for the
     // other components that ask about the same employee in it.
     const Chain& candidate(int employee, const optimaru::ListPiece* pieces, int count) const {
-        Slot* slot = &scratch_;
-        if (preview_pass != 0) {
-            for (Slot& kept : slots_) {
-                if (kept.pass == preview_pass && kept.employee == employee) return kept.chain;
-            }
-            for (Slot& kept : slots_) {
-                if (kept.pass != preview_pass) {
-                    slot = &kept;
-                    break;
-                }
-            }
-            slot->pass = preview_pass;
-            slot->employee = employee;
-        }
-        slot->chain = Chain{};
-        Walker walker{this, employee, &slot->chain};
+        const auto claim = slots_.claim(preview_pass, employee);
+        Chain& chain = claim.value;
+        if (!claim.fresh) return chain;
+        chain = Chain{};
+        Walker walker{this, employee, &chain};
         for (int p = 0; p < count; ++p) {
             const optimaru::ListPiece& piece = pieces[p];
             if (piece.detached()) {
@@ -187,7 +177,7 @@ struct TaskChains final : optimaru::ResetOnceContext {
             }
         }
         walker.close();
-        return slot->chain;
+        return chain;
     }
 
     bool bind_preview_terms(int unit, const PreviewTerm* terms, int count) override {
@@ -280,20 +270,11 @@ private:
         double softWeight[kTermCount] = {};
         int rawIndex[kTermCount] = {-1, -1, -1, -1, -1};
     };
-    struct Slot {
-        std::uint64_t pass = 0;
-        int employee = -1;
-        Chain chain;
-    };
-
     const TaskAssigningSolution* solution_ = nullptr;
     int typeCount_ = 0;
     std::vector<int> missing_;  // per (employee, task type)
     std::vector<Program> programs_;
-    // A preview prices at most two lists; a third, or a call outside a
-    // preview, is walked into the scratch slot and kept no longer.
-    mutable Slot slots_[2];
-    mutable Slot scratch_;
+    mutable optimaru::PreviewSlots<Chain> slots_;
 };
 
 // A component whose raw cost is one term of an employee's chain

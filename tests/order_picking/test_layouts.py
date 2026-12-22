@@ -357,9 +357,9 @@ def test_a_one_way_loop_is_walked_forwards(constraints):
     assert solved.total_distance == 56
 
 
-def test_a_larger_table_request_solves_on_every_path():
+def test_a_larger_table_request_solves_every_way():
     """Twelve places on a line, 3 m apart, the walk between two of them their gap: several
-    trolleys, parallel starts, the order-level moves and the plugin path all read the table."""
+    trolleys, parallel starts, the order-level moves and a solve with picks all read the table."""
     names = [f"bay-{i:02d}" for i in range(12)]
     distances = {a: {b: 3 * (j - i) for j, b in enumerate(names) if j > i} for i, a in enumerate(names)}
     orders = [

@@ -78,7 +78,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | Engine wiring: settings, construction, and the use case's own moves (`registerMoves()`) | `optimaru/<uc>/cpp/<ns>/solver.hpp`, `optimaru/<uc>/cpp/<ns>/solver.cpp` |
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
-| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Order picking, pickup-delivery and school timetabling still have an `incremental_calculator.cpp` next to it that their default solve scores on; every other use case solves on the constraint assembly |
+| The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Pickup-delivery and school timetabling still have an `incremental_calculator.cpp` next to it that their default solve scores on; every other use case solves on the constraint assembly |
 | The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
@@ -703,7 +703,12 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   `resetOnce(solution)` (or `resetOnce(solution, members_per_unit)`) behind
   `claimReset()`, so the first of its components to reset rebuilds it and the
   others do not. A unit constraint that reads such a context binds it with
-  `optimaru::shared_context_as<Context>()`. School timetabling's five
+  `optimaru::shared_context_as<Context>()`. On the sequence shape, a context that prices the
+  candidate lists of a move preview keeps each answer in an `optimaru::PreviewSlots<T>`
+  ([`preview_slots.hpp`](../core/optimaru/score/constraint/preview_slots.hpp)), so that every
+  component that asks about the list gets the same walk; order picking's
+  [`trolley_loads.hpp`](../optimaru/order_picking/cpp/op/score/constraint/trolley_loads.hpp) is an
+  example. School timetabling's five
   teacher-mask constraints read one such context
   ([`teacher/teacher_mask_hub.hpp`](../optimaru/school_timetabling/cpp/st/score/constraint/teacher/teacher_mask_hub.hpp)).
   A global whose raw cost is an `int64` total that the context keeps current
@@ -873,7 +878,7 @@ reference `<ns>_plugin_test` checks the default assembly against, bit for bit. A
 cost there, multiplied by the component's `kDefaultWeight` (read the constant; don't copy the
 number): the test fails until both sides match.
 
-Order picking, pickup-delivery and school timetabling still solve without picks on an
+Pickup-delivery and school timetabling still solve without picks on an
 incremental calculator of their own, `incremental_calculator.cpp`; there the cost goes into both
 calculators. Step 5 of a use case's extending guide
 ([bed allocation's](use-cases/bed-allocation/extending.md), for one) says what else changes.
@@ -1184,7 +1189,7 @@ Adding a cost:
 
 - [ ] `score/constraint/<subject>_cost.hpp` with `kDefaultWeight` / `kDefaultLevel`
 - [ ] included and emplaced in `constraints.hpp`
-- [ ] if on by default: the same cost in the full recompute, `score_calculator.cpp` (vehicle routing has none; order picking, pickup-delivery and school timetabling have an `incremental_calculator.cpp` to follow too)
+- [ ] if on by default: the same cost in the full recompute, `score_calculator.cpp` (vehicle routing has none; pickup-delivery and school timetabling have an `incremental_calculator.cpp` to follow too)
 - [ ] Python spec, default instance, `_DEFAULTS`, `__all__`
 - [ ] C++ plugin test, Python spec tests, the reference scorer where there is one
 - [ ] guide tables, stubs, notebook; the CP-SAT counterpart in external-solver

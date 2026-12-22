@@ -9,18 +9,16 @@ namespace op {
 // from the trolley's final pick to where it started. Raw cost per trolley =
 // the warehouse distance (m) from its last pick to its start location; an
 // empty trolley never leaves, so it costs 0.
-struct DistanceFromLastPickTaskToPathOriginCost final : OpUnitConstraint {
+struct DistanceFromLastPickTaskToPathOriginCost final
+    : detail::TrolleyLoadsConstraint<DistanceFromLastPickTaskToPathOriginCost> {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit DistanceFromLastPickTaskToPathOriginCost(double weight = kDefaultWeight)
-        : OpUnitConstraint("distanceFromLastPickTaskToPathOriginCost", weight, kDefaultLevel) {}
-    double cost(const OrderPickingSolution& solution, int unit,
-                const std::vector<int>& members) const override {
-        if (members.empty()) return 0.0;
-        return static_cast<double>(calculateDistance(solution.warehouse,
-                                                     solution.pickTasks[members.back()].location,
-                                                     solution.trolleys[unit].location));
+        : detail::TrolleyLoadsConstraint<DistanceFromLastPickTaskToPathOriginCost>(
+                  "distanceFromLastPickTaskToPathOriginCost", weight, kDefaultLevel) {}
+    static std::int64_t of(const Trolley& /*trolley*/, const detail::TrolleyLoads::Totals& totals) {
+        return totals.back;
     }
 };
 

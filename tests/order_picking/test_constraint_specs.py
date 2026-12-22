@@ -51,22 +51,23 @@ def test_list_constraints_matches_the_spec_names():
         assert spec.name in available
 
 
-def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring.
-
-    Whether both paths reach the same **solution** cannot be checked: the
-    order_consolidate_moves operator does not run on the plugin path (it reads
-    the monolithic calculator's live volume table — cpp/op/solver.hpp)."""
-    solution = build_solution()
-    op.solve(
-        solution,
-        time_limit_seconds=0.5,
-        random_seed=1,
-        constraints=get_constraints(),
-    )
-    recomputed = op.calculate_score(solution)
-    assert solution.score.hard == recomputed.hard
-    assert solution.score.soft == pytest.approx(recomputed.soft)
+def test_default_constraints_reproduce_the_default_solve():
+    """All default specs picked by hand are the default cost function: with one seed and
+    step count both solves make the same moves (the order-level ones included)."""
+    solutions = []
+    for picks in (None, get_constraints()):
+        config = op.SolverConfig()
+        config.stop.step_limit = 20_000
+        config.stop.time_limit_seconds = 60
+        config.run.random_seed = 1
+        solution = build_solution()
+        op.solve(solution, config=config, constraints=picks)
+        recomputed = op.calculate_score(solution)
+        assert (solution.score.hard, solution.score.soft) == (recomputed.hard, recomputed.soft)
+        solutions.append(solution)
+    default, picked = solutions
+    assert (default.score.hard, default.score.soft) == (picked.score.hard, picked.score.soft)
+    assert [list(t.pick_task_indices) for t in default.trolleys] == [list(t.pick_task_indices) for t in picked.trolleys]
 
 
 def test_picking_a_subset_drops_the_other_terms():
