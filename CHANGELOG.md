@@ -11,7 +11,8 @@ which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB 
 GitHub Pages copy of the docs is indexed again.
 
 - **Pickup and delivery has one scoring path.** `solve(plan)` without constraints now scores on the
-  default constraint assembly, as a solve with picks does, and its own incremental calculator is
+  default constraint assembly, as a solve with picks does, and its own incremental calculator
+  (`PdpIncrementalScoreCalculator`, `pdp/score/calculation/incremental_calculator.hpp`) is
   gone. **This changes what a compiled plan is scored on:** `Solver.solve(plan)`, `pdp.solve(plan)`
   and `calculate_score(plan)` used to score seven constraints and leave out the vehicle limits, load
   targets, fixed costs, pinned stops and required vehicles of the plan, unless it had a request

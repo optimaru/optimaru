@@ -202,3 +202,17 @@ def test_a_pool_index_out_of_range_is_refused():
     plan.unassigned_node_indices = [42]
     with pytest.raises(ValueError, match="the unassigned pool holds stop index 42"):
         pdp.calculate_score(plan)
+
+
+# --- The defaults ---------------------------------------------------------------------------
+
+
+def test_the_default_solve_is_the_solve_with_every_constraint_at_its_default():
+    vehicles = [
+        VehicleModel(id="A", capacity=2, start_depot="D", max_stops=4, max_travel_time=3600, fixed_cost=100.0),
+        VehicleModel(id="B", capacity=1, start_depot="D", max_route_duration=600, min_load_ratio=0.5),
+    ]
+    request = _request(_input(_deliveries(count=6, service=60), vehicles), stop={"step_limit": 2000})
+    default, picked = solve_request(request), solve_request(request, constraints=get_constraints())
+    assert default.score == picked.score
+    assert default.routes == picked.routes

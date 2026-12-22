@@ -2,6 +2,7 @@
 #define PDP_SCORE_CONSTRAINT_ROUTE_WALKS_HPP
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -68,7 +69,7 @@ struct RouteWalks final : optimaru::ResetOnceContext {
             const int demand = plan.deliveries[static_cast<std::size_t>(node.deliveryIndex)].demand;
             stops_.push_back({node.minStartTime, node.serviceDuration, node.maxEndTime,
                               node.locationIndex, node.deliveryIndex,
-                              node.pickup ? demand : -demand});
+                              node.pickup ? demand : -demand, node.pickup});
         }
         places_.assign(plan.nodes.size(), {});
         previewed_.assign(plan.nodes.size(), {});
@@ -189,6 +190,7 @@ private:
         int location;
         int delivery;
         int load;  // the change of the vehicle's load
+        bool pickup;
     };
     struct State {
         Seconds departure = 0;
@@ -232,7 +234,7 @@ private:
         state.departure = std::max(arrival, stop.minStart) + stop.service;
         state.load += stop.load;
         state.excess += std::max<std::int64_t>(0, state.load - vehicle.capacity);
-        state.carried += std::max(0, stop.load);
+        if (stop.pickup) state.carried += stop.load;
         state.location = stop.location;
         ++state.stops;
     }
@@ -336,6 +338,7 @@ private:
             const std::vector<int>& nodes = plan_->vehicles[r].nodeIndices;
             for (std::size_t i = placed.size(); i < nodes.size(); ++i) {
                 touch(nodes[i]);
+                assert(places_[nodes[i]].unit < 0);  // on one route: no move is half made
                 places_[nodes[i]] = {r, static_cast<int>(i)};
                 placed.push_back(nodes[i]);
             }

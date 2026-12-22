@@ -312,6 +312,12 @@ void testPreviews() {
                  assembly.offset("maxTravelTimeCost", 60.0);
                  assembly.level("sameVehicleCost", optimaru::Level::Soft);
              }},
+            // An unclipped offset prices the vehicle without the limit too.
+            {"an unclipped offset", true,
+             [](ConstraintAssembly& assembly) {
+                 assembly.soft("maxStopsCost").clip("maxStopsCost", false);
+                 assembly.offset("maxStopsCost", 1.0);
+             }},
     };
     for (const Case& c : cases) {
         PdpRoutePlan plan = buildRandomInstance(25, 4, /*seed=*/11);
