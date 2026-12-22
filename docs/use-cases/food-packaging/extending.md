@@ -15,10 +15,9 @@ the model and its five constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `beforeIdealEndTimeCost`, the minutes a job is done before its ideal
-end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it is
-due. Every snippet below was compiled and run, and every figure measured, on the release after
-0.19.1, the first with one scoring path. A later change to the solver moves the figures, not the
-steps.
+end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it
+is due. Every snippet below was compiled and run, and every figure measured, on 0.20.0, the first
+with one scoring path. A later change to the solver moves the figures, not the steps.
 
 ## How a schedule is scored
 

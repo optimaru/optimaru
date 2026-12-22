@@ -15,11 +15,10 @@ the model and its six constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `unavailabilityBufferCost`, the seats whose flight lands on the day
-before a day the crew member is unavailable, or leaves on the day after one. It keeps a free day on
-both sides of time off. Every snippet below was compiled and run, and every figure measured in one
-session, on the release after 0.19.1, the first with one scoring path; a later change to the solver
-moves the figures, not the steps. Paths that start with `cpp/` are under
-`optimaru/flight_crew_scheduling/`.
+before a day the crew member is unavailable, or leaves on the day after one. It keeps a free day
+on both sides of time off. Every snippet below was compiled and run, and every figure measured in
+one session, on 0.20.0, the first with one scoring path; a later change to the solver moves the
+figures, not the steps. Paths that start with `cpp/` are under `optimaru/flight_crew_scheduling/`.
 
 ## How a schedule is scored
 

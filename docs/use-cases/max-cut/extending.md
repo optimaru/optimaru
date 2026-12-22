@@ -15,10 +15,10 @@ the model and its six constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `uncutEdgesCost`, the number of edges a side keeps inside, whatever
-their weight. The cut weight values the heavy edges; this constraint counts every edge that is left
-uncut the same. Every snippet below was compiled and run on optimaru 0.4.3, and again, with every
-figure measured, on the release after 0.19.1, the first with one scoring path. A later change to the
-solver moves the figures, not the steps.
+their weight. The cut weight values the heavy edges; this constraint counts every edge that is
+left uncut the same. Every snippet below was compiled and run on optimaru 0.4.3, and again, with
+every figure measured, on 0.20.0, the first with one scoring path. A later change to the solver
+moves the figures, not the steps.
 
 ## How a partition is scored
 

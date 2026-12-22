@@ -15,11 +15,11 @@ the model and its five constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `unusedLocationCapacityCost`, the capacity a location has beyond the
-demand of the facility standing there. It is the other side of `locationCapacityCost`, which charges
-the demand over the capacity, and it keeps the large locations for the facilities that need them.
-Every snippet below was compiled and run on optimaru 0.4.3, and again, with every figure
-measured, on the release after 0.19.1, the first with one scoring path. A later change to the
-solver moves the figures, not the steps.
+demand of the facility standing there. It is the other side of `locationCapacityCost`, which
+charges the demand over the capacity, and it keeps the large locations for the facilities that
+need them. Every snippet below was compiled and run on optimaru 0.4.3, and again, with every
+figure measured, on 0.20.0, the first with one scoring path. A later change to the solver moves
+the figures, not the steps.
 
 ## How an assignment is scored
 

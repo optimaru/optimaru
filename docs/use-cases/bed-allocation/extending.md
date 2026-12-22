@@ -14,10 +14,10 @@ the model and its twelve constraints are in the [guide](README.md).
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `unusedRoomEquipmentCost`, the nights a stay spends in a room times the
-equipment of that room the patient neither requires nor prefers. It keeps equipped rooms free for
-the patients who need them. Every snippet below was compiled and run, and every figure measured, on
-the release after 0.19.1, the first with one scoring path. A later change to the solver moves the
+The steps build one example: `unusedRoomEquipmentCost`, the nights a stay spends in a room times
+the equipment of that room the patient neither requires nor prefers. It keeps equipped rooms free
+for the patients who need them. Every snippet below was compiled and run, and every figure
+measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
 figures, not the steps.
 
 ## How a plan is scored

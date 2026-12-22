@@ -14,11 +14,11 @@ the model and its ten constraints are in the [guide](README.md).
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `workdayAwayTripCost`, the kilometres between the two teams' homes for
-every match played in a round that is neither a weekend nor a holiday. It moves the long away trips
-to the weekends. Every snippet below was compiled and run, and every figure measured, on the
-release after 0.19.1, the first with one scoring path. A later change to the solver moves the
-figures, not the steps.
+The steps build one example: `workdayAwayTripCost`, the kilometres between the two teams' homes
+for every match played in a round that is neither a weekend nor a holiday. It moves the long away
+trips to the weekends. Every snippet below was compiled and run, and every figure measured, on
+0.20.0, the first with one scoring path. A later change to the solver moves the figures, not the
+steps.
 
 ## How a schedule is scored
 

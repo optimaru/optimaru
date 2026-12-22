@@ -15,10 +15,10 @@ the model and its twenty-two constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `waitingTimeCost`, the seconds a vehicle stands at a visit before the
-visit's time window opens. `vehicle_metrics` on a solution already reports that time; no constraint
-prices it. Every snippet below was compiled and run, and every figure measured, on optimaru 0.5.1,
-except the route measure in step 4, which is quoted from `max_stops_cost.hpp` of the release after
-0.19.1; a later change to the solver moves the figures, not the steps.
+visit's time window opens. `vehicle_metrics` on a solution already reports that time; no
+constraint prices it. Every snippet below was compiled and run, and every figure measured, on
+optimaru 0.5.1, except the route measure in step 4, which is quoted from `max_stops_cost.hpp` of
+0.20.0; a later change to the solver moves the figures, not the steps.
 
 ## How a plan is scored
 
@@ -528,9 +528,9 @@ for label, picked in (("defaults", None), ("with waiting", picks)):
     print(f"{label:14s} {steps / seconds / 1e3:5.1f} k steps/s  {plan.score}")
 ```
 
-Each line repeats exactly from run to run. A figure moves by about 2% between runs. On the
-release after 0.19.1, with one scoring path, the defaults run at 116 thousand steps per
-second on the generated plan and 142 with every window open all day.
+Each line repeats exactly from run to run. A figure moves by about 2% between runs. On 0.20.0,
+with one scoring path, the defaults run at 116 thousand steps per second on the generated plan and
+142 with every window open all day.
 
 The table below was measured on 0.5.1, when `vrp.solve(plan)` without `constraints` still
 scored on a separate calculator of the four core constraints (the "default path" rows) and the

@@ -17,9 +17,9 @@ the model and its four constraints are in the [guide](README.md).
 The steps build one example: `loadBalanceCost`, the load a bin in use is short of the even share.
 The even share is the total item weight divided by the fewest bins that could hold it. The
 constraint evens out the loads of the bins in use. Every snippet below was compiled and run, and
-every figure measured, on optimaru 0.4.3. Steps 3 and 5 and every steps-per-second figure are
-from the release after 0.19.1, the first with one scoring path. A later change to the solver
-moves the figures, not the steps.
+every figure measured, on optimaru 0.4.3. Steps 3 and 5 and every steps-per-second figure are from
+0.20.0, the first with one scoring path. A later change to the solver moves the figures, not the
+steps.
 
 ## How a packing is scored
 

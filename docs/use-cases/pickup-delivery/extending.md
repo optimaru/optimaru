@@ -14,12 +14,12 @@ the model and its twenty-four constraints are in the [guide](README.md).
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `rideTimeCost`, the seconds each request spends on board, from leaving
-its pickup to reaching its dropoff. `travel_time_cost` prices the driving and `latency_cost` the
-time from the vehicle's departure to each stop; no constraint prices how long the goods or
-passengers ride. Every snippet below was compiled and run, and every figure measured,
-on the release after 0.19.1, the first with one scoring path. A later change to the solver moves
-the figures, not the steps.
+The steps build one example: `rideTimeCost`, the seconds each request spends on board, from
+leaving its pickup to reaching its dropoff. `travel_time_cost` prices the driving and
+`latency_cost` the time from the vehicle's departure to each stop; no constraint prices how long
+the goods or passengers ride. Every snippet below was compiled and run, and every figure measured,
+on 0.20.0, the first with one scoring path. A later change to the solver moves the figures, not
+the steps.
 
 ## How a plan is scored
 

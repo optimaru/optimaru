@@ -15,11 +15,11 @@ and [cpp.md](cpp.md).
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `orderRevisitCost`, the picks that bring a trolley back to an order it
-already left. Orders never share a bucket, so a picker who jumps from order to order and back has to
-find the right bucket again. The four constraints price the walk, the buckets and the splits; none
-prices the order the picks come in. Every snippet below was compiled and run, and every figure
-measured, on the release after 0.19.1, the first with one scoring path. A later change to the solver
+The steps build one example: `orderRevisitCost`, the picks that bring a trolley back to an order
+it already left. Orders never share a bucket, so a picker who jumps from order to order and back
+has to find the right bucket again. The four constraints price the walk, the buckets and the
+splits; none prices the order the picks come in. Every snippet below was compiled and run, and
+every figure measured, on 0.20.0, the first with one scoring path. A later change to the solver
 moves the figures, not the steps.
 
 ## How a plan is scored

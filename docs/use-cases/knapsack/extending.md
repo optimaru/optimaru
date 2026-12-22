@@ -14,12 +14,12 @@ the model and its seven constraints are in the [guide](README.md).
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `unusedCapacityCost`, the capacity the selected items leave unused. It
-is the other side of `knapsackCapacityCost`, which charges the weight over the capacity, and it
-makes the search prefer a full knapsack. Every snippet below was compiled and run, and every figure
-measured, on optimaru 0.4.3, except the `idle_at_weight_zero()` of step 4, on 0.5.1, and step 5
-and every steps-per-second figure, on the release after 0.19.1, the first with one scoring path; a
-later change to the solver moves the figures, not the steps.
+The steps build one example: `unusedCapacityCost`, the capacity the selected items leave unused.
+It is the other side of `knapsackCapacityCost`, which charges the weight over the capacity, and it
+makes the search prefer a full knapsack. Every snippet below was compiled and run, and every
+figure measured, on optimaru 0.4.3, except the `idle_at_weight_zero()` of step 4, on 0.5.1, and
+step 5 and every steps-per-second figure, on 0.20.0, the first with one scoring path; a later
+change to the solver moves the figures, not the steps.
 
 ## How a selection is scored
 

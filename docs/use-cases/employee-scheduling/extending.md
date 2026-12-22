@@ -17,8 +17,8 @@ constraints are in the [guide](README.md) and in [python.md](python.md#the-const
 The steps build one example: `unusedSkillCost`, for each assigned shift the skills its employee
 holds that some shift requires and this one does not. It keeps multi-skilled workers free for the
 shifts only they can take. Every snippet below was compiled and run, and every figure measured, on
-the release after 0.19.1, the first with one scoring path; a later change to the solver moves the
-figures, not the steps. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
+0.20.0, the first with one scoring path; a later change to the solver moves the figures, not the
+steps. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
 
 ## How a schedule is scored
 

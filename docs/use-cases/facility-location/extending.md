@@ -17,12 +17,11 @@ the model and its three constraints are in the [guide](README.md).
 The steps build one example: `demandDistanceCost`, the meters a consumer stands from its facility
 times the demand it draws. `distanceFromFacilityCost` counts every consumer the same; this
 constraint pulls the large consumers closer than the small ones. Every snippet below was compiled
-and run, and every figure measured, on the release after 0.19.1, the first with one scoring path.
-A later change to the solver moves the figures, not the steps.
-The engine now does the same weighting without a new constraint: give each consumer a
-`distance_weight` (its demand, a volume, trips per period) and `distance_from_facility_cost`
-counts meters x weight (see the [guide](README.md#domain-assignment-shape)). The example stays
-as the walk through the steps.
+and run, and every figure measured, on 0.20.0, the first with one scoring path. A later change to
+the solver moves the figures, not the steps. The engine now does the same weighting without a new
+constraint: give each consumer a `distance_weight` (its demand, a volume, trips per period) and
+`distance_from_facility_cost` counts meters x weight (see the
+[guide](README.md#domain-assignment-shape)). The example stays as the walk through the steps.
 
 ## How an assignment is scored
 

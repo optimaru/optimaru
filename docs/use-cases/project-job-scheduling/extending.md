@@ -15,10 +15,11 @@ the model and its four constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `nonRenewableResourceUsageCost`, what the chosen execution modes take
-from the non-renewable resources in total, within capacity or not. It makes the solver prefer modes
-that spend less stock. Paths that start with `cpp/` are under `optimaru/project_job_scheduling/`.
-Every snippet below was compiled and run, and every figure measured, on the release after 0.19.1,
-the first with one scoring path. A later change to the solver moves the figures, not the steps.
+from the non-renewable resources in total, within capacity or not. It makes the solver prefer
+modes that spend less stock. Paths that start with `cpp/` are under
+`optimaru/project_job_scheduling/`. Every snippet below was compiled and run, and every figure
+measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 

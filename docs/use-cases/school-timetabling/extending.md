@@ -15,10 +15,10 @@ the model and its seventeen constraints are in [python.md](python.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `specialRoomLastPeriodCost`, the special rooms (lab, gym, music room,
-...) that lessons take in the last period of a day. It keeps those rooms free at the end of the day
-for the clubs that use them after school. Every snippet below was compiled and run, and every
-figure measured, on the release after 0.19.1, the first with one scoring path; a later change to
-the solver moves the figures, not the steps.
+...) that lessons take in the last period of a day. It keeps those rooms free at the end of the
+day for the clubs that use them after school. Every snippet below was compiled and run, and every
+figure measured, on 0.20.0, the first with one scoring path; a later change to the solver moves
+the figures, not the steps.
 
 **Two domains, one package.** `optimaru.school_timetabling` holds two independent C++
 domains. The quickstart domain (`st::`, `domain.hpp`, `solver.hpp`, `constraints.hpp`)
