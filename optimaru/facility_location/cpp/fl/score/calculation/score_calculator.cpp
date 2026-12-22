@@ -16,7 +16,7 @@ namespace fl {
 
 namespace {
 
-// The monolithic score is the default assembly, so it reads the same
+// The full recompute is the default assembly, so it reads the same
 // constants the components carry. Integral, so the soft level is computed
 // exactly, in int64.
 constexpr auto kCapacityWeight = static_cast<std::int64_t>(FacilityCapacityCost::kDefaultWeight);
@@ -26,7 +26,7 @@ constexpr auto kDistanceWeight =
 static_assert(kCapacityWeight == FacilityCapacityCost::kDefaultWeight &&
                       kSetupWeight == FacilitySetupCost::kDefaultWeight &&
                       kDistanceWeight == DistanceFromFacilityCost::kDefaultWeight,
-              "the monolithic calculator assumes integral default weights");
+              "the full recompute assumes integral default weights");
 
 }  // namespace
 

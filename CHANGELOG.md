@@ -10,6 +10,40 @@ set them. The iterated local search re-examines only the visits next to a change
 which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
 GitHub Pages copy of the docs is indexed again.
 
+- **Facility location has one scoring path, and the engine prices several changes before making
+  them.** `solve(problem)` without constraints now searches on the default constraint assembly, as a
+  solve with picks does, and its own incremental calculator is gone (`ScoreCalculator` stays as the
+  full recompute the assembly is checked against, and gives `calculate_score` and the final score).
+  At the same step count the scores are the same. The assembly is slower than the old calculator on
+  small instances (0.82 times the steps per second on the smallest measured) and faster on large
+  ones (1.16 times), part of it because the moves that open and close facilities take their census in
+  one pass. On the 20 benchmark instances and four seeds the default solve is better on 6 runs,
+  worse on 6 and equal on 68 at 2 seconds, and 9, 9 and 62 at 10 seconds. The extending guide is
+  measured again: step 5 adds the term to the full recompute only.
+- **Bed allocation has one scoring path, and costs that are facts share one table.** `solve(plan)`
+  without constraints now searches on the default constraint assembly, as a solve with picks does,
+  and its own incremental calculator is gone (`ScoreCalculator` stays as the full recompute). A unit
+  constraint whose cost is a sum of one term per member, a fact of the problem, says so with
+  `sums_member_facts()`: the engine looks every term up once per solve and adds the weighted terms of
+  all such constraints into one table, so ten of bed allocation's twelve constraints cost a move two
+  reads together. The assembly took about a quarter of the old calculator's steps per second before;
+  it now takes 0.92 times on the smallest instance measured and 1.03 times on the largest, on the
+  same scores at the same step count. On the 20 benchmark instances and four seeds the default solve
+  is better on 19 runs, worse on 10 and equal on 51 at 2 seconds, and 13, 17 and 50 at 10 seconds, no
+  difference that a sign test can tell from chance (p = 0.14 and 0.58). `PerStayRoomGroup`, the delta
+  group that did this for one use case, is gone. The extending guide is measured again: step 5 adds
+  the term to the full recompute only.
+- **New engine pieces for the assignment shape.** `Objective::preview_batch()` prices a swap or a
+  move of many entities without writing it, when every constraint opts in with
+  `supports_batch_preview()`; an assembly that does not writes and undoes as before.
+  `optimaru::BatchMove` is a custom move that writes only `propose()`, the entities and their new
+  values: the engine scores, writes and undoes it. `optimaru::UnitLoads` and
+  `optimaru::LoadConstraint` keep a load per unit (demand per facility, weight per bin), so a cost of
+  the load is one function, `load_cost()`. `cost_is_constant_time()` lets a constraint be asked once
+  per unit at the end of a batch. A rejected move that was written puts the saved costs back and asks
+  no unit constraint again. For moves of a build's own: `fl::FacilityPlan` hands its changes to
+  `propose()`; `commit()`, `undo()`, `touchedAny()` and `committedAny()` are gone, and the engine's
+  `apply_swap()` is `draw_swap()`, which no longer writes.
 - **Meeting scheduling has one scoring path.** `solve(schedule)` without constraints now searches
   on the default constraint assembly, as a solve with picks does, and its own incremental
   calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked

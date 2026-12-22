@@ -32,6 +32,14 @@ namespace optimaru {
 template <typename Solution>
 struct UnitConstraint;
 
+// The members a batch of changes takes out of a unit and puts into it.
+struct UnitBatch {
+    const int* left;
+    int left_count;
+    const int* joined;
+    int joined_count;
+};
+
 // Optional compiled delta group. Constraints with the same structural key are
 // collected automatically at reset; groups of two or more replace their
 // individual delta_cost() calls with one evaluate() call. The group must write
@@ -104,11 +112,29 @@ struct UnitConstraint : ConstraintMetadata {
     // right after a join, no longer after a leave). The contract is exactness:
     //   cost(members ∪ {entity}) - cost(members \ {entity}) == delta_cost(...)
     // which holds whenever cost() is a sum of per-member and per-pair terms.
-    virtual bool supports_delta() const { return false; }
+    virtual bool supports_delta() const { return sums_member_facts(); }
     virtual double delta_cost(const Solution& /*solution*/, int /*unit*/,
                               const std::vector<int>& /*members*/, int /*entity*/) const {
         return 0.0;
     }
+    // Optional (assignment shape): the cost is one term per member, and
+    // delta_cost() is that term: it follows from the problem's facts, the
+    // unit and the entity, whoever else is in the unit and whatever the plan
+    // holds. Answering true is all such a constraint does to be cheap: the
+    // objective then looks up every term once, at the first move of a solve,
+    // and adds the weighted terms of all these constraints into one table per
+    // (entity, unit), so ten of them cost a move what one does
+    // (DecomposedObjective::build_fact_table). It also stands for the three
+    // capabilities a term like this always has: a delta, a change preview and
+    // a batch preview. Default: no.
+    virtual bool sums_member_facts() const { return false; }
+    // Optional, next to a delta: whether cost() itself takes constant time
+    // (it reads what a shared context keeps per unit, or only whether anybody
+    // is there). A change that is made then runs cost() on each unit it
+    // touches, and a batch (a move of many entities) once per unit at its
+    // end instead of a delta per entity; delta_cost() still prices the
+    // previews. Default: no.
+    virtual bool cost_is_constant_time() const { return false; }
     // Optional (assignment shape): whether delta_cost() may be asked about a
     // change that has NOT been made: the objective then prices a candidate
     // change as the delta of the unit the entity would leave (it is still
@@ -118,7 +144,26 @@ struct UnitConstraint : ConstraintMetadata {
     // (the solution, and any shared context, still hold the old one) nor
     // anything derived from it. One constraint at a non-zero weight that
     // answers false makes the engine apply and undo every change. Default: no.
-    virtual bool supports_change_preview() const { return false; }
+    virtual bool supports_change_preview() const { return sums_member_facts(); }
+
+    // Optional, for a batch of changes that has not been made: whether
+    // batch_delta_cost() says how much the raw cost of a unit changes when the
+    // members of `batch` leave and join it, under the rules of
+    // supports_change_preview(). The default sums delta_cost() over them,
+    // which is right for a cost that is one term per member, whoever else is
+    // there: such a constraint only answers true. The objective prices a swap
+    // and a move of many entities this way when every constraint at a non-zero
+    // weight can (Objective::preview_batch). Default: no.
+    virtual bool supports_batch_preview() const { return sums_member_facts(); }
+    virtual double batch_delta_cost(const Solution& solution, int unit,
+                                    const std::vector<int>& members, const UnitBatch& batch) const {
+        double change = 0.0;
+        for (int i = 0; i < batch.left_count; ++i)
+            change -= delta_cost(solution, unit, members, batch.left[i]);
+        for (int i = 0; i < batch.joined_count; ++i)
+            change += delta_cost(solution, unit, members, batch.joined[i]);
+        return change;
+    }
 
     // Optional sequence shape piecewise preview contract. The objective serves the
     // engine's move previews (see Objective) by re-costing

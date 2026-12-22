@@ -11,7 +11,7 @@
 
 #include "fl/model/domain.hpp"
 #include "fl/move/custom/facility_plan.hpp"
-#include "optimaru/move/custom/operators.hpp"
+#include "optimaru/move/custom/batch_move.hpp"
 #include "optimaru/utils/random.hpp"
 
 namespace fl {
@@ -43,7 +43,7 @@ namespace fl {
 //
 // Cost per move: two O(consumers) passes (the census and the consumers of
 // g), and `reach` consumers looked at for each facility that takes.
-class SwapFacilityMove final : public optimaru::MoveOperator<FacilityLocationProblem> {
+class SwapFacilityMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
     static constexpr int kSeeds = 8;
     static constexpr int kPullRounds = 2;
@@ -62,9 +62,8 @@ public:
 
     const char* name() const override { return "swapFacility"; }
 
-    bool apply(optimaru::OperatorContext<FacilityLocationProblem>& ctx, std::mt19937_64& rng,
-               std::vector<int>& entities) override {
-        const FacilityLocationProblem& problem = ctx.editor.solution();
+    bool propose(const FacilityLocationProblem& problem, std::mt19937_64& rng,
+                 std::vector<optimaru::EntityChange>& changes) override {
         const int facilityCount = problem.facilityCount();
         const int consumerCount = problem.consumerCount();
 
@@ -105,12 +104,8 @@ public:
         // Pull: whoever gained room takes the consumers nearer to it.
         plan_.pull(problem, *nearest_, reach_, opened, kPullRounds);
 
-        plan_.commit(ctx.editor, entities);
+        plan_.propose(problem, changes);
         return true;
-    }
-
-    void undo_last(optimaru::OperatorContext<FacilityLocationProblem>& ctx) override {
-        plan_.undo(ctx.editor);
     }
 
 private:

@@ -587,7 +587,8 @@ private:
                     custom_entities.clear();
                     applied = op->apply(operator_context, rng, custom_entities);
                     if (applied) {
-                        candidate_score = editor.score();
+                        previewed = op->previewed(candidate_score);
+                        if (!previewed) candidate_score = editor.score();
                         entities = custom_entities.data();
                         entity_count = static_cast<int>(custom_entities.size());
                     } else if (custom) {
@@ -626,7 +627,16 @@ private:
                         }
                         current_score = candidate_score;
                         acceptor->on_accepted(entities, entity_count);
-                        if (previewed) moves.apply_previewed(editor, move);
+                        if (previewed) {
+                            // Kept for good: its writes need no trial (which
+                            // is empty, since a preview writes nothing).
+                            editor.end_trial(true);
+                            if (op == nullptr) {
+                                moves.apply_previewed(editor, move);
+                            } else {
+                                op->apply_previewed(operator_context);
+                            }
+                        }
                     } else if (!previewed) {  // a previewed move was never applied
                         editor.begin_rollback();
                         if (op == nullptr) {
@@ -635,7 +645,7 @@ private:
                             op->undo_last(operator_context);
                         }
                     }
-                    editor.end_trial(accepted);
+                    if (!(accepted && previewed)) editor.end_trial(accepted);
                     if (op != nullptr) op->outcome(outcome);
                 } else {
                     editor.end_trial(false);

@@ -98,8 +98,8 @@ fl.solve(problem, constraints=[
 - `optimaru/facility_location/cpp/fl/score/constraint/` — one component per constraint: `facility_capacity_cost.hpp`,
   `facility_setup_cost.hpp`, `distance_from_facility_cost.hpp` (+ `common.hpp`);
   `optimaru/facility_location/cpp/fl/constraints.hpp` assembles the default set (`defaultConstraints()`)
-- `score_calculator` — full recompute (the reference)
-- `incremental_calculator` — before/after hooks, O(1) per move
+- `score_calculator` — full recompute: the reference the assembly is checked against, `calculate_score`
+  and the final score of a default solve
 - `solver` — engine wrapper (construction, late acceptance in stages, the macro moves
   `CloseFacilityMove` and `SwapFacilityMove`, adaptive ruin & recreate)
 - `optimaru/facility_location/cpp/main.cpp` — demo instance
@@ -109,7 +109,7 @@ fl.solve(problem, constraints=[
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=facility_location
 cmake --build build -j4
 ./build/facility_location/fl_test         # per-constraint hand checks + 3000 random moves incremental==full + ScoreChecks::Full solve
-./build/facility_location/fl_plugin_test  # plugin assembly == monolith, raw costs by hand, catalog, overrides
+./build/facility_location/fl_plugin_test  # default assembly == full recompute, raw costs by hand, catalog, overrides
 ./build/facility_location/fl_demo 10   # 10 s solve; checks hard 0 + every consumer assigned (exit 0)
 ```
 
@@ -227,7 +227,8 @@ engine is `optimaru/facility_location/cpp/fl/solver.hpp` + `optimaru/facility_lo
 
 **Adding a move.** The engine already mixes change / swap moves
 (weights in `Solver::Config`). `CloseFacilityMove` (empties a facility by moving all its consumers) and `SwapFacilityMove` (opens one facility and closes another) are defined one per header in `optimaru/facility_location/cpp/fl/move/custom/` and registered in `optimaru/facility_location/cpp/fl/solver.cpp` (`runEngine`) — use them as the template; `OpenFacilityMove` is there too, and what the swap stands on is in `optimaru/facility_location/cpp/fl/move/custom/facility_plan.hpp`. A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
+`optimaru::BatchMove<…>`, as these three are (it proposes which consumers go where, and the
+engine scores, writes and undoes), or a `optimaru::MoveOperator<…>`, registered with `engine.add_move_operator(...)` next
 to the engine construction in `optimaru/facility_location/cpp/fl/solver.cpp`; a ruin for LNS is a
 `RuinOperator` registered with `engine.add_ruin_operator(...)`.
 
@@ -238,7 +239,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

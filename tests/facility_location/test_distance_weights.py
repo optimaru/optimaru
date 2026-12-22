@@ -82,7 +82,7 @@ def test_a_given_matrix_replaces_the_euclidean_distance():
     assert fl.calculate_score(core).soft == -(2 * 1_000_000 + 6 * 2_000)
 
 
-def test_the_assembly_scores_weights_like_the_monolith():
+def test_the_assembly_scores_weights_like_the_full_recompute():
     core = _model(small_weight=2.75, big_weight=0.5, distances=[[1001, 7], [3, 999]]).to_core()
     core.set_assignment([0, 1])
     picks = [FacilityCapacityCost(), FacilitySetupCost(), DistanceFromFacilityCost()]

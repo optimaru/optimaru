@@ -23,6 +23,16 @@ struct MixedGenderRoomCost final : optimaru::ContextGlobalConstraint<BedPlan, Ni
     explicit MixedGenderRoomCost(double weight = kDefaultWeight)
         : ContextGlobalConstraint("mixedGenderRoomCost", weight, kDefaultLevel) {}
     double cost() const override { return static_cast<double>(context().mixedPairs()); }
+    bool supports_change_preview() const override { return true; }
+    double change_preview_cost(const BedPlan&, int stay, int from, int to) const override {
+        const optimaru::EntityMove move{stay, from, to};
+        return static_cast<double>(context().mixedPairsAfter(&move, 1));
+    }
+    bool supports_batch_preview() const override { return true; }
+    double batch_preview_cost(const BedPlan&, const optimaru::EntityMove* moves,
+                              int count) const override {
+        return static_cast<double>(context().mixedPairsAfter(moves, count));
+    }
 };
 
 }  // namespace ba

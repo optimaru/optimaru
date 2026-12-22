@@ -28,7 +28,7 @@ struct DistanceFromFacilityCost final : FlUnitConstraint {
         for (int consumer : members) meters += problem.weightedDistanceOf(consumer, unit);
         return static_cast<double>(meters);
     }
-    bool supports_delta() const override { return true; }
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const FacilityLocationProblem& problem, int unit,
                       const std::vector<int>& /*members*/, int entity) const override {
         return static_cast<double>(problem.weightedDistanceOf(entity, unit));

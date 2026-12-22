@@ -3,7 +3,6 @@
 
 add_library(ba_core
     ba/score/calculation/score_calculator.cpp
-    ba/score/calculation/incremental_calculator.cpp
     ba/solver.cpp
 )
 target_include_directories(ba_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -20,7 +19,7 @@ target_compile_options(ba_test PRIVATE -Wall -Wextra)
 
 # Plugin-assembly path (ba/constraints.hpp): the same constraints decomposed into
 # one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the monolithic calculators.
+# bit-for-bit against the full recompute.
 add_executable(ba_plugin_test ${OPTIMARU_TESTS_DIR}/bed_allocation/cpp/ba_plugin_test.cpp)
 target_link_libraries(ba_plugin_test PRIVATE ba_core)
 target_compile_options(ba_plugin_test PRIVATE -Wall -Wextra)

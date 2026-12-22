@@ -22,7 +22,7 @@ namespace ba {
 
 namespace {
 
-// The monolithic path uses integer arithmetic, with the
+// The full recompute uses integer arithmetic, with the
 // weights read off the components (their kDefaultWeight is the only place a
 // default lives). The medium weight is in medium units: toEngineScore folds
 // the medium level into soft with kMediumFold.
@@ -30,8 +30,7 @@ template <typename Component>
 constexpr std::int64_t integralWeight() {
     constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
     static_assert(static_cast<double>(weight) == Component::kDefaultWeight,
-                  "the monolithic calculator assumes integral default "
-                  "weights");
+                  "the full recompute assumes integral default weights");
     return weight;
 }
 
@@ -48,7 +47,7 @@ constexpr std::int64_t kDepartmentSpecialtyWeight = integralWeight<DepartmentSpe
 constexpr std::int64_t kSpecialtyPriorityWeight = integralWeight<DepartmentSpecialtyPriorityCost>();
 constexpr std::int64_t kPreferredEquipmentWeight = integralWeight<PreferredPatientEquipmentCost>();
 
-// The monolith assigns every term to its component's default level.
+// It scores every term on its component's default level.
 static_assert(BedConflictCost::kDefaultLevel == optimaru::Level::Hard &&
                       FemaleInMaleRoomCost::kDefaultLevel == optimaru::Level::Hard &&
                       MaleInFemaleRoomCost::kDefaultLevel == optimaru::Level::Hard &&
@@ -61,7 +60,7 @@ static_assert(BedConflictCost::kDefaultLevel == optimaru::Level::Hard &&
                       DepartmentSpecialtyCost::kDefaultLevel == optimaru::Level::Soft &&
                       DepartmentSpecialtyPriorityCost::kDefaultLevel == optimaru::Level::Soft &&
                       PreferredPatientEquipmentCost::kDefaultLevel == optimaru::Level::Soft,
-              "the monolithic calculator scores every term on its "
+              "the full recompute scores every term on its "
               "component's default level");
 
 }  // namespace

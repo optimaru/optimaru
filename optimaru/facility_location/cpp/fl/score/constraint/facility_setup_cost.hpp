@@ -12,8 +12,8 @@ namespace fl {
 // A step function of "is this facility used at all", which is why the domain
 // ships CloseFacilityMove: no single-consumer move can cross the step.
 //
-// No delta contract needed: cost() is already O(1) (it only looks at whether
-// `members` is empty), so the full re-cost path is as cheap as a marginal one.
+// The delta of one consumer is the whole setup cost when nobody else is there
+// and 0 otherwise.
 struct FacilitySetupCost final : FlUnitConstraint {
     static constexpr double kDefaultWeight = 2.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -26,6 +26,23 @@ struct FacilitySetupCost final : FlUnitConstraint {
     double cost(const FacilityLocationProblem& problem, int unit,
                 const std::vector<int>& members) const override {
         return members.empty() ? 0.0 : static_cast<double>(problem.facilities[unit].setupCost);
+    }
+    bool cost_is_constant_time() const override { return true; }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const FacilityLocationProblem& problem, int unit,
+                      const std::vector<int>& members, int entity) const override {
+        const bool alone = members.empty() || (members.size() == 1 && members.front() == entity);
+        return alone ? static_cast<double>(problem.facilities[unit].setupCost) : 0.0;
+    }
+    bool supports_change_preview() const override { return true; }
+    bool supports_batch_preview() const override { return true; }
+    double batch_delta_cost(const FacilityLocationProblem& problem, int unit,
+                            const std::vector<int>& members,
+                            const optimaru::UnitBatch& batch) const override {
+        const int before = static_cast<int>(members.size());
+        const int after = before - batch.left_count + batch.joined_count;
+        return static_cast<double>(problem.facilities[unit].setupCost) *
+               ((after > 0 ? 1 : 0) - (before > 0 ? 1 : 0));
     }
 };
 

@@ -1,6 +1,6 @@
 # Facility location: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint every solve scores by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its three constraints are in the [guide](README.md).
@@ -11,15 +11,14 @@ the model and its three constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, five checks that count or list the catalog |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `demandDistanceCost`, the meters a consumer stands from its facility
 times the demand it draws. `distanceFromFacilityCost` counts every consumer the same; this
 constraint pulls the large consumers closer than the small ones. Every snippet below was compiled
-and run, and every figure measured, on optimaru 0.4.3; the speeds in the table below, in the
-paragraph on weight 0 of step 4, the ratio at the start of step 5 and the first three rows of
-the table of step 6 on 0.5.1. A later change to the solver moves the figures, not the steps.
+and run, and every figure measured, on the release after 0.19.1, the first with one scoring path.
+A later change to the solver moves the figures, not the steps.
 The engine now does the same weighting without a new constraint: give each consumer a
 `distance_weight` (its demand, a volume, trips per period) and `distance_from_facility_cost`
 counts meters x weight (see the [guide](README.md#domain-assignment-shape)). The example stays
@@ -30,23 +29,25 @@ as the walk through the steps.
 A consumer is assigned a facility. The score is kept per **unit**: one facility, with
 the consumers assigned to it as its **members**. A consumer without a facility (`-1`)
 is in no unit and scores nothing. A move changes one or two consumers, or the
-consumers of a facility that closes or opens (`CloseFacilityMove`, and `SwapFacilityMove`,
-which came after most of the measurements on this page), so only the facilities they leave
-and join are scored again.
+consumers of a facility that closes or opens (`CloseFacilityMove` and `SwapFacilityMove`), so
+only the facilities they leave and join are scored again.
 
-There are two scoring paths, and they give the same score for the same assignment
-(`fl_plugin_test` checks it on 500 random assignments):
+Every solve scores on an **assembly**: one component per constraint, `cpp/fl/score/constraint/`,
+kept current move by move.
 
 | | `fl.solve(problem)` | `fl.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/fl/score/calculation/score_calculator.cpp` and `cpp/fl/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/fl/score/constraint/` |
 | Constraints | the three, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.8 million | 1.7 million |
+| Steps per second | 0.99 million | 0.99 million |
 | Parallel starts | `parallel_solver_count` | one start |
 
-The speeds are a generated instance (600 consumers, 80 facilities), 4 million steps,
-one thread of an Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work
-on the assembly. Step 5 moves a constraint to the monolithic calculators.
+The search is the same for both, so a seeded solve with `get_constraints()` ends on the score of
+the default solve of the same length. The speeds are a generated instance (600 consumers, 80
+facilities), 4 million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
+
+`ScoreCalculator` (`cpp/fl/score/calculation/score_calculator.cpp`) computes the default score from
+nothing. It gives `calculate_score` and the final score of a default solve, and `fl_plugin_test`
+checks the default assembly against it on 500 random assignments and over 3,000 random moves.
 
 ## 1. Change a constraint that exists
 
@@ -108,15 +109,16 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 [`score/constraint/common.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/common.hpp)
-has two bases and no shortcut on top of them:
+has three bases:
 
 | The constraint is | Base | You write |
 | --- | --- | --- |
 | a function of one facility and its consumers | `FlUnitConstraint` | `cost(problem, unit, members)` |
+| a function of the demand a facility carries (a limit, a target) | `optimaru::LoadConstraint<YourCost, FacilityLocationProblem, FacilityLoads>` (the class names itself) | `load_cost(problem, unit, load)` |
 | a statistic across facilities (how many are open, the gap between two loads) | `FlGlobalConstraint` | `reset()`, `on_unit_changed()`, `cost()` |
 
-The three constraints that exist are unit constraints, and so is the example: one
-function. Four edits:
+The three constraints that exist are unit constraints (the capacity on `LoadConstraint`), and so
+is the example: one function. Four edits:
 
 **1. The component**, `optimaru/facility_location/cpp/fl/score/constraint/demand_distance_cost.hpp`:
 
@@ -176,7 +178,7 @@ row to the comment that lists the set, and add one line at the end of
 
 A constraint has to be in `defaultConstraints()` for Python to see it. With
 `kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the monolithic calculators stay as they are.
+weight, so no default solve changes and the full recompute stays as it is.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/facility_location/_constraints/demand_distance_cost.py`:
 
@@ -225,13 +227,14 @@ fl.solve(problem, config=config, constraints=picks)
 print(sum(fl.constraint_costs(problem, picks)["demand_distance_cost"]["costs"]))
 ```
 
-On the instance of step 1 that sum is 11,032,950. A default solve of the same length
-(`constraints=None`) leaves it at 11,801,065.
+On the instance of step 1 that sum is 10555383. A default solve of the same length
+(`constraints=None`) leaves it at 11996129.
 
 What the engine does with `cost()` alone: it keeps the raw cost of every facility,
 and when a consumer leaves or joins a facility it calls `cost()` again for that
 facility with its new members. That is correct for any constraint, and costs one pass
-over the consumers of the facility.
+over the consumers of the facility and the chance to price a move before it is made
+([step 4](#4-make-it-cheaper-per-move)).
 
 ## 3. Check it
 
@@ -292,21 +295,26 @@ constraints, and the notebook `examples/facility-location.ipynb` prints them.
 
 ## 4. Make it cheaper per move
 
-On the assembly a move costs, for every constraint, one call for the facility a consumer
-leaves and one for the facility it joins. What that call is depends on the constraint:
+Most changes a search tries are rejected. When every constraint can say what a change would cost
+before it is made (a **preview**), the engine writes only the changes it keeps. That holds for one
+consumer (`supports_change_preview()`) and for several at once, a swap or a move of many consumers
+such as `CloseFacilityMove` (`supports_batch_preview()`). What a constraint is asked depends on what
+it is:
 
-| The constraint is | Use | Per move | Example to copy |
+| The constraint is | Use | A change of one consumer | Example to copy |
 | --- | --- | --- | --- |
-| a function of the whole facility (a clamp, a step) | `FlUnitConstraint` with `cost()` alone | one pass over the facility's consumers | [`facility_capacity_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/facility_capacity_cost.hpp), [`facility_setup_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/facility_setup_cost.hpp) |
-| a sum of one term per consumer | the same, with `supports_delta()` and `delta_cost()` | one term | [`distance_from_facility_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/distance_from_facility_cost.hpp) |
-| a statistic across facilities | `optimaru::MemberChangeGlobalConstraint<FacilityLocationProblem>`: keep your own totals in `on_member_changed()` | what your update costs | none here; assembly-line balancing's [`used_stations_cost.hpp`](../../../optimaru/assembly_line_balancing/cpp/alb/score/constraint/used_stations_cost.hpp) counts the units in use |
+| a sum of one term per consumer, a fact of the problem | `FlUnitConstraint` with `delta_cost()` and `sums_member_facts()` | two numbers of a table that all such constraints share | [`distance_from_facility_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/distance_from_facility_cost.hpp) |
+| a function of the demand a facility carries | `optimaru::LoadConstraint`: a shared context, `FacilityLoads`, keeps the demand of every facility | four calls of `load_cost()`, previewed; in a move of many consumers one per facility | [`facility_capacity_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/facility_capacity_cost.hpp) |
+| a step (is anybody there) | `FlUnitConstraint` with `delta_cost()` and `cost_is_constant_time()` | two reads, previewed; in a move of many consumers one per facility | [`facility_setup_cost.hpp`](../../../optimaru/facility_location/cpp/fl/score/constraint/facility_setup_cost.hpp) |
+| any other function of one facility | `FlUnitConstraint` with `cost()` alone | a pass over the consumers of both facilities, and no previews for the whole solve | step 2 |
+| a statistic across facilities | `optimaru::MemberChangeGlobalConstraint<FacilityLocationProblem>`: keep your own totals in `on_member_changed()`, and answer previews with `change_preview_cost()` and `batch_preview_cost()` | what your update costs | none here; sports league scheduling's [`repeat_match_on_next_day_cost.hpp`](../../../optimaru/sports_league_scheduling/cpp/sls/score/constraint/repeat_match_on_next_day_cost.hpp) |
 
 The example is a sum of one term per consumer, so it can state what one consumer
 adds:
 
 ```cpp
-    // What one consumer adds to its facility, whoever else is there.
-    bool supports_delta() const override { return true; }
+    // What one consumer adds to its facility: a fact of the problem, whoever else is there.
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const FacilityLocationProblem& problem, int unit,
                       const std::vector<int>& /*members*/, int entity) const override {
         return static_cast<double>(problem.consumers[entity].demand *
@@ -314,34 +322,18 @@ adds:
     }
 ```
 
-`delta_cost()` must equal `cost(with the consumer) - cost(without it)` exactly. The
-`full_assert` solve of step 3 checks that it does, and a seeded solve ends on the
-same score as before, as it must.
+`delta_cost()` must equal `cost(with the consumer) - cost(without it)` exactly, and it must read
+the problem's facts only, not where anybody is now: the engine looks every term up once, at the
+first move of a solve, and adds the weighted terms of all such constraints into one table. The
+`full_assert` solve of step 3 checks it, and a seeded solve ends on the same score as before, as it
+must.
 
-**Measure before you keep it.** With the constraint at weight 1, in million steps per
-second:
+With the constraint at weight 1, in million steps per second:
 
-| Instance | Consumers read per `cost()` call | `cost()` alone | with `delta_cost()` |
-| --- | --- | --- | --- |
-| 600 consumers, 80 facilities, 4 million steps | 18 | 1.75 | 1.64 |
-| 3,000 consumers, 20 facilities, 1 million steps | 184 | 1.60 | 2.48 |
-
-The delta is 6% slower on the first instance and 55% faster on the second. Counting
-the calls shows why. On the first, 10 million `cost()` calls read 182 million
-consumers, and the delta replaced them with 87 million `delta_cost()` calls: one
-call saves two reads. On the second, 10.6 million `delta_cost()` calls replaced 404
-million reads: one call saves 38. The delta is asked that often for two reasons
-(see [`decomposed_objective.hpp`](../../../core/optimaru/score/calculation/decomposed_objective.hpp)).
-`CloseFacilityMove` moves a whole facility in one batch: a constraint with `cost()` alone
-is asked once per touched facility when the batch ends, a delta constraint for every
-consumer that moves. And when a move is rejected, the engine puts back the saved
-costs of the constraints without a delta and asks nothing, while a delta constraint is asked
-again for every consumer on the way back.
-
-So keep `delta_cost()` when facilities hold hundreds of consumers, and leave it out
-when they hold a few dozen. `distanceFromFacilityCost` shows the same: with its
-delta switched off, the three constraints ran at 1.67 instead of 1.46 million steps per
-second on the first instance. The steps below do not depend on the delta.
+| Instance | `cost()` alone | with the delta |
+| --- | --- | --- |
+| 600 consumers, 80 facilities, 4 million steps | 1.71 | 2.63 |
+| 3,000 consumers, 20 facilities, 1 million steps | 0.08 | 0.13 |
 
 Three more things decide what a constraint costs.
 
@@ -354,7 +346,7 @@ it in `on_reset()`, which runs once when the solve starts (and on every step und
 **A constraint at weight 0 costs a move nothing.** The assembly asks a unit constraint
 at weight 0 only when a solve starts and when `fl.constraint_costs()` reports it:
 `get_constraints()` now returns four constraints, and a solve with them ran at
-1.69 million steps per second where the three ran at 1.68 million. A global at
+0.98 million steps per second where the three ran at 0.99 million, even with `cost()` alone. A global at
 weight 0 is still sent every change, unless it declares `idle_at_weight_zero()` (see
 [`global_constraint.hpp`](../../../core/optimaru/score/constraint/global_constraint.hpp));
 the example is a unit constraint and needs nothing. `fl.solve(problem)` is not affected.
@@ -363,32 +355,27 @@ the example is a unit constraint and needs nothing. `fl.solve(problem)` is not a
 integers, so sums stay exact and a hard total is never rounded. Add in `int64` and
 return `static_cast<double>` of the sum.
 
-## 5. Put it on the default path
+## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`fl.solve(problem)` must score it, and `fl.solve(problem)` scores with the
-monolithic calculators: 1.7 times the steps per second of the assembly, and the only
-path that runs parallel starts.
-
-`fl_plugin_test` compares the default assembly with the monolithic calculators on
-random assignments, so it fails from the moment the weight is not 0 until both
-sides agree.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
+follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
+`fl_plugin_test` compares the two on random assignments, so it fails from the moment the
+weight is not 0 until both sides agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators add in `int64`; a
+It must be a whole number, because the full recompute adds in `int64`; a
 `static_assert` in `score_calculator.cpp` refuses anything else.
 
-**2. The term, twice.** Both files include the header and read the weight off the
-component:
+**2. The term.** `cpp/fl/score/calculation/score_calculator.cpp` includes the header and reads the
+weight off the component:
 
 ```cpp
 constexpr auto kDemandDistanceWeight =
         static_cast<std::int64_t>(DemandDistanceCost::kDefaultWeight);
 ```
 
-`cpp/fl/score/calculation/score_calculator.cpp` is the full recompute. Add the weight to the
-`static_assert`, and the sum to the loop over the consumers and to the soft level
-of `ScoreCalculator::score()`:
+Add the weight to the `static_assert`, and the sum to the loop over the consumers and to the soft
+level of `ScoreCalculator::score()`:
 
 ```cpp
         demandDistance += consumer.demand * problem.distanceOf(c, consumer.facility);
@@ -399,28 +386,13 @@ of `ScoreCalculator::score()`:
                                        kDemandDistanceWeight * demandDistance));
 ```
 
-`cpp/fl/score/calculation/incremental_calculator.cpp` keeps one running total per constraint. Declare
-`std::int64_t demandDistance_ = 0;` in `cpp/fl/score/calculation/incremental_calculator.hpp`,
-set it to 0 in `rebuild()`, add it to the soft level in `score()` as above, and
-keep it in `insert()` (and, with `-=`, in `retract()`):
-
-```cpp
-    // soft 4: demandDistanceCost.
-    demandDistance_ += consumer.demand * problem_->distanceOf(consumerIndex, facilityIndex);
-```
-
-That is all for a sum of per-consumer terms: the default path ran at 3.70 million
-steps per second with the fourth constraint in it, where the assembly of the same four
-ran at 1.64 million. A constraint over the whole facility is kept the way
-`facilityCapacityCost` is: `insert()` and `retract()` take the facility's old term
-out of the total, change `usedDemand_` and `consumerCnt_`, and put the new term in
-(`capacityPenalty()`).
+The default solve ran at 2.66 million steps per second with the fourth constraint in it.
 
 **3. What else moves.** A constraint that is on by default changes every default score.
-With the two edits above the parity checks pass and these fail:
+With the edits above the parity checks pass and these fail:
 
 - `fl_test`: the hand-computed scores "distance 0.25 deg x weight 6", "distance 3-4-5
-  triangle" and "combined";
+  triangle", "combined" and the two "weighted distance" ones;
 - `fl_plugin_test`: "named edits == the same assembly listed by hand" (the named
   side drops one constraint from the defaults and now keeps the new one), and the catalog
   row of step 3 (weight 0, off by default);
@@ -428,10 +400,12 @@ With the two edits above the parity checks pass and these fail:
   `test_weight_none_means_the_component_default` and
   `test_constraint_costs_match_capacity_setup_and_distance_by_hand`; in
   `test_solve.py`, `test_solver_score_matches_recompute`, which rebuilds the soft
-  score from the two totals the problem reports;
+  score from the two totals the problem reports, and
+  `test_swap_facility_moves_find_the_better_set_of_facilities`; and six tests of
+  `test_distance_weights.py`, which expect scores without the new term;
 - the tables, the score formula and the "three" in [README.md](README.md),
   [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`, `domain.hpp`,
-  `score_calculator.hpp`, `incremental_calculator.hpp` and `common.hpp`;
+  `score_calculator.hpp`, `constraints.hpp` and `common.hpp`;
 - the CP-SAT model the benchmark compares against, `external_solver.facility_location`
   in [external-solver](https://github.com/optimaru/external-solver): a plugin class
   that subclasses the spec, in its `constraints.py`, and its entry in `REGISTRY`.
@@ -440,7 +414,7 @@ With the two edits above the parity checks pass and these fail:
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed. With
+**Steps per second.** The same number of steps with one seed. With
 `build_problem()` of step 1:
 
 ```python
@@ -449,7 +423,7 @@ import time
 from optimaru.facility_location.constraints import get_constraints
 
 steps = 4_000_000
-for label, picked in (("default path", None), ("assembly", get_constraints())):
+for label, picked in (("default", None), ("picks", get_constraints())):
     problem = build_problem()
     config = fl.SolverConfig()
     config.stop.step_limit = steps
@@ -458,11 +432,10 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     start = time.perf_counter()
     fl.solve(problem, config=config, constraints=picked)
     seconds = time.perf_counter() - start
-    print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  soft {problem.score.soft}")
+    print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  soft {problem.score.soft}")
 ```
 
-Both lines end on the same soft score: same seed, same steps, same scoring. If they
-differ after a change, the two paths no longer score alike.
+Both lines end on the same soft score: same seed, same steps, same scoring.
 
 Compare two rates only when the two solves end on the same score: then they made
 the same moves, and the difference is the scoring. A step is one move or, when the
@@ -471,18 +444,16 @@ so a solve with other constraints or another step count has another rate for rea
 are not the scoring. Below, the first three lines made the same moves, and so did
 the last three.
 
-| Measured on the instance of step 1, 4 million steps | Steps per second |
+| Measured on the instance of step 1, 4 million steps | Million steps per second |
 | --- | --- |
-| default path, three constraints | 2.84 million |
-| assembly, three constraints | 1.68 million |
-| assembly, three constraints and the constraint of step 2 at weight 0 | 1.69 million |
-| assembly, three constraints and the constraint of step 2 at weight 1 | 1.75 million |
-| assembly, the same with the delta of step 4 | 1.64 million |
-| default path, four constraints (step 5) | 3.70 million |
+| default solve, three constraints | 0.99 |
+| picks, three constraints | 0.99 |
+| picks, three constraints and the constraint of step 2 at weight 0 | 0.98 |
+| picks, three constraints and the constraint of step 2 at weight 1 | 1.71 |
+| picks, the same with the delta of step 4 | 2.63 |
+| default solve, four constraints (step 5) | 2.66 |
 
-Each figure is the median of three runs. The first three rows were taken on 0.5.1, the
-others on 0.4.3, whose search ended elsewhere; the same build measured an hour apart moved
-by up to 6%.
+Each figure is the median of five runs.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after: solve
@@ -492,21 +463,21 @@ instance (60 consumers, 30 facilities) for ten seconds and prints every new best
 Against CP-SAT: `uv run facility-location-compare --seconds 10 --workers 8` in
 `benchmarks/facility-location/cpsat`
 ([README](../../../benchmarks/facility-location/README.md)). The last two run the
-default path only, so they measure a constraint after step 5.
+default solve only, so they measure a constraint after step 5.
 
 ## What each step touched
 
 | File | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
-| `cpp/fl/score/constraint/<subject>_cost.hpp` | new | | `delta_cost` | weight |
+| `cpp/fl/score/constraint/<subject>_cost.hpp` | new | | `delta_cost`, `sums_member_facts` | weight |
 | `cpp/fl/constraints.hpp` | include, `emplace`, comment row | | | comment row |
 | `_constraints/demand_distance_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/facility_location/cpp/fl_plugin_test.cpp` | | two cases, count, catalog row | | builder case, catalog row |
 | `tests/facility_location/test_constraint_specs.py` | | lists, info row, cases with the constraint picked | | default scores |
 | `docs/use-cases/facility-location/README.md`, `python.md`, `_core.pyi` | | table row, lists | | defaults, formula |
 | `cpp/fl/score/calculation/score_calculator.cpp` | | | | the term |
-| `cpp/fl/score/calculation/incremental_calculator.cpp`, `cpp/fl/score/calculation/incremental_calculator.hpp` | | | | the running total |
 | `tests/facility_location/cpp/fl_test.cpp`, `tests/facility_location/test_solve.py` | | | | expected scores |
+| `tests/facility_location/test_distance_weights.py` | | | | expected scores |
 | external-solver, `benchmarks/facility-location` | | | | the same constraint, results |
 
 Moves and the construction heuristic are a different subject: see

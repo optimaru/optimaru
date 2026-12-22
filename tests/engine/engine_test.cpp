@@ -2458,8 +2458,8 @@ void testDecomposedDeltaCalculator() {
     check(fallback->score() == beforeTrial,
           "rejected composite move restores the exact pre-move score");
 
-    // An all-delta assembly does not need transaction snapshots: every unit
-    // and global contribution is restored by the inverse notifications.
+    // An all-delta assembly the same way: the unit cells come back from the
+    // snapshot, not from the inverse deltas.
     const Score beforeDeltaTrial = delta->score();
     auto deltaChange = [&](int entity, int value) {
         delta->before_assign(entity);
@@ -2478,7 +2478,7 @@ void testDecomposedDeltaCalculator() {
     delta->end_batch();
     delta->end_trial(false);
     check(delta->score() == beforeDeltaTrial,
-          "all-delta rejected move restores score without snapshots");
+          "all-delta rejected move restores the exact pre-move score");
 }
 
 // ===========================================================================

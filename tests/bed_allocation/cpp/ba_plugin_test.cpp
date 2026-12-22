@@ -1,7 +1,7 @@
 // Plugin-assembly (ba/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute's score bit-for-bit on 500 random
 //       assignments (uninitialized stays and the "no bed" sentinel included)
 //   (b) incremental score == full recompute across 3000 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "ba/constraints.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 #include "ba/model/domain.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "ba/solver.hpp"
@@ -173,12 +174,12 @@ Score scoreWith(DecomposedCalculator& calculator, BedPlan& plan) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute, on random
+// (a) The default assembly == the full recompute, on random
 // assignments over the whole value range (real beds, the "no bed" sentinel
 // and uninitialized).
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     BedPlan plan = buildRandomInstance(/*stayCount*/ 30, /*seed*/ 7);
     ScoreCalculator::prepare(plan);
 
@@ -200,11 +201,11 @@ void verifyAssemblyParity() {
                 stay.bed = static_cast<int>(rng() % plan.bedCount());
         }
         const Score plugin = scoreWith(calculator, plan);
-        const Score monolithic = ScoreCalculator::score(plan);
-        if (!(plugin == monolithic)) {
+        const Score recomputed = ScoreCalculator::score(plan);
+        if (!(plugin == recomputed)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s recomputed=%s\n", round,
+                            plugin.str().c_str(), recomputed.str().c_str());
             }
         }
     }
@@ -258,6 +259,47 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    std::printf("\n");
+}
+
+// The same walk asked before each change: one stay (preview_change) or up to
+// four together (preview_batch), to and from no bed and unassigned too.
+void verifyPreviews() {
+    std::printf("== (b) Previews == the score once the change is made ==\n");
+    for (const unsigned seed : {7u, 8u, 9u}) {
+        BedPlan plan = buildRandomInstance(/*stayCount*/ 30, seed);
+        ScoreCalculator::prepare(plan);
+        DecomposedCalculator calculator;
+        addDefaultConstraints(calculator);
+        optimaru::Editor<BedPlan> editor(plan, calculator);
+        std::mt19937_64 rng(seed);
+        const int stayCount = static_cast<int>(plan.stays.size());
+        int declined = 0, mismatches = 0;
+        std::vector<int> order(stayCount);
+        for (int i = 0; i < stayCount; ++i) order[i] = i;
+        for (int step = 0; step < 3000; ++step) {
+            const int count = 1 + static_cast<int>(rng() % 4);
+            std::vector<optimaru::EntityChange> changes;
+            for (int i = 0; i < count; ++i) {
+                std::swap(order[i], order[i + rng() % (stayCount - i)]);
+                changes.push_back({order[i], static_cast<int>(rng() % (plan.bedCount() + 2)) - 1});
+            }
+            optimaru::Score previewed;
+            const bool served =
+                    count == 1 ? calculator.preview_change(changes[0].entity, changes[0].value,
+                                                           previewed)
+                               : calculator.preview_batch(changes.data(), count, previewed);
+            if (!served) ++declined;
+            optimaru::assign_batch(editor, changes.data(), count);
+            const optimaru::Score applied = editor.score();
+            if (previewed.hard != applied.hard || previewed.soft != applied.soft) ++mismatches;
+        }
+        check(declined == 0 && mismatches == 0,
+              "seed " + std::to_string(seed) + ": 3000 changes of 1 to 4 stays, previewed == made");
+        const Score full = ScoreCalculator::score(plan);
+        check(full == fromEngineScore(editor.score()),
+              "seed " + std::to_string(seed) + ": the walk ends on the full recompute's score");
+    }
     std::printf("\n");
 }
 
@@ -423,7 +465,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(plan);
-        check(plan.score == recomputed, "plugin-reported score == monolithic full recompute");
+        check(plan.score == recomputed, "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -751,8 +793,8 @@ void verifyMediumLevel() {
     BedPlan plan = twoBedRoom();
     addStay(plan, 0, 5, Gender::MALE, plan.noBedValue());
     plan.stays[addStay(plan, 0, 5, Gender::MALE, 0)].patientPreferredEquipment = {"television"};
-    const Score monolithic = ScoreCalculator::score(plan);
-    checkScore("the hand plan", monolithic, 0, -6, -300);
+    const Score recomputed = ScoreCalculator::score(plan);
+    checkScore("the hand plan", recomputed, 0, -6, -300);
 
     {
         DecomposedCalculator calculator;
@@ -761,9 +803,9 @@ void verifyMediumLevel() {
         const optimaru::Score engine = calculator.score();
         check(engine.hard == 0 && engine.soft == -300.0 - 6.0 * static_cast<double>(kMediumUnit),
               "default: medium folded into soft x 10^9");
-        check(engine.hard == toEngineScore(monolithic).hard &&
-                      engine.soft == toEngineScore(monolithic).soft,
-              "default: the fold equals the monolithic Score adapter");
+        check(engine.hard == toEngineScore(recomputed).hard &&
+                      engine.soft == toEngineScore(recomputed).soft,
+              "default: the fold equals the domain's Score adapter");
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && levels.medium == -6.0 && levels.soft == -300.0,
               "levelScores() reports the unfolded levels");
@@ -1194,6 +1236,7 @@ void verifyNightOccupancyOrder() {
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
+    verifyPreviews();
     verifyPartialAssemblies();
     verifyOverrides();
     verifyConstraintTotals();

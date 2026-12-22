@@ -51,6 +51,14 @@ struct BedConflictCost final : BaUnitConstraint {
         return static_cast<double>(nights_->othersInBed(unit, entity));
     }
 
+    bool supports_change_preview() const override { return true; }
+    bool supports_batch_preview() const override { return true; }
+    double batch_delta_cost(const BedPlan& plan, int unit, const std::vector<int>& /*members*/,
+                            const optimaru::UnitBatch& batch) const override {
+        if (!detail::isRealBed(plan, unit)) return 0.0;
+        return static_cast<double>(nights_->bedNightsChange(unit, batch));
+    }
+
 private:
     detail::RealBeds beds_;
     NightOccupancy* nights_ = nullptr;
