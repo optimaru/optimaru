@@ -1,9 +1,8 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`fcs.solve(schedule)`) enables all six constraints at their default
-weights. This module is the alternative path next to it:
-pick constraints, change weights, change levels, shape the cost, and pass the list to
-`solve(schedule, constraints=...)`.
+`fcs.solve(schedule)` scores all six constraints at their default weights. This module
+changes that set: pick constraints, change weights, change levels, shape the cost, and pass
+the list to `solve(schedule, constraints=...)`.
 
 A constraint list reads one way: one class call per constraint::
 

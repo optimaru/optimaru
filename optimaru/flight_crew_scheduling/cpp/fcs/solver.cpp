@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <memory>
 
-#include "fcs/score/calculation/incremental_calculator.hpp"
+#include "fcs/constraints.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -54,8 +54,12 @@ void Solver::solve(FlightCrewSchedule& schedule) {
 
     optimaru::Solver<FlightCrewSchedule> engine(
             buildEngineConfig(config_, schedule, std::max(1, config_.parallel_solver_count)));
-    engine.solve_multistart(
-            schedule, [] { return std::make_unique<FlightCrewIncrementalScoreCalculator>(); });
+    // One default assembly per start: the engine owns them.
+    engine.solve_multistart(schedule, [] {
+        auto calculator = std::make_unique<DecomposedCalculator>();
+        addDefaultConstraints(*calculator);
+        return calculator;
+    });
 
     // The authoritative final score: a full recompute on the best solution.
     schedule.score = ScoreCalculator::score(schedule);

@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
+#include "fcs/constraints.hpp"
 #include "fcs/model/domain.hpp"
-#include "fcs/score/calculation/incremental_calculator.hpp"
 #include "fcs/score/calculation/score_calculator.hpp"
 #include "fcs/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -108,7 +108,8 @@ void verifyConstraints() {
         const int f = addFlight(s, 0, 0, 0, 60);
         addAssignment(s, f, 0, "");
         checkScore("requiredSkillCost: no skill required (zero)", ScoreCalculator::score(s), 0, 0);
-        FlightCrewIncrementalScoreCalculator calc;
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
         optimaru::Editor<FlightCrewSchedule> editor(s, calc);
         checkScore("requiredSkillCost: no skill required, incremental", editor.score(), 0, 0);
         editor.assign(0, -1);
@@ -316,7 +317,7 @@ FlightCrewSchedule buildRandomInstance(int flightCount, int employeeCount, std::
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
+// (b) The default assembly's kept-up score == full recompute across a random walk of change and
 // swap moves (including unassignments), driven through the Editor so
 // the before/set/after hook contract is exercised exactly like in the engine.
 // -------------------------------------------------------------------------
@@ -324,7 +325,9 @@ void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
 
-    FlightCrewIncrementalScoreCalculator calc;
+    ScoreCalculator::prepare(s);  // the components require it
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<FlightCrewSchedule> editor(s, calc);
     FlightCrewSchedule shadow = s;
 

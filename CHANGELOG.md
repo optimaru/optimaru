@@ -148,6 +148,20 @@ GitHub Pages copy of the docs is indexed again.
   benchmark instances, the default solve before and after ties in 38 of 40 runs at 2 seconds and
   is better in 2, and ties in 37 and is better in 3 at 10 seconds; it is worse in none. The
   extending guide is measured again for one scoring path.
+- **Flight crew scheduling has one scoring path.** `solve(schedule)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives `calculate_score` and the final score). The four constraints about an
+  itinerary read one shared context, `Itineraries`, which walks a changed itinerary once for all
+  four and not at all when a move is undone, and a delta group prices the six together. A solve
+  with the six picked runs at 4.20 million steps per second on the guide's instance, up from
+  1.40. The default solve runs at the old calculator's speed there (4.05 million); on the
+  benchmark instances it runs from about three quarters of it on the smallest to 1.1 times on
+  the largest, on the same scores. At a fixed time, two seeds on the 20 benchmark instances, the
+  default solve before and after ties in 34 of 40 runs at 2 seconds, is better in 4 and worse in
+  2, and ties in 36 at 10 seconds, better in 2 and worse in 2. A soft cost without shaping now
+  takes a shorter path into the total on every move, in every use case, with the same
+  arithmetic. The extending guide is measured again for one scoring path.
 - **A global constraint can hand the objective its total.** `GlobalConstraint::raw_source()`
   returns the address of an `int64` total that the global's context keeps current, and its sign;
   the objective reads such totals at each score without calling the globals, recomputes a

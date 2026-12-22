@@ -16,8 +16,8 @@ struct LastAssignmentNotArrivingAtHomeCost final : ItineraryConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit LastAssignmentNotArrivingAtHomeCost(double weight = kDefaultWeight)
-        : ItineraryConstraint("lastAssignmentNotArrivingAtHomeCost", weight, kDefaultLevel) {}
-    std::int64_t select(const ItineraryStats& stats) const override { return stats.lastNotHome; }
+        : ItineraryConstraint("lastAssignmentNotArrivingAtHomeCost", weight, kDefaultLevel,
+                              &ItineraryStats::lastNotHome) {}
 };
 
 }  // namespace fcs

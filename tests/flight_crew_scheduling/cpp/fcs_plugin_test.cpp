@@ -1,7 +1,7 @@
 // Plugin-assembly (fcs/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute bit-for-bit on 500 random
 //       assignments (unassigned seats included)
 //   (b) incremental score == full recompute across 3000 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -19,9 +19,11 @@
 //       repeat (conflicts + their square), threshold / literal / negative
 //       offsets by hand (an idle employee counts in literal mode), per-unit
 //       hard rounding, the literal formula refused on hard at reset and kept
-//       on soft, incremental == a fresh recompute over a random walk (delta,
-//       full-recost and soft components repeated and shifted) and a
-//       ScoreChecks::Full solve with the same assembly
+//       on soft, incremental == a fresh recompute over a random walk (hard
+//       and soft components repeated and shifted) and a ScoreChecks::Full
+//       solve with the same assembly
+//   (k) the shared Itineraries context == a fresh walk, over joins, leaves
+//       and undone changes, for the assignment that moved and for others
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -127,10 +129,10 @@ Score scoreWith(DecomposedCalculator& calculator, FlightCrewSchedule& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     FlightCrewSchedule s = buildRandomInstance(/*flights*/ 18, /*employees*/ 8, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -147,11 +149,11 @@ void verifyAssemblyParity() {
             assignment.employee = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % employeeCount);
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score full = ScoreCalculator::score(s);
+        if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -387,7 +389,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -427,11 +429,11 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the monolith.
+    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the monolithic score");
+          "defaultConstraints() alone == the full recompute");
 
     // A typo must not quietly leave the cost function as it was.
     bool threw = false;
@@ -894,6 +896,65 @@ void verifyRepeatsAndOffsets() {
 }
 }  // namespace
 
+// -------------------------------------------------------------------------
+// (k) The shared itineraries: kept up over joins, leaves and undone changes,
+// and asked about any assignment, not only the one that moved last.
+// -------------------------------------------------------------------------
+void verifyItineraries() {
+    std::printf("== (k) Itineraries == a fresh walk ==\n");
+    FlightCrewSchedule s = buildRandomInstance(/*flights*/ 14, /*employees*/ 3, /*seed*/ 23);
+    ScoreCalculator::prepare(s);
+    Itineraries kept;
+    kept.resetOnce(s);
+
+    const int count = static_cast<int>(s.flightAssignments.size());
+    const auto statsOf = [&](int unit, int extra, int without) {
+        std::vector<Leg> legs;
+        for (int i = 0; i < count; ++i) {
+            if (i == without) continue;
+            if (s.flightAssignments[i].employee == unit || i == extra)
+                legs.push_back(ScoreCalculator::legOf(s, i));
+        }
+        std::sort(legs.begin(), legs.end());
+        return ScoreCalculator::itineraryStats(s.employees[unit].homeAirport, legs);
+    };
+    const auto move = [&](int entity, int to) {
+        const int from = s.flightAssignments[entity].employee;
+        if (from >= 0) kept.on_member_changed(from, entity, /*joined=*/false);
+        s.flightAssignments[entity].employee = to;
+        if (to >= 0) kept.on_member_changed(to, entity, /*joined=*/true);
+    };
+
+    std::mt19937_64 rng(29);
+    int wrong = 0;
+    for (int round = 0; round < 2000; ++round) {
+        const int entity = static_cast<int>(rng() % count);
+        const int from = s.flightAssignments[entity].employee;
+        move(entity, static_cast<int>(rng() % 4) - 1);
+        const int moved =
+                rng() % 3 == 0 ? static_cast<int>(rng() % count) : entity;  // or another one
+        for (int unit = 0; unit < 3; ++unit) {
+            const ItineraryStats with = statsOf(unit, moved, -1);
+            const ItineraryStats without = statsOf(unit, -1, moved);
+            const ItineraryStats marginal = kept.marginal(unit, moved);
+            if (marginal.conflictPairs != with.conflictPairs - without.conflictPairs ||
+                marginal.transferMismatches !=
+                        with.transferMismatches - without.transferMismatches ||
+                marginal.firstNotHome != with.firstNotHome - without.firstNotHome ||
+                marginal.lastNotHome != with.lastNotHome - without.lastNotHome) {
+                ++wrong;
+            }
+        }
+        if (rng() % 2 == 0) move(entity, from);  // a rejected move
+        if (round % 500 == 499) {                // and a reset in the middle
+            ++kept.generation;
+            kept.resetOnce(s);
+        }
+    }
+    check(wrong == 0, "every marginal over 2000 moves, half of them undone");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -905,6 +966,7 @@ int main() {
     verifyRawCostsByHand();
     verifyCatalog();
     verifyRepeatsAndOffsets();
+    verifyItineraries();
 
     if (failures == 0) {
         std::printf("All flight-crew-scheduling plugin checks PASSED.\n");

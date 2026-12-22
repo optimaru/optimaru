@@ -37,7 +37,7 @@ inline DayIndex dayOf(Minutes m) {
 // specialization). The default weights
 // (100 / 10 / 1 / 10 hard, 1000 / 1000 soft) are the components'
 // kDefaultWeight (fcs/score/constraint/*_cost.hpp), declared there once; the
-// monolithic calculators read the same constants.
+// full recompute reads the same constants.
 using Score = optimaru::Score;
 
 // ---------------------------------------------------------------------------

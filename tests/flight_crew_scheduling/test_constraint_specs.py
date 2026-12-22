@@ -81,7 +81,7 @@ def test_list_constraints_matches_the_spec_names():
 
 
 def test_default_solve_equals_explicit_default_constraints():
-    """`constraints=get_constraints()` must score the same as the default path."""
+    """`constraints=get_constraints()` must score the same as a solve without picks."""
     plain = solve()
     explicit = solve(get_constraints())
     assert plain.hard == explicit.hard

@@ -46,7 +46,7 @@ def test_a_seat_without_a_required_skill_costs_nothing_on_every_path():
     core.set_assignment([0, 1])  # a pilot and a crew member without any skill
     assert (fc.calculate_score(core).hard, fc.calculate_score(core).soft) == (0, 0.0)
     assert fc.constraint_costs(core)["required_skill_cost"]["costs"] == [0.0, 0.0]
-    # The monolithic incremental path and the constraint components, each checked against a full recompute.
+    # The default solve and the same constraints as picks, each checked against a full recompute.
     for constraints in (None, get_constraints()):
         solved = fc.solve(schedule(), time_limit_seconds=0.2, random_seed=1, full_assert=True, constraints=constraints)
         assert (solved.score_hard, solved.score_soft) == (0, 0.0)
