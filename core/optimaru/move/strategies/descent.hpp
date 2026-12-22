@@ -264,15 +264,15 @@ private:
             const int old = pick == 0 ? old1 : old2;
             for (int v = 0; v < value_count; ++v) {
                 if (v == old) continue;
-                editor.assign(e, v);
-                const Score candidate = editor.score();
+                const Score candidate = score_change(editor, e, v);
                 if (candidate > best) {
                     best = candidate;
                     best_entity = e;
                     best_value = v;
                 }
             }
-            editor.assign(e, old);  // put it back
+            // Put it back, if a value was tried in place.
+            if (Traits::value_of(solution, e) != old) editor.assign(e, old);
         }
 
         // The swap is evaluated last, so it only wins by beating every single

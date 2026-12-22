@@ -9,8 +9,8 @@ namespace mnt {
 
 // The six maintenance-scheduling constraints.
 //
-// score does a full recompute — the reference the incremental
-// calculator is checked against (in the tests and under ScoreChecks::Full).
+// score does a full recompute — the reference the default
+// assembly is checked against (in the tests and under ScoreChecks::Full).
 //
 // Constraints (day counts are CALENDAR days
 // on the [startDate, endDate) intervals), the default

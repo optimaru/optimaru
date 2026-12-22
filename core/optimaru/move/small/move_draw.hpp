@@ -21,6 +21,7 @@ struct SampledMove {
     int entities[2] = {0, 0};  // the entities / elements the move is about
     int entity_count = 0;
     int previous[2] = {0, 0};  // assignment: the value each entity held before
+    int value = 0;             // assignment change: the value entities[0] gets
     ListMove list;             // sequence: the move itself
 };
 

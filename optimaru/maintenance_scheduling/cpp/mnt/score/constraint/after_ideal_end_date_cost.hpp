@@ -18,12 +18,10 @@ struct AfterIdealEndDateCost final : PerJobConstraint {
 
     explicit AfterIdealEndDateCost(double weight = kDefaultWeight)
         : PerJobConstraint("afterIdealEndDateCost", weight, kDefaultLevel) {}
-    double jobCost(const MaintenanceSchedule& schedule, int unit, int jobIndex) const override {
-        const Job& job = schedule.jobs[jobIndex];
-        if (job.idealEndDate == kNoDate) return 0.0;
-        const std::int64_t endDate =
-                schedule.endDateFor(job.durationInDays, schedule.dateIndexOf(unit));
-        return endDate > job.idealEndDate ? static_cast<double>(endDate - job.idealEndDate) : 0.0;
+    std::int64_t jobCost(const Job& job, detail::JobDays days) const override {
+        return job.idealEndDate != kNoDate && days.end > job.idealEndDate
+                       ? days.end - job.idealEndDate
+                       : 0;
     }
 };
 

@@ -77,6 +77,19 @@ struct GlobalConstraint : ConstraintMetadata {
     }
     virtual double cost() const = 0;
 
+    // Optional (assignment shape): the raw cost with `entity` in `to_unit`
+    // instead of `from_unit` (either may be -1, not both, and they differ),
+    // before any such change: exactly what cost() would return after it.
+    // Nothing may change but scratch. With every global at a non-zero weight
+    // and every unit constraint (supports_change_preview) able to, the
+    // objective prices candidate changes without applying them. Sampled at
+    // reset. Default: no.
+    virtual bool supports_change_preview() const { return false; }
+    virtual double change_preview_cost(const Solution& /*solution*/, int /*entity*/,
+                                       int /*from_unit*/, int /*to_unit*/) const {
+        return cost();
+    }
+
     // Optional: where the raw cost is kept. A global whose raw cost is an
     // integer that something keeps current as the solution changes, with no
     // call needed (a shared context's tally, say), returns its address and a

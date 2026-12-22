@@ -58,8 +58,8 @@ crewDate = startDateIndex * crewCount + crewIndex     # -1 == unassigned
   `crew_conflict_cost.hpp`, `tag_conflict_cost.hpp` (+ `common.hpp`: the per-job and
   day-overlap bases); `optimaru/maintenance_scheduling/cpp/mnt/constraints.hpp` assembles the default set
   (`defaultConstraints()`)
-- `score_calculator` — full recompute (the reference)
-- `incremental_calculator` — before/after hooks, O(job calendar length) per move
+- `score_calculator` — full recompute: `calculate_score`, the final score, and the reference the
+  assembly is checked against. Every solve searches on the assembly
 - `solver` — engine wrapper (CH + Late Acceptance + ALNS, guided selection)
 
 ## Constraints
@@ -126,7 +126,7 @@ the score, but the solver never moves it.
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=maintenance_scheduling && cmake --build build -j4
 ./build/maintenance_scheduling/mnt_test          # constraint hand checks + incremental==full + ScoreChecks::Full
-./build/maintenance_scheduling/mnt_plugin_test   # plugin assembly == monolith, raw costs by hand, catalog, overrides
+./build/maintenance_scheduling/mnt_plugin_test   # plugin assembly == full recompute, raw costs by hand, catalog, overrides
 ./build/maintenance_scheduling/mnt_demo          # the SMALL demo instance, 10 s, checks hard 0
 ./build/maintenance_scheduling/mnt_demo 15 --large
 
@@ -186,7 +186,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

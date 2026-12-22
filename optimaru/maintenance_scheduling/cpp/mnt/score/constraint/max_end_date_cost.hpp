@@ -15,12 +15,9 @@ struct MaxEndDateCost final : PerJobConstraint {
 
     explicit MaxEndDateCost(double weight = kDefaultWeight)
         : PerJobConstraint("maxEndDateCost", weight, kDefaultLevel) {}
-    double jobCost(const MaintenanceSchedule& schedule, int unit, int jobIndex) const override {
-        const Job& job = schedule.jobs[jobIndex];
-        if (job.maxEndDate == kNoDate) return 0.0;
-        const std::int64_t endDate =
-                schedule.endDateFor(job.durationInDays, schedule.dateIndexOf(unit));
-        return endDate > job.maxEndDate ? static_cast<double>(endDate - job.maxEndDate) : 0.0;
+    std::int64_t jobCost(const Job& job, detail::JobDays days) const override {
+        return job.maxEndDate != kNoDate && days.end > job.maxEndDate ? days.end - job.maxEndDate
+                                                                      : 0;
     }
 };
 

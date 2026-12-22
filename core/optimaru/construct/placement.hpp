@@ -6,6 +6,7 @@
 
 #include "optimaru/score/score.hpp"
 #include "optimaru/solution/editor.hpp"
+#include "optimaru/solution/preview_evaluation.hpp"
 #include "optimaru/solution/solution_traits.hpp"
 
 namespace optimaru {
@@ -25,8 +26,7 @@ void place_best_value(Editor<Solution>& editor, int e, int value_count) {
     bool best_initialized = false;
     int best_value = 0;
     for (int v = 0; v < value_count; ++v) {
-        editor.assign(e, v);
-        Score candidate = editor.score();
+        const Score candidate = score_change(editor, e, v);
         if (!best_initialized || candidate > best_score) {
             best_score = candidate;
             best_initialized = true;

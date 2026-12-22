@@ -19,16 +19,17 @@ namespace optimaru {
 // ---------------------------------------------------------------------------
 // Give entity move.entities[0], which holds move.previous[0], another value:
 // the use case's value hint when it has one, else a uniform value, never the
-// current one when there is a choice. Applies the move.
+// current one when there is a choice. Only draws the move (move.value): the
+// sampler prices it, as a preview when the objective can.
 //
 // Expects move.entities[0] = e and move.previous[0] = e's value, filled in by
 // MoveMixSampler before it chose this move.
 template <typename Solution>
-void apply_change(Editor<Solution>& editor, MoveDraw<Solution>& draw, std::mt19937_64& rng,
-                  SampledMove& move) {
+void draw_change(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
+                 SampledMove& move) {
     using Traits = SolutionTraits<Solution>;
     const SelectionSettings& select = draw.config.selection;
-    const int value_count = Traits::value_count(editor.solution());
+    const int value_count = Traits::value_count(solution);
     const int e = move.entities[0];
     const int old_value = move.previous[0];
     int v = select.value_hint ? select.value_hint(rng, e) : -1;
@@ -39,7 +40,7 @@ void apply_change(Editor<Solution>& editor, MoveDraw<Solution>& draw, std::mt199
             v = random_index(rng, value_count);
         }
     }
-    editor.assign(e, v);
+    move.value = v;
     move.entity_count = 1;
 }
 

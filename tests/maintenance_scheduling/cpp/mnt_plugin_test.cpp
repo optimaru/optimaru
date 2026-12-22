@@ -1,7 +1,7 @@
 // Plugin-assembly (mnt/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 400 random
+//       reproduces the full recompute bit-for-bit on 400 random
 //       assignments (unassigned jobs included)
 //   (b) incremental score == full recompute across 3000 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -118,10 +118,10 @@ Score scoreWith(DecomposedCalculator& calculator, MaintenanceSchedule& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     MaintenanceSchedule s = buildRandomInstance(/*jobCount*/ 24, /*seed*/ 7);
     ScoreCalculator::prepare(s);
 
@@ -137,11 +137,11 @@ void verifyAssemblyParity() {
             job.crewDate = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.crewDateCount());
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score full = ScoreCalculator::score(s);
+        if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -370,7 +370,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
     }
     std::printf("\n");
 }
@@ -409,11 +409,11 @@ void verifyAssemblyBuilder() {
     check(sameScore(scoreWith(built, s), expected),
           "named edits == the same assembly listed by hand");
 
-    // The default assembly, untouched, still matches the monolith.
+    // The default assembly, untouched, still matches the full recompute.
     DecomposedCalculator plain;
     defaultConstraints().into(plain);
     check(sameScore(scoreWith(plain, s), ScoreCalculator::score(s)),
-          "defaultConstraints() alone == the monolithic score");
+          "defaultConstraints() alone == the full recompute");
 
     // A typo must not quietly leave the cost function as it was.
     bool threw = false;

@@ -47,6 +47,9 @@ struct UnitConstraintDeltaGroup {
     virtual const std::vector<std::size_t>& indexes() const = 0;
     virtual bool is_beneficial() const { return true; }
     virtual bool has_integral_raw_deltas() const { return false; }
+    // UnitConstraint::supports_change_preview() for the whole group: evaluate()
+    // may be asked about a change that has not been made. Default: no.
+    virtual bool supports_change_preview() const { return false; }
     virtual void on_reset(const Solution& solution) = 0;
     virtual void evaluate(const Solution& solution, int unit, const std::vector<int>& members,
                           int entity, double* deltas) = 0;
@@ -105,6 +108,19 @@ struct UnitConstraint : ConstraintMetadata {
     virtual double delta_cost(const Solution& /*solution*/, int /*unit*/,
                               const std::vector<int>& /*members*/, int /*entity*/) const {
         return 0.0;
+    }
+    // Optional (assignment shape): whether delta_cost() may be asked about a
+    // change that has NOT been made: the objective then prices a candidate
+    // change as the delta of the unit the entity would leave (it is still
+    // among `members`) and of the unit it would join (it is not yet), and
+    // writes nothing (Objective::preview_change). One constraint that answers
+    // false makes the engine apply and undo every change. The default is true
+    // for a delta that follows its contract from its arguments alone, which is
+    // assumed of every component without a shared context (reading the
+    // entity's own assignment from the solution breaks it); one that reads a
+    // context answers true when the context can say it before the change too.
+    virtual bool supports_change_preview() const {
+        return supports_delta() && shared_context_key() == nullptr;
     }
 
     // Optional sequence shape piecewise preview contract. The objective serves the
