@@ -16,10 +16,8 @@ struct ConsecutiveTalksPauseCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit ConsecutiveTalksPauseCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("consecutiveTalksPauseCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.consecutiveTalksPauseCost;
-    }
+        : BreakdownConstraint("consecutiveTalksPauseCost", weight, kDefaultLevel,
+                              &Breakdown::consecutiveTalksPauseCost) {}
 };
 
 }  // namespace cs

@@ -18,12 +18,10 @@ struct AudienceTypeDiversityCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit AudienceTypeDiversityCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("audienceTypeDiversityCost", weight, kDefaultLevel) {
+        : BreakdownConstraint("audienceTypeDiversityCost", weight, kDefaultLevel,
+                              &Breakdown::audienceTypeDiversityCost, -1) {
         reward = true;  // raw cost <= 0; level='hard' is refused
         level_flippable = false;
-    }
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return -breakdown.audienceTypeDiversityCost;
     }
 };
 

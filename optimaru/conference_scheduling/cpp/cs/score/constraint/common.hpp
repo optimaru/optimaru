@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "cs/model/domain.hpp"
@@ -120,6 +122,8 @@ struct BreakdownProjection final : optimaru::ResetOnceContext {
         }
     }
     const Breakdown& breakdown() const { return tallies_.breakdown(); }
+    // ConferenceTallies::isHotTalk: the solver's selection bias.
+    bool isHotTalk(int talk) const { return tallies_.isHotTalk(talk); }
 
 private:
     ConferenceTallies tallies_;
@@ -128,18 +132,34 @@ private:
 // ---------------------------------------------------------------------------
 // Breakdown-projection constraints
 // ---------------------------------------------------------------------------
-// Shared base of all 37 components: the subclass writes `select` only — which
-// term of the breakdown it owns — and everything else (the shared projection,
-// the level and the weight) comes from here.
+// Shared base of all 37 components: the subclass names the member of the
+// breakdown it owns (with -1 for a reward); everything else (the shared
+// projection, the level and the weight) comes from here.
 struct BreakdownConstraint
     : optimaru::ContextGlobalConstraint<ConferenceSchedule, BreakdownProjection> {
-    using ContextGlobalConstraint::ContextGlobalConstraint;
+    using Term = std::int64_t Breakdown::*;
 
-    // This constraint's raw penalty units out of one breakdown. Reward constraints
-    // return a NEGATIVE value (see the sign convention above).
-    virtual std::int64_t select(const Breakdown& breakdown) const = 0;
+    // A component whose raw cost is sign * breakdown.*term. The tallies keep
+    // that member current at every join and leave, so the score reads it
+    // directly (raw_source) instead of calling cost().
+    BreakdownConstraint(std::string constraint_name, double constraintWeight,
+                        optimaru::Level constraintLevel, Term term, std::int64_t sign = 1)
+        : ContextGlobalConstraint(std::move(constraint_name), constraintWeight, constraintLevel),
+          term_(term),
+          sign_(sign) {
+        if (term_ == nullptr) throw std::logic_error(name + ": names no Breakdown member");
+    }
 
-    double cost() const override { return static_cast<double>(select(context().breakdown())); }
+    // The raw penalty units: the member, negated for a reward (see the sign
+    // convention above).
+    double cost() const override {
+        return static_cast<double>(sign_ * (context().breakdown().*term_));
+    }
+    RawSource raw_source() const override { return {&(context().breakdown().*term_), sign_}; }
+
+private:
+    Term term_;
+    std::int64_t sign_;
 };
 
 }  // namespace cs

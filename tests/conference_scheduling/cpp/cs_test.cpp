@@ -16,9 +16,9 @@
 #include <string>
 #include <vector>
 
+#include "cs/constraints.hpp"
 #include "cs/score/constraint/common.hpp"
 #include "cs/model/domain.hpp"
-#include "cs/score/calculation/incremental_calculator.hpp"
 #include "cs/score/calculation/score_calculator.hpp"
 #include "cs/score/calculation/tallies.hpp"
 #include "cs/solver.hpp"
@@ -557,16 +557,22 @@ ConferenceSchedule buildRandomInstance(int talkCount, std::uint64_t seed) {
 }
 
 // -------------------------------------------------------------------------
-// (b) Incremental score == full recompute across a random walk of change and
-// swap moves (including unassignments), driven through the Editor so
-// the before/set/after hook contract is exercised exactly like in the engine.
+// (b) The default assembly's score == full recompute across a random walk of
+// change and swap moves (including unassignments), driven through the Editor
+// so the before/set/after hook contract is exercised exactly like in the
+// engine; and the hot-talk view the solver biases its selection with, read
+// through the assembly's shared tallies, == a fresh set of tallies.
 // -------------------------------------------------------------------------
 void verifyIncremental() {
     std::printf("== (b) Verifying incremental scoring == full recompute ==\n");
     ConferenceSchedule c = buildRandomInstance(/*talkCount*/ 24, /*seed*/ 7);
+    ScoreCalculator::prepare(c);  // the assembly requires it
 
-    ConferenceSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<ConferenceSchedule> editor(c, calc);
+    const BreakdownProjection* tallies = calc.shared_context<BreakdownProjection>();
+    check(tallies != nullptr, "the default assembly binds the shared tallies");
     ConferenceSchedule shadow = c;
 
     std::mt19937_64 rng(123);
@@ -575,6 +581,7 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
+    int hotMismatches = 0;
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
@@ -596,6 +603,10 @@ void verifyIncremental() {
         for (int i = 0; i < talkCount; ++i) shadow.talks[i].slotRoom = c.talks[i].slotRoom;
         const Score full = ScoreCalculator::score(shadow);
         const Score incremental = editor.score();
+        ConferenceTallies fresh;
+        fresh.reset(shadow);
+        for (int i = 0; i < talkCount; ++i)
+            hotMismatches += tallies->isHotTalk(i) != fresh.isHotTalk(i) ? 1 : 0;
         if (full.hard != incremental.hard || std::fabs(full.soft - incremental.soft) > 1e-9) {
             if (++mismatches <= 3) {
                 std::printf("  MISMATCH @step %d: incremental=%s full=%s\n", step,
@@ -604,6 +615,8 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(hotMismatches == 0,
+          std::to_string(steps) + " random moves, the assembly's hot talks == fresh tallies");
     std::printf("\n");
 }
 

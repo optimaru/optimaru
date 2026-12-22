@@ -15,10 +15,8 @@ struct RoomUnavailabilityCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit RoomUnavailabilityCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("roomUnavailabilityCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.roomUnavailabilityCost;
-    }
+        : BreakdownConstraint("roomUnavailabilityCost", weight, kDefaultLevel,
+                              &Breakdown::roomUnavailabilityCost) {}
 };
 
 }  // namespace cs

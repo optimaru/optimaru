@@ -608,9 +608,10 @@ optimaru/<use case>/
         │   │                        vehicle routing, task assigning,
         │   │                        employee scheduling, knapsack, box
         │   │                        sizing, bin packing, assembly line
-        │   │                        balancing, quadratic assignment and
-        │   │                        max-cut have none: they score on the
-        │   │                        constraint assembly)
+        │   │                        balancing, quadratic assignment,
+        │   │                        max-cut, semiconductor scheduling and
+        │   │                        conference scheduling have none: they
+        │   │                        score on the constraint assembly)
         │   └── constraint/*_cost.hpp  one plugin component per constraint
         └── construct/, move/,       only where the use case has its own
             accept/                  construction, moves (move/custom/;

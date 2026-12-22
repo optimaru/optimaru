@@ -16,10 +16,8 @@ struct AudienceTypeThemeTrackConflictCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit AudienceTypeThemeTrackConflictCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("audienceTypeThemeTrackConflictCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.audienceTypeThemeTrackConflictCost;
-    }
+        : BreakdownConstraint("audienceTypeThemeTrackConflictCost", weight, kDefaultLevel,
+                              &Breakdown::audienceTypeThemeTrackConflictCost) {}
 };
 
 }  // namespace cs

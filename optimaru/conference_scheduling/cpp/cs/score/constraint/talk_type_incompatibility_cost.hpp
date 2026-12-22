@@ -18,10 +18,8 @@ struct TalkTypeIncompatibilityCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TalkTypeIncompatibilityCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("talkTypeIncompatibilityCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.talkTypeIncompatibilityCost;
-    }
+        : BreakdownConstraint("talkTypeIncompatibilityCost", weight, kDefaultLevel,
+                              &Breakdown::talkTypeIncompatibilityCost) {}
 };
 
 }  // namespace cs

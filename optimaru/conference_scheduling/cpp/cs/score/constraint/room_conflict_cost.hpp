@@ -14,10 +14,8 @@ struct RoomConflictCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit RoomConflictCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("roomConflictCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.roomConflictCost;
-    }
+        : BreakdownConstraint("roomConflictCost", weight, kDefaultLevel,
+                              &Breakdown::roomConflictCost) {}
 };
 
 }  // namespace cs

@@ -17,10 +17,8 @@ struct ContentAudienceLevelFlowViolationCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit ContentAudienceLevelFlowViolationCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("contentAudienceLevelFlowViolationCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.contentAudienceLevelFlowViolationCost;
-    }
+        : BreakdownConstraint("contentAudienceLevelFlowViolationCost", weight, kDefaultLevel,
+                              &Breakdown::contentAudienceLevelFlowViolationCost) {}
 };
 
 }  // namespace cs

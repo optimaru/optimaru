@@ -3,7 +3,6 @@
 
 add_library(cs_core
     cs/score/calculation/score_calculator.cpp
-    cs/score/calculation/incremental_calculator.cpp
     cs/score/calculation/tallies.cpp
     cs/solver.cpp
 )

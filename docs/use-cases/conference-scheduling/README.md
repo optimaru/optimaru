@@ -10,7 +10,7 @@ one composite assignment variable `slotRoom = timeslotIndex * roomCount + roomIn
 - `optimaru/conference_scheduling/cpp/` — domain (`cs::ConferenceSchedule`), full-recompute
   `ScoreCalculator` (+ the C++ per-constraint `Breakdown`, one member per registry name),
   `ConferenceTallies` (every constraint's raw units kept up from the talk that moves, which
-  the incremental calculator and the constraint assembly both read), ALNS solver wrapper, a demo
+  the constraint assembly reads), ALNS solver wrapper, a demo
   (`cs_demo`), tests (`cs_test`, `cs_plugin_test`).
   `optimaru/conference_scheduling/cpp/cs/score/constraint/` holds one component per constraint (`<subject>_cost.hpp`, plus
   `common.hpp`); `optimaru/conference_scheduling/cpp/cs/constraints.hpp` assembles the default set
@@ -22,8 +22,8 @@ one composite assignment variable `slotRoom = timeslotIndex * roomCount + roomIn
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=conference_scheduling && cmake --build build -j4
-./build/conference_scheduling/cs_test         # per-constraint hand checks + incremental==full + ScoreChecks::Full solve
-./build/conference_scheduling/cs_plugin_test  # plugin assembly == monolith, raw costs by hand, catalog, guards
+./build/conference_scheduling/cs_test         # per-constraint hand checks + default assembly==full + ScoreChecks::Full solve
+./build/conference_scheduling/cs_plugin_test  # plugin assembly == full recompute, raw costs by hand, catalog, guards
 ./build/conference_scheduling/cs_demo 10
 ```
 
@@ -142,8 +142,8 @@ soft beyond ten minutes. This use case has no medium level: `level="medium"` rai
 the trajectory, the per-constraint breakdown and a moves/s estimate. It generates nothing:
 `benchmarks/conference-scheduling/dump_instances.py` writes the instances of the CP-SAT
 comparison (the demo conference and the generator's `days2` to `days5`), so a tuning run
-solves the problems the comparison solves. Engine figures use the incremental calculator
-(the default path), the same convention as school-timetabling.
+solves the problems the comparison solves. Engine figures use the default path (the
+default constraint assembly), the same convention as school-timetabling.
 
 The defaults were tuned while the bench drew its own instances (up to 0.5.1): `scaled:N`
 below is a demo-like conference of N talks on a fixed 14 slots x 9 rooms = 126 cells (the
@@ -170,8 +170,8 @@ Two changed defaults / structures:
   a (slot,room) occupancy grid (`room_conflict_cost`), per-capacity-class favorite-rank
   Fenwick trees (`popular_talks_room_size_cost`), and adjacency lists only for the truly sparse relations (shared
   speakers, prerequisites). Every sum is an integer, so scores are bit-identical (pinned
-  by the full-vs-incremental 3000-move random walk / ScoreChecks::Full / plugin equivalence
-  gates); moves/s go up ~7-10x at scaled:200, which accounts for most of the quality gain
+  by the 3000-move random walk against the full recompute / ScoreChecks::Full / plugin
+  equivalence gates); moves/s go up ~7-10x at scaled:200, which accounts for most of the quality gain
   in the table above, especially at 120/200.
 - **Automatic `strategies.ruin_recreate_weight` default** — ruin & recreate also runs as an
   ordinary move judged by the acceptor (engine `StrategySettings::ruin_recreate_weight`). The
@@ -254,7 +254,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, moved to the default path and measured.
 
 ## Benchmark
 

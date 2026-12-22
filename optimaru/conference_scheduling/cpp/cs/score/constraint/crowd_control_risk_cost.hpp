@@ -16,10 +16,8 @@ struct CrowdControlRiskCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit CrowdControlRiskCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("crowdControlRiskCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.crowdControlRiskCost;
-    }
+        : BreakdownConstraint("crowdControlRiskCost", weight, kDefaultLevel,
+                              &Breakdown::crowdControlRiskCost) {}
 };
 
 }  // namespace cs

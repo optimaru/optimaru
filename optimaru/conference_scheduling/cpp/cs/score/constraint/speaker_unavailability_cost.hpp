@@ -15,10 +15,8 @@ struct SpeakerUnavailabilityCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit SpeakerUnavailabilityCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("speakerUnavailabilityCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.speakerUnavailabilityCost;
-    }
+        : BreakdownConstraint("speakerUnavailabilityCost", weight, kDefaultLevel,
+                              &Breakdown::speakerUnavailabilityCost) {}
 };
 
 }  // namespace cs

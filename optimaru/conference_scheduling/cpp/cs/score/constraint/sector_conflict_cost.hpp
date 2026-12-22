@@ -15,10 +15,8 @@ struct SectorConflictCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit SectorConflictCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("sectorConflictCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.sectorConflictCost;
-    }
+        : BreakdownConstraint("sectorConflictCost", weight, kDefaultLevel,
+                              &Breakdown::sectorConflictCost) {}
 };
 
 }  // namespace cs

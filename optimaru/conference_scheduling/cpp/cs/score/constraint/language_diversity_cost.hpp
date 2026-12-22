@@ -15,12 +15,10 @@ struct LanguageDiversityCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit LanguageDiversityCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("languageDiversityCost", weight, kDefaultLevel) {
+        : BreakdownConstraint("languageDiversityCost", weight, kDefaultLevel,
+                              &Breakdown::languageDiversityCost, -1) {
         reward = true;  // raw cost <= 0; level='hard' is refused
         level_flippable = false;
-    }
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return -breakdown.languageDiversityCost;
     }
 };
 

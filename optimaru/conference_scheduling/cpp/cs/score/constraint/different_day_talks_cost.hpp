@@ -16,10 +16,8 @@ struct DifferentDayTalksCost final : BreakdownConstraint {
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
     explicit DifferentDayTalksCost(double weight = kDefaultWeight)
-        : BreakdownConstraint("differentDayTalksCost", weight, kDefaultLevel) {}
-    std::int64_t select(const Breakdown& breakdown) const override {
-        return breakdown.differentDayTalksCost;
-    }
+        : BreakdownConstraint("differentDayTalksCost", weight, kDefaultLevel,
+                              &Breakdown::differentDayTalksCost) {}
 };
 
 }  // namespace cs
