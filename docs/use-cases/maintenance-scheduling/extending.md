@@ -17,8 +17,8 @@ the model and its six constraints are in the [guide](README.md).
 The steps build one example: `weekendSpanCost`, the Saturdays and Sundays a job stays open across,
 between its first and its last working day. A job left open over a weekend keeps its site out of
 service on days nobody works on it. Every snippet below was compiled and run, and every figure
-measured, on the release after 0.19.1, the first with one scoring path. A later change to the
-solver moves the figures, not the steps.
+measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 

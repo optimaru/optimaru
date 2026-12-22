@@ -356,12 +356,11 @@ and 8,000 parcel sizes, which end 0.03% to 0.21% higher without it. With the
 ruin-and-recreate kicks switched on, 19 instances end on the same result and one of the
 largest moves by 0.05%, a third of what its three seeds differ by.
 
-**Speed.** The construction takes 0.1 ms on the demo instance and 35 ms on 8,000 parcel
-sizes against 300 candidates. The search makes 0.88 million steps per second on the demo
-instance, 127 thousand on 1,000 parcel sizes and 16 thousand on 8,000 (one thread of an
-Apple M4 Max, on the release after 0.19.1, the first with one scoring path): a step on the
-set of sizes reads every parcel once (parcels that the same boxes take are placed together),
-so a step costs what the instance holds.
+**Speed.** The construction takes 0.1 ms on the demo instance and 35 ms on 8,000 parcel sizes
+against 300 candidates. The search makes 0.88 million steps per second on the demo instance, 127
+thousand on 1,000 parcel sizes and 16 thousand on 8,000 (one thread of an Apple M4 Max, on 0.20.0,
+the first with one scoring path): a step on the set of sizes reads every parcel once (parcels that
+the same boxes take are placed together), so a step costs what the instance holds.
 
 **With the board and the shipping cost.** The same 20 instances, billed: every box at
 divisor 5000, the parcels in three zones (one in three each), a rate table of ten breaks up

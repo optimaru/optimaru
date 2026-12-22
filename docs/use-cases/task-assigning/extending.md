@@ -15,10 +15,10 @@ the model and its six constraints are in the [guide](README.md).
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `customerSwitchCost`, the times an employee goes from a task of one
-customer to a task of another. It keeps an employee's work for one customer together. Every snippet
-below was compiled and run on optimaru 0.4.3, and those of steps 2 and 5 again, with every figure
-of steps 2, 4, 5 and 6, on the release after 0.19.1, the first with one scoring path; a later
-change to the solver moves the figures, not the steps.
+customer to a task of another. It keeps an employee's work for one customer together. Every
+snippet below was compiled and run on optimaru 0.4.3, and those of steps 2 and 5 again, with every
+figure of steps 2, 4, 5 and 6, on 0.20.0, the first with one scoring path; a later change to the
+solver moves the figures, not the steps.
 
 ## How a solution is scored
 

@@ -14,12 +14,12 @@ the model and its twenty constraints are in the [guide](README.md).
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one line in `ScoreCalculator::scoreOf` |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `lateLotsCost`, the number of lots that complete after their due time,
-whatever the delay and the priority. `weightedTardinessCost` charges how late the lots are; this
-constraint charges how many are late, the on-time delivery count a fab reports. Every snippet below
-was compiled and run, and every speed and result measured in one session, on the release after
-0.19.1, the first with one scoring path; the counts of failing tests in steps 3 and 5 were taken
-on 0.4.3. A later change to the solver moves the figures, not the steps.
+The steps build one example: `lateLotsCost`, the number of lots that complete after their due
+time, whatever the delay and the priority. `weightedTardinessCost` charges how late the lots are;
+this constraint charges how many are late, the on-time delivery count a fab reports. Every snippet
+below was compiled and run, and every speed and result measured in one session, on 0.20.0, the
+first with one scoring path; the counts of failing tests in steps 3 and 5 were taken on 0.4.3. A
+later change to the solver moves the figures, not the steps.
 
 ## How a schedule is scored
 
@@ -535,14 +535,13 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 | default solve, twenty-one constraints (step 5) | 94.9 thousand |
 | `get_constraints()`, twenty-one constraints (step 5) | 94.1 thousand |
 
-The default solve and an explicit list run the same kind of assembly; they differ only in
-how it is asked for (`constraints=None` against a list), so the rows at weight 0 measure
-the same work. Each state of the tree is its own build of the extension, and the builds
-took turns so that the load of the machine fell on all of them alike. The differences between rows are
-within the spread of the runs (up to 6 thousand steps per second between runs of one row):
-the constraint costs nothing measurable. The old hand-written calculator, gone in the release
-after 0.19.1, ran the same 500,000 steps at 96.6 thousand in the same session, on the same
-final score.
+The default solve and an explicit list run the same kind of assembly; they differ only in how it
+is asked for (`constraints=None` against a list), so the rows at weight 0 measure the same work.
+Each state of the tree is its own build of the extension, and the builds took turns so that the
+load of the machine fell on all of them alike. The differences between rows are within the spread
+of the runs (up to 6 thousand steps per second between runs of one row): the constraint costs
+nothing measurable. The old hand-written calculator, gone in 0.20.0, ran the same 500,000 steps at
+96.6 thousand in the same session, on the same final score.
 
 **What it buys.** A constraint changes what the search can reach, so compare the results at
 the same budget over several seeds, with and without it:

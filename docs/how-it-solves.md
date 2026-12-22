@@ -33,7 +33,7 @@ from `cost`, which a use case reads itself (`stop` is of type `Limits` there).
 | [2. Current and best](#2-current-and-best) | `solver.hpp`, `solution/snapshot.hpp` | |
 | [3. Stop condition](#3-stop-condition) | `stop/stop_condition.hpp` | `Solver::add_stop_criterion` |
 | [4. Search stalled?](#4-search-stalled) | `solver.hpp`, `accept/history_stages.hpp` | |
-| [5. Perturbation](#5-perturbation) | `perturbation/`, `move/strategies/ruin_recreate/` (`ruin/`, `recreate/`) | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
+| [5. Perturbation](#5-perturbation) | `perturbation/`, `move/strategies/ruin_recreate/` (`ruin/`, `recreate/`), `select/` | [A ruin instead of a move](extending.md#a-ruin-instead-of-a-move) |
 | [6. Move choice](#6-move-choice) | `move/move_table.hpp`; `move/strategies/`, `move/custom/`, `move/small/` and `select/` | a strategy or a move-mix move: an engine change; a use-case move: [Adding a move](extending.md#adding-a-move) |
 | [7. Incremental score](#7-incremental-score) | `solution/editor.hpp`, `score/` (`score/calculation/`, `score/constraint/`) | [Adding a cost](extending.md#adding-a-cost) |
 | [8. Acceptor](#8-acceptor) | `accept/` | `Solver::set_acceptor_factory`, or an engine change |

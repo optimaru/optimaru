@@ -17,9 +17,8 @@ the model and its twelve constraints are in the [guide](README.md).
 The steps build one example: `lateStartCost`, for every meeting the time grains between the first
 grain of the day it starts on and its starting grain. It fills the mornings first and keeps the
 afternoons free. (The existing `meetingEndTimeCost` fills the first days of the calendar instead.)
-Every snippet below was compiled and run, and every figure measured, on the
-release after 0.19.1, the first with one scoring path. A later change to the solver moves the
-figures, not the steps.
+Every snippet below was compiled and run, and every figure measured, on 0.20.0, the first with one
+scoring path. A later change to the solver moves the figures, not the steps.
 
 ## How a schedule is scored
 

@@ -16,10 +16,9 @@ the model and its four constraints are in the [guide](README.md).
 
 The steps build one example: `consecutiveDaysCost`, for every team the pairs of its assignments on
 two days in a row. It gives every team a day off between two matches. Every snippet below was
-compiled and run, and every speed and solve result measured in one session, on the release
-after 0.19.1, the first with one scoring path; the failing tests listed in step 5 were taken
-on 0.5.1, and the comparison step 4 names as such on 0.4.3. A later change to the solver
-moves the figures, not the steps.
+compiled and run, and every speed and solve result measured in one session, on 0.20.0, the first
+with one scoring path; the failing tests listed in step 5 were taken on 0.5.1, and the comparison
+step 4 names as such on 0.4.3. A later change to the solver moves the figures, not the steps.
 
 ## How a schedule is scored
 

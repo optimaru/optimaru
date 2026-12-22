@@ -1,14 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.20.0
 
-Vehicle routing has one scoring path: every solve and `calculate_score` score on the constraint
-assembly, which now prices a step in about a fifth of the cycles it took in 0.19.1, and
-`solve(plan)` without constraints prices every vehicle limit. On a large fleet of alike vehicles the moves
-into an empty vehicle try one of each kind, and the per-vehicle limits ask only the vehicles that
-set them. The iterated local search re-examines only the visits next to a change by default,
-which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets. The
-GitHub Pages copy of the docs is indexed again.
+Every use case has one scoring path: a solve without constraints runs on the same constraint
+assembly as a solve that picks them, and the hand-written incremental calculators are gone. The
+engine prices a move before making it for more kinds of constraint, so the assembly runs at about
+the speed of the calculators it replaces, and faster wherever constraints are picked. In vehicle
+routing `solve(plan)` without constraints now prices every vehicle limit, and in pickup and
+delivery a compiled plan is scored on every limit it sets. The folders of the engine and of the
+use cases follow the steps of a solve: an extension that includes engine headers changes its
+includes as `docs/extending.md` ("Moved headers") lists. No Python name and no field of a request
+or a result is removed or renamed. A seeded run can end on another solution than in 0.19.1.
+
+In vehicle routing the iterated local search re-examines only the visits next to a change by
+default, which shortens the gap to the best known on the Gehring & Homberger and CVRPLIB X sets.
 
 - **School timetabling has one scoring path.** `solve(table)` without constraints now scores on the
   default constraint assembly, as a solve with picks does, and its own incremental calculator
@@ -560,32 +565,30 @@ Documentation site:
   Container loading's `PackingCache` moved out of `cl/score/packing.cpp` into
   `packing_cache.hpp`/`.cpp`. No code changed.
 - **Engine layout follows the solve.** The folders of `core/optimaru/` are now the steps of
-  `docs/how-it-solves.md`: `construct/` (it also holds `placement.hpp`, the one
-  element at its best place, formerly in `insert/`), `solution/`, `stop/`, `perturbation/`
+  `docs/how-it-solves.md`: `construct/` (it also holds `placement.hpp`, the one element at its
+  best place, formerly in `insert/`), `solution/`, `stop/`, `perturbation/`
   (`stagnation_kick.hpp`, formerly `search/perturbation/`), `move/`, `score/` and `accept/`.
-  `move/` replaces `search/`: `move_table.hpp`; `strategies/`, with
-  `strategies/ruin_recreate/` holding the destroy-repair moves, `ruin/` (formerly `search/ruin/`)
-  and `recreate/` (`repair.hpp`, `repair_pool.hpp`, formerly in `insert/`); `custom/`
-  (`operators.hpp`, `move_extension.hpp`); and `small/` (formerly `search/moves/`, with
-  `move_mix.hpp` and `move_draw.hpp`). `select/` stays where it was. `score/` keeps the score and its levels at
-  its root, `score/calculation/` holds `Objective` and `DecomposedObjective`, and
-  `score/constraint/` the constraint bases, their helpers, `cost_shaping.hpp`,
-  `disruption_cost.hpp` and the assembly. `placement_analysis.hpp` is
-  `analysis/placement_analysis.hpp`. Class names and behaviour do not change (seeded solves end
-  on the same scores along the same trajectories). The old paths keep no forwarding headers:
-  include the new ones. By folder, `insert/placement.hpp` is `construct/placement.hpp`,
-  `insert/placement_analysis.hpp` is `analysis/placement_analysis.hpp`, `insert/repair*.hpp` are
-  in `move/strategies/ruin_recreate/recreate/`, `search/operators.hpp` and
-  `search/move_extension.hpp` are in `move/custom/`, `search/move_table.hpp` is
+  `move/` replaces `search/`: `move_table.hpp`; `strategies/`, with `strategies/ruin_recreate/`
+  holding the destroy-repair moves, `ruin/` (formerly `search/ruin/`) and `recreate/`
+  (`repair.hpp`, `repair_pool.hpp`, formerly in `insert/`); `custom/` (`operators.hpp`,
+  `move_extension.hpp`); and `small/` (formerly `search/moves/`, with `move_mix.hpp` and
+  `move_draw.hpp`). `select/` stays where it was. `score/` keeps the score and its levels at its
+  root, `score/calculation/` holds `Objective` and `DecomposedObjective`, and `score/constraint/`
+  the constraint bases, their helpers, `cost_shaping.hpp`, `disruption_cost.hpp` and the assembly.
+  `placement_analysis.hpp` is `analysis/placement_analysis.hpp`. Class names and behaviour do not
+  change (seeded solves end on the same scores along the same trajectories). The old paths keep no
+  forwarding headers: include the new ones. By folder, `insert/placement.hpp` is
+  `construct/placement.hpp`, `insert/placement_analysis.hpp` is `analysis/placement_analysis.hpp`,
+  `insert/repair*.hpp` are in `move/strategies/ruin_recreate/recreate/`, `search/operators.hpp`
+  and `search/move_extension.hpp` are in `move/custom/`, `search/move_table.hpp` is
   `move/move_table.hpp`, `search/move_mix/*.hpp` and `search/moves/` are `move/small/`,
   `search/ruin/` is `move/strategies/ruin_recreate/ruin/`, `search/strategies/` is
   `move/strategies/` (the ruin-and-recreate moves, `ruin_recreate_step.hpp` and
   `paired_ruin_recreate_move.hpp` in its `ruin_recreate/`), `search/perturbation/` is
-  `perturbation/`, `score/objective.hpp` and
-  `score/decomposed_objective.hpp` are in `score/calculation/`, and the other moved
-  `score/*.hpp` (the constraint bases, their helpers, `cost_shaping.hpp`, `disruption_cost.hpp`,
-  `constraint_assembly.hpp`, `constraint_metadata.hpp`) are in `score/constraint/`.
-  `docs/extending.md` ("Moved headers") lists every old and new path.
+  `perturbation/`, `score/objective.hpp` and `score/decomposed_objective.hpp` are in
+  `score/calculation/`, and the other moved `score/*.hpp` (the constraint bases, their helpers,
+  `cost_shaping.hpp`, `disruption_cost.hpp`, `constraint_assembly.hpp`, `constraint_metadata.hpp`)
+  are in `score/constraint/`. `docs/extending.md` ("Moved headers") lists every old and new path.
 - **Use cases are laid out like the engine.** Each use case's `<ns>/` now uses the engine's
   folder names for the same roles: its constraints moved from `<ns>/constraints/` to
   `<ns>/score/constraint/`, its calculators and what only they read from `<ns>/score/` to

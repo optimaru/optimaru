@@ -14,11 +14,11 @@ the model and its ten constraints are in the [guide](README.md).
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `lateWorkCost`, each task's duration times the index of its station. It
-pulls the work towards the first stations and closes the empty stations a default solve leaves
-inside the line. Every snippet below was compiled and run on optimaru 0.4.3. Steps 2, 3 and 5
-were run again, and every figure measured, on the release after 0.19.1, the first with one
-scoring path. A later change to the solver moves the figures, not the steps.
+The steps build one example: `lateWorkCost`, each task's duration times the index of its station.
+It pulls the work towards the first stations and closes the empty stations a default solve leaves
+inside the line. Every snippet below was compiled and run on optimaru 0.4.3. Steps 2, 3 and 5 were
+run again, and every figure measured, on 0.20.0, the first with one scoring path. A later change
+to the solver moves the figures, not the steps.
 
 ## How a line is scored
 

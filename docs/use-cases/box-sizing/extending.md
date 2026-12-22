@@ -14,14 +14,13 @@ the model and its eight constraints are in the [guide](README.md).
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `looseFitCost`, the number of shipments that leave in a box
-less than half full. Those are the ones that need filler and that a customer notices, and
-`voidVolumeCost` does not see them: it adds up litres, so a thousand shipments a little too
-loose weigh the same as a hundred that rattle. Every snippet below was compiled and run,
-and every figure measured, on the checkout that added this use case (after optimaru 0.8.0).
-Step 5 and the steps-per-second figures (except the comparison of four deltas in step 4) were
-measured on the release after 0.19.1, the first with one scoring path. A later change to the
-solver moves the figures, not the steps.
+The steps build one example: `looseFitCost`, the number of shipments that leave in a box less than
+half full. Those are the ones that need filler and that a customer notices, and `voidVolumeCost`
+does not see them: it adds up litres, so a thousand shipments a little too loose weigh the same as
+a hundred that rattle. Every snippet below was compiled and run, and every figure measured, on the
+checkout that added this use case (after optimaru 0.8.0). Step 5 and the steps-per-second figures
+(except the comparison of four deltas in step 4) were measured on 0.20.0, the first with one
+scoring path. A later change to the solver moves the figures, not the steps.
 
 ## How an assignment is scored
 

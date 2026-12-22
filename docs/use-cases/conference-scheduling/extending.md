@@ -16,10 +16,10 @@ the model and its 37 constraints are in the [guide](README.md).
 
 The steps build one example: `roomOverflowCost`, for every talk the people who marked it as a
 favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk
-out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only compares
-talks with each other.) Every snippet below was compiled and run, and every figure measured, on
-the release after 0.19.1, the first with one scoring path; a later change to the solver moves
-the figures, not the steps.
+out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only
+compares talks with each other.) Every snippet below was compiled and run, and every figure
+measured, on 0.20.0, the first with one scoring path; a later change to the solver moves the
+figures, not the steps.
 
 ## How a schedule is scored
 
