@@ -48,7 +48,7 @@ public:
     // (team, day) tables with them.
     static void validate(const TournamentSchedule& schedule);
 
-    // --- shared building blocks (also used by the incremental calculator) ---
+    // --- shared building blocks ---
 
     // Unordered pairs among n items: C(n, 2).
     static std::int64_t pairs(std::int64_t n) { return n * (n - 1) / 2; }

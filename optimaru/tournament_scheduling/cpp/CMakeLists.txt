@@ -3,7 +3,6 @@
 
 add_library(ts_core
     ts/score/calculation/score_calculator.cpp
-    ts/score/calculation/incremental_calculator.cpp
     ts/solver.cpp
 )
 target_include_directories(ts_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -18,9 +17,8 @@ add_executable(ts_test ${OPTIMARU_TESTS_DIR}/tournament_scheduling/cpp/ts_test.c
 target_link_libraries(ts_test PRIVATE ts_core)
 target_compile_options(ts_test PRIVATE -Wall -Wextra)
 
-# Plugin-assembly path (ts/constraints.hpp): the same constraints decomposed
-# into one component each on the engine's DecomposedObjective, checked
-# bit-for-bit against the monolithic calculators.
+# The constraint assembly (ts/constraints.hpp), checked bit-for-bit against
+# the full recompute.
 add_executable(ts_plugin_test ${OPTIMARU_TESTS_DIR}/tournament_scheduling/cpp/ts_plugin_test.cpp)
 target_link_libraries(ts_plugin_test PRIVATE ts_core)
 target_compile_options(ts_plugin_test PRIVATE -Wall -Wextra)

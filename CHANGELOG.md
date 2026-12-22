@@ -135,6 +135,19 @@ GitHub Pages copy of the docs is indexed again.
   gap 0 at both; the old calculator, a step about 7% cheaper, is no longer worth a second scoring
   path. `cs_test`'s random walk now runs on the default assembly and checks the hot-talk view too.
   The extending guide is measured again for one scoring path.
+- **Tournament scheduling has one scoring path.** `solve(schedule)` without constraints now
+  searches on the default constraint assembly, as a solve with picks does, and its own incremental
+  calculator is gone (`ScoreCalculator` stays as the full recompute the assembly is checked
+  against, and gives the final score). The two hard constraints read one shared context,
+  `TeamDays`, which keeps how many slots each team holds on each day, so a slot joining a team
+  costs one lookup; `TeamCountMove` reads its counts off that context too, and
+  `confrontationCountImbalanceCost` updates its pair counts in one walk over the day when a slot
+  moves between teams. On the `xlarge` instance, 1 million steps, the default solve runs at 0.56
+  million steps per second against 0.48 on the old calculator (3.60 against 3.18 with
+  `custom_moves.team_count` off), on the same scores. At a fixed time, two seeds on the 20
+  benchmark instances, the default solve before and after ties in 38 of 40 runs at 2 seconds and
+  is better in 2, and ties in 37 and is better in 3 at 10 seconds; it is worse in none. The
+  extending guide is measured again for one scoring path.
 - **A global constraint can hand the objective its total.** `GlobalConstraint::raw_source()`
   returns the address of an `int64` total that the global's context keeps current, and its sign;
   the objective reads such totals at each score without calling the globals, recomputes a

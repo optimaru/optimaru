@@ -16,9 +16,9 @@ namespace ts {
 // with at least one confrontation enter the balance.
 //
 // Global because the statistic is over team PAIRS, which no single unit owns.
-// It keeps the same state the monolithic calculator does — per-(team, day)
-// occupancy plus the per-pair counts and the three unfairness aggregates —
-// so one join/leave costs O(teamCount) and is exactly reversible.
+// It keeps its own per-(day, team) occupancy plus the per-pair counts and the
+// three unfairness aggregates, so one join/leave costs O(teamCount) and is
+// exactly reversible, and a move between two teams is one such walk.
 struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
@@ -44,6 +44,34 @@ struct ConfrontationCountImbalanceCost final : MemberChangeGlobalConstraint {
     void on_member_changed(const TournamentSchedule& schedule, int unit,
                            const std::vector<int>& /*members*/, int entity, bool joined) override {
         apply(schedule, unit, entity, joined);
+    }
+
+    // A move between two teams on one day: one walk over the day's teams
+    // instead of one for the leave and one for the join. The pair counts move
+    // in the order of the two calls (the leave's, then the join's), so the
+    // aggregates are the same integers.
+    void on_member_moved(const TournamentSchedule& schedule, int entity, int from_unit,
+                         const std::vector<int>& from_members, int to_unit,
+                         const std::vector<int>& to_members) override {
+        if (from_unit == to_unit) {
+            MemberChangeGlobalConstraint::on_member_moved(schedule, entity, from_unit, from_members,
+                                                          to_unit, to_members);
+            return;
+        }
+        const int day = detail::dayOf(schedule, entity);
+        std::int64_t* cells = &cells_[cellOffset(0, day)];
+        --cells[from_unit];
+        for (int other = 0; other < teamCount_; ++other) {
+            if (other == from_unit || other == to_unit) continue;
+            const std::int64_t occupancy = cells[other];
+            if (occupancy > 0) {
+                addConfrontations(from_unit, other, -occupancy);
+                addConfrontations(to_unit, other, occupancy);
+            }
+        }
+        if (cells[to_unit] > 0) addConfrontations(from_unit, to_unit, -cells[to_unit]);
+        if (cells[from_unit] > 0) addConfrontations(to_unit, from_unit, cells[from_unit]);
+        ++cells[to_unit];
     }
 
     double cost() const override {
@@ -81,13 +109,14 @@ private:
         if (count == 0 && delta < 0) --loaded_;
     }
 
+    // Day-major: one day's teams sit side by side, the walk of a change.
     std::size_t cellOffset(int team, int day) const {
-        return static_cast<std::size_t>(team) * dayCount_ + day;
+        return static_cast<std::size_t>(day) * teamCount_ + team;
     }
 
     int teamCount_ = 0;
     int dayCount_ = 0;
-    std::vector<std::int64_t> cells_;  // (team, day) -> assignment count
+    std::vector<std::int64_t> cells_;  // (day, team) -> assignment count
     std::vector<std::int64_t> pairs_;  // (t1, t2), t1 < t2 -> confrontations
     std::int64_t sum_ = 0;
     std::int64_t sumSquares_ = 0;

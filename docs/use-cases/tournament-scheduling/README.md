@@ -109,7 +109,7 @@ The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/tournament_scheduling/cpp/ts/solver.hpp` + `optimaru/tournament_scheduling/cpp/ts/solver.cpp`.
 
 **Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`). `TeamCountMove` is defined and registered in `optimaru/tournament_scheduling/cpp/ts/solver.cpp` — use it as the template. The team counts it steers toward come from `optimaru/tournament_scheduling/cpp/ts/move/custom/team_count_targets.hpp` (`idealPenaltyFor`, `teamCountTargets`, `drawTeamCountTarget`), which a move of a build's own can include. It runs on both scoring paths: it reads its counts through a small type, the monolithic calculator's live counters on `ts.solve(schedule)` and counts of its own, recounted from the working solution at each move, on `ts.solve(schedule, constraints=[...])`, whose assembly has no such counters. A new move is a
+(weights in `Solver::Config`). `TeamCountMove` is defined and registered in `optimaru/tournament_scheduling/cpp/ts/solver.cpp` — use it as the template. The team counts it steers toward come from `optimaru/tournament_scheduling/cpp/ts/move/custom/team_count_targets.hpp` (`idealPenaltyFor`, `teamCountTargets`, `drawTeamCountTarget`), which a move of a build's own can include. It reads its counts through a small type: the shared `TeamDays` context of the assembly when the solve has one (the default solve and any pick with a hard constraint), and otherwise counts of its own, recounted from the working solution at each move. A new move is a
 `optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
 to the engine construction in `optimaru/tournament_scheduling/cpp/ts/solver.cpp`; a ruin for LNS is a
 `RuinOperator` registered with `engine.add_ruin_operator(...)`.
@@ -121,7 +121,7 @@ solver's `solve` before the engine runs — the engine only fills what is still 
 
 **Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
 constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+component, tested, made cheaper per move, turned on by default and measured.
 
 ## Benchmark
 

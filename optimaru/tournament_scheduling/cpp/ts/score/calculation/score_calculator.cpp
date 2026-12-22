@@ -9,7 +9,7 @@
 
 namespace ts {
 
-// The monolithic score is the default assembly (ts/constraints.hpp), so it
+// The full recompute is the default assembly (ts/constraints.hpp), so it
 // reads the same kDefaultWeight constants the components carry (kHardWeight /
 // kMediumWeight / kSoftWeight check that each one is integral and on the
 // level it is summed into).

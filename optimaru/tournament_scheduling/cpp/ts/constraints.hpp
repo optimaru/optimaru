@@ -25,7 +25,7 @@ namespace ts {
 // ---------------------------------------------------------------------------
 // The full set at the components' default weights and levels
 // (kDefaultWeight / kDefaultLevel). This assembly scores bit-for-bit like
-// ScoreCalculator::score and the monolithic incremental calculator —
+// ScoreCalculator::score, the full recompute —
 // both unfairness values go through the same
 // optimaru::unfairnessFromAggregates, and the medium level is folded
 // with the same kMediumFold (domain.hpp).

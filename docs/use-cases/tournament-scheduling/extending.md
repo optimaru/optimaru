@@ -1,6 +1,6 @@
 # Tournament scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
+Six steps, from a change that needs no build to a constraint on by default.
 Each step is complete by itself, so stop at the first one that does what you need.
 The engine contracts behind the steps are in [Extending a use case](../../extending.md);
 the model and its four constraints are in the [guide](README.md).
@@ -11,15 +11,15 @@ the model and its four constraints are in the [guide](README.md).
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
 | [3](#3-check-it) | Prove it right | two C++ test cases, two counts in the C++ test, five lists in the Python tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | the two monolithic calculators |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
 The steps build one example: `consecutiveDaysCost`, for every team the pairs of its assignments on
 two days in a row. It gives every team a day off between two matches. Every snippet below was
-compiled and run, and every figure measured, on optimaru 0.4.3, except these, measured again on
-optimaru 0.5.1, where the assembly gained `TeamCountMove`: the steps per second (but the
-0.4.3 comparison step 4 names as such), the solve results with constraints picked and the
-test outputs of step 5. A later change to the solver moves the figures, not the steps.
+compiled and run, and every speed and solve result measured in one session, on the release
+after 0.19.1, the first with one scoring path; the failing tests listed in step 5 were taken
+on 0.5.1, and the comparison step 4 names as such on 0.4.3. A later change to the solver
+moves the figures, not the steps.
 
 ## How a schedule is scored
 
@@ -31,31 +31,38 @@ are unit constraints (`teamConflictCost`, `teamUnavailabilityCost`). The two
 imbalance constraints are statistics across teams or team pairs, so they are **global**:
 each keeps one total for the whole schedule.
 
-There are two scoring paths, and they give the same score for the same schedule.
-`ts_plugin_test` compares the default assembly with the full recompute,
-`ScoreCalculator::score()`, on 500 random schedules; `ts_test` compares the
-incremental calculator with it over 3,000 random moves.
+Every solve searches on an assembly of components, one per constraint, in
+`cpp/ts/score/constraint/`:
 
 | | `ts.solve(schedule)` | `ts.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Scored by | the monolithic calculators, `cpp/ts/score/calculation/score_calculator.cpp` and `cpp/ts/score/calculation/incremental_calculator.cpp` | the assembly: one component per constraint, `cpp/ts/score/constraint/` |
-| Constraints | the four, at their defaults | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
+| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ts/score/calculation/score_calculator.cpp` | your assembly's |
 | Moves | change, swap, ruin and recreate, and `TeamCountMove` | the same |
-| Steps per second | 2.33 million (3.12 million without `TeamCountMove`) | 1.20 million (1.72 million without) |
+| Steps per second | 0.56 million (3.60 million without `TeamCountMove`) | 0.56 million with the four defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
+The full recompute is the four written out by hand. `ts_plugin_test` compares it with the
+default assembly on 500 random schedules, and `ts_test` with the default assembly kept up
+move by move over 3,000 random moves.
+
+The two hard constraints read one shared context, `TeamDays` in
+`cpp/ts/score/constraint/common.hpp`: how many slots each team holds on each day, kept up
+from every join and leave before the constraints are asked. A slot joining a team then
+costs one lookup per constraint instead of a walk over the team's slots.
+
 The speeds are the benchmark's `xlarge` instance (800 slots, 20 teams, 100 days),
-4 million steps on the default path and 1 million on the assembly, one thread of an
-Apple M4 Max; [step 6](#6-measure) has the script. Steps 1 to 4 work on the assembly.
-Step 5 moves a constraint to the monolithic calculators.
+1 million steps, one thread of an Apple M4 Max, in CPU time; [step 6](#6-measure) has the
+script.
 
 `TeamCountMove` (`cpp/ts/solver.cpp`) empties or refills whole teams in one move. It matters for
-the medium level: on the demo instance, after 1 million seeded steps, both paths end on `0 medium`
-(soft -1.54919), on the same schedule; with `config.custom_moves.team_count = False` both end on a medium
+the medium level: on the demo instance, after 1 million seeded steps, the default solve ends on
+`0 medium` (soft -1.54919); with `config.custom_moves.team_count = False` it ends on a medium
 of 1.19523 (soft -1195232.56348). The move steers by the per-team loads and the per-(team, day)
-counts. On the default path it reads them off the monolithic calculator; the assembly has no such
-counters, so there the move keeps its own, recounted from the schedule each time it is drawn
-(`OwnedCounts` in `solver.cpp`, `verifyTeamCountMove()` in `ts_plugin_test`). It picks its target
+counts, which it reads off `TeamDays`. Picks that leave out both hard constraints have no
+`TeamDays`, so there the move keeps its own counts, recounted from the schedule each time it is
+drawn (`OwnedCounts` in `solver.cpp`; `verifyTeamCountMove()` in `ts_plugin_test` checks that both
+end on the same schedule). It picks its target
 team counts from the two imbalance constraints at their default weights (`idealPenaltyFor()`),
 whatever the assembly holds; the assembly's score judges every reshape, so with an assembly
 that leaves those two out the move only costs steps, and `custom_moves.team_count = False` turns it off.
@@ -100,12 +107,13 @@ number that is positive for a violation and 0 for none. Weight and level are
 applied by the engine.
 
 [`score/constraint/common.hpp`](../../../optimaru/tournament_scheduling/cpp/ts/score/constraint/common.hpp)
-has no base of its own for a constraint; it names the engine's two. Pick one by what the constraint
-is:
+names the engine's two bases, and adds one that reads `TeamDays`. Pick one by what the
+constraint is:
 
 | The constraint is | Base | You write |
 | --- | --- | --- |
 | a sum per team, read off the team's own slots | `TsUnitConstraint` (`optimaru::UnitConstraint<TournamentSchedule>`) | `cost(schedule, unit, members)` |
+| the same, with a delta from the team's slots per day | `TeamDaysConstraint` (the two hard constraints) | `cost()`, and `delta_cost()` from `days()` |
 | a statistic across teams or team pairs | `MemberChangeGlobalConstraint` | `reset()`, `on_member_changed()` and `cost()` |
 
 The example counts pairs inside one team, so it is a unit constraint and one
@@ -180,7 +188,7 @@ The catalog lists the unit constraints first, then the globals, each in `emplace
 order, so the constraint is the third row wherever its line goes. A constraint has to be in
 `defaultConstraints()` for Python to see it. With `kDefaultWeight = 0.0` it scores
 nothing until a caller gives it a weight, so no default solve changes and the
-monolithic calculators stay as they are.
+full recompute stays as it is.
 
 **3. The Python spec**, a file of its own (one spec class per file), `optimaru/tournament_scheduling/_constraints/consecutive_days_cost.py`:
 
@@ -230,7 +238,7 @@ for picked in (picks, others, None):
     print(sum(ts.constraint_costs(result.to_core(), picks)["consecutive_days_cost"]["costs"]))
 ```
 
-On the demo instance that sum is 34 with the constraint picked, and 42 with the same
+On the demo instance that sum is 34 with the constraint picked, and 40 with the same
 assembly without it, as many as a default solve (`None`) leaves. All three reach a medium of
 0 (six teams of 12 slots): the medium level outweighs a weight of 1 on soft, so the constraint
 only chooses among the six-team schedules.
@@ -372,13 +380,14 @@ private:
     std::vector<int> dateOf_;  // per assignment: the dateIndex of its day
 ```
 
-Measured on the instance of step 6, in million steps per second:
+Measured on the instance of step 6 with `custom_moves.team_count` off, in million steps per second
+(with it on, the move takes most of each step and both columns read 0.34 on the first row):
 
 | Picked | Step 2: `cost()` alone | Step 4: delta and table |
 | --- | --- | --- |
-| the four and the constraint at weight 1 | 0.62 | 0.89 |
-| `get_constraints()`, the constraint at its default weight 0 | 1.19 | 1.18 |
-| the four, without the constraint | 1.19 | 1.19 (the same code) |
+| the four and the constraint at weight 1 | 1.11 | 2.71 |
+| `get_constraints()`, the constraint at its default weight 0 | 3.65 | 3.65 |
+| the four, without the constraint | 3.67 | 3.64 (the same code) |
 
 The delta does almost all of it: in a session on 0.4.3, before the assembly ran
 `TeamCountMove`, the first row read 1.38 with the delta and no table, against 1.40 with
@@ -401,27 +410,27 @@ does: sums stay exact and a hard total is never rounded.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`ts.solve(schedule)` must score it, and `ts.solve(schedule)` scores with the
-monolithic calculators: 1.9 times the steps per second of the assembly here, and the only
-path that runs parallel starts.
+Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The
+default assembly takes the weight from the component, so `ts.solve(schedule)` counts it
+from then on. What is missing is the term in `ScoreCalculator::score()`, the full
+recompute that gives the default solve its final score.
 
 `ts_plugin_test` compares the default assembly with `ScoreCalculator::score()`
-(`verifyAssemblyParity()`), and `ts_test` compares the incremental calculator with it.
-So from the moment the weight is not 0 they fail, until all three agree.
+(`verifyAssemblyParity()`), and `ts_test` compares it with the default assembly kept up
+move by move. So from the moment the weight is not 0 they fail, until both agree.
 
 **1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the monolithic calculators weigh in `int64`:
+It must be a whole number, because the full recompute weighs in `int64`:
 `kHardWeight<>`, `kMediumWeight<>` and `kSoftWeight<>` in `common.hpp` do not compile
 otherwise, nor when the constraint is on another level than the one it is summed into.
 
-**2. One definition of "next to".** Both calculators keep counts per (team, day), so
-they need, per day, the days one date away. Add it to the component as a static
+**2. One definition of "next to".** The full recompute counts per (team, day), so it
+needs, per day, the days one date away. Add it to the component as a static
 function, after `delta_cost()`:
 
 ```cpp
     // Per day: the days whose dateIndex differs from its own by one. The
-    // monolithic calculators count the same pairs from it.
+    // full recompute counts the same pairs from it.
     static std::vector<std::vector<int>> neighbourDays(const TournamentSchedule& schedule) {
         std::vector<std::vector<int>> neighbours(schedule.days.size());
         for (std::size_t day = 0; day < schedule.days.size(); ++day) {
@@ -462,34 +471,11 @@ add the weighted total to the soft penalty:
                     static_cast<double>(kSoftWeight<ConsecutiveDaysCost> * consecutivePairs));
 ```
 
-**4. The incremental calculator.** Declare the table
-`std::vector<std::vector<int>> neighbourDays_` and the running total
-`std::int64_t consecutivePairs_ = 0` in `cpp/ts/score/calculation/incremental_calculator.hpp`. In
-`cpp/ts/score/calculation/incremental_calculator.cpp`, `rebuild()` builds the table
-(`neighbourDays_ = ConsecutiveDaysCost::neighbourDays(solution);`) and zeroes the
-total. `insert()` adds, and `retract()` subtracts, the team's slots on the days next
-to this one, after the hard terms of each:
+That is all: with the parity checks passing, the default solve ran at 0.35 million
+steps per second with the fifth constraint in it (2.72 million with
+`custom_moves.team_count` off). A `full_assert` default solve of the demo passed.
 
-```cpp
-    for (int next : neighbourDays_[day]) consecutivePairs_ += cellCnt_[cellOffset(team, next)];
-```
-
-```cpp
-    for (int next : neighbourDays_[day]) consecutivePairs_ -= cellCnt_[cellOffset(team, next)];
-```
-
-and `score()` adds
-`static_cast<double>(kSoftWeight<ConsecutiveDaysCost> * consecutivePairs_)` to the
-soft penalty after the confrontation unfairness, in the same order as the full
-recompute. The neighbour days never include the slot's own day, so it does not
-matter whether the cell has been counted yet.
-
-That is all: with the parity checks passing, the default path ran at 2.27 million
-steps per second with the fifth constraint in it, against 2.33 million without
-(2.96 against 3.12 million with `custom_moves.team_count` off). A `full_assert` default
-solve of the demo passed.
-
-**5. What else moves.** With the weight at 1 and the three calculators in agreement,
+**4. What else moves.** With the weight at 1 and the two in agreement,
 these still failed:
 
 - the row of step 3 in `verifyCatalog()` and in
@@ -518,7 +504,7 @@ published results change, and so does `CHANGELOG.md`.
 
 ## 6. Measure
 
-**Steps per second.** A seeded solve with a step limit on each path. The demo has 72
+**Steps per second.** A seeded solve with a step limit. The demo has 72
 slots, few enough per team that a pair loop costs little, so the script builds the
 benchmark's `xlarge` instance (the recipe of
 `benchmarks/tournament-scheduling/cpsat/tournament_scheduling_cpsat/benchmark.py`):
@@ -554,40 +540,40 @@ def solve(steps, picked, team_count_moves=True):
     config.stop.time_limit_seconds = 600
     config.run.random_seed = 1
     config.custom_moves.team_count = team_count_moves
-    start = time.perf_counter()
+    start = time.process_time()
     ts.solve(schedule, config=config, constraints=picked)
-    return time.perf_counter() - start, (schedule.score.hard, schedule.score.soft)
+    return time.process_time() - start, (schedule.score.hard, schedule.score.soft)
 
 
-for label, picked, steps in (("default path", None, 4_000_000), ("assembly", get_constraints(), 1_000_000)):
+steps = 1_000_000
+for label, picked in (("default", None), ("get_constraints", get_constraints())):
     start_up, _ = solve(1, picked)  # the construction heuristic
     seconds, score = solve(steps, picked)
-    print(f"{label:14s} {steps / (seconds - start_up) / 1e6:5.2f} M steps/s  {score}")
-print(solve(1_000_000, None)[1], solve(1_000_000, get_constraints())[1])
+    print(f"{label:16s} {steps / (seconds - start_up) / 1e6:5.2f} M steps/s  {score}")
 ```
 
-The last line prints the same score twice: same seed, same steps, same scoring, same
-moves. If the two differ after a change, the two paths no longer score or search alike.
+Both lines end on the same score: same seed, same steps, same scoring, same moves. If they
+differ after a change, the default assembly and `get_constraints()` no longer agree.
 
-| Measured on `xlarge`, median of three runs | Steps per second |
+| Measured on `xlarge`, 1 million steps, median of five runs | Steps per second |
 | --- | --- |
-| default path, four constraints | 2.33 million |
-| default path, four constraints, `custom_moves.team_count` off | 3.12 million |
-| assembly, four constraints | 1.20 million |
-| assembly, four constraints, `custom_moves.team_count` off | 1.72 million |
-| assembly, four + the constraint at weight 1 (step 2, step 4) | 0.61 million, 0.88 million |
-| default path, five constraints (step 5) | 2.27 million |
+| default solve, four constraints | 0.56 million |
+| default solve, four constraints, `custom_moves.team_count` off | 3.60 million |
+| `get_constraints()`, four constraints | 0.56 million |
+| four + the constraint at weight 1 (step 2, step 4) | 0.34 million, 0.34 million (1.11 and 2.71 with `custom_moves.team_count` off) |
+| default solve, five constraints (step 5) | 0.35 million (2.72 with `custom_moves.team_count` off) |
 
-The machine was shared while these ran (at most two measurements at a time); a figure
-moved by up to 8% between repeats, never the order of the rows. `TeamCountMove` walks every
-slot each time it is drawn, so it takes a similar share of the steps on both paths (1.72
-against 1.20 million on the assembly, 3.12 against 2.33 on the default path), and it
-buys a better end: after 1 million seeded steps both paths end on soft -6.97615 with it and
-on -9.31891 without.
+Each state of the tree is its own build of the extension, and the builds took turns so that
+the load of the machine fell on all of them alike. A figure moved by up to 5% between runs, never the order of the rows; the old incremental
+calculator, measured in the same turns, ran at 0.48 million (3.18 without `TeamCountMove`) on the
+same scores. `TeamCountMove` walks every slot
+each time it is drawn, so it takes most of the step time (0.56 million steps per second with it,
+3.60 without), and it buys a better end: after 1 million seeded steps the default
+solve ends on soft -6.8313 with it and on -9.94194 without.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after. There is no C++
-quality bench for this use case; the comparison runs from Python, on the default path:
+quality bench for this use case; the comparison runs from Python, with the defaults:
 
 ```sh
 cd benchmarks/tournament-scheduling/cpsat
@@ -612,7 +598,7 @@ two builds.
 | `tests/tournament_scheduling/cpp/ts_plugin_test.cpp` | | two cases, counts | | the row, medium fixtures, team-count instance |
 | `tests/tournament_scheduling/test_constraint_specs.py` | | lists | | the row, the weights |
 | `docs/use-cases/tournament-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
-| `cpp/ts/score/calculation/score_calculator.cpp`, `cpp/ts/score/calculation/incremental_calculator.cpp`, `incremental_calculator.hpp` | | | | the term |
+| `cpp/ts/score/calculation/score_calculator.cpp` | | | | the term |
 | `tests/tournament_scheduling/cpp/ts_test.cpp`, `test_constraints.py` | | | | expected scores, team-count instance |
 | external-solver, `benchmarks/tournament-scheduling` | | the plugin | | results |
 

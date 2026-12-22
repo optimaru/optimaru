@@ -1,7 +1,7 @@
 // Plugin-assembly (ts/constraints.hpp) tests, engine test/ style: check() + a
 // non-zero exit on any failure.
 //   (a) the default assembly on the engine's DecomposedObjective
-//       reproduces the monolithic score bit-for-bit on 500 random
+//       reproduces the full recompute bit-for-bit on 500 random
 //       assignments (unassigned included)
 //   (b) incremental score == full recompute across 3000 random moves driven
 //       through the engine's Editor protocol (plugin path)
@@ -26,10 +26,14 @@
 //   (k) TeamCountMove on the plugin path: the instance of ts_test's
 //       verifyTeamCountMove() reaches the same 4-team, 0-soft layout under
 //       ScoreChecks::Full (so the move and its undo are exact on the
-//       assembly), seeded solves end on the same schedule on both paths
-//       (the move's own counts answer as the monolithic calculator's, and
-//       so do the guided change values), and the instance stays on more
-//       teams with team_count_moves off
+//       assembly), seeded solves end on the same schedule whether the
+//       guided moves read TeamDays or keep their own counts (picks without
+//       the hard constraints), solve(schedule) and the defaults as picks end
+//       on the same schedule, and the instance stays on more teams with
+//       team_count_moves off
+//   (l) a slot moving between two teams that both play its day: the kept-up
+//       score (on_member_moved of confrontationCountImbalanceCost) == a fresh
+//       rebuild
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -118,10 +122,10 @@ Score scoreWith(DecomposedCalculator& calculator, TournamentSchedule& s) {
 }
 
 // -------------------------------------------------------------------------
-// (a) The default assembly == the monolithic full recompute.
+// (a) The default assembly == the full recompute.
 // -------------------------------------------------------------------------
 void verifyAssemblyParity() {
-    std::printf("== (a) Default assembly == monolithic score ==\n");
+    std::printf("== (a) Default assembly == full recompute ==\n");
     TournamentSchedule s = buildRandomInstance(/*teams*/ 5,
                                                /*days*/ 6,
                                                /*perDay*/ 3,
@@ -139,11 +143,11 @@ void verifyAssemblyParity() {
             assignment.team = unit(rng) < 0.10 ? -1 : static_cast<int>(rng() % s.teamCount());
         }
         const Score plugin = scoreWith(calculator, s);
-        const Score monolithic = ScoreCalculator::score(s);
-        if (!sameScore(plugin, monolithic)) {
+        const Score full = ScoreCalculator::score(s);
+        if (!sameScore(plugin, full)) {
             if (++mismatches <= 3) {
-                std::printf("  MISMATCH @round %d: plugin=%s monolithic=%s\n", round,
-                            plugin.str().c_str(), monolithic.str().c_str());
+                std::printf("  MISMATCH @round %d: plugin=%s full=%s\n", round,
+                            plugin.str().c_str(), full.str().c_str());
             }
         }
     }
@@ -370,7 +374,7 @@ void verifyFullAssertSolve() {
     check(!corrupted, "2s FULL_ASSERT plugin solve without score corruption");
     if (!corrupted) {
         const Score recomputed = ScoreCalculator::score(s);
-        check(sameScore(s.score, recomputed), "plugin-reported score == monolithic full recompute");
+        check(sameScore(s.score, recomputed), "plugin-reported score == full recompute");
         check(s.score.hard == 0, "plugin solve reaches 0hard");
     }
     std::printf("\n");
@@ -542,15 +546,15 @@ void verifyMediumLevel() {
     const double medium = 2.16025;
     const double soft = 0.816497;
 
-    const Score monolithic = ScoreCalculator::score(s);
-    check(monolithic.hard == 0 && near(monolithic.soft, -(soft + medium * 1e6)),
-          "monolithic: medium folded into soft x 1e6");
+    const Score full = ScoreCalculator::score(s);
+    check(full.hard == 0 && near(full.soft, -(soft + medium * 1e6)),
+          "full recompute: medium folded into soft x 1e6");
     {
         DecomposedCalculator calculator;
         addDefaultConstraints(calculator);
         const Score engine = scoreWith(calculator, s);
-        check(engine.hard == monolithic.hard && engine.soft == monolithic.soft,
-              "default assembly: the fold equals the monolithic score "
+        check(engine.hard == full.hard && engine.soft == full.soft,
+              "default assembly: the fold equals the full recompute "
               "bit-for-bit");
         const auto levels = calculator.level_scores();
         check(levels.hard == 0 && near(levels.medium, -medium) && near(levels.soft, -soft),
@@ -928,9 +932,28 @@ struct TeamCountRun {
     std::vector<int> teams;  // per slot
 };
 
-// assembly == false solves the same instance on the default path.
+// The two hard constraints dropped, or kept at weight 0: the same score
+// either way, but only the second binds TeamDays, so the guided moves read it
+// there and keep their own counts (OwnedCounts) in the first.
+void assembleWithoutHard(DecomposedCalculator& calculator, bool keepAtZero) {
+    if (keepAtZero) {
+        defaultConstraints()
+                .weight("teamConflictCost", 0)
+                .weight("teamUnavailabilityCost", 0)
+                .into(calculator);
+    } else {
+        defaultConstraints()
+                .drop("teamConflictCost")
+                .drop("teamUnavailabilityCost")
+                .into(calculator);
+    }
+}
+
+// What solveTeamCountInstance() solves with.
+enum class Scoring { Defaults, PickedDefaults, HardDropped, HardAtZero };
+
 TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks checks,
-                                    bool assembly = true) {
+                                    Scoring scoring = Scoring::Defaults) {
     TournamentSchedule s = makeBase(7, 18);
     for (int d = 0; d < 18; ++d) {
         for (int i = 0; i < 4; ++i) addAssignment(s, d);
@@ -943,14 +966,18 @@ TeamCountRun solveTeamCountInstance(bool teamCountMoves, optimaru::ScoreChecks c
     config.team_count_moves = teamCountMoves;
 
     DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
+    if (scoring == Scoring::PickedDefaults) {
+        addDefaultConstraints(calculator);
+    } else if (scoring != Scoring::Defaults) {
+        assembleWithoutHard(calculator, scoring == Scoring::HardAtZero);
+    }
     TeamCountRun run;
     try {
         Solver solver(config);
-        if (assembly) {
-            solver.solve(s, calculator);
-        } else {
+        if (scoring == Scoring::Defaults) {
             solver.solve(s);
+        } else {
+            solver.solve(s, calculator);
         }
     } catch (const optimaru::ScoreMismatchError& e) {
         run.corrupted = true;
@@ -976,20 +1003,44 @@ void verifyTeamCountMove() {
     check(with.score.soft == 0.0,
           "reaches the 0hard/0soft optimum (got " + std::to_string(with.score.soft) + ")");
 
-    // The move keeps its own counts on this path and reads the monolithic
-    // calculator's on the default one; both answer alike, so the same seeded
-    // solve proposes the same reshapes and ends on the same schedule.
-    const TeamCountRun monolithic =
-            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, /*assembly*/ false);
-    check(monolithic.teams == with.teams,
-          "the default path's seeded solve ends on the same schedule");
+    // solve(schedule) and the default constraints passed as picks: the same
+    // seed and steps end on the same schedule.
+    const TeamCountRun defaults =
+            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::Defaults);
+    const TeamCountRun picked =
+            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::PickedDefaults);
+    check(defaults.teams == picked.teams,
+          "solve(schedule) and the default constraints as picks end on the same schedule");
+
+    // The two hard constraints kept at weight 0 bind TeamDays; dropped, they
+    // do not, so the comparison below sets the two kinds of counts apart.
+    {
+        DecomposedCalculator dropped;
+        assembleWithoutHard(dropped, false);
+        DecomposedCalculator atZero;
+        assembleWithoutHard(atZero, true);
+        check(dropped.shared_context<TeamDays>() == nullptr,
+              "the hard constraints dropped: no TeamDays (the move keeps its own counts)");
+        check(atZero.shared_context<TeamDays>() != nullptr,
+              "the hard constraints at weight 0: TeamDays is bound (the move reads it)");
+    }
+
+    // Without TeamDays the move keeps its own counts; both answer alike, so
+    // on the same score the same seeded solve proposes the same reshapes and
+    // ends on the same schedule.
+    const TeamCountRun owned =
+            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::HardDropped);
+    const TeamCountRun read =
+            solveTeamCountInstance(true, optimaru::ScoreChecks::Off, Scoring::HardAtZero);
+    check(owned.teams == read.teams,
+          "the move's own counts and TeamDays: the seeded solve ends on the same schedule");
 
     // The same on an instance with unavailable days, where the move also
     // takes its relaxed replacements and the run ends short of an optimum,
     // with the guided change values on: both paths step alike.
     for (bool valueHint : {false, true}) {
         std::vector<std::vector<int>> ends;
-        for (bool assembly : {false, true}) {
+        for (bool keepAtZero : {false, true}) {
             TournamentSchedule s = buildRandomInstance(/*teams*/ 12, /*days*/ 10, /*perDay*/ 4,
                                                        /*seed*/ 5);
             Solver::Config config;
@@ -998,20 +1049,16 @@ void verifyTeamCountMove() {
             config.seed = 7;
             config.value_hint = valueHint;
             DecomposedCalculator calculator;
-            addDefaultConstraints(calculator);
+            assembleWithoutHard(calculator, keepAtZero);
             Solver solver(config);
-            if (assembly) {
-                solver.solve(s, calculator);
-            } else {
-                solver.solve(s);
-            }
+            solver.solve(s, calculator);
             ends.emplace_back();
             for (const TeamAssignment& assignment : s.teamAssignments)
                 ends.back().push_back(assignment.team);
         }
-        check(ends[0] == ends[1], std::string("instance with unavailable days") +
-                                          (valueHint ? ", value_hint on" : "") +
-                                          ": both paths end on the same schedule");
+        check(ends[0] == ends[1],
+              std::string("instance with unavailable days") + (valueHint ? ", value_hint on" : "") +
+                      ": TeamDays and the moves' own counts end on the same schedule");
     }
 
     const TeamCountRun without = solveTeamCountInstance(false, optimaru::ScoreChecks::Off);
@@ -1019,6 +1066,32 @@ void verifyTeamCountMove() {
           "team_count_moves off: the same solve stays above medium 1 on " +
                   std::to_string(without.loadedTeams) + " teams (soft " +
                   std::to_string(without.score.soft) + ")");
+    std::printf("\n");
+}
+
+// -------------------------------------------------------------------------
+// (l) A slot moving between two teams that both play its day: the
+// confrontation constraint prices it in one walk (on_member_moved); the
+// score must equal a fresh rebuild.
+// -------------------------------------------------------------------------
+void verifyMoveBetweenPlayingTeams() {
+    std::printf("== (l) A move between two teams playing the same day ==\n");
+    TournamentSchedule s = makeBase(/*teams*/ 4, /*days*/ 2);
+    // Day 0: teams 0, 1, 2, 2; day 1: teams 0, 1, 2, 3.
+    for (int team : {0, 1, 2, 2}) addAssignment(s, 0, team);
+    for (int team : {0, 1, 2, 3}) addAssignment(s, 1, team);
+    ScoreCalculator::score(s);  // validates and interns the instance
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    optimaru::Editor<TournamentSchedule> editor(s, calculator);
+    for (const auto& [slot, team] : {std::pair{0, 1}, std::pair{3, 0}, std::pair{4, 3}}) {
+        editor.assign(slot, team);
+        DecomposedCalculator fresh;
+        addDefaultConstraints(fresh);
+        check(sameScore(editor.score(), scoreWith(fresh, s)),
+              "slot " + std::to_string(slot) + " to team " + std::to_string(team) +
+                      ": kept-up score == a fresh rebuild");
+    }
     std::printf("\n");
 }
 
@@ -1037,6 +1110,7 @@ int main() {
     verifyMediumIncremental();
     verifyRepeatsAndOffsets();
     verifyTeamCountMove();
+    verifyMoveBetweenPlayingTeams();
 
     if (failures == 0) {
         std::printf("All tournament-scheduling plugin checks PASSED.\n");

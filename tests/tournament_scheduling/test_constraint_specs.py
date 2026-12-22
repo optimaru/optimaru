@@ -55,8 +55,8 @@ def test_list_constraints_matches_the_spec_names():
         assert spec.name in available
 
 
-def test_default_constraints_reproduce_the_monolithic_cost_function():
-    """A cost function assembled from all default specs must equal the monolithic scoring.
+def test_default_constraints_reproduce_the_full_recompute():
+    """A cost function assembled from all default specs must equal the full recompute.
 
     Both calculators agree on the same solution. That both paths also search alike (same
     seed and steps, same end) is checked in test_solve.py and in ts_plugin_test's
