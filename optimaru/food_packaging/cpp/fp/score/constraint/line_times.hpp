@@ -131,7 +131,8 @@ struct LineTimes final : optimaru::ResetOnceContext {
         return scratch_.times;
     }
 
-    // `line` holding the pieces of a previewed move.
+    // `line` holding the pieces of a previewed move. Within a preview pass the
+    // answers for two lines are kept; outside one the next call overwrites it.
     const Times& candidate(int line, const optimaru::ListPiece* pieces, int count) const {
         Slot* slot = &scratch_;
         if (preview_pass != 0) {

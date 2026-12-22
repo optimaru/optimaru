@@ -74,15 +74,23 @@ struct OperatorCleaningConflictCost final : detail::LineTimesGlobal {
     double preview_cost(const PackagingSchedule& schedule, const optimaru::PreviewedUnit* changes,
                         int count) const override {
         // holding() keeps one walk, so the windows are copied out of it.
-        return with(schedule, changes, count, [&](const optimaru::PreviewedUnit& change) {
-            return times_->holding(change.unit, *change.members).windows;
-        });
+        if (candidates_.size() < static_cast<std::size_t>(count)) candidates_.resize(count);
+        for (int i = 0; i < count; ++i) {
+            const int line = changes[i].unit;
+            if (detail::isPool(schedule, line) || times_->sameOperator(line).empty()) continue;
+            candidates_[i] = times_->holding(line, *changes[i].members).windows;
+        }
+        return with(schedule, changes, count,
+                    [&](const optimaru::PreviewedUnit& change) -> const detail::CleaningWindows& {
+                        return candidates_[&change - changes];
+                    });
     }
     bool supports_piecewise_preview() const override { return true; }
     bool piecewise_preview_cost(const PackagingSchedule& schedule,
                                 const optimaru::PreviewedUnit* changes, int count,
                                 double& out) const override {
-        if (count > 2) return false;  // LineTimes keeps two candidate lines
+        // LineTimes keeps two candidate lines, and those only within a pass.
+        if (count > 2 || (count == 2 && times_->preview_pass == 0)) return false;
         out = with(schedule, changes, count,
                    [&](const optimaru::PreviewedUnit& change) -> const detail::CleaningWindows& {
                        return times_->candidate(change.unit, change.pieces, change.piece_count)
@@ -129,6 +137,7 @@ private:
     mutable std::vector<char> marked_;         // per line: its pairs are out of date
     mutable std::vector<int> markedLines_;
     mutable std::int64_t total_ = 0;
+    mutable std::vector<detail::CleaningWindows> candidates_;  // scratch, per changed line
 };
 
 }  // namespace fp

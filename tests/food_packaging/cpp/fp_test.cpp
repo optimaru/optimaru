@@ -813,6 +813,13 @@ void verifyPreviews() {
         DecomposedCalculator calculator;
         c.assembly().into(calculator);
         calculator.rebuild(schedule);
+        optimaru::Editor<PackagingSchedule> editor(schedule, calculator);
+        const auto listOf = [](const PackagingSchedule& s, int l) {
+            std::vector<int> elements;
+            for (int p = 0; p < Lists::list_size(s, l); ++p)
+                elements.push_back(Lists::element_at(s, l, p));
+            return elements;
+        };
         check(calculator.has_previews(), std::string(c.label) + ": previews are served");
         int asked = 0;
         int mismatches = 0;
@@ -825,10 +832,18 @@ void verifyPreviews() {
             c.assembly().into(fresh);
             fresh.rebuild(applied);
             if (!optimaru::scores_agree(previewed, fresh.score())) ++mismatches;
-            // Walk on now and then, so the lists change shape.
+            // Now and then make the move, through the editor as a search does,
+            // so the next previews start from lines the caches took up again.
             if (i % 5 == 0) {
-                schedule = applied;
-                calculator.rebuild(schedule);
+                for (int l = 0; l < Lists::list_count(schedule); ++l) {
+                    if (listOf(schedule, l) == listOf(applied, l)) continue;
+                    editor.begin_list_edit(l);
+                    while (Lists::list_size(schedule, l) > 0) Lists::remove_element(schedule, l, 0);
+                    for (int p = 0; p < Lists::list_size(applied, l); ++p)
+                        Lists::insert_element(schedule, l, p, Lists::element_at(applied, l, p));
+                    editor.end_list_edit(l);
+                }
+                if (!optimaru::scores_agree(calculator.score(), fresh.score())) ++mismatches;
             }
         }
         check(asked > 1500 && mismatches == 0,
