@@ -598,8 +598,8 @@ void search(const Solver::Config& config, TournamentSchedule& schedule,
     optimaru::Settings engineConfig;
     configureEngine(config, schedule, engineConfig);
     if (config.value_hint) {
-        engineConfig.selection.value_hint = days != nullptr ? contextValueHint(schedule, days)
-                                                            : solutionValueHint(schedule);
+        engineConfig.selection.value_hint =
+                days != nullptr ? contextValueHint(schedule, days) : solutionValueHint(schedule);
     }
     optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);

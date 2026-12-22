@@ -939,7 +939,10 @@ void assembleWithoutHard(DecomposedCalculator& calculator, bool keepAtZero) {
                 .weight("teamUnavailabilityCost", 0)
                 .into(calculator);
     } else {
-        defaultConstraints().drop("teamConflictCost").drop("teamUnavailabilityCost").into(calculator);
+        defaultConstraints()
+                .drop("teamConflictCost")
+                .drop("teamUnavailabilityCost")
+                .into(calculator);
     }
 }
 
@@ -1025,9 +1028,9 @@ void verifyTeamCountMove() {
             for (const TeamAssignment& assignment : s.teamAssignments)
                 ends.back().push_back(assignment.team);
         }
-        check(ends[0] == ends[1], std::string("instance with unavailable days") +
-                                          (valueHint ? ", value_hint on" : "") +
-                                          ": TeamDays and the moves' own counts end on the same schedule");
+        check(ends[0] == ends[1],
+              std::string("instance with unavailable days") + (valueHint ? ", value_hint on" : "") +
+                      ": TeamDays and the moves' own counts end on the same schedule");
     }
 
     const TeamCountRun without = solveTeamCountInstance(false, optimaru::ScoreChecks::Off);

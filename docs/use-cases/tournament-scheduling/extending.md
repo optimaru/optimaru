@@ -39,7 +39,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ts/score/calculation/score_calculator.cpp` | your assembly's |
 | Moves | change, swap, ruin and recreate, and `TeamCountMove` | the same |
-| Steps per second | @BASE_DEFAULT million (@BASE_DEFAULT_OFF million without `TeamCountMove`) | @BASE_GET million with the four defaults (the same assembly) |
+| Steps per second | 0.56 million (3.60 million without `TeamCountMove`) | 0.56 million with the four defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | one start |
 
 The full recompute is the four written out by hand. `ts_plugin_test` compares it with the
@@ -57,7 +57,8 @@ script.
 
 `TeamCountMove` (`cpp/ts/solver.cpp`) empties or refills whole teams in one move. It matters for
 the medium level: on the demo instance, after 1 million seeded steps, the default solve ends on
-@DEMO_ON; with `config.custom_moves.team_count = False` it ends on @DEMO_OFF. The move steers by the per-team loads and the per-(team, day)
+`0 medium` (soft -1.54919); with `config.custom_moves.team_count = False` it ends on a medium
+of 1.19523 (soft -1195232.56348). The move steers by the per-team loads and the per-(team, day)
 counts, which it reads off `TeamDays`. Picks that leave out both hard constraints have no
 `TeamDays`, so there the move keeps its own counts, recounted from the schedule each time it is
 drawn (`OwnedCounts` in `solver.cpp`; `verifyTeamCountMove()` in `ts_plugin_test` checks that both
@@ -237,7 +238,7 @@ for picked in (picks, others, None):
     print(sum(ts.constraint_costs(result.to_core(), picks)["consecutive_days_cost"]["costs"]))
 ```
 
-On the demo instance that sum is @S2_WITH with the constraint picked, and @S2_WITHOUT with the same
+On the demo instance that sum is 34 with the constraint picked, and 40 with the same
 assembly without it, as many as a default solve (`None`) leaves. All three reach a medium of
 0 (six teams of 12 slots): the medium level outweighs a weight of 1 on soft, so the constraint
 only chooses among the six-team schedules.
@@ -379,13 +380,14 @@ private:
     std::vector<int> dateOf_;  // per assignment: the dateIndex of its day
 ```
 
-Measured on the instance of step 6, in million steps per second:
+Measured on the instance of step 6 with `custom_moves.team_count` off, in million steps per second
+(with it on, the move takes most of each step and both columns read 0.34 on the first row):
 
 | Picked | Step 2: `cost()` alone | Step 4: delta and table |
 | --- | --- | --- |
-| the four and the constraint at weight 1 | @S2_W1 | @S4_W1 |
-| `get_constraints()`, the constraint at its default weight 0 | @S2_GET | @S4_GET |
-| the four, without the constraint | @S2_FOUR | @S4_FOUR (the same code) |
+| the four and the constraint at weight 1 | 1.11 | 2.71 |
+| `get_constraints()`, the constraint at its default weight 0 | 3.65 | 3.65 |
+| the four, without the constraint | 3.67 | 3.64 (the same code) |
 
 The delta does almost all of it: in a session on 0.4.3, before the assembly ran
 `TeamCountMove`, the first row read 1.38 with the delta and no table, against 1.40 with
@@ -469,8 +471,8 @@ add the weighted total to the soft penalty:
                     static_cast<double>(kSoftWeight<ConsecutiveDaysCost> * consecutivePairs));
 ```
 
-That is all: with the parity checks passing, the default solve ran at @S5_DEFAULT million
-steps per second with the fifth constraint in it (@S5_DEFAULT_OFF million with
+That is all: with the parity checks passing, the default solve ran at 0.35 million
+steps per second with the fifth constraint in it (2.72 million with
 `custom_moves.team_count` off). A `full_assert` default solve of the demo passed.
 
 **4. What else moves.** With the weight at 1 and the two in agreement,
@@ -555,17 +557,19 @@ differ after a change, the default assembly and `get_constraints()` no longer ag
 
 | Measured on `xlarge`, 1 million steps, median of five runs | Steps per second |
 | --- | --- |
-| default solve, four constraints | @BASE_DEFAULT million |
-| default solve, four constraints, `custom_moves.team_count` off | @BASE_DEFAULT_OFF million |
-| `get_constraints()`, four constraints | @BASE_GET million |
-| four + the constraint at weight 1 (step 2, step 4) | @S2_W1 million, @S4_W1 million |
-| default solve, five constraints (step 5) | @S5_DEFAULT million |
+| default solve, four constraints | 0.56 million |
+| default solve, four constraints, `custom_moves.team_count` off | 3.60 million |
+| `get_constraints()`, four constraints | 0.56 million |
+| four + the constraint at weight 1 (step 2, step 4) | 0.34 million, 0.34 million (1.11 and 2.71 with `custom_moves.team_count` off) |
+| default solve, five constraints (step 5) | 0.35 million (2.72 with `custom_moves.team_count` off) |
 
 Each state of the tree is its own build of the extension, and the builds took turns so that
-the load of the machine fell on all of them alike. @SPREAD `TeamCountMove` walks every slot
-each time it is drawn, so it takes a share of the steps (@BASE_DEFAULT_OFF against
-@BASE_DEFAULT million), and it buys a better end: after 1 million seeded steps the default
-solve ends on soft @XL_ON with it and on @XL_OFF without.
+the load of the machine fell on all of them alike. A figure moved by up to 5% between runs, never the order of the rows; the old incremental
+calculator, measured in the same turns, ran at 0.48 million (3.18 without `TeamCountMove`) on the
+same scores. `TeamCountMove` walks every slot
+each time it is drawn, so it takes most of the step time (0.56 million steps per second with it,
+3.60 without), and it buys a better end: after 1 million seeded steps the default
+solve ends on soft -6.8313 with it and on -9.94194 without.
 
 **Quality at a fixed time.** A constraint changes what the search can reach, so compare
 scores at the same budget over several seeds, before and after. There is no C++
