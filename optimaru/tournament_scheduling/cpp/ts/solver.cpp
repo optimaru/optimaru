@@ -11,7 +11,7 @@
 
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
-#include "ts/score/calculation/incremental_calculator.hpp"
+#include "ts/constraints.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/move/custom/team_count_targets.hpp"
 #include "optimaru/utils/random.hpp"
@@ -27,33 +27,32 @@ namespace ts {
 
 namespace {
 
-using Calculator = TournamentSchedulingIncrementalScoreCalculator;
-
-// The counts TeamCountMove steers by, read off the monolithic calculator's
-// live aggregates (the default path): nothing to keep in step, every read
-// O(1).
-class CalculatorCounts {
+// The counts TeamCountMove steers by, read off the assembly's shared TeamDays
+// (both hard constraints bind it, so the default assembly always has it):
+// nothing to keep in step, every read O(1). The context hears every
+// assignment, inside a batch too, so it is current at every read.
+class ContextCounts {
 public:
     static constexpr bool kOwned = false;
 
-    explicit CalculatorCounts(const Calculator* calculator) : calculator_(calculator) {}
+    explicit ContextCounts(const TeamDays* days) : days_(days) {}
 
     void sync(const TournamentSchedule& /*solution*/) {}
-    const std::vector<std::int64_t>& teamLoads() const { return calculator_->teamLoads(); }
-    int loadedTeamCount() const { return calculator_->loadedTeamCount(); }
-    int cellCount(int team, int day) const { return calculator_->cellCount(team, day); }
-    int penaltyCount(int team, int day) const { return calculator_->penaltyCount(team, day); }
+    const std::vector<std::int64_t>& teamLoads() const { return days_->teamLoads(); }
+    int loadedTeamCount() const { return days_->loadedTeamCount(); }
+    int cellCount(int team, int day) const { return days_->cellCount(team, day); }
+    int penaltyCount(int team, int day) const { return days_->penaltyCount(team, day); }
 
 private:
-    const Calculator* calculator_;
+    const TeamDays* days_;
 };
 
-// The same counts kept by their owner (the picked-constraints path, whose
-// assembly exposes no such aggregates). The unavailability-fact counts are
-// problem data, counted once; the loads, the loaded-team count and the
-// occupancy are recounted from a solution by sync() and follow the owner's
-// own assignments through moved(). They are defined as in the monolithic
-// calculator: an unassigned slot (team -1) counts nowhere, and a team is
+// The same counts kept by the operator itself, for an assembly without
+// TeamDays (picks that leave out both hard constraints). The
+// unavailability-fact counts are problem data, counted once; the loads, the
+// loaded-team count and the occupancy are recounted from a solution by sync()
+// and follow the owner's own assignments through moved(). They are defined as
+// in TeamDays: an unassigned slot (team -1) counts nowhere, and a team is
 // loaded when it holds at least one slot.
 class OwnedCounts {
 public:
@@ -143,14 +142,11 @@ private:
 //
 // The operator steers by four counts: the per-team loads, the loaded-team
 // count, and the per-(team, day) occupancy and unavailability-fact counts.
-// `Counts` supplies them. On the default path CalculatorCounts forwards to
-// the monolithic calculator's live aggregates (O(1) reads, nothing kept). On
-// the picked-constraints path the assembly exposes no such aggregates, so
-// OwnedCounts keeps its own copy: recounted from the working solution at the
+// `Counts` supplies them: ContextCounts reads the assembly's TeamDays;
+// OwnedCounts keeps its own copy, recounted from the working solution at the
 // start of every apply() and updated at every assignment the operator makes,
-// which is exactly when the monolithic calculator updates its aggregates (it
-// ignores begin_batch/end_batch). Both give the same answers at every read,
-// so both paths propose the same reshapes from the same state and rng.
+// which is exactly when TeamDays hears it. Both give the same answers at every
+// read, so both propose the same reshapes from the same state and rng.
 template <typename Counts>
 class TeamCountMove final : public optimaru::MoveOperator<TournamentSchedule> {
 public:
@@ -506,15 +502,14 @@ std::unique_ptr<TeamCountMove<Counts>> makeTeamCountMove(const TournamentSchedul
             std::move(drainable), std::move(penaltyDays), std::move(assignmentsOfDay));
 }
 
-// Guided change values for the picked-constraints path: the pick of the
-// default path's hint (in Solver::solve below: uniform among the teams
-// neither playing that day nor unavailable on it, drawn in the same order
-// with the same rng calls, so the same team from the same state), with the
-// day's occupancy counted off the working solution instead of read from the
-// monolithic calculator. The engine edits that solution in place, so the
-// hint always sees the current schedule, whatever move changed it last.
-// O(slots that day + teams) per call. It keeps one scratch vector, so one
-// hint serves one search thread: this path runs a single start.
+// Guided change values for an assembly without TeamDays: the pick of
+// contextValueHint() below (uniform among the teams neither playing that day
+// nor unavailable on it, drawn in the same order with the same rng calls, so
+// the same team from the same state), with the day's occupancy counted off
+// the working solution instead of read from TeamDays. The engine edits that
+// solution in place, so the hint always sees the current schedule, whatever
+// move changed it last. O(slots that day + teams) per call. It keeps one
+// scratch vector, so one hint serves one search thread.
 std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSchedule& schedule) {
     struct State {
         const TournamentSchedule* solution;
@@ -561,14 +556,59 @@ std::function<int(std::mt19937_64&, int)> solutionValueHint(const TournamentSche
 // step's move table beside the small moves and the built-in strategies
 // (core/optimaru/move/move_table.hpp). To add a move:
 // write it in move/custom/ and register it here, behind a switch of the Config.
-// `makeCounts` gives the team counts the macro move reads (made only when it runs).
-template <typename MakeCounts>
+// `counts` are the team counts the macro move reads.
+template <typename Counts>
 void registerMoves(optimaru::Solver<TournamentSchedule>& engine, const Solver::Config& config,
-                   const TournamentSchedule& schedule, MakeCounts makeCounts) {
+                   const TournamentSchedule& schedule, Counts counts) {
     if (config.team_count_moves) {
-        auto teamCount = makeTeamCountMove(schedule, makeCounts());
+        auto teamCount = makeTeamCountMove(schedule, std::move(counts));
         if (teamCount) engine.add_move_operator(std::move(teamCount), kTeamCountWeight);
     }
+}
+
+// Guided change values off the assembly's TeamDays: uniform among the teams
+// that can take this assignment's day without breaking a hard constraint (not
+// already playing it, not unavailable on it). The current team occupies its
+// own cell, so it is excluded automatically; -1 falls back to the engine's
+// uniform draw when no feasible team exists.
+std::function<int(std::mt19937_64&, int)> contextValueHint(const TournamentSchedule& schedule,
+                                                           const TeamDays* days) {
+    const TournamentSchedule* solution = &schedule;
+    const int teamCount = schedule.teamCount();
+    return [solution, days, teamCount](std::mt19937_64& rng, int entityIndex) -> int {
+        const int day = solution->teamAssignments[entityIndex].day;
+        int picked = -1;
+        std::uint32_t seen = 0;
+        for (int u = 0; u < teamCount; ++u) {
+            if (days->cellCount(u, day) != 0 || days->penaltyCount(u, day) != 0) continue;
+            if (rng() % ++seen == 0) picked = u;
+        }
+        return picked;
+    };
+}
+
+// The search of both solve() overloads, on the calculator given. The guided
+// moves read the assembly's TeamDays; an assembly without it (picks that leave
+// out both hard constraints) gets the same counts kept by the moves (the
+// macro move's OwnedCounts, and change values counted off the working
+// solution, which the engine edits in place).
+void search(const Solver::Config& config, TournamentSchedule& schedule,
+            optimaru::DecomposedObjective<TournamentSchedule>& calculator) {
+    const TeamDays* days = calculator.shared_context<TeamDays>();
+    optimaru::Settings engineConfig;
+    configureEngine(config, schedule, engineConfig);
+    if (config.value_hint) {
+        engineConfig.selection.value_hint = days != nullptr ? contextValueHint(schedule, days)
+                                                            : solutionValueHint(schedule);
+    }
+    optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
+    if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    if (days != nullptr) {
+        registerMoves(engine, config, schedule, ContextCounts(days));
+    } else {
+        registerMoves(engine, config, schedule, OwnedCounts(schedule));
+    }
+    engine.solve(schedule, calculator);
 }
 
 }  // namespace
@@ -582,9 +622,9 @@ void Solver::solve(TournamentSchedule& schedule) {
     optimaru::check_config(config_);
 
     // Independent parallel starts: each start is a single-start Solver of its
-    // own, with its own calculator — the guided move operator reads live
-    // calculator state, so the engine's built-in multi-start (which shares
-    // one config across threads) cannot be used.
+    // own, with its own calculator — the guided move operator and the value
+    // hint read the start's working solution, so the engine's built-in
+    // multi-start (which shares one config across threads) cannot be used.
     if (config_.parallel_solver_count > 1) {
         optimaru::solve_parallel_starts(
                 config_, schedule, [](const Config& config, TournamentSchedule& candidate, int) {
@@ -594,44 +634,10 @@ void Solver::solve(TournamentSchedule& schedule) {
         return;
     }
 
-    optimaru::Settings engineConfig;
-    configureEngine(config_, schedule, engineConfig);
-
-    // The single calculator instance of this start, created before the engine
-    // so the guided move operator can bind to its live aggregates; the engine
-    // resets it on the working solution at solve start.
-    Calculator calculator;
-
-    if (config_.value_hint) {
-        // Guided change values: uniform among the teams that can take this
-        // assignment's day without breaking a hard constraint (not already
-        // playing it, not unavailable on it). The current team occupies its
-        // own cell, so it is excluded automatically; -1 falls back to the
-        // engine's uniform draw when no feasible team exists.
-        const TournamentSchedule* solutionPtr = &schedule;
-        const Calculator* calculatorPtr = &calculator;
-        const int teamCount = schedule.teamCount();
-        engineConfig.selection.value_hint = [solutionPtr, calculatorPtr, teamCount](
-                                                    std::mt19937_64& rng, int entityIndex) -> int {
-            const int day = solutionPtr->teamAssignments[entityIndex].day;
-            int picked = -1;
-            std::uint32_t seen = 0;
-            for (int u = 0; u < teamCount; ++u) {
-                if (calculatorPtr->cellCount(u, day) != 0 ||
-                    calculatorPtr->penaltyCount(u, day) != 0)
-                    continue;
-                if (rng() % ++seen == 0) picked = u;
-            }
-            return picked;
-        };
-    }
-
-    // Construction heuristic + late-acceptance local search (+ ALNS kicks).
-    optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
-    if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-    registerMoves(engine, config_, schedule,
-                  [&calculator] { return CalculatorCounts(&calculator); });
-    engine.solve(schedule, calculator);
+    // The default constraint assembly, searched like a solve with picks.
+    DecomposedCalculator calculator;
+    addDefaultConstraints(calculator);
+    search(config_, schedule, calculator);
 
     // The authoritative final score: a full recompute on the best solution.
     schedule.score = ScoreCalculator::score(schedule);
@@ -642,17 +648,7 @@ void Solver::solve(TournamentSchedule& schedule,
     ScoreCalculator::validate(schedule);
     optimaru::check_config(config_);
     if (!schedule.teamAssignments.empty() && schedule.teamCount() != 0) {
-        // The same search as the default path. The assembly exposes no
-        // live counts, so TeamCountMove keeps its own (OwnedCounts) and the
-        // guided change values count the day's teams off the working
-        // solution, which the engine edits in place.
-        optimaru::Settings engineConfig;
-        configureEngine(config_, schedule, engineConfig);
-        if (config_.value_hint) engineConfig.selection.value_hint = solutionValueHint(schedule);
-        optimaru::Solver<TournamentSchedule> engine(std::move(engineConfig));
-        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
-        registerMoves(engine, config_, schedule, [&schedule] { return OwnedCounts(schedule); });
-        engine.solve(schedule, calculator);
+        search(config_, schedule, calculator);
     }
 
     // Score the final solution with the caller's constraint assembly (custom

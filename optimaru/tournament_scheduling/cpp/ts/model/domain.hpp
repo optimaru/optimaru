@@ -29,7 +29,7 @@ namespace ts {
 // representable medium difference, so medium always dominates soft.
 //
 // The fold is declared ONCE, here: ScoreCalculator::combinedSoft packs the
-// monolithic totals with kMediumFold, and the MediumFoldOf<TournamentSchedule>
+// full recompute's totals with kMediumFold, and the MediumFoldOf<TournamentSchedule>
 // specialization at the end of this header hands the same constant to the
 // decomposed calculator, which keeps a separate medium accumulator. The
 // medium constraint's weight is therefore in medium units (default 1), never

@@ -3,9 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "optimaru/score/constraint/constraint_assembly.hpp"
+#include "optimaru/score/constraint/context_global.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "ts/model/domain.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
@@ -13,23 +15,23 @@
 namespace ts {
 
 // ---------------------------------------------------------------------------
-// Plugin-style constraint components (the school-timetabling pattern)
+// Constraint components
 // ---------------------------------------------------------------------------
-// The four constraints of this use case, split into one small component each on
-// the engine's DecomposedObjective — an optional assembly path NEXT TO
-// the monolithic TournamentSchedulingIncrementalScoreCalculator, which stays
-// the tuned default fast path.
+// The four constraints of this use case, one small component each on the
+// engine's DecomposedObjective. Every solve scores with an assembly of them;
+// ScoreCalculator (score/calculation/score_calculator.hpp) stays as the full
+// recompute and the final score of the default solve.
 //
 // Unit choice: with the assignment shape the calculator's unit is the VALUE,
 // i.e. one team; members are the assignments currently given to it.
 // Unassigned assignments (team == -1) belong to no unit and so contribute
-// nothing, exactly like in the monolithic path.
+// nothing, exactly like in the full recompute.
 //
-// The two hard rules are per-team sums and run as UnitConstraints. Both
-// load-balance rules are statistics ACROSS units — an unfairness over the
-// per-team loads, and one over the per-team-PAIR confrontation counts — so
-// they run as GlobalConstraints on the on_member_changed fast path, maintaining
-// exactly the aggregates the monolithic calculator keeps.
+// The two hard rules are per-team sums and run as UnitConstraints over the
+// shared TeamDays counts. Both load-balance rules are statistics ACROSS units —
+// an unfairness over the per-team loads, and one over the per-team-PAIR
+// confrontation counts — so they run as GlobalConstraints kept up from the
+// joins and leaves.
 //
 // Names and defaults: every component is one `<Subject>Cost` struct in
 // score/constraint/<subject>_cost.hpp whose registry name is the struct name with a
@@ -37,8 +39,8 @@ namespace ts {
 // team_conflict_cost). Its default level and weight are declared ONCE, as
 // `kDefaultLevel` / `kDefaultWeight`; the constructor takes the weight first
 // and defaults it to kDefaultWeight. constraint_info() and the CP-SAT
-// reference read them from there, and the monolithic calculators read the
-// same constants (score_calculator.cpp / incremental_calculator.cpp).
+// reference read them from there, and the full recompute reads the same
+// constants (score_calculator.cpp).
 //
 //   teamConflictCost                 hard,   1  same-day assignment pairs
 //   teamUnavailabilityCost           hard,   1  violated unavailability facts
@@ -53,7 +55,7 @@ namespace ts {
 // decomposed calculator keeps a separate medium accumulator and folds it with
 // that constant. Both unfairness values go through
 // optimaru::unfairnessFromAggregates, so an assembly of all four
-// reproduces the monolithic double bit-for-bit.
+// reproduces the full recompute's double bit-for-bit.
 //
 // The conventions every use case shares are described once: editing an
 // assembly by name in optimaru/score/constraint/constraint_assembly.hpp; kDefaultWeight /
@@ -76,28 +78,27 @@ using DecomposedCalculator = optimaru::DecomposedObjective<TournamentSchedule>;
 using ConstraintAssembly = optimaru::ConstraintAssembly<TournamentSchedule>;
 using TsUnitConstraint = optimaru::UnitConstraint<TournamentSchedule>;
 
-// A component's kDefaultWeight as an exact integer, for the monolithic
-// calculators (score_calculator.cpp / incremental_calculator.cpp), which are
-// the default assembly computed by hand. Fails to compile if a default weight
-// stops being integral or if a component leaves the level the monolith sums
-// it into.
+// A component's kDefaultWeight as an exact integer, for the full recompute
+// (score_calculator.cpp), which is the default assembly computed by hand.
+// Fails to compile if a default weight stops being integral or if a component
+// leaves the level the full recompute sums it into.
 template <typename Component, optimaru::Level kLevel>
-constexpr std::int64_t monolithicWeight() {
+constexpr std::int64_t fullRecomputeWeight() {
     static_assert(Component::kDefaultLevel == kLevel,
-                  "the monolithic calculators sum this constraint into "
+                  "the full recompute sums this constraint into "
                   "another level");
     constexpr auto weight = static_cast<std::int64_t>(Component::kDefaultWeight);
     static_assert(weight == Component::kDefaultWeight,
-                  "the monolithic calculators assume integral default "
+                  "the full recompute assumes integral default "
                   "weights");
     return weight;
 }
 template <typename Component>
-constexpr std::int64_t kHardWeight = monolithicWeight<Component, optimaru::Level::Hard>();
+constexpr std::int64_t kHardWeight = fullRecomputeWeight<Component, optimaru::Level::Hard>();
 template <typename Component>
-constexpr std::int64_t kMediumWeight = monolithicWeight<Component, optimaru::Level::Medium>();
+constexpr std::int64_t kMediumWeight = fullRecomputeWeight<Component, optimaru::Level::Medium>();
 template <typename Component>
-constexpr std::int64_t kSoftWeight = monolithicWeight<Component, optimaru::Level::Soft>();
+constexpr std::int64_t kSoftWeight = fullRecomputeWeight<Component, optimaru::Level::Soft>();
 
 namespace detail {
 
@@ -106,6 +107,109 @@ inline int dayOf(const TournamentSchedule& schedule, int assignmentIndex) {
 }
 
 }  // namespace detail
+
+// ---------------------------------------------------------------------------
+// Assignments per (team, day)
+// ---------------------------------------------------------------------------
+// The shared context of the two hard constraints: how many assignments each
+// team holds on each day, the unavailability facts per (team, day), each
+// team's load and how many teams hold at least one assignment. It hears every
+// join and leave itself, before the constraints, so their deltas are one
+// lookup instead of a walk over the team's assignments; the solver's guided
+// moves read the same counts. An unassigned assignment (team -1) counts
+// nowhere.
+class TeamDays final : public optimaru::ResetOnceContext {
+public:
+    static constexpr const char* kKey = "ts.team_days";
+
+    // Rebuilt once per calculator reset, from the assignments' current teams.
+    void resetOnce(const TournamentSchedule& schedule) {
+        if (!claimReset()) return;
+        schedule_ = &schedule;
+        teamCount_ = schedule.teamCount();
+        dayCount_ = schedule.dayCount();
+        cells_.assign(static_cast<std::size_t>(teamCount_) * dayCount_, 0);
+        penalties_.assign(cells_.size(), 0);
+        for (const UnavailabilityPenalty& penalty : schedule.unavailabilityPenalties) {
+            if (penalty.team >= 0 && penalty.team < teamCount_ && penalty.day >= 0 &&
+                penalty.day < dayCount_)
+                ++penalties_[cellOffset(penalty.team, penalty.day)];
+        }
+        teamLoad_.assign(static_cast<std::size_t>(teamCount_), 0);
+        loaded_ = 0;
+        teamOf_.assign(schedule.teamAssignments.size(), -1);
+        for (int a = 0; a < static_cast<int>(schedule.teamAssignments.size()); ++a) {
+            const int team = schedule.teamAssignments[static_cast<std::size_t>(a)].team;
+            if (team >= 0) count(team, a, +1);
+        }
+    }
+    bool hears_member_changes() const override { return true; }
+    // A join first takes the assignment out of the team it is counted in, and
+    // a leave counts only while it is counted in that team, so the order in
+    // which a move's join and leave arrive does not matter.
+    void on_member_changed(int team, int assignment, bool joined) override {
+        const int counted = teamOf_[static_cast<std::size_t>(assignment)];
+        if (!joined) {
+            if (counted == team) count(team, assignment, -1);
+            return;
+        }
+        if (counted >= 0) count(counted, assignment, -1);
+        count(team, assignment, +1);
+    }
+
+    // The OTHER assignments `team` holds on `assignment`'s day.
+    int othersOnDay(int team, int assignment) const {
+        const int day = detail::dayOf(*schedule_, assignment);
+        const int here = cells_[cellOffset(team, day)];
+        return teamOf_[static_cast<std::size_t>(assignment)] == team ? here - 1 : here;
+    }
+    int cellCount(int team, int day) const { return cells_[cellOffset(team, day)]; }
+    int penaltyCount(int team, int day) const { return penalties_[cellOffset(team, day)]; }
+    const std::vector<std::int64_t>& teamLoads() const { return teamLoad_; }
+    int loadedTeamCount() const { return loaded_; }
+
+private:
+    std::size_t cellOffset(int team, int day) const {
+        return static_cast<std::size_t>(team) * static_cast<std::size_t>(dayCount_) +
+               static_cast<std::size_t>(day);
+    }
+    void count(int team, int assignment, int sign) {
+        teamOf_[static_cast<std::size_t>(assignment)] = sign > 0 ? team : -1;
+        cells_[cellOffset(team, detail::dayOf(*schedule_, assignment))] += sign;
+        std::int64_t& load = teamLoad_[static_cast<std::size_t>(team)];
+        if (sign > 0 && load++ == 0) ++loaded_;
+        if (sign < 0 && --load == 0) --loaded_;
+    }
+
+    const TournamentSchedule* schedule_ = nullptr;
+    int teamCount_ = 0;
+    int dayCount_ = 0;
+    std::vector<int> cells_;      // (team, day) -> assignments counted there
+    std::vector<int> penalties_;  // (team, day) -> unavailability facts
+    std::vector<std::int64_t> teamLoad_;
+    int loaded_ = 0;           // teams with at least one assignment
+    std::vector<int> teamOf_;  // per assignment, the team it is counted in, or -1
+};
+
+// A unit constraint that reads TeamDays (bound under its key, reset once).
+struct TeamDaysConstraint : TsUnitConstraint {
+    using TsUnitConstraint::TsUnitConstraint;
+
+    void on_reset(const TournamentSchedule& schedule) override { days_->resetOnce(schedule); }
+    const char* shared_context_key() const override { return TeamDays::kKey; }
+    std::unique_ptr<optimaru::SharedConstraintContext> create_shared_context() const override {
+        return std::make_unique<TeamDays>();
+    }
+    void bind_shared_context(optimaru::SharedConstraintContext& context) override {
+        days_ = &optimaru::shared_context_as<TeamDays>(context);
+    }
+
+protected:
+    const TeamDays& days() const { return *days_; }
+
+private:
+    TeamDays* days_ = nullptr;
+};
 
 // ---------------------------------------------------------------------------
 // Cross-unit global constraints

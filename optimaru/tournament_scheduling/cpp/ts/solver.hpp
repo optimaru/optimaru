@@ -79,9 +79,9 @@ public:
     // the default path's: the engine's construction heuristic +
     // late-acceptance local search + ALNS kicks, TeamCountMove under
     // team_count_moves and the guided change values under value_hint, both
-    // keeping their own counts instead of reading the monolithic
-    // calculator's. The same seed and steps on the default constraints end
-    // on the same schedule as solve(schedule).
+    // reading the assembly's TeamDays counts (or keeping their own when the
+    // picks leave out both hard constraints). The same seed and steps on the
+    // default constraints end on the same schedule as solve(schedule).
     void solve(TournamentSchedule& schedule,
                optimaru::DecomposedObjective<TournamentSchedule>& calculator);
 

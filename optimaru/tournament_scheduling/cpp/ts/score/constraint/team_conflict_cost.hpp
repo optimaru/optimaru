@@ -11,13 +11,14 @@ namespace ts {
 // plays at most once per day.
 // A sum over the pairs INSIDE one unit, so the exact delta of one assignment
 // joining or leaving is the number of other members sharing its day.
-struct TeamConflictCost final : TsUnitConstraint {
+struct TeamConflictCost final : TeamDaysConstraint {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
     explicit TeamConflictCost(double weight = kDefaultWeight)
-        : TsUnitConstraint("teamConflictCost", weight, kDefaultLevel) {}
+        : TeamDaysConstraint("teamConflictCost", weight, kDefaultLevel) {}
     void on_reset(const TournamentSchedule& schedule) override {
+        TeamDaysConstraint::on_reset(schedule);
         perDay_.assign(schedule.dayCount(), 0);
     }
     double cost(const TournamentSchedule& schedule, int /*unit*/,
@@ -30,14 +31,11 @@ struct TeamConflictCost final : TsUnitConstraint {
         return static_cast<double>(pairs);
     }
     bool supports_delta() const override { return true; }
-    double delta_cost(const TournamentSchedule& schedule, int /*unit*/,
-                      const std::vector<int>& members, int entity) const override {
-        const int day = detail::dayOf(schedule, entity);
-        std::int64_t sameDay = 0;
-        for (int assignment : members) {
-            if (assignment != entity && detail::dayOf(schedule, assignment) == day) ++sameDay;
-        }
-        return static_cast<double>(sameDay);
+    // The pairs the assignment makes with the team's other assignments on its
+    // day: one lookup in the shared TeamDays.
+    double delta_cost(const TournamentSchedule& /*schedule*/, int unit,
+                      const std::vector<int>& /*members*/, int entity) const override {
+        return static_cast<double>(days().othersOnDay(unit, entity));
     }
 
 private:

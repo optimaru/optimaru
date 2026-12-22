@@ -16,7 +16,7 @@
 
 #include "optimaru/solution/editor.hpp"
 #include "ts/model/domain.hpp"
-#include "ts/score/calculation/incremental_calculator.hpp"
+#include "ts/constraints.hpp"
 #include "ts/score/calculation/score_calculator.hpp"
 #include "ts/solver.hpp"
 #include "optimaru/testing/check.hpp"
@@ -216,7 +216,8 @@ void verifyIncremental() {
                                                /*perDay*/ 3,
                                                /*seed*/ 7);
 
-    TournamentSchedulingIncrementalScoreCalculator calc;
+    DecomposedCalculator calc;
+    addDefaultConstraints(calc);
     optimaru::Editor<TournamentSchedule> editor(s, calc);
     TournamentSchedule shadow = s;
 
