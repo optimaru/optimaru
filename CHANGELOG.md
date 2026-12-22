@@ -16,9 +16,9 @@ GitHub Pages copy of the docs is indexed again.
   the full recompute the assembly is checked against, and gives `calculate_score` and the final
   score). On the assignment shape the engine now asks the objective for the score of a changed
   value (`Objective::preview_change()`) and writes the change only when the search keeps it, or
-  when a constraint at a non-zero weight cannot say. Unit constraints with a `delta_cost()` and no
-  shared context take part as they are; delta groups, constraints that read a shared context and
-  globals opt in with `supports_change_preview()`. A solve with maintenance picks takes 5.7
+  when a constraint at a non-zero weight cannot say. Unit constraints with a `delta_cost()`, delta
+  groups and globals opt in with `supports_change_preview()`; one that does not keeps working
+  as it is. A solve with maintenance picks takes 5.7
   million steps per second on the `large` instance, up from 3.8. The old default calculator took
   about 1.2 times the steps per second of the assembly, and the two searches now visit different
   schedules for one seed, so they were compared over seeds: on the 20 benchmark instances and ten

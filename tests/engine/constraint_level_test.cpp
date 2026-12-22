@@ -72,8 +72,8 @@
 //       (SignedCostLevelError, both wordings), unit and global, and
 //       constraint_costs() reports it (signed_cost)
 //   (v) assignment change previews: preview_change() equals the score of the
-//       applied change bit for bit on random walks (to and from no unit, the
-//       same unit; plain, repeated, grouped, shaped, weight-0 and medium
+//       applied change on random walks, hard exactly and soft to rounding (to
+//       and from no unit, the same unit; plain, repeated, grouped, shaped, weight-0 and medium
 //       constraints, a global), writes nothing, and declines when a component
 //       cannot say
 //   (t) constraint_totals() / constraint_costs() report the knobs sampled at
@@ -236,6 +236,7 @@ struct ConflictCost final : optimaru::UnitConstraint<S> {
         }
         return c;
     }
+    bool supports_change_preview() const override { return true; }
 };
 
 // Medium: tasks beyond two on one worker. No delta contract (the clamp), so
@@ -290,6 +291,7 @@ struct TaskCostCost final : optimaru::UnitConstraint<S> {
     double delta_cost(const S& s, int unit, const std::vector<int>&, int entity) const override {
         return static_cast<double>(s.cost[entity][unit]);
     }
+    bool supports_change_preview() const override { return true; }
 };
 
 // Soft reward (raw <= 0): tasks on worker 0, at a fractional default weight.
@@ -3214,6 +3216,17 @@ struct UnplacedTasksCost final : optimaru::MemberChangeGlobalConstraint<S> {
     }
 };
 
+// A delta that says nothing about previews.
+template <typename S>
+struct PlainDeltaCost final : optimaru::UnitConstraint<S> {
+    PlainDeltaCost() : optimaru::UnitConstraint<S>("plainDeltaCost", 1.0, Level::Soft) {}
+    double cost(const S&, int, const std::vector<int>& members) const override {
+        return static_cast<double>(members.size());
+    }
+    bool supports_delta() const override { return true; }
+    double delta_cost(const S&, int, const std::vector<int>&, int) const override { return 1.0; }
+};
+
 template <typename S>
 optimaru::ConstraintAssembly<S> previewable(bool globalPreviews = true) {
     auto assembly = groupedRepeats<S>();
@@ -3288,6 +3301,11 @@ void testChangePreviews() {
         auto assembly = previewable<SoftFoldTasks>();
         assembly.emplace<OverloadCost<SoftFoldTasks>>();
         check(declines(std::move(assembly)), "a constraint without a delta: declined");
+    }
+    {
+        auto assembly = previewable<SoftFoldTasks>();
+        assembly.emplace<PlainDeltaCost<SoftFoldTasks>>();
+        check(declines(std::move(assembly)), "a delta that has not opted in: declined");
     }
     {
         auto assembly = previewable<SoftFoldTasks>();

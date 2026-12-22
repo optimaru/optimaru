@@ -113,15 +113,12 @@ struct UnitConstraint : ConstraintMetadata {
     // change that has NOT been made: the objective then prices a candidate
     // change as the delta of the unit the entity would leave (it is still
     // among `members`) and of the unit it would join (it is not yet), and
-    // writes nothing (Objective::preview_change). One constraint that answers
-    // false makes the engine apply and undo every change. The default is true
-    // for a delta that follows its contract from its arguments alone, which is
-    // assumed of every component without a shared context (reading the
-    // entity's own assignment from the solution breaks it); one that reads a
-    // context answers true when the context can say it before the change too.
-    virtual bool supports_change_preview() const {
-        return supports_delta() && shared_context_key() == nullptr;
-    }
+    // writes nothing (Objective::preview_change). Answer true when the delta
+    // follows from its arguments and reads neither the entity's own assignment
+    // (the solution, and any shared context, still hold the old one) nor
+    // anything derived from it. One constraint at a non-zero weight that
+    // answers false makes the engine apply and undo every change. Default: no.
+    virtual bool supports_change_preview() const { return false; }
 
     // Optional sequence shape piecewise preview contract. The objective serves the
     // engine's move previews (see Objective) by re-costing

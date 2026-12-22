@@ -732,12 +732,11 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   When every constraint at a non-zero weight can price a change before it is made, the
   objective answers `preview_change()`, and the changes the small moves, the descent, the
   construction and the ruin's removal gains try are written only when they are kept. A unit
-  constraint with a `delta_cost()` and no shared context
-  takes part as it is: its delta must follow from `(solution, unit, members, entity)`, with the
-  entity perhaps still in the unit it leaves and not yet in the one it joins, so it must not read
-  the entity's own assignment. A delta group (`UnitConstraintDeltaGroup`), a unit constraint
-  that reads a shared context and a global constraint opt in with `supports_change_preview()`;
-  a global then also writes `change_preview_cost(solution, entity, from_unit, to_unit)`, what
+  constraint with a `delta_cost()`, a delta group (`UnitConstraintDeltaGroup`) and a global
+  constraint opt in with `supports_change_preview()`. The delta is then asked while the entity
+  is still in the unit it would leave and not yet in the one it would join: it must not read the
+  entity's own assignment, which the solution and every shared context still hold as it was. A
+  global also writes `change_preview_cost(solution, entity, from_unit, to_unit)`, what
   `cost()` would return after the change. One constraint that cannot say makes the engine apply
   and undo as before. `ScoreChecks::Full` compares each preview with the applied score.
   Maintenance scheduling's `DayOverlapConstraint`

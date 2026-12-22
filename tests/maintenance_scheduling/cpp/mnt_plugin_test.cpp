@@ -4,7 +4,9 @@
 //       reproduces the full recompute bit-for-bit on 400 random
 //       assignments (unassigned jobs included)
 //   (b) incremental score == full recompute across 3000 random moves driven
-//       through the engine's Editor protocol (plugin path)
+//       through the engine's Editor protocol, and the preview of each change
+//       (to and from no cell, and within one crew onto days the job is on)
+//       == the score once it is made
 //   (c) partial assemblies: each component in isolation, hand-computed
 //   (d) weight / level overrides
 //   (e) constraint_totals() explains exactly the reported score
@@ -168,12 +170,23 @@ void verifyIncremental() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
 
     int mismatches = 0;
+    int previewMismatches = 0;
+    int overlapping = 0;  // changes of date by a day or two, on the same crew
     const int steps = 3000;
     for (int step = 0; step < steps; ++step) {
         if (unit(rng) < 0.75) {
             const int job = static_cast<int>(rng() % jobCount);
-            const int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            int value = (unit(rng) < 0.10) ? -1 : static_cast<int>(rng() % value_count);
+            const int near = s.jobs[job].crewDate +
+                             (static_cast<int>(rng() % 5) - 2) * static_cast<int>(s.crews.size());
+            if (s.jobs[job].crewDate >= 0 && near >= 0 && near < value_count && rng() % 3 == 0) {
+                value = near;
+                ++overlapping;
+            }
+            Score previewed;
+            const bool served = calculator.preview_change(job, value, previewed);
             editor.assign(job, value);
+            if (!served || !sameScore(previewed, editor.score())) ++previewMismatches;
         } else {
             const int a = static_cast<int>(rng() % jobCount);
             const int b = static_cast<int>(rng() % jobCount);
@@ -193,6 +206,7 @@ void verifyIncremental() {
         }
     }
     check(mismatches == 0, std::to_string(steps) + " random moves, incremental == full recompute");
+    check(previewMismatches == 0 && overlapping > 100, "every change previewed at its score");
     std::printf("\n");
 }
 

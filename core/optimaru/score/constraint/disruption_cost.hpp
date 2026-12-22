@@ -372,6 +372,7 @@ struct DisruptionCost final : UnitConstraint<Solution> {
     // assignment shape: an entity joining its reference value takes 1 off
     // that unit's raw cost; any other join changes nothing.
     bool supports_delta() const override { return !kSequence; }
+    bool supports_change_preview() const override { return !kSequence; }
     double delta_cost(const Solution& /*solution*/, int unit, const std::vector<int>& /*members*/,
                       int entity) const override {
         if (reference_.unit_of.empty()) return 0.0;

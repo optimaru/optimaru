@@ -1805,6 +1805,8 @@ private:
                 totals.hard.add(static_cast<long long>(change));
                 continue;
             }
+            // None is live while changes are previewed (has_full_recost_).
+            assert(!is_full_recost(entry->kind));
             const auto delta = [&] {
                 return entry->constraint->delta_cost(*solution_, unit, m, entity);
             };
@@ -2445,7 +2447,8 @@ private:
     std::vector<char> integral_grouped_delta_;  // in a group with has_integral_raw_deltas()
     std::vector<double> grouped_delta_buffer_;
     bool delta_groups_dirty_ = true;
-    // How many globals previews_changes() was sampled with, at the last reset.
+    // How many globals previews_changes() was sampled with, at the last reset
+    // (a unit constraint added later needs a reset before any score).
     std::size_t changes_previewed_for_ = 0;
     bool has_full_recost_ = false;  // some dispatch entry is kFullRecost (compile_unit_dispatch)
     // Share classes ("Repeats share the raw cost"), per unit constraint:
