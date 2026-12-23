@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_WEEKLY_MINUTES_CONSTRAINT_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -67,6 +68,13 @@ struct WeeklyMinutesConstraint : EsUnitConstraint {
     virtual double weekCost(std::int64_t totalMinutes) const = 0;
 
 protected:
+    // One total of minutes per calendar week, clipped to the horizon.
+    void describe_weeks(int horizon, std::int64_t min, std::int64_t max, RowRules& rules) const {
+        const int offset = ((weekAnchor_ % 7) + 7) % 7;
+        for (int first = offset > 0 ? offset - 7 : 0; first < horizon; first += 7)
+            rules.totals.push_back({std::max(0, first), first + 6, "", true, min, max, {}});
+    }
+
     std::int64_t threshold_;
     int weekAnchor_;
     std::vector<std::int32_t> week_, duration_;   // per shift

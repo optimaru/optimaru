@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_DAY_PATTERN_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -69,7 +70,7 @@ struct DayPatternProjectionContext final : optimaru::SharedConstraintContext {
 // the location "", which no shift with a location matches. Each instance
 // carries the label "Day pattern[<pattern>]"; one calculator may hold several
 // (one per pattern), all sharing one projection context.
-struct DayPatternCost final : EsUnitConstraint {
+struct DayPatternCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -147,6 +148,11 @@ struct DayPatternCost final : EsUnitConstraint {
             if (hit) c += 1;
         }
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        rules.patterns.push_back({tokens_});
     }
 
 private:

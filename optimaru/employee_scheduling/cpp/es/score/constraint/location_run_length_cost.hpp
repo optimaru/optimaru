@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_LOCATION_RUN_LENGTH_COST_HPP
 
 #include "es/score/constraint/location_presence_base.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -14,7 +15,7 @@ namespace es {
 // shorter than 3 days or longer than 6 at Location B. ("", 0, 6) soft:
 // discourage 7+ days of any work in a row. Each instance carries the label
 // "Location run[<location|work> <min>..<max|inf>]".
-struct LocationRunLengthCost final : LocationPresenceBase {
+struct LocationRunLengthCost final : LocationPresenceBase, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -55,6 +56,11 @@ struct LocationRunLengthCost final : LocationPresenceBase {
                 pin_[day_[i]] = 0;
             }
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        rules.runs.push_back({loc_, min_, max_ < 0 ? RowRules::kNoMax : max_, waiveMinAtEnd_});
     }
 
 private:

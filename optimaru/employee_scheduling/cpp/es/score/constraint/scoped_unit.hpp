@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_SCOPED_UNIT_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -33,7 +34,7 @@ namespace es {
 // afterwards (python::apply_knobs on the ScopedUnit) see the inner defaults.
 // The inner component's own knobs are never read again: the calculator
 // weighs the wrapper.
-struct ScopedUnit final : EsUnitConstraint {
+struct ScopedUnit final : EsUnitConstraint, DescribesRow {
     std::unique_ptr<EsUnitConstraint> inner_;
     bool hasWorker_;
     bool hasShift_;
@@ -103,6 +104,14 @@ struct ScopedUnit final : EsUnitConstraint {
         for (int i : members)
             if (shiftMask_[i]) inScope_.push_back(i);
         return inner_->delta_cost(s, unit, inScope_, entity);
+    }
+    // The inner rule for the workers in scope. RowRules has no shift scope, so
+    // a constraint that counts only some shifts describes nothing.
+    void describe_row(const EmployeeSchedule& s, int unit, int horizon,
+                      RowRules& rules) const override {
+        if (hasShift_ || (hasWorker_ && !workerMask_[unit])) return;
+        if (const auto* inner = dynamic_cast<const DescribesRow*>(inner_.get()))
+            inner->describe_row(s, unit, horizon, rules);
     }
 };
 
