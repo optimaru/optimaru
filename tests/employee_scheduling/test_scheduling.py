@@ -12,6 +12,7 @@ import pytest
 
 import optimaru.employee_scheduling as es
 from optimaru.employee_scheduling.constraints import get_constraints
+from optimaru.employee_scheduling.models import ScheduleRequest, solve_request
 
 from ._reference import REFERENCE_SCORE, reference_schedule
 
@@ -1171,3 +1172,58 @@ def test_window_partners_above_the_other_employees(eligible, use_constraints):
     """Two employees and five partners asked for: the move tries the one other employee."""
     schedule = _window_roster([("Skill C",), ("Skill C",)], ["Skill C", "Skill C"], days=8)
     _solve_exact(schedule, use_constraints, employee_window_partners=5, employee_window_eligible_partners=eligible)
+
+
+def _single_person_week(workers):
+    """Seven days of a day, an evening and a night shift, one person each."""
+    return {
+        "workers": [{"id": f"w{i}"} for i in range(workers)],
+        "shifts": [
+            {"id": f"{day}{code}", "start": day * 1440 + start, "end": day * 1440 + start + 480, "location": code}
+            for day in range(7)
+            for code, start in (("D", 420), ("E", 900), ("N", 1380))
+        ],
+        "constraints": [
+            {"name": "max_one_shift_per_day_cost"},
+            {"name": "max_consecutive_days_cost", "value": 5},
+            {"name": "min_rest_cost", "min_gap_minutes": 660},
+            {"name": "unassigned_shifts_cost", "level": "soft", "weight": 1000.0},
+        ],
+    }
+
+
+@pytest.mark.parametrize(("workers", "open_shifts"), [(1, 15), (2, 9), (3, 3), (4, 0)])
+def test_too_few_workers_leave_single_person_shifts_open(workers, open_shifts):
+    # Five days in a row at most: a worker covers 6 of the 7 days.
+    request = ScheduleRequest.model_validate(
+        {
+            "name": "understaffed",
+            "timelimit": 60,
+            "random_seed": 1,
+            "settings": {"custom_moves": {"employee_unassign": True}},
+            "solver_parameters": {"stop": {"step_limit": 100_000}},
+            "model_input": _single_person_week(workers),
+        }
+    )
+    solution = solve_request(request)
+    assert solution.score_hard == 0
+    assert 21 - sum(len(entries) for entries in solution.schedule.values()) == open_shifts
+
+
+def test_a_pinned_shift_stays_with_an_employee_who_breaks_a_hard_rule():
+    data = _single_person_week(1)
+    for shift in data["shifts"][:2]:  # a day and an evening shift on the same day
+        shift |= {"worker": "w0", "pinned": True}
+    request = ScheduleRequest.model_validate(
+        {
+            "name": "pinned",
+            "timelimit": 60,
+            "random_seed": 1,
+            "settings": {"custom_moves": {"employee_unassign": True}},
+            "solver_parameters": {"stop": {"step_limit": 20_000}},
+            "model_input": data,
+        }
+    )
+    solution = solve_request(request)
+    assert solution.score_hard < 0
+    assert {"0D", "0E"} <= {entry.shift_id for entry in solution.schedule["w0"]}

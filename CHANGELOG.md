@@ -3,6 +3,12 @@
 ## Unreleased
 
 - **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
+- **Employee scheduling: too few people for the shifts no longer breaks the hard rules** when
+  `custom_moves.employee_unassign` is on and `unassigned_shifts_cost` is soft. The search never
+  emptied the last assigned shift of a day and location, so a shift for one person was always
+  filled, even when only a hard violation could fill it. While somebody has a hard violation, one
+  unassign step in twenty now empties a shift of such an employee, the last one of its group
+  included. Nothing changes with the option off, or while nobody has a hard violation.
 
 ## 0.20.0
 
