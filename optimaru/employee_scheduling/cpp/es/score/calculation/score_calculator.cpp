@@ -16,6 +16,7 @@
 #include "es/score/constraint/shift_overlap_cost.hpp"
 #include "es/score/constraint/undesired_day_cost.hpp"
 #include "optimaru/score/constraint/fairness.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace es {
 
@@ -44,6 +45,9 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
               "the full recompute puts the first five defaults on hard, the rest on soft");
 
 void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.shifts, "shift");
+
     const int employeeCount = static_cast<int>(schedule.employees.size());
     std::unordered_map<std::string, int> skillId;
     for (Shift& sh : schedule.shifts) {

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ms/constraints.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace ms {
 
@@ -28,6 +29,13 @@ struct PersonMeetingEntry {
 
 void ScoreCalculator::prepare(MeetingSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.people, "person");
+    optimaru::require_unique_ids(schedule.timeGrains, "time grain");
+    optimaru::require_unique_ids(schedule.rooms, "room");
+    optimaru::require_unique_ids(schedule.meetings, "meeting");
+    optimaru::require_unique_ids(schedule.meetingAssignments, "meeting assignment");
 
     const int personCount = static_cast<int>(schedule.people.size());
     const int meetingCount = static_cast<int>(schedule.meetings.size());

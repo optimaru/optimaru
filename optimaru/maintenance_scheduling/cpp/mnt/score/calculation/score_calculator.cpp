@@ -12,6 +12,7 @@
 #include "mnt/score/constraint/min_start_date_cost.hpp"
 #include "mnt/score/constraint/tag_conflict_cost.hpp"
 #include "optimaru/score/levels.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace mnt {
 
@@ -46,6 +47,10 @@ static_assert(CrewConflictCost::kDefaultLevel == optimaru::Level::Hard &&
 
 void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.crews, "crew");
+    optimaru::require_unique_ids(schedule.jobs, "job");
 
     // Intern tags into dense ids so the scoring loops index flat count
     // arrays instead of hashing strings. A job's tags are

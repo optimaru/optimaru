@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace op {
 
@@ -152,6 +153,11 @@ Warehouse makeNamedWarehouse(std::vector<std::string> ids,
 }
 
 void checkLayout(const OrderPickingSolution& solution) {
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(solution.orders, "order");
+    optimaru::require_unique_ids(solution.trolleys, "trolley");
+    optimaru::require_unique_ids(solution.pickTasks, "pick task");
+
     const Warehouse& warehouse = solution.warehouse;
     if (warehouse.isGrid()) checkGrid(warehouse);
     for (const Trolley& trolley : solution.trolleys)

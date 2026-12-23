@@ -11,6 +11,7 @@
 #include "fl/score/constraint/distance_from_facility_cost.hpp"
 #include "fl/score/constraint/facility_capacity_cost.hpp"
 #include "fl/score/constraint/facility_setup_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace fl {
 
@@ -35,6 +36,10 @@ void ScoreCalculator::prepare(FacilityLocationProblem& problem) {
     // `prepared` does not cover it, so it is checked on every call. O(consumers).
     problem.checkAssignment();
     if (problem.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(problem.facilities, "facility");
+    optimaru::require_unique_ids(problem.consumers, "consumer");
 
     const int facilityCount = problem.facilityCount();
     const int consumerCount = problem.consumerCount();

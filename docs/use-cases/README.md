@@ -107,6 +107,12 @@ hand over their best so far, and the best of all starts is returned. Which start
 gets there first depends on the threads, so with a target and more than one
 start the same seed can give a different solution from run to run.
 
+Results are read by id (the employee of a shift id, the route of a vehicle id), so
+within one list of a problem every id is its own: two shifts, two rooms or two
+vehicles with one id raise `ValueError` on a solve and on a score, for a model and
+for a compiled problem alike. The message names the list and the id:
+`shift id 'S3' is used more than once: every shift needs an id of its own`.
+
 `solve_request` takes a request model, `optimaru.<use case>.models.<Name>Request`,
 and the constraint selection:
 
@@ -135,7 +141,7 @@ is not changed. What comes back:
 - Employee scheduling, order picking, pickup & delivery, school timetabling and
   vehicle routing each return a distinct response model (`ScheduleSolution`,
   `OrderPickingResponse`, `PdpSolution`, `TimetableResultModel`, `RouteSolution`).
-  Their `solve()` takes the compiled problem only. Order picking's request holds
+  Their `solve()` returns the same response model for a problem model. Order picking's request holds
   `trolleys` and `orders` itself instead of a `model_input`. An employee
   scheduling request also has `settings`, the search options of that use case;
   its `settings.random_seed` and `settings.stop_at_first_feasible` are the

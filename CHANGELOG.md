@@ -20,6 +20,13 @@
   or two visits (two vehicles, two requests or two stops in pickup and delivery) with one id
   now raise `ValueError` on every solve and score, as the models already did; a
   `VehicleRoutePlan` with two visits of one id is refused when it is made.
+- **Every use case refuses ids used twice.** The same check now runs on the compiled problems
+  of the thirteen use cases that still took two items of one list with one id (two shifts, two
+  rooms, two lessons, two teams, ...) and returned a result that held one of them: assembly line
+  balancing, bed allocation, conference scheduling, employee scheduling, facility location,
+  food packaging, maintenance scheduling, meeting scheduling, order picking, project job
+  scheduling, school timetabling, sports league scheduling and task assigning. A solve or a
+  score of such a problem raises `ValueError` naming the list and the id.
 - **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
   visit or request, the hard and medium constraints that get worse at its best place
   (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from
