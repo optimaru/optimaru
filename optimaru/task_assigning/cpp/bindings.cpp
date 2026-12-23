@@ -22,6 +22,7 @@
 #include "ta/solver.hpp"
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
 // constraint_binding.hpp). This repository has none: the header exists only in builds that add
@@ -50,6 +51,11 @@ constexpr Minutes kMaxStartTime = Minutes{1} << 20;
 constexpr Minutes kMaxHorizon = Minutes{1} << 26;
 
 void validateFacts(const TaskAssigningSolution& solution) {
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(solution.customers, "customer");
+    optimaru::require_unique_ids(solution.tasks, "task");
+    optimaru::require_unique_ids(solution.employees, "employee");
+
     const int typeCount = static_cast<int>(solution.taskTypes.size());
     const int customerCount = static_cast<int>(solution.customers.size());
     for (const TaskType& type : solution.taskTypes) {

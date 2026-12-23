@@ -60,6 +60,11 @@ Three things to know about time:
 - A shift has a `location`. Any constraint that talks about a location reads this
   string, so it can equally hold a site, a team or a shift type.
 
+Every shift has an id of its own and every employee a name of its own: results are read
+by shift id and name each shift's employee, so an `EmployeeSchedule` with two shifts of
+one id or two employees of one name is refused with `ValueError` by every solve and
+score (the models refuse the same: there the name is the worker's `id`).
+
 ## Understanding the score
 
 Every schedule gets one score with two numbers, written `Hhard/Ssoft`, such as

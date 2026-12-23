@@ -131,6 +131,10 @@ below 1e6 — always the case on realistic instances. The fold is declared once 
 ## Caveats
 
 - Meetings and `MeetingAssignment`s must be 1:1 (`ValueError` otherwise).
+- Within each of `people`, `time_grains`, `rooms`, `meetings` and `meeting_assignments`,
+  every item has an id of its own: `recommend_placements` and `explain_placements` name an
+  assignment, its time grain and its room by id, so two items of a list with one id raise
+  `ValueError` on every solve and score.
 - The composite encoding has no partial state like "time grain assigned, room unassigned":
   an assignment has both or neither, and an unassigned (-1) assignment contributes no score
   (engine contract).

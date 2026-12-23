@@ -120,6 +120,11 @@ not by the largest index. A `round` outside -1..round count - 1 is refused with 
 (by `set_assignment` and by every call that scores or solves), and a schedule whose fields
 were replaced after a score is prepared again from them.
 
+Every team and every match has an id of its own: the round of a match is read by its id
+(`recommend_placements`, `explain_placements`, a starting solution), so a schedule with two
+teams or two matches of one id is refused with `ValueError` by every call that scores or
+solves, the solve of a `LeagueScheduleModel` included.
+
 ## Demo data
 
 `generate_demo_data()` builds the demo league: the measured

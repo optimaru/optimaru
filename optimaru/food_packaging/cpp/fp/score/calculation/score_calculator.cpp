@@ -11,6 +11,7 @@
 #include "fp/score/constraint/operator_cleaning_conflict_cost.hpp"
 #include "fp/score/constraint/squared_makespan_cost.hpp"
 #include "fp/score/constraint/unassigned_jobs_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace fp {
 
@@ -87,6 +88,12 @@ void ScoreCalculator::requireCleanupForSearch(const PackagingSchedule& schedule)
 
 void ScoreCalculator::prepare(PackagingSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.products, "product");
+    optimaru::require_unique_ids(schedule.operators, "operator");
+    optimaru::require_unique_ids(schedule.lines, "line");
+    optimaru::require_unique_ids(schedule.jobs, "job");
 
     const std::size_t productCount = schedule.products.size();
     if (schedule.cleanupMinutes.size() != productCount * productCount) {

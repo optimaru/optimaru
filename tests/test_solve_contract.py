@@ -27,7 +27,7 @@ SHARED_KEYWORDS = {
     "constraints",
 }
 
-# Their pydantic layer models a whole request: solve() takes the compiled problem only.
+# Their pydantic layer models a whole request: solve() returns a response model for a problem model.
 REQUEST_MODEL_USE_CASES = [
     "employee_scheduling",
     "order_picking",

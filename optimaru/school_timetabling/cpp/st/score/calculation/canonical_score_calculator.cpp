@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include "optimaru/score/levels.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace st::canon {
 
@@ -78,6 +79,9 @@ std::int64_t ScoreCalculator::blockViolation(std::vector<std::pair<int, int>>& d
 
 void ScoreCalculator::prepare(Timetable& table) {
     if (table.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(table.lessons, "lesson");
 
     const int slotCount = table.slotCount();
     if (table.periodOfSlot.size() != table.dayOfSlot.size())

@@ -173,7 +173,10 @@ class OrderPickingSolution:
         """`warehouse` is the layout the locations are in; None is the default grid.
 
         ValueError when a trolley or a pick task is at a location outside it: beyond the
-        grid, or a grid location in a warehouse of named locations (and the reverse)."""
+        grid, or a grid location in a warehouse of named locations (and the reverse).
+        ValueError too when two orders, two trolleys or two pick tasks have one id, here
+        and again on every solve and score: `routes()` and every other result are read
+        by id."""
     @property
     def warehouse(self) -> Warehouse: ...
     @property

@@ -18,6 +18,7 @@
 #include "alb/score/constraint/task_station_bounds_cost.hpp"
 #include "alb/score/constraint/used_stations_cost.hpp"
 #include "alb/score/constraint/workload_imbalance_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace alb {
 
@@ -66,6 +67,10 @@ void requireIndex(int index, int count, const char* what) {
 }  // namespace
 
 void ScoreCalculator::prepare(AssemblyLineBalancingProblem& problem) {
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(problem.tasks, "task");
+    optimaru::require_unique_ids(problem.sameStationGroups, "same-station group");
+
     const int n = problem.taskCount();
     if (problem.cycleTime <= 0) throw std::invalid_argument("cycle_time must be positive");
     if (problem.maxStations && *problem.maxStations < 1)

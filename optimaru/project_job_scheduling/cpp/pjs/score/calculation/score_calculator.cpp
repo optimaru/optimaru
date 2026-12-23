@@ -11,6 +11,7 @@
 #include "pjs/score/constraint/non_renewable_resource_capacity_cost.hpp"
 #include "pjs/score/constraint/project_delay_cost.hpp"
 #include "pjs/score/constraint/renewable_resource_capacity_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace pjs {
 
@@ -42,6 +43,13 @@ static_assert(NonRenewableResourceCapacityCost::kDefaultLevel == optimaru::Level
 
 void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.projects, "project");
+    optimaru::require_unique_ids(schedule.resources, "resource");
+    optimaru::require_unique_ids(schedule.jobs, "job");
+    optimaru::require_unique_ids(schedule.allocations, "allocation");
+
     if (schedule.delayRangeSize < 1) {
         throw std::invalid_argument("delayRangeSize must be >= 1");
     }

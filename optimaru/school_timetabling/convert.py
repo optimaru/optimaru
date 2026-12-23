@@ -162,6 +162,22 @@ def _period_mask(periods) -> int:
     return mask
 
 
+def _check_unique_ids(problem: dict) -> None:
+    """Both converters key their tables by id: a repeated id would drop the first entry (its
+    unavailable times and caps with it), and a repeated course id would merge the two."""
+    for label, items in (
+        ("subject", problem["subjects"]),
+        ("teacher", problem.get("teachers", [])),
+        ("class", problem["class_groups"]),
+        ("room", problem.get("rooms", [])),
+        ("course", problem["courses"]),
+    ):
+        ids = [item["id"] for item in items]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            raise ValueError(f"duplicate {label} ids: {duplicates}")
+
+
 def convert_problem(problem) -> ConvertedProblem:
     """Converts a canonical TimetableProblem into the compiled problem: ``converted.table``, a `Timetable`.
 
@@ -178,19 +194,7 @@ def convert_problem(problem) -> ConvertedProblem:
     timeslots = [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
-    # Every table below is keyed by id: a repeated id would drop the first entry (its
-    # unavailable times and caps with it), and a repeated course id would merge the two.
-    for label, items in (
-        ("subject", problem["subjects"]),
-        ("teacher", problem.get("teachers", [])),
-        ("class", problem["class_groups"]),
-        ("room", problem.get("rooms", [])),
-        ("course", problem["courses"]),
-    ):
-        ids = [item["id"] for item in items]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
-        if duplicates:
-            raise ValueError(f"duplicate {label} ids: {duplicates}")
+    _check_unique_ids(problem)
 
     subjects_by_id = {s["id"]: s for s in problem["subjects"]}
     class_groups = list(problem["class_groups"])

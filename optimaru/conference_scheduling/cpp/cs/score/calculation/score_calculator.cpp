@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "cs/constraints.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace cs {
 
@@ -56,6 +57,12 @@ int ScoreCalculator::missingCount(const std::vector<int>& required,
 
 void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.timeslots, "timeslot");
+    optimaru::require_unique_ids(schedule.rooms, "room");
+    optimaru::require_unique_ids(schedule.speakers, "speaker");
+    optimaru::require_unique_keys(schedule.talks, &Talk::code, "talk", "code");
 
     const int slotCount = schedule.timeslotCount();
     const int roomCount = schedule.roomCount();

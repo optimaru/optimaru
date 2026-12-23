@@ -5,11 +5,15 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace st {
 
 void ScoreCalculator::prepare(Timetable& table) {
     if (table.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(table.lessons, "lesson");
 
     // Intern teachers, groups and (group, subject) pairs into dense ids so the
     // scoring loops index flat count arrays instead of hashing strings.

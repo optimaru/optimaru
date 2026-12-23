@@ -55,7 +55,9 @@ class Consumer:
 class FacilityLocationProblem:
     """Problem and solution in one object. NOTE: `facilities` / `consumers` element access
     returns copies; use set_assignment for bulk facility writes. `distances` returns a copy:
-    assign the whole matrix. Every score and solve reads the inputs as they are then."""
+    assign the whole matrix. Every score and solve reads the inputs as they are then.
+    Every facility and every consumer needs an id of its own: scoring and solving raise
+    ValueError for two facilities or two consumers with one id."""
 
     def __init__(
         self,

@@ -71,6 +71,10 @@ schedule2 = model.to_core()  # pydantic -> engine
 json_text = model.model_dump_json()
 ```
 
+Every crew and every job has an id of its own: the mirror names a job's crew by id
+(`JobModel.crew_id`), so a schedule with two crews or two jobs of one id is refused with
+`ValueError` by every solve and score.
+
 Type stubs are in `optimaru/maintenance_scheduling/_core.pyi`; the high-level entry point is
 `maintenance_scheduling.solve()` (config/time_limit/seed/
 stop_at_first_feasible/on_new_best).

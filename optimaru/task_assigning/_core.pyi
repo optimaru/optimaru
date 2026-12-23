@@ -124,7 +124,8 @@ class Employee:
 
 class TaskAssigningSolution:
     """The problem and its solution. The constructor validates index references and the integrity
-    of the task lists (ranges, duplicate assignment)."""
+    of the task lists (ranges, duplicate assignment), and that no two customers, no two tasks and
+    no two employees share an id (results are read by id): ValueError otherwise."""
     def __init__(
         self,
         task_types: list[TaskType],

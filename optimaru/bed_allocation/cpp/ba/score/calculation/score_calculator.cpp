@@ -17,6 +17,7 @@
 #include "ba/score/constraint/preferred_patient_equipment_cost.hpp"
 #include "ba/score/constraint/required_patient_equipment_cost.hpp"
 #include "ba/score/constraint/unassigned_stays_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace ba {
 
@@ -76,6 +77,12 @@ std::int64_t ScoreCalculator::mixedGenderPairPenalty(const Stay& a, const Stay& 
 
 void ScoreCalculator::prepare(BedPlan& plan) {
     if (plan.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(plan.departments, "department");
+    optimaru::require_unique_ids(plan.rooms, "room");
+    optimaru::require_unique_ids(plan.beds, "bed");
+    optimaru::require_unique_ids(plan.stays, "stay");
 
     // Intern every equipment name that appears anywhere (rooms, required,
     // preferred) into a dense id.

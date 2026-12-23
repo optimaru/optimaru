@@ -15,6 +15,9 @@ weight make the distance cost volume x distance. `FacilityLocationProblem(..., d
 takes consumer-to-facility meters (consumer-major, such as road distances) in place of the
 Euclidean distance; a matrix of the wrong shape or with a value outside 0..2^53 raises
 `ValueError`, as do weighted distances that can sum above 2^53.
+Every facility and every consumer has an id of its own: `recommend_placements` and
+`disruption` report by id, so a problem with two facilities or two consumers of one id is
+refused with `ValueError` by every solve and score, of a model too.
 
 The problem carries no weights. Pick, re-weight or flip constraints with
 `optimaru.facility_location.constraints`, and read the defaults with `fl.constraint_info()`:
