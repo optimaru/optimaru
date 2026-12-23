@@ -167,8 +167,12 @@ struct MoveMix {
 // precomputes each one's `size` nearest neighbours and biases swap partners /
 // relocate targets toward them with probability `probability`. The same lists
 // drive the related ruin and the nearby-restricted repair.
+//
+// A distance that is the difference of two numbers (start times, say) is given as `position`, the
+// number of one entity, instead: the lists are the same and take O(n log n) to build, not O(n^2).
 struct NeighborSettings {
     std::function<double(int, int)> distance;
+    std::function<double(int)> position;  // used when set, `distance` is not read then
     int size = 20;
     double probability = 0.8;
 };

@@ -569,9 +569,8 @@ void runEngine(const Solver::Config& config, EmployeeSchedule& schedule, Calcula
             while (sorted[hi] - sorted[lo] > MINUTES_PER_DAY) ++lo;
             maxWindow = std::max(maxWindow, static_cast<int>(hi - lo + 1));
         }
-        engineConfig.selection.nearby.distance = [starts](int a, int b) {
-            const Minutes d = (*starts)[a] - (*starts)[b];
-            return static_cast<double>(d < 0 ? -d : d);
+        engineConfig.selection.nearby.position = [starts](int shift) {
+            return static_cast<double>((*starts)[shift]);
         };
         engineConfig.selection.nearby.size = std::min(shiftCount - 1, maxWindow);
         engineConfig.selection.nearby.probability = config.nearby_shifts_probability;

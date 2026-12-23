@@ -1631,6 +1631,49 @@ void testNearbyAndLnsOnRandomTsp() {
 // ===========================================================================
 namespace {
 
+// NeighborSettings::position: the lists of the distance |a - b|, equal ones by index, as build()
+// makes them from every pair.
+void testNearbyListsOnALine() {
+    std::printf("== nearby lists of positions on a line ==\n");
+    std::mt19937_64 rng(11);
+    int different = 0;
+    for (int round = 0; round < 500; ++round) {
+        const int n = static_cast<int>(rng() % 40);
+        const int k = static_cast<int>(rng() % 45);
+        const int values = 1 + static_cast<int>(rng() % 60);  // few values: many ties
+        std::vector<double> at(static_cast<std::size_t>(n));
+        for (double& x : at) x = static_cast<double>(rng() % values) - 20.0;
+        optimaru::Neighborhoods pairs, line;
+        pairs.build(n, k, [&](int i, int j) { return std::abs(at[i] - at[j]); });
+        line.build_on_line(n, k, [&](int i) { return at[i]; });
+        for (int i = 0; n > 1 && i < n; ++i) different += pairs.of(i) != line.of(i);
+        different += pairs.enabled() != line.enabled();
+    }
+    check(different == 0, "500 random lines give the lists of the pairwise distance");
+
+    // Whole groups at one position, each longer than the lists.
+    std::vector<double> at(600);
+    for (double& x : at) x = static_cast<double>(rng() % 3);
+    optimaru::Neighborhoods pairs, line;
+    pairs.build(600, 20, [&](int i, int j) { return std::abs(at[i] - at[j]); });
+    line.build_on_line(600, 20, [&](int i) { return at[i]; });
+    different = 0;
+    for (int i = 0; i < 600; ++i) different += pairs.of(i) != line.of(i);
+    check(different == 0, "groups longer than the lists give the same lists");
+
+    for (const double bad :
+         {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        at[7] = bad;
+        bool refused = false;
+        try {
+            line.build_on_line(600, 20, [&](int i) { return at[i]; });
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        check(refused, "a position that is not finite is refused");
+    }
+}
+
 void testScoresAgree() {
     std::printf("== ScoreChecks: what counts as the same soft score ==\n");
     using optimaru::scores_agree;
@@ -5281,6 +5324,7 @@ int main() {
     testNothingPlaced();
     testCustomConstruction();
     testNearbyAndLnsOnRandomTsp();
+    testNearbyListsOnALine();
     testHistoryGrowthOnRandomTsp();
     testCustomMoveShareInLaterStages();
     testExpandedMoves();

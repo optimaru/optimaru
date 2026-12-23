@@ -422,6 +422,15 @@ void addEveryComponent(DecomposedCalculator& calc) {
                                           std::vector<int>{0, 2}, std::vector<int>{}, true, false));
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<UndesiredDayCost>(), std::vector<int>{},
                                           std::vector<int>{0, 2, 4, 6, 8}, false, true));
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<AssignmentCost>(0.02, 10.0, 5.0),
+                                          std::vector<int>{0, 1}, std::vector<int>{0, 3, 5, 7},
+                                          true, true));
+    // A pairwise rule over the shifts in scope alone, for all workers and for two of them.
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<MinRestCost>(), std::vector<int>{},
+                                          std::vector<int>{0, 1, 3, 4, 6, 7, 9}, false, true));
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<ShiftOverlapCost>(),
+                                          std::vector<int>{1, 3},
+                                          std::vector<int>{0, 1, 2, 5, 6, 8}, true, true));
 }
 
 void verifyIncrementalEqualsFull() {
@@ -524,6 +533,13 @@ void verifyScopedUnit() {
           "a scoped DayPatternCost keeps its label and stays flippable");
     pattern.set_level(optimaru::Level::Hard);
     check(pattern.level == optimaru::Level::Hard, "the wrapper's own level is what setLevel moves");
+    const ScopedUnit money(std::make_unique<AssignmentCost>(1.0, 10.0), std::vector<int>{},
+                           std::vector<int>{1, 2}, false, true);
+    const ScopedUnit rest(std::make_unique<MinRestCost>(), std::vector<int>{},
+                          std::vector<int>{1, 2}, false, true);
+    check(money.sums_member_facts() && rest.supports_delta() && !rest.sums_member_facts() &&
+                  !pattern.supports_delta(),
+          "a shift scope keeps what the inner constraint says about its deltas");
 }
 
 // ---------------------------------------------------------------------------
