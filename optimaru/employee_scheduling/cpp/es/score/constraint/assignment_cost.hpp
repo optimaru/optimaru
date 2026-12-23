@@ -49,7 +49,7 @@ struct AssignmentCost final : EsUnitConstraint {
         for (int i : members) c += row[i];
         return c;
     }
-    bool supports_delta() const override { return true; }
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const EmployeeSchedule&, int unit, const std::vector<int>&,
                       int entity) const override {
         return table_[static_cast<std::size_t>(unit) * shiftCount_ + entity];

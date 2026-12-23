@@ -84,13 +84,23 @@ struct ScopedUnit final : EsUnitConstraint {
         return hasWorker_ ? &workerIdx_ : nullptr;
     }
 
-    // Worker scope preserves the inner delta contract; shift scope filters
-    // members, which breaks delta exactness, so fall back to full recompute.
-    bool supports_delta() const override { return !hasShift_ && inner_->supports_delta(); }
+    // Both scopes keep the inner delta contract: a shift out of scope is worth
+    // nothing, and one in scope what it is worth among the members in scope.
+    bool supports_delta() const override { return inner_->supports_delta(); }
+    bool sums_member_facts() const override { return inner_->sums_member_facts(); }
     double delta_cost(const EmployeeSchedule& s, int unit, const std::vector<int>& members,
                       int entity) const override {
         if (hasWorker_ && !workerMask_[unit]) return 0.0;
-        return inner_->delta_cost(s, unit, members, entity);
+        if (!hasShift_ || inner_->sums_member_facts()) {
+            return hasShift_ && !shiftMask_[entity] ? 0.0
+                                                    : inner_->delta_cost(s, unit, members, entity);
+        }
+        if (!shiftMask_[entity]) return 0.0;
+        std::vector<int> filtered;
+        filtered.reserve(members.size());
+        for (int i : members)
+            if (shiftMask_[i]) filtered.push_back(i);
+        return inner_->delta_cost(s, unit, filtered, entity);
     }
 };
 
