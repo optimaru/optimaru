@@ -19,10 +19,14 @@ namespace es {
 // DescribesRow as well and adds its rule in these terms. Each entry's raw cost
 // is the constraint's own (before its exponent, offset and weight).
 //
+// A row holds at most one shift a day: a constraint that counts distinct days
+// and one that counts shifts say the same thing here.
+//
 // The description serves moves only. The score is cost()'s, so an entry may
-// leave out what a row built from scratch does not meet (a run made only of
-// pinned days, say): a move then proposes a row that scores a little other
-// than it expected, and the objective judges it.
+// leave out what a row built from scratch does not meet (a run or a week made
+// only of pinned days, a week before the first or after the last shift of the
+// schedule): a move then proposes a row that scores a little other than it
+// expected, and the objective judges it.
 //
 // "location" "" = any work, as in the constraints. Bounds: min 0 and
 // max kNoMax bind nothing.
@@ -53,7 +57,7 @@ struct RowRules {
     // The sum over the days first_day..last_day of 1 (`minutes` false) or of
     // the shift's length (`minutes` true) for each shift at `location`: the
     // shortfall below min and the excess above max. `days`, when not empty,
-    // marks the days that count.
+    // has a cell for each day of the horizon and marks the days that count.
     struct Total {
         int first_day = 0, last_day = -1;
         std::string location;

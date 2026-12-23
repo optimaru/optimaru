@@ -57,9 +57,14 @@ struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
 
     void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int horizon,
                       RowRules& rules) const override {
-        // At least min_ of the target days off = at most the others worked.
-        rules.totals.push_back(
-                {0, horizon - 1, "", false, 0, std::max(0, nTarget_ - min_), isTarget_});
+        // At least min_ of the target days off = at most the others worked. (Asked for more days
+        // off than there are target days, cost() adds the difference to every row alike.)
+        std::vector<char> days(static_cast<std::size_t>(std::max(0, horizon)), 0);
+        for (int d : target_)
+            if (d >= 0 && d < horizon) days[static_cast<std::size_t>(d)] = 1;
+        if (!days.empty())
+            rules.totals.push_back(
+                    {0, horizon - 1, "", false, 0, std::max(0, nTarget_ - min_), std::move(days)});
     }
 
 private:

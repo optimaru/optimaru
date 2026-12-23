@@ -59,8 +59,18 @@ struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
         if (!skill_.empty() &&
             s.employees[static_cast<std::size_t>(unit)].skills.count(skill_) == 0)
             return;
-        rules.totals.push_back(
-                {0, horizon - 1, loc_, false, min_, max_ < 0 ? RowRules::kNoMax : max_, {}});
+        // cost() leaves pinned shifts out; a total counts them, so its bounds move up by them.
+        std::int64_t pinned = 0;
+        for (const Shift& shift : s.shifts)
+            pinned += shift.pinned && shift.employeeIndex == unit &&
+                      (loc_.empty() || shift.location == loc_);
+        rules.totals.push_back({0,
+                                horizon - 1,
+                                loc_,
+                                false,
+                                min_ > 0 ? min_ + pinned : 0,
+                                max_ < 0 ? RowRules::kNoMax : max_ + pinned,
+                                {}});
     }
 
 private:

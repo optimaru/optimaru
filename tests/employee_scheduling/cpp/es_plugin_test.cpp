@@ -1066,8 +1066,8 @@ void verifyWindowSwapFromHeader() {
 // ---------------------------------------------------------------------------
 // (j) RowRules says what cost() counts
 // ---------------------------------------------------------------------------
-// The raw cost of a row (a shift per day, -1 = off) by the entries of `rules` alone, each worked
-// out as row_rules.hpp words it.
+// The raw cost of a row (the index of the day's shift, -1 = off) by the entries of `rules` alone,
+// each worked out as row_rules.hpp words it.
 double costOfRules(const RowRules& rules, const EmployeeSchedule& s, const std::vector<int>& row) {
     const int horizon = static_cast<int>(row.size());
     auto worksAt = [&](int day, const std::string& location) {
@@ -1182,6 +1182,44 @@ void verifyRowDescriptions() {
     RowRules none;
     someShifts.describe_row(s, 0, horizon, none);
     check(none.empty(), "a constraint scoped to some shifts describes nothing");
+
+    // Asked for more days than the shifts span, the marks still cover them all.
+    TargetDaysOffCost targets(1.0, {5, 6, 19}, 3);
+    targets.on_reset(s);
+    RowRules longer;
+    targets.describe_row(s, 0, 21, longer);
+    std::vector<int> row(21, -1);
+    row[5] = 5 * perDay;
+    check(longer.totals.size() == 1 && longer.totals[0].days.size() == 21 &&
+                  costOfRules(longer, s, row) == targets.cost(s, 0, {row[5]}),
+          "the marked days cover the horizon asked for");
+
+    // Worker 0's shifts of the first four days are pinned at Location A.
+    for (int d = 0; d < 4; ++d) {
+        s.shifts[d * perDay].employeeIndex = 0;
+        s.shifts[d * perDay].pinned = true;
+    }
+    WorkerLocationCountCost count(1.0, "Location A", "", 2, 3);
+    count.on_reset(s);
+    RowRules withPinned;
+    count.describe_row(s, 0, horizon, withPinned);
+    int wrong = 0;
+    for (int more = 0; more <= 8; ++more) {
+        std::vector<int> days(horizon, -1), members;
+        for (int d = 0; d < 4 + more; ++d) members.push_back(days[d] = d * perDay);
+        wrong += count.cost(s, 0, members) != costOfRules(withPinned, s, days);
+    }
+    check(wrong == 0, "a count that leaves pinned shifts out is described with them");
+
+    // No constraint here limits weekends: the entry's own meaning (day 0 a Monday).
+    RowRules weekends;
+    weekends.weekends.push_back({1, 0});
+    std::vector<int> both(horizon, -1);
+    both[5] = 5 * perDay;
+    both[6] = 6 * perDay;
+    check(costOfRules(weekends, s, both) == 0.0, "two days of one weekend count once");
+    both[13] = 13 * perDay;
+    check(costOfRules(weekends, s, both) == 1.0, "a second weekend is one above max 1");
 }
 
 }  // namespace
