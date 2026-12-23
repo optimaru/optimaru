@@ -61,6 +61,7 @@ score(raw, [UsedStationsCost(), UsedStationsCost(weight=10, offset=4)])   # a re
   the field): `cycle_time` or a `duration` <= 0, `max_stations` < 1, a
   `min_station` or `fixed_station` < 0 and a `max_station` below `min_station`.
   The pydantic model also requires station-domain indices below the task count.
+  Two tasks or two same-station groups of one id are refused too (`ValueError`).
 - `warm_start` — start from the stations on the tasks (tasks at `-1` go through the
   construction); a plain solve ignores input stations. Every solve resets it.
 

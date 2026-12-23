@@ -26,6 +26,10 @@ print([s.bed_id for s in result.stays][:5])
 Passing a hand-built `_core.BedPlan` solves it in place. For JSON serialization use
 `optimaru.bed_allocation.models.BedPlanModel` (pydantic v2).
 
+Every department, room, bed and stay has an id of its own: a stay's bed is read by id
+(`bed_id`), so a `BedPlan` or a `BedPlanModel` with two of one id is refused with
+`ValueError` by every solve and score.
+
 ## JSON in, JSON out
 
 `solve_request` takes a pydantic request, `models.BedPlanRequest`: the problem model as

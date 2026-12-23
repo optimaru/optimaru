@@ -40,6 +40,9 @@ print(cs.constraint_costs(schedule)["content_conflict_cost"]["costs"])  # raw, b
   `(timeslot id, room id)` they left (see [Replanning](../README.md#replanning-with-minimal-disruption)).
 - Serialization is the pydantic v2 mirror in `optimaru.conference_scheduling.models`
   (`ConferenceScheduleModel.from_core / to_core`, `SolveConfig`).
+- Every timeslot, room and speaker has an id of its own and every talk a `code` of its
+  own: a talk's timeslot and room are read by code and id, so a schedule with two of one
+  id or code is refused with `ValueError` by every solve and score, of a model too.
 
 ## JSON in, JSON out
 

@@ -87,6 +87,10 @@ solved = solve_request(request)
   decided: an allocation starts `delay` days after its last predecessor ends and runs for
   its mode's duration. They are recomputed in topological order, and the incremental
   calculator re-propagates only the successor subgraph of changed nodes.
+- **Ids** — every project, resource, job and allocation has an id of its own: a result
+  names each allocation and its job by id, so a `_core.ProjectJobSchedule` with two
+  projects, two resources, two jobs or two allocations of one id is refused with
+  `ValueError` when it is made (`ProjectJobScheduleModel` refuses the same).
 
 ## Constraints (hard / medium / soft, all penalties)
 

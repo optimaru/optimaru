@@ -198,7 +198,9 @@ class Shift:
 
 class EmployeeSchedule:
     """The solution: employees (value range) + shifts (entities).
-    Solving mutates the shifts' `employee_index` and sets `score` in place."""
+    Solving mutates the shifts' `employee_index` and sets `score` in place.
+    Results are read by shift id and employee name: solving and scoring raise
+    ValueError for two shifts with one id or two employees with one name."""
     def __init__(self, employees: list[Employee], shifts: list[Shift]) -> None: ...
     employees: list[Employee]
     shifts: list[Shift]

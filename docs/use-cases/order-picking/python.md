@@ -87,6 +87,10 @@ print(op.distance_to_travel(solution, 0))   # 40: there and back
   that made it: a solution of another warehouse refuses it (`ValueError`).
 - One solution, one kind: a grid location in a warehouse of named locations, or the reverse, is a
   `ValueError`.
+- Every order, trolley and pick task has an id of its own: `routes()` and every other result are
+  read by id, so a solution with two orders, two trolleys or two pick tasks of one id is refused
+  with `ValueError`, when it is made and again by every solve and score (`OrderPickingRequest`
+  refuses two trolleys or two orders of one id).
 - `calculate_distance(start, end, warehouse=None)` measures in the default grid without a warehouse.
 
 In `optimaru.order_picking.models` the same two kinds are the request's `warehouse`

@@ -265,6 +265,10 @@ Rules:
 ## Canonical conversion
 
 - Each course becomes `periods_per_week` engine Lessons (id `"{course}#k"`).
+- Every lesson has an id of its own: `recommend_placements` and
+  `explain_placements` name a lesson by its id, so a `Timetable` with two
+  lessons of one id is refused with `ValueError` by every solve and score, in
+  both modes.
 - A parallel group (`parallel_group`) folds into **one merged lesson** per
   weekly period: teacher union, summed special-room demand, class occupancy 1
   (the same as cpsat's `occupancy_key`). The sections running together

@@ -24,9 +24,8 @@ void require_unique_keys(const Items& items, std::string Item::* key, const char
     for (const auto& item : items) {
         if (!seen.insert(item.*key).second) {
             throw std::invalid_argument(std::string(what) + " " + keyName + " '" + item.*key +
-                                        "' is used more than once: every " + what + " needs " +
-                                        (keyName[0] == 'i' ? "an " : "a ") + keyName +
-                                        " of its own");
+                                        "' is used more than once: every " + what +
+                                        " needs its own " + keyName);
         }
     }
 }

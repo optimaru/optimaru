@@ -27,6 +27,9 @@ for employee in result.employees:
 
 Passing a hand-built `_core.TaskAssigningSolution` solves it in place.
 For JSON serialization use `optimaru.task_assigning.models.TaskAssigningSolutionModel` (pydantic v2).
+Every customer, task and employee has an id of its own: a result lists an employee's tasks
+by id, so a `_core.TaskAssigningSolution` with two customers, two tasks or two employees of
+one id is refused with `ValueError` when it is made (the model refuses the same).
 
 ## JSON in, JSON out
 

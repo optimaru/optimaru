@@ -51,6 +51,7 @@ ctest --test-dir build
   network study; at 1 it counts plain meters, as before. A weighted distance above 2^53, or
   weighted distances that can sum above it, raise `ValueError` too: past 2^53 the score
   would stop being exact.
+- Two facilities or two consumers of one id make scoring and solving raise `ValueError`.
 
 ## Constraints
 

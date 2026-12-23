@@ -112,8 +112,9 @@ within one list of a problem every id is its own (a conference talk's `code` and
 employee's `name` are such ids too): two shifts, two rooms or two vehicles with one
 id raise `ValueError` on a solve and on a score, for a model and for a compiled
 problem alike; project job scheduling and task assigning refuse the compiled problem
-when it is made. The message names the list and the id:
-`shift id 'S3' is used more than once: every shift needs an id of its own`.
+when it is made. A compiled problem's message names the list and the id
+(`shift id 'S3' is used more than once: every shift needs its own id`); a model
+says it in its own words.
 
 `solve_request` takes a request model, `optimaru.<use case>.models.<Name>Request`,
 and the constraint selection:
@@ -143,8 +144,8 @@ is not changed. What comes back:
 - Employee scheduling, order picking, pickup & delivery, school timetabling and
   vehicle routing each return a distinct response model (`ScheduleSolution`,
   `OrderPickingResponse`, `PdpSolution`, `TimetableResultModel`, `RouteSolution`).
-  Their `solve()` also takes the problem model and returns that response model. Order picking's request holds
-  `trolleys` and `orders` itself instead of a `model_input`. An employee
+  Their `solve()` also takes the problem model and returns that response model.
+  Order picking's request holds `trolleys` and `orders` itself instead of a `model_input`. An employee
   scheduling request also has `settings`, the search options of that use case;
   its `settings.random_seed` and `settings.stop_at_first_feasible` are the
   request's own fields under another name. A school timetabling request,

@@ -126,7 +126,8 @@ class Allocation:
 
 class ProjectJobSchedule:
     """The problem and its solution. The constructor validates the instance (index ranges, jobs
-    without modes, predecessor graph cycles -> ValueError). solve changes the allocations'
+    without modes, predecessor graph cycles, an id used twice among the projects, the
+    resources, the jobs or the allocations -> ValueError). solve changes the allocations'
     `mode_delay`, the derived dates and `score` in place.
 
     Note: list attributes such as `allocations` return copies, so use

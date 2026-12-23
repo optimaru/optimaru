@@ -5,6 +5,7 @@ import copy
 import pytest
 
 import optimaru.school_timetabling as st
+from optimaru.school_timetabling import quickstart
 from optimaru.school_timetabling.constraints import get_constraints
 
 from .conftest import demo_problem
@@ -25,8 +26,11 @@ def test_a_repeated_id_is_refused(part, label):
     and caps with it), and a repeated course id merged the two courses into one."""
     problem = demo_problem()
     problem[part].append(copy.deepcopy(problem[part][0]))
-    with pytest.raises(ValueError, match=rf"duplicate {label} ids: \['{problem[part][0]['id']}'\]"):
+    refusal = rf"duplicate {label} ids: \['{problem[part][0]['id']}'\]"
+    with pytest.raises(ValueError, match=refusal):
         st.convert_problem(problem)
+    with pytest.raises(ValueError, match=refusal):  # the quickstart converter keys by id too
+        quickstart.convert_problem(problem)
 
 
 def test_a_course_id_that_is_also_a_parallel_group_name_is_refused():

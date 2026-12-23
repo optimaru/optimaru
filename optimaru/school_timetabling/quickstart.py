@@ -68,7 +68,7 @@ from .._models import StrictModel
 from .._solve import solve_clock, solver_config
 from . import _core
 from ._core import Lesson, Room, Score, Solver, Timeslot, Timetable, calculate_score
-from .convert import _slot_key, slots_by_course
+from .convert import _check_unique_ids, _slot_key, slots_by_course
 
 __all__ = [
     "ConvertedProblem",
@@ -267,6 +267,7 @@ def convert_problem(problem) -> ConvertedProblem:
     """
     if hasattr(problem, "model_dump"):
         problem = problem.model_dump(mode="json", exclude_none=True)
+    _check_unique_ids(problem)
     notes: list[str] = []
 
     # --- timeslots: periods per weekday -> (day, period) grid ---

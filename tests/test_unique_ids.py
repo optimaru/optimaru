@@ -4,6 +4,8 @@ Results are read by id (an assignment per shift id, a route per vehicle id), so 
 one id would fold into one entry and what the second holds would be in no result. The lists are
 found on the compiled problem itself, so a list a use case gains later is checked too; `LISTS`
 pins what is found today, so a list cannot drop out of the check unnoticed.
+Project job scheduling and task assigning check a problem when it is made, so there the test
+calls the constructor and not `solve` or `calculate_score`.
 """
 
 import re
@@ -107,6 +109,7 @@ def _with_one_id_twice(use_case: str, name: str, key: str = "id"):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_the_lists_with_ids_are_the_ones_listed(use_case):
+    use_case_module(use_case)  # a skip in a build narrowed to other use cases
     assert sorted(_id_lists(small_problem(use_case))) == LISTS[use_case]
 
 
@@ -141,8 +144,9 @@ def test_a_list_named_by_another_field_refuses_it_twice(use_case, name, key, wha
     """A talk is named by its code and an employee by its name in every result."""
     module = use_case_module(use_case)
     problem = _with_one_id_twice(use_case, name, key)
+    assert problem is not None
     shared = getattr(getattr(problem, name)[0], key)
-    refusal = re.escape(f"{what} {key} '{shared}' is used more than once: every {what} needs a {key} of its own")
+    refusal = re.escape(f"{what} {key} '{shared}' is used more than once: every {what} needs its own {key}")
     with pytest.raises(ValueError, match=refusal):
         module.solve(problem, time_limit_seconds=0.1)
     with pytest.raises(ValueError, match=refusal):

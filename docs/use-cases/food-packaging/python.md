@@ -118,6 +118,9 @@ pair that can meet a cleaning time. A negative cleaning duration is refused. Tim
 +-2^40 minutes and the job durations plus one longest cleaning time per job add up to at most
 2^31 minutes. A schedule whose fields (`jobs`, `lines`, `products`, `cleanup_minutes`, pins)
 were changed after a score or a solve is validated and prepared again at the next call.
+Every product, operator, line and job has an id of its own: the solved model names a line's
+jobs and operator by id (`LineModel.job_ids`, `operator_id`), so two products, operators,
+lines or jobs of one id raise `ValueError` on every solve and score.
 `Line.operator_index` (each line's operator, the second decision next to the job order)
 is reassigned by the solver with hill climbing between engine legs — exact when there
 are at least as many operators as lines, an alternating heuristic otherwise (caveat).

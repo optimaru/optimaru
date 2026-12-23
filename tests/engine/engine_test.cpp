@@ -46,6 +46,7 @@
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/testing/check.hpp"
 #include "optimaru/utils/random.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 
 using optimaru::Score;
@@ -1448,6 +1449,36 @@ void testPortableDraws() {
     check(optimaru::random_int(rng, -5, 5) == -3, "random_int");
     check(!optimaru::random_bool(rng, 0.5), "random_bool");
     check(optimaru::random_index(rng, 0) == 0, "random_index of an empty range is 0");
+}
+
+// The message is what the Python tests and the guides quote.
+void testUniqueIds() {
+    std::printf("== utils/unique_ids.hpp: one id per item ==\n");
+    struct Named {
+        std::string id;
+        std::string code;
+    };
+    const std::vector<Named> items{{"a", "x"}, {"b", "x"}, {"a", "y"}};
+    auto message = [](auto&& call) {
+        try {
+            call();
+        } catch (const std::invalid_argument& error) {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    check(message([&] { optimaru::require_unique_ids(items, "shift"); }) ==
+                  "shift id 'a' is used more than once: every shift needs its own id",
+          "an id used twice is refused by name");
+    check(message([&] { optimaru::require_unique_keys(items, &Named::code, "talk", "code"); }) ==
+                  "talk code 'x' is used more than once: every talk needs its own code",
+          "another member can be the key");
+    const std::vector<Named> distinct{{"a", "x"}, {"b", "y"}};
+    check(message([&] { optimaru::require_unique_ids(distinct, "shift"); }).empty() &&
+                  message([&] {
+                      optimaru::require_unique_ids(std::vector<Named>{}, "shift");
+                  }).empty(),
+          "distinct ids and an empty list pass");
 }
 
 void testNothingPlaced() {
@@ -5246,6 +5277,7 @@ int main() {
     testHistoryGrowthOnAWarmStart(optimum);
     testPortableDraws();
     testCustomStopCriterion();
+    testUniqueIds();
     testNothingPlaced();
     testCustomConstruction();
     testNearbyAndLnsOnRandomTsp();

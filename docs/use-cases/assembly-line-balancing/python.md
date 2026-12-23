@@ -82,6 +82,10 @@ unchanged.
 Note: `core.tasks[i]` returns a copy — write stations in bulk with
 `core.set_assignment([...])`.
 
+Every task and every same-station group has an id of its own: the station of a task is
+read by its id, so a problem with two `tasks` or two `same_station_groups` of one id is
+refused with `ValueError` by every solve and score, model and engine object alike.
+
 ## JSON in, JSON out
 
 `solve_request` takes a pydantic request, `models.AssemblyLineBalancingRequest`: the problem model as
