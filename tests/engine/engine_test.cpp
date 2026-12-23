@@ -1630,14 +1630,17 @@ void testNearbyListsOnALine() {
     for (int i = 0; i < 600; ++i) different += pairs.of(i) != line.of(i);
     check(different == 0, "groups longer than the lists give the same lists");
 
-    at[7] = std::numeric_limits<double>::infinity();
-    bool refused = false;
-    try {
-        line.build_on_line(600, 20, [&](int i) { return at[i]; });
-    } catch (const std::invalid_argument&) {
-        refused = true;
+    for (const double bad :
+         {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        at[7] = bad;
+        bool refused = false;
+        try {
+            line.build_on_line(600, 20, [&](int i) { return at[i]; });
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        check(refused, "a position that is not finite is refused");
     }
-    check(refused, "a position that is not finite is refused");
 }
 
 void testScoresAgree() {

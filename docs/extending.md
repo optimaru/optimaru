@@ -331,7 +331,7 @@ you where element `e` currently is (`-1` = unassigned), and `ctx.nearby` holds
 the k-nearest-neighbour lists when the use case configures
 `settings.selection.nearby.distance` (or `.position`, one number per entity, when the
 distance is the difference of two numbers such as start times: the same lists, built without
-comparing every pair).
+comparing every pair; it wins when both are set).
 
 ### 2. Register it
 
