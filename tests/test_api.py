@@ -414,6 +414,70 @@ def test_solve_request_returns_the_response_model(api, slug):
     assert set(solution.model_dump(mode="json")) == set(here.model_dump(mode="json"))
 
 
+def problem_model_of(slug: str):
+    """What solve() takes as a model in a use case of solve_request(), and the request it comes from."""
+    request = request_of(slug)
+    # Order picking's request holds the problem itself: there the request is the model.
+    return (request if slug == "order-picking" else request.model_input), request
+
+
+def described_request(slug: str, *, time_limit_seconds: float, random_seed: int, step_limit: int):
+    """The request solve(model, time_limit_seconds=, random_seed=, config=<a step limit>) stands for."""
+    problem, request = problem_model_of(slug)
+    fields = {
+        "time_limit_seconds": time_limit_seconds,
+        "random_seed": random_seed,
+        "solver_parameters": {"stop": {"step_limit": step_limit}},
+    }
+    if slug == "order-picking":
+        return type(request)(**{**dict(request), **fields})
+    return type(request)(model_input=problem, **fields)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_is_the_request_its_keywords_describe(api, slug):
+    """solve(model, ...) is solve_request() of the request with those settings, so it goes to the API as one."""
+    module = use_case_module(package_of(slug))
+    models = importlib.import_module(f"optimaru.{package_of(slug)}.models")
+    problem, request = problem_model_of(slug)
+    before = problem.model_dump(mode="json")
+    config = module.SolverConfig()
+    config.stop.step_limit = 50
+    config.run.random_seed = 9  # the keyword next to it wins, as in a compiled solve
+
+    solution = module.solve(problem, time_limit_seconds=3, random_seed=4, config=config)
+
+    assert type(solution) is getattr(models, REQUEST_USE_CASES[slug][1])
+    assert problem.model_dump(mode="json") == before
+    (created,) = api.created()
+    assert created.path == f"/api/use-cases/{slug}/solve/jobs"
+    described = described_request(slug, time_limit_seconds=3, random_seed=4, step_limit=50)
+    assert created.body == {"request": described.model_dump(mode="json")}
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_solves_here_as_solve_request_does(slug):
+    module = use_case_module(package_of(slug))
+    problem, request = problem_model_of(slug)
+    config = module.SolverConfig()
+    config.stop.step_limit = 200
+
+    solution = module.solve(problem, time_limit_seconds=20, random_seed=1, config=config)
+
+    again = module.solve_request(described_request(slug, time_limit_seconds=20, random_seed=1, step_limit=200))
+    assert type(solution) is type(again)
+    timings = {"wall_time_seconds"}  # school timetabling reports how long the solve took
+    assert solution.model_dump(mode="json", exclude=timings) == again.model_dump(mode="json", exclude=timings)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_refuses_a_callback(slug):
+    module = use_case_module(package_of(slug))
+    problem, _ = problem_model_of(slug)
+    with pytest.raises(TypeError, match="on_new_best"):
+        module.solve(problem, on_new_best=lambda step, score: None)
+
+
 @pytest.mark.parametrize("slug", REQUEST_USE_CASES)
 def test_solve_of_a_compiled_problem_names_solve_request(api, slug):
     package = package_of(slug)

@@ -6,10 +6,13 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
 
-optimaru plans routes, schedules, timetables and packings. It is one Python package with 24
-ready-made models: you describe the problem in Python or JSON, pick and weigh the constraints,
-and a metaheuristic search written in C++ returns a good plan within the time you give it.
-Released under Apache-2.0.
+optimaru is an optimization engine in which every objective and every constraint is a plugin.
+It ships 24 ready-made models for routes, rosters, timetables, packings and production schedules,
+with 303 constraints between them, and each one is a separate piece: pick the ones your problem
+has, say how much each weighs and whether it is a hard rule or a preference, use one twice with
+different settings, or write a new one, in Python or C++, without touching the solver. You describe
+the problem in Python or JSON, and a metaheuristic search written in C++ returns a good plan within
+the time you give it. Released under Apache-2.0.
 
 ## Quick start
 
@@ -23,17 +26,67 @@ Give one truck three deliveries with time windows. The example uses a two-second
 
 ```python
 from optimaru import vehicle_routing as vrp
+from optimaru.vehicle_routing.models import DepotModel, RoutingInput, VehicleModel, VisitModel
 
-locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),  # depot first,
-             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]  # then customers
-#                    id    name  location demand ready     due        service (s)
-visits = [vrp.Visit(f"C{i}", f"C{i}", i + 1, 2, 8 * 3600, 20 * 3600, 600) for i in range(3)]
-vehicles = [vrp.Vehicle("V1", 6, 0, departure_time=7 * 3600)]
-plan = vrp.VehicleRoutePlan("demo", locations, vehicles, visits)
+customers = {"C0": (37.5700, 126.9820), "C1": (37.5512, 126.9882), "C2": (37.5133, 127.1001)}
+problem = RoutingInput(
+    depots=[DepotModel(id="depot", location=(37.5665, 126.9780))],
+    vehicles=[VehicleModel(id="V1", capacity=6, start_depot="depot", departure_time=7 * 3600)],
+    visits=[
+        VisitModel(id=name, location=place, demand=2, min_start_time=8 * 3600, max_end_time=20 * 3600,
+                   service_duration=600)
+        for name, place in customers.items()
+    ],
+)
 
-solved = vrp.solve(plan, time_limit_seconds=2)
-print(solved.score, solved.routes())  # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
+solution = vrp.solve(problem, time_limit_seconds=2)
+print(solution.score, {vehicle: [stop.visit_id for stop in route] for vehicle, route in solution.routes.items()})
+# 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
 ```
+
+Every use case works this way: build its model (a pydantic model, so it is JSON too), call
+`solve(model, time_limit_seconds=...)`, read the solution that comes back.
+
+## Change the rules
+
+The score above is three rules at work: capacity and time windows are hard, a skipped visit costs
+medium points, and driving time is the soft objective. None of them is built into the solver. Pass
+`constraints=` and the solve scores exactly what you list:
+
+```python
+from optimaru.vehicle_routing.constraints import (
+    LatencyCost, MaxEndTimeCost, TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost,
+)
+
+# Another objective: reach customers early instead of driving little.
+vrp.solve(problem, time_limit_seconds=2, constraints=[
+    VehicleCapacityCost(), MaxEndTimeCost(), UnassignedVisitsCost(),
+    LatencyCost(weight=1),                     # seconds from departure to each arrival
+])
+
+# The same rules, shaped differently.
+solution = vrp.solve(problem, time_limit_seconds=2, constraints=[
+    VehicleCapacityCost(),                     # a hard rule, as by default
+    MaxEndTimeCost(level="soft", weight=5),    # being late is now a preference: 5 per minute
+    UnassignedVisitsCost(),                    # leave it out and skipping every visit is free
+    TravelTimeCost(),                          # driving seconds...
+    TravelTimeCost(weight=0.01, exponent=2),   # ...and again, squared: a long route costs more than its share
+])
+print(solution.score)                          # 0hard/0medium/-10298soft
+```
+
+- **Every constraint has the same five settings**, in all 24 use cases: `weight`, `level` (`"hard"`,
+  `"medium"`, `"soft"`), `exponent`, and `offset` / `clip` for a threshold. A constraint may be listed
+  several times, each time with its own settings, and the instances add up.
+- **`constraint_info()` lists what a use case has** (23 in vehicle routing: route duration, stops per
+  route, route radius, fixed vehicle cost, visit order, minimum load, breaks, ...), with each default
+  level and weight.
+- **A rule that is not there can be written**: as a Python function with
+  [`optimaru.modeling`](#your-own-problem-in-python), or as one C++ component that plugs into a use
+  case ([Contributing](#contributing-add-a-constraint-or-a-move)); neither touches the engine.
+- **The solution explains itself by constraint**: `constraint_costs()` gives each constraint's cost,
+  `explain_placements()` what each placed item costs, and `unassigned_reasons()` (routing) which rules
+  keep a visit out.
 
 Try the [interactive routing demo](https://app.optimaru.com/demos/vehicle-routing/) in your
 browser, or [run the Python notebook](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb).
@@ -43,31 +96,6 @@ browser, or [run the Python notebook](https://colab.research.google.com/github/o
 *Replay of the final routes from the [vehicle-routing notebook](examples/vehicle-routing.ipynb).
 Five trucks serve 50 customers across four delivery windows with a five-second solve budget.
 [Static route map](docs/assets/vehicle-routing-routes.png).*
-
-## Benchmarks
-
-<!-- The Enterprise column and the larger-instance counts are copied from the homepage's
-     src/data/enterpriseResults.ts and enterpriseBenchmark.ts (optimaru/homepage); update them together. -->
-
-Mean percentage gap to the best-known solution (lower is better), on every instance of each
-set: this open-source engine, the Enterprise edition
-([Solving on the optimaru API](#solving-on-the-optimaru-api)) and OR-Tools Routing. One run per
-instance with a 30-second budget and one thread (seed 0 for optimaru and OR-Tools), on one
-machine, measured on 2026-12-17 (optimaru 0.19.1, Enterprise built on 0.19.0, OR-Tools 9.15).
-
-| Dataset | Instances | optimaru | Enterprise | OR-Tools |
-| --- | ---: | ---: | ---: | ---: |
-| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | 1.42% | **0.51%** | 6.19% |
-| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | 0.14% | **0.00%** | 0.48% |
-| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | 0.63% | **0.08%** | 1.78% |
-| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | 5.74% | **2.75%** | 13.11% |
-
-On larger instances of 16 use cases (334 runs, 2026-12-14, release 0.18.5), Enterprise found
-the better solution in 301 runs, the same in 16 and a worse one in 17. The
-[benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance with
-all three solvers; [`benchmarks/`](benchmarks/README.md) has the method and the commands to
-reproduce the open-source and OR-Tools columns
-([routing](benchmarks/vehicle-routing/README.md)).
 
 ## Use cases
 
@@ -105,27 +133,72 @@ A problem none of them covers can be written in Python with `optimaru.modeling`
 ([below](#your-own-problem-in-python); notebook [`modeling.ipynb`](examples/modeling.ipynb),
 [open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/modeling.ipynb)).
 
-## Configure constraints
+## Your own problem, in Python
 
-Constraints are plugins. Pick the ones you need, set their weights and choose a hard, medium or
-soft level for each. The example below reuses the route plan from the [quick start](#quick-start).
+A problem that none of the use cases covers can be written in Python with `optimaru.modeling`
+and solved by the same engine: declare the decisions (an `AssignmentModel`, every entity takes
+a value, or a `ListModel`, elements in ordered lists), write each constraint as a function of
+one unit (a value and its entities, a list and its elements) or of the whole solution, on the
+hard, medium or soft level:
 
 ```python
-from optimaru.vehicle_routing.constraints import TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost
+from optimaru import modeling as om
 
-solved = vrp.solve(plan, time_limit_seconds=2, constraints=[
-    VehicleCapacityCost(),            # hard by default
-    UnassignedVisitsCost(),           # leave it out and skipping every visit is free
-    TravelTimeCost(weight=10),        # every driving second counts ten times
-])
-print(solved.score)                   # 0hard/0medium/-9660soft
+weights, values, capacity = [4, 3, 5, 2], [10, 7, 12, 3], 8
+model = om.AssignmentModel(entities=4, values=2)  # item -> 0 (left out) or 1 (packed)
+
+@model.constraint(level="hard")
+def capacity_cost(value, items):
+    return max(0, sum(weights[i] for i in items) - capacity) if value == 1 else 0
+
+@model.constraint(level="soft")
+def value_cost(value, items):  # a negative cost is a reward
+    return -sum(values[i] for i in items) if value == 1 else 0
+
+solution = om.solve(model, time_limit_seconds=1, random_seed=0)
 ```
 
+The engine re-asks a unit constraint only for the units a move touched. A model can carry
+scenarios (sampled data), and a constraint with a risk measure (`om.expected()`,
+`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them: routing with random
+travel times by the CVaR of its lateness, for one. Python costs are slower than C++ ones
+(27 to 100 times fewer steps per second with the same moves, on a routing problem and a knapsack); a model solves single-start, on
+this machine. [`docs/modeling.md`](docs/modeling.md) is the guide.
+
+## Benchmarks
+
+<!-- The Enterprise column and the larger-instance counts are copied from the homepage's
+     src/data/enterpriseResults.ts and enterpriseBenchmark.ts (optimaru/homepage); update them together. -->
+
+Mean percentage gap to the best-known solution (lower is better), on every instance of each
+set: this open-source engine, the Enterprise edition
+([Solving on the optimaru API](#solving-on-the-optimaru-api)) and OR-Tools Routing. One run per
+instance with a 30-second budget and one thread (seed 0 for optimaru and OR-Tools), on one
+machine, measured on 2026-12-17 (optimaru 0.19.1, Enterprise built on 0.19.0, OR-Tools 9.15).
+
+| Dataset | Instances | optimaru | Enterprise | OR-Tools |
+| --- | ---: | ---: | ---: | ---: |
+| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | 1.42% | **0.51%** | 6.19% |
+| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | 0.14% | **0.00%** | 0.48% |
+| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | 0.63% | **0.08%** | 1.78% |
+| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | 5.74% | **2.75%** | 13.11% |
+
+On larger instances of 16 use cases (334 runs, 2026-12-14, release 0.18.5), Enterprise found
+the better solution in 301 runs, the same in 16 and a worse one in 17. The
+[benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance with
+all three solvers; [`benchmarks/`](benchmarks/README.md) has the method and the commands to
+reproduce the open-source and OR-Tools columns
+([routing](benchmarks/vehicle-routing/README.md)).
+
+## Entry points
+
 Each use case is a subpackage, such as `optimaru.vehicle_routing` and `optimaru.school_timetabling`,
-with two entry points: `solve(problem, ...)` for a problem built in Python, and
-`solve_request(request)` for a pydantic request (JSON in, JSON out). The compiled `Solver` class
-is there too: `vrp.Solver(config).solve(plan)` solves in place, and
-`solve_with_constraints(plan, get_constraints([...]))` takes the picks.
+with one entry point, `solve(model, ...)`: the model is the use case's pydantic problem and the
+solution comes back as a new model. `solve_request(request)` is the same solve for a request that
+carries its settings (JSON in, JSON out), which is what the optimaru API takes. Underneath are the
+compiled engine objects, for code that wants to stay in C++ types: `solve` takes them too and
+solves them in place (`vrp.solve(plan)` on a `VehicleRoutePlan`), and the compiled `Solver` class
+is there (`vrp.Solver(config).solve(plan)`, `solve_with_constraints(plan, get_constraints([...]))`).
 
 An AI assistant can use optimaru too: `pip install "optimaru[mcp]"` adds an MCP server
 (`python -m optimaru.mcp`) that lists the use cases, solves, scores, recommends places and explains
@@ -135,11 +208,7 @@ In Claude Code the server installs as a plugin (`/plugin marketplace add optimar
 `/plugin install optimaru@optimaru`; `optimaru-cloud@optimaru` connects to the hosted server of the
 optimaru API instead, with an API key).
 
-Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
-`"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
-more than once. Each use case's `constraint_info()` function lists its constraints and
-their defaults. See also [`docs/pypi.md`](docs/pypi.md) and the
-[notebooks](examples).
+See also [`docs/pypi.md`](docs/pypi.md) and the [notebooks](examples).
 
 ## Documentation and help
 
@@ -182,9 +251,9 @@ an API key, both functions run locally.
 - What cannot be sent is refused instead of being solved here without notice: a problem
   built from the compiled classes (it is solved in place, which a result that comes back
   as JSON cannot do; pass its model, `Model.from_core(problem)`, and use the model that
-  comes back), the `solve(problem)` of the five use cases whose pydantic layer is a whole
-  request (vehicle routing, pickup and delivery, order picking, employee scheduling,
-  school timetabling: call `solve_request`), a callback (`on_new_best`, employee
+  comes back; in vehicle routing, pickup and delivery, order picking, employee scheduling
+  and school timetabling, whose compiled problem has no such model, pass the problem
+  model to `solve` or a request to `solve_request`), a callback (`on_new_best`, employee
   scheduling's `select`) and a non-finite number.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
@@ -234,38 +303,6 @@ parameters are checked, like any other constraint, and they travel to the API wi
 picks. This engine does not score them: a local solve with one raises
 `optimaru.EnterpriseOnlyError`. See
 [Enterprise constraints](docs/use-cases/README.md#enterprise-constraints).
-
-## Your own problem, in Python
-
-A problem that none of the use cases covers can be written in Python with `optimaru.modeling`
-and solved by the same engine: declare the decisions (an `AssignmentModel`, every entity takes
-a value, or a `ListModel`, elements in ordered lists), write each constraint as a function of
-one unit (a value and its entities, a list and its elements) or of the whole solution, on the
-hard, medium or soft level:
-
-```python
-from optimaru import modeling as om
-
-weights, values, capacity = [4, 3, 5, 2], [10, 7, 12, 3], 8
-model = om.AssignmentModel(entities=4, values=2)  # item -> 0 (left out) or 1 (packed)
-
-@model.constraint(level="hard")
-def capacity_cost(value, items):
-    return max(0, sum(weights[i] for i in items) - capacity) if value == 1 else 0
-
-@model.constraint(level="soft")
-def value_cost(value, items):  # a negative cost is a reward
-    return -sum(values[i] for i in items) if value == 1 else 0
-
-solution = om.solve(model, time_limit_seconds=1, random_seed=0)
-```
-
-The engine re-asks a unit constraint only for the units a move touched. A model can carry
-scenarios (sampled data), and a constraint with a risk measure (`om.expected()`,
-`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them: routing with random
-travel times by the CVaR of its lateness, for one. Python costs are slower than C++ ones
-(27 to 100 times fewer steps per second with the same moves, on a routing problem and a knapsack); a model solves single-start, on
-this machine. [`docs/modeling.md`](docs/modeling.md) is the guide.
 
 ## How it solves
 

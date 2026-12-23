@@ -71,6 +71,7 @@ Compared lexicographically: hard dominates medium dominates soft.
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._models import solve_as_request as _solve_as_request
 from .._placements import unplaced_reasons as _unplaced_reasons
 from .._solve import solve_in_place, solver_config
 from ._core import (
@@ -93,7 +94,16 @@ from ._core import (
     list_constraints,
     recommend_placements,
 )
-from .models import disruption, explain_request, recommend_request, solve_request, with_initial_solution
+from .models import (
+    RoutePlanRequest,
+    RouteSolution,
+    RoutingInput,
+    disruption,
+    explain_request,
+    recommend_request,
+    solve_request,
+    with_initial_solution,
+)
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -135,9 +145,16 @@ __all__ = [
 ]
 
 
-@_api.compiled_solve
+def _solve_model(problem, **keywords):
+    """`solve` for the problem model: the request these keywords describe, through `solve_request`."""
+    return _solve_as_request(
+        solve_request, lambda model, fields: RoutePlanRequest(model_input=model, **fields), problem, **keywords
+    )
+
+
+@_api.compiled_solve(RoutingInput, _solve_model)
 def solve(
-    plan: VehicleRoutePlan,
+    plan: "VehicleRoutePlan | RoutingInput",
     *,
     time_limit_seconds: float | None = None,
     random_seed: int | None = None,
@@ -147,8 +164,14 @@ def solve(
     on_new_best=None,
     config: SolverConfig | None = None,
     constraints=None,
-) -> VehicleRoutePlan:
+) -> "VehicleRoutePlan | RouteSolution":
     """High-level API that solves `plan` in place and returns it.
+
+    `plan` may also be the problem as a pydantic model, a `models.RoutingInput`: it is solved as
+    `solve_request` solves the request these keywords describe, and the solution comes back
+    as a new `models.RouteSolution`; the model is not changed. ``config`` then travels as the
+    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
+    no callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` becomes the base settings (`SolverConfig`; None = engine defaults,
     a 30 s budget). Explicit keyword arguments override config.
@@ -183,7 +206,7 @@ def solve(
     """
     if not isinstance(plan, VehicleRoutePlan):
         raise TypeError(
-            f"plan must be an instance of VehicleRoutePlan: {type(plan)!r} (models.solve_request solves a models.RoutePlanRequest)"
+            f"plan must be a VehicleRoutePlan or a models.RoutingInput: {type(plan)!r} (models.solve_request solves a models.RoutePlanRequest)"
         )
     cfg = solver_config(
         SolverConfig,

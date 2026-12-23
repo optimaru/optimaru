@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **`solve()` takes the pydantic problem in every use case.** In vehicle routing, pickup and
+  delivery, order picking, employee scheduling and school timetabling `solve()` took the compiled
+  problem only and a model had to be wrapped in a request for `solve_request()`. It now also
+  takes the problem model (`RoutingInput`, `PdpInput`, `SchedulingInput`, `TimetableProblemModel`;
+  in order picking the `OrderPickingRequest`, which holds the problem) and returns the response
+  model, as `solve_request()` does for the request its keywords describe. `config` travels as
+  the settings that differ from the defaults; `on_new_best` is refused for a model. With an
+  optimaru API key set, a model passed to `solve()` is solved on the API. A compiled problem is
+  solved in place as before.
+- **The README opens with the model-based quick start and with changing the rules**: picking,
+  weighting and re-levelling constraints, an objective swapped for another, a constraint used
+  twice.
 - **Vehicle routing and pickup and delivery refuse ids used twice.** A compiled plan with two
   vehicles of one id solved without complaint, and `routes()`, a map by vehicle id, then held
   one route for the two: the other route's visits were in no route of the result. Two vehicles

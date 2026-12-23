@@ -35,6 +35,7 @@ pydantic request/response models (JSON in/out) live in
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._models import solve_as_request as _solve_as_request
 from .._solve import solve_in_place, solver_config
 from ._core import (
     ConstraintInfo,
@@ -60,7 +61,7 @@ from ._core import (
     recommend_placements,
     update_shadow_variables,
 )
-from .models import disruption, solve_request, with_initial_solution
+from .models import OrderPickingRequest, OrderPickingResponse, disruption, solve_request, with_initial_solution
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -94,9 +95,16 @@ __all__ = [
 ]
 
 
-@_api.compiled_solve
+def _solve_model(problem, **keywords):
+    """`solve` for the request model: a copy with the settings these keywords give, through `solve_request`."""
+    return _solve_as_request(
+        solve_request, lambda model, fields: type(model)(**{**dict(model), **fields}), problem, **keywords
+    )
+
+
+@_api.compiled_solve(OrderPickingRequest, _solve_model)
 def solve(
-    solution: OrderPickingSolution,
+    solution: "OrderPickingSolution | OrderPickingRequest",
     *,
     time_limit_seconds: float | None = None,
     random_seed: int | None = None,
@@ -106,8 +114,15 @@ def solve(
     on_new_best=None,
     config: SolverConfig | None = None,
     constraints=None,
-) -> OrderPickingSolution:
+) -> "OrderPickingSolution | OrderPickingResponse":
     """Solve an `OrderPickingSolution` in place and return it.
+
+    `solution` may also be the problem as a pydantic model, a `models.OrderPickingRequest` (in this use case
+    the request holds the problem): it is solved as `solve_request` solves it, with the
+    settings these keywords give in place of its own, and the solution comes back as a new
+    `models.OrderPickingResponse`; the request is not changed. ``config`` then travels as the settings
+    that differ from the defaults, and ``on_new_best`` is refused (a request has no
+    callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` (a `SolverConfig`) is the base configuration; the explicit
     keyword arguments override it. ``stop_at_first_feasible`` terminates as
@@ -126,7 +141,7 @@ def solve(
     """
     if not isinstance(solution, OrderPickingSolution):
         raise TypeError(
-            f"solution must be an instance of OrderPickingSolution: {type(solution)!r} (models.solve_request solves a models.OrderPickingRequest)"
+            f"solution must be an OrderPickingSolution or a models.OrderPickingRequest, which models.solve_request solves too: {type(solution)!r}"
         )
     cfg = solver_config(
         SolverConfig,

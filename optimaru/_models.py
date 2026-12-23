@@ -297,6 +297,74 @@ class SolveRequest(StrictModel):
         self.parallel_solver_count = value
 
 
+def request_settings(
+    config=None,
+    *,
+    time_limit_seconds: float | None = None,
+    random_seed: int | None = None,
+    parallel_solver_count: int | None = None,
+    stop_at_first_feasible: bool = False,
+    full_assert: bool = False,
+    on_new_best=None,
+) -> dict[str, Any]:
+    """The `SolveRequest` fields that say what these keywords of ``solve()`` say.
+
+    Only what was given: a keyword left at its default leaves the request's field at its
+    own default. ``config`` (a compiled ``SolverConfig``) travels as the settings that
+    differ from the engine defaults: the time limit, the seed, the start count and
+    ``full_assert`` as the request's own fields, the rest as ``solver_parameters``; a
+    keyword given next to it wins, as in ``solve()``. ``on_new_best`` is refused: a
+    request has no callback.
+    """
+    if on_new_best is not None or (config is not None and config.run.on_new_best is not None):
+        raise TypeError(
+            "on_new_best is called by a solve of the compiled problem: a model is solved as a request, "
+            "which has no callback. Build the compiled problem (the models module converts a model) and solve that"
+        )
+    fields: dict[str, Any] = {}
+    if config is not None:
+        defaults = type(config)().to_dict()
+        parameters: dict[str, dict[str, Any]] = {}
+        for group, settings in config.to_dict().items():
+            for name, value in settings.items():
+                if value != defaults[group][name]:
+                    parameters.setdefault(group, {})[name] = value
+        own = {
+            "time_limit_seconds": ("stop", "time_limit_seconds"),
+            "random_seed": ("run", "random_seed"),
+            "parallel_solver_count": ("run", "parallel_solver_count"),
+            "full_assert": ("run", "full_assert"),
+        }
+        for field, (group, name) in own.items():
+            if name in parameters.get(group, {}):
+                fields[field] = parameters[group].pop(name)
+        parameters = {group: settings for group, settings in parameters.items() if settings}
+        if parameters:
+            fields["solver_parameters"] = parameters
+    if time_limit_seconds is not None:
+        fields["time_limit_seconds"] = time_limit_seconds
+    if random_seed is not None:
+        fields["random_seed"] = random_seed
+    if parallel_solver_count is not None:
+        fields["parallel_solver_count"] = parallel_solver_count
+    if stop_at_first_feasible:
+        fields["stop_at_first_feasible"] = True
+    if full_assert:
+        fields["full_assert"] = True
+    return fields
+
+
+def solve_as_request(solve_request, request_of, problem, *, constraints=None, config=None, **settings):
+    """``solve(model, ...)`` of a use case whose pydantic layer is a request: the same solve as ``solve_request``.
+
+    ``request_of(problem, fields)`` is the use case's request for the problem model with
+    the `SolveRequest` fields that ``settings`` and ``config`` say (`request_settings`).
+    Returns what ``solve_request`` returns, its response model; ``problem`` is not changed.
+    """
+    request = request_of(problem, request_settings(config, **settings))
+    return solve_request(request, constraints=constraints)
+
+
 def solve_model_request(solve, config_type, request: SolveRequest, **keywords):
     """``solve_request`` where the request wraps the use case's problem model as ``model_input``.
 

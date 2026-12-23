@@ -1,7 +1,10 @@
 # optimaru
 
-optimaru is a metaheuristic optimization engine with 24 Python models for routing,
-scheduling, timetabling and allocation. The Python wheel includes the compiled C++ solver.
+optimaru is an optimization engine in which every objective and every constraint is a plugin:
+24 Python models for routing, scheduling, timetabling and allocation, 303 constraints between
+them, and each one can be picked, weighted, moved between hard rule and preference, used twice
+or replaced by one of your own, without touching the solver. The Python wheel includes the
+compiled C++ solver.
 
 ![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)
 
@@ -24,7 +27,21 @@ pip install optimaru
 
 Requires Python 3.11+ (wheels for CPython 3.11–3.14) and pydantic 2.11+, which comes with the package. Wheels are published for Linux, macOS and Windows.
 
-Every use case has two entry points: `solve(problem, ...)` for a problem built in Python, and `solve_request(request)` for a pydantic request (JSON in, JSON out), whose settings have the names of `solve`'s keywords.
+Every use case has one entry point, `solve(model, ...)`: the model is the use case's pydantic problem (so it is JSON too) and the solution comes back as a new model.
+
+```python
+from optimaru import vehicle_routing as vrp
+from optimaru.vehicle_routing.models import DepotModel, RoutingInput, VehicleModel, VisitModel
+
+problem = RoutingInput(
+    depots=[DepotModel(id="depot", location=(37.5665, 126.9780))],
+    vehicles=[VehicleModel(id="V1", capacity=6, start_depot="depot", departure_time=7 * 3600)],
+    visits=[VisitModel(id="C0", location=(37.5700, 126.9820), demand=2, max_end_time=20 * 3600)],
+)
+solution = vrp.solve(problem, time_limit_seconds=2)   # a models.RouteSolution
+```
+
+`solve_request(request)` is the same solve for a request that carries its settings under the names of `solve`'s keywords (JSON in, JSON out). `solve` also takes the compiled engine objects and solves them in place, which the example below does: it keeps one plan and one solver and scores it several ways.
 
 ## Example: vehicle routing
 
