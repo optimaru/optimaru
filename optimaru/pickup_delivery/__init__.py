@@ -149,7 +149,7 @@ def solve(
 
     The score is on the result: ``plan.score``. `solve_request` is the same solve for
     a `models` request (JSON in, JSON out). A request the solve leaves unassigned costs medium
-    points and raises nothing: `unassigned_reasons(plan)` names the hard constraints in its way.
+    points and raises nothing: `unassigned_reasons(plan)` names the rules in its way.
 
     Two vehicles, two requests or two stops with one id are refused (ValueError): results are read by id.
     """

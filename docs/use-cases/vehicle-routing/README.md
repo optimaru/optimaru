@@ -137,7 +137,7 @@ the best, each with the constraints whose totals change; `vrp.explain_placements
 gives each routed visit the score with it unassigned and each unassigned one its best place
 and the constraints in the way. A visit in a group of several is refused and skipped: its
 group moves together. `vrp.unassigned_reasons(plan)` is the short form of that last answer,
-`{visit id: [hard constraints its best place would break]}`: a demand above every capacity
+`{visit id: [hard and medium constraints that get worse at its best place]}`: a demand above every capacity
 reads `["vehicle_capacity_cost"]`, and an empty list is a visit that fits but costs more to
 serve than to leave, or that the search had no time to place (`None`: there is no place to
 try at all, as in a plan without vehicles).

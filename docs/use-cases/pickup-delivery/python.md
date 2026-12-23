@@ -191,7 +191,7 @@ print(solution.score, solution.feasible, solution.total_driving_seconds)   # 0ha
   are read by id, so a plan with two of one id is refused with `ValueError` by every solve
   and score (the models refuse the same).
 - A request left unassigned raises nothing: `pdp.unassigned_reasons(plan)` returns, per
-  unassigned request, the hard constraints its best places would break (the short form of
+  unassigned request, the hard and medium constraints that get worse at its best places (the short form of
   `explain_placements(plan)["unplaced"]`).
 - `with_initial_solution(request, solution)` returns a new request whose solve
   starts from `solution`; see

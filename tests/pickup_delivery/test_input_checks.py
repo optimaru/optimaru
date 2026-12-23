@@ -248,3 +248,9 @@ def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
     pdp.solve(plan, config=config)
     assert plan.unassigned_delivery_ids() == ["r0"]
     assert pdp.unassigned_reasons(plan) == {"r0": ["vehicle_capacity_cost"]}
+
+
+def test_unassigned_reasons_is_none_where_there_is_no_place_to_try():
+    plan = to_plan(_input(_deliveries(1)))
+    plan.vehicles = []
+    assert pdp.unassigned_reasons(plan) == {"r0": None}

@@ -9,7 +9,7 @@
   now raise `ValueError` on every solve and score, as the models already did; a
   `VehicleRoutePlan` with two visits of one id is refused when it is made.
 - **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
-  visit or request, the hard constraints its best place would break
+  visit or request, the hard and medium constraints that get worse at its best place
   (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from
   `explain_placements`. A solve that leaves something out still raises nothing; this is the
   short way to ask why.

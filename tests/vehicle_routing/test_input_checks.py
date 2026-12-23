@@ -175,3 +175,17 @@ def test_unassigned_reasons_tells_no_place_at_all_from_nothing_in_the_way():
     locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
     plan = vrp.VehicleRoutePlan("plan", locations, [], [vrp.Visit("a", "a", 1, 1, 0, DAY, 0)])
     assert vrp.unassigned_reasons(plan) == {"a": None}
+
+
+def test_unassigned_reasons_lists_the_larger_breach_first_and_names_a_rule_picked_on_medium():
+    from optimaru.vehicle_routing.constraints import MaxEndTimeCost, UnassignedVisitsCost, VehicleCapacityCost
+
+    locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
+    # Too heavy by 4 and, with a vehicle that leaves at noon, hours late: two hard reasons.
+    visit = vrp.Visit("both", "both", 1, 5, 0, 3600, 60)
+    plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 1, 0, departure_time=12 * 3600)], [visit])
+    assert vrp.unassigned_reasons(plan) == {"both": ["max_end_time_cost", "vehicle_capacity_cost"]}
+
+    picks = [VehicleCapacityCost(level="medium"), MaxEndTimeCost(), UnassignedVisitsCost()]
+    assert vrp.unassigned_reasons(plan, picks) == {"both": ["max_end_time_cost", "vehicle_capacity_cost"]}
+    assert vrp.unassigned_reasons(plan, picks[:1] + picks[2:]) == {"both": ["vehicle_capacity_cost"]}
