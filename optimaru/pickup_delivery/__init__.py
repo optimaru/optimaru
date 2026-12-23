@@ -44,6 +44,7 @@ on) and requests it is preferred for (`TravelProfile.preferred_requests`;
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._placements import unplaced_reasons as _unplaced_reasons
 from .._solve import solve_in_place, solver_config
 from ._core import (
     AcceptorType,
@@ -72,6 +73,9 @@ from .models import disruption, solve_request, with_initial_solution
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
+# Why each unassigned one is left out (optimaru._placements), read from explain_placements.
+unassigned_reasons = _unplaced_reasons(explain_placements, __name__, "requests")
+
 __all__ = [
     "AcceptorType",
     "ConstraintInfo",
@@ -95,6 +99,7 @@ __all__ = [
     "recommend_placements",
     "solve",
     "solve_request",
+    "unassigned_reasons",
     "with_initial_solution",
 ]
 
@@ -138,7 +143,10 @@ def solve(
     constraints.
 
     The score is on the result: ``plan.score``. `solve_request` is the same solve for
-    a `models` request (JSON in, JSON out).
+    a `models` request (JSON in, JSON out). A request the solve leaves unassigned costs medium
+    points and raises nothing: `unassigned_reasons(plan)` names the hard constraints in its way.
+
+    Two vehicles, two requests or two stops with one id are refused (ValueError): results are read by id.
     """
     if not isinstance(plan, PdpRoutePlan):
         raise TypeError(

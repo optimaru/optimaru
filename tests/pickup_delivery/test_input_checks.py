@@ -216,3 +216,25 @@ def test_the_default_solve_is_the_solve_with_every_constraint_at_its_default():
     default, picked = solve_request(request), solve_request(request, constraints=get_constraints())
     assert default.score == picked.score
     assert default.routes == picked.routes
+
+
+def test_two_vehicles_with_one_id_are_refused():
+    """`routes()` is keyed by vehicle id: two vehicles named alike would fold into one entry."""
+    plan = to_plan(_input())
+    vehicles = plan.vehicles
+    vehicles[1].id = vehicles[0].id
+    plan.vehicles = vehicles
+    for call in (lambda: pdp.solve(plan, time_limit_seconds=0.1), lambda: pdp.calculate_score(plan)):
+        with pytest.raises(ValueError, match="vehicle id 'A' is used more than once"):
+            call()
+
+
+def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
+    deliveries = _deliveries(2)
+    deliveries[0] = deliveries[0].model_copy(update={"demand": 50})  # more than a vehicle carries
+    plan = to_plan(_input(deliveries))
+    config = pdp.SolverConfig()
+    config.stop.step_limit = 200
+    pdp.solve(plan, config=config)
+    assert plan.unassigned_delivery_ids() == ["r0"]
+    assert pdp.unassigned_reasons(plan) == {"r0": ["vehicle_capacity_cost"]}

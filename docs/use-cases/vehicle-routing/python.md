@@ -60,6 +60,9 @@ acceptance by default); its parameters are listed under
   profile, a visit): a plan that says otherwise is refused with `ValueError`, when it is
   made and again by every solve and score, since `plan.vehicles` can be assigned later.
   `VehicleModel` and `VisitModel` refuse the same negative values.
+- Every vehicle and every visit has an id of its own: `routes()` and every other result are
+  read by id, so a plan with two vehicles or two visits of one id is refused with
+  `ValueError` (the models refuse the same).
 - Vehicles of one depot should share its location index (`start_location_index`):
   the operators that skip equivalent idle vehicles compare indices.
 - `VehicleRoutePlan` takes one driving-seconds and one driving-meters matrix per

@@ -183,6 +183,10 @@ Output:
 [{'name': 'travel_time_cost', 'label': '', 'level': 'soft', 'before': 966, 'after': 194, 'change': -772}, {'name': 'unassigned_visits_cost', 'label': '', 'level': 'medium', 'before': 0, 'after': 10, 'change': 10}]
 ```
 
+A visit left unassigned raises nothing: it costs medium points. `vrp.unassigned_reasons(plan)`
+(and `pickup_delivery.unassigned_reasons`) returns `{id: [hard constraints in its way]}`, such
+as `{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle can carry.
+
 C1 is best where it is (a change of zero); first in the route it would cost 205 seconds more.
 The first explained visit, C2, is the one the plan gains most from dropping: taking it out saves
 772 driving seconds but leaves it unassigned (10 penalty minutes on the medium level). The rows are

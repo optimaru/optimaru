@@ -8,7 +8,9 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -184,7 +186,25 @@ void checkRequiredVehicles(const PdpRoutePlan& plan) {
 
 }  // namespace
 
+// Results are read by id (`routes()` is a map by vehicle id, a route a list of stop ids),
+// so two vehicles, two requests or two stops with one id would fold into one entry there.
+template <typename Items>
+void checkUniqueIds(const Items& items, const char* what) {
+    std::unordered_set<std::string_view> seen;
+    seen.reserve(items.size());
+    for (const auto& item : items) {
+        if (!seen.insert(item.id).second) {
+            throw std::invalid_argument(std::string(what) + " id '" + item.id +
+                                        "' is used more than once: every " + what +
+                                        " needs an id of its own");
+        }
+    }
+}
+
 void checkIndices(const PdpRoutePlan& plan) {
+    checkUniqueIds(plan.vehicles, "vehicle");
+    checkUniqueIds(plan.deliveries, "request");
+    checkUniqueIds(plan.nodes, "stop");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {

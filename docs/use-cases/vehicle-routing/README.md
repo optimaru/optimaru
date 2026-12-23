@@ -136,7 +136,10 @@ visit at every position of every route (the unassigned pool is never a candidate
 the best, each with the constraints whose totals change; `vrp.explain_placements(plan)`
 gives each routed visit the score with it unassigned and each unassigned one its best place
 and the constraints in the way. A visit in a group of several is refused and skipped: its
-group moves together. On a request, `models.recommend_request` and `models.explain_request`
+group moves together. `vrp.unassigned_reasons(plan)` is the short form of that last answer,
+`{visit id: [hard constraints its best place would break]}`: a demand above every capacity
+reads `["vehicle_capacity_cost"]`, and an empty list is a visit that fits but costs more to
+serve than to leave, or that the search had no time to place. On a request, `models.recommend_request` and `models.explain_request`
 answer the same in JSON values (see the use-case guide's "Recommend and explain
 placements").
 

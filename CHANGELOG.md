@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Vehicle routing and pickup and delivery refuse ids used twice.** A compiled plan with two
+  vehicles of one id solved without complaint, and `routes()`, a map by vehicle id, then held
+  one route for the two: the other route's visits were in no route of the result. Two vehicles
+  or two visits (two vehicles, two requests or two stops in pickup and delivery) with one id
+  now raise `ValueError` on every solve and score, as the models already did; a
+  `VehicleRoutePlan` with two visits of one id is refused when it is made.
+- **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
+  visit or request, the hard constraints its best place would break
+  (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from
+  `explain_placements`. A solve that leaves something out still raises nothing; this is the
+  one call that says why.
 - **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
 - **Employee scheduling: too few people for the shifts no longer breaks the hard rules** when
   `custom_moves.employee_unassign` is on and `unassigned_shifts_cost` is soft. The search never
