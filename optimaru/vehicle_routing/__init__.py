@@ -99,7 +99,12 @@ from .models import disruption, explain_request, recommend_request, solve_reques
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 # Why each unassigned one is left out (optimaru._placements), read from explain_placements.
-unassigned_reasons = _unplaced_reasons(explain_placements, __name__, "visits")
+unassigned_reasons = _unplaced_reasons(
+    explain_placements,
+    lambda plan: sum(len(vehicle.visit_indices) for vehicle in plan.vehicles) == len(plan.visits),
+    __name__,
+    "visits",
+)
 
 __all__ = [
     "AcceptorType",

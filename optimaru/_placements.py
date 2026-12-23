@@ -63,14 +63,18 @@ def wrap(core_of: Callable[[Any], Any], recommend: Callable[..., Any], explain: 
     return recommend_placements, explain_placements
 
 
-def unplaced_reasons(explain: Callable[..., Any], module: str, what: str):
+def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bool], module: str, what: str):
     """``unassigned_reasons`` of a use case with an unassigned pool: why each one is left out.
 
-    ``explain`` is the package's ``explain_placements``, ``module`` the package the function
-    is documented in and ``what`` the plural of what its ids name ("visits", "requests").
+    ``explain`` is the package's ``explain_placements``, ``all_placed(plan)`` says whether
+    every element is in a list (then there is nothing to explain, and the rows of the placed
+    ones are not computed for nothing), ``module`` is the package the function is documented
+    in and ``what`` the plural of what its ids name ("visits", "requests").
     """
 
     def unassigned_reasons(plan, constraints=None) -> dict[str, list[str]]:
+        if all_placed(plan):
+            return {}
         rows = explain(plan, constraints=constraints)["unplaced"]
         return {
             row["id"]: [c["name"] for c in row["constraints"] if c["level"] == "hard" and c["change"] > 0]

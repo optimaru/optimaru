@@ -202,7 +202,8 @@ private:
 // endLocationIndex a location or -1; every stop's locationIndex names a
 // location and its deliveryIndex a request; every request's two stop indices,
 // every route, every pinned list and the unassigned pool hold stop indices of
-// the plan. Throws std::invalid_argument otherwise. O(stops + vehicles +
+// the plan. Every vehicle, request and stop has an id of its own: results are
+// read by id. Throws std::invalid_argument otherwise. O(stops + vehicles +
 // locations per profile), once per solve or score: checkProfileRequestIndices
 // runs it first, so it runs wherever that does.
 void checkIndices(const PdpRoutePlan& plan);

@@ -74,7 +74,12 @@ from .models import disruption, solve_request, with_initial_solution
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
 # Why each unassigned one is left out (optimaru._placements), read from explain_placements.
-unassigned_reasons = _unplaced_reasons(explain_placements, __name__, "requests")
+unassigned_reasons = _unplaced_reasons(
+    explain_placements,
+    lambda plan: sum(len(vehicle.node_indices) for vehicle in plan.vehicles) == len(plan.nodes),
+    __name__,
+    "requests",
+)
 
 __all__ = [
     "AcceptorType",

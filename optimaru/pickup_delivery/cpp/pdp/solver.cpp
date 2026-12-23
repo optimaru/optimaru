@@ -186,9 +186,9 @@ void checkRequiredVehicles(const PdpRoutePlan& plan) {
 }  // namespace
 
 void checkIndices(const PdpRoutePlan& plan) {
-    optimaru::requireUniqueIds(plan.vehicles, "vehicle");
-    optimaru::requireUniqueIds(plan.deliveries, "request");
-    optimaru::requireUniqueIds(plan.nodes, "stop");
+    optimaru::require_unique_ids(plan.vehicles, "vehicle");
+    optimaru::require_unique_ids(plan.deliveries, "request");
+    optimaru::require_unique_ids(plan.nodes, "stop");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {

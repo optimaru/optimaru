@@ -16,7 +16,7 @@ namespace optimaru {
 // holds would be in no result. `items` is any range of objects with a std::string `id`;
 // `what` names one of them in the message ("vehicle", "visit").
 template <typename Items>
-void requireUniqueIds(const Items& items, const char* what) {
+void require_unique_ids(const Items& items, const char* what) {
     std::unordered_set<std::string_view> seen;
     seen.reserve(items.size());
     for (const auto& item : items) {

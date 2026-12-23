@@ -599,7 +599,7 @@ core/optimaru/
 ├── utils/                        what the folders above share
 │   ├── random.hpp                random_index, and seeded draws that match on
 │   │                             every standard library
-│   ├── unique_ids.hpp            requireUniqueIds: an input check for results read by id
+│   ├── unique_ids.hpp            require_unique_ids: an input check for results read by id
 │   └── worker_threads.hpp        thread start-up / shutdown for parallel pools
 ├── python/                       pybind11 helpers: constraint specs ->
 │                                 ConstraintAssembly, constraint_info(),

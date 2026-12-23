@@ -141,8 +141,8 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
 }
 
 void checkIndicesAndQuantities(const VehicleRoutePlan& plan) {
-    optimaru::requireUniqueIds(plan.vehicles, "vehicle");
-    optimaru::requireUniqueIds(plan.visits, "visit");
+    optimaru::require_unique_ids(plan.vehicles, "vehicle");
+    optimaru::require_unique_ids(plan.visits, "visit");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {
