@@ -12,6 +12,7 @@ import pytest
 
 import optimaru.employee_scheduling as es
 from optimaru.employee_scheduling.constraints import get_constraints
+from optimaru.employee_scheduling.models import ScheduleRequest, solve_request
 
 from ._reference import REFERENCE_SCORE, reference_schedule
 

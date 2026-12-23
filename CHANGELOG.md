@@ -7,8 +7,8 @@
   `custom_moves.employee_unassign` the search never emptied the last assigned shift of a day and
   location, so a shift for one person was always filled, even when only a hard violation could fill
   it. While somebody has a hard violation, one unassign step in twenty now empties a shift of such
-  an employee, the last one of its group included. With the option off, or while nobody has a hard violation, nothing
-  changes.
+  an employee, the last one of its group included. Nothing changes with the option off, or while
+  nobody has a hard violation.
 
 ## 0.20.0
 
