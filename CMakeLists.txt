@@ -66,6 +66,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_executable(kempe_chain_test tests/engine/kempe_chain_test.cpp)
         target_link_libraries(kempe_chain_test PRIVATE optimaru Threads::Threads)
         target_compile_options(kempe_chain_test PRIVATE -Wall -Wextra)
+        # A build's own run settings, with a pretend build's header on the include path.
+        add_executable(run_extension_test tests/engine/run_extension_test.cpp)
+        target_include_directories(run_extension_test PRIVATE tests/engine/run_extension
+                                   optimaru/food_packaging/cpp)
+        target_link_libraries(run_extension_test PRIVATE optimaru)
+        target_compile_options(run_extension_test PRIVATE -Wall -Wextra)
 
         # The step-by-step example of docs/extending-step-by-step.md: built and
         # checked with the engine tests so that its code keeps compiling.
@@ -79,6 +85,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_test(NAME disruption_test COMMAND disruption_test)
         add_test(NAME placement_analysis_test COMMAND placement_analysis_test)
         add_test(NAME kempe_chain_test COMMAND kempe_chain_test)
+        add_test(NAME run_extension_test COMMAND run_extension_test)
         add_test(NAME extending_tutorial COMMAND extending_tutorial)
     endif()
 

@@ -82,6 +82,12 @@ public:
                 optimaru::ConstructionPortfolioMode::Off;
         double construction_portfolio_seconds = 0.0;
 
+#ifdef OPTIMARU_EXT_RUN
+        // The build's own run settings (SolverConfigBase::extension), which
+        // settings_from() passes on to every leg.
+        optimaru::ext::RunExtension extension;
+#endif
+
         // Independent parallel starts (the engine's multi-start) per leg:
         // each worker receives seed + i and the leg's full budget; the
         // best solution wins.

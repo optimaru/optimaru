@@ -39,8 +39,8 @@
 
 // Extension point: a build may put `optimaru/ext/python_config.hpp` on the
 // include path. Its ext::bind_config(cls) binds the build's own settings at the
-// end of bind_solver_config, for a Config on SolverConfigBase (see optimaru/settings.hpp for the
-// C++ side, and
+// end of bind_solver_config, for a Config that carries the build's run settings (see
+// optimaru/settings.hpp for the C++ side, and
 // `_optimaru_fields` in optimaru/_config.py for their groups). This repository
 // has no such header.
 #if __has_include("optimaru/ext/python_config.hpp")
@@ -382,7 +382,7 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                 });
     }
 #ifdef OPTIMARU_EXT_PYTHON_CONFIG
-    if constexpr (optimaru::detail::HasSolverConfigBase<Config>::value) {
+    if constexpr (optimaru::detail::HasRunExtension<Config>::value) {
         ext::bind_config(cls);  // only a Config that carries a RunExtension
     }
 #endif
