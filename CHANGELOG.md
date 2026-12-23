@@ -33,6 +33,14 @@
   unassign step in twenty now empties a shift of such an employee, the last one of its group
   included. Nothing changes with the option off, or while nobody has a hard violation.
 
+- **Employee scheduling searches faster with constraints scoped to some shifts and on large
+  rosters.** A constraint with `shift_indices` priced every move by counting the employee's whole
+  row again; it now keeps the delta of the constraint it scopes. The list of nearby shifts, built
+  at the start of a solve, no longer compares every pair of shifts, so a long roster no longer
+  starts its search late (and overruns a short time limit). In the engine a use case whose
+  nearby distance is the difference of two numbers sets
+  `settings.selection.nearby.position` for the same lists.
+
 ## 0.20.0
 
 Every use case has one scoring path: a solve without constraints runs on the same constraint

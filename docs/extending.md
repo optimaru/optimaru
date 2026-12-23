@@ -329,7 +329,9 @@ unassigned entities to keep, and must not propose a pinned entity):
 For the sequence shape, `ctx.element_list[e]` and `ctx.element_position[e]` tell
 you where element `e` currently is (`-1` = unassigned), and `ctx.nearby` holds
 the k-nearest-neighbour lists when the use case configures
-`settings.selection.nearby.distance`.
+`settings.selection.nearby.distance` (or `.position`, one number per entity, when the
+distance is the difference of two numbers such as start times: the same lists, built without
+comparing every pair).
 
 ### 2. Register it
 

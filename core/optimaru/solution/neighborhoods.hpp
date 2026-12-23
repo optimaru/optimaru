@@ -16,8 +16,8 @@ namespace optimaru {
 // Neighborhoods
 // ---------------------------------------------------------------------------
 // Precomputed k-nearest-neighbor lists for nearby selection (a
-// domain-provided distance). Built once at solve start from the domain-provided
-// Settings::selection.nearby.distance; used to bias move selection toward pairs
+// domain-provided distance or position). Built once at solve start from
+// Settings::selection.nearby; used to bias move selection toward pairs
 // that are close to each other (a distant relocate/swap is almost never an
 // improvement on spatial problems) and to drive the LNS related-ruin operator.
 class Neighborhoods {
@@ -38,8 +38,9 @@ public:
         }
     }
 
-    // The lists build() makes for the distance |position(i) - position(j)|, without comparing every
-    // pair: O(n log n + n k), where build() takes O(n^2).
+    // The lists build() makes for the distance |position(i) - position(j)| (positions finite),
+    // without comparing every pair: O(n log n + n k) with few entities at one distance, where
+    // build() takes O(n^2) always.
     void build_on_line(int n, int k, const std::function<double(int)>& position) {
         neighbors_.assign(n, {});
         if (n < 2) return;
@@ -56,7 +57,7 @@ public:
             while (near.size() < keep) {
                 const double before = left > 0 ? line[at].first - line[left - 1].first : 0.0;
                 const double after = right < line.size() ? line[right].first - line[at].first : 0.0;
-                const double distance = left == 0                ? after
+                const double distance = left == 0              ? after
                                         : right == line.size() ? before
                                                                : std::min(before, after);
                 // Equal distances go by index, as in build().
