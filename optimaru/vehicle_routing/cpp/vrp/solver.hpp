@@ -312,7 +312,8 @@ void checkProfileVisits(const VehicleRoutePlan& plan);
 // and no unassignedPenaltyMinutes below -1 (kUnassignedPenaltyAuto): the
 // lateness previews take a route's finish time as its latest, which a negative
 // service duration breaks, and a negative penalty would reward leaving a visit
-// out. Throws std::invalid_argument otherwise. O(visits + vehicles + locations
+// out. Every vehicle and every visit has an id of its own: results are read by
+// id. Throws std::invalid_argument otherwise. O(visits + vehicles + locations
 // per profile), once per solve or score: checkSchedulesAndLoads runs it first,
 // so it runs wherever that does.
 void checkIndicesAndQuantities(const VehicleRoutePlan& plan);

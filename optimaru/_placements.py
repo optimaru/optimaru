@@ -13,7 +13,7 @@ docs/use-cases/README.md ("Recommend and explain placements").
 from collections.abc import Callable
 from typing import Any
 
-__all__ = ["EXPLAIN_DOC", "RECOMMEND_DOC", "as_json", "wrap"]
+__all__ = ["EXPLAIN_DOC", "RECOMMEND_DOC", "as_json", "unplaced_reasons", "wrap"]
 
 RECOMMEND_DOC = """The best ``top`` places for one element or entity, best first. Read-only.
 
@@ -61,6 +61,52 @@ def wrap(core_of: Callable[[Any], Any], recommend: Callable[..., Any], explain: 
     explain_placements.__doc__ = EXPLAIN_DOC
     recommend_placements.__module__ = explain_placements.__module__ = module
     return recommend_placements, explain_placements
+
+
+def _level(row: dict[str, Any], name: str) -> str:
+    """The level of the constraint `name` in an explain row."""
+    return next(c["level"] for c in row["constraints"] if c["name"] == name)
+
+
+def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bool], module: str, what: str):
+    """``unassigned_reasons`` of a use case with an unassigned pool: why each one is left out.
+
+    ``explain`` is the package's ``explain_placements``, ``all_placed(plan)`` says whether
+    every element is in a list (then there is nothing to explain, and the rows of the placed
+    ones are not computed for nothing), ``module`` is the package the function is documented
+    in and ``what`` the plural of what its ids name ("visits", "requests").
+    """
+
+    def unassigned_reasons(plan, constraints=None) -> dict[str, list[str] | None]:
+        if all_placed(plan):
+            return {}
+        rows = explain(plan, constraints=constraints)["unplaced"]
+        return {
+            # No score: no place was found at all, which is another answer than "nothing in the way".
+            row["id"]: None
+            if row["score"] is None
+            else [name for name in row["blocked_by"] if _level(row, name) != "soft"]
+            for row in rows
+        }
+
+    unassigned_reasons.__doc__ = f"""Why each unassigned one of the {what} is left out: the rules in its way.
+
+    ``{{id: [constraint name, ...]}}`` over the unassigned {what} of a solved (or partial) plan:
+    the hard and medium constraints that get worse at its best place, the hardest and the
+    largest first, as `explain_placements` finds them (the hard and medium part of the
+    ``"blocked_by"`` of its ``"unplaced"`` rows, which also carry that place and the amounts).
+    A demand above every capacity reads ``["vehicle_capacity_cost"]``, a window no vehicle
+    reaches in time ``["max_end_time_cost"]``; a rule picked on the medium level is named
+    too, since it is what the unassigned penalty is weighed against. An empty list means only
+    soft costs stand against it: it fits, and it costs more to serve than to leave, or the
+    search stopped before it was placed. None means there is no place to try at all (a plan
+    without vehicles, say). One of a group of several is not listed: its group moves together
+    (`explain_placements` names it under ``"skipped"``). Read-only; ``constraints`` as for
+    ``solve``. It runs the whole of `explain_placements`, so on a large plan it costs what
+    that costs.
+    """
+    unassigned_reasons.__module__ = module
+    return unassigned_reasons
 
 
 def as_json(value: Any) -> Any:

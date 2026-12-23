@@ -23,6 +23,7 @@
 #include "optimaru/settings.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 // A build's own moves (docs/extending.md, "A build's own moves"): its header
 // registers a MoveExtension for this use case's solution type, which every engine
@@ -185,6 +186,9 @@ void checkRequiredVehicles(const PdpRoutePlan& plan) {
 }  // namespace
 
 void checkIndices(const PdpRoutePlan& plan) {
+    optimaru::require_unique_ids(plan.vehicles, "vehicle");
+    optimaru::require_unique_ids(plan.deliveries, "request");
+    optimaru::require_unique_ids(plan.nodes, "stop");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {

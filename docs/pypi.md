@@ -189,6 +189,11 @@ The first explained visit, C2, is the one the plan gains most from dropping: tak
 keyed by the use case's ids. The use-case guide's "Recommend and explain placements" has the row
 shapes and what each use case places.
 
+A visit left unassigned raises nothing: it costs medium points. `vrp.unassigned_reasons(plan)`
+(and `pickup_delivery.unassigned_reasons`) returns, per unassigned id, the hard and medium
+rules that get worse at its best place: `{"C2": ["vehicle_capacity_cost"]}`, for example, had
+C2's demand been more than any vehicle carries.
+
 ## The optimaru API
 
 The optimaru API is the Enterprise edition: this engine as a hosted service. Its solve

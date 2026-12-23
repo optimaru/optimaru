@@ -135,6 +135,10 @@ request, not a stop: every pair of positions in one vehicle with the pickup befo
 dropoff (`"positions"` holds both). `pdp.explain_placements(plan)` takes each assigned request
 out as a whole, and gives each unassigned one its best pair of places and the constraints in
 the way. A request in a group of several is refused and skipped: its group moves together.
+`pdp.unassigned_reasons(plan)` is the short form of that last answer,
+`{request id: [hard and medium constraints that get worse at its best places]}`; an empty list is a request
+that fits but costs more to serve than to leave, or that the search had no time to place
+(`None`: there is no place to try at all, as in a plan without vehicles).
 
 `squared_order_age_cost` is the squared order age, not lateness past a due time.
 `max_end_time_cost` bounds a request's service end, `vehicle_max_end_time_cost` a

@@ -132,3 +132,60 @@ def test_a_valid_plan_still_solves_after_its_vehicles_are_assigned():
     vrp.Solver(_steps()).solve(plan)
     assert plan.score.is_feasible()
     assert sorted(plan.routes()["A"] + plan.unassigned_visit_ids()) == ["v0", "v1", "v2"]
+
+
+@pytest.mark.parametrize(
+    "call", [lambda plan: vrp.solve(plan, config=_steps(1)), vrp.calculate_score, vrp.explain_placements]
+)
+def test_two_vehicles_with_one_id_are_refused(call):
+    """`routes()` is keyed by vehicle id: two vehicles named alike used to fold into one entry, losing a route."""
+    plan = _plan()
+    plan.vehicles = [vrp.Vehicle("A", 10, 0), vrp.Vehicle("A", 10, 0)]
+    with pytest.raises(ValueError, match="vehicle id 'A' is used more than once"):
+        call(plan)
+
+
+def test_a_plan_with_two_visits_of_one_id_is_refused_when_it_is_made():
+    locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
+    visits = [vrp.Visit("v0", "first", 1, 1, 0, DAY, 0), vrp.Visit("v0", "second", 1, 1, 0, DAY, 0)]
+    with pytest.raises(ValueError, match="visit id 'v0' is used more than once"):
+        vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 10, 0)], visits)
+
+
+def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
+    locations = [vrp.Location(37.5, 127.0)] + [vrp.Location(37.5, 127.0 + 0.01 * (i + 1)) for i in range(3)]
+    visits = [
+        vrp.Visit("heavy", "heavy", 1, 5, 0, DAY, 60),  # more than the vehicle carries
+        vrp.Visit("early", "early", 2, 1, 0, 3600, 60),  # closed before the vehicle leaves
+        vrp.Visit("fine", "fine", 3, 1, 0, DAY, 60),
+    ]
+    plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 2, 0, departure_time=12 * 3600)], visits)
+    vrp.solve(plan, config=_steps())
+    assert plan.routes() == {"A": ["fine"]}
+    assert vrp.unassigned_reasons(plan) == {"heavy": ["vehicle_capacity_cost"], "early": ["max_end_time_cost"]}
+
+    # Nothing in the way: a visit that fits and is not routed yet has no hard reason.
+    plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 2, 0)], visits[2:])
+    assert vrp.unassigned_reasons(plan) == {"fine": []}
+    vrp.solve(plan, config=_steps())
+    assert vrp.unassigned_reasons(plan) == {}
+
+
+def test_unassigned_reasons_tells_no_place_at_all_from_nothing_in_the_way():
+    locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
+    plan = vrp.VehicleRoutePlan("plan", locations, [], [vrp.Visit("a", "a", 1, 1, 0, DAY, 0)])
+    assert vrp.unassigned_reasons(plan) == {"a": None}
+
+
+def test_unassigned_reasons_lists_the_larger_breach_first_and_names_a_rule_picked_on_medium():
+    from optimaru.vehicle_routing.constraints import MaxEndTimeCost, UnassignedVisitsCost, VehicleCapacityCost
+
+    locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
+    # Too heavy by 4 and, with a vehicle that leaves at noon, hours late: two hard reasons.
+    visit = vrp.Visit("both", "both", 1, 5, 0, 3600, 60)
+    plan = vrp.VehicleRoutePlan("plan", locations, [vrp.Vehicle("A", 1, 0, departure_time=12 * 3600)], [visit])
+    assert vrp.unassigned_reasons(plan) == {"both": ["max_end_time_cost", "vehicle_capacity_cost"]}
+
+    picks = [VehicleCapacityCost(level="medium"), MaxEndTimeCost(), UnassignedVisitsCost()]
+    assert vrp.unassigned_reasons(plan, picks) == {"both": ["max_end_time_cost", "vehicle_capacity_cost"]}
+    assert vrp.unassigned_reasons(plan, picks[:1] + picks[2:]) == {"both": ["vehicle_capacity_cost"]}

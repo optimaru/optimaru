@@ -216,3 +216,41 @@ def test_the_default_solve_is_the_solve_with_every_constraint_at_its_default():
     default, picked = solve_request(request), solve_request(request, constraints=get_constraints())
     assert default.score == picked.score
     assert default.routes == picked.routes
+
+
+@pytest.mark.parametrize(
+    "items, what, shared",
+    [("vehicles", "vehicle", "A"), ("deliveries", "request", "r0"), ("nodes", "stop", "p0")],
+)
+def test_two_vehicles_requests_or_stops_with_one_id_are_refused(items, what, shared):
+    """Results are read by id: `routes()` is keyed by vehicle id, a route lists stop ids."""
+    plan = to_plan(_input())
+    changed = getattr(plan, items)
+    changed[1].id = changed[0].id
+    if items == "vehicles":  # a copy; requests and stops are the plan's own objects
+        plan.vehicles = changed
+    assert [item.id for item in getattr(plan, items)][:2] == [shared, shared]
+    for call in (
+        lambda: pdp.solve(plan, time_limit_seconds=0.1),
+        lambda: pdp.calculate_score(plan),
+        lambda: pdp.explain_placements(plan),
+    ):
+        with pytest.raises(ValueError, match=f"{what} id '{shared}' is used more than once"):
+            call()
+
+
+def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
+    deliveries = _deliveries(2)
+    deliveries[0] = deliveries[0].model_copy(update={"demand": 50})  # more than a vehicle carries
+    plan = to_plan(_input(deliveries))
+    config = pdp.SolverConfig()
+    config.stop.step_limit = 200
+    pdp.solve(plan, config=config)
+    assert plan.unassigned_delivery_ids() == ["r0"]
+    assert pdp.unassigned_reasons(plan) == {"r0": ["vehicle_capacity_cost"]}
+
+
+def test_unassigned_reasons_is_none_where_there_is_no_place_to_try():
+    plan = to_plan(_input(_deliveries(1)))
+    plan.vehicles = []
+    assert pdp.unassigned_reasons(plan) == {"r0": None}

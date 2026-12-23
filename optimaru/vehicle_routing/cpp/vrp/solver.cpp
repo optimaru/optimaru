@@ -13,6 +13,7 @@
 
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 #include "vrp/constraints.hpp"
 #include "vrp/model/nearby.hpp"
 #include "vrp/move/custom/group_moves.hpp"
@@ -140,6 +141,8 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
 }
 
 void checkIndicesAndQuantities(const VehicleRoutePlan& plan) {
+    optimaru::require_unique_ids(plan.vehicles, "vehicle");
+    optimaru::require_unique_ids(plan.visits, "visit");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {

@@ -71,6 +71,7 @@ Compared lexicographically: hard dominates medium dominates soft.
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._placements import unplaced_reasons as _unplaced_reasons
 from .._solve import solve_in_place, solver_config
 from ._core import (
     AcceptorType,
@@ -97,6 +98,14 @@ from .models import disruption, explain_request, recommend_request, solve_reques
 # The settings by stage of the solve (optimaru._config): config.stop, config.perturbation, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
 
+# Why each unassigned one is left out (optimaru._placements), read from explain_placements.
+unassigned_reasons = _unplaced_reasons(
+    explain_placements,
+    lambda plan: sum(len(vehicle.visit_indices) for vehicle in plan.vehicles) == len(plan.visits),
+    __name__,
+    "visits",
+)
+
 __all__ = [
     "AcceptorType",
     "Break",
@@ -121,6 +130,7 @@ __all__ = [
     "recommend_request",
     "solve",
     "solve_request",
+    "unassigned_reasons",
     "with_initial_solution",
 ]
 
@@ -166,7 +176,10 @@ def solve(
     the list (ValueError otherwise).
 
     The score is on the result: ``plan.score``. `solve_request` is the same solve for
-    a `models` request (JSON in, JSON out).
+    a `models` request (JSON in, JSON out). A visit the solve leaves unassigned costs medium
+    points and raises nothing: `unassigned_reasons(plan)` names the rules in its way.
+
+    Two vehicles or two visits with one id are refused (ValueError): results are read by id.
     """
     if not isinstance(plan, VehicleRoutePlan):
         raise TypeError(
