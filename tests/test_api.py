@@ -5,6 +5,7 @@ way the hosted API does, so what the client sends is checked against what a serv
 """
 
 import importlib
+import inspect
 import re
 import socket
 
@@ -489,21 +490,57 @@ def test_solve_of_the_problem_model_sends_config_values_as_json_carries_them(api
     assert module.solve(problem, time_limit_seconds=0.2, config=config).feasible
 
 
-def test_solve_of_an_order_picking_request_adds_config_to_its_own_parameters():
+def test_solve_of_an_order_picking_request_adds_config_to_its_own_parameters(monkeypatch):
     module = use_case_module("order_picking")
     request = request_of("order-picking").model_copy(update={"solver_parameters": {"stop": {"step_limit": 80}}})
     config = module.SolverConfig()
     config.perturbation.min_ruin_fraction = 0.2
     seen = {}
     solve_request = module.solve_request
-    try:
-        module.solve_request = lambda sent, constraints=None: seen.setdefault("request", sent) and solve_request(sent)
-        module.solve(request, config=config)
-    finally:
-        module.solve_request = solve_request
+
+    def spy(sent, constraints=None):
+        seen["request"] = sent
+        return solve_request(sent, constraints=constraints)
+
+    monkeypatch.setattr(module, "solve_request", spy)
+    module.solve(request, config=config)
     assert seen["request"].solver_parameters == {"stop": {"step_limit": 80}, "perturbation": {"min_ruin_fraction": 0.2}}
     with pytest.raises(ValueError):
         module.solve(request, time_limit_seconds=-1)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_takes_the_problem_model_by_its_name_and_every_shared_keyword(api, slug):
+    module = use_case_module(package_of(slug))
+    problem, _ = problem_model_of(slug)
+    name = next(iter(inspect.signature(module.solve).parameters))
+
+    module.solve(
+        **{name: problem}, time_limit_seconds=3, parallel_solver_count=2, stop_at_first_feasible=True, full_assert=True
+    )
+
+    (created,) = api.created()
+    request = created.body["request"]
+    assert (request["parallel_solver_count"], request["stop_at_first_feasible"], request["full_assert"]) == (
+        2,
+        True,
+        True,
+    )
+
+
+def test_solve_of_the_problem_model_refuses_what_a_request_cannot_carry():
+    module = use_case_module("vehicle_routing")
+    problem, _ = problem_model_of("vehicle-routing")
+    config = module.SolverConfig()
+    config.run.on_new_best = lambda step, score: None
+    with pytest.raises(TypeError, match="on_new_best"):
+        module.solve(problem, config=config)
+    # A score with a float level can hold a target JSON cannot carry (order picking's is one).
+    module = use_case_module("order_picking")
+    config = module.SolverConfig()
+    config.stop.target_score = (-5, float("-inf"))
+    with pytest.raises(ValueError, match="stop_at_first_feasible"):
+        module.solve(request_of("order-picking"), config=config)
 
 
 @pytest.mark.parametrize("slug", REQUEST_USE_CASES)

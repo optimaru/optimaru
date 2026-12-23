@@ -131,7 +131,8 @@ def solve(
     the request holds the problem): it is solved as `solve_request` solves it, with the
     settings these keywords give in place of its own, and the solution comes back as a new
     `models.OrderPickingResponse`; the request is not changed. ``config`` then travels as the settings
-    that differ from the defaults (on top of the request's own ``solver_parameters``, group by group), and ``on_new_best`` is refused (a request has no
+    that differ from the defaults (on top of the request's own ``solver_parameters``, group by group; a config value equal to
+    the default does not replace what the request says: the keyword does), and ``on_new_best`` is refused (a request has no
     callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` (a `SolverConfig`) is the base configuration; the explicit

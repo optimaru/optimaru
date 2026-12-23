@@ -18,6 +18,7 @@ request with ``models.solve_request(request, ...)``. A request carries the setti
 one solve under the names of ``solve``'s keywords (`SolveRequest`).
 """
 
+import math
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
@@ -330,12 +331,11 @@ def request_settings(
         for group, settings in config.to_dict().items():
             for name, value in settings.items():
                 if value != defaults[group][name]:
-                    parameters.setdefault(group, {})[name] = _parameter_value(value)
-        target = parameters.get("stop", {}).get("target_score")
-        if target is not None and _is_first_feasible(target):
-            # The limit stop_at_first_feasible sets: said by the request's own field, which JSON can carry.
-            del parameters["stop"]["target_score"]
-            fields["stop_at_first_feasible"] = True
+                    if (group, name) == ("stop", "target_score") and _is_first_feasible(value):
+                        # The limit stop_at_first_feasible sets: said by the request's own field.
+                        fields["stop_at_first_feasible"] = True
+                    else:
+                        parameters.setdefault(group, {})[name] = _parameter_value(value)
         own = {
             "time_limit_seconds": ("stop", "time_limit_seconds"),
             "random_seed": ("run", "random_seed"),
@@ -366,13 +366,19 @@ def _parameter_value(value: Any) -> Any:
     if hasattr(type(value), "__members__"):
         return value.name
     if isinstance(value, tuple):
-        return list(value)
+        return [_parameter_value(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(
+            f"a SolverConfig value of {value} cannot be a request's solver parameter, which is JSON: "
+            "solve the compiled problem with this config (to stop at the first feasible solution, "
+            "pass stop_at_first_feasible=True)"
+        )
     return value
 
 
 def _is_first_feasible(target: list) -> bool:
     """Whether a ``stop.target_score`` is hard 0 with no floor below it (minus infinity, or the lowest integer)."""
-    return target[0] == 0 and all(level <= -(2**63) for level in target[1:])
+    return len(target) > 1 and target[0] == 0 and all(level <= -(2**63) for level in target[1:])
 
 
 def solve_as_request(solve_request, request_of, problem, *, constraints=None, config=None, **settings):

@@ -937,10 +937,12 @@ def compiled_solve(model: type, through: Callable[..., Any]) -> Callable[[Callab
         import inspect
 
         signature = inspect.signature(solve)
+        problem_name = next(iter(signature.parameters))  # the problem may be passed by its name
 
         @functools.wraps(solve)
         def solve_compiled_or_model(*args: _P.args, **keywords: _P.kwargs) -> _R:
-            if args and isinstance(args[0], model):
+            first = args[0] if args else keywords.get(problem_name)
+            if isinstance(first, model):
                 problem, rest = _bound(solve, signature, args, keywords)
                 return through(problem, **rest)
             if _api_on():
