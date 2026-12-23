@@ -8,13 +8,12 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <string_view>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 #include "vrp/constraints.hpp"
 #include "vrp/model/nearby.hpp"
 #include "vrp/move/custom/group_moves.hpp"
@@ -141,24 +140,9 @@ void checkProfileVisits(const VehicleRoutePlan& plan) {
     }
 }
 
-// Results are read by id (`routes()` is a map by vehicle id, a route a list of visit ids),
-// so two vehicles or two visits with one id would fold into one entry there.
-template <typename Items>
-void checkUniqueIds(const Items& items, const char* what) {
-    std::unordered_set<std::string_view> seen;
-    seen.reserve(items.size());
-    for (const auto& item : items) {
-        if (!seen.insert(item.id).second) {
-            throw std::invalid_argument(std::string(what) + " id '" + item.id +
-                                        "' is used more than once: every " + what +
-                                        " needs an id of its own");
-        }
-    }
-}
-
 void checkIndicesAndQuantities(const VehicleRoutePlan& plan) {
-    checkUniqueIds(plan.vehicles, "vehicle");
-    checkUniqueIds(plan.visits, "visit");
+    optimaru::requireUniqueIds(plan.vehicles, "vehicle");
+    optimaru::requireUniqueIds(plan.visits, "visit");
     const std::size_t locations = plan.locations.size();
     const std::size_t profiles = plan.durationMatrices.size();
     if (profiles == 0 || plan.distanceMatrices.size() != profiles) {

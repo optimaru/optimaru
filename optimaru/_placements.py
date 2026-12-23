@@ -85,7 +85,8 @@ def unplaced_reasons(explain: Callable[..., Any], module: str, what: str):
     every capacity reads ``["vehicle_capacity_cost"]``, a window no vehicle reaches in time
     ``["max_end_time_cost"]``. An empty list means no hard rule keeps it out: it fits, and it
     costs more to serve than to leave (its unassigned penalty against the soft costs), or the
-    search stopped before it was placed. One of a group of several is not listed: its group
+    search stopped before it was placed. A constraint picked on a softer level is not named,
+    whatever it costs. One of a group of several is not listed: its group
     moves together (`explain_placements` names it under ``"skipped"``). Read-only;
     ``constraints`` as for ``solve``.
     """

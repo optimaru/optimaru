@@ -218,14 +218,24 @@ def test_the_default_solve_is_the_solve_with_every_constraint_at_its_default():
     assert default.routes == picked.routes
 
 
-def test_two_vehicles_with_one_id_are_refused():
-    """`routes()` is keyed by vehicle id: two vehicles named alike would fold into one entry."""
+@pytest.mark.parametrize(
+    "items, what, shared",
+    [("vehicles", "vehicle", "A"), ("deliveries", "request", "r0"), ("nodes", "stop", "p0")],
+)
+def test_two_vehicles_requests_or_stops_with_one_id_are_refused(items, what, shared):
+    """Results are read by id: `routes()` is keyed by vehicle id, a route lists stop ids."""
     plan = to_plan(_input())
-    vehicles = plan.vehicles
-    vehicles[1].id = vehicles[0].id
-    plan.vehicles = vehicles
-    for call in (lambda: pdp.solve(plan, time_limit_seconds=0.1), lambda: pdp.calculate_score(plan)):
-        with pytest.raises(ValueError, match="vehicle id 'A' is used more than once"):
+    changed = getattr(plan, items)
+    changed[1].id = changed[0].id
+    if items == "vehicles":  # a copy; requests and stops are the plan's own objects
+        plan.vehicles = changed
+    assert [item.id for item in getattr(plan, items)][:2] == [shared, shared]
+    for call in (
+        lambda: pdp.solve(plan, time_limit_seconds=0.1),
+        lambda: pdp.calculate_score(plan),
+        lambda: pdp.explain_placements(plan),
+    ):
+        with pytest.raises(ValueError, match=f"{what} id '{shared}' is used more than once"):
             call()
 
 

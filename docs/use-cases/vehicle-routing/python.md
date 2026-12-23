@@ -177,6 +177,8 @@ explain_request(seeded)                 # each routed visit unassigned; each una
 
 `recommend_placements` and `explain_placements` answer the same on a compiled plan, with the
 `Score` objects (see the use-case guide's "Recommend and explain placements").
+`unassigned_reasons(plan)` is the short form for the visits left out: per unassigned visit,
+the hard constraints its best place would break.
 
 ### Depots and travel profiles
 

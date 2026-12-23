@@ -187,6 +187,12 @@ print(solution.score, solution.feasible, solution.total_driving_seconds)   # 0ha
   ride the vehicle it must. A compiled plan that says so is refused by every solve, and
   so is one whose indices (locations, profiles, stops, requests) name nothing the plan
   has, by every solve and score.
+- Every vehicle, request and stop has an id of its own: `routes()` and every other result
+  are read by id, so a plan with two of one id is refused with `ValueError` by every solve
+  and score (the models refuse the same).
+- A request left unassigned raises nothing: `pdp.unassigned_reasons(plan)` returns, per
+  unassigned request, the hard constraints its best places would break (the short form of
+  `explain_placements(plan)["unplaced"]`).
 - `with_initial_solution(request, solution)` returns a new request whose solve
   starts from `solution`; see
   [Starting from an existing solution](README.md#starting-from-an-existing-solution).
