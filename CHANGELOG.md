@@ -34,7 +34,8 @@
   included. Nothing changes with the option off, or while nobody has a hard violation.
 - **Employee scheduling searches faster with constraints scoped to some shifts and on large
   rosters.** A constraint with `shift_indices` priced every move by counting the employee's whole
-  row again; it now keeps the delta of the constraint it scopes. The list of nearby shifts, built
+  row again; it now keeps the delta of the constraint it scopes, and a scoped
+  `assignment_cost` is read from the table of costs per shift and employee like an unscoped one. The list of nearby shifts, built
   at the start of a solve, no longer compares every pair of shifts, so a long roster no longer
   starts its search late (and overruns a short time limit). In the engine a use case whose
   nearby distance is the difference of two numbers sets

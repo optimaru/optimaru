@@ -5,8 +5,10 @@
 #define OPTIMARU_SOLUTION_NEIGHBORHOODS_HPP
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <functional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -38,37 +40,64 @@ public:
         }
     }
 
-    // The lists build() makes for the distance |position(i) - position(j)| (positions finite),
-    // without comparing every pair: O(n log n + n k) with few entities at one distance, where
-    // build() takes O(n^2) always.
+    // The lists build() makes for the distance |position(i) - position(j)|, without comparing every
+    // pair: O(n log n + n k log k) where build() takes O(n^2). Throws on a position that is not
+    // finite.
     void build_on_line(int n, int k, const std::function<double(int)>& position) {
         neighbors_.assign(n, {});
         if (n < 2) return;
         std::vector<std::pair<double, int>> line;
         line.reserve(n);
-        for (int i = 0; i < n; ++i) line.emplace_back(position(i), i);
+        for (int i = 0; i < n; ++i) {
+            line.emplace_back(position(i), i);
+            if (!std::isfinite(line.back().first))
+                throw std::invalid_argument("nearby position must be finite");
+        }
         std::sort(line.begin(), line.end());
+        // The run of equal positions each place of the line is in: [first, last).
+        const std::size_t size = line.size();
+        std::vector<std::size_t> first(size, 0), last(size, size);
+        for (std::size_t at = 1; at < size; ++at)
+            first[at] = line[at].first == line[at - 1].first ? first[at - 1] : at;
+        for (std::size_t at = size - 1; at-- > 0;)
+            last[at] = line[at].first == line[at + 1].first ? last[at + 1] : at + 1;
+
         const std::size_t keep = static_cast<std::size_t>(std::clamp(k, 0, n - 1));
         std::vector<int> tied;
-        for (std::size_t at = 0; at < line.size(); ++at) {
+        // A run is sorted by index, so its first `keep` entries are all a list can need of it.
+        const auto take = [&](std::size_t run, std::size_t self) {
+            const std::size_t end = std::min(last[run], first[run] + keep + 1);
+            for (std::size_t t = first[run]; t < end; ++t)
+                if (t != self) tied.push_back(line[t].second);
+        };
+        for (std::size_t at = 0; at < size; ++at) {
             std::vector<int>& near = neighbors_[line[at].second];
             near.reserve(keep);
-            std::size_t left = at, right = at + 1;  // taken: [left, right)
-            while (near.size() < keep) {
-                const double before = left > 0 ? line[at].first - line[left - 1].first : 0.0;
-                const double after = right < line.size() ? line[right].first - line[at].first : 0.0;
-                const double distance = left == 0              ? after
-                                        : right == line.size() ? before
-                                                               : std::min(before, after);
+            const auto append = [&] {
                 // Equal distances go by index, as in build().
-                tied.clear();
-                while (left > 0 && line[at].first - line[left - 1].first == distance)
-                    tied.push_back(line[--left].second);
-                while (right < line.size() && line[right].first - line[at].first == distance)
-                    tied.push_back(line[right++].second);
                 std::sort(tied.begin(), tied.end());
                 for (std::size_t t = 0; t < tied.size() && near.size() < keep; ++t)
                     near.push_back(tied[t]);
+                tied.clear();
+            };
+            const auto before = [&](std::size_t left) {
+                return line[at].first - line[left - 1].first;
+            };
+            const auto after = [&](std::size_t right) {
+                return line[right].first - line[at].first;
+            };
+            take(at, at);
+            append();
+            std::size_t left = first[at], right = last[at];  // taken: [left, right)
+            while (near.size() < keep) {
+                const double distance = left == 0       ? after(right)
+                                        : right == size ? before(left)
+                                                        : std::min(before(left), after(right));
+                for (; left > 0 && before(left) == distance; left = first[left - 1])
+                    take(left - 1, at);
+                for (; right < size && after(right) == distance; right = last[right])
+                    take(right, at);
+                append();
             }
         }
     }

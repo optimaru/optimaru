@@ -1619,6 +1619,25 @@ void testNearbyListsOnALine() {
         different += pairs.enabled() != line.enabled();
     }
     check(different == 0, "500 random lines give the lists of the pairwise distance");
+
+    // Whole groups at one position, each longer than the lists.
+    std::vector<double> at(600);
+    for (double& x : at) x = static_cast<double>(rng() % 3);
+    optimaru::Neighborhoods pairs, line;
+    pairs.build(600, 20, [&](int i, int j) { return std::abs(at[i] - at[j]); });
+    line.build_on_line(600, 20, [&](int i) { return at[i]; });
+    different = 0;
+    for (int i = 0; i < 600; ++i) different += pairs.of(i) != line.of(i);
+    check(different == 0, "groups longer than the lists give the same lists");
+
+    at[7] = std::numeric_limits<double>::infinity();
+    bool refused = false;
+    try {
+        line.build_on_line(600, 20, [&](int i) { return at[i]; });
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a position that is not finite is refused");
 }
 
 void testScoresAgree() {
