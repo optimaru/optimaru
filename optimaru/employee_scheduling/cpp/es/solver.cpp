@@ -484,7 +484,8 @@ void registerMoves(optimaru::Solver<EmployeeSchedule>& engine, const Solver::Con
                 config.employee_window_max_days, penalizedRef, shiftsOfRef));
     }
     if (config.employee_unassign_moves) {
-        engine.add_move_operator(std::make_unique<UnassignMove>(schedule));
+        engine.add_move_operator(
+                std::make_unique<UnassignMove>(schedule, penalizedRef, shiftsOfRef));
     }
 }
 
