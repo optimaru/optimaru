@@ -45,8 +45,10 @@ Quickstart terms (hard/soft, not selectable):
                                        lessons in consecutive periods of a day
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple, Protocol, TypedDict, overload
+
+from optimaru.moves import MoveLibrary
 
 class ConstraintInfo(NamedTuple):
     """One constraint-catalog row, read off the C++ default assembly."""
@@ -150,7 +152,7 @@ def calculate_score(table: Timetable) -> Score:
     """Full recompute of all 7 constraints (also stored in `table.score`)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
+    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -161,6 +163,7 @@ class SolverConfig:
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
         strategies: dict[str, object] | None = None,
+        custom_moves: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
         selection: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
@@ -248,6 +251,19 @@ class SolverConfig:
 
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
+
+    class CustomMoves:
+        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
+
+    custom_moves: CustomMoves
+    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -669,7 +685,7 @@ class canon:
         """A step's move: built-in strategies, each with its weight as its share of steps."""
 
         class CustomMoves:
-            """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+            """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
             smart_class_swap: bool
             """Best-of-k same-class swap custom move (k evaluations, soft phase only)."""
@@ -682,9 +698,15 @@ class canon:
             random cell almost never finds — looking wide is the point of this move,
             hence a larger k than the swap's. Track-3 sweep (partial_M, 10 s):
             8 -> 325 cells, 16 -> 328, 32 -> 342, 64 -> 341."""
+            libraries: Sequence[MoveLibrary]
+            """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+            return. None by default. See docs/move-libraries.md."""
+            library_share: float
+            """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+            other moves share the rest as they would without a library."""
 
         custom_moves: CustomMoves
-        """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+        """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         class Moves:
             """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

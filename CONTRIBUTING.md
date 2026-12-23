@@ -101,7 +101,8 @@ bin".
    (same seeds and budget, on and off).
 
 Full steps, plus custom ruins and construction heuristics:
-[Adding a move](docs/extending.md#adding-a-move).
+[Adding a move](docs/extending.md#adding-a-move). A move for one problem does not have to be in this
+repository: [Moves of your own in C++](docs/move-libraries.md) loads it into an installed optimaru.
 
 ## Changing the engine
 

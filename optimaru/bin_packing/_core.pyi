@@ -10,8 +10,10 @@ conflict pairs sharing a bin), soft = -(bins in use). The weights are the C++
 components' defaults (constraint_info()); the problem carries none.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     def __init__(self, hard: int = 0, soft: float = 0.0) -> None: ...
@@ -160,7 +162,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the macro moves (EmptyBinMove,
@@ -186,9 +188,15 @@ class SolverConfig:
         another so that the fuller of the two bins gets fuller, or, when no trade
         does that, so that both keep their loads with other items. The bins-used
         score does not change until a bin is empty; this move works towards that."""
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

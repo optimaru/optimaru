@@ -12,8 +12,10 @@ weight, from the rate tables) and box_type_cost. The weights are the C++
 components' defaults (constraint_info()); the problem carries none.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     @property
@@ -249,7 +251,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, each with an equal part of their share of steps."""
+        """``config.custom_moves``: A step's move: this use case's own moves, the moves on the set of sizes, each with an equal part of their share of steps; and your own in C++ (`libraries`)."""
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the moves on the set of sizes
@@ -265,9 +267,15 @@ class SolverConfig:
         """Enable SwapBoxMove: open a size and close another in one step, the size
         whose closing costs the least three times in four. At max_box_types the only
         way to another set of sizes."""
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, taking turns evenly with the move mix on their share of steps."""
+    """A step's move: this use case's own moves, taking turns evenly with the move mix on their share of steps; and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

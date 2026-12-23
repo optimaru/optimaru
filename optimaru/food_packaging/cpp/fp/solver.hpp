@@ -82,6 +82,12 @@ public:
                 optimaru::ConstructionPortfolioMode::Off;
         double construction_portfolio_seconds = 0.0;
 
+        // The caller's move libraries and their share of all steps
+        // (core/optimaru/move/custom/move_library.hpp), read by
+        // settings_from() the same way.
+        std::vector<const optimaru::MoveLibrary*> move_libraries;
+        double move_library_share = 0.1;
+
 #ifdef OPTIMARU_EXT_RUN
         // The build's own run settings (SolverConfigBase::extension), which
         // settings_from() passes on to every leg.

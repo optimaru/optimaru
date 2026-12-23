@@ -182,6 +182,10 @@ weight where it registers it. The small moves divide what is left by their
 random number. A share or weight that is not a finite number is refused before the solve
 starts.
 
+The caller's [move libraries](move-libraries.md) come before all of these: their moves take
+`config.custom_moves.library_share` of all steps (0.1 by default), and every other entry keeps its share
+of the rest. Without a library nothing is set aside.
+
 The shares are fixed for the whole solve by default. A use case can let them
 follow what each move finds: with `MoveSelectionSettings::adaptation` above 1,
 an entry's share is scaled by its gain per unit of work compared with the
@@ -235,9 +239,11 @@ part of the use case's share.
   beside the built-in destroy-repair move); it
   comes after the `add_move_operator` ones
   ([A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move)).
-- Settings: `config.custom_moves` (`share`, and the use case's switches).
+- Settings: `config.custom_moves` (`share`, and the use case's switches; `libraries` and
+  `library_share` for moves that are loaded).
 - To add one: [Adding a move](extending.md#adding-a-move). This is the most common
-  contribution, and it never touches the engine.
+  contribution, and it never touches the engine. For a move of your own in an installed
+  package, [Moves of your own in C++](move-libraries.md).
 
 #### Small moves
 
@@ -321,5 +327,6 @@ does the same around the use case's own solve.
 - Most extensions are a move (step 6) or a cost (step 7) for one use case:
   [`CONTRIBUTING.md`](../CONTRIBUTING.md) has the setup and the short recipes,
   [`extending.md`](extending.md) the full steps with real code.
+- A move for your own problem needs no build of optimaru: [Moves of your own in C++](move-libraries.md).
 - A change to steps 3 to 9 in the engine must keep every use case's seeded results
   and speed: see [Changing the engine](../CONTRIBUTING.md#changing-the-engine).

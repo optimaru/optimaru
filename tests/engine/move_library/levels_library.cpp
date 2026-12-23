@@ -1,0 +1,115 @@
+// A move library for toy::Levels (move_library_test.cpp loads it): one of every kind of
+// registration, and counters the test reads through a second exported function.
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <random>
+#include <stdexcept>
+#include <vector>
+
+#include "optimaru/move/custom/move_library.hpp"
+#include "model.hpp"
+
+namespace {
+
+using optimaru::EntityChange;
+using optimaru::OperatorContext;
+using optimaru::RepairContext;
+using toy::Levels;
+
+std::atomic<long> engines{0}, proposed{0}, kept{0}, ruined{0}, repaired{0}, destroyed{0};
+
+// Sends one entity to its target: every proposal that changes something improves.
+class ToTarget final : public optimaru::BatchMove<Levels> {
+public:
+    explicit ToTarget(const Levels& levels) : levels_(levels) {}
+    ~ToTarget() override { ++destroyed; }
+    const char* name() const override { return "to_target"; }
+    bool propose(const Levels& now, std::mt19937_64& rng,
+                 std::vector<EntityChange>& changes) override {
+        const int e = optimaru::random_index(rng, static_cast<int>(now.value.size()));
+        if (optimaru::entity_is_pinned<optimaru::SolutionTraits<Levels>>(now, e)) return false;
+        // The problem data of the solution the library was asked for: still the engine's.
+        const int target = levels_.target[static_cast<std::size_t>(e)];
+        if (now.value[static_cast<std::size_t>(e)] == target) return false;
+        ++proposed;
+        changes.push_back({e, target});
+        return true;
+    }
+    void outcome(optimaru::MoveOutcome result) override {
+        if (result != optimaru::MoveOutcome::Rejected) ++kept;
+    }
+
+private:
+    const Levels& levels_;
+};
+
+// A move that leaves an entity without a value: what no move may.
+class LeavesOut final : public optimaru::BatchMove<Levels> {
+public:
+    const char* name() const override { return "leaves_out"; }
+    bool propose(const Levels&, std::mt19937_64&, std::vector<EntityChange>& changes) override {
+        changes.push_back({1, -1});
+        return true;
+    }
+};
+
+class FirstEntities final : public optimaru::RuinOperator<Levels> {
+public:
+    const char* name() const override { return "first_entities"; }
+    std::vector<int> select_ruin_set(OperatorContext<Levels>& ctx, int count,
+                                     std::mt19937_64&) override {
+        ++ruined;
+        std::vector<int> set;
+        const Levels& now = ctx.editor.solution();
+        for (int e = 0; e < static_cast<int>(now.value.size()); ++e) {
+            if (static_cast<int>(set.size()) == count) break;
+            if (!optimaru::entity_is_pinned<optimaru::SolutionTraits<Levels>>(now, e)) {
+                set.push_back(e);
+            }
+        }
+        return set;
+    }
+};
+
+class Greedy final : public optimaru::RepairOperator<Levels> {
+public:
+    const char* name() const override { return "greedy_again"; }
+    void recreate(RepairContext<Levels>& ctx, std::vector<int> set, std::mt19937_64& rng) override {
+        ++repaired;
+        ctx.greedy.recreate(ctx.editor, std::move(set), rng);
+    }
+};
+
+}  // namespace
+
+// What the test asks of the library: the counters, in the order they are declared.
+extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long levels_library_count(int which) {
+    const std::atomic<long>* const counters[] = {&engines, &proposed, &kept,
+                                                 &ruined,  &repaired, &destroyed};
+    return counters[which]->load();
+}
+
+OPTIMARU_MOVE_LIBRARY(toy::Levels, moves, levels) {
+    if (std::getenv("LEVELS_LIBRARY_LEAVES_OUT")) {
+        moves.add_move_operator(std::make_unique<LeavesOut>());
+        return;
+    }
+    // The test's way to make the library fail.
+    if (const char* fail = std::getenv("LEVELS_LIBRARY_FAILS")) {
+        moves.add_move_operator(std::make_unique<ToTarget>(levels));
+        if (*fail == 'a') throw std::invalid_argument("an argument it does not take");
+        if (*fail == 'r') throw std::runtime_error("something it could not read");
+        throw 7;
+    }
+    ++engines;
+    moves.add_move_operator(std::make_unique<ToTarget>(levels), 3.0);
+    moves.add_ruin_recreate_move("pair", std::make_unique<FirstEntities>(),
+                                 std::make_unique<Greedy>(), optimaru::RuinSize::up_to(3));
+    if (moves.settings().run.seed == 77) {  // the settings are the engine's
+        moves.add_ruin_operator(std::make_unique<FirstEntities>());
+        moves.add_repair_operator(std::make_unique<Greedy>());
+    }
+}

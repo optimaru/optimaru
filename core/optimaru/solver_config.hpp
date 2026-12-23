@@ -99,6 +99,12 @@ struct SolverConfigBase {
     // portfolio_seconds, construct/construction_extension.hpp). Off by default.
     ConstructionPortfolioMode construction_portfolio = ConstructionPortfolioMode::Off;
     double construction_portfolio_seconds = 0.0;
+
+    // The caller's move libraries and their share of all steps
+    // (CustomMoveSettings::libraries and library_share,
+    // move/custom/move_library.hpp). None by default.
+    std::vector<const MoveLibrary*> move_libraries;
+    double move_library_share = 0.1;
     // Internal to solve_parallel_starts, which sets it on each start's copy
     // of the Config (ConstructionSettings::start). 0 in any other solve.
     int start_index = 0;
@@ -217,6 +223,16 @@ struct HasConstructionPortfolio<
                             decltype(std::declval<const Config&>().construction_portfolio_seconds)>>
     : std::true_type {};
 
+// Whether a Config carries the move libraries: every Config on
+// SolverConfigBase, and one that declares both settings itself.
+template <typename Config, typename = void>
+struct HasMoveLibraries : std::false_type {};
+template <typename Config>
+struct HasMoveLibraries<Config,
+                        std::void_t<decltype(std::declval<const Config&>().move_libraries),
+                                    decltype(std::declval<const Config&>().move_library_share)>>
+    : std::true_type {};
+
 // Whether a Config carries started_at: every Config on SolverConfigBase, and
 // one that declares it itself.
 template <typename Config, typename = void>
@@ -316,6 +332,10 @@ Settings settings_from(const Config& config) {
     }
     if constexpr (detail::HasStartedAt<Config>::value) {
         settings.stop.started_at = config.started_at;
+    }
+    if constexpr (detail::HasMoveLibraries<Config>::value) {
+        settings.custom_moves.libraries = config.move_libraries;
+        settings.custom_moves.library_share = config.move_library_share;
     }
     if constexpr (detail::HasSolverConfigBase<Config>::value) {
         settings.construction.start = config.start_index;

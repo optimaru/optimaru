@@ -50,7 +50,7 @@ from pydantic import Field, model_serializer, model_validator
 
 from .. import _api
 from .._constraint import ParameterUse
-from .._models import SolveRequest, StrictModel, apply_solver_parameters
+from .._models import SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
 from .._solve import FIRST_FEASIBLE_LIMIT, DisruptionReport, compile_references, disruption_report, solve_in_place
 from . import _core
 from .constraints import DisruptionCost, get_constraints
@@ -484,6 +484,7 @@ def solve_request(request: OrderPickingRequest, *, constraints=None) -> OrderPic
     config.run.parallel_solver_count = request.parallel_solver_count
     config.run.full_assert = request.full_assert
     apply_solver_parameters(config, request.solver_parameters)
+    config.custom_moves = move_libraries_of(request)
     if request.stop_at_first_feasible:
         config.stop.target_score = FIRST_FEASIBLE_LIMIT
     solve_in_place(_core.Solver(config), solution, constraints)

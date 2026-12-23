@@ -74,6 +74,7 @@ cache-keys = [
   { file = "setup.py" },
   { file = "optimaru/**/*.cpp" },
   { file = "optimaru/**/*.hpp" },
+  { file = "optimaru/_headers.py" },
   { file = "core/**/*.hpp" },
   { env = "OPTIMARU_USE_CASES" },
 ]

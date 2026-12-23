@@ -4,9 +4,9 @@
 #ifndef OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 #define OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 
-#include <cassert>
-#include <cstddef>
+#include <algorithm>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "optimaru/move/custom/operators.hpp"
@@ -34,10 +34,13 @@ namespace optimaru {
 //         bool propose(const Problem& problem, std::mt19937_64& rng,
 //                      std::vector<optimaru::EntityChange>& changes) override;
 //     };
+//
+// Its counterpart for lists is ListBatchMove (move/custom/list_batch_move.hpp).
 template <typename Solution>
 class BatchMove : public MoveOperator<Solution> {
     static_assert(SolutionTraits<Solution>::shape == Shape::Assignment,
-                  "BatchMove is a move for assignment solutions");
+                  "BatchMove is a move for assignment solutions: ListBatchMove is the one for "
+                  "lists");
 
 public:
     // One random move: append the entities and their new values to `changes`
@@ -63,7 +66,7 @@ public:
             const bool drawn =
                     propose(ctx.editor.solution(), rng, candidate_) && !candidate_.empty();
             if (drawn) {
-                assert(keeps_the_contract(ctx.editor.solution()));
+                if (ctx.editor.checks_writes()) require_contract(ctx.editor.solution());
                 bool applied = false;
                 const Score score =
                         score_batch(ctx.editor, candidate_.data(),
@@ -99,15 +102,33 @@ public:
 
 private:
     int count() const { return static_cast<int>(changes_.size()); }
-    // Each entity once, none pinned (a debug build's check).
-    bool keeps_the_contract(const Solution& solution) const {
-        for (std::size_t i = 0; i < candidate_.size(); ++i) {
-            if (entity_is_pinned<SolutionTraits<Solution>>(solution, candidate_[i].entity))
-                return false;
-            for (std::size_t j = 0; j < i; ++j)
-                if (candidate_[j].entity == candidate_[i].entity) return false;
+    // Editor::checks_writes(): what propose() promises of the changes it lists.
+    void require_contract(const Solution& solution) {
+        using Traits = SolutionTraits<Solution>;
+        const int entities = Traits::entity_count(solution);
+        const int values = Traits::value_count(solution);
+        listed_.clear();
+        for (const EntityChange& change : candidate_) {
+            const std::string entity = "entity " + std::to_string(change.entity);
+            if (change.entity < 0 || change.entity >= entities) {
+                broken_contract(this->name(),
+                                "proposed " + entity + " of " + std::to_string(entities));
+            }
+            if (change.value < -1 || change.value >= values) {
+                broken_contract(this->name(), "proposed value " + std::to_string(change.value) +
+                                                      " of " + std::to_string(values) + " for " +
+                                                      entity);
+            }
+            if (entity_is_pinned<Traits>(solution, change.entity)) {
+                broken_contract(this->name(), "proposed the pinned " + entity);
+            }
+            listed_.push_back(change.entity);
         }
-        return true;
+        std::sort(listed_.begin(), listed_.end());
+        const auto twice = std::adjacent_find(listed_.begin(), listed_.end());
+        if (twice != listed_.end()) {
+            broken_contract(this->name(), "proposed entity " + std::to_string(*twice) + " twice");
+        }
     }
 
     std::vector<EntityChange> candidate_;
@@ -116,6 +137,7 @@ private:
     // What undo_last() writes back. Out of date while previewed_: a previewed
     // move was not written, so nothing takes it back.
     std::vector<EntityChange> before_;
+    std::vector<int> listed_;  // require_contract() only
     Score score_;
     bool previewed_ = false;
 };

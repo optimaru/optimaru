@@ -276,8 +276,10 @@ The solution has the **assignment** shape; the domain solver that configures the
 permutation (a 3-cycle rotation, a best-partner swap): an
 `optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` in
 `optimaru/quadratic_assignment/cpp/qap/solver.cpp`, run under ScoreChecks::Full. Registered operators do not reach the
-engine's multi-start threads, so a solver that registers one runs its own worker
-threads (see facility-location's `CloseFacilityMove`).
+starts of `solve_multistart`, which this solver calls: one that registers a move runs its starts with
+`optimaru::solve_parallel_starts`, as facility location's does. A move from a
+[move library](../../move-libraries.md) reaches every start; it has to keep the permutation too, or the
+solve ends with an error.
 
 **Changing the construction heuristic.** The start is the identity (or the
 warm-start bijection), laid out in `start()` in `optimaru/quadratic_assignment/cpp/qap/solver.cpp`; the engine's

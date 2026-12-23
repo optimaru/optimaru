@@ -234,6 +234,6 @@ element, and avoid building objects per call.
 
 - A model has one shape: assignment or lists, not both.
 - Every entity has the same values. Forbid a value for an entity with a hard constraint.
-- No incremental (`delta`) form for Python constraints, no custom moves, no parallel
-  starts, no API solving.
+- No incremental (`delta`) form for Python constraints, no moves in Python (in C++:
+  [Moves of your own in C++](move-libraries.md)), no parallel starts, no API solving.
 - Scenarios are equally likely.

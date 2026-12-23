@@ -15,6 +15,9 @@ finish in one use case, read that use case's `use-cases/<slug>/extending.md`
 constraint from a pick in Python to every default solve in six steps and measures
 the steps per second at each.
 
+This page changes the source of optimaru and builds it. For a move of your own in an installed
+optimaru, one C++ file is enough: [Moves of your own in C++](move-libraries.md).
+
 A problem that is none of the use cases does not need C++ at first:
 [Modeling your own problem in Python](modeling.md) writes its constraints as Python
 functions on the same engine, slower per step. This page is where such a model goes once
@@ -46,8 +49,9 @@ A cost that should be **on by default** adds one more step, the full recompute
 **Only a move:**
 
 1. `optimaru/<uc>/cpp/<ns>/move/custom/<name>.hpp`: an `optimaru::MoveOperator<Solution>`
-   (`apply()` and `undo_last()`), or an `optimaru::BatchMove<Solution>` (`propose()` alone) when
-   the move only gives entities new values; [details](#1-write-the-operator).
+   (`apply()` and `undo_last()`), or with `propose()` alone an `optimaru::BatchMove<Solution>`
+   when the move only gives entities new values and an `optimaru::ListBatchMove<Solution>` when it
+   only gives lists new contents; [details](#1-write-the-operator).
 2. `optimaru/<uc>/cpp/<ns>/solver.cpp`: one line in the use case's `registerMoves()`,
    `if (config.my_moves) engine.add_move_operator(std::make_unique<MyMove>(...));`.
    Every use case with moves of its own registers them there and nowhere else.
@@ -305,8 +309,30 @@ the start of a step, it draws what the proposals share and returns how many to c
 ([`st/move/custom/smart_class_swap.hpp`](../optimaru/school_timetabling/cpp/st/move/custom/smart_class_swap.hpp)).
 A move that has to see the score between its own writes stays a `MoveOperator`.
 
-The contract of a `MoveOperator` (a `BatchMove` has only the points on `rng` and on
-unassigned entities to keep, and must not propose a pinned entity):
+**A move that only gives lists new contents** (reverse a route, exchange the ends of two; sequence
+shape) is an `optimaru::ListBatchMove<Solution>`
+([`move/custom/list_batch_move.hpp`](../core/optimaru/move/custom/list_batch_move.hpp)) in the same
+way: `propose()` appends each list that changes, once, with everything it holds afterwards.
+
+```cpp
+class MyListMove final : public optimaru::ListBatchMove<MyPlan> {
+public:
+    const char* name() const override { return "myListMove"; }
+
+    bool propose(const MyPlan& plan, std::mt19937_64& rng,
+                 std::vector<optimaru::ListChange>& changes) override {
+        // ... pick lists and what they hold afterwards, using rng only ...
+        changes.push_back({list, elements});
+        return true;
+    }
+};
+```
+
+A move that asks where an element is or what is near it (`ctx.element_list`, `ctx.nearby`, below)
+stays a `MoveOperator`.
+
+The contract of a `MoveOperator` (a `BatchMove` and a `ListBatchMove` have only the points on `rng`
+and on the plan's completeness to keep, and must not propose a pinned entity):
 
 - **Write only through `ctx.editor`.** Use `assign(entity, value)` for the
   assignment shape, and `remove(list, position)`, `insert(list, position,
@@ -317,8 +343,11 @@ unassigned entities to keep, and must not propose a pinned entity):
 - **Undo exactly.** `undo_last()` is called at most once per `apply()`, before
   anything else, and must restore the previous state exactly.
 - **Use only `rng` for randomness.** Seeded solves then stay reproducible.
-- **Keep every entity or element assigned.** A custom move must not leave
-  anything unassigned.
+- **Leave the plan as complete as it was.** An entity that has a value keeps one, an element
+  stays in one list, a pinned entity keeps its value. In several use cases an entity without a value
+  costs nothing, so the score does not show the mistake. Only a move that is about leaving something out,
+  where the use case scores that, says so with `may_unassign()` (employee scheduling's and school
+  timetabling's `UnassignMove`).
 - **Check `ctx.stop_requested` in long moves.** A move that runs many
   evaluations (a descent, a repair chain) should check it every few hundred
   evaluations and return early when it answers true. It is a pointer to a
@@ -370,7 +399,7 @@ moves runs its parallel starts through `optimaru::solve_parallel_starts`
 (`optimaru/solver_config.hpp`) instead: every start gets an `optimaru::Solver` of
 its own and registers its own operators.
 `assembly_line_balancing/cpp/alb/solver.cpp` shows the pattern. If the use case
-you extend calls `solve_multistart` (knapsack does, for example), switch it to
+you extend calls `solve_multistart` (task assigning does, for example), switch it to
 that pattern before adding a move.
 
 In both, a start that reaches the target stops the others, and the best of all
@@ -400,7 +429,11 @@ binding.
   (`config.score_checks` in C++; `config.run.full_assert = True` or
   `solve(..., full_assert=True)` in Python).
   Every incremental score is then compared with a full recompute, and the solve
-  throws `ScoreMismatchError` if the move leaves the score stale. Add such a
+  throws `ScoreMismatchError` if the move leaves the score stale. It also checks the
+  rest of the contract at every step
+  ([`contract_check.hpp`](../core/optimaru/move/custom/contract_check.hpp)): an entity left
+  out, a pinned one moved, a change before `return false`, an undo that is not exact or an index
+  out of range ends the solve with the move's name and what it did. Add such a
   solve to `tests/<uc>/cpp/<ns>_test.cpp`.
 - **Undo.** Apply and undo the move on a small instance and check that the
   solution and the score are back where they started.
@@ -519,7 +552,8 @@ recreate of the search (the destroy-repair move, the iterated local search, the 
 kick) draws a ruin and a repair and credits both with the outcome: any ruin, the built-in SISR
 or route ruin included, can be paired with it. The caller undoes a rejected ruin and recreate,
 so a repair keeps no undo log; when `ctx.stop_requested` answers true it finishes with
-`ctx.greedy.recreate(...)` on what it has not placed, never leaving a ruined element out.
+`ctx.greedy.recreate(...)` on what it has not placed, never leaving a ruined element out. A solve
+with `ScoreChecks::Full` checks that, and that the index was kept, after every custom repair.
 Without a custom repair nothing is drawn for the repair and the search is unchanged. Like
 custom moves and ruins, a repair registered on a solver is that solver's: `solve_multistart`
 does not copy it to its starts. Register it on each start's solver (a use case on
@@ -1078,6 +1112,10 @@ list built from outside input is validated first.
 This repository registers no extension, so every search is what it is without the extension
 point; `tests/test_layout.py` keeps the include in every use case's solver file.
 
+A wheel carries the headers of the engine and of the use cases, which
+[move libraries](move-libraries.md) are compiled against, but no `ext/` directory: what a build adds
+there does not go out with it.
+
 Builds of 0.18.1 and earlier defined `<ns>::ext::register_moves(engine, config, problem)`, which
 the use case's solver called. Nothing calls it any more and a header that still defines it
 compiles without its moves: move its body into `add_moves` and register the class.
@@ -1194,7 +1232,8 @@ With one start there is no `StartGroup`, so a hook has nothing to meet.
 
 Adding a move:
 
-- [ ] `MoveOperator` that writes only through `ctx.editor` and undoes exactly, or a `BatchMove`
+- [ ] `MoveOperator` that writes only through `ctx.editor` and undoes exactly, or a `BatchMove` or
+      `ListBatchMove`
 - [ ] registered in `solver.cpp` (not lost to `solve_multistart`)
 - [ ] `Solver::Config` switch, bound in `bindings.cpp`, declared in `_core.pyi`
 - [ ] a `ScoreChecks::Full` solve in the C++ tests

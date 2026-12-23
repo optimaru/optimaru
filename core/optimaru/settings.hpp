@@ -33,6 +33,8 @@
 
 namespace optimaru {
 
+struct MoveLibrary;  // move/custom/move_library.hpp
+
 // Plain structs, set field by field; every field has a working default. A
 // solve's settings are grouped by the stage they act in, in the order a solve
 // meets them (the Python SolverConfig has the same groups: optimaru/_config.py):
@@ -41,7 +43,8 @@ namespace optimaru {
 //   stop           when the search stops
 //   perturbation   when a stalled search is kicked, and the kick
 //   strategies     a step's move (one draw, move/move_table.hpp): each strategy, by its share
-//   custom_moves   a step's move: each of the caller's operators, by its part of their share
+//   custom_moves   a step's move: each of the caller's operators, by its part of their share, and
+//                  the caller's move libraries
 //   moves          a step's move: each small move, by its weight on the steps left
 //   selection      what a small move moves: nearby candidates, entity/value hints
 //   acceptance     whether the candidate becomes the current solution
@@ -345,6 +348,21 @@ struct CustomMoveSettings {
     // half the steps and the small moves the other half; at 0.2, a tenth.
     // 0 leaves the caller's moves out.
     double share = 1.0;
+    // Move libraries: moves built apart from the engine and loaded into the
+    // program (move/custom/move_library.hpp). Every engine with these
+    // settings asks each of them for its moves, in this order. They stay the
+    // property of whoever loaded them, who never unloads them.
+    std::vector<const MoveLibrary*> libraries;
+    // How many of ALL steps the libraries' moves take together, divided
+    // between them by their weights, whatever the strategies and `share` give
+    // the others: at 0.1 one step in ten tries a library's move, and the other
+    // nine are drawn as they would be without one. 0 leaves the libraries'
+    // moves out, 1 leaves every other move out. Without a library nothing is
+    // set aside. A table that learns (MoveSelectionSettings::adaptation)
+    // moves these shares like every other. A ruin or a repair that a library
+    // adds to the engine's pools is outside this share: it runs when the
+    // engine's own ruin and recreate do.
+    double library_share = 0.1;
 };
 
 // How the step's move table (move/move_table.hpp) chooses among its

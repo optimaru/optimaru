@@ -82,6 +82,8 @@ their defaults. See the [use-case guides](use-cases/README.md) and the
   sources and the stubs of the compiled extensions, one page per use case.
 - **[How a solve runs, in the code](how-it-solves.md)**: a walkthrough of the search loop, with the
   source file and settings for each step, plus instructions for extending the loop.
+- **[Moves of your own in C++](move-libraries.md)**: one C++ file with a move for your problem,
+  compiled and loaded into the installed package.
 - **[Extending a use case](extending.md)**: adding a constraint (a hard, medium
   or soft cost) or a move, step by step. Every use case has a worked example
   of its own, "Adding a constraint" under its name. Contributors start with

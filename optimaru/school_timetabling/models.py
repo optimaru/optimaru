@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from .. import _api
 from .._constraint import ParameterUse, is_set
-from .._models import SolveConfigBase, SolveRequest, StrictModel, apply_solver_parameters
+from .._models import SolveConfigBase, SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
 from .._solve import DisruptionReport, check_parameters, disruption_report
 from . import _core, convert
 from .constraints import DisruptionCost, default_weights, get_constraints, soft_specs
@@ -427,6 +427,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
             raise ValueError("constraints are supported in canonical mode only")
         config = quickstart.SolverConfig()
         apply_solver_parameters(config, request.solver_parameters)
+        config.custom_moves = move_libraries_of(request)
         return TimetableResultModel.model_validate(
             quickstart._solve_converted(quickstart.convert_problem(problem), lessons, config=config, **settings)
         )
@@ -435,6 +436,7 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
 
     config = SolverConfig()
     apply_solver_parameters(config, request.solver_parameters)
+    config.custom_moves = move_libraries_of(request)
     if request.weights is not None:
         config.cost.weights = convert._default_solve_weights(request.weights)
     converted = convert.convert_problem(problem)

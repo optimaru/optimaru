@@ -150,7 +150,8 @@ def use_api(key: str | None = None, *, url: str | None = None) -> None:
     starts, for a request) and ten minutes more, then cancels it. The first solve
     sent to an API is logged at INFO on the ``optimaru`` logger. What cannot be sent is
     refused instead of being solved here without notice: a compiled problem (pass its
-    model), a callback (``on_new_best``, ``select``) and a non-finite number. The compiled
+    model), a callback (``on_new_best``, ``select``), a move library
+    (``config.custom_moves.libraries``) and a non-finite number. The compiled
     ``Solver`` class used directly keeps solving on this machine: the setting moves
     ``solve`` and ``solve_request``. The setting applies to this process: a worker process that
     starts fresh needs its own call, or the environment variable.
@@ -359,6 +360,7 @@ def _config_json(config: Any) -> dict[str, Any]:
     """
     if config.run.on_new_best is not None:
         raise ValueError("on_new_best is a callback, which cannot be sent to the optimaru API")
+    _refuse_move_libraries(config.custom_moves.libraries)
     defaults = type(config)().to_dict()
     fields: dict[str, dict[str, Any]] = {}
     # tests/test_api.py checks that a default config sends nothing.
@@ -375,6 +377,15 @@ def _config_json(config: Any) -> dict[str, Any]:
                     ) from None
                 raise
     return fields
+
+
+def _refuse_move_libraries(libraries: tuple | None) -> None:
+    """A move library (`optimaru.moves`) is code of this process."""
+    if libraries:
+        raise ValueError(
+            "custom_moves.libraries holds compiled code, which cannot be sent to the optimaru API: "
+            "call optimaru.use_local() to solve on this machine"
+        )
 
 
 def _solve_body(keywords: dict[str, Any]) -> dict[str, Any]:
@@ -896,11 +907,14 @@ def request_solve(
             if settings is None:
                 with solve_clock():  # the time limit counts from the call (optimaru._solve)
                     return solve_request(*args, **keywords)
+            from ._models import move_libraries_of
+
             request, rest = _bound(solve_request, signature, args, keywords)
             if not callable(getattr(request, "model_dump", None)):
                 raise TypeError(
                     f"{solve_request.__module__}.solve_request() takes a request model, not a {type(request).__name__}"
                 )
+            _refuse_move_libraries(move_libraries_of(request).get("libraries"))
             picked = rest.pop("constraints", None)
             for name, value in rest.items():
                 if value is not None:

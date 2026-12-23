@@ -27,6 +27,12 @@ namespace optimaru {
 // so the objective retracts a contribution while the OLD value is still in
 // place and adds it back once the NEW one is. Nothing else ever writes a
 // decision variable directly.
+//
+// While checks_writes() is on, a write out of range throws std::out_of_range
+// before anything is written, so a move of the caller's that computes a wrong
+// index ends the solve with a message and not the process. It is on under
+// ScoreChecks::Full, and for the first steps of a move library's moves
+// (move/custom/contract_check.hpp).
 template <typename Solution>
 class Editor {
     using Traits = SolutionTraits<Solution>;
@@ -34,7 +40,10 @@ class Editor {
 public:
     Editor(Solution& solution, Objective<Solution>& objective,
            ScoreChecks score_checks = ScoreChecks::Off)
-        : solution_(solution), objective_(objective), mode_(score_checks) {
+        : solution_(solution),
+          objective_(objective),
+          mode_(score_checks),
+          checks_writes_(score_checks == ScoreChecks::Full) {
         rebuild();
     }
 
@@ -43,7 +52,9 @@ public:
 
     // --- assignment shape ---
 
+    // `value` -1 unassigns.
     void assign(int entity_index, int value) {
+        if (checks_writes_) check_assign(entity_index, value);
         ++work_;
         objective_.before_assign(entity_index);
         Traits::assign(solution_, entity_index, value);
@@ -59,6 +70,7 @@ public:
     // --- sequence shape ---
 
     int remove(int list_index, int position) {
+        if (checks_writes_) check_position(list_index, position, 0);
         begin_list_edit(list_index);
         int element = Traits::remove_element(solution_, list_index, position);
         end_list_edit(list_index);
@@ -66,12 +78,20 @@ public:
     }
 
     void insert(int list_index, int position, int element) {
+        if (checks_writes_) {
+            check_position(list_index, position, 1);
+            check_index("element", element, Traits::element_count(solution_));
+        }
         begin_list_edit(list_index);
         Traits::insert_element(solution_, list_index, position, element);
         end_list_edit(list_index);
     }
 
     void reverse(int list_index, int first, int last) {
+        if (checks_writes_) {
+            check_position(list_index, first, 0);
+            check_position(list_index, last, 0);
+        }
         begin_list_edit(list_index);
         Traits::reverse_segment(solution_, list_index, first, last);
         end_list_edit(list_index);
@@ -81,6 +101,9 @@ public:
     // their own Traits writes with this pair, so the objective still sees one
     // coherent change per list.
     void begin_list_edit(int list_index) {
+        if (checks_writes_) {
+            check_index("list", list_index, Traits::list_count(solution_));
+        }
         ++work_;
         objective_.before_list_edit(list_index);
     }
@@ -123,15 +146,34 @@ public:
     Solution& solution() { return solution_; }
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
+    bool checks_writes() const { return checks_writes_; }
+    void check_writes(bool on) { checks_writes_ = on || mode_ == ScoreChecks::Full; }
 
 private:
     void record_touched(int list_index) {
         if (track_touched_) touched_lists_.push_back(list_index);
     }
 
+    // checks_writes() only.
+    static void check_index(const char* what, int index, int count, int first = 0) {
+        if (index >= first && index < count) return;
+        throw std::out_of_range(std::string("a move wrote ") + what + " " + std::to_string(index) +
+                                " of " + std::to_string(count));
+    }
+    void check_assign(int entity_index, int value) const {
+        check_index("entity", entity_index, Traits::entity_count(solution_));
+        check_index("value", value, Traits::value_count(solution_), -1);
+    }
+    // `past` 1: also the place after the last element.
+    void check_position(int list_index, int position, int past) const {
+        check_index("list", list_index, Traits::list_count(solution_));
+        check_index("position", position, Traits::list_size(solution_, list_index) + past);
+    }
+
     Solution& solution_;
     Objective<Solution>& objective_;
     ScoreChecks mode_;
+    bool checks_writes_;
     bool track_touched_ = false;
     std::uint64_t work_ = 0;
     std::vector<int> touched_lists_;

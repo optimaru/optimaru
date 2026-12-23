@@ -7,7 +7,11 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <random>
+#include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "optimaru/solution/neighborhoods.hpp"
@@ -59,6 +63,10 @@ struct OperatorContext {
 //    when no move is possible in the current state, without having changed
 //    anything: a use case's move then hands the step to a small move (a
 //    built-in strategy's step is skipped).
+//  - The plan stays as complete as it was: as many entities have a value, and
+//    as many elements are in a list, once each. Only a move that is about
+//    leaving some out, where the use case scores that, says so in
+//    may_unassign(). A pinned entity keeps its value.
 //  - undo_last() exactly reverts the last successful apply(), and reads no
 //    score while it does. It is called at
 //    most once per apply, before any other call.
@@ -67,14 +75,19 @@ struct OperatorContext {
 //    apply_previewed() if it keeps the move and nothing if it does not.
 //    Optional; BatchMove (move/custom/batch_move.hpp) does it for a move that
 //    is a list of entities and their new values.
-//  - outcome() is told how the move fared, after the acceptor has ruled and
-//    before any undo. Optional: only an operator that adapts something of its
-//    own needs it (the built-in destroy-repair move forwards it to the ruin
-//    operator it drew, so a ruin is credited when it is applied as an ordinary
-//    move and not only when it is applied as a stagnation kick).
+//  - outcome() is told how the move fared once the acceptor has ruled and the
+//    move has been kept or taken back. Optional: only an operator that adapts
+//    something of its own needs it (the built-in destroy-repair move forwards
+//    it to the ruin operator it drew, so a ruin is credited when it is applied
+//    as an ordinary move and not only when it is applied as a stagnation kick).
 //  - What a move costs, for a move table that learns
 //    (MoveSelectionSettings::adaptation), is what it does through the editor:
 //    writes, score() and previews. Work done beside the editor is not counted.
+//
+// ScoreChecks::Full checks every step of a caller's move against this contract
+// (move/custom/contract_check.hpp) and throws std::logic_error, by
+// broken_contract(), at the first promise it does not keep. The first steps of
+// a move library's moves are checked without it.
 template <typename Solution>
 class MoveOperator {
 public:
@@ -85,7 +98,37 @@ public:
     virtual void undo_last(OperatorContext<Solution>& ctx) = 0;
     virtual bool previewed(Score& /*score*/) const { return false; }
     virtual void apply_previewed(OperatorContext<Solution>& /*ctx*/) {}
+    virtual bool may_unassign() const { return false; }
     virtual void outcome(MoveOutcome /*outcome*/) {}
+};
+
+// Ends a solve whose moves are checked: the caller's move `name` (or its
+// repair: `kind`) did what none may, `what`.
+[[noreturn]] inline void broken_contract(const std::string& name, const std::string& what,
+                                         const char* kind = "move") {
+    throw std::logic_error(std::string("the ") + kind + " " + name + " broke its contract: it " +
+                           what);
+}
+
+// Refuses a weight no draw can use, by the name of the caller's move it is for.
+inline void check_move_weight(const std::string& name, double weight) {
+    if (std::isfinite(weight) && weight >= 0.0) return;
+    throw std::invalid_argument("the weight of the move " + name +
+                                " must be a finite number, 0 or more");
+}
+
+// A move of the caller with its weight, checked as it is added
+// (add_move_operator of Solver and, in a move library, of LibraryMoves).
+template <typename Solution>
+struct AddedMove {
+    AddedMove(std::unique_ptr<MoveOperator<Solution>> move, double its_weight)
+        : op(std::move(move)), weight(its_weight) {
+        if (!op) throw std::invalid_argument("add_move_operator needs a move");
+        check_move_weight(op->name(), weight);
+    }
+
+    std::unique_ptr<MoveOperator<Solution>> op;
+    double weight;
 };
 
 // A custom LNS ruin operator, registered with Solver::add_ruin_operator().

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Moves of your own in C++, loaded into an installed optimaru.** `optimaru.moves.build("my_moves.cpp")`
+  compiles one C++ file with this machine's compiler, against the headers the package now ships, and
+  `config.custom_moves.libraries = [...]` gives its moves a share of the steps
+  (`config.custom_moves.library_share`, one step in ten by default). It works in every use case, for a problem and
+  for a request, in every parallel start, and in a model of `optimaru.modeling`. `moves.load` takes a library built
+  before, for a machine without a compiler, and `moves.compile_flags` serves a build system of your own. Linux and
+  macOS; not Windows or the musl Linux wheels. A library built from other headers, or for another C++ standard
+  library, is refused with the difference named; so is a solve on the optimaru API with one, since the code is on
+  this machine. A C++ program puts libraries into `CustomMoveSettings::libraries`
+  (`move/custom/move_library.hpp`). Without a library every seeded solve is what it was. The guide is
+  [Moves of your own in C++](https://github.com/optimaru/optimaru/blob/main/docs/move-libraries.md).
+- **`full_assert` checks what a move promises, not only the score.** A use case's, a build's or a library's move that
+  leaves an entity without a value or an element out of every list, moves a pinned entity, changes the solution
+  before it returns `false`, does not undo exactly, makes another move than the one it priced, or writes an index
+  out of range now ends the solve with the move's name and what it did (`move/custom/contract_check.hpp`). So does a
+  repair of the caller's that does not put back all it got. Before, the score agreed with the recompute and the solve
+  returned the damaged plan, or crashed later. A move that leaves something out on purpose declares it:
+  `MoveOperator::may_unassign()`. The first steps of a move library's moves are checked in every solve, without
+  `full_assert` too.
+- **A move on lists can be `propose()` alone.** `optimaru::ListBatchMove` (`move/custom/list_batch_move.hpp`) is
+  what `BatchMove` is for entities: the move names the lists that change and what each holds afterwards, and the
+  engine writes, scores and undoes it.
 - **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
   settings and search hooks"). Its `Config` was the only one without them, so a build could add
   moves to its search but not a setting that turns them on. Nothing changes in the package.
