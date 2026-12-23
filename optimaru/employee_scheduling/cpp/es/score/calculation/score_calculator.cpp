@@ -45,8 +45,9 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
               "the full recompute puts the first five defaults on hard, the rest on soft");
 
 void ScoreCalculator::prepare(EmployeeSchedule& schedule) {
-    // Results are read by id, so every id names one thing.
+    // Results are read by shift id and name the employee of each shift, so both name one thing.
     optimaru::require_unique_ids(schedule.shifts, "shift");
+    optimaru::require_unique_keys(schedule.employees, &Employee::name, "employee", "name");
 
     const int employeeCount = static_cast<int>(schedule.employees.size());
     std::unordered_map<std::string, int> skillId;

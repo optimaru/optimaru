@@ -26,7 +26,9 @@
   balancing, bed allocation, conference scheduling, employee scheduling, facility location,
   food packaging, maintenance scheduling, meeting scheduling, order picking, project job
   scheduling, school timetabling, sports league scheduling and task assigning. A solve or a
-  score of such a problem raises `ValueError` naming the list and the id.
+  score of such a problem raises `ValueError` naming the list and the id; project job scheduling
+  and task assigning refuse it when the compiled problem is made. Two conference talks with one
+  `code` and two compiled employees with one `name` are refused the same way.
 - **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
   visit or request, the hard and medium constraints that get worse at its best place
   (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from

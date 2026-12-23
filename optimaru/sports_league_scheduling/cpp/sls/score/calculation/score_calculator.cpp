@@ -20,6 +20,7 @@ void ScoreCalculator::prepare(LeagueSchedule& schedule) {
     // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(schedule.teams, "team");
     optimaru::require_unique_ids(schedule.matches, "match");
+
     if (static_cast<long long>(schedule.teams.size()) *
                 static_cast<long long>(schedule.teams.size()) >
         static_cast<long long>(std::numeric_limits<int>::max())) {

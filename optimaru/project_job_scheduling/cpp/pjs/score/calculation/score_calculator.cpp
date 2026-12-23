@@ -49,6 +49,7 @@ void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
     optimaru::require_unique_ids(schedule.resources, "resource");
     optimaru::require_unique_ids(schedule.jobs, "job");
     optimaru::require_unique_ids(schedule.allocations, "allocation");
+
     if (schedule.delayRangeSize < 1) {
         throw std::invalid_argument("delayRangeSize must be >= 1");
     }

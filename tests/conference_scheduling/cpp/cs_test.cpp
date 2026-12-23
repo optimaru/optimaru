@@ -87,8 +87,8 @@ ConferenceSchedule makeBase() {
 }
 
 // Adds a talk assigned to (slot, room); -1 slot leaves it unassigned.
-int addTalk(ConferenceSchedule& c, const char* code, std::vector<int> speakers, int slot = -1,
-            int room = 0) {
+int addTalk(ConferenceSchedule& c, const std::string& code, std::vector<int> speakers,
+            int slot = -1, int room = 0) {
     Talk t;
     t.code = code;
     t.talkType = 0;
@@ -246,7 +246,7 @@ void verifyConstraints() {
     {
         ConferenceSchedule c = makeBase();
         for (int r = 0; r < 3; ++r) {
-            int i = addTalk(c, "T", {r}, 0, r);
+            int i = addTalk(c, "T" + std::to_string(r), {r}, 0, r);
             c.talks[i].crowdControlRisk = 1;
         }
         checkUnits("crowdControlRiskCost three risk talks",
@@ -255,7 +255,7 @@ void verifyConstraints() {
     {
         ConferenceSchedule c = makeBase();
         for (int r = 0; r < 2; ++r) {
-            int i = addTalk(c, "T", {r}, 0, r);
+            int i = addTalk(c, "T" + std::to_string(r), {r}, 0, r);
             c.talks[i].crowdControlRisk = 1;
         }
         checkUnits("crowdControlRiskCost paired ok",

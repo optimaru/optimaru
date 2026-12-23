@@ -62,6 +62,7 @@ void ScoreCalculator::prepare(ConferenceSchedule& schedule) {
     optimaru::require_unique_ids(schedule.timeslots, "timeslot");
     optimaru::require_unique_ids(schedule.rooms, "room");
     optimaru::require_unique_ids(schedule.speakers, "speaker");
+    optimaru::require_unique_keys(schedule.talks, &Talk::code, "talk", "code");
 
     const int slotCount = schedule.timeslotCount();
     const int roomCount = schedule.roomCount();
