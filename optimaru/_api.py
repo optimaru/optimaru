@@ -27,8 +27,9 @@ What a use case's ``__init__.py`` and ``models.py`` do with this module::
 
 `model_solve` is for a ``solve()`` that takes the use case's pydantic model (the API calls
 ``solve``), `request_solve` for a ``solve_request()`` that the API calls itself, and
-`compiled_solve` for a ``solve()`` that takes compiled objects only. The decorated function is unchanged while no key is set,
-and ``__wrapped__`` is the function that always solves here.
+`compiled_solve` for a ``solve()`` that solves a compiled problem here and passes the
+request's problem model on to ``solve_request()``. The decorated function is unchanged while
+no key is set, and ``__wrapped__`` is the function that always solves here.
 
 Only the standard library and pydantic are used, and both are imported when a solve is
 sent, so ``import optimaru`` stays as light as it was.
@@ -921,22 +922,39 @@ def request_solve(
     return decorate
 
 
-def compiled_solve(solve: Callable[_P, _R]) -> Callable[_P, _R]:
-    """The ``solve()`` of a use case whose ``solve()`` takes compiled objects only.
+def compiled_solve(model: type, through: Callable[..., Any]) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
+    """The ``solve()`` of a use case the API solves with ``solve_request``.
 
-    Such a problem is solved in place and has no JSON to send, so with the API on the
-    call is refused, naming ``solve_request()``, which the API does solve.
+    Its ``solve()`` takes the compiled problem, solved in place, or `model`, the pydantic
+    problem of the use case's request. A `model` is handed to ``through(model, **keywords)``
+    with the other arguments of the call as keywords; `through` builds the request those
+    keywords describe and calls the use case's ``solve_request``, which solves here or on
+    the API as that function does, and returns its response model. A compiled problem has
+    no JSON to send, so with the API on it is refused, naming the two calls the API does solve.
     """
 
-    @functools.wraps(solve)
-    def solve_here_only(*args: _P.args, **keywords: _P.kwargs) -> _R:
-        if _api_on():
-            raise TypeError(
-                f"with the optimaru API on, {solve.__module__}.solve() cannot run: it solves a compiled "
-                "problem in place, which the API cannot do. Call solve_request() with a request model, or "
-                "call optimaru.use_local() to solve on this machine"
-            )
-        with solve_clock():  # the time limit counts from the call (optimaru._solve)
-            return solve(*args, **keywords)
+    def decorate(solve: Callable[_P, _R]) -> Callable[_P, _R]:
+        import inspect
 
-    return solve_here_only
+        signature = inspect.signature(solve)
+        problem_name = next(iter(signature.parameters))  # the problem may be passed by its name
+
+        @functools.wraps(solve)
+        def solve_compiled_or_model(*args: _P.args, **keywords: _P.kwargs) -> _R:
+            first = args[0] if args else keywords.get(problem_name)
+            if isinstance(first, model):
+                problem, rest = _bound(solve, signature, args, keywords)
+                return through(problem, **rest)
+            if _api_on():
+                raise TypeError(
+                    f"with the optimaru API on, {solve.__module__}.solve() cannot solve a compiled problem: "
+                    f"it is solved in place, which the API cannot do. Pass a {model.__name__} to solve(), "
+                    "or call solve_request() with a request model, or "
+                    "call optimaru.use_local() to solve on this machine"
+                )
+            with solve_clock():  # the time limit counts from the call (optimaru._solve)
+                return solve(*args, **keywords)
+
+        return solve_compiled_or_model
+
+    return decorate

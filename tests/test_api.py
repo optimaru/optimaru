@@ -5,6 +5,7 @@ way the hosted API does, so what the client sends is checked against what a serv
 """
 
 import importlib
+import inspect
 import re
 import socket
 
@@ -412,6 +413,142 @@ def test_solve_request_returns_the_response_model(api, slug):
     assert created.body == {"request": before}
     here = module.solve_request.__wrapped__(request)
     assert set(solution.model_dump(mode="json")) == set(here.model_dump(mode="json"))
+
+
+def problem_model_of(slug: str):
+    """What solve() takes as a model in a use case of solve_request(), and the request it comes from."""
+    request = request_of(slug)
+    # Order picking's request holds the problem itself: there the request is the model.
+    return (request if slug == "order-picking" else request.model_input), request
+
+
+def described_request(slug: str, *, time_limit_seconds: float, random_seed: int, step_limit: int):
+    """The request solve(model, time_limit_seconds=, random_seed=, config=<a step limit>) stands for."""
+    problem, request = problem_model_of(slug)
+    fields = {
+        "time_limit_seconds": time_limit_seconds,
+        "random_seed": random_seed,
+        "solver_parameters": {"stop": {"step_limit": step_limit}},
+    }
+    if slug == "order-picking":
+        return type(request)(**{**dict(request), **fields})
+    return type(request)(model_input=problem, **fields)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_is_the_request_its_keywords_describe(api, slug):
+    """solve(model, ...) is solve_request() of the request with those settings, so it goes to the API as one."""
+    module = use_case_module(package_of(slug))
+    models = importlib.import_module(f"optimaru.{package_of(slug)}.models")
+    problem, request = problem_model_of(slug)
+    before = problem.model_dump(mode="json")
+    config = module.SolverConfig()
+    config.stop.step_limit = 50
+    config.run.random_seed = 9  # the keyword next to it wins, as in a compiled solve
+
+    solution = module.solve(problem, time_limit_seconds=3, random_seed=4, config=config)
+
+    assert type(solution) is getattr(models, REQUEST_USE_CASES[slug][1])
+    assert problem.model_dump(mode="json") == before
+    (created,) = api.created()
+    assert created.path == f"/api/use-cases/{slug}/solve/jobs"
+    described = described_request(slug, time_limit_seconds=3, random_seed=4, step_limit=50)
+    assert created.body == {"request": described.model_dump(mode="json")}
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_solves_here_as_solve_request_does(slug):
+    module = use_case_module(package_of(slug))
+    problem, request = problem_model_of(slug)
+    config = module.SolverConfig()
+    config.stop.step_limit = 200
+
+    solution = module.solve(problem, time_limit_seconds=20, random_seed=1, config=config)
+
+    again = module.solve_request(described_request(slug, time_limit_seconds=20, random_seed=1, step_limit=200))
+    assert type(solution) is type(again)
+    timings = {"wall_time_seconds"}  # school timetabling reports how long the solve took
+    assert solution.model_dump(mode="json", exclude=timings) == again.model_dump(mode="json", exclude=timings)
+
+
+def test_solve_of_the_problem_model_sends_config_values_as_json_carries_them(api):
+    """An enum setting travels by its name and the first-feasible target as the request's own field."""
+    module = use_case_module("vehicle_routing")
+    problem, _ = problem_model_of("vehicle-routing")
+    config = module.SolverConfig()
+    config.acceptance.rule = module.AcceptorType.HILL_CLIMBING
+    config.stop.target_score = (0, -(2**63), -(2**63))
+
+    module.solve(problem, time_limit_seconds=3, config=config)
+
+    (created,) = api.created()
+    request = created.body["request"]
+    assert request["solver_parameters"] == {"acceptance": {"rule": "HILL_CLIMBING"}}
+    assert request["stop_at_first_feasible"] is True
+    # The same call solves here: the name becomes the member again.
+    optimaru.use_local()
+    assert module.solve(problem, time_limit_seconds=0.2, config=config).feasible
+
+
+def test_solve_of_an_order_picking_request_adds_config_to_its_own_parameters(monkeypatch):
+    module = use_case_module("order_picking")
+    request = request_of("order-picking").model_copy(update={"solver_parameters": {"stop": {"step_limit": 80}}})
+    config = module.SolverConfig()
+    config.perturbation.min_ruin_fraction = 0.2
+    seen = {}
+    solve_request = module.solve_request
+
+    def spy(sent, constraints=None):
+        seen["request"] = sent
+        return solve_request(sent, constraints=constraints)
+
+    monkeypatch.setattr(module, "solve_request", spy)
+    module.solve(request, config=config)
+    assert seen["request"].solver_parameters == {"stop": {"step_limit": 80}, "perturbation": {"min_ruin_fraction": 0.2}}
+    with pytest.raises(ValueError):
+        module.solve(request, time_limit_seconds=-1)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_takes_the_problem_model_by_its_name_and_every_shared_keyword(api, slug):
+    module = use_case_module(package_of(slug))
+    problem, _ = problem_model_of(slug)
+    name = next(iter(inspect.signature(module.solve).parameters))
+
+    module.solve(
+        **{name: problem}, time_limit_seconds=3, parallel_solver_count=2, stop_at_first_feasible=True, full_assert=True
+    )
+
+    (created,) = api.created()
+    request = created.body["request"]
+    assert (request["parallel_solver_count"], request["stop_at_first_feasible"], request["full_assert"]) == (
+        2,
+        True,
+        True,
+    )
+
+
+def test_solve_of_the_problem_model_refuses_what_a_request_cannot_carry():
+    module = use_case_module("vehicle_routing")
+    problem, _ = problem_model_of("vehicle-routing")
+    config = module.SolverConfig()
+    config.run.on_new_best = lambda step, score: None
+    with pytest.raises(TypeError, match="on_new_best"):
+        module.solve(problem, config=config)
+    # A score with a float level can hold a target JSON cannot carry (order picking's is one).
+    module = use_case_module("order_picking")
+    config = module.SolverConfig()
+    config.stop.target_score = (-5, float("-inf"))
+    with pytest.raises(ValueError, match="stop_at_first_feasible"):
+        module.solve(request_of("order-picking"), config=config)
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_solve_of_the_problem_model_refuses_a_callback(slug):
+    module = use_case_module(package_of(slug))
+    problem, _ = problem_model_of(slug)
+    with pytest.raises(TypeError, match="on_new_best"):
+        module.solve(problem, on_new_best=lambda step, score: None)
 
 
 @pytest.mark.parametrize("slug", REQUEST_USE_CASES)

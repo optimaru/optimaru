@@ -142,9 +142,14 @@ and afternoon gains little from it.
 
 ## JSON in, JSON out (pydantic)
 
-With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve_request` runs on the
-optimaru API and `solve(plan)` is refused: a compiled plan is solved in place, which the API
-cannot do. See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
+`solve` takes the pydantic problem as well as the compiled one: the request's problem, a `models.RoutingInput`.
+`solve(request.model_input, time_limit_seconds=2)` is `solve_request` of the request those keywords
+describe and returns the same `RouteSolution`; `config` travels as the settings that differ from
+the defaults, and `on_new_best` is refused (a request has no callback).
+
+With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), both run on the optimaru API,
+and `solve` of a compiled plan is refused: it is solved in place, which the API cannot do.
+See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
 
 ```python
 from optimaru.vehicle_routing.models import (DepotModel, RoutePlanRequest, RoutingInput,

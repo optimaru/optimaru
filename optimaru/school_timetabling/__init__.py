@@ -40,6 +40,7 @@ a request reaches it with ``mode="quickstart"``.
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._models import solve_as_request as _solve_as_request
 from .._solve import solver_config
 from . import quickstart
 from ._core import ConstraintInfo, Score, canon, constraint_info
@@ -76,7 +77,16 @@ from .convert import (
     inject_solution,
     selection_weights,
 )
-from .models import _picks_only, disruption, parameter_uses, solve_request, with_initial_solution
+from .models import (
+    TimetableProblemModel,
+    TimetableRequest,
+    TimetableResultModel,
+    _picks_only,
+    disruption,
+    parameter_uses,
+    solve_request,
+    with_initial_solution,
+)
 
 # The canonical domain, re-exported from the compiled `_core.canon` submodule.
 CONSTRAINT_NAMES = canon.CONSTRAINT_NAMES
@@ -165,9 +175,16 @@ def _check_selection_weights(constraints, weights) -> None:
         )
 
 
-@_api.compiled_solve
+def _solve_model(problem, **keywords):
+    """`solve` for the problem model: the request these keywords describe, through `solve_request`."""
+    return _solve_as_request(
+        solve_request, lambda model, fields: TimetableRequest(model_input=model, **fields), problem, **keywords
+    )
+
+
+@_api.compiled_solve(TimetableProblemModel, _solve_model)
 def solve(
-    table: Timetable,
+    table: "Timetable | TimetableProblemModel",
     *,
     time_limit_seconds: float | None = None,
     random_seed: int | None = None,
@@ -177,8 +194,14 @@ def solve(
     on_new_best=None,
     config: SolverConfig | None = None,
     constraints=None,
-) -> Timetable:
+) -> "Timetable | TimetableResultModel":
     """High-level API that solves `table` (a `Timetable`, as `convert_problem` builds it) in place and returns it.
+
+    `table` may also be the problem as a pydantic model, a `models.TimetableProblemModel`: it is solved as
+    `solve_request` solves the request these keywords describe, and the solution comes back
+    as a new `models.TimetableResultModel`; the model is not changed. ``config`` then travels as the
+    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
+    no callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` becomes the base settings (`SolverConfig`; None = engine defaults, a 30 s
     budget). Explicit keyword arguments override config. ``stop_at_first_feasible`` stops
@@ -215,7 +238,7 @@ def solve(
     if not isinstance(table, Timetable):
         hint = " (pass converted.table)" if isinstance(table, ConvertedProblem) else ""
         raise TypeError(
-            f"table must be an instance of Timetable: {type(table)!r}{hint} "
+            f"table must be a Timetable or a models.TimetableProblemModel: {type(table)!r}{hint} "
             "(convert_problem builds one from a problem dict; models.solve_request solves a models.TimetableRequest)"
         )
     cfg = solver_config(

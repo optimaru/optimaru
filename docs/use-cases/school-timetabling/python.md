@@ -65,6 +65,10 @@ carry a `course_id` and a `slot`). It converts the problem, writes the starting 
 fields as the `convert_solution` dict; the request is not changed.
 `with_initial_solution(request, result)` returns a copy of the request that starts from `result`,
 as in the other use cases whose pydantic layer is a whole request.
+`solve` takes the `models.TimetableProblemModel` as well as the compiled `Timetable`:
+`solve(problem_model, time_limit_seconds=10)` is `solve_request` of the request those keywords
+describe (canonical mode) and returns the same `TimetableResultModel`; `on_new_best` is refused
+there (a request has no callback).
 `disruption(request, solution, reference)` reports how far `solution` moved from `reference`
 (see [Replanning](../README.md#replanning-with-minimal-disruption)). The solve's `DisruptionCost`
 compares lesson by lesson, and a course's lessons take its slots in order, so start the solve from

@@ -47,10 +47,11 @@ that they are a loading at all).
 
 ## One way to solve
 
-Every use case has the same two entry points: `optimaru.<use case>.solve` for
-a problem in Python, and `optimaru.<use case>.solve_request` for a pydantic
-request (JSON in, JSON out). The request uses the same field names for solver
-settings as the keyword arguments to `solve`.
+Every use case has one entry point, `optimaru.<use case>.solve`: it takes the
+problem as a pydantic model or as the compiled engine object.
+`optimaru.<use case>.solve_request` is the same solve for a pydantic request
+(JSON in, JSON out), which carries the solver settings under the names of the
+keyword arguments to `solve`.
 
 `solve` takes the problem and the settings as keywords:
 
@@ -86,6 +87,14 @@ the result.
   `with_initial_solution(problem, solved)`. (`calculate_score(model)`, where a
   use case accepts a model there, is the one call that writes into it: it fills
   in the model's score fields.)
+- In vehicle routing, pickup and delivery, order picking, employee scheduling
+  and school timetabling the model is the problem of the use case's request
+  (`RoutingInput`, `PdpInput`, `SchedulingInput`, `TimetableProblemModel`; in
+  order picking the `OrderPickingRequest`, which holds the problem), and the
+  solution comes back as the response model `solve_request` returns
+  (`RouteSolution`, ...), with its score in `score`. There `config` travels as
+  the settings that differ from the defaults and `on_new_best` is refused: the
+  model is solved as a request, which has no callback.
 
 `parallel_solver_count=N` runs N independent starts, start *i* with
 `random_seed + i`, and returns the best of them. A solve with `constraints=...`
@@ -238,10 +247,10 @@ key nothing is sent.
 - What cannot be sent is refused instead of being solved here without notice: a problem
   built from the compiled classes (it is solved in place, which a result that comes back
   as JSON cannot do; pass its model, `Model.from_core(problem)`, and use the model that
-  comes back), the `solve(problem)` of the five use cases whose pydantic layer is a whole
-  request (vehicle routing, pickup and delivery, order picking, employee scheduling,
-  school timetabling: call `solve_request`), a callback (`on_new_best`, employee scheduling's `select`) and a
-  non-finite number.
+  comes back; in vehicle routing, pickup and delivery, order picking, employee scheduling
+  and school timetabling, whose compiled problem has no such model, pass the problem
+  model to `solve` or a request to `solve_request`), a callback (`on_new_best`, employee
+  scheduling's `select`) and a non-finite number.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
   always runs on this machine.
