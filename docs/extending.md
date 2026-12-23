@@ -797,7 +797,8 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   ([`es/score/constraint/row_rules.hpp`](../optimaru/employee_scheduling/cpp/es/score/constraint/row_rules.hpp))
   adds its rule for one worker to `RowRules`: bounds on runs of work, on gaps, on totals over a range
   of days, on weekends, a rest after a run, a day pattern. The constraints about consecutive days,
-  weekly hours, day counts and day patterns do. The score stays `cost()`'s; no move of the engine
+  weekly hours and rest days, rest after a run, day and location counts, target days off and day
+  patterns do. The score stays `cost()`'s; no move of the engine
   reads the descriptions yet.
 - **Change previews (assignment shape, optional).** Most changes a search tries are rejected.
   When every constraint at a non-zero weight can price a change before it is made, the

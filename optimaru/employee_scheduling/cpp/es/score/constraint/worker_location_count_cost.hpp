@@ -59,7 +59,8 @@ struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
         if (!skill_.empty() &&
             s.employees[static_cast<std::size_t>(unit)].skills.count(skill_) == 0)
             return;
-        // cost() leaves pinned shifts out; a total counts them, so its bounds move up by them.
+        // cost() leaves pinned shifts (their worker is fixed) out; a total counts them, so its
+        // bounds move up by them.
         std::int64_t pinned = 0;
         for (const Shift& shift : s.shifts)
             pinned += shift.pinned && shift.employeeIndex == unit &&

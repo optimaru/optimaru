@@ -42,8 +42,9 @@
   same lists.
 - **Employee scheduling constraints can describe their rule for a worker's row**
   (`DescribesRow`, `es/score/constraint/row_rules.hpp`): the runs, gaps, totals and patterns a custom
-  move needs to build a row day by day. The constraints about consecutive days, weekly hours, day
-  counts and day patterns describe themselves. Solves are unchanged.
+  move needs to build a row day by day. The constraints about consecutive days, weekly hours and
+  rest days, rest after a run, day and location counts, target days off and day patterns describe
+  themselves. Solves are unchanged.
 
 ## 0.20.0
 

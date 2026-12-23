@@ -29,7 +29,11 @@ namespace es {
 // expected, and the objective judges it.
 //
 // "location" "" = any work, as in the constraints. Bounds: min 0 and
-// max kNoMax bind nothing.
+// max kNoMax bind nothing (kNoMax is the largest integer: compare with it, do
+// not add to it).
+//
+// Ask each constraint with a RowRules of its own: an entry does not say which
+// constraint, weight or level it came from.
 struct RowRules {
     static constexpr std::int64_t kNoMax = std::numeric_limits<std::int64_t>::max();
 
@@ -90,8 +94,9 @@ struct RowRules {
 // the days of the schedule (the last day a shift starts on, plus 1).
 struct DescribesRow {
     virtual ~DescribesRow() = default;
-    // Adds this constraint's rule for `unit` to `rules`; nothing when the
-    // constraint does not apply to that worker.
+    // Adds this constraint's rule for `unit` to `rules`. Nothing added means
+    // that the constraint does not apply to that worker or that RowRules
+    // cannot say what it counts (a shift scope), not that no rule binds.
     virtual void describe_row(const EmployeeSchedule& schedule, int unit, int horizon,
                               RowRules& rules) const = 0;
 };

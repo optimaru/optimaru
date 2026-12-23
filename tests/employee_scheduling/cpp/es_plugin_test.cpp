@@ -1138,9 +1138,11 @@ void verifyRowDescriptions() {
     described.push_back(std::make_unique<RestAfterConsecutiveWorkCost>(1.0, 3, 3));
     described.push_back(std::make_unique<MaxWeeklyMinutesCost>(1.0, 1500, 2));
     described.push_back(std::make_unique<MinWeeklyMinutesCost>(1.0, 2000, 5));
+    described.push_back(std::make_unique<MinWeeklyMinutesCost>(1.0, 2000, -3));
     described.push_back(std::make_unique<MinWeeklyRestDaysCost>(1.0, 3));
     described.push_back(std::make_unique<LocationRunLengthCost>(1.0, "Location A", 2, 3));
     described.push_back(std::make_unique<LocationRunLengthCost>(1.0, "", 3, 4));
+    described.push_back(std::make_unique<LocationRunLengthCost>(1.0, "Location B", 2, 3, false));
     described.push_back(std::make_unique<WorkerLocationCountCost>(1.0, "Location B", "", 2, 4));
     described.push_back(
             std::make_unique<WorkerLocationCountCost>(1.0, "Location B", "Skill A", 3, 5));
@@ -1181,7 +1183,11 @@ void verifyRowDescriptions() {
                                 std::vector<int>{}, std::vector<int>{1, 2}, false, true);
     RowRules none;
     someShifts.describe_row(s, 0, horizon, none);
-    check(none.empty(), "a constraint scoped to some shifts describes nothing");
+    ScopedUnit undescribed(std::make_unique<RequiredSkillCost>(1.0), std::vector<int>{0},
+                           std::vector<int>{}, true, false);
+    undescribed.on_reset(s);
+    undescribed.describe_row(s, 0, horizon, none);
+    check(none.empty(), "a scope to some shifts or of a constraint without one describes nothing");
 
     // Asked for more days than the shifts span, the marks still cover them all.
     TargetDaysOffCost targets(1.0, {5, 6, 19}, 3);
