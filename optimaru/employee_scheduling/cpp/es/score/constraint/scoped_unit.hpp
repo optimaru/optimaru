@@ -18,12 +18,14 @@ namespace es {
 // Empty index list => "all" for that dimension. Indices are resolved against
 // the solution order by the caller; on_reset expands them to constant-time masks.
 //
-// The inner constraint keeps its own cost/delta_cost. Scoped constraints opt
-// out of the calculator's structural delta-grouping and shared-context fast
-// paths (those virtuals stay at their nullptr defaults here), which is correct:
-// grouping keys off the concrete type (a ScopedUnit is not RequiredSkillCost
-// etc.), and inner constraints that use a shared context (e.g. DayPatternCost)
-// fall back to their own local context when none is bound.
+// The inner constraint keeps its own cost/delta_cost, and the wrapper passes its
+// delta support on: where the inner cost is a sum over the member shifts
+// (sums_member_facts) so is the scoped one, and it joins the calculator's fact
+// table; any other inner delta gets the members in scope as its row, so it must
+// read the unit's other shifts through `members` alone. Scoped constraints stay
+// out of the shared-context fast paths (those virtuals keep their nullptr
+// defaults here): inner constraints that use a shared context (e.g.
+// DayPatternCost) fall back to their own local context when none is bound.
 //
 // The wrapper takes over ALL of the inner component's metadata — registry
 // name, weight, level, reward, level_flippable, exponent, label — so a scoped
@@ -39,6 +41,7 @@ struct ScopedUnit final : EsUnitConstraint {
     std::vector<int> shiftIdx_;
     std::vector<std::uint8_t> workerMask_;
     std::vector<std::uint8_t> shiftMask_;
+    mutable std::vector<int> inScope_;  // delta_cost()'s row, kept for its memory
 
     ScopedUnit(std::unique_ptr<EsUnitConstraint> inner, std::vector<int> workerIdx,
                std::vector<int> shiftIdx, bool hasWorker, bool hasShift)
@@ -84,13 +87,22 @@ struct ScopedUnit final : EsUnitConstraint {
         return hasWorker_ ? &workerIdx_ : nullptr;
     }
 
-    // Worker scope preserves the inner delta contract; shift scope filters
-    // members, which breaks delta exactness, so fall back to full recompute.
-    bool supports_delta() const override { return !hasShift_ && inner_->supports_delta(); }
+    // Both scopes keep the inner delta contract: a shift out of scope is worth
+    // nothing, and one in scope what it is worth among the members in scope.
+    bool supports_delta() const override { return inner_->supports_delta(); }
+    bool sums_member_facts() const override { return inner_->sums_member_facts(); }
     double delta_cost(const EmployeeSchedule& s, int unit, const std::vector<int>& members,
                       int entity) const override {
         if (hasWorker_ && !workerMask_[unit]) return 0.0;
-        return inner_->delta_cost(s, unit, members, entity);
+        if (!hasShift_ || inner_->sums_member_facts()) {
+            return hasShift_ && !shiftMask_[entity] ? 0.0
+                                                    : inner_->delta_cost(s, unit, members, entity);
+        }
+        if (!shiftMask_[entity]) return 0.0;
+        inScope_.clear();
+        for (int i : members)
+            if (shiftMask_[i]) inScope_.push_back(i);
+        return inner_->delta_cost(s, unit, inScope_, entity);
     }
 };
 

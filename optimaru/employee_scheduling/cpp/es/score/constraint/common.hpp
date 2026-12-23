@@ -81,12 +81,7 @@ using EsGlobalConstraint = optimaru::GlobalConstraint<EmployeeSchedule>;
 // Empty index list => "all" for that dimension. Indices are resolved against
 // the solution order by the caller; on_reset expands them to constant-time masks.
 //
-// The inner constraint keeps its own cost/delta_cost. Scoped constraints opt
-// out of the calculator's structural delta-grouping and shared-context fast
-// paths (those virtuals stay at their nullptr defaults here), which is correct:
-// grouping keys off the concrete type (a ScopedUnit is not RequiredSkillCost
-// etc.), and inner constraints that use a shared context (e.g. DayPatternCost)
-// fall back to their own local context when none is bound (scoped_unit.hpp).
+// How the scoped constraint is priced: scoped_unit.hpp.
 
 }  // namespace es
 

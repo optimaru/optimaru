@@ -728,14 +728,17 @@ private:
 
     void build_nearby(const Solution& solution) {
         const NeighborSettings& nearby_config = config_.selection.nearby;
-        if (!nearby_config.distance) return;
+        if (!nearby_config.distance && !nearby_config.position) return;
         int n = 0;
         if constexpr (Traits::shape == Shape::Assignment) {
             n = Traits::entity_count(solution);
         } else if constexpr (Traits::shape == Shape::Sequence) {
             n = Traits::element_count(solution);
         }
-        nearby_.build(n, nearby_config.size, nearby_config.distance);
+        if (nearby_config.position)
+            nearby_.build_on_line(n, nearby_config.size, nearby_config.position);
+        else
+            nearby_.build(n, nearby_config.size, nearby_config.distance);
     }
 };
 
