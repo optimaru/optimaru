@@ -40,6 +40,10 @@
   no longer starts its search late (and overruns a short time limit). In the engine a use case whose
   nearby distance is the difference of two numbers sets `settings.selection.nearby.position` for the
   same lists.
+- **Employee scheduling constraints can describe their rule for a worker's row**
+  (`DescribesRow`, `es/score/constraint/row_rules.hpp`): the runs, gaps, totals and patterns a custom
+  move needs to build a row day by day. The constraints about consecutive days, weekly hours, day
+  counts and day patterns describe themselves. Solves are unchanged.
 
 ## 0.20.0
 

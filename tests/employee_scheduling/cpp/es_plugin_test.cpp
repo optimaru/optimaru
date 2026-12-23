@@ -32,6 +32,8 @@
 //       as a build's own move would register it: options of its own, empty
 //       violation getters; incremental == full recompute, undo restores, pinned
 //       shifts never move
+//   (j) describe_row(): the raw cost worked out from RowRules alone equals cost() on random
+//       rows of one shift a day, for every constraint that describes itself
 // The hand-calculated positive and zero raw cost of every constraint is
 // checked through the bindings (tests/employee_scheduling/test_constraint_costs.py).
 #include <algorithm>
@@ -43,6 +45,7 @@
 #include <functional>
 #include <memory>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -1060,6 +1063,127 @@ void verifyWindowSwapFromHeader() {
     std::printf("\n");
 }
 
+// ---------------------------------------------------------------------------
+// (j) RowRules says what cost() counts
+// ---------------------------------------------------------------------------
+// The raw cost of a row (a shift per day, -1 = off) by the entries of `rules` alone, each worked
+// out as row_rules.hpp words it.
+double costOfRules(const RowRules& rules, const EmployeeSchedule& s, const std::vector<int>& row) {
+    const int horizon = static_cast<int>(row.size());
+    auto worksAt = [&](int day, const std::string& location) {
+        return row[day] >= 0 && (location.empty() || s.shifts[row[day]].location == location);
+    };
+    auto outside = [](std::int64_t value, std::int64_t min, std::int64_t max) {
+        return static_cast<double>(value < min ? min - value : value > max ? value - max : 0);
+    };
+    double cost = 0.0;
+    for (const auto& r : rules.runs)
+        for (int d = 0, length = 0; d < horizon; ++d) {
+            length = worksAt(d, r.location) ? length + 1 : 0;
+            const bool last = d == horizon - 1;
+            if (length > 0 && (last || !worksAt(d + 1, r.location)))
+                cost += outside(length, last && r.waive_min_at_end ? 0 : r.min, r.max);
+        }
+    int previous = -1, run = 0;  // the last worked day and the run it ended
+    for (int d = 0; d < horizon; ++d) {
+        if (row[d] < 0) continue;
+        const int off = d - previous - 1;
+        if (previous >= 0 && off > 0) {
+            for (const auto& g : rules.gaps) cost += outside(off, g.min, g.max);
+            for (const auto& r : rules.rests)
+                if (run >= r.work_days) cost += outside(off, r.rest_days, RowRules::kNoMax);
+        }
+        run = previous >= 0 && off == 0 ? run + 1 : 1;
+        previous = d;
+    }
+    for (const auto& p : rules.patterns)
+        for (int d = 0; d + static_cast<int>(p.tokens.size()) <= horizon; ++d) {
+            bool match = true;
+            for (std::size_t k = 0; match && k < p.tokens.size(); ++k) {
+                const std::string& t = p.tokens[k];
+                const int day = d + static_cast<int>(k);
+                match = t == "*"      ? true
+                        : t == "OFF"  ? row[day] < 0
+                        : t == "WORK" ? row[day] >= 0
+                        : t[0] == '!' ? row[day] >= 0 && !worksAt(day, t.substr(1))
+                                      : worksAt(day, t);
+            }
+            cost += match ? 1.0 : 0.0;
+        }
+    for (const auto& t : rules.totals) {
+        std::int64_t total = 0;
+        for (int d = std::max(0, t.first_day); d <= std::min(horizon - 1, t.last_day); ++d)
+            if (worksAt(d, t.location) && (t.days.empty() || t.days[static_cast<std::size_t>(d)]))
+                total += t.minutes ? s.shifts[row[d]].end - s.shifts[row[d]].start : 1;
+        cost += outside(total, t.min, t.max);
+    }
+    for (const auto& w : rules.weekends) {
+        std::set<int> worked;
+        for (int d = 0; d < horizon; ++d)
+            if (row[d] >= 0 && (d + w.first_weekday) % 7 >= 5)
+                worked.insert((d + w.first_weekday) / 7);
+        cost += outside(static_cast<std::int64_t>(worked.size()), 0, w.max);
+    }
+    return cost;
+}
+
+void verifyRowDescriptions() {
+    std::printf("== (j) RowRules says what cost() counts ==\n");
+    EmployeeSchedule s = buildRoster(7);
+    ScoreCalculator::prepare(s);
+    std::vector<std::unique_ptr<EsUnitConstraint>> described;
+    described.push_back(std::make_unique<MaxConsecutiveDaysCost>(1.0, 3));
+    described.push_back(std::make_unique<MinConsecutiveDaysCost>(1.0, 3));
+    described.push_back(std::make_unique<MaxConsecutiveDaysOffCost>(1.0, 2));
+    described.push_back(std::make_unique<RestAfterConsecutiveWorkCost>(1.0, 3, 3));
+    described.push_back(std::make_unique<MaxWeeklyMinutesCost>(1.0, 1500, 2));
+    described.push_back(std::make_unique<MinWeeklyMinutesCost>(1.0, 2000, 5));
+    described.push_back(std::make_unique<MinWeeklyRestDaysCost>(1.0, 3));
+    described.push_back(std::make_unique<LocationRunLengthCost>(1.0, "Location A", 2, 3));
+    described.push_back(std::make_unique<LocationRunLengthCost>(1.0, "", 3, 4));
+    described.push_back(std::make_unique<WorkerLocationCountCost>(1.0, "Location B", "", 2, 4));
+    described.push_back(
+            std::make_unique<WorkerLocationCountCost>(1.0, "Location B", "Skill A", 3, 5));
+    described.push_back(std::make_unique<DayPatternCost>(1.0, "Location A,OFF,!Location B"));
+    described.push_back(std::make_unique<DayPatternCost>(1.0, "WORK,*,WORK"));
+    described.push_back(
+            std::make_unique<TargetDaysOffCost>(1.0, std::vector<int>{5, 6, 12, 13}, 3));
+    described.push_back(std::make_unique<WorkerDayCountInRangeCost>(1.0, 2, 9, 3, 5));
+    described.push_back(
+            std::make_unique<ScopedUnit>(std::make_unique<MaxConsecutiveDaysCost>(1.0, 2),
+                                         std::vector<int>{0, 2}, std::vector<int>{}, true, false));
+    std::mt19937_64 rng(3);
+    const int horizon = 14, perDay = 5;
+    for (const auto& constraint : described) {
+        constraint->on_reset(s);
+        const auto* row = dynamic_cast<const DescribesRow*>(constraint.get());
+        int wrong = 0, costly = 0;
+        for (int round = 0; row != nullptr && round < 400; ++round) {
+            const int unit = static_cast<int>(rng() % s.employees.size());
+            std::vector<int> days(horizon, -1), members;
+            const unsigned busy = 3 + static_cast<unsigned>(rng() % 5);  // of 8
+            for (int d = 0; d < horizon; ++d)
+                if (rng() % 8 < busy) {
+                    days[d] = d * perDay + static_cast<int>(rng() % perDay);
+                    members.push_back(days[d]);
+                }
+            RowRules rules;
+            row->describe_row(s, unit, horizon, rules);
+            const double cost = constraint->cost(s, unit, members);
+            wrong += std::fabs(cost - costOfRules(rules, s, days)) > 1e-9;
+            costly += cost > 0.0;
+        }
+        check(row != nullptr && wrong == 0 && costly > 0,
+              constraint->name + " " + constraint->label + ": the description gives its cost (" +
+                      std::to_string(costly) + " of 400 rows cost something)");
+    }
+    const ScopedUnit someShifts(std::make_unique<MaxConsecutiveDaysCost>(1.0, 2),
+                                std::vector<int>{}, std::vector<int>{1, 2}, false, true);
+    RowRules none;
+    someShifts.describe_row(s, 0, horizon, none);
+    check(none.empty(), "a constraint scoped to some shifts describes nothing");
+}
+
 }  // namespace
 
 int main() {
@@ -1076,6 +1200,7 @@ int main() {
     verifyTargetDaysPastTheLastShift();
     verifyWindowPartnerOptions();
     verifyWindowSwapFromHeader();
+    verifyRowDescriptions();
     if (failures == 0) {
         std::printf("All plugin checks PASSED.\n");
         return 0;

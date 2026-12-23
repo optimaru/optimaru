@@ -63,6 +63,7 @@ struct RowRules {
     };
     // Weekends with work on their Saturday or Sunday: the excess above max.
     // `first_weekday` is the weekday of day 0 (0 = Monday).
+    // No constraint of this repository limits weekends; one of yours may.
     struct Weekends {
         int max = 0;
         int first_weekday = 0;
