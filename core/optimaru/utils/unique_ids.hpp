@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Part of the optimaru engine. See NOTICE.
+// Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
 #ifndef OPTIMARU_UTILS_UNIQUE_IDS_HPP
 #define OPTIMARU_UTILS_UNIQUE_IDS_HPP
