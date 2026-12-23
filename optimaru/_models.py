@@ -312,8 +312,10 @@ def request_settings(
     Only what was given: a keyword left at its default leaves the request's field at its
     own default. ``config`` (a compiled ``SolverConfig``) travels as the settings that
     differ from the engine defaults: the time limit, the seed, the start count and
-    ``full_assert`` as the request's own fields, the rest as ``solver_parameters``; a
-    keyword given next to it wins, as in ``solve()``. ``on_new_best`` is refused: a
+    ``full_assert`` as the request's own fields, the rest as ``solver_parameters`` in the
+    form JSON carries (an enum member by its name, a tuple as a list; a ``stop.target_score``
+    of hard 0 with no floor below is ``stop_at_first_feasible``); a keyword given next to it
+    wins, as in ``solve()``. ``on_new_best`` is refused: a
     request has no callback.
     """
     if on_new_best is not None or (config is not None and config.run.on_new_best is not None):
@@ -328,7 +330,12 @@ def request_settings(
         for group, settings in config.to_dict().items():
             for name, value in settings.items():
                 if value != defaults[group][name]:
-                    parameters.setdefault(group, {})[name] = value
+                    parameters.setdefault(group, {})[name] = _parameter_value(value)
+        target = parameters.get("stop", {}).get("target_score")
+        if target is not None and _is_first_feasible(target):
+            # The limit stop_at_first_feasible sets: said by the request's own field, which JSON can carry.
+            del parameters["stop"]["target_score"]
+            fields["stop_at_first_feasible"] = True
         own = {
             "time_limit_seconds": ("stop", "time_limit_seconds"),
             "random_seed": ("run", "random_seed"),
@@ -352,6 +359,20 @@ def request_settings(
     if full_assert:
         fields["full_assert"] = True
     return fields
+
+
+def _parameter_value(value: Any) -> Any:
+    """A ``SolverConfig`` value as ``solver_parameters`` carry it, in JSON too: an enum member by name, a tuple as a list."""
+    if hasattr(type(value), "__members__"):
+        return value.name
+    if isinstance(value, tuple):
+        return list(value)
+    return value
+
+
+def _is_first_feasible(target: list) -> bool:
+    """Whether a ``stop.target_score`` is hard 0 with no floor below it (minus infinity, or the lowest integer)."""
+    return target[0] == 0 and all(level <= -(2**63) for level in target[1:])
 
 
 def solve_as_request(solve_request, request_of, problem, *, constraints=None, config=None, **settings):

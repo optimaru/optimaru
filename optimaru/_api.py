@@ -27,8 +27,9 @@ What a use case's ``__init__.py`` and ``models.py`` do with this module::
 
 `model_solve` is for a ``solve()`` that takes the use case's pydantic model (the API calls
 ``solve``), `request_solve` for a ``solve_request()`` that the API calls itself, and
-`compiled_solve` for a ``solve()`` that solves a compiled problem here and passes the request's problem model on to ``solve_request()``. The decorated function is unchanged while no key is set,
-and ``__wrapped__`` is the function that always solves here.
+`compiled_solve` for a ``solve()`` that solves a compiled problem here and passes the
+request's problem model on to ``solve_request()``. The decorated function is unchanged while
+no key is set, and ``__wrapped__`` is the function that always solves here.
 
 Only the standard library and pydantic are used, and both are imported when a solve is
 sent, so ``import optimaru`` stays as light as it was.

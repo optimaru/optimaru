@@ -470,6 +470,42 @@ def test_solve_of_the_problem_model_solves_here_as_solve_request_does(slug):
     assert solution.model_dump(mode="json", exclude=timings) == again.model_dump(mode="json", exclude=timings)
 
 
+def test_solve_of_the_problem_model_sends_config_values_as_json_carries_them(api):
+    """An enum setting travels by its name and the first-feasible target as the request's own field."""
+    module = use_case_module("vehicle_routing")
+    problem, _ = problem_model_of("vehicle-routing")
+    config = module.SolverConfig()
+    config.acceptance.rule = module.AcceptorType.HILL_CLIMBING
+    config.stop.target_score = (0, -(2**63), -(2**63))
+
+    module.solve(problem, time_limit_seconds=3, config=config)
+
+    (created,) = api.created()
+    request = created.body["request"]
+    assert request["solver_parameters"] == {"acceptance": {"rule": "HILL_CLIMBING"}}
+    assert request["stop_at_first_feasible"] is True
+    # The same call solves here: the name becomes the member again.
+    optimaru.use_local()
+    assert module.solve(problem, time_limit_seconds=0.2, config=config).feasible
+
+
+def test_solve_of_an_order_picking_request_adds_config_to_its_own_parameters():
+    module = use_case_module("order_picking")
+    request = request_of("order-picking").model_copy(update={"solver_parameters": {"stop": {"step_limit": 80}}})
+    config = module.SolverConfig()
+    config.perturbation.min_ruin_fraction = 0.2
+    seen = {}
+    solve_request = module.solve_request
+    try:
+        module.solve_request = lambda sent, constraints=None: seen.setdefault("request", sent) and solve_request(sent)
+        module.solve(request, config=config)
+    finally:
+        module.solve_request = solve_request
+    assert seen["request"].solver_parameters == {"stop": {"step_limit": 80}, "perturbation": {"min_ruin_fraction": 0.2}}
+    with pytest.raises(ValueError):
+        module.solve(request, time_limit_seconds=-1)
+
+
 @pytest.mark.parametrize("slug", REQUEST_USE_CASES)
 def test_solve_of_the_problem_model_refuses_a_callback(slug):
     module = use_case_module(package_of(slug))

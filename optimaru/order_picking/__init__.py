@@ -35,6 +35,7 @@ pydantic request/response models (JSON in/out) live in
 
 from .. import _api
 from .._config import grouped as _grouped
+from .._models import SolveRequest as _SolveRequest
 from .._models import solve_as_request as _solve_as_request
 from .._solve import solve_in_place, solver_config
 from ._core import (
@@ -97,9 +98,18 @@ __all__ = [
 
 def _solve_model(problem, **keywords):
     """`solve` for the request model: a copy with the settings these keywords give, through `solve_request`."""
-    return _solve_as_request(
-        solve_request, lambda model, fields: type(model)(**{**dict(model), **fields}), problem, **keywords
-    )
+
+    def with_settings(request, fields):
+        _SolveRequest(**fields)  # model_copy does not validate: the same checks as when a request is built
+        own = fields.pop("solver_parameters", {})
+        if own:  # by group, on top of the request's own
+            merged = {group: dict(settings) for group, settings in request.solver_parameters.items()}
+            for group, settings in own.items():
+                merged.setdefault(group, {}).update(settings)
+            fields["solver_parameters"] = merged
+        return request.model_copy(update=fields)
+
+    return _solve_as_request(solve_request, with_settings, problem, **keywords)
 
 
 @_api.compiled_solve(OrderPickingRequest, _solve_model)
@@ -121,7 +131,7 @@ def solve(
     the request holds the problem): it is solved as `solve_request` solves it, with the
     settings these keywords give in place of its own, and the solution comes back as a new
     `models.OrderPickingResponse`; the request is not changed. ``config`` then travels as the settings
-    that differ from the defaults, and ``on_new_best`` is refused (a request has no
+    that differ from the defaults (on top of the request's own ``solver_parameters``, group by group), and ``on_new_best`` is refused (a request has no
     callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` (a `SolverConfig`) is the base configuration; the explicit
