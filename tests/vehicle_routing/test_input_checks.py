@@ -169,3 +169,9 @@ def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
     assert vrp.unassigned_reasons(plan) == {"fine": []}
     vrp.solve(plan, config=_steps())
     assert vrp.unassigned_reasons(plan) == {}
+
+
+def test_unassigned_reasons_tells_no_place_at_all_from_nothing_in_the_way():
+    locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
+    plan = vrp.VehicleRoutePlan("plan", locations, [], [vrp.Visit("a", "a", 1, 1, 0, DAY, 0)])
+    assert vrp.unassigned_reasons(plan) == {"a": None}

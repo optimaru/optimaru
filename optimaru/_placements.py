@@ -72,12 +72,15 @@ def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bo
     in and ``what`` the plural of what its ids name ("visits", "requests").
     """
 
-    def unassigned_reasons(plan, constraints=None) -> dict[str, list[str]]:
+    def unassigned_reasons(plan, constraints=None) -> dict[str, list[str] | None]:
         if all_placed(plan):
             return {}
         rows = explain(plan, constraints=constraints)["unplaced"]
         return {
-            row["id"]: [c["name"] for c in row["constraints"] if c["level"] == "hard" and c["change"] > 0]
+            # No score: no place was found at all, which is another answer than "nothing in the way".
+            row["id"]: None
+            if row["score"] is None
+            else [c["name"] for c in row["constraints"] if c["level"] == "hard" and c["change"] > 0]
             for row in rows
         }
 
@@ -89,7 +92,8 @@ def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bo
     every capacity reads ``["vehicle_capacity_cost"]``, a window no vehicle reaches in time
     ``["max_end_time_cost"]``. An empty list means no hard rule keeps it out: it fits, and it
     costs more to serve than to leave (its unassigned penalty against the soft costs), or the
-    search stopped before it was placed. A constraint picked on a softer level is not named,
+    search stopped before it was placed. None means there is no place to try at all (a plan
+    without vehicles, say). A constraint picked on a softer level is not named,
     whatever it costs. One of a group of several is not listed: its group
     moves together (`explain_placements` names it under ``"skipped"``). Read-only;
     ``constraints`` as for ``solve``.
