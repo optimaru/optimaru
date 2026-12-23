@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
+  settings and search hooks"). Its `Config` was the only one without them, so a build could add
+  moves to its search but not a setting that turns them on. Nothing changes in the package.
 - **`solve()` takes the pydantic problem in every use case.** In vehicle routing, pickup and
   delivery, order picking, employee scheduling and school timetabling `solve()` took the compiled
   problem only and a model had to be wrapped in a request for `solve_request()`. It now also

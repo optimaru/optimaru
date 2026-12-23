@@ -172,11 +172,20 @@ template <typename Config>
 struct HasSolverConfigBase<Config, std::void_t<typename Config::score_type>>
     : std::is_base_of<SolverConfigBase<typename Config::score_type>, Config> {};
 
+// Whether a Config carries the build's own run settings (settings.hpp, extension
+// point), where the build has any: every Config on SolverConfigBase, and one that
+// declares the member itself.
+template <typename Config, typename = void>
+struct HasRunExtension : std::false_type {};
+template <typename Config>
+struct HasRunExtension<Config, std::void_t<decltype(std::declval<const Config&>().extension)>>
+    : std::true_type {};
+
 #ifdef OPTIMARU_EXT_RUN
-// A Config's run extension (settings.hpp, extension point); none off SolverConfigBase.
+// A Config's run extension; one of the defaults for a Config that carries none.
 template <typename Config>
 ext::RunExtension run_extension_of(const Config& config) {
-    if constexpr (HasSolverConfigBase<Config>::value) {
+    if constexpr (HasRunExtension<Config>::value) {
         return config.extension;
     } else {
         (void)config;
@@ -297,7 +306,7 @@ Settings settings_from(const Config& config) {
         settings.run.on_new_best = config.on_new_best;
     }
 #ifdef OPTIMARU_EXT_RUN
-    if constexpr (detail::HasSolverConfigBase<Config>::value) {
+    if constexpr (detail::HasRunExtension<Config>::value) {
         settings.run.extension = config.extension;
     }
 #endif
@@ -387,11 +396,11 @@ void solve_parallel_starts(const Config& config, Problem& problem, const SolveOn
             if constexpr (detail::HasSolverConfigBase<Config>::value) start.start_index = i;
             if (i != 0) start.on_new_best = nullptr;  // only start 0 reports
 #ifdef OPTIMARU_EXT_RUN
-            // Every start enters (a Config off SolverConfigBase carries no
-            // extension: it enters with one of its own that nothing reads).
+            // Every start enters (a Config that carries no extension enters
+            // with one of its own that nothing reads).
             ext::RunExtension unread;
             ext::RunExtension* start_extension = &unread;
-            if constexpr (detail::HasSolverConfigBase<Config>::value) {
+            if constexpr (detail::HasRunExtension<Config>::value) {
                 start_extension = &start.extension;
             }
             ext_starts.enter(*start_extension, i);

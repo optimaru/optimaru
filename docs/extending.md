@@ -1172,7 +1172,7 @@ this repository has neither, so the engine compiles to exactly what it is withou
 
 | Name | Called | What it does |
 | --- | --- | --- |
-| `RunExtension` | a member, `extension`, of `RunSettings` and of `SolverConfigBase` | the build's settings; `settings_from` copies it, so every start of every use case on `SolverConfigBase` carries it |
+| `RunExtension` | a member, `extension`, of `RunSettings`, of `SolverConfigBase` and of food packaging's `Config` | the build's settings; `settings_from` copies it, so every start of every use case carries it |
 | `StartGroup(const RunExtension&, int starts)` | once per multi-start run, before the starts (`Solver::solve_multistart`, `solve_parallel_starts`) | the run's state, shared by its starts |
 | `StartGroup::enter(RunExtension&, int start)` | on each start's copy of the settings, before it runs | tells the start where it is |
 | `StartGroup::leave(int start)` | when the start returned or threw, also when it never reached the search | a start whose thread could not be created neither enters nor leaves: the run's stop flag is raised instead, so a hook that waits for the other starts must also poll `interrupted` |
@@ -1183,13 +1183,12 @@ this repository has neither, so the engine compiles to exactly what it is withou
 | `StepHook::finish(best, best_score)` | when the search ends normally, after the best was put back | |
 
 `optimaru/ext/python_config.hpp`, included by `core/optimaru/python/solver_config.hpp`,
-defines `ext::bind_config(cls)`, called at the end of `bind_solver_config` for a `Config` on
-`SolverConfigBase` to bind the build's settings on the Python `SolverConfig`. Each one needs a group: the class names them in
+defines `ext::bind_config(cls)`, called at the end of `bind_solver_config` for a `Config` that
+carries a `RunExtension` to bind the build's settings on the Python `SolverConfig`. Each one needs a group: the class names them in
 a `_optimaru_fields` dict, `{flat name: (group, name)}`, which `grouped`
 (`optimaru/_config.py`) reads after `FIELDS`.
 
-With one start there is no `StartGroup`, so a hook has nothing to meet; food packaging's
-`Config` is not on `SolverConfigBase` and carries no `RunExtension`.
+With one start there is no `StartGroup`, so a hook has nothing to meet.
 
 ## Checklist
 
