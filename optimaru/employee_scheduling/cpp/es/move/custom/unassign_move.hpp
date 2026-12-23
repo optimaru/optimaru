@@ -30,9 +30,9 @@ namespace es {
 // straight at the slots whose emptying tends to improve the score.
 //
 // While an employee has a hard violation, one step in twenty empties one of
-// that employee's shifts instead, the last one of its group included: with too few
-// people for the shifts, leaving a shift open is the only way out of the
-// violation. Without such an employee no random number is drawn for this.
+// that employee's shifts instead, the last one of its group included: with
+// too few people for the shifts, leaving a shift open is the only way out of
+// the violation. Without such an employee no random number is drawn for this.
 class UnassignMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
     UnassignMove(const EmployeeSchedule& schedule, PenalizedGetter penalized,
@@ -99,8 +99,8 @@ public:
     }
 
 private:
-    // -1 when nobody has a hard violation, on the other steps, or
-    // when the drawn shift is pinned.
+    // -1 when nobody has a hard violation, on the other steps, or when the
+    // drawn shift is pinned.
     int drawShiftOfPenalizedEmployee(const EmployeeSchedule& schedule, std::mt19937_64& rng) const {
         const std::vector<int>& penalized = penalized_();
         if (penalized.empty() || optimaru::random_unit(rng) >= kPenalizedShare) return -1;
@@ -118,8 +118,8 @@ private:
         entities.push_back(shift);
     }
 
-    // More of these steps leave more shifts open than the violations need at a
-    // short budget; fewer were not measured.
+    // Shares of 0.2 and 0.5 leave more shifts open than the violations need at
+    // a short budget. Shares below 0.05 were not measured.
     static constexpr double kPenalizedShare = 0.05;
 
     PenalizedGetter penalized_;

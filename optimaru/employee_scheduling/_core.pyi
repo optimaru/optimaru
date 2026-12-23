@@ -514,9 +514,11 @@ class SolverConfig:
         each of them has an equal part of those steps, and one part stays with change
         and swap."""
         employee_unassign: bool
-        """Enable the unassign move (default False): empties an over-staffed slot by
-        setting an assignment back to unassigned, so coverage slots are optional
-        rather than always filled."""
+        """Enable the unassign move (default False): sets an assignment back to unassigned, so
+        a shift may stay open. It empties over-staffed slots, for optional coverage, and shifts
+        of an employee with a hard violation, for when there are too few people. In both cases
+        leaving a shift open must cost less than filling it: give ``unassigned_shifts_cost`` the
+        soft level."""
 
     custom_moves: CustomMoves
     """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""

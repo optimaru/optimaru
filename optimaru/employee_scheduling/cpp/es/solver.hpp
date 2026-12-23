@@ -131,8 +131,9 @@ public:
         // slot when that improves the score — needed when shifts are optional
         // coverage slots (staffing floor via shift_coverage_cost) rather than
         // fixed demand, or when there may be too few people for the shifts and
-        // unassigned_shifts_cost is soft. Default off: with the unassigned_shifts_cost hard rule
-        // (the usual setup) an empty slot is penalized and refilled anyway.
+        // unassigned_shifts_cost is soft. Default off: with the
+        // unassigned_shifts_cost hard rule (the usual setup) an empty slot is
+        // penalized and refilled anyway.
         bool employee_unassign_moves = false;
 
         // Sequence move mix. Exposed for parity with the generic engine; employee

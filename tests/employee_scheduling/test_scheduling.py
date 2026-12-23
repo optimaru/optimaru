@@ -1208,3 +1208,22 @@ def test_too_few_workers_leave_single_person_shifts_open(workers, open_shifts):
     solution = solve_request(request)
     assert solution.score_hard == 0
     assert 21 - sum(len(entries) for entries in solution.schedule.values()) == open_shifts
+
+
+def test_a_pinned_shift_stays_with_an_employee_who_breaks_a_hard_rule():
+    data = _single_person_week(1)
+    for shift in data["shifts"][:2]:  # a day and an evening shift on the same day
+        shift |= {"worker": "w0", "pinned": True}
+    request = ScheduleRequest.model_validate(
+        {
+            "name": "pinned",
+            "timelimit": 60,
+            "random_seed": 1,
+            "settings": {"custom_moves": {"employee_unassign": True}},
+            "solver_parameters": {"stop": {"step_limit": 20_000}},
+            "model_input": data,
+        }
+    )
+    solution = solve_request(request)
+    assert solution.score_hard < 0
+    assert {"0D", "0E"} <= {entry.shift_id for entry in solution.schedule["w0"]}
