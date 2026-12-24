@@ -1708,6 +1708,18 @@ void testScoresAgree() {
     check(scores_agree({0, -12.0000004}, {0, -12.0}), "small scores: within 1e-6 agree");
     check(!scores_agree({0, -12.00001}, {0, -12.0}), "small scores: 1e-5 does not");
     check(!scores_agree({1, -12.0}, {0, -12.0}), "hard levels must be equal");
+
+    using optimaru::improves;
+    check(!improves({0, -69260.76 + 1.5e-11}, {0, -69260.76}), "rounding noise is no improvement");
+    check(!improves({0, -12.0}, {0, -12.0}) && !improves({0, -13.0}, {0, -12.0}),
+          "neither is the same or a worse score");
+    check(improves({0, -69260.76 + 1e-6}, {0, -69260.76}), "a gain of 1e-6 is");
+    check(!improves({0, -1.0e13 + 0.01}, {0, -1.0e13}) &&
+                  improves({0, -1.0e13 + 1.0}, {0, -1.0e13}),
+          "one soft unit is an improvement below a medium level packed into 1e13, its noise is "
+          "not");
+    check(improves({1, -50.0}, {0, -12.0}) && !improves({0, -12.0}, {1, -50.0}),
+          "a better hard level improves whatever the soft score");
 }
 
 void testFailingCustomMoveCostsNoSteps() {

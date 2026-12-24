@@ -1,6 +1,9 @@
 #ifndef PDP_SCORE_CONSTRAINT_ENCLOSING_CIRCLE_RADIUS_COST_HPP
 #define PDP_SCORE_CONSTRAINT_ENCLOSING_CIRCLE_RADIUS_COST_HPP
 
+#include <algorithm>
+#include <vector>
+
 #include "pdp/score/constraint/common.hpp"
 #include "pdp/score/constraint/route_geometry.hpp"
 
@@ -19,9 +22,16 @@ struct EnclosingCircleRadiusCost final : detail::PerVehicleConstraint {
         : PerVehicleConstraint("enclosingCircleRadiusCost", weight, kDefaultLevel) {}
     double cost(const PdpRoutePlan& p, int u, const std::vector<int>& members) const override {
         if (detail::isPool(p, u) || members.size() < 2) return 0.0;
+        // Read in the order of the plan's locations, not of the route: the radius of the same
+        // stops is then the same number to the last digit whatever their order, so that
+        // reordering a route never looks like a gain of rounding noise.
+        std::vector<int> rows;
+        rows.reserve(members.size());
+        for (int i : members) rows.push_back(p.nodes[i].locationIndex);
+        std::sort(rows.begin(), rows.end());
         std::vector<Location> locations;
-        locations.reserve(members.size());
-        for (int i : members) locations.push_back(p.locations[p.nodes[i].locationIndex]);
+        locations.reserve(rows.size());
+        for (int row : rows) locations.push_back(p.locations[row]);
         return detail::smallestEnclosingRadius(locations);
     }
 };

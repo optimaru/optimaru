@@ -62,6 +62,7 @@
 //   (w) time windows in the nearby lists
 //   (x) the candidate slots of RouteSumsContext: two routes kept within a
 //       preview, a third answered afresh, none served across a list change
+//   (y) the enclosing radius does not depend on the order of the stops
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -2856,6 +2857,50 @@ void verifyCandidateSlots() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (y) The enclosing radius does not depend on the order of the stops, to the
+// last digit. With one vehicle and no other cost every order of the route then
+// costs the same and a descent applies nothing. When the circle was built in
+// route order, the radius of the same stops differed by up to 1e-7 m, and a
+// descent went on reordering routes for it until its evaluation budget was spent.
+// -------------------------------------------------------------------------
+void verifyRadiusIgnoresTheOrder() {
+    std::printf("== (y) The enclosing radius of the same stops ==\n");
+    using Descriptor = optimaru::SolutionTraits<VehicleRoutePlan>;
+    int applied = 0, reordered = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        VehicleRoutePlan plan = buildRandomInstance(12, 1, seed);
+        std::mt19937_64 rng(seed);
+        randomizeRoutes(plan, rng, /*poolRate=*/0.0);
+        plan.rebuildUnassignedPool();
+        const EnclosingCircleRadiusCost radius;
+        std::vector<int> order = plan.vehicles[0].visitIndices;
+        const double before = radius.cost(plan, 0, order);
+        for (int i = 0; i < 50; ++i) {
+            optimaru::random_shuffle(order.begin(), order.end(), rng);
+            if (radius.cost(plan, 0, order) != before) ++reordered;
+        }
+        ConstraintAssembly assembly;
+        assembly.emplace<EnclosingCircleRadiusCost>();
+        assembly.weight("enclosingCircleRadiusCost", 1.0);
+        DecomposedCalculator calculator;
+        assembly.into(calculator);
+        optimaru::Editor<VehicleRoutePlan> editor(plan, calculator);
+        optimaru::ElementIndex<VehicleRoutePlan> index;
+        index.build(plan);
+        optimaru::Neighborhoods nearby;
+        nearby.build(static_cast<int>(plan.visits.size()), 11,
+                     [](int a, int b) { return std::fabs(static_cast<double>(a - b)); });
+        optimaru::GranularLocalSearch<VehicleRoutePlan> search(index, nearby, 3);
+        search.mark_all(plan);
+        applied += search.run(editor, rng, Descriptor::list_count(plan) - 1, 100000);
+    }
+    check(reordered == 0, "the same radius in every order (" + std::to_string(reordered) +
+                                  " of 1000 orders differ)");
+    check(applied == 0, "a descent applies no move (" + std::to_string(applied) + " applied)");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -2882,6 +2927,7 @@ int main() {
     verifyMarkChanged();
     verifyTimeWindowProximity();
     verifyCandidateSlots();
+    verifyRadiusIgnoresTheOrder();
 
     if (failures == 0) {
         std::printf("All vehicle-routing plugin checks PASSED.\n");

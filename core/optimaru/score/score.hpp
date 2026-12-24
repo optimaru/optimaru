@@ -72,6 +72,21 @@ inline bool scores_agree(const Score& incremental, const Score& full) {
            std::fabs(incremental.soft - full.soft) <= std::max(1e-6, 1e-12 * scale);
 }
 
+// Is `candidate` better than `current` by more than floating-point noise? What a
+// descent that goes on until nothing improves must ask instead of `>`: a cost
+// computed from a set of points (the radius of an enclosing circle) can differ in
+// its last digits with the order they are read in, so with `>` a move that only
+// reorders a route gains 1e-11, its reverse gains it back, and the descent goes
+// round in circles. The bound is 1e-9, or a relative 1e-14 (some 45 units in the
+// last place, the rounding that a sum over many routes gathers) of the packed
+// medium/soft value. While that value holds a large medium part the bound grows with
+// it: at 1e14 a soft gain below 1 is taken for noise.
+inline bool improves(const Score& candidate, const Score& current) {
+    if (candidate.hard != current.hard) return candidate.hard > current.hard;
+    const double noise = std::max(1e-9, 1e-14 * std::fabs(current.soft));
+    return candidate.soft - current.soft > noise;
+}
+
 class ScoreMismatchError : public std::runtime_error {
 public:
     ScoreMismatchError(const Score& incremental, const Score& full)
