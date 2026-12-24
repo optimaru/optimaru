@@ -593,13 +593,13 @@ private:
                 // How it solves, 7: the candidate's score, incremental, or a
                 // preview of a move not applied yet (MoveMixSampler::sample).
                 editor.begin_trial();
-                editor.written_by(custom ? op->name() : nullptr);
                 if (op == nullptr) {
                     previewed = moves.sample(editor, rng, move, candidate_score, entry.kind);
                     entity_count = move.entity_count;
                 } else {
                     if (custom) {
                         editor.track_touched_lists();
+                        editor.written_by(op->name());
                         contract.before_apply(*op, entry.library);
                     }
                     custom_entities.clear();
@@ -679,6 +679,7 @@ private:
                         for (int l : editor.touched_lists()) index.reindex(solution, l);
                     }
                     editor.untrack_touched_lists();
+                    editor.written_by(nullptr);  // the engine's own from here on, a kick's first
                 }
                 // Built-in strategies and caller-provided operators may scan
                 // a neighbourhood or run a repair. Do not defer the clock

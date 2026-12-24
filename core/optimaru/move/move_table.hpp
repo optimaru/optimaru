@@ -116,7 +116,8 @@ public:
     struct Entry {
         const char* name = "";
         MoveOperator<Solution>* op = nullptr;  // nullptr: a small move, by its kind
-        bool use_case = false;                 // a move of the use case or of a library
+        bool use_case = false;                 // a move of the use case or of a library: when it
+                                               // finds nothing, a small move takes the step
         bool library = false;                  // a move of a library
         int kind = -1;                         // small move: MoveMixSampler's kind
         double share[2] = {0.0, 0.0};          // first stage, later stages

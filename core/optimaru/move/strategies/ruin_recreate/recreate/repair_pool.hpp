@@ -133,17 +133,19 @@ public:
         }
         RepairContext<Solution> ctx{editor, index_, nearby_, greedy_, stop_requested};
         const auto& [repair, library] = custom_[static_cast<std::size_t>(drawn - 1)];
+        const bool full = editor.score_checks() == ScoreChecks::Full;
         editor.written_by(repair->name(), "repair");
-        if (editor.score_checks() != ScoreChecks::Full &&
-            !(library && first_.look(editor.solution()))) {
+        if (full || (library && first_.look(editor.solution()))) {
+            const int given = static_cast<int>(ruined.size());
+            const int placed = placed_count(editor.solution());
             repair->recreate(ctx, std::move(ruined), rng);
-            return;
+            require_contract(*repair, editor.solution(), given,
+                             placed_count(editor.solution()) - placed);
+            if (full) editor.score();  // a write past the editor is told while the name is known
+        } else {
+            repair->recreate(ctx, std::move(ruined), rng);
         }
-        const int given = static_cast<int>(ruined.size());
-        const int placed = placed_count(editor.solution());
-        repair->recreate(ctx, std::move(ruined), rng);
-        require_contract(*repair, editor.solution(), given,
-                         placed_count(editor.solution()) - placed);
+        editor.written_by(nullptr);
     }
 
     // Credits repair `drawn` with an outcome (nothing with no custom repair).
@@ -194,7 +196,7 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     const RuinRecreateSettings& lns_;
-    const std::vector<CustomRepair<Solution>>& custom_;
+    const std::vector<CustomRepair<Solution>>& custom_;  // the solver's, whole before a search
     FirstLooks first_;
     std::unique_ptr<OperatorSelectionScheme> selector_;
 };

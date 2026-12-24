@@ -68,7 +68,7 @@ namespace {
 
 // --- the two problems --------------------------------------------------------
 
-class LevelsObjective final : public optimaru::Objective<Levels> {
+class LevelsObjective : public optimaru::Objective<Levels> {
 public:
     void rebuild(Levels& s) override {
         s_ = &s;
@@ -86,6 +86,21 @@ private:
     }
     Levels* s_ = nullptr;
     long cost_ = 0;
+};
+
+// One that stops hearing of changes when it is told to: its score is wrong from the next one on.
+class DeafObjective final : public LevelsObjective {
+public:
+    explicit DeafObjective(const bool& deaf) : deaf_(deaf) {}
+    void before_assign(int e) override {
+        if (!deaf_) LevelsObjective::before_assign(e);
+    }
+    void after_assign(int e) override {
+        if (!deaf_) LevelsObjective::after_assign(e);
+    }
+
+private:
+    const bool& deaf_;
 };
 
 class LinesObjective final : public optimaru::Objective<Lines> {
@@ -636,7 +651,7 @@ private:
 };
 
 // A search that ruins and recreates in every step, with that repair beside the engine's own.
-template <typename Objective, typename Solution>
+template <typename Objective, typename Solution, typename Expected = std::logic_error>
 std::string repair_with(Solution solution, typename ScriptedRepair<Solution>::Script script) {
     Settings settings = steps(50);
     settings.run.score_checks = ScoreChecks::Full;
@@ -644,7 +659,23 @@ std::string repair_with(Solution solution, typename ScriptedRepair<Solution>::Sc
     Solver<Solution> solver(settings);
     solver.add_repair_operator(std::make_unique<ScriptedRepair<Solution>>(std::move(script)));
     Objective objective;
-    return message_of<std::logic_error>([&] { solver.solve(solution, objective); });
+    return message_of<Expected>([&] { solver.solve(solution, objective); });
+}
+
+// A search that kicks after every step, whose objective goes deaf when what `add` puts into it
+// says.
+std::string kicks_with(Levels solution, const std::function<void(Solver<Levels>&, bool&)>& add) {
+    Settings settings = steps(50);
+    settings.run.score_checks = ScoreChecks::Full;
+    settings.custom_moves.share = 1.0;
+    settings.perturbation.enabled = true;
+    settings.perturbation.unimproved_step_trigger = 1;
+    settings.perturbation.polish_steps = 5;
+    Solver<Levels> solver(settings);
+    bool deaf = false;
+    add(solver, deaf);
+    DeafObjective objective(deaf);
+    return message_of<optimaru::ScoreMismatchError>([&] { solver.solve(solution, objective); });
 }
 
 void test_contract() {
@@ -890,6 +921,40 @@ void test_contract() {
                       m.on_undo = [](auto& ctx) { ctx.editor.solution().value[0] = 4; };
                   }),
                   named);
+
+    // So does a repair's. What the engine writes after a move or a repair is not theirs: here the
+    // objective is wrong from the end of theirs on, and a kick or its polish is what shows it.
+    check_message(repair_with<LevelsObjective, Levels, optimaru::ScoreMismatchError>(
+                          four,
+                          [](auto& ctx, const auto& ruined) {
+                              for (int e : ruined) ctx.editor.assign(e, 4);
+                              ctx.editor.solution().value[3] = 5;
+                          }),
+                  "in a step of the repair scripted_repair, whose every write has to go through "
+                  "ctx.editor");
+    const std::string after_move = kicks_with(four, [](Solver<Levels>& solver, bool& deaf) {
+        auto move = std::make_unique<LevelsMove>();
+        move->on_apply = [](auto& ctx) {
+            ctx.editor.assign(0, 5);
+            return true;
+        };
+        move->on_undo = [&deaf](auto& ctx) {
+            ctx.editor.assign(0, 4);
+            deaf = true;
+        };
+        solver.add_move_operator(std::move(move), 1e9);
+    });
+    const std::string after_repair = kicks_with(four, [](Solver<Levels>& solver, bool& deaf) {
+        solver.add_repair_operator(
+                std::make_unique<ScriptedRepair<Levels>>([&deaf](auto& ctx, const auto& ruined) {
+                    for (int e : ruined) ctx.editor.assign(e, 4);
+                    deaf = true;
+                }));
+    });
+    for (const std::string& message : {after_move, after_repair}) {
+        check_message(message, "Score corruption: ");
+        check(!contains(message, "in a step of"), "which names nobody");
+    }
 
     // A repair in the engine's pools puts back all it got, through the index.
     const auto repairs_levels = [&](ScriptedRepair<Levels>::Script script) {

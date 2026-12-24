@@ -21,8 +21,9 @@ namespace optimaru {
 // its changes (BatchMove, ListBatchMove) answers for the list at every step, so
 // that a wrong index ends the solve with a message and not the process. A move
 // library is built with it (optimaru.moves.compile_flags); the engine is not,
-// so its own moves pay nothing for it. A program sets it for all of its files
-// or for none.
+// so its own moves pay nothing for it. The two are different classes under one
+// name, which a library's hidden visibility keeps apart. A program sets it for
+// all of its files or for none.
 #if defined(OPTIMARU_CHECK_WRITES)
 inline constexpr bool kChecksWrites = true;
 #else
@@ -176,9 +177,9 @@ public:
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
 
-    // The caller's move (or repair) that writes from here on, nullptr for the
-    // engine's own: a write out of range (kChecksWrites) and a score that does
-    // not agree with the solution (ScoreChecks::Full) are told with its name.
+    // The caller's move (or repair) that writes from here on, nullptr when it
+    // is done: a write out of range (kChecksWrites) and a score that does not
+    // agree with the solution (ScoreChecks::Full) are told with its name.
     void written_by(const char* name, const char* kind = "move") {
         writer_ = name;
         writer_kind_ = kind;
