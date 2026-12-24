@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_MIN_CONSECUTIVE_DAYS_COST_HPP
 
 #include "es/score/constraint/day_presence_constraint.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -10,7 +11,7 @@ namespace es {
 // worked days ("if you work, work at least `value` days in a row"); a run
 // reaching the last day of the horizon and a pinned-only run are waived. 0 =
 // every run is at least `value` days long.
-struct MinConsecutiveDaysCost final : DayPresenceConstraint {
+struct MinConsecutiveDaysCost final : DayPresenceConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -19,6 +20,11 @@ struct MinConsecutiveDaysCost final : DayPresenceConstraint {
     double runCost(std::int32_t len, bool touchesEnd) const override {
         if (touchesEnd) return 0.0;  // C: a run cut by the horizon end may continue past it
         return len < value_ ? static_cast<double>(value_ - len) : 0.0;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        rules.runs.push_back({"", value_, RowRules::kNoMax, true});
     }
 
 private:

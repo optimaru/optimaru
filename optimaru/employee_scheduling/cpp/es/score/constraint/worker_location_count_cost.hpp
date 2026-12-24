@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_WORKER_LOCATION_COUNT_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -15,7 +16,7 @@ namespace es {
 // the horizon; ("Location B", "", 0, 10): nobody works more than 10 there.
 // Each instance carries the label
 // "Worker location count[<location|work> <skill|all> <min>..<max|inf>]".
-struct WorkerLocationCountCost final : EsUnitConstraint {
+struct WorkerLocationCountCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -51,6 +52,26 @@ struct WorkerLocationCountCost final : EsUnitConstraint {
         if (cnt < min_) c += min_ - cnt;
         if (max_ >= 0 && cnt > max_) c += cnt - max_;
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& s, int unit, int horizon,
+                      RowRules& rules) const override {
+        if (!skill_.empty() &&
+            s.employees[static_cast<std::size_t>(unit)].skills.count(skill_) == 0)
+            return;
+        // cost() leaves pinned shifts (their worker is fixed) out; a total counts them, so its
+        // bounds move up by them.
+        std::int64_t pinned = 0;
+        for (const Shift& shift : s.shifts)
+            pinned += shift.pinned && shift.employeeIndex == unit &&
+                      (loc_.empty() || shift.location == loc_);
+        rules.totals.push_back({0,
+                                horizon - 1,
+                                loc_,
+                                false,
+                                min_ > 0 ? min_ + pinned : 0,
+                                max_ < 0 ? RowRules::kNoMax : max_ + pinned,
+                                {}});
     }
 
 private:

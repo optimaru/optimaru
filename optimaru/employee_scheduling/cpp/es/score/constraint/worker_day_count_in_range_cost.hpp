@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_WORKER_DAY_COUNT_IN_RANGE_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -19,7 +20,7 @@ namespace es {
 // assignments. Scope to the one worker via worker_indices (ScopedUnit). Counts
 // pinned days too, though clipped ranges carry none. Example: two days off in a
 // calendar week -> (lo,hi)=that week, max=len-2.
-struct WorkerDayCountInRangeCost final : EsUnitConstraint {
+struct WorkerDayCountInRangeCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -86,6 +87,13 @@ struct WorkerDayCountInRangeCost final : EsUnitConstraint {
         if (cnt < min_) c += min_ - cnt;
         if (max_ >= 0 && cnt > max_) c += cnt - max_;
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        if (hi_ >= lo_)
+            rules.totals.push_back(
+                    {lo_, hi_, loc_, false, min_, max_ < 0 ? RowRules::kNoMax : max_, {}});
     }
 
 private:
