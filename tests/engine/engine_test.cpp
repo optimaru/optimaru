@@ -1839,6 +1839,86 @@ void testHistoryGrowthOnRandomTsp() {
     check(solveOther(2.0, true) == solveOther(0.0, true), "a custom acceptor ignores the factor");
 }
 
+// AcceptanceSettings::closing_descent. The history is far too long for the
+// step limit, so late acceptance is still walking down when the solve ends.
+void testClosingDescent() {
+    std::printf("== late acceptance: the closing descent ==\n");
+    constexpr std::int64_t kSteps = 100000;
+    struct Run {
+        double length = 0.0;
+        std::vector<std::pair<std::int64_t, double>> bests;  // step, tour length
+    };
+    const auto solveWith = [](double part, const std::function<void(optimaru::Settings&)>& adjust,
+                              bool factory = false) {
+        TspSolution s = buildRandomTsp(2, 100);
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::minutes(10);  // the step limit binds
+        config.stop.step_limit = kSteps;
+        config.run.seed = 11;
+        config.acceptance.history_length = 50000;
+        config.acceptance.closing_descent = part;
+        Run run;
+        config.run.on_new_best = [&run](std::int64_t step, const Score& score) {
+            run.bests.emplace_back(step, -score.soft);
+        };
+        adjust(config);
+        optimaru::Solver<TspSolution> solver(config);
+        if (factory) {
+            solver.set_acceptor_factory([](const Score& initial) {
+                return std::make_unique<optimaru::LateAcceptance>(50000, initial);
+            });
+        }
+        TspCalculator calculator;
+        run.length = -solver.solve(s, calculator).soft;
+        return run;
+    };
+    const auto unchanged = [](optimaru::Settings&) {};
+
+    const Run without = solveWith(0.0, unchanged);
+    const Run with = solveWith(0.1, unchanged);
+    std::printf(
+            "    100 cities, history 50000, %lld steps: tour = %.1f, descending at the end %.1f\n",
+            static_cast<long long>(kSteps), without.length, with.length);
+    check(with.length < 0.97 * without.length, "a tour more than 3% shorter than without it");
+    // Up to there it is the same search, and from there one descent: every
+    // step taken is no worse than the best, so the bests come one by one.
+    const auto before = [](const Run& run) {
+        std::vector<std::pair<std::int64_t, double>> bests;
+        for (const auto& best : run.bests) {
+            if (best.first < kSteps * 9 / 10) bests.push_back(best);
+        }
+        return bests;
+    };
+    check(before(with) == before(without), "nothing changes before the last tenth");
+    check(with.bests.size() > before(with).size() + 20,
+          "the last tenth finds one best after another");
+
+    // It is late acceptance's: another rule, or a caller's acceptor, searches
+    // the same with and without it.
+    const auto deluge = [](optimaru::Settings& config) {
+        config.acceptance.rule = optimaru::AcceptanceRule::StepCountingHillClimbing;
+    };
+    check(solveWith(0.1, deluge).bests == solveWith(0.0, deluge).bests,
+          "another acceptance rule ignores it");
+    check(solveWith(0.1, unchanged, true).bests == solveWith(0.0, unchanged, true).bests,
+          "a custom acceptor ignores it");
+
+    // Going back to the best solution keeps every table in step with it: the
+    // kicks that follow the descent and the nearby moves read them.
+    bool threw = false;
+    try {
+        solveWith(0.5, [](optimaru::Settings& config) {
+            config.stop.step_limit = 6000;
+            config.run.score_checks = optimaru::ScoreChecks::Full;
+            config.perturbation.enabled = true;
+            config.perturbation.unimproved_step_trigger = 200;
+        });
+    } catch (const optimaru::ScoreMismatchError&) {
+        threw = true;
+    }
+    check(!threw, "it passes ScoreChecks::Full");
+}
+
 void testExpandedMoves() {
     std::printf("== Moves: Or-opt + tail swap (2-opt*) ==\n");
     {  // 2 routes with the full move mix under ScoreChecks::Full + conservation.
@@ -4760,6 +4840,12 @@ void testMoveTable() {
     check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
                   refuses(infLater) && refuses(nanAdaptation),
           "check_move_table refuses a NaN weight, an infinite total, a NaN share or adaptation");
+    optimaru::Settings nanDescent, longDescent, wholeDescent;
+    nanDescent.acceptance.closing_descent = std::nan("");
+    longDescent.acceptance.closing_descent = 1.5;
+    wholeDescent.acceptance.closing_descent = 1.0;
+    check(refuses(nanDescent) && refuses(longDescent) && !refuses(wholeDescent),
+          "check_move_table refuses a closing descent that is no part of the solve");
     optimaru::Settings infMove, hugeMoves;
     infMove.moves.swap_weight = INFINITY;
     hugeMoves.moves.relocate_weight = 1e308;
@@ -5352,6 +5438,7 @@ int main() {
     testNearbyAndLnsOnRandomTsp();
     testNearbyListsOnALine();
     testHistoryGrowthOnRandomTsp();
+    testClosingDescent();
     testCustomMoveShareInLaterStages();
     testExpandedMoves();
     testDecomposedDeltaCalculator();

@@ -190,6 +190,18 @@ widens them. A great deluge needs a step chosen for the instance: at (0, 0) it
 takes every move that keeps the score at or above the start's and never
 tightens.
 
+### The descent at the end
+
+Late acceptance gets better slowly and evenly, and the larger the problem, the longer it
+takes to converge. A time limit that comes first would return a solution that single
+moves can still improve. In most use cases the search goes back to its best solution when
+a tenth of the time limit (or of the step limit) is left, and takes only moves that make
+nothing worse from there. The routing use cases, employee scheduling and school timetabling
+do not (it was not measured there), nor do bin packing, box sizing and semiconductor
+scheduling, which search with rules of their own. A search in a later
+[stage](#late-acceptance-in-stages) has converged before and has no such end, and neither
+has another `acceptance.rule`.
+
 ### Late acceptance in stages
 
 A late acceptance history is a trade: a short one converges fast, a long one

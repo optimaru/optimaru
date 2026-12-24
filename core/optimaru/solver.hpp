@@ -29,6 +29,7 @@
 #include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
+#include "optimaru/accept/closing_descent.hpp"
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/move/small/move_mix.hpp"
 #include "optimaru/move/move_table.hpp"
@@ -489,9 +490,11 @@ private:
         // Late acceptance in stages of growing history
         // (AcceptanceSettings::history_growth).
         HistoryStages stages(config_, acceptor_factory_ != nullptr, current_score, stop.progress());
+        ClosingDescent closing(config_.acceptance, acceptor_factory_ != nullptr);
 
         // How it solves, 3: the stop condition, at the head of every step.
         while (!stop.should_stop(step, best_score, force_time_check)) {
+            const bool time_checked = force_time_check || (step & 63) == 0;
             force_time_check = false;
 #ifdef OPTIMARU_EXT_RUN
             // At the head of a step the extension may hand the search a
@@ -521,6 +524,18 @@ private:
                 force_time_check = true;
             }
 #endif
+            // The descent at the end (AcceptanceSettings::closing_descent).
+            if (time_checked && closing.starts(stop.progress()) && !stages.in_later_stage()) {
+                if (current_score < best_score) {
+                    Snapshot::restore(editor, best);
+                    // restore() writes past the editor's list hooks.
+                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
+                    current_score = editor.score();
+                }
+                acceptor = std::make_unique<HillClimbing>();
+                steps_since_best_or_lns = 0;
+                lns_trigger = trigger.unimproved_step_trigger;
+            }
             std::int64_t patience = std::max(lns_trigger, 8 * ema_best_gap);
             // A stage has converged only when a whole history has gone by
             // without an improving move.

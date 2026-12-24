@@ -40,6 +40,9 @@ void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t his
             historyLength != 0
                     ? historyLength
                     : std::clamp<std::size_t>(8 * static_cast<std::size_t>(movableJobs), 400, 3200);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent).
+    acceptance.closing_descent = 0.1;
     if (optimaru::nothing_placed(schedule)) acceptance.history_growth = 2.0;
 }
 
