@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 import optimaru
+from optimaru import _config
 
 ROOT = Path(__file__).resolve().parent.parent
 USE_CASES = {path.parent.name for path in (ROOT / "optimaru").glob("*/_core.pyi")}
@@ -573,3 +574,15 @@ def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
     scripts = {script.relative_to(ROOT / "scripts").as_posix() for script in (ROOT / "scripts").rglob("*.py")}
     assert sorted(scripts - named.keys()) == [], "scripts without a heading in their folder's section"
     assert sorted(named.keys() - scripts) == [], "headings of scripts that are not in that folder"
+
+
+def test_settings_are_written_by_their_group():
+    """`config.stop.step_limit`, never the compiled field's name (`SolverConfig.step_count_limit`): a
+    SolverConfig refuses that, so a reader who copies it gets an AttributeError."""
+    flat = "|".join(sorted(_config.FIELDS.keys() - set(_config.GROUPS)))
+    written = re.compile(rf"SolverConfig(?:\(\))?\.(?:{flat})\b")
+    files = [ROOT / "README.md", *(ROOT / "docs").rglob("*.md"), *(ROOT / "examples").rglob("*.ipynb")]
+    files += (ROOT / "optimaru").rglob("*.py")
+    files += (ROOT / "optimaru").rglob("*.pyi")
+    hits = {f"{path.relative_to(ROOT)}: {hit}" for path in files for hit in written.findall(path.read_text("utf-8"))}
+    assert not hits
