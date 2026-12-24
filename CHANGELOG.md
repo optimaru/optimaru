@@ -12,6 +12,7 @@
   infeasible. Fixed slots that leave no room for the block still end INFEASIBLE, and `notes` now
   names the course. A problem without fixed slots in a course that has a block is compiled and
   solved as before.
+- **The Claude Code plugin runs optimaru 0.21.0** (plugin version 1.1.9). Nothing changes in the package.
 - **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
   start in every use case but vehicle routing and pickup and delivery, whatever the count said.
   Now each start scores on its own copy of the picks, as there, and the best one is returned. One
@@ -24,6 +25,14 @@
   `optimaru/python/constraint_binding.hpp` has the helpers a binding uses (`solve_with_constraints`,
   and its halves `calculators_for` and `solve_starts`), and `Solver::solve(problem, calculator)` stays
   one start.
+- **A time limit that comes early leaves fewer simple improvements behind.** Late acceptance takes
+  longer to converge the larger the problem is, and a solve cut off before that returned a plan that
+  single moves could still improve. In 17 use cases the search now goes back to its best plan when a
+  tenth of the time or step limit is left, and takes nothing worse from there but a kick when it stalls
+  (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). A solve
+  with an `acceptance.late_acceptance_size` of its own searches as before, and so do the routing use
+  cases, employee scheduling, school timetabling, bin packing, box sizing and semiconductor
+  scheduling. A seeded solve that ends on its limit returns another plan than 0.21.0.
 - **Conference scheduling and food packaging search the same way with and without a list.** With one,
   conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
   restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
@@ -56,6 +65,14 @@
   order, and the local search asks for an improvement above rounding noise (1e-9, or a relative 1e-14
   for large scores) in every use case that visits elements in a sequence. A seeded solve can end on
   another plan than in 0.21.0.
+- **One seed takes the same path on more platforms.** The worst ruin (`WorstRuin`) sorted its
+  candidates by gain alone, and in which order equal gains came was up to the C++ standard library,
+  so a seeded, step-limited solve could end on another plan on Linux than on macOS. Equal gains now
+  keep the candidates' order. A seeded solve in which gains tie can end on another plan than in
+  0.21.0. Where the last bit of a floating-point number decides, platforms can still differ.
+- **Employee scheduling: `worker_pairing_cost` with one worker as both `anchor` and `paired`.** The
+  search followed that worker's changes on one side only, so the score it kept drifted from the real
+  one.
 
 ## 0.21.0
 

@@ -37,7 +37,9 @@ def build_problem():
 
 def solve(constraints=None):
     problem = build_problem()
-    fl.solve(problem, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    # A step limit, so that two solves search alike however busy the machine is.
+    config = fl.SolverConfig(stop={"step_limit": 100_000})
+    fl.solve(problem, config=config, time_limit_seconds=60, random_seed=1, constraints=constraints)
     return problem.score
 
 

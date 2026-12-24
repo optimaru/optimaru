@@ -241,6 +241,17 @@ struct AcceptanceSettings {
     // = the same share throughout; 0 = custom operators in the first stage
     // only.
     double later_stage_custom_move_share = 1.0;
+    // LateAcceptance only: the part of the solve, at its end, that descends.
+    // Late acceptance walks down slowly and has the improving moves of a plain
+    // descent left at every step until it converges, which takes it longer the
+    // larger the problem is. A limit that comes first returns such a solution.
+    // Above 0, the search goes back to its best solution when this part of the
+    // time or of the steps is left and takes no worse one from there (hill
+    // climbing). A descent that stalls is kicked as any stalled search, and the
+    // kicked solution descends again. A search in a later stage of
+    // history_growth has no such end: a stage starts only where it fits in
+    // what is left. 0 = off.
+    double closing_descent = 0.0;
     int tabu_tenure = 7;  // EntityTabu
     // SimulatedAnnealing: the starting temperature, cooling to 0 over the
     // solve. (0, 0) with a start_temperature_fraction above 0 is automatic:

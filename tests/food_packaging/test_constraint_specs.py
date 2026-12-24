@@ -42,7 +42,9 @@ def build_schedule():
 
 def solve(constraints=None):
     schedule = build_schedule()
-    fp.solve(schedule, time_limit_seconds=0.5, random_seed=1, constraints=constraints)
+    # A step limit, so that two solves search alike however busy the machine is.
+    config = fp.SolverConfig(stop={"step_limit": 100_000})
+    fp.solve(schedule, config=config, time_limit_seconds=60, random_seed=1, constraints=constraints)
     return schedule.score
 
 
