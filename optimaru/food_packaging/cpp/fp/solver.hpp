@@ -175,8 +175,8 @@ public:
     // One start: parallel_solver_count does not apply on this path, since the
     // starts need a calculator each and a caller-owned assembly cannot be
     // cloned. The legs, the move mix, the nearby selection and the ALNS kicks
-    // are the same as above; an operator assignment that scores worse on
-    // `calculator` is taken back.
+    // are the same as above; an operator assignment that does not score better
+    // on `calculator` is taken back.
     void solve(PackagingSchedule& schedule,
                optimaru::DecomposedObjective<PackagingSchedule>& calculator);
 

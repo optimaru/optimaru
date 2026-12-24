@@ -267,9 +267,9 @@ void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int s
     improveOperators();
 }
 
-// improveOperatorAssignment() for a caller's own calculator. One of its
-// constraints may read the operators for something else than the cleaning
-// conflicts, so an assignment that scores worse is taken back.
+// improveOperatorAssignment() for a caller's own calculator, which may not
+// score the cleaning conflicts, or read the operators for something else too:
+// an assignment that does not score better is taken back.
 void improveOperatorsFor(optimaru::DecomposedObjective<PackagingSchedule>& calculator,
                          PackagingSchedule& schedule) {
     std::vector<int> before;
@@ -279,7 +279,7 @@ void improveOperatorsFor(optimaru::DecomposedObjective<PackagingSchedule>& calcu
     const optimaru::Score score = calculator.score();
     if (!improveOperatorAssignment(schedule)) return;
     calculator.rebuild(schedule);
-    if (calculator.score() >= score) return;
+    if (calculator.score() > score) return;
     for (std::size_t l = 0; l < before.size(); ++l) schedule.lines[l].operator_index = before[l];
 }
 

@@ -33,7 +33,7 @@ Every solve scores on an **assembly**: one component per constraint, `cpp/fp/sco
 | Constraints | the five, at their defaults | the ones you list, with your knobs |
 | Steps per second | 3.7 million | 3.7 million |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
-| Operators of the lines | reassigned between search legs when lines share one (`run.operator_rounds`) | the same, unless your picks score the new operators worse |
+| Operators of the lines | reassigned between search legs when lines share one (`run.operator_rounds`) | the same, where the new operators score better on your picks |
 
 The speeds are the demo plant (100 jobs, 5 lines), 2 million steps, one thread of an Apple M4 Max;
 [step 6](#6-measure) has the script and a larger plant.
