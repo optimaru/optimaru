@@ -14,6 +14,7 @@
 #include "qap/score/constraint/forbidden_assignments_cost.hpp"
 #include "qap/score/constraint/location_capacity_cost.hpp"
 #include "qap/score/constraint/pinned_assignments_cost.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace qap {
 
@@ -103,6 +104,10 @@ void requireNoOverflow(const QuadraticAssignmentProblem& problem) {
 
 void ScoreCalculator::prepare(QuadraticAssignmentProblem& problem) {
     if (problem.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(problem.facilities, "facility");
+    optimaru::require_unique_ids(problem.locations, "location");
 
     const int n = problem.facilityCount();
     if (problem.locationCount() != n) {

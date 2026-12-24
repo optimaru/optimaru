@@ -92,9 +92,13 @@ the result.
   (`RoutingInput`, `PdpInput`, `SchedulingInput`, `TimetableProblemModel`; in
   order picking the `OrderPickingRequest`, which holds the problem), and the
   solution comes back as the response model `solve_request` returns
-  (`RouteSolution`, ...), with its score in `score`. There `config` travels as
+  (`RouteSolution`, ...), with its score in `score` (employee scheduling:
+  `score_hard` and `score_soft`; school timetabling: `status`,
+  `objective_value` and `penalties`). There `config` travels as
   the settings that differ from the defaults and `on_new_best` is refused: the
-  model is solved as a request, which has no callback.
+  model is solved as a request, which has no callback. To start from an earlier
+  solution there, hand the request to `with_initial_solution(request, solution)`
+  and its result to `solve_request`.
 
 `parallel_solver_count=N` runs N independent starts, start *i* with
 `random_seed + i`, and returns the best of them. A solve with `constraints=...`
@@ -108,11 +112,12 @@ gets there first depends on the threads, so with a target and more than one
 start the same seed can give a different solution from run to run.
 
 Results are read by id (the employee of a shift id, the route of a vehicle id), so
-within one list of a problem every id is its own (a conference talk's `code` and an
-employee's `name` are such ids too): two shifts, two rooms or two vehicles with one
+within one list of a problem every id is its own (a conference talk's `code`, an
+employee's `name` in employee scheduling and a team's `name` in tournament scheduling
+are such ids too): two shifts, two rooms or two vehicles with one
 id raise `ValueError` on a solve and on a score, for a model and for a compiled
-problem alike; project job scheduling and task assigning refuse the compiled problem
-when it is made. A compiled problem's message names the list and the id
+problem alike; vehicle routing, pickup and delivery, order picking, project job
+scheduling and task assigning refuse the compiled problem when it is made. A compiled problem's message names the list and the id
 (`shift id 'S3' is used more than once: every shift needs its own id`); a model
 says it in its own words.
 
@@ -642,8 +647,10 @@ checks of `with_initial_solution`) is in [`optimaru/_models.py`](../../optimaru/
 Where a solve runs is decided in [`optimaru/_api.py`](../../optimaru/_api.py): a use
 case decorates its `solve` with `_api.model_solve("<slug>", <Model>)` when the optimaru
 API solves it with `solve`, its `solve_request` with `_api.request_solve("<slug>",
-"<Response>")` and its `solve` with `_api.compiled_solve` when the API solves it with
-`solve_request`. `tests/test_api.py` fails until a new use
+"<Response>")` and its `solve` with `_api.compiled_solve(<ProblemModel>, <function>)`
+when the API solves it with `solve_request`: the function gets a problem model passed
+to `solve`, with the keywords of the call, and solves it as the request they describe.
+`tests/test_api.py` fails until a new use
 case is in one of the tables of `tests/_api_server.py`.
 
 Build and test one use case, from the repository root:

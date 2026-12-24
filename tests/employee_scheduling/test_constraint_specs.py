@@ -17,6 +17,7 @@ from optimaru.employee_scheduling import constraints as specs
 from optimaru.employee_scheduling import models
 from optimaru.employee_scheduling.constraints import (
     SPEC_CLASSES,
+    AssignmentCost,
     DayPatternCost,
     DesiredDayCost,
     DesiredShiftCost,
@@ -606,6 +607,145 @@ def test_a_scoped_rule_reports_and_charges_exactly_its_units():
     assert "units" not in unscoped["min_rest_cost"]
     shift_scoped = es.constraint_costs(reference_schedule(), [MinRestCost(shift_indices=(0, 1))])
     assert "units" not in shift_scoped["min_rest_cost"]  # a shift scope evaluates every employee
+    # A search prices each of them once too: full_assert recomputes the score after every step.
+    schedule = reference_schedule()
+    es.solve(schedule, config=_step_limited(300), constraints=[pick], full_assert=True)
+    assert (schedule.score.hard, schedule.score.soft) == _engine([pick], schedule) == (0, 2 * 5.0)
+
+
+# ---------------------------------------------------------------------------
+# A worker named twice in a scope counts once
+# ---------------------------------------------------------------------------
+
+#: Employee 2 named twice, as when two tags resolve to one employee, and two indices outside the
+#: roster, which are ignored: the scope is employees 2 and 0.
+NAMED_TWICE = (2, 0, 2, 9, -1)
+NAMED_ONCE = (2, 0)
+
+#: The unit constraints that price a move by a delta of their own, and the one that sums one fact
+#: per shift: at exponent 1 a solve reads it from the engine's table of facts, shaped it is
+#: priced by its delta like the others.
+WITH_A_DELTA = {
+    "required_skill": RequiredSkillCost,
+    "employee_unavailability": EmployeeUnavailabilityCost,
+    "shift_overlap": ShiftOverlapCost,
+    "max_one_shift_per_day": MaxOneShiftPerDayCost,
+    "min_rest": MinRestCost,
+    "undesired_day": UndesiredDayCost,
+    "desired_day": DesiredDayCost,
+    "desired_shift": DesiredShiftCost,
+    "assignment_cost": lambda **scope: AssignmentCost(cost_per_shift=3.0, **scope),
+    "assignment_cost, shaped": lambda **scope: AssignmentCost(cost_per_shift=3.0, exponent=2.0, **scope),
+}
+SCOPES = {"workers": False, "workers and shifts": True}
+
+
+def _step_limited(steps):
+    config = es.SolverConfig()
+    config.run.random_seed = 3
+    config.stop.step_limit = steps
+    config.stop.time_limit_seconds = 600  # never the limit that ends the solve
+    return config
+
+
+def _crowded_roster():
+    """A week of four overlapping shifts a day, three in four of them on employees 2 and 0 at
+    the start. Nobody holds every skill, and everybody has unavailable, undesired and desired
+    days and two desired shifts, so each constraint of WITH_A_DELTA has a cost on employee 2,
+    under the shift scope of `_scoped_picks` too."""
+    employees = [
+        es.Employee(
+            f"Worker {index}",
+            {"Skill A"} | ({"Skill B"} if index % 2 else set()),
+            unavailable_dates={1, 4},
+            undesired_dates={2, 5},
+            desired_dates={0, 3},
+        )
+        for index in range(5)
+    ]
+    for employee in employees:
+        employee.desired_shifts = {(0, "Location A"), (6, "Location B")}
+    shifts = []
+    for day in range(7):
+        for slot, hour in enumerate((6, 10, 14, 20)):
+            location = "Location A" if slot < 2 else "Location B"
+            skill = "Skill B" if slot == 1 else "Skill A"
+            start = es.minutes(day, hour)
+            shifts.append(es.Shift(f"Shift {len(shifts)}", start, start + 8 * 60, location, skill))
+    for index, shift in enumerate(shifts):
+        shift.employee_index = (2, 2, 0, 0, 2, 0, 1, 2, 2, 0, 3, 4)[index % 12]
+    return es.EmployeeSchedule(employees, shifts)
+
+
+def _scoped_picks(make, workers, with_shifts):
+    scope = {"worker_indices": workers}
+    if with_shifts:
+        scope["shift_indices"] = tuple(index for index in range(28) if index % 5)
+    return [make(**scope), ShiftCountImbalanceCost()]
+
+
+@pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
+@pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
+def test_a_solve_counts_a_worker_named_twice_once(make, with_shifts):
+    """full_assert recomputes the score after every step, so a delta counted twice for the
+    employee named twice raises. And the search is the one of the scope that names each
+    employee once, step for step: the same roster and the same score."""
+    ended = []
+    for workers in (NAMED_TWICE, NAMED_ONCE):
+        picks = _scoped_picks(make, workers, with_shifts)
+        schedule = _crowded_roster()
+        (start,) = es.constraint_costs(schedule, picks[:1]).values()
+        assert start["costs"][2] != 0  # something to price on the employee named twice
+        es.solve(schedule, config=_step_limited(400), constraints=picks, full_assert=True)
+        hard, soft = _engine(picks, schedule)
+        assert (schedule.score.hard, schedule.score.soft) == (hard, pytest.approx(soft))
+        ended.append((schedule.assignment(), schedule.score.hard, schedule.score.soft))
+    assert ended[0] == ended[1]
+
+
+@pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
+@pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
+def test_recommended_places_count_a_worker_named_twice_once(make, with_shifts):
+    """recommend_placements prices each place by the deltas: its score is the one a recompute
+    of the roster with the shift moved there gives, and the rows are those of the scope that
+    names each employee once."""
+    rows = []
+    for workers in (NAMED_TWICE, NAMED_ONCE):
+        picks = _scoped_picks(make, workers, with_shifts)
+        schedule = _crowded_roster()
+        index_of = {employee.name: index for index, employee in enumerate(schedule.employees)}
+        rows.append([])
+        for target in range(0, len(schedule.shifts), 3):
+            shift_id = schedule.shifts[target].id
+            for row in es.recommend_placements(schedule, shift_id, top=5, constraints=picks):
+                moved = _crowded_roster()
+                moved.shifts[target].employee_index = index_of[row["value"]]
+                hard, soft = _engine(picks, moved)
+                assert (row["score"].hard, row["score"].soft) == (hard, pytest.approx(soft))
+                rows[-1].append((shift_id, row["value"], row["score"].hard, row["score"].soft, row["score_change"]))
+    assert rows[0] == rows[1] and len(rows[0]) == 50  # ten shifts, five employees each
+
+
+@pytest.mark.parametrize("with_shifts", list(SCOPES.values()), ids=list(SCOPES))
+@pytest.mark.parametrize("make", list(WITH_A_DELTA.values()), ids=list(WITH_A_DELTA))
+def test_explained_places_count_a_worker_named_twice_once(make, with_shifts):
+    """explain_placements prices each shift's best other employee by the deltas too: its score
+    is the one a recompute of the roster with the shift moved there gives, and the rows are
+    those of the scope that names each employee once."""
+    rows = []
+    for workers in (NAMED_TWICE, NAMED_ONCE):
+        picks = _scoped_picks(make, workers, with_shifts)
+        schedule = _crowded_roster()
+        index_of = {employee.name: index for index, employee in enumerate(schedule.employees)}
+        shift_of = {shift.id: index for index, shift in enumerate(schedule.shifts)}
+        rows.append([])
+        for row in es.explain_placements(schedule, constraints=picks)["placed"]:
+            moved = _crowded_roster()
+            moved.shifts[shift_of[row["id"]]].employee_index = index_of[row["alternative"]]
+            hard, soft = _engine(picks, moved)
+            assert (row["score"].hard, row["score"].soft) == (hard, pytest.approx(soft))
+            rows[-1].append((row["id"], row["alternative"], row["score"].hard, row["score"].soft, row["score_change"]))
+    assert rows[0] == rows[1] and len(rows[0]) == 28  # every shift, with its best other employee
 
 
 def test_a_second_reward_pick_still_refuses_hard():

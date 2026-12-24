@@ -58,6 +58,8 @@ for a in result.flight_assignments:
 - There is also a low-level path that builds engine objects (`fc.FlightCrewSchedule`,
   index references) directly and uses `fc.Solver`/`fc.calculate_score` — it needs no
   pydantic. For types/fields see `optimaru/flight_crew_scheduling/_core.pyi`.
+- Every employee and every flight assignment has an id of its own: a repeated one raises
+  `ValueError`, in the model and on every score and solve of a compiled schedule.
 - Fine-grained settings go through `models.SolveConfig` (serializable) or `fc.SolverConfig`:
   `fc.solve(problem, config=SolveConfig(time_limit_seconds=10, parallel_solver_count=4))`.
 

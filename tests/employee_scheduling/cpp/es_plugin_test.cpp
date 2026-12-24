@@ -12,7 +12,7 @@
 //   (c) incremental score == full recompute across random moves driven
 //       through the engine's Editor, for an assembly of all 30
 //       components at parameters that bind (scoped and repeated instances
-//       included)
+//       included, and scopes that name a worker twice)
 //   (d) ScopedUnit takes over the inner component's metadata: a scoped
 //       reward keeps reward / level_flippable and refuses set_level(Hard)
 //   (e) labels: parametrized instances carry their display label in
@@ -33,7 +33,11 @@
 //       violation getters; incremental == full recompute, undo restores, pinned
 //       shifts never move
 //   (j) describe_row(): the raw cost worked out from RowRules alone equals cost() on random
-//       rows of one shift a day, for every constraint that describes itself
+//       rows of one shift a day, for every constraint that describes itself; a total keeps
+//       the rule's own range of days, past the horizon too
+//   (k) the unassign move from its header (es/move/custom/unassign_move.hpp), built from the
+//       schedule alone as before it took the getters: the shifts it empties with the empty
+//       getters, on the same random numbers
 // The hand-calculated positive and zero raw cost of every constraint is
 // checked through the bindings (tests/employee_scheduling/test_constraint_costs.py).
 #include <algorithm>
@@ -49,12 +53,14 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "es/constraints.hpp"
 #include "es/model/domain.hpp"
 #include "es/score/calculation/score_calculator.hpp"
 #include "es/move/custom/eligible_employees.hpp"
+#include "es/move/custom/unassign_move.hpp"
 #include "es/move/custom/window_swap.hpp"
 #include "es/solver.hpp"
 #include "optimaru/solution/editor.hpp"
@@ -434,6 +440,24 @@ void addEveryComponent(DecomposedCalculator& calc) {
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<ShiftOverlapCost>(),
                                           std::vector<int>{1, 3},
                                           std::vector<int>{0, 1, 2, 5, 6, 8}, true, true));
+    // A worker named twice in a scope (two tags of one person) counts once, and an index that
+    // is no worker is ignored: a rule with a delta of its own under a worker scope and under
+    // both scopes, and one that sums the facts of its shifts, in the calculator's fact table
+    // and, shaped, by its delta.
+    std::vector<int> twoOfThree;
+    for (int shift = 0; shift < 70; ++shift)
+        if (shift % 3 != 0) twoOfThree.push_back(shift);
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<MinRestCost>(1.0, 12 * 60),
+                                          std::vector<int>{4, 1, 4, 9, -1}, std::vector<int>{},
+                                          true, false));
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<UndesiredDayCost>(),
+                                          std::vector<int>{2, 5, 2, 6}, twoOfThree, true, true));
+    calc.add(std::make_unique<ScopedUnit>(std::make_unique<AssignmentCost>(0.03, 10.0, 5.0),
+                                          std::vector<int>{3, 3, 0}, twoOfThree, true, true));
+    auto squared = std::make_unique<ScopedUnit>(std::make_unique<AssignmentCost>(0.0001, 10.0, 5.0),
+                                                std::vector<int>{3, 3, 0}, twoOfThree, true, true);
+    squared->set_exponent(2.0);
+    calc.add(std::move(squared));
 }
 
 void verifyIncrementalEqualsFull() {
@@ -1200,6 +1224,24 @@ void verifyRowDescriptions() {
                   costOfRules(longer, s, row) == targets.cost(s, 0, {row[5]}),
           "the marked days cover the horizon asked for");
 
+    // A total keeps the rule's own range of days: the week the horizon cuts ends past the last
+    // day, and so may a range the caller named (costOfRules stops at the last day).
+    MaxWeeklyMinutesCost weekly(1.0, 1500, 2);
+    weekly.on_reset(s);
+    WorkerDayCountInRangeCost range(1.0, 10, 30, 0, 2);
+    range.on_reset(s);
+    RowRules past;
+    weekly.describe_row(s, 0, horizon, past);
+    range.describe_row(s, 0, horizon, past);
+    const auto span = [&](std::size_t total) {
+        return std::make_pair(past.totals[total].first_day, past.totals[total].last_day);
+    };
+    check(past.totals.size() == 4 && span(0) == std::make_pair(0, 1) &&
+                  span(1) == std::make_pair(2, 8) && span(2) == std::make_pair(9, 15) &&
+                  span(3) == std::make_pair(10, 30),
+          "a total's range is not clipped to the 14 days: weeks 0..1, 2..8 and 9..15, and the "
+          "range 10..30 as given");
+
     // Worker 0's shifts of the first four days are pinned at Location A.
     for (int d = 0; d < 4; ++d) {
         s.shifts[d * perDay].employeeIndex = 0;
@@ -1226,6 +1268,58 @@ void verifyRowDescriptions() {
     check(costOfRules(weekends, s, both) == 0.0, "two days of one weekend count once");
     both[13] = 13 * perDay;
     check(costOfRules(weekends, s, both) == 1.0, "a second weekend is one above max 1");
+    std::printf("\n");
+}
+
+// ---------------------------------------------------------------------------
+// (k) the unassign move from its header
+// ---------------------------------------------------------------------------
+// Built from the schedule alone, as a build registers it without the calculator
+// (std::make_unique<UnassignMove>(schedule)), and with the empty getters spelled out: nobody
+// counts as penalized, so both empty the same shifts on the same random numbers.
+void verifyUnassignFromHeader() {
+    std::printf("== (k) unassign move from its header ==\n");
+    EmployeeSchedule a = buildRoster(37);
+    std::mt19937_64 fill(41);
+    randomAssignment(a, fill, /*allowUnassigned=*/false);
+    for (std::size_t i = 0; i < a.shifts.size(); i += 7) a.shifts[i].pinned = true;
+    ScoreCalculator::prepare(a);
+    EmployeeSchedule b = a;
+    DecomposedCalculator calcA, calcB;
+    addDefaultConstraints(calcA);
+    addDefaultConstraints(calcB);
+    optimaru::Editor<EmployeeSchedule> editorA(a, calcA, optimaru::ScoreChecks::Full);
+    optimaru::Editor<EmployeeSchedule> editorB(b, calcB, optimaru::ScoreChecks::Full);
+    optimaru::Neighborhoods nearby;
+    std::vector<int> noLists;
+    optimaru::OperatorContext<EmployeeSchedule> ctxA{editorA, nearby, noLists, noLists};
+    optimaru::OperatorContext<EmployeeSchedule> ctxB{editorB, nearby, noLists, noLists};
+    const auto alone = std::make_unique<UnassignMove>(a);
+    UnassignMove spelled(b, noPenalizedEmployees(), noShiftsOf());
+    std::mt19937_64 rngA(43), rngB(43);
+    int applied = 0;
+    bool same = true, pinnedKept = true;
+    for (int step = 0; step < 300; ++step) {
+        std::vector<int> emptiedA, emptiedB;
+        const bool didA = alone->apply(ctxA, rngA, emptiedA);
+        const bool didB = spelled.apply(ctxB, rngB, emptiedB);
+        same = same && didA == didB && emptiedA == emptiedB && rngA == rngB;
+        if (!didA || !didB) continue;
+        ++applied;
+        pinnedKept = pinnedKept && !a.shifts[emptiedA[0]].pinned;
+        if (step % 3 == 0) {
+            alone->undo_last(ctxA);
+            spelled.undo_last(ctxB);
+        }
+        for (std::size_t i = 0; i < a.shifts.size(); ++i)
+            same = same && a.shifts[i].employeeIndex == b.shifts[i].employeeIndex;
+    }
+    check(applied > 20, "the move applies (" + std::to_string(applied) + " of 300 steps)");
+    check(same,
+          "without the getters it empties the shifts it empties with the empty ones, on "
+          "the same random numbers");
+    check(pinnedKept, "pinned shifts stay assigned");
+    std::printf("\n");
 }
 
 }  // namespace
@@ -1245,6 +1339,7 @@ int main() {
     verifyWindowPartnerOptions();
     verifyWindowSwapFromHeader();
     verifyRowDescriptions();
+    verifyUnassignFromHeader();
     if (failures == 0) {
         std::printf("All plugin checks PASSED.\n");
         return 0;

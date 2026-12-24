@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "fcs/constraints.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 
 namespace fcs {
 
@@ -45,6 +46,10 @@ static_assert(RequiredSkillCost::kDefaultLevel == optimaru::Level::Hard &&
 
 void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     if (schedule.prepared) return;
+
+    // Results are read by id, so every id names one thing.
+    optimaru::require_unique_ids(schedule.employees, "employee");
+    optimaru::require_unique_ids(schedule.flightAssignments, "flight assignment");
 
     // A flight that arrives before it departs has no interval to overlap and no
     // day to be unavailable on: every check on it would pass silently.

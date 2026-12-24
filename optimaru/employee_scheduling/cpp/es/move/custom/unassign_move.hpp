@@ -33,10 +33,16 @@ namespace es {
 // that employee's shifts instead, the last one of its group included: with
 // too few people for the shifts, leaving a shift open is the only way out of
 // the violation. Without such an employee no random number is drawn for this.
+//
+// The solver hands in the calculator's getters (solver.cpp, registerMoves). A
+// build that registers the move itself does not see the calculator and may
+// leave them out, as before the move took them: with the empty getters nobody
+// counts as penalized, so every step is the targeted selection above.
 class UnassignMove final : public optimaru::MoveOperator<EmployeeSchedule> {
 public:
-    UnassignMove(const EmployeeSchedule& schedule, PenalizedGetter penalized,
-                 ShiftsOfGetter shiftsOf)
+    explicit UnassignMove(const EmployeeSchedule& schedule,
+                          PenalizedGetter penalized = noPenalizedEmployees(),
+                          ShiftsOfGetter shiftsOf = noShiftsOf())
         : penalized_(std::move(penalized)), shiftsOf_(std::move(shiftsOf)) {
         std::map<std::pair<int, std::string>, int> gidx;
         groupOf_.assign(schedule.shifts.size(), -1);

@@ -16,8 +16,12 @@ namespace es {
 //   shift scope:  only in-scope shifts are counted (members are filtered
 //                 before the inner cost runs).
 //
-// Empty index list => "all" for that dimension. Indices are resolved against
-// the solution order by the caller; on_reset expands them to constant-time masks.
+// hasWorker / hasShift say whether a dimension is scoped at all; a scoped
+// dimension with an empty list means nobody / no shift. Indices are resolved
+// against the solution order by the caller and are taken as given: a list may
+// name an index twice (two tags of one person) or one that is out of range.
+// on_reset expands them to constant-time masks, so an index named twice
+// counts once and one out of range is ignored.
 //
 // The inner constraint keeps its own cost/delta_cost, and the wrapper passes its
 // delta support on: where the inner cost is a sum over the member shifts
@@ -84,6 +88,8 @@ struct ScopedUnit final : EsUnitConstraint, DescribesRow {
     // (cost() returns 0 for every other unit), so expose that scope: the
     // calculator then skips it when re-costing all the workers it can't touch.
     // Without a worker scope it may apply to any unit -> nullptr ("all").
+    // The list goes out as the caller gave it: the calculator reads it as a
+    // set, so a worker named twice is evaluated once.
     const std::vector<int>* scoped_units() const override {
         return hasWorker_ ? &workerIdx_ : nullptr;
     }
