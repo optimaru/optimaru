@@ -125,19 +125,21 @@ class SolveConfig(SolveConfigBase):
 class SlotModel(StrictModel):
     """One lesson cell: a weekday (0 = Monday) and a 1-based period."""
 
-    day: int = Field(ge=0, le=7)
-    period: int = Field(ge=1)
+    day: int = Field(ge=0, le=7, description="The weekday, 0 for Monday.")
+    period: int = Field(ge=1, description="The period of the day, 1 for the first.")
 
 
 class CalendarModel(StrictModel):
     """Periods per weekday (0 = Monday); days may differ in length."""
 
-    periods_per_day: dict[int, int] = Field(min_length=1)
+    periods_per_day: dict[int, int] = Field(
+        min_length=1, description="How many periods each weekday has, by weekday (0 for Monday)."
+    )
 
 
 class SubjectModel(StrictModel):
-    id: str
-    name: str
+    id: str = Field(description="Id of the subject.")
+    name: str = Field(description="A name for people to read; no solve reads it.")
     required_room_type: str | None = Field(
         default=None, description="The special room type it needs; None is the class's own room."
     )
@@ -148,12 +150,14 @@ class SubjectModel(StrictModel):
 
 
 class TeacherModel(StrictModel):
-    id: str
-    name: str
+    id: str = Field(description="Id of the teacher.")
+    name: str = Field(description="A name for people to read; no solve reads it.")
     subject_ids: list[str] = Field(default_factory=list, description="Subjects the teacher may teach; empty is any.")
     unavailable: list[SlotModel] = Field(default_factory=list, description="Slots the teacher cannot teach in.")
-    max_periods_per_week: int | None = Field(default=None, ge=0)
-    max_periods_per_day: int = Field(default=6, ge=1)
+    max_periods_per_week: int | None = Field(
+        default=None, ge=0, description="Most periods the teacher teaches in the week; None is no limit."
+    )
+    max_periods_per_day: int = Field(default=6, ge=1, description="Most periods the teacher teaches on one day.")
     max_consecutive_periods: int = Field(default=4, ge=1, description="Most periods in a row without a break.")
     preferred_free_days: list[int] = Field(default_factory=list, description="Weekdays the teacher would like free.")
     homeroom_class_id: str | None = Field(
@@ -162,28 +166,30 @@ class TeacherModel(StrictModel):
 
 
 class ClassGroupModel(StrictModel):
-    id: str
-    name: str
-    grade: int = Field(ge=1)
+    id: str = Field(description="Id of the class group.")
+    name: str = Field(description="A name for people to read; no solve reads it.")
+    grade: int = Field(ge=1, description="The grade the class is in. Information only: no solve reads it.")
     unavailable: list[SlotModel] = Field(default_factory=list, description="Slots the class cannot have lessons in.")
 
 
 class ClassroomModel(StrictModel):
     """A special room. `room_type` is what a subject's `required_room_type` names."""
 
-    id: str
-    name: str
-    room_type: str
+    id: str = Field(description="Id of the room.")
+    name: str = Field(description="A name for people to read; no solve reads it.")
+    room_type: str = Field(
+        description="What kind of room it is, such as `gym`: a subject asks for it by `required_room_type`."
+    )
 
 
 class CourseModel(StrictModel):
     """One unit to place: a class group, a subject, its teachers and the periods per week."""
 
-    id: str
-    class_group_id: str
-    subject_id: str
+    id: str = Field(description="Id of the course.")
+    class_group_id: str = Field(description="Id of the class group that is taught.")
+    subject_id: str = Field(description="Id of the subject.")
     teacher_ids: list[str] = Field(min_length=1, description="Two or more teach together.")
-    periods_per_week: int = Field(ge=1)
+    periods_per_week: int = Field(ge=1, description="How many lessons the course has in the week.")
     block_periods: int = Field(default=0, ge=0, description="Periods to place in a row; 0 or 1 is no block.")
     max_periods_per_day: int = Field(default=1, ge=1, description="Most periods of this course on one day.")
     fixed_slots: list[SlotModel] = Field(default_factory=list, description="Slots the course must be in.")
@@ -196,12 +202,17 @@ class CourseModel(StrictModel):
 class TimetableProblemModel(StrictModel):
     """The timetabling problem a `TimetableRequest` carries: the pydantic form of the `TimetableProblem` dict."""
 
-    calendar: CalendarModel
-    subjects: list[SubjectModel]
-    teachers: list[TeacherModel]
-    class_groups: list[ClassGroupModel]
-    rooms: list[ClassroomModel] = Field(default_factory=list)
-    courses: list[CourseModel]
+    calendar: CalendarModel = Field(description="The slots of the week.")
+    subjects: list[SubjectModel] = Field(description="The subjects.")
+    teachers: list[TeacherModel] = Field(description="The teachers.")
+    class_groups: list[ClassGroupModel] = Field(description="The class groups.")
+    rooms: list[ClassroomModel] = Field(
+        default_factory=list,
+        description="The special rooms only. A lesson whose subject asks for none is in the class's own room.",
+    )
+    courses: list[CourseModel] = Field(
+        description="What is taught to whom, by whom and how often. The solve finds the slots."
+    )
 
 
 # The parameters that act only through a cost: (field, default, the costs that read it), per
@@ -261,24 +272,38 @@ def parameter_uses(problem: "TimetableProblemModel | dict") -> list[ParameterUse
 class ScheduledLessonModel(StrictModel):
     """One placed period of a course."""
 
-    course_id: str
-    class_group_id: str
-    subject_id: str
-    teacher_ids: list[str]
-    slot: SlotModel
-    room_id: str | None = None
+    course_id: str = Field(description="Id of the course.")
+    class_group_id: str = Field(description="Id of the class group.")
+    subject_id: str = Field(description="Id of the subject.")
+    teacher_ids: list[str] = Field(description="Ids of the teachers.")
+    slot: SlotModel = Field(description="When the lesson is.")
+    room_id: str | None = Field(
+        default=None,
+        description=(
+            "Id of the special room; None is the class's own room, or that no special room was free (`notes` says so)."
+        ),
+    )
 
 
 class TimetableResultModel(StrictModel):
     """What `solve_request` returns: the pydantic form of the `Timetable` dict `convert_solution` builds."""
 
     status: str = Field(description="FEASIBLE or INFEASIBLE from the engine.")
-    lessons: list[ScheduledLessonModel] = Field(default_factory=list)
-    objective_value: float | None = None
-    best_objective_bound: float | None = None
-    wall_time_seconds: float = 0.0
+    lessons: list[ScheduledLessonModel] = Field(default_factory=list, description="Every placed lesson.")
+    objective_value: float | None = Field(
+        default=None, description="The soft constraints' penalties times their weights, summed; the lower the better."
+    )
+    best_objective_bound: float | None = Field(
+        default=None, description="Always None from this engine, which proves no bound."
+    )
+    wall_time_seconds: float = Field(default=0.0, description="How long the solve took.")
     penalties: dict[str, int] = Field(default_factory=dict, description="Raw violation per soft constraint.")
-    notes: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(
+        default_factory=list,
+        description=(
+            "What a reader of the timetable should know, such as lessons that were not placed or hard violations left."
+        ),
+    )
 
 
 class StartingSlotModel(BaseModel):
@@ -286,8 +311,8 @@ class StartingSlotModel(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    day: int = Field(ge=0, le=7)
-    period: int = Field(ge=1)
+    day: int = Field(ge=0, le=7, description="The weekday, 0 for Monday.")
+    period: int = Field(ge=1, description="The period of the day, 1 for the first.")
 
 
 class StartingLessonModel(BaseModel):
@@ -300,12 +325,18 @@ class StartingLessonModel(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    course_id: str
-    slot: StartingSlotModel
-    class_group_id: str | None = None
-    subject_id: str | None = None
-    teacher_ids: list[str] | None = None
-    room_id: str | None = None
+    course_id: str = Field(description="Id of the course.")
+    slot: StartingSlotModel = Field(description="When the lesson is.")
+    class_group_id: str | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
+    subject_id: str | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
+    teacher_ids: list[str] | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
+    room_id: str | None = Field(default=None, description="Not read: rooms are assigned anew.")
 
 
 class StartingSolutionModel(BaseModel):
@@ -313,7 +344,7 @@ class StartingSolutionModel(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    lessons: list[StartingLessonModel]
+    lessons: list[StartingLessonModel] = Field(description="The placed lessons.")
 
 
 class TimetableRequest(SolveRequest):
@@ -326,7 +357,7 @@ class TimetableRequest(SolveRequest):
     ``initial_solution`` is where the search starts (`with_initial_solution`).
     """
 
-    model_input: TimetableProblemModel
+    model_input: TimetableProblemModel = Field(description="The problem to solve.")
     mode: Literal["canonical", "quickstart"] = Field(
         default="canonical", description="canonical: every constraint; quickstart: the approximate domain."
     )

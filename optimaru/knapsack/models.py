@@ -35,22 +35,27 @@ __all__ = [
 
 
 class ItemModel(StrictModel):
-    id: str = Field(min_length=1)
-    weight: int = Field(gt=0)
-    value: int = Field(ge=0)
+    id: str = Field(min_length=1, description="Id of the item, unique in the problem.")
+    weight: int = Field(gt=0, description="What the item takes of `capacity`.")
+    value: int = Field(ge=0, description="What selecting the item is worth.")
     resource_usage: dict[str, int] = Field(
         default_factory=dict,
         description="Additional resource consumption for multidimensional knapsack constraints.",
     )
     requires: list[str] = Field(default_factory=list, description="Items that must also be selected with this item.")
-    selected: bool = False
+    selected: bool = Field(
+        default=False,
+        description="Whether the item is taken: the result, and with `warm_start` where the search starts.",
+    )
 
 
 class SelectionGroupModel(StrictModel):
-    id: str = Field(min_length=1)
-    item_ids: list[str] = Field(min_length=1)
-    min_selected: int = Field(default=0, ge=0)
-    max_selected: int | None = Field(default=None, ge=0)
+    id: str = Field(min_length=1, description="Id of the group.")
+    item_ids: list[str] = Field(min_length=1, description="Ids of the items in the group.")
+    min_selected: int = Field(default=0, ge=0, description="Fewest items of the group to select.")
+    max_selected: int | None = Field(
+        default=None, ge=0, description="Most items of the group to select; None is all of them."
+    )
 
     @model_validator(mode="after")
     def valid_bounds(self) -> SelectionGroupModel:
@@ -69,13 +74,17 @@ class KnapsackProblemModel(StrictModel):
         default_factory=dict,
         description="Capacity by additional resource for multidimensional knapsack variants.",
     )
-    mandatory_items: list[str] = Field(default_factory=list)
-    forbidden_items: list[str] = Field(default_factory=list)
-    selection_groups: list[SelectionGroupModel] = Field(default_factory=list)
+    mandatory_items: list[str] = Field(default_factory=list, description="Ids of items that must be selected.")
+    forbidden_items: list[str] = Field(default_factory=list, description="Ids of items that must not be selected.")
+    selection_groups: list[SelectionGroupModel] = Field(
+        default_factory=list, description="Sets of items with a least and a most number of them to select."
+    )
     total_weight: int | None = Field(default=None, description="Selected weight in the solution.")
     total_value: int | None = Field(default=None, description="Selected value in the solution.")
-    score_hard: int | None = None
-    score_soft: float | None = None
+    score_hard: int | None = Field(
+        default=None, description="Result: the hard score, 0 when no hard constraint is broken and negative otherwise."
+    )
+    score_soft: float | None = Field(default=None, description="Result: the soft score, the higher the better.")
     warm_start: bool = Field(
         default=False,
         description="Start the search from `selected` as it stands; False means not selected and nothing is filled in.",
@@ -259,7 +268,7 @@ def disruption(solved, reference) -> DisruptionReport:
 class KnapsackRequest(SolveRequest):
     """The knapsack problem with the settings of one solve (see `SolveRequest` for those)."""
 
-    model_input: KnapsackProblemModel
+    model_input: KnapsackProblemModel = Field(description="The problem to solve.")
 
 
 def solve_request(request: KnapsackRequest, *, constraints=None) -> KnapsackProblemModel:

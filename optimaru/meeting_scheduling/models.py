@@ -51,60 +51,93 @@ __all__ = [
 class PersonModel(StrictModel):
     """An attendee. Referenced by index into the people list."""
 
-    id: str
-    full_name: str = ""
+    id: str = Field(description="Id of the person. Meetings name people by their position in `people`, not by this.")
+    full_name: str = Field(default="", description="A name for people to read; no solve reads it.")
 
 
 class TimeGrainModel(StrictModel):
     """A 15-minute time grain. grain_index is the unit duration/overlap is computed in
     (consecutive and 1-based in the demo)."""
 
-    id: str
-    grain_index: int = Field(ge=0)
-    day_of_year: int
-    starting_minute_of_day: int = Field(ge=0)
+    id: str = Field(description="Id of the time grain.")
+    grain_index: int = Field(
+        ge=0,
+        description=(
+            "Position on the time axis: a meeting that starts here covers this and the next "
+            "`duration_in_grains - 1` numbers."
+        ),
+    )
+    day_of_year: int = Field(
+        description=(
+            "The day the grain is on. A meeting should not run from one day into the next (`day_crossing_cost`)."
+        )
+    )
+    starting_minute_of_day: int = Field(ge=0, description="When the grain starts, in minutes from midnight.")
 
 
 class RoomModel(StrictModel):
     """A meeting room. capacity feeds the hard room_capacity_cost (and larger_room_capacity_cost)."""
 
-    id: str
-    name: str = ""
-    capacity: int = 0
+    id: str = Field(description="Id of the room.")
+    name: str = Field(default="", description="A name for people to read; no solve reads it.")
+    capacity: int = Field(default=0, description="Seats in the room; 0 is no seats, not no limit.")
 
 
 class MeetingModel(StrictModel):
     """A meeting (fixed input). required/preferred_attendees are lists of people
     indices — one element is one attendance."""
 
-    id: str
-    topic: str = ""
-    duration_in_grains: int = Field(default=1, ge=1)
-    required_attendees: list[int] = Field(default_factory=list)
-    preferred_attendees: list[int] = Field(default_factory=list)
-    entire_group_meeting: bool = False
+    id: str = Field(description="Id of the meeting.")
+    topic: str = Field(default="", description="What the meeting is about; no solve reads it.")
+    duration_in_grains: int = Field(default=1, ge=1, description="How many time grains the meeting takes.")
+    required_attendees: list[int] = Field(
+        default_factory=list, description="Who must be there, as positions in `people`."
+    )
+    preferred_attendees: list[int] = Field(
+        default_factory=list, description="Who should be there if possible, as positions in `people`."
+    )
+    entire_group_meeting: bool = Field(
+        default=False,
+        description="Whether everybody is invited. Information only: no solve reads it, so list the attendees too.",
+    )
 
 
 class MeetingAssignmentModel(StrictModel):
     """One meeting's assignment. grain_room is the composite variable time_grain_pos * room_count +
     room_index (None == unassigned); meeting is a meetings index."""
 
-    id: str
-    meeting: int = Field(ge=0)
-    grain_room: int | None = None
-    pinned: bool = False
+    id: str = Field(description="Id of the assignment.")
+    meeting: int = Field(ge=0, description="The meeting it plans, as a position in `meetings`.")
+    grain_room: int | None = Field(
+        default=None,
+        description=(
+            "Start and room in one number: the position of the time grain in `time_grains`, times the number "
+            "of rooms, plus the position of the room in `rooms`. None is not planned. In a problem it is "
+            "where the search starts, in a result the plan."
+        ),
+    )
+    pinned: bool = Field(default=False, description="Keep the meeting at its `grain_room`, which must then be set.")
 
 
 class MeetingScheduleModel(StrictModel):
     """Mirror of the whole schedule. score is a read-only result, kept as a separate field."""
 
-    people: list[PersonModel]
-    time_grains: list[TimeGrainModel]
-    rooms: list[RoomModel]
-    meetings: list[MeetingModel]
-    meeting_assignments: list[MeetingAssignmentModel] = Field(default_factory=list)
-    score_hard: int | None = None
-    score_soft: float | None = None
+    people: list[PersonModel] = Field(description="Everybody who attends a meeting.")
+    time_grains: list[TimeGrainModel] = Field(description="The times a meeting can start at.")
+    rooms: list[RoomModel] = Field(description="The rooms a meeting can be in.")
+    meetings: list[MeetingModel] = Field(description="The meetings.")
+    meeting_assignments: list[MeetingAssignmentModel] = Field(
+        default_factory=list, description="What to plan: one for each meeting. A meeting without one is not planned."
+    )
+    score_hard: int | None = Field(
+        default=None, description="Result: the hard score, 0 when no hard constraint is broken and negative otherwise."
+    )
+    score_soft: float | None = Field(
+        default=None,
+        description=(
+            "Result: the soft score, the higher the better. One unit of the medium level counts 1,000,000 in it."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_indices(self):
@@ -312,7 +345,7 @@ def parameter_uses(model: MeetingScheduleModel) -> list[ParameterUse]:
 class MeetingScheduleRequest(SolveRequest):
     """The meeting schedule with the settings of one solve (see `SolveRequest` for those)."""
 
-    model_input: MeetingScheduleModel
+    model_input: MeetingScheduleModel = Field(description="The problem to solve.")
 
 
 def solve_request(request: MeetingScheduleRequest, *, constraints=None) -> MeetingScheduleModel:

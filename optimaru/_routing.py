@@ -44,8 +44,8 @@ DEFAULT_PROFILE = "default"
 class DepotModel(StrictModel):
     """A place where routes start or end."""
 
-    id: str
-    location: tuple[float, float]  # (latitude, longitude)
+    id: str = Field(description="Id of the depot.")
+    location: tuple[float, float] = Field(description="Latitude and longitude.")
 
 
 class TravelProfile(StrictModel):
