@@ -74,6 +74,8 @@ public:
     // cannot be cloned, so parallel_solver_count is ignored.
     void solve(BedPlan& plan, optimaru::DecomposedObjective<BedPlan>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

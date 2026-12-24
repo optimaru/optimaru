@@ -87,6 +87,8 @@ public:
     // so parallel_solver_count is ignored.
     void solve(MaxCutProblem& problem, optimaru::DecomposedObjective<MaxCutProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

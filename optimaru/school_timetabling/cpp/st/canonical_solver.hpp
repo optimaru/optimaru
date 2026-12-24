@@ -136,6 +136,8 @@ public:
     // be cloned, so parallel_solver_count is ignored.
     void solve(Timetable& table, optimaru::DecomposedObjective<Timetable>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

@@ -19,12 +19,11 @@ public:
     // recreate knobs are the shared ones of optimaru/solver_config.hpp. Here:
     //   history_length         400 by default. There is no automatic size: 0
     //                          is refused
-    //   parallel_solver_count  only solve(schedule) honors it;
-    //                          solve(schedule, calculator) ignores it and runs
-    //                          one search. Python goes through the calculator
-    //                          overload and gets its parallel starts from
-    //                          separate processes instead (see
-    //                          optimaru.employee_scheduling.models.solve_request)
+    //   parallel_solver_count  solve(schedule) runs that many;
+    //                          solve(schedule, calculator) runs one. In Python
+    //                          Solver.solve_with_constraints runs that many
+    //                          with a calculator each, and only solve_request
+    //                          puts its starts in separate processes
     struct Config : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
         Config() { history_length = 400; }
 
@@ -164,6 +163,8 @@ public:
     // Always one search: Config::parallel_solver_count is ignored here.
     void solve(EmployeeSchedule& schedule,
                optimaru::DecomposedObjective<EmployeeSchedule>& calculator);
+
+    const Config& config() const { return config_; }
 
 private:
     Config config_;

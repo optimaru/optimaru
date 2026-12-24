@@ -75,6 +75,8 @@ public:
     void solve(ProjectJobSchedule& schedule,
                optimaru::DecomposedObjective<ProjectJobSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

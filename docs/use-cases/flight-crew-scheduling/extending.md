@@ -36,7 +36,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Assembly | the default one, `defaultConstraints()`: the six, at their defaults | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fcs/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 4.1 million | 4.2 million with the six defaults (the same assembly; the difference is noise) |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the six written out by hand. `fcs_plugin_test` compares it with the
 default assembly on 500 random assignments, and `fcs_test` with the default assembly kept up

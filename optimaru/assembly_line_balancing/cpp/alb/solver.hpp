@@ -80,6 +80,8 @@ public:
     void solve(AssemblyLineBalancingProblem& problem,
                optimaru::DecomposedObjective<AssemblyLineBalancingProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

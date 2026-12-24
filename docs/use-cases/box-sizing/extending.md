@@ -38,7 +38,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Assembly | the default one, `defaultConstraints()`: the eight, at their defaults (so five score) | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bs/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 140 thousand | 140 thousand with the eight defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the default constraints written out by hand. `bs_plugin_test` checks
 that it and the default assembly give the same score on 900 random assignments.

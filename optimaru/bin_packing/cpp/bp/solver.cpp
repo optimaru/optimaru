@@ -135,19 +135,24 @@ void compactIfMoved(BinPackingProblem& problem, const std::vector<int>& start) {
     if (problem.assignment() != start) compactBins(problem);
 }
 
-// One start on a prepared problem, on the default constraint assembly.
+// The order the construction takes the items in: the heaviest first. Start
+// i > 0 (Config::start_index) shuffles the items of equal weight, with an rng of
+// its own seed, unless the run is seeded.
+std::vector<int> constructionOrder(const Solver::Config& config, const BinPackingProblem& problem) {
+    if (config.start_index == 0 || !optimaru::nothing_placed(problem))
+        return descendingOrder(problem);
+    std::mt19937_64 rng(config.seed);
+    return tieShuffledOrder(problem, rng);
+}
+
+// One start on a prepared problem, for both solve() overloads.
 void searchOneStart(const Solver::Config& config, BinPackingProblem& problem,
-                    const std::vector<int>& order) {
+                    optimaru::Objective<BinPackingProblem>& calculator) {
     const bool built = optimaru::nothing_placed(problem);
-    constructBins(problem, order);
+    constructBins(problem, constructionOrder(config, problem));
     const std::vector<int> start = problem.assignment();
-    DecomposedCalculator calculator;
-    addDefaultConstraints(calculator);
     runEngine(config, problem, calculator, built);
     compactIfMoved(problem, start);
-    // The final score: the full recompute, which scores the default
-    // constraints exactly as the default assembly does.
-    problem.score = ScoreCalculator::score(problem);
 }
 
 }  // namespace
@@ -164,20 +169,16 @@ void Solver::solve(BinPackingProblem& problem) {
     // Independent parallel starts of this solver's own construction and
     // search. The engine's multi-start cannot be used: a registered custom
     // operator like EmptyBinMove is per-Solver and stateful, so it would
-    // silently vanish in the worker threads. Start 0, and every start of a
-    // seeded run, constructs in the descending order; start i > 0 shuffles
-    // the items of equal weight with an rng of its own seed.
-    const std::vector<int> descending = descendingOrder(problem);
-    const bool seeded = std::any_of(problem.items.begin(), problem.items.end(),
-                                    [](const Item& item) { return item.bin >= 0; });
-    optimaru::solve_parallel_starts(
-            config_, problem,
-            [seeded, &descending](const Config& config, BinPackingProblem& candidate, int i) {
-                std::mt19937_64 rng(config.seed);
-                const std::vector<int> order =
-                        (i == 0 || seeded) ? descending : tieShuffledOrder(candidate, rng);
-                searchOneStart(config, candidate, order);
-            });
+    // silently vanish in the worker threads.
+    optimaru::solve_parallel_starts(config_, problem,
+                                    [](const Config& config, BinPackingProblem& candidate, int) {
+                                        DecomposedCalculator calculator;
+                                        addDefaultConstraints(calculator);
+                                        searchOneStart(config, candidate, calculator);
+                                        // The final score: the full recompute, which scores the
+                                        // default constraints exactly as the default assembly does.
+                                        candidate.score = ScoreCalculator::score(candidate);
+                                    });
 }
 
 void Solver::solve(BinPackingProblem& problem,
@@ -185,13 +186,7 @@ void Solver::solve(BinPackingProblem& problem,
     optimaru::check_config(config_);
     prepareSolve(problem);
     problem.warmStart = false;  // a seed is used once
-    if (!problem.items.empty()) {
-        const bool built = optimaru::nothing_placed(problem);
-        constructBins(problem, descendingOrder(problem));
-        const std::vector<int> start = problem.assignment();
-        runEngine(config_, problem, calculator, built);
-        compactIfMoved(problem, start);
-    }
+    if (!problem.items.empty()) searchOneStart(config_, problem, calculator);
 
     // Score the final solution with the caller's constraint assembly (custom
     // weights included) and leave the calculator primed on it, so

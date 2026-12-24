@@ -161,8 +161,8 @@ struct Job {
 // jobs is the decision variable: the ordered job sequence (a job may also
 // be on no line). operator_index is a second decision variable, the line's
 // operator; the generic engine drives ONE variable
-// model per solution (here: the job lists), so the operator assignment is
-// optimized by fp::Solver in an alternating outer loop instead of jointly
+// model per solution (here: the job lists), so fp::Solver does not search the
+// operators together with them but reassigns the operators after a search
 // (see solver.hpp for the exact semantics and the caveat).
 struct Line {
     std::string id;

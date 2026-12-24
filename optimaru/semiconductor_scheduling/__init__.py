@@ -176,8 +176,8 @@ def solve(
     A zero budget (``time_limit_seconds=0``) returns the start as is.
 
     ``constraints`` picks the cost function (see `optimaru.semiconductor_scheduling.constraints`):
-    only the listed constraints are scored, a name picked several times once per pick, by a
-    single start; None scores all 20 defaults.
+    only the listed constraints are scored, a name picked several times once per pick; None
+    scores all 20 defaults.
 
     On the model, a parameter set away from its default whose costs the constraints leave out
     is refused with ValueError (`models.parameter_uses`); an engine object is solved as given.

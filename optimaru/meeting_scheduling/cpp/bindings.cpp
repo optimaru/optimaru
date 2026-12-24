@@ -237,11 +237,8 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, MeetingSchedule& schedule, const py::object& constraints) {
                         fresh(schedule);
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
-                        py::gil_scoped_release release;
-                        solver.solve(schedule, calculator);
+                        opy::solve_with_constraints(
+                                solver, schedule, [] { return defaultConstraints(); }, constraints);
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
