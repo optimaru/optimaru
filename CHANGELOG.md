@@ -4,17 +4,28 @@
 
 - **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
   start in every use case but vehicle routing and pickup and delivery, whatever the count said.
-  Now each start scores on its own copy of the picks, as there, and the best one is returned; one
-  start is the same solve as before. Employee scheduling's `solve(constraints=...)` still runs one
-  start on a `DecomposedCalculator` you built yourself, which keeps the state of one search. In
-  C++ `optimaru/python/constraint_binding.hpp` has the two helpers a binding uses
-  (`solve_with_constraints`, `solve_starts`), and `Solver::solve(problem, calculator)` stays one
-  start.
+  Now each start scores on its own copy of the picks, as there, and the best one is returned. One
+  start is the same solve as before, but for the two use cases of the next entry. Employee
+  scheduling's `solve(constraints=...)` still runs one start on a `DecomposedCalculator` you built
+  yourself, which keeps the state of one search. In C++ `optimaru/python/constraint_binding.hpp` has
+  the two helpers a binding uses (`solve_with_constraints`, `solve_starts`), and
+  `Solver::solve(problem, calculator)` stays one start.
 - **Conference scheduling and food packaging search the same way with and without a list.** With one,
   conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
   restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
-  another operator (`run.operator_rounds`). A food packaging solve whose time limit is over before
-  it starts (`time_limit_seconds=0`) now returns the constructed plan, as the other use cases do.
+  another operator. A food packaging solve whose time limit is over before it starts
+  (`time_limit_seconds=0`) now returns the constructed plan, as the other use cases do.
+- **Food packaging searches the whole time limit at once where lines share operators.** It split the
+  limit into five searches, with the operators reassigned between them (`run.operator_rounds` = 0,
+  automatic). On plants of 60 to 700 jobs one search ended better in 41 of 45 pairs of solves of 3,
+  10 and 30 seconds, with less than half the late and unassigned minutes. The operators are
+  reassigned after it. A solve that goes on from a plan you gave still splits the limit in five,
+  which did as well or better there; its later searches draw other random numbers than before for
+  the same seed.
+- **An element taken from a compiled problem before a solve stays valid with several starts.** After
+  `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
+  freed memory in the use cases with moves of their own. It now reads the solution, as after one
+  start.
 - **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
   settings and search hooks"). Its `Config` was the only one without them, so a build could add
   moves to its search but not a setting that turns them on. Nothing changes in the package.

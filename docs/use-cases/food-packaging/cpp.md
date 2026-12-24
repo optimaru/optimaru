@@ -23,7 +23,7 @@ engine). Files:
   (`prepare` / `updateShadowVariables` / `score` / `analyze`, whose
   `ConstraintBreakdown` members carry the registry names; C++ only)
 - `fp/solver.hpp` — engine wrapper. `Line::operator_index` (the second decision
-  variable) is optimized alternately by hill climbing between engine legs
+  variable) is reassigned by hill climbing after the search of the job lists
 - `fp/model/demo_data.cpp` — the demo plant (5 lines, 100 jobs), drawn
   from a seeded `std::mt19937_64` (seed 37; Monday 00:00 == minute 0)
 - `cpp/main.cpp` — runs the demo (default 10 s, non-zero exit when hard 0 is not reached)
@@ -55,9 +55,12 @@ cmake --build build -j4
 - Lines without an operator (`operator_index == -1`) are grouped together, as if they
   shared one operator.
 - caveat: `Line::operator_index` is not searched together with the job order, move by
-  move, but reassigned between engine legs. With operators >= lines the assignment is
+  move, but reassigned after the search. With operators >= lines the assignment is
   injective and the conflict constraint is always 0, so nothing is lost (the demo is this
-  case); with operators < lines it is an alternating heuristic.
+  case); with operators < lines the search works around the operators the lines have.
+  `run.operator_rounds` above 1 splits the time limit into that many searches, with the
+  operators reassigned after each; automatic (0) is one search, and five for a solve that
+  goes on from a plan the caller gave.
 - Pinned jobs must be a **prefix** of their line (validated by `prepare`).
   Pinning the jobs that have already started (those "before now") always gives a
   prefix.

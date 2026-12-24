@@ -94,10 +94,9 @@ Where a use case differs from the table:
   `st/score/constraint/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
 - Employee scheduling has `es_plugin_test.cpp` only, and a second catalog of
   opt-in constraints (see [step 3](#3-add-it-to-the-assembly) of adding a cost).
-- Employee scheduling and school timetabling have no
-  `Solver.solve_with_constraints`: their `Solver.solve(x, calculator)` takes the
-  picks as a calculator. The package-level `solve(x, constraints=picks)` is the
-  same for all 24.
+- Employee scheduling and school timetabling also bind
+  `Solver.solve(x, calculator)`, which takes the picks as a calculator and runs
+  one start. `solve(x, constraints=picks)` is the same for all 24.
 
 The engine is header-only, in `core/optimaru/`. You never edit it to add a
 move or a cost: both plug in from the use case.
@@ -370,8 +369,11 @@ moves runs its parallel starts through `optimaru::solve_parallel_starts`
 (`optimaru/solver_config.hpp`) instead: every start gets an `optimaru::Solver` of
 its own and registers its own operators.
 `assembly_line_balancing/cpp/alb/solver.cpp` shows the pattern. If the use case
-you extend calls `solve_multistart` (knapsack does, for example), switch it to
-that pattern before adding a move.
+you extend calls `solve_multistart` (task assigning does, for example), switch it
+to that pattern before adding a move. A solve on a caller's constraint picks runs
+its starts through `solve_parallel_starts` in every use case, so the overload that
+takes a calculator hands the engine the run's stop flag
+(`engine.share_stop_flag(config_.stop_flag)`) whichever way the default solve goes.
 
 In both, a start that reaches the target stops the others, and the best of all
 starts wins, a stopped one included. So the function a start runs (`solve_one`)

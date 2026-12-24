@@ -91,8 +91,10 @@ struct SolverConfigBase {
     // the Config: the first start that fails or reaches the target raises it,
     // and every start's engine checks it once a step. Not for a caller to
     // set: a flag set from outside is replaced when there is more than one
-    // start, and a solver on the engine's own multi-start never reads it.
-    // Null in any other solve.
+    // start. A use case's solve(problem, calculator) shares it with its engine
+    // too, whichever way its default solve runs the starts: a solve on a
+    // caller's picks goes through solve_parallel_starts. Null in any other
+    // solve.
     std::shared_ptr<std::atomic<bool>> stop_flag;
 
     // The construction portfolio (ConstructionSettings::portfolio and
@@ -363,7 +365,9 @@ Settings settings_from(const Config& config) {
 
 // Independent parallel starts of a use case's own single-start solve, for a
 // solver the engine's Solver::solve_multistart cannot serve: one that registers
-// custom operators, or whose Settings capture the problem they search.
+// custom operators, or whose Settings capture the problem they search. Every
+// solve on a caller's constraint picks runs its starts here as well
+// (optimaru/python/constraint_binding.hpp, solve_starts).
 //
 // Start i runs solve_one(start_config, candidate, i) on a copy of `problem`,
 // where start_config is `config` with seed + i, one start, the run's stop flag
@@ -435,7 +439,10 @@ void solve_parallel_starts(const Config& config, Problem& problem, const SolveOn
     for (std::size_t i = 1; i < candidates.size(); ++i) {
         if (candidates[i].score > candidates[best].score) best = i;
     }
-    problem = std::move(candidates[best]);
+    // Copied, not moved: the problem keeps the storage of its elements, so one a
+    // caller took before the solve (a Python object refers to it) reads the
+    // solution afterwards, as it does after a single start.
+    problem = candidates[best];
 }
 
 }  // namespace optimaru

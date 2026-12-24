@@ -83,7 +83,7 @@ instance of a name ``"<name>#<k>"`` (the first keeps the plain name), and
 
 import math
 import numbers
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from typing import Any, ClassVar, NamedTuple, NoReturn
@@ -429,6 +429,10 @@ class Disruption(Constraint, abstract=True):
 
     reference: Any = field(default=None, kw_only=True, repr=False, hash=False)
 
+    def __post_init__(self):
+        super().__post_init__()
+        object.__setattr__(self, "reference", _re_readable(self.reference))
+
 
 @dataclass(frozen=True)
 class ListDisruption(Disruption, abstract=True):
@@ -450,6 +454,16 @@ class ListDisruption(Disruption, abstract=True):
             raise TypeError(f"constraint {self.name!r}: predecessor_weight must be a number, not {weight!r}")
         if not math.isfinite(float(weight)) or weight < 0:
             raise ValueError(f"constraint {self.name!r}: predecessor_weight must be finite and >= 0, not {weight!r}")
+
+
+def _re_readable(reference: Any) -> Any:
+    """A plain reference with its generators and other iterators read into lists: every start of a
+    solve reads the reference for itself, and an iterator is empty after the first."""
+    if isinstance(reference, Iterator):
+        reference = list(reference)
+    if isinstance(reference, (list, tuple)) and any(isinstance(part, Iterator) for part in reference):
+        reference = [list(part) if isinstance(part, Iterator) else part for part in reference]
+    return reference
 
 
 def _check_knobs(

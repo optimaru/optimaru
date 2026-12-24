@@ -104,7 +104,7 @@ partial timetabling (`unassigned_lessons_cost` demoted to soft) are described in
 [`constraints.py`](../../../optimaru/school_timetabling/constraints.py) and
 [python.md](python.md#plugin-constraint-assembly-constraints). To change nothing but soft weights,
 `config.cost.weights.teacher_gap_cost = 40` (a request's `weights={"teacher_gap_cost": 40}`)
-does it without a list, and keeps the parallel starts. Stop here if the constraint you need is one of the seventeen.
+does it without a list. Stop here if the constraint you need is one of the seventeen.
 
 ## 2. A new constraint from one function
 

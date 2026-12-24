@@ -115,12 +115,20 @@ def test_the_time_limit_counts_from_the_call(use_case):
     assert len(score_of(solved)) >= 2
 
 
-# The two ways to the default objective: no list, and the list of every default constraint. The
-# engine has a solve for each, the second on a calculator per start built from the picks.
-SELECTIONS = {
-    "no list": lambda use_case: None,
-    "a list": lambda use_case: importlib.import_module(f"optimaru.{use_case}.constraints").get_constraints(),
-}
+LISTED_WEIGHT = 3
+
+
+def _tripled(use_case):
+    """Every default constraint at LISTED_WEIGHT times its weight. A start that was scored on the
+    defaults instead would come out that much better and win."""
+    weights = {row.name: row.default_weight for row in use_case_module(use_case).constraint_info()}
+    picks = importlib.import_module(f"optimaru.{use_case}.constraints").get_constraints()
+    return [type(pick)(weight=LISTED_WEIGHT * weights[pick.name]) for pick in picks]
+
+
+# The engine has a solve for each: with a list, a start runs on a calculator of its own built from
+# the picks.
+SELECTIONS = {"no list": lambda use_case: None, "a list": _tripled}
 
 
 @pytest.fixture(params=SELECTIONS)
@@ -136,27 +144,32 @@ def test_parallel_starts_return_the_best_single_start(use_case, selection):
     start whatever the count says would return the first one's score. on_new_best reports
     start 0 alone: what a single-start solve reports.
 
+    Ten steps tell the starts apart where 2,000 bring them all to one score. In a few use cases
+    the problem is so small that neither does (bin packing, flight crew scheduling, vehicle
+    routing); there only the next two tests show that the other starts run.
+
     This needs a start limited by steps to be reproducible: a solver that splits its budget
     by the clock has to yield to a step limit, as conference scheduling's segments do."""
     module = use_case_module(use_case)
     picks = selection(use_case)
 
-    def solve(seed, starts):
+    def solve(seed, starts, steps):
         config = module.SolverConfig()
         config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
-        config.stop.step_limit = 2000
+        config.stop.step_limit = steps
         config.run.random_seed = seed
         config.run.parallel_solver_count = starts
         reported = []
         config.run.on_new_best = lambda step, score: reported.append((step, levels_of(score)))
         return score_of(module.solve(small_problem(use_case), config=config, constraints=picks)), reported
 
-    for seed in (0, 10, 20):
-        singles = [solve(seed + start, 1) for start in range(3)]
-        assert solve(seed, 1) == singles[0], "a step-limited start is not reproducible"
-        best, reported = solve(seed, 3)
-        assert best == max(score for score, _ in singles)
-        assert reported == singles[0][1]
+    for steps in (10, 2000):
+        for seed in (0, 10, 20):
+            singles = [solve(seed + start, 1, steps) for start in range(3)]
+            assert solve(seed, 1, steps) == singles[0], "a step-limited start is not reproducible"
+            best, reported = solve(seed, 3, steps)
+            assert best == max(score for score, _ in singles)
+            assert reported == singles[0][1]
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
@@ -215,6 +228,7 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
     This checks the scoring only. On problems this small every start is feasible within
     milliseconds, so the stop itself is what tests/engine/engine_test.cpp checks."""
     module = use_case_module(use_case)
+    picks = selection(use_case)
     for seed in (0, 1, 2):
         started = time.monotonic()
         solved = module.solve(
@@ -223,12 +237,15 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
             random_seed=seed,
             parallel_solver_count=4,
             stop_at_first_feasible=True,
-            constraints=selection(use_case),
+            constraints=picks,
         )
         assert time.monotonic() - started < 10.0
-        assert score_of(solved)[0] == 0
+        score = score_of(solved)  # read first: calculate_score() writes a compiled problem's score
+        assert score[0] == 0
         compiled = solved.to_core() if hasattr(solved, "to_core") else solved
-        assert levels_of(module.calculate_score(compiled)) == score_of(solved)
+        unweighted = levels_of(module.calculate_score(compiled))
+        times = 1 if picks is None else LISTED_WEIGHT
+        assert score == pytest.approx([times * level for level in unweighted])
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)

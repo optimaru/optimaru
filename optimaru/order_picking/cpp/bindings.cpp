@@ -314,6 +314,9 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, OrderPickingSolution& solution,
                        const py::object& constraints) {
+                        // One table of distances for every start, as in Solver::solve.
+                        checkLayout(solution);
+                        const ActiveDistances distances(solution);
                         opy::solve_with_constraints(
                                 solver, solution, [] { return defaultConstraints(); }, constraints);
                     },

@@ -35,15 +35,12 @@ bool improveOperatorAssignment(PackagingSchedule& schedule);
 // ruin-and-recreate (ALNS) enabled.
 //
 // The model has a SECOND decision variable, Line::operator_index, which the
-// single-variable-model engine cannot search jointly. The wrapper handles
-// it with an alternating scheme: assignMissingOperators seeds the
-// assignment, then (only when lines actually share operators — otherwise the
-// conflict constraint is identically 0 and one engine run suffices) it
-// alternates engine legs over the job lists with improveOperatorAssignment
-// steps, splitting the time budget. The score is the same either way; only
-// the traversal of the operator dimension differs (caveat: for
-// operators < lines the operator assignment is optimized between legs, not
-// jointly move-by-move).
+// single-variable-model engine cannot search jointly. The wrapper handles it
+// apart: assignMissingOperators seeds the assignment, the engine searches the
+// job lists for it, and improveOperatorAssignment moves lines to operators with
+// fewer cleaning conflicts afterwards. Config::operator_rounds repeats the two,
+// each search on its share of the time budget. Where every line has an operator
+// of its own the conflict constraint is always 0 and nothing is reassigned.
 class Solver {
 public:
     // Only the ruin & recreate knobs are the shared ones of
@@ -105,10 +102,10 @@ public:
         // slower).
         optimaru::ScoreChecks score_checks = optimaru::ScoreChecks::Off;
 
-        // Operator-alternation rounds. 0 = auto: 1 when no two lines share
-        // an operator after seeding (the conflict constraint can never
-        // fire), else 5 (adopted R4: 5 legs beat 3 and 2 on the shared-
-        // operator bench).
+        // How many searches (legs) share the time budget. The lines' operators
+        // are reassigned after each, and the next goes on from its plan. 0 =
+        // auto: 1, and 5 for a solve that goes on from a plan the caller gave
+        // on a plant whose lines share operators.
         int operator_rounds = 0;
 
         // Sequence move mix. Weights are relative; 0 disables a move. Or-opt
@@ -156,7 +153,7 @@ public:
     explicit Solver(Config config) : config_(std::move(config)) {}
 
     // Solves in place: mutates lines[*].jobs / unassignedJobs (and
-    // lines[*].operator_index where sharing forces alternation), refreshes
+    // lines[*].operator_index where lines share operators), refreshes
     // every job's derived fields and stores the best score found in
     // schedule.score. Pinned jobs keep their exact position (or stay
     // unassigned).

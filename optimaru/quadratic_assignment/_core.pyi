@@ -222,7 +222,7 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts (seed + i each); ignored by solve_with_constraints."""
+        """Independent starts (seed + i each); the best wins."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
 

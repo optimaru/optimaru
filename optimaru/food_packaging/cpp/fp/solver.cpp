@@ -32,7 +32,7 @@ namespace {
 // benchmarks/food-packaging, none worse at 30 s on three seeds). Only for a
 // search that starts from the construction, with no unpinned job on a line
 // or in the pool yet: one that starts from a plan the caller gave, or from
-// the round before's best, has no lower score to start over from, and a
+// the leg before's best, has no lower score to start over from, and a
 // stage would take the place of the kicks that find something there.
 void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t historyLength,
                        int movableJobs, const PackagingSchedule& schedule) {
@@ -85,6 +85,19 @@ bool anySharedOperator(const PackagingSchedule& schedule) {
         }
     }
     return false;
+}
+
+// Config::operator_rounds = 0. One search of the whole budget is best for a
+// solve that constructs its plan: on plants of 60 to 700 jobs with 2 to 6
+// operators it beat five searches in 41 of 45 pairs (3, 10 and 30 seconds, three
+// seeds), with less than half the late and unassigned minutes. A solve that goes
+// on from a plan the caller gave has little to descend, and what helps it there
+// is a new start of the acceptance and of the kicks: with every 20th job new,
+// five searches ended better in 22 of 40 pairs and worse in 16 (40 to 700 jobs),
+// and on a full week that only a kick improves they found the better plan on 39
+// of 40 seeds, one search of as many steps on 17.
+int automaticRounds(const PackagingSchedule& schedule) {
+    return anySharedOperator(schedule) && !optimaru::nothing_placed(schedule) ? 5 : 1;
 }
 
 // The Score of a caller's assembly: the calculator's three accumulators before the
@@ -167,7 +180,7 @@ namespace {
 
 // The acceptance, the move mix, the changeover-nearby selection and the ALNS
 // kicks of both solve() overloads. The shared fields come from settings_from();
-// a leg's seed, starts and time limit are set in searchLegs().
+// searchLegs() sets the starts and, with several legs, a leg's seed and limit.
 optimaru::Settings buildEngineConfig(const Solver::Config& config,
                                      const PackagingSchedule& schedule) {
     const int movableJobs = static_cast<int>(schedule.engineToJob.size());
@@ -205,41 +218,40 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// The search of both solve() overloads: the legs of the budget, one after the
-// other, with a better operator assignment between them. `search(engine)` runs
-// one leg on `schedule`, from the plan the last one left, and returns its
-// score; `improveOperators()` moves lines to operators with fewer cleaning
-// conflicts; `onNewBest` is the engine's callback. `starts` is how many starts
-// a leg runs.
+// The search of both solve() overloads: Config::operator_rounds legs of the
+// budget, one after the other, with a better operator assignment after each.
+// `search(engine)` runs one leg on `schedule`, from the plan the last one left,
+// and returns its score; `improveOperators()` moves lines to operators with
+// fewer cleaning conflicts; `onNewBest` is the engine's callback. `starts` is
+// how many starts a leg runs.
 template <typename Search, typename ImproveOperators>
 void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int starts,
                 const std::function<void(std::int64_t, const optimaru::Score&)>& onNewBest,
                 const Search& search, const ImproveOperators& improveOperators) {
-    // Auto rounds (R4): on the shared-operator bench 5 legs beat 3 (mean
-    // medium -350 -> -163, 5W/1L over 6 seeds) and 2 (head-to-head 4/6) —
-    // more alternations mean more operator re-optimizations and more
-    // acceptor restarts within the same wall budget.
-    const int rounds =
-            config.operator_rounds > 0
-                    ? config.operator_rounds
-                    : (anySharedOperator(schedule) && !schedule.operators.empty() ? 5 : 1);
+    // A time limit of 0 asks for the construction alone: one leg.
+    const int rounds = config.time_limit.count() == 0 ? 1
+                       : config.operator_rounds > 0   ? config.operator_rounds
+                                                      : automaticRounds(schedule);
     const auto deadline = optimaru::solve_started_at(config) + config.time_limit;
 
     for (int round = 0; round < rounds; ++round) {
-        const auto remaining = std::max(std::chrono::milliseconds(0),
-                                        std::chrono::duration_cast<std::chrono::milliseconds>(
-                                                deadline - std::chrono::steady_clock::now()));
-        // The first leg always runs: without time it returns the construction.
-        if (round > 0 && remaining == std::chrono::milliseconds(0)) break;
-
         optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
-        engineConfig.run.seed = config.seed + static_cast<std::uint64_t>(round) *
-                                                      static_cast<std::uint64_t>(starts);
         engineConfig.run.parallel_starts = starts;
         engineConfig.run.on_new_best = onNewBest;
-        // A leg's limit is its share of what is left, counted from now.
-        engineConfig.stop.time_limit = remaining / (rounds - round);
-        engineConfig.stop.started_at = {};
+        if (rounds > 1) {
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    deadline - std::chrono::steady_clock::now());
+            if (round > 0 && remaining.count() <= 0) break;
+            // A leg's limit is its share of what is left, counted from now, and
+            // never the 0 that asks for the construction alone.
+            engineConfig.stop.time_limit =
+                    std::max(std::chrono::milliseconds(1), remaining / (rounds - round));
+            engineConfig.stop.started_at = {};
+            // A stream of its own per leg, kept far away from the offsets of the
+            // parallel starts.
+            engineConfig.run.seed =
+                    config.seed + static_cast<std::uint64_t>(round) * 0x9E3779B97F4A7C15ULL;
+        }
 
         auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
         if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
@@ -253,12 +265,8 @@ void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int s
         }
         // A sibling start failed or reached the target: no further legs.
         if (config.stop_flag && config.stop_flag->load()) break;
-        // Keep running the remaining legs even when the operator assignment
-        // reaches a fixed point: a leg still searches the job lists (fresh
-        // acceptor + reseeded RNG = a restart-continuation), and breaking
-        // here would abandon the remaining wall budget — on a shared-
-        // operator instance the alternation hits the fixed point after leg 1
-        // and would return with 2/3 of the time limit unused.
+        // The next leg runs even when no line changes its operator: it still
+        // searches the job lists, and the time limit is the caller's to use.
         if (round < rounds - 1) improveOperators();
     }
 

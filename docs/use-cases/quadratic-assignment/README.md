@@ -168,9 +168,8 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
   `run.full_assert`, `stop.target_score`, `run.on_new_best`), set by attribute. Zero budget
   = `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded
   search = `stop.step_limit = N`. Without a time limit a solve runs the 30 s
-  budget. `on_new_best(step, score)` is called on each new best. Parallel starts are
-  the engine's multi-start: every worker starts from the same permutation with
-  seed + i.
+  budget. `on_new_best(step, score)` is called on each new best. Every parallel start
+  begins from the same permutation with seed + i.
 - **Acceptors.** `LATE_ACCEPTANCE` (the default) and the others work on swaps
   only, and no move perturbs a permutation (ruin-and-recreate would break the
   bijection). One late acceptance history stops improving at a 2-swap local

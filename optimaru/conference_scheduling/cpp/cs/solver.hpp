@@ -67,8 +67,7 @@ public:
         // Violation-guided entity selection (school-timetabling's
         // hot-lesson recommender, sampling-based): with this probability the
         // moved talk is drawn from talks whose current assignment visibly
-        // carries hard units (see
-        // ConferenceSchedulingIncrementalScoreCalculator::isHotTalk), by
+        // carries hard units (see ConferenceTallies::isHotTalk), by
         // rejection-sampling a few uniform draws. Once feasible no talk is
         // hot and selection falls back to uniform by itself. 0 disables.
         double hot_talk_probability = 0.0;
