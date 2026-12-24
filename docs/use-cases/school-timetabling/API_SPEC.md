@@ -56,7 +56,8 @@ harness exchange the same shape.
   `ValueError` otherwise.
 - Two or more `teacher_ids` mean team teaching.
 - Courses sharing a `parallel_group` are parallel sections: always at the same time, taking one class cell.
-- `block_periods >= 2` joins that many periods into one consecutive block per week.
+- `block_periods >= 2` joins that many periods into one consecutive block per week. `fixed_slots` that form
+  such a run are the block.
 - `SchoolCalendar` is school-wide. When grades have different periods per weekday, the calendar holds
   the *maximum* per weekday, and shorter grades block the extra cells with their classes' `unavailable`.
 

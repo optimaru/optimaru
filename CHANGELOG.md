@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **School timetabling: a fixed block is the course's block, wherever it is in the week.**
+  `fixed_slots` were pinned to a course's lessons in time order and the block was always the last
+  `block_periods` of them. A three-period course with a double period fixed on Monday and its
+  single one on Wednesday was therefore infeasible, and so was one with the double period fixed and
+  the third period free. A run of fixed slots as long as the block is now pinned to the block's
+  lessons, and the other fixed slots to the other lessons. This matters most when a timetable is
+  solved again with every lesson fixed except a few: one such course made the whole timetable
+  infeasible. Fixed slots that leave no room for the block still end INFEASIBLE, and `notes` now
+  names the course. A problem without fixed slots in a course that has a block is compiled and
+  solved as before.
 - **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
   settings and search hooks"). Its `Config` was the only one without them, so a build could add
   moves to its search but not a setting that turns them on. Nothing changes in the package.
