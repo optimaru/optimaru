@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_MAX_CONSECUTIVE_DAYS_OFF_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -14,7 +15,7 @@ namespace es {
 // worked days": value=3 -> runs of 4+ cost), so 0 = no such gap. A day counts
 // as worked if it holds any shift. Runs without delta_cost (full unit re-cost
 // per touch).
-struct MaxConsecutiveDaysOffCost final : EsUnitConstraint {
+struct MaxConsecutiveDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -50,6 +51,11 @@ struct MaxConsecutiveDaysOffCost final : EsUnitConstraint {
         }
         for (int i : members) worked_[day_[i]] = 0;  // restore the scratch
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        rules.gaps.push_back({0, value_});
     }
 
 private:

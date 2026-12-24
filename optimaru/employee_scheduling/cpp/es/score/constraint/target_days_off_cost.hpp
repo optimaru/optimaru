@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_TARGET_DAYS_OFF_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -12,7 +13,7 @@ namespace es {
 // shortfall below minCount, so 0 = enough target days off (the default
 // minCount 0 never binds). Each instance carries the label
 // "Target days off[>=<minCount>]".
-struct TargetDaysOffCost final : EsUnitConstraint {
+struct TargetDaysOffCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
@@ -52,6 +53,18 @@ struct TargetDaysOffCost final : EsUnitConstraint {
         double c = off < min_ ? static_cast<double>(min_ - off) : 0.0;
         for (int i : members) work_[day_[i]] = 0;
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int horizon,
+                      RowRules& rules) const override {
+        // At least min_ of the target days off = at most the others worked. (Asked for more days
+        // off than there are target days, cost() adds the difference to every row alike.)
+        std::vector<char> days(static_cast<std::size_t>(std::max(0, horizon)), 0);
+        for (int d : target_)
+            if (d >= 0 && d < horizon) days[static_cast<std::size_t>(d)] = 1;
+        if (!days.empty())
+            rules.totals.push_back(
+                    {0, horizon - 1, "", false, 0, std::max(0, nTarget_ - min_), std::move(days)});
     }
 
 private:

@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_REST_AFTER_CONSECUTIVE_WORK_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -15,7 +16,7 @@ namespace es {
 // MaxConsecutiveDaysCost(6) this yields a six days on, three off pattern.
 // restDays must be above 1 to bind: any rest gap is at least 1 day. A day
 // counts as worked if it holds any shift.
-struct RestAfterConsecutiveWorkCost final : EsUnitConstraint {
+struct RestAfterConsecutiveWorkCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
@@ -58,6 +59,11 @@ struct RestAfterConsecutiveWorkCost final : EsUnitConstraint {
         }
         for (int i : members) worked_[day_[i]] = 0;  // restore the scratch
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int /*horizon*/,
+                      RowRules& rules) const override {
+        rules.rests.push_back({workDays_, restDays_});
     }
 
 private:

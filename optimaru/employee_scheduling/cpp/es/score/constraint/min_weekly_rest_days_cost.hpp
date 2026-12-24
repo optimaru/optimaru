@@ -2,6 +2,7 @@
 #define ES_SCORE_CONSTRAINT_MIN_WEEKLY_REST_DAYS_COST_HPP
 
 #include "es/score/constraint/common.hpp"
+#include "es/score/constraint/row_rules.hpp"
 
 namespace es {
 
@@ -13,7 +14,7 @@ namespace es {
 // 7-day week. A trailing partial week can never exceed the cap, so it is
 // never forced to yield rest days it has no room for; a week worked only on
 // pinned days is skipped.
-struct MinWeeklyRestDaysCost final : EsUnitConstraint {
+struct MinWeeklyRestDaysCost final : EsUnitConstraint, DescribesRow {
     static constexpr double kDefaultWeight = 1.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Hard;
 
@@ -54,6 +55,12 @@ struct MinWeeklyRestDaysCost final : EsUnitConstraint {
         }
         for (int i : members) worked_[day_[i]] = 0;  // restore the scratch
         return c;
+    }
+
+    void describe_row(const EmployeeSchedule& /*schedule*/, int /*unit*/, int horizon,
+                      RowRules& rules) const override {
+        for (int first = 0; first < horizon; first += 7)
+            rules.totals.push_back({first, first + 6, "", false, 0, maxWorkDays_, {}});
     }
 
 private:
