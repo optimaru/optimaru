@@ -38,6 +38,8 @@ class _Scoped(_EsConstraint, abstract=True):
     schedule's employee / shift lists); ``None`` = no restriction on that
     dimension, an empty tuple = nobody / no shift. A worker scope skips the
     other employees entirely; a shift scope counts only the listed shifts.
+    An index named more than once counts once, and one that is no position in
+    the list is ignored.
     """
 
     worker_indices: tuple[int, ...] | None = None

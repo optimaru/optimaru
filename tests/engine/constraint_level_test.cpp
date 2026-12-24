@@ -85,6 +85,12 @@
 //   (t) constraint_totals() / constraint_costs() report the knobs sampled at
 //       the last reset, the ones score() uses, after a component
 //       was edited without a reset
+//   (w) a scope that lists a unit twice, or an index that is no unit
+//       (scoped_units() is read as a set): the unit is evaluated once, by
+//       hand for a constraint and its repeat, and on random walks bit for bit
+//       as the scope that lists each unit once (deltas on every level, shaped,
+//       at weight 0, with and without the fact table; previews, batches, kept
+//       and rejected trials), with the score of a fresh objective
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -3599,11 +3605,13 @@ void testViolationSources() {
 // numbers behind a plain delta. `half` adds a term that is not whole.
 template <typename S>
 struct TaskFactCost final : optimaru::UnitConstraint<S> {
-    TaskFactCost(bool facts, double weight, Level level, bool half = false, bool scoped = false)
+    TaskFactCost(bool facts, double weight, Level level, bool half = false, bool scoped = false,
+                 std::vector<int> scope = {0, 2, 3})
         : optimaru::UnitConstraint<S>("taskFactCost", weight, level),
           facts_(facts),
           half_(half),
-          scoped_(scoped) {}
+          scoped_(scoped),
+          scope_(std::move(scope)) {}
     double cost(const S& s, int unit, const std::vector<int>& members) const override {
         double c = 0;
         for (int t : members) c += delta_cost(s, unit, members, t);
@@ -3621,7 +3629,7 @@ struct TaskFactCost final : optimaru::UnitConstraint<S> {
 
 private:
     bool facts_, half_, scoped_;
-    std::vector<int> scope_{0, 2, 3};
+    std::vector<int> scope_;
 };
 
 // The fact table against the same constraints without it: single changes and
@@ -4073,6 +4081,154 @@ void testChangePreviews() {
     std::printf("\n");
 }
 
+// --- (w) a scope that lists a unit twice -----------------------------------
+
+// Constraints with a delta of their own, scoped to `scope`: on every level, at
+// weight 0 and shaped, beside two that evaluate every worker. With `facts`
+// they sum one fact per task, and the fact table prices the ones it takes.
+template <typename S>
+void scopedTaskFacts(bool facts, const std::vector<int>& scope,
+                     optimaru::DecomposedObjective<S>& calc) {
+    optimaru::ConstraintAssembly<S> picks;
+    const auto add = [&](double weight, Level level, bool half = false, double exponent = 1.0) {
+        auto pick = std::make_unique<TaskFactCost<S>>(facts, weight, level, half, true, scope);
+        if (exponent != 1.0) pick->set_exponent(exponent);
+        picks.add_instance(std::move(pick));
+    };
+    add(2.0, Level::Hard);
+    add(1.0, Level::Hard, /*half=*/true);  // not whole: rounded per unit
+    add(0.5, Level::Medium);
+    add(0.5, Level::Soft);
+    add(0.0, Level::Soft);              // behind the entries a move visits
+    add(1.0, Level::Soft, false, 2.0);  // shaped per unit
+    picks.add_instance(std::make_unique<TaskFactCost<S>>(facts, 1.0, Level::Soft));
+    picks.template emplace<AmountOverLimitCost<S>>();
+    picks.into(calc);
+}
+
+// The same constraints on two objectives whose scopes name workers 2, 0 and 3:
+// each once, and with repeats and indices that are no worker. Single changes
+// and batches, previewed, kept and rejected: the two agree bit for bit, and
+// with a fresh objective.
+template <typename S>
+void scopeListedTwiceWalk(const std::string& label, bool facts) {
+    const std::vector<int> once{2, 0, 3}, twice{2, 0, 2, 3, 9, 0, -1};
+    S s = assignmentA<S>(), twin = s;
+    optimaru::DecomposedObjective<S> listed, plain;
+    scopedTaskFacts(facts, twice, listed);
+    scopedTaskFacts(facts, once, plain);
+    listed.rebuild(s);
+    plain.rebuild(twin);
+    const auto sorted = [](std::vector<int> units) {
+        std::sort(units.begin(), units.end());
+        return units;
+    };
+    const auto agree = [&] {
+        bool ok = identical(listed.score(), plain.score()) &&
+                  sorted(listed.penalized_units()) == sorted(plain.penalized_units());
+        const auto a = listed.constraint_costs(), b = plain.constraint_costs();
+        for (std::size_t c = 0; c < a.size(); ++c)
+            ok &= a[c].units == b[c].units && a[c].unit_costs == b[c].unit_costs;
+        S copy = s;
+        optimaru::DecomposedObjective<S> fresh;
+        scopedTaskFacts(facts, twice, fresh);
+        fresh.rebuild(copy);
+        return ok && same(listed.score(), fresh.score());
+    };
+    const auto assign = [](optimaru::DecomposedObjective<S>& calc, S& state,
+                           const std::vector<optimaru::EntityChange>& changes) {
+        calc.begin_batch();
+        for (const optimaru::EntityChange& change : changes) {
+            calc.before_assign(change.entity);
+            state.assignment[change.entity] = change.value;
+            calc.after_assign(change.entity);
+        }
+        calc.end_batch();
+    };
+    std::mt19937_64 rng(59);
+    bool start = agree(), previews = true, moves = true, rejected = true;
+    for (int step = 0; step < 2000; ++step) {
+        std::vector<optimaru::EntityChange> changes, back;
+        const int first = static_cast<int>(rng() % 6), size = 1 + static_cast<int>(rng() % 3);
+        for (int k = 0; k < size; ++k) {
+            const int task = (first + k) % 6;
+            changes.push_back({task, static_cast<int>(rng() % 5) - 1});
+            back.push_back({task, s.assignment[task]});
+        }
+        Score a, b;
+        previews &= size == 1 ? listed.preview_change(first, changes[0].value, a) &&
+                                        plain.preview_change(first, changes[0].value, b)
+                              : listed.preview_batch(changes.data(), size, a) &&
+                                        plain.preview_batch(changes.data(), size, b);
+        previews &= identical(a, b);
+        const bool keep = rng() % 2 == 0;
+        for (auto* calc : {&listed, &plain}) {
+            S& state = calc == &listed ? s : twin;
+            calc->begin_trial();
+            assign(*calc, state, changes);
+            previews &= same(calc->score(), a);
+            if (!keep) {
+                calc->begin_rollback();
+                assign(*calc, state, back);
+            }
+            calc->end_trial(keep);
+        }
+        (keep ? moves : rejected) &= agree();
+    }
+    check(start, label + ": a unit listed twice is evaluated once at a reset");
+    check(previews, label + ": ... previews as the scope that lists it once, and as the moves "
+                            "score");
+    check(moves, label + ": ... scores and reports as that scope and as a fresh objective after "
+                         "2000 moves");
+    check(rejected, label + ": ... and after the rejected ones");
+}
+
+void testScopeListingAUnitTwice() {
+    std::printf("== (w) a scope that lists a unit twice ==\n");
+    {
+        // One raw unit per task on workers 0 and 2, at weight 1 and, as a
+        // repeat that shares the raw cost, at weight 2. The scope lists worker
+        // 2 twice, and 7 and -1 are no workers.
+        Tasks t = assignmentA<Tasks>();  // worker 0 holds tasks 0, 1 and 2, worker 2 none
+        const auto load = [](double weight) {
+            auto pick = std::make_unique<ScopedLoadCost<Tasks>>(weight);
+            pick->scope = {2, 0, 2, 7, -1};
+            return pick;
+        };
+        optimaru::ConstraintAssembly<Tasks> picks, repeat;
+        picks.add(load(1.0));
+        repeat.add_instance(load(2.0));
+        picks.add_repeats(std::move(repeat));
+        optimaru::DecomposedObjective<Tasks> calc;
+        picks.into(calc);
+        calc.rebuild(t);
+        check(calc.score().soft == -9.0, "at a reset: 3 tasks in the scope, (1 + 2) x 3 = 9");
+        const auto assign = [&](int task, int worker) {
+            calc.before_assign(task);
+            t.assignment[task] = worker;
+            calc.after_assign(task);
+        };
+        assign(3, 2);
+        check(calc.score().soft == -12.0,
+              "a task joining the worker listed twice adds 1 + 2 once (12)");
+        assign(4, 0);
+        check(calc.score().soft == -15.0, "... as one joining a worker listed once does (15)");
+        const auto entries = calc.constraint_costs();
+        check(entries.size() == 2 && entries[0].units == std::vector<int>{0, 2} &&
+                      entries[0].unit_costs == std::vector<double>{4.0, 0.0, 1.0, 0.0} &&
+                      entries[1].units == entries[0].units &&
+                      entries[1].unit_costs == entries[0].unit_costs,
+              "constraintCosts(): the units once each, with the raw costs of the plan");
+        assign(3, 1);
+        check(calc.score().soft == -12.0, "... and leaving takes it off once (12)");
+    }
+    scopeListedTwiceWalk<SoftFoldTasks>("IntoSoft", /*facts=*/false);
+    scopeListedTwiceWalk<HardFoldTasks>("BelowHard", /*facts=*/false);
+    scopeListedTwiceWalk<SoftFoldTasks>("IntoSoft, with the fact table", /*facts=*/true);
+    scopeListedTwiceWalk<HardFoldTasks>("BelowHard, with the fact table", /*facts=*/true);
+    std::printf("\n");
+}
+
 int main() {
     testLevelMetadata();
     testMediumFold();
@@ -4098,6 +4254,7 @@ int main() {
     testSignedCostLevel();
     testReportedKnobsAreSampledAtReset();
     testChangePreviews();
+    testScopeListingAUnitTwice();
     if (failures == 0) {
         std::printf("All constraint-level tests PASSED.\n");
         return 0;

@@ -45,7 +45,8 @@ public:
     // Throws std::invalid_argument naming the fact when an index is out of
     // range: a team assignment's day or team (-1 == unassigned), or an
     // unavailability penalty's team or day. The calculators index their
-    // (team, day) tables with them.
+    // (team, day) tables with them. Throws it too for two team assignments
+    // with one id or two teams with one name: results are read by them.
     static void validate(const TournamentSchedule& schedule);
 
     // --- shared building blocks ---

@@ -36,7 +36,8 @@ class Score:
         """True when hard >= 0: no hard constraint is violated."""
 
 class Team:
-    """Problem fact: a participating team. Its list index is the value assigned to `TeamAssignment.team`."""
+    """Problem fact: a participating team. Its list index is the value assigned to `TeamAssignment.team`.
+    Results name a team by its `name`, so every team needs a name of its own."""
     def __init__(self, name: str) -> None: ...
     name: str
 
@@ -74,6 +75,8 @@ class TeamAssignment:
 class TournamentSchedule:
     """The problem and its solution: teams (the values) + days + unavailability + assignments.
     solve changes the team_assignments' `team` and `score` in place.
+    Results are read by team assignment id and name the team of each: solving and scoring
+    raise ValueError for two team assignments with one id or two teams with one name.
 
     Note: list attributes such as `team_assignments` return copies, so use
     `set_assignment` to change assignments."""

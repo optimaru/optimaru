@@ -1479,6 +1479,27 @@ void testUniqueIds() {
                       optimaru::require_unique_ids(std::vector<Named>{}, "shift");
                   }).empty(),
           "distinct ids and an empty list pass");
+
+    // A key that is a whole number is written between the same quotes.
+    struct Numbered {
+        std::int64_t id;
+        int lane;
+    };
+    const std::vector<Numbered> numbered{{7, 1}, {-3, 2}, {7, 2}};
+    check(message([&] { optimaru::require_unique_ids(numbered, "team assignment"); }) ==
+                  "team assignment id '7' is used more than once: every team assignment needs "
+                  "its own id",
+          "a whole-number id used twice is refused by name");
+    check(message([&] {
+              optimaru::require_unique_keys(numbered, &Numbered::lane, "slot", "lane");
+          }) == "slot lane '2' is used more than once: every slot needs its own lane",
+          "another whole-number member can be the key");
+    const std::vector<Numbered> apart{{0, 1}, {-1, 2}, {1, 3}};
+    check(message([&] { optimaru::require_unique_ids(apart, "team assignment"); }).empty() &&
+                  message([&] {
+                      optimaru::require_unique_ids(std::vector<Numbered>{}, "team assignment");
+                  }).empty(),
+          "distinct whole-number ids and an empty list pass");
 }
 
 void testNothingPlaced() {

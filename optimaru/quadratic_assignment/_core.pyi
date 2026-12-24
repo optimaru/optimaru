@@ -61,7 +61,9 @@ class ForbiddenAssignment:
 class QuadraticAssignmentProblem:
     """Problem and solution in one object. NOTE: element access returns copies (use
     set_assignment for bulk location writes); assigning a fact drops the
-    prepared caches, so the next score or solve re-validates the problem."""
+    prepared caches, so the next score or solve re-validates the problem.
+    Every facility and every location needs an id of its own: scoring and solving
+    raise ValueError for two facilities or two locations with one id."""
 
     def __init__(
         self,

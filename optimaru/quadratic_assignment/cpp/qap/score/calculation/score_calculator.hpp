@@ -46,7 +46,8 @@ public:
     // direct matrices, demand and capacity per index, the fixed and forbidden
     // lookups, the scoped location lists). Idempotent (guarded by
     // QuadraticAssignmentProblem::prepared). Throws std::invalid_argument on
-    // an inconsistent problem: facility / location counts that differ,
+    // an inconsistent problem: two facilities or two locations with one id
+    // (results are read by id), facility / location counts that differ,
     // non-square or mis-sized matrices, an out-of-range index, a location
     // fixed twice, a negative demand or capacity, a facility location out of
     // range; std::overflow_error when the objective magnitudes could

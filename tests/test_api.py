@@ -543,6 +543,29 @@ def test_solve_of_the_problem_model_refuses_what_a_request_cannot_carry():
         module.solve(request_of("order-picking"), config=config)
 
 
+#: The settings that are an object of the use case's own. JSON cannot carry one among a request's solver
+#: parameters, so solve(model) gives it a field of the request: (use case, group, name) -> that field.
+OWN_REQUEST_FIELD = {("school-timetabling", "cost", "weights"): "weights"}
+
+
+@pytest.mark.parametrize("slug", REQUEST_USE_CASES)
+def test_every_config_setting_is_one_a_request_carries(slug):
+    """solve(model, config=...) describes a request, and a request goes to the API as JSON: a setting JSON
+    cannot carry would solve here and be refused with a key set, unless the request has a field for it."""
+    module = use_case_module(package_of(slug))
+    _, request = problem_model_of(slug)
+    for group, settings in module.SolverConfig().to_dict().items():
+        for name, value in settings.items():
+            field = OWN_REQUEST_FIELD.get((slug, group, name))
+            if field is not None:
+                assert field in type(request).model_fields
+                continue
+            try:
+                _api._plain(_models()._parameter_value(value), f"config.{group}.{name}")
+            except ValueError:
+                pass  # an infinite default (no target score): a default never travels
+
+
 @pytest.mark.parametrize("slug", REQUEST_USE_CASES)
 def test_solve_of_the_problem_model_refuses_a_callback(slug):
     module = use_case_module(package_of(slug))
@@ -580,6 +603,33 @@ def test_school_timetablings_selection_travels_as_its_picks(api):
     # The result is weighed as the selection weighs it: the gaps at 40, the workdays left out.
     weights = dict(school.constraints.default_weights(), teacher_gap_cost=40, teacher_workday_cost=0)
     assert solved.objective_value == sum(weights[name] * count for name, count in solved.penalties.items())
+
+
+def test_school_timetablings_config_weights_travel_as_the_requests_weights(api):
+    """`config.cost.weights` is a compiled object, which JSON cannot carry: solve(model) sends it by name."""
+    school = use_case_module("school_timetabling")
+    problem, _ = problem_model_of("school-timetabling")
+    config = school.SolverConfig()
+    config.stop.step_limit = 200
+    config.cost.weights = school.ObjectiveWeights(teacher_gap_cost=40, teacher_workday_cost=0)
+
+    solved = school.solve(problem, time_limit_seconds=20, random_seed=1, config=config)
+
+    # The weights that differ from their defaults, as the request's own field and not as a solver parameter.
+    changed = {"teacher_gap_cost": 40.0, "teacher_workday_cost": 0.0}
+    described = described_request("school-timetabling", time_limit_seconds=20, random_seed=1, step_limit=200)
+    described = described.model_copy(update={"weights": changed})
+    (created,) = api.created()
+    assert created.body == {"request": described.model_dump(mode="json")}
+    weights = dict(school.constraints.default_weights(), **changed)
+    assert solved.objective_value == sum(weights[name] * count for name, count in solved.penalties.items())
+    # The same call finds the same timetable here, the one of solve_request with these weights.
+    optimaru.use_local()
+    timings = {"wall_time_seconds"}
+    here = school.solve(problem, time_limit_seconds=20, random_seed=1, config=config)
+    assert here.model_dump(mode="json", exclude=timings) == solved.model_dump(mode="json", exclude=timings)
+    again = school.solve_request(described)
+    assert here.model_dump(mode="json", exclude=timings) == again.model_dump(mode="json", exclude=timings)
 
 
 def test_school_timetablings_starting_solution_and_mode_travel_in_the_request(api):

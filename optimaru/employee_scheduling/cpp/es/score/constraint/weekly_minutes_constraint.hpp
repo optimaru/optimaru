@@ -68,7 +68,9 @@ struct WeeklyMinutesConstraint : EsUnitConstraint {
     virtual double weekCost(std::int64_t totalMinutes) const = 0;
 
 protected:
-    // One total of minutes per calendar week, clipped to the horizon.
+    // One total of minutes per calendar week. The first week starts at day 0
+    // at the earliest; the last keeps its seventh day, which may lie past the
+    // horizon (RowRules::Total).
     void describe_weeks(int horizon, std::int64_t min, std::int64_t max, RowRules& rules) const {
         const int offset = ((weekAnchor_ % 7) + 7) % 7;
         for (int first = offset > 0 ? offset - 7 : 0; first < horizon; first += 7)
