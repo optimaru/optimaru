@@ -366,6 +366,39 @@ public:
         }
     }
 
+    // The medium and soft contributions as the reset left them. A level whose
+    // contributions are all whole numbers, below 2^53 in all, adds up exactly
+    // and counts as 0.
+    double soft_magnitude() const override {
+        double medium = 0.0, soft = 0.0;
+        bool medium_whole = true, soft_whole = true;
+        const auto count = [&](Level level, double contribution) {
+            if (level == Level::Hard) return;
+            const bool is_medium = kMediumFold.has_medium() && level == Level::Medium;
+            (is_medium ? medium : soft) += std::fabs(contribution);
+            (is_medium ? medium_whole : soft_whole) &= std::floor(contribution) == contribution;
+        };
+        const std::size_t constraints = unit_constraints_.size();
+        for (std::size_t c = 0; c < constraints; ++c) {
+            const Level level = unit_knobs(c).level;
+            for (std::size_t idx = c; idx < cache_soft_.size(); idx += constraints)
+                count(level, cache_soft_[idx]);
+        }
+        for (const GlobalScoreEntry& entry : global_score_) {
+            if (entry.idle) continue;
+            const Level level = entry.is_hard     ? Level::Hard
+                                : entry.is_medium ? Level::Medium
+                                                  : Level::Soft;
+            if (level != Level::Hard)
+                count(level, global_contribution(entry, entry.constraint->cost()));
+        }
+        if (soft_whole && soft < kExactDoubleLimit) soft = 0.0;
+        if ((medium_whole && medium < kExactDoubleLimit) ||
+            kMediumFold.kind != MediumFold::Kind::IntoSoft)
+            return soft;
+        return soft + medium * kMediumFold.unit;
+    }
+
     // The unit the entity leaves and the one it joins, each priced by the
     // deltas a real change would fold, and every global by its own preview.
     bool preview_change(int entity_index, int value, Score& out) override {
