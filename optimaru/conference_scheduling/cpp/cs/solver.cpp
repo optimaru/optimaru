@@ -38,8 +38,9 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * schedule.talks.size(), 800, 3200);
     // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent).
-    engineConfig.acceptance.closing_descent = 0.1;
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     // as_move_weight < 0 = auto: the budget-share rule (weight * valueRange

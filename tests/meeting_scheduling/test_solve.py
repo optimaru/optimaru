@@ -150,3 +150,26 @@ def test_a_worker_thread_that_cannot_start_raises_instead_of_aborting():
         assert time.monotonic() - started < 10.0
     finally:
         _core._fail_worker_thread_start(-1)
+
+
+def test_only_an_automatic_history_ends_on_a_descent():
+    # The history is the same in both solves. One left to the solve descends for the last tenth of the
+    # step limit; one the caller chose is searched with to the end.
+    steps = 20_000
+
+    def bests(size: int) -> list[tuple]:
+        core = ms.generate_demo_data()
+        found = []
+        config = ms.SolverConfig()
+        config.acceptance.late_acceptance_size = size
+        config.stop.step_limit = steps
+        config.run.random_seed = 3
+        config.run.on_new_best = lambda step, score: found.append((step, score.hard, score.soft))
+        ms.solve(core, config=config, time_limit_seconds=300.0)
+        return found
+
+    automatic = bests(0)
+    chosen = bests(min(max(128 * len(ms.generate_demo_data().meeting_assignments), 3200), 6400))
+    descent = steps * 9 // 10
+    assert [b for b in automatic if b[0] < descent] == [b for b in chosen if b[0] < descent]
+    assert [b for b in automatic if b[0] >= descent] != [b for b in chosen if b[0] >= descent]

@@ -200,7 +200,8 @@ nothing worse from there. The routing use cases, employee scheduling and school 
 do not (it was not measured there), nor do bin packing, box sizing and semiconductor
 scheduling, which search with rules of their own. A search in a later
 [stage](#late-acceptance-in-stages) has converged before and has no such end, and neither
-has another `acceptance.rule`.
+has another `acceptance.rule` or an `acceptance.late_acceptance_size` of your own: a length
+chosen for the time limit converges as the limit comes, and a descent would cut that short.
 
 ### Late acceptance in stages
 

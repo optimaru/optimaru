@@ -18,10 +18,10 @@
   longer to converge the larger the problem is, and a solve cut off before that returned a plan that
   single moves could still improve. In 17 use cases the search now goes back to its best plan when a
   tenth of the time or step limit is left, and takes nothing worse from there
-  (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). The
-  routing use cases, employee scheduling, school timetabling, bin packing, box sizing and
-  semiconductor scheduling search as before. A seeded solve that ends on its limit returns another
-  plan than 0.21.0.
+  (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). A solve
+  with an `acceptance.late_acceptance_size` of its own searches as before, and so do the routing use
+  cases, employee scheduling, school timetabling, bin packing, box sizing and semiconductor
+  scheduling. A seeded solve that ends on its limit returns another plan than 0.21.0.
 - **Conference scheduling and food packaging search the same way with and without a list.** With one,
   conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
   restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
