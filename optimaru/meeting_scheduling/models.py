@@ -80,7 +80,7 @@ class RoomModel(StrictModel):
 
     id: str = Field(description="Id of the room.")
     name: str = Field(default="", description="A name for people to read; no solve reads it.")
-    capacity: int = Field(default=0, description="Seats in the room.")
+    capacity: int = Field(default=0, description="Seats in the room; 0 is no seats, not no limit.")
 
 
 class MeetingModel(StrictModel):
@@ -116,7 +116,7 @@ class MeetingAssignmentModel(StrictModel):
             "where the search starts, in a result the plan."
         ),
     )
-    pinned: bool = Field(default=False, description="Keep the meeting at its `grain_room`.")
+    pinned: bool = Field(default=False, description="Keep the meeting at its `grain_room`, which must then be set.")
 
 
 class MeetingScheduleModel(StrictModel):
