@@ -185,7 +185,7 @@ PYBIND11_MODULE(_core, m) {
                  py::call_guard<py::gil_scoped_release>())
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.knapsack.constraints). The picks replace the defaults; None keeps
-            // them. Single start. A name may be picked several times: every pick
+            // them. A name may be picked several times: every pick
             // is its own instance (a fresh copy of the default component) with
             // its own knobs.
             .def(

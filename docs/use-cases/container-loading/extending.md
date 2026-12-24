@@ -54,7 +54,7 @@ the same loading (`cl_plugin_test` checks the assembly against a full recompute,
 | Constraints | the seventeen, at their defaults (three of them at weight 0) | the ones you list, with your knobs |
 | Steps per second | 39.4 thousand | 41.8 thousand with the defaults listed (one search: the difference is noise) |
 | Moves | the built-in list moves, `EmptyContainerMove`, `RepackPairMove`, `SwitchContainerMove`, `StopOrderMove` | the same |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The speeds are the demo made larger, `cl.generate_demo_data(item_count=120,
 container_count=8)` (120 boxes for three stores, 8 pallets), 200,000 steps, one thread of an

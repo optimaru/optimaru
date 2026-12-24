@@ -39,10 +39,10 @@ Every solve searches on an assembly of components, one per pick, in `cpp/es/scor
 | | `es.solve(schedule)` | `es.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()` | the ones you list, defaults and opt-in alike, with your knobs and parameters |
-| C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` |
+| C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` per start |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/es/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 2.89 million | 2.87 million with the eight defaults |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the eight defaults written out by hand. `es_plugin_test` checks that it and
 the default assembly give the same score on 300 random assignments, some with unassigned shifts,

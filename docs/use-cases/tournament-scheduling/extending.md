@@ -39,7 +39,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ts/score/calculation/score_calculator.cpp` | your assembly's |
 | Moves | change, swap, ruin and recreate, and `TeamCountMove` | the same |
 | Steps per second | 0.56 million (3.60 million without `TeamCountMove`) | 0.56 million with the four defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the four written out by hand. `ts_plugin_test` compares it with the
 default assembly on 500 random schedules, and `ts_test` with the default assembly kept up

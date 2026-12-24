@@ -327,7 +327,7 @@ class Solver:
     def solve_with_constraints(self, problem: BoxSizingProblem, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.box_sizing.constraints). The given list replaces the default set; None
-        keeps the default set. Single start. The construction and the moves price the
+        keeps the default set. The construction and the moves price the
         sizes with the picked weights of void_volume_cost, box_cost, board_area_cost,
         shipping_cost and box_type_cost (the weights alone: a level, an exponent or an offset shapes the score a step is
         judged by, not which step is proposed).

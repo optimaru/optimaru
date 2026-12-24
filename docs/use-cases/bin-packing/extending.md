@@ -38,7 +38,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bp/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 0.97 million | 0.99 million with the four defaults (the same assembly) |
 | Steps per second, macro moves off | 7.35 million | 7.33 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the four defaults written out by hand. `bp_plugin_test` checks that it
 and the default assembly give the same score on 500 random assignments.

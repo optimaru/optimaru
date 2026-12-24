@@ -360,10 +360,10 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<Solver::Config>(), py::arg("config"))
             .def("solve", py::overload_cast<SemiconductorSchedule&>(&Solver::solve),
                  py::arg("schedule"), py::call_guard<py::gil_scoped_release>())
-            // The same search scored by a caller-chosen constraint set (single
-            // start). A name may be picked several times: every pick is its own
-            // instance (a fresh copy of the default component, reading the
-            // calculator's one shared schedule view) with its own knobs.
+            // The same search scored by a caller-chosen constraint set. A name
+            // may be picked several times: every pick is its own instance (a
+            // fresh copy of the default component, reading the calculator's one
+            // shared schedule view) with its own knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, SemiconductorSchedule& schedule,

@@ -619,4 +619,9 @@ class Solver:
         """Without `calculator`: the built-in default cost (fastest).
         With `calculator`: search and final score use that assembly — custom
         weights included; the search runs incrementally via each
-        constraint's marginal-delta evaluation."""
+        constraint's marginal-delta evaluation. One start: a calculator keeps
+        the state of one search."""
+    def solve_with_constraints(self, schedule: EmployeeSchedule, constraints: list[Any]) -> None:
+        """The solve above on constraint picks (see
+        optimaru.employee_scheduling.constraints): each parallel start builds a
+        calculator of its own from them."""

@@ -197,8 +197,7 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
 - `solve()` returns the solved problem: the engine object it was given, solved in place (its `score` is the engine `Score`: `.hard`, `.soft`, `is_feasible()`), or, for a model, a new model with the result and `score_hard` / `score_soft` (the model passed in is not changed).
   `calculate_score(problem, constraints)` returns the engine `Score` for the
   defaults and a `constraints.Score(hard, soft)` named tuple for a selection.
-  Use `constraints.get_constraints()` / `constraints.score()` for selections. With `constraints=...` a solve is single-start
-  (`parallel_solver_count` is ignored), as in every C++ package.
+  Use `constraints.get_constraints()` / `constraints.score()` for selections.
 - `QuadraticAssignmentProblemModel.to_core()` / `from_core()` convert to and from
   the real engine object. The engine object's `score` is None until it is scored
   (`calculate_score` or a solve); `from_core()` fills `score_hard` / `score_soft`

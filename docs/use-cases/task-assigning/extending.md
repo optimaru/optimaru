@@ -34,7 +34,7 @@ constraint in `cpp/ta/score/constraint/`.
 | --- | --- | --- |
 | Scored by | the default assembly, `addDefaultConstraints` in `cpp/ta/constraints.hpp` | an assembly of your picks |
 | Constraints | the six, at their defaults | the ones you list, with your knobs |
-| Parallel starts | `parallel_solver_count`, each start on an assembly of its own | one start |
+| Parallel starts | `parallel_solver_count`, each start on an assembly of its own | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 A constraint costs the same per move whether it is on by default or picked: on the demo
 instance (28 tasks, 8 employees), 2 million steps, one thread of an Apple M4 Max,

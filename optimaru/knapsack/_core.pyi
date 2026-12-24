@@ -272,7 +272,7 @@ class Solver:
     def solve_with_constraints(self, problem: KnapsackProblem, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.knapsack.constraints). The given list replaces the default set; None
-        keeps the default set. Single start. A name may be picked several times: each
+        keeps the default set. A name may be picked several times: each
         pick is its own instance with its own knobs (its level included), and the
         instances add up. There is no medium level: level="medium" raises ValueError."""
 

@@ -95,12 +95,10 @@ public:
     // calculator and the calculator is left primed on the final solution, so
     // constraint_totals() explains exactly that score.
     //
-    // Two knobs do not apply on this path: parallel_solver_count and the
-    // segmented restarts. Both need a calculator per start / per segment, and
-    // a caller-owned assembly cannot be cloned; the plugin path runs one
-    // segment, one start. Note also that this path re-costs the whole
-    // schedule once per score (see cs/score/constraint/common.hpp) — it is the
-    // composability path, not the throughput path.
+    // The search is the one of the overload above, restart segments included,
+    // on one start: parallel_solver_count does not apply on this path, since
+    // the starts need a calculator each and a caller-owned assembly cannot be
+    // cloned.
     void solve(ConferenceSchedule& schedule,
                optimaru::DecomposedObjective<ConferenceSchedule>& calculator);
 

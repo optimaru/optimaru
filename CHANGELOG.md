@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
+  start in every use case but vehicle routing and pickup and delivery, whatever the count said.
+  Now each start scores on its own copy of the picks, as there, and the best one is returned; one
+  start is the same solve as before. Employee scheduling's `solve(constraints=...)` still runs one
+  start on a `DecomposedCalculator` you built yourself, which keeps the state of one search. In
+  C++ `optimaru/python/constraint_binding.hpp` has the two helpers a binding uses
+  (`solve_with_constraints`, `solve_starts`), and `Solver::solve(problem, calculator)` stays one
+  start.
+- **Conference scheduling and food packaging search the same way with and without a list.** With one,
+  conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
+  restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
+  another operator (`run.operator_rounds`). A food packaging solve whose time limit is over before
+  it starts (`time_limit_seconds=0`) now returns the constructed plan, as the other use cases do.
 - **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
   settings and search hooks"). Its `Config` was the only one without them, so a build could add
   moves to its search but not a setting that turns them on. Nothing changes in the package.

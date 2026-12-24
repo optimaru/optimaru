@@ -97,11 +97,9 @@ the result.
   model is solved as a request, which has no callback.
 
 `parallel_solver_count=N` runs N independent starts, start *i* with
-`random_seed + i`, and returns the best of them. A solve with `constraints=...`
-runs one start, except in vehicle routing and pickup and delivery, where every
-start scores on its own copy of the picks. `on_new_best` reports the first
-start only, so the returned
-score can be better than the last one it was called with. A start that reaches
+`random_seed + i`, and returns the best of them; with `constraints=...` every start
+scores on its own copy of the picks. `on_new_best` reports the first start only, so the
+returned score can be better than the last one it was called with. A start that reaches
 a target (`stop_at_first_feasible`, `stop.target_score`) stops the others: they
 hand over their best so far, and the best of all starts is returned. Which start
 gets there first depends on the threads, so with a target and more than one

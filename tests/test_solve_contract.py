@@ -180,6 +180,33 @@ def test_a_failing_start_ends_a_multi_start_solve(use_case, selection):
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_every_start_runs_on_a_thread_of_its_own(use_case, selection):
+    """The thread of start 1 fails to start (injected through the module's test seam): a solve
+    with four starts stops start 0 and raises, and one with a single start needs no thread. A
+    solver that ran one start whatever the count says would run out its time limit instead."""
+    module = use_case_module(use_case)
+    seam = importlib.import_module(f"optimaru.{use_case}._core")._fail_worker_thread_start
+
+    def solve(starts, seconds):
+        module.solve(
+            small_problem(use_case),
+            time_limit_seconds=seconds,
+            parallel_solver_count=starts,
+            constraints=selection(use_case),
+        )
+
+    seam(1)
+    try:
+        started = time.monotonic()
+        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
+            solve(4, 30.0)
+        assert time.monotonic() - started < 10.0
+        solve(1, 0.05)
+    finally:
+        seam(-1)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case, selection):
     """A start that reaches the target stops the others, and the best candidate wins, one that
     was stopped on the way included. Whichever start that is, the score on the result is the
