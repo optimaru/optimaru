@@ -157,7 +157,9 @@ class VehicleModel(StrictModel):
     )
     fixed_cost: float = Field(default=0.0, ge=0.0, description="What using it at all costs (`vehicle_fixed_cost`).")
     max_route_radius_meters: float = Field(
-        default=0.0, ge=0.0, description="How far from the start depot its visits may be, in meters; 0 is no limit."
+        default=0.0,
+        ge=0.0,
+        description="How far from the start depot its visits may be, in meters in a straight line; 0 is no limit.",
     )
     unit_distance_cost: float = Field(
         default=1.0,
@@ -227,11 +229,13 @@ class VisitModel(StrictModel):
     min_start_time: int = Field(
         default=0,
         description=(
-            "The earliest the service starts, in seconds from the day start. A vehicle that comes before waits."
+            "The earliest the service starts, in seconds from the day start. A vehicle that comes before waits. "
+            "Leave it at 0 when `time_windows` is given."
         ),
     )
     max_end_time: int = Field(
-        default=24 * 3600, description="When the service has to be over, in seconds from the day start."
+        default=24 * 3600,
+        description="When the service has to be over, in seconds from the day start. Leave it at 86400 when `time_windows` is given.",
     )
     service_duration: int = Field(default=0, ge=0, description="How long the service takes, in seconds.")
     name: str | None = Field(default=None, description="A name for people to read; no solve reads it.")
@@ -488,8 +492,9 @@ class VehicleMetrics(StrictModel):
     departure_time: int = Field(description="The vehicle's `departure_time`.")
     end_time: int = Field(
         description=(
-            "When the route ends, in seconds from the day start: at the end depot, or at the last visit of "
-            "an open route."
+            "When the route ends, in seconds from the day start: the arrival at the end depot or, on an open "
+            "route, the departure from the last visit, after its service and any break taken there. The "
+            "`departure_time` of a vehicle that serves nothing."
         )
     )
     route_duration_seconds: int = Field(default=0, description="Seconds from `departure_time` to `end_time`.")

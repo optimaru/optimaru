@@ -327,9 +327,15 @@ class StartingLessonModel(BaseModel):
 
     course_id: str = Field(description="Id of the course.")
     slot: StartingSlotModel = Field(description="When the lesson is.")
-    class_group_id: str | None = Field(default=None, description="Not read.")
-    subject_id: str | None = Field(default=None, description="Not read.")
-    teacher_ids: list[str] | None = Field(default=None, description="Not read.")
+    class_group_id: str | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
+    subject_id: str | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
+    teacher_ids: list[str] | None = Field(
+        default=None, description="Not read; accepted so that the lessons of a result can be given as they are."
+    )
     room_id: str | None = Field(default=None, description="Not read: rooms are assigned anew.")
 
 

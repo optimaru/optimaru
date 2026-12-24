@@ -77,7 +77,7 @@ class KnapsackProblemModel(StrictModel):
     mandatory_items: list[str] = Field(default_factory=list, description="Ids of items that must be selected.")
     forbidden_items: list[str] = Field(default_factory=list, description="Ids of items that must not be selected.")
     selection_groups: list[SelectionGroupModel] = Field(
-        default_factory=list, description="Sets of items of which only so many may be selected."
+        default_factory=list, description="Sets of items with a least and a most number of them to select."
     )
     total_weight: int | None = Field(default=None, description="Selected weight in the solution.")
     total_value: int | None = Field(default=None, description="Selected value in the solution.")
