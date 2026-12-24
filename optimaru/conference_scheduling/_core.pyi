@@ -274,6 +274,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
+        """0 = automatic, with the size of the problem.
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
         restart_segments: int
 
     acceptance: Acceptance

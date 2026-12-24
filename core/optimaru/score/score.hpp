@@ -82,8 +82,9 @@ public:
                              " != full recompute " + full.str() +
                              (writer.empty() ? ""
                                              : " in a step of the " + writer +
-                                                       ", whose every write has to go through "
-                                                       "ctx.editor")) {}
+                                                       ": it wrote past ctx.editor, or the "
+                                                       "objective's update for what it wrote "
+                                                       "is wrong")) {}
 };
 
 }  // namespace optimaru

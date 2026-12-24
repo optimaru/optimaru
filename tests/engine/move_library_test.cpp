@@ -917,7 +917,7 @@ void test_contract() {
                                                                                  four);
     };
     const std::string named =
-            "in a step of the move scripted, whose every write has to go through ctx.editor";
+            "in a step of the move scripted: it wrote past ctx.editor, or the objective's update";
     check_message(score_shows([](LevelsMove& m) {
                       m.on_apply = [](auto& ctx) {
                           ctx.editor.assign(0, 5);
@@ -944,8 +944,7 @@ void test_contract() {
                               for (int e : ruined) ctx.editor.assign(e, 4);
                               ctx.editor.solution().value[3] = 5;
                           }),
-                  "in a step of the repair scripted_repair, whose every write has to go through "
-                  "ctx.editor");
+                  "in a step of the repair scripted_repair: it wrote past ctx.editor");
     const std::string after_move = kicks_with(four, [](Solver<Levels>& solver, bool& deaf) {
         auto move = std::make_unique<LevelsMove>();
         move->on_apply = [](auto& ctx) {

@@ -157,7 +157,8 @@ another one per standard library).
 
 Adopted defaults (full history in the comments of `optimaru/meeting_scheduling/cpp/ms/solver.hpp`):
 
-- `acceptance.late_acceptance_size = 0` → automatic `clamp(128 × assignments, 3200, 6400)`
+- `acceptance.late_acceptance_size = 0` → automatic `clamp(128 × assignments, 3200, 6400)`, with a
+  [descent at the end](../README.md#the-descent-at-the-end)
 - `selection.day_fit_value_probability = 0.8` (steers change moves to grains that fit within a day)
 - `strategies.ruin_recreate_weight = 2e-4`, `strategies.ruin_recreate_max_ruin = 12`
   — destroy-repair is also drawn as an ordinary move judged by the acceptor. A per-step

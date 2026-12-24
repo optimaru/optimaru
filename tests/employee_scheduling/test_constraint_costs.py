@@ -300,3 +300,6 @@ def test_worker_pairing_cost():
     assert raw(split, WorkerPairingCost(anchor=0, paired=1, penalty=True, **buckets)) == [1.0]  # must not: day 1
     together = roster(workers(2), days(0, [0, 1]) + days(1, [0, 1]))
     assert raw(together, WorkerPairingCost(anchor=0, paired=1, **buckets)) == [0.0]
+    # One worker as both: with penalty, every bucket they work; never one without the other.
+    assert raw(together, WorkerPairingCost(anchor=0, paired=0, penalty=True, **buckets)) == [2.0]
+    assert raw(together, WorkerPairingCost(anchor=0, paired=0, **buckets)) == [0.0]

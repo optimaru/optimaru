@@ -42,6 +42,10 @@ optimaru::Settings configureEngine(const Solver::Config& config, const BedPlan& 
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * plan.stays.size(), 8000, 12000);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth). Measured on the six instances
     // benchmarks/bed-allocation had before its ladder grew to 20 (small, demo,
