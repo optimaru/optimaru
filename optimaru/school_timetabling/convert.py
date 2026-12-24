@@ -25,7 +25,8 @@ Conversion rules
 - `forbidden_slots` + class/teacher `unavailable` -> per-lesson allowed_slot
   table (disallowed_slot_cost, hard).
 - `block_periods` >= 2 -> blockGroup on the group's last block_periods Lessons
-  (block_adjacency_cost: consecutive periods on one day).
+  (block_adjacency_cost: consecutive periods on one day). Which fixed slots are pinned
+  to those Lessons and which to the others is decided here (`_pin_positions`).
 - `required_room_type` -> roomTypeDemand + roomCapacityByType
   (room_capacity_cost, hard). Concrete rooms are chosen afterwards by a greedy
   pass (convert_solution), as in cpsat — the constraint being hard, it always
@@ -131,8 +132,10 @@ class OccupancyGroup:
     class_group_id: str
     periods_per_week: int
     block_periods: int  # 0/1 = no block
-    fixed: list[tuple[int, int]]  # sorted fixed (day, period); pinned from the first Lesson on
+    fixed: list[tuple[int, int]]  # sorted fixed (day, period)
+    fixed_positions: list[int]  # the Lesson pinned to each of them, as its position in lesson_indices
     lesson_indices: list[int]  # engine lesson indices (from "#1" in order)
+    block_fits: bool = True  # False: the fixed slots leave no consecutive periods for the block
 
 
 @dataclass
@@ -160,6 +163,34 @@ def _period_mask(periods) -> int:
         if 1 <= int(period) <= 16:
             mask |= 1 << (int(period) - 1)
     return mask
+
+
+def _pin_positions(
+    fixed: list[tuple[int, int]], periods_per_week: int, block: int, usable: set[tuple[int, int]]
+) -> list[int] | None:
+    """Which Lesson of the group each fixed (day, period) is pinned to, as positions in the group.
+
+    The block is the group's last ``block`` Lessons and a pin never moves to another Lesson, so
+    the fixed slots that belong to the block have to be pinned there. A run of fixed slots as long
+    as the block is the block (the last run, if there are several). Without one the fixed slots
+    stay out of the block, as long as the other Lessons can hold them and the block has a place
+    left. Otherwise the block takes the window with the most fixed slots (again the last one)
+    that the free Lessons can complete at ``usable`` times. None: there is no such window, so no
+    timetable that keeps these fixed slots has the block."""
+    block = min(block, periods_per_week)
+    if block < 2 or not fixed:
+        return list(range(len(fixed)))
+    taken = set(fixed)
+    windows = [{(day, first + i) for i in range(block)} for day, first in sorted(usable, reverse=True)]
+    windows = [w for w in windows if w <= usable and len(w - taken) <= periods_per_week - len(fixed)]
+    in_block = max(windows, key=lambda w: len(w & taken), default=None)
+    outside = periods_per_week - block
+    if in_block is None and len(fixed) > outside:
+        return None
+    if in_block is None or (len(fixed) <= outside and not in_block <= taken and any(map(taken.isdisjoint, windows))):
+        in_block = set()
+    others, members = iter(range(outside)), iter(range(outside, periods_per_week))
+    return [next(members if slot in in_block else others) for slot in fixed]
 
 
 def _check_unique_ids(problem: dict) -> None:
@@ -294,7 +325,7 @@ def convert_problem(problem) -> ConvertedProblem:
                 blocked.update(teacher_blocked[teacher_index[teacher_id]])
         allowed = [i not in blocked for i in range(len(timeslots))]
 
-        # fixed_slots: union over members, sorted by (day, period) -> pinned from the first Lesson on.
+        # fixed_slots: union over members, sorted by (day, period).
         fixed = sorted({_slot_key(s) for c in members for s in c.get("fixed_slots", [])})
         for slot in fixed:
             if slot not in slot_index:
@@ -320,10 +351,16 @@ def convert_problem(problem) -> ConvertedProblem:
         if block >= 2:
             block_group_count += 1
 
+        positions = _pin_positions(fixed, ppw, block, {slot for slot, ok in zip(timeslots, allowed) if ok})
+        block_fits = positions is not None
+        if positions is None:  # any Lessons do: block_adjacency_cost stays above 0
+            positions = list(range(len(fixed)))
+        pinned_slot = dict(zip(positions, fixed))
+
         lesson_indices = []
-        for k in range(1, ppw + 1):
+        for k in range(ppw):
             lesson = canon.Lesson(
-                f"{group_key}#{k}",
+                f"{group_key}#{k + 1}",
                 class_index[class_id],
                 len(groups),
                 group_teachers,
@@ -331,10 +368,10 @@ def convert_problem(problem) -> ConvertedProblem:
             )
             lesson.allowed_slot = allowed
             lesson.preference_units = units
-            if k <= len(fixed):
+            if k in pinned_slot:
                 lesson.pinned = True
-                lesson.slot = slot_index[fixed[k - 1]]
-            if block_group >= 0 and k > ppw - block:
+                lesson.slot = slot_index[pinned_slot[k]]
+            if block_group >= 0 and k >= ppw - block:
                 lesson.block_group = block_group
             lesson_indices.append(len(lessons))
             lessons.append(lesson)
@@ -347,7 +384,9 @@ def convert_problem(problem) -> ConvertedProblem:
                 periods_per_week=ppw,
                 block_periods=block,
                 fixed=fixed,
+                fixed_positions=positions,
                 lesson_indices=lesson_indices,
+                block_fits=block_fits,
             )
         )
 
@@ -440,8 +479,8 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
         n = len(group.lesson_indices)
         placed: dict[int, int] = {}  # position within the group -> slot
 
-        # 1) pinned (#1..#f): their own fixed slot.
-        for k, slot in enumerate(group.fixed):
+        # 1) pinned: their own fixed slot.
+        for k, slot in zip(group.fixed_positions, group.fixed):
             placed[k] = slot_index[slot]
             if placed[k] in pool:
                 pool.remove(placed[k])
@@ -655,6 +694,11 @@ def convert_solution(
     # infeasibility). The best assignment is still returned, explained in notes.
     feasible = hard_total == 0
     if not feasible:
+        notes += [
+            f"{group.key}: its fixed_slots leave no {group.block_periods} consecutive periods for its block"
+            for group in converted.groups
+            if not group.block_fits
+        ]
         notes.append(f"hard violations left: {hard_total}")
     soft_weights = _soft_weights(weights)
     soft_names = [name for name, entry in costs.items() if entry["level"] == "soft"]
