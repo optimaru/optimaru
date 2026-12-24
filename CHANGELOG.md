@@ -48,6 +48,14 @@
   `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
   freed memory in the use cases with moves of their own. It now reads the solution, as after one
   start.
+- **`enclosing_circle_radius_cost` no longer stalls the search.** In vehicle routing and pickup and
+  delivery the circle was built in route order, so the radius of the same stops differed by up to
+  1e-7 m from one order to another, and the local search took reordering a route for a gain. On some
+  plans one search step went on doing so for more than ten seconds: a plan of 32 visits and 400 steps
+  that took 14 s of CPU now takes 0.2 s. The radius of the same stops is now the same number in every
+  order, and the local search asks for an improvement above rounding noise (1e-9, or a relative 1e-14
+  for large scores) in every use case that visits elements in a sequence. A seeded solve can end on
+  another plan than in 0.21.0.
 
 ## 0.21.0
 
