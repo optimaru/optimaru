@@ -71,7 +71,9 @@ def build_crowded_plan():
 
 def solve(constraints=None):
     plan = build_plan()
-    ba.solve(plan, time_limit_seconds=0.4, random_seed=1, constraints=constraints)
+    # A step limit, so that two solves search alike however busy the machine is.
+    config = ba.SolverConfig(stop={"step_limit": 100_000})
+    ba.solve(plan, config=config, time_limit_seconds=60, random_seed=1, constraints=constraints)
     return plan.score
 
 
