@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
-- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
-  settings and search hooks"). Its `Config` was the only one without them, so a build could add
-  moves to its search but not a setting that turns them on. Nothing changes in the package.
+`solve()` takes the pydantic problem in every use case. Vehicle routing and pickup and delivery say
+what kept a visit or a request out of the plan (`unassigned_reasons`). Employee scheduling searches
+faster on large rosters and with constraints scoped to some shifts, and with
+`custom_moves.employee_unassign` on and `unassigned_shifts_cost` soft it can leave a shift empty
+instead of breaking a hard rule when there are too few people.
+
+Some problems that were solved before are refused now, with a `ValueError` that names the list and
+the id: two items of one list with the same id in a problem of any use case, two employees of one
+name in an `EmployeeSchedule` built by hand, two teams of one name in a tournament, and a repeated
+subject, teacher, class group, room or course id in school timetabling's quickstart mode. The result
+of such a problem could not tell the two apart. No Python name and no field of a request or a result
+is removed or renamed.
+
 - **`solve()` takes the pydantic problem in every use case.** In vehicle routing, pickup and
   delivery, order picking, employee scheduling and school timetabling `solve()` took the compiled
   problem only and a model had to be wrapped in a request for `solve_request()`. It now also
@@ -15,40 +25,34 @@
   optimaru API key set, a model passed to `solve()` is solved on the API. A compiled problem is
   solved in place as before. In school timetabling changed `config.cost.weights` travel as the
   request's `weights`.
-- **The README opens with the model-based quick start and with changing the rules**: picking,
-  weighting and re-levelling constraints, an objective swapped for another, a constraint used
-  twice.
 - **Vehicle routing and pickup and delivery refuse ids used twice.** A compiled plan with two
   vehicles of one id solved without complaint, and `routes()`, a map by vehicle id, then held
   one route for the two: the other route's visits were in no route of the result. Two vehicles
   or two visits (two vehicles, two requests or two stops in pickup and delivery) with one id
   now raise `ValueError` on every solve and score, as the models already did; a
   `VehicleRoutePlan` or a `PdpRoutePlan` with such ids is refused when it is made.
-- **Every use case refuses ids used twice.** The same check now runs on the compiled problems
-  of the sixteen use cases that still took two items of one list with one id (two shifts, two
-  rooms, two lessons, two teams, ...) and returned a result in which two items shared it: assembly
-  line balancing, bed allocation, conference scheduling, employee scheduling, facility location,
-  flight crew scheduling, food packaging, maintenance scheduling, meeting scheduling, order
-  picking, project job scheduling, quadratic assignment, school timetabling, sports league
-  scheduling, task assigning and tournament scheduling (team assignment ids, and teams by their
-  name). A solve or a
-  score of such a problem raises `ValueError` naming the list and the id; project job
-  scheduling, task assigning and order picking refuse it when the compiled problem is made.
-  `solve()` of a pydantic model with such ids (two rooms of a conference, two crews, two
-  teams, ...) raises the same error where 0.20.0 solved it. Two conference talks with one
-  `code` are refused the same way. A compiled employee is identified by its `name` (the models
-  pass the worker's id there): an `EmployeeSchedule` built by hand with two employees of one name
-  solved before and is now refused, so give each a name of its own. School timetabling's
-  quickstart mode refuses a repeated subject, teacher, class group, room or course id with the
-  canonical mode's message; it used to take such input, teaching a repeated course twice and
-  counting a repeated room as two rooms.
+- **Every use case refuses ids used twice.** The same check now runs on the compiled problems of the
+  sixteen use cases that still took two items of one list with one id (two shifts, two rooms, two
+  lessons, two teams, ...) and returned a result in which two items shared it: assembly line
+  balancing, bed allocation, conference scheduling, employee scheduling, facility location, flight
+  crew scheduling, food packaging, maintenance scheduling, meeting scheduling, order picking,
+  project job scheduling, quadratic assignment, school timetabling, sports league scheduling, task
+  assigning and tournament scheduling (team assignment ids, and teams by their name). A solve or a
+  score of such a problem raises `ValueError` naming the list and the id; project job scheduling,
+  task assigning and order picking refuse it when the compiled problem is made. `solve()` of a
+  pydantic model with such ids (two rooms of a conference, two crews, two teams, ...) raises the
+  same error where 0.20.0 solved it. Two conference talks with one `code` are refused the same way.
+  A compiled employee is identified by its `name` (the models pass the worker's id there): an
+  `EmployeeSchedule` built by hand with two employees of one name solved before and is now refused,
+  so give each a name of its own. School timetabling's quickstart mode refuses a repeated subject,
+  teacher, class group, room or course id with the canonical mode's message; it used to take such
+  input, teaching a repeated course twice and counting a repeated room as two rooms.
 - **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
   visit or request, the hard and medium constraints that get worse at its best place
   (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from
   `explain_placements`. A solve that leaves something out still raises nothing; this is the
   short way to ask why. It reads a compiled plan; for a pydantic model it raises `TypeError`,
   which says how to build the plan.
-- **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
 - **Employee scheduling: too few people for the shifts no longer breaks the hard rules** when
   `custom_moves.employee_unassign` is on and `unassigned_shifts_cost` is soft. The search never
   emptied the last assigned shift of a day and location, so a shift for one person was always
@@ -69,11 +73,18 @@
 - **Employee scheduling: a worker named twice in `worker_indices` counts once.** The search added
   up such a worker's changes twice, so the score it kept drifted from the real one and it could end
   on a worse roster. In the engine a constraint's `scoped_units()` list is read as a set.
+- **The README opens with the model-based quick start and with changing the rules**: picking,
+  weighting and re-levelling constraints, an objective swapped for another, a constraint used
+  twice.
 - **Employee scheduling constraints can describe their rule for a worker's row**
   (`DescribesRow`, `es/score/constraint/row_rules.hpp`): the runs, gaps, totals and patterns a custom
   move needs to build a row day by day. The constraints about consecutive days, weekly hours and
   rest days, rest after a run, day and location counts, target days off and day patterns describe
   themselves. Solves are unchanged.
+- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
+  settings and search hooks"). Its `Config` was the only one without them, so a build could add
+  moves to its search but not a setting that turns them on. Nothing changes in the package.
+- **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
 
 ## 0.20.0
 
