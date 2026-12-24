@@ -12,6 +12,7 @@
   infeasible. Fixed slots that leave no room for the block still end INFEASIBLE, and `notes` now
   names the course. A problem without fixed slots in a course that has a block is compiled and
   solved as before.
+- **The Claude Code plugin runs optimaru 0.21.0** (plugin version 1.1.9). Nothing changes in the package.
 - **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
   start in every use case but vehicle routing and pickup and delivery, whatever the count said.
   Now each start scores on its own copy of the picks, as there, and the best one is returned. One
