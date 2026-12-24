@@ -35,6 +35,18 @@ uvx --from build pyproject-build --sdist -o dist .
 python3 scripts/check_sdist.py dist/optimaru-*.tar.gz
 ```
 
+### `check_move_library.py`: a move library built against an installed optimaru
+
+Compiles `examples/moves/knapsack_moves.cpp` and `tests/moves/any_solution.cpp` with this machine's compiler
+(`$CXX`, or `c++`) against the headers in the installed package, and solves a small knapsack with each
+(docs/move-libraries.md). The second counts what its move did, and the script fails when that is nothing.
+CI's `package` job runs it on the wheel it builds, and `wheels.yml` on the release's own wheels before they
+are published, with every compiler a job has.
+
+```bash
+uv run --no-project --with wheelhouse/optimaru-*.whl python scripts/check_move_library.py
+```
+
 ### `lcov_merge_instances.py`: C++ functions counted once per place in the source
 
 gcovr writes a function record for every compiled function, so a header-only template counts once

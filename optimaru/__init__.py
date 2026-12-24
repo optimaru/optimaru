@@ -7,7 +7,8 @@ Each use case is a subpackage, loaded on first access so that importing
     import optimaru.school_timetabling as st
 
 A problem none of them covers can be written in Python with `optimaru.modeling` (not
-a use case, so not in ``__all__``) and solved by the same engine.
+a use case, so not in ``__all__``) and solved by the same engine. `optimaru.moves` puts
+moves of your own, written in C++, into the search of any of them.
 
 A solve runs on this machine. With an API key it runs on the optimaru API, the same
 engine as a hosted service, and returns the same thing: set ``OPTIMARU_API_KEY``, or
@@ -63,8 +64,8 @@ __all__ = [
 ]
 
 
-# Not a use case, so not in __all__ (which lists them), but loaded on first access too.
-_SUBPACKAGES = ("modeling",)
+# Not use cases, so not in __all__ (which lists them), but loaded on first access too.
+_SUBPACKAGES = ("modeling", "moves")
 
 
 def __getattr__(name):
@@ -80,6 +81,6 @@ def __dir__():
 
 
 def _import_all():
-    """Import every use case and the modeling layer (used by the wheel smoke test)."""
+    """Import every use case, the modeling layer and `optimaru.moves` (used by the wheel smoke test)."""
     for name in (*__all__, *_SUBPACKAGES):
         importlib.import_module(f"{__name__}.{name}")

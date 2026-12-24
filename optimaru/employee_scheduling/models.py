@@ -75,6 +75,7 @@ from .._models import (
     StopGroup,
     StrictModel,
     apply_solver_parameters,
+    move_libraries_of,
     write_groups,
 )
 from .._solve import FIRST_FEASIBLE_LIMIT, DisruptionReport, compile_references, disruption_report
@@ -824,6 +825,7 @@ def _build_and_solve(request: ScheduleRequest, seed: int, overrides: dict | None
     cfg.run.full_assert = request.full_assert
     write_groups(request.settings, cfg)
     apply_solver_parameters(cfg, request.solver_parameters)
+    cfg.custom_moves = move_libraries_of(request)
     if request._effective("stop_at_first_feasible"):
         cfg.stop.target_score = FIRST_FEASIBLE_LIMIT
     if request.settings.stop.target_score is not None:

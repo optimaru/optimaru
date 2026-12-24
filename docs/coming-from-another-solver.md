@@ -100,7 +100,8 @@ whole plan (a total budget, a balance between all vehicles) is a `GlobalConstrai
 
 A move your old model relied on (swapping two whole days, moving a block of jobs) is a
 `MoveOperator` with `apply()` and `undo_last()` ([Adding a move](extending.md#adding-a-move)).
-Check first whether the built-in moves and strategies already reach it with other weights.
+Check first whether the built-in moves and strategies already reach it with other weights. It can stay
+outside the package: [Moves of your own in C++](move-libraries.md) loads it into an installed optimaru.
 
 Questions about a port are welcome in
 [GitHub Discussions](https://github.com/optimaru/optimaru/discussions).

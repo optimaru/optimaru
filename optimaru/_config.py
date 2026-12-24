@@ -9,7 +9,8 @@ A solve runs in stages, and every setting belongs to one of them::
     perturbation   when the search counts as stalled, and the ruin & recreate kick it takes
     strategies     a step's move (one draw among all the moves of these three): each
                    built-in strategy, by its share
-    custom_moves   a step's move: each of the use case's own moves, by its part of their share
+    custom_moves   a step's move: each of the use case's own moves, by its part of their share, and
+                   the moves of the caller's move libraries (`optimaru.moves`), by theirs
     moves          a step's move: each small move, by its weight on the steps left
     selection      what a small move moves: nearby candidates and the use case's hints
     acceptance     whether the candidate s' becomes the current solution
@@ -43,9 +44,10 @@ move a field of `FIELDS` nor take the place of one.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-__all__ = ["FIELDS", "GROUPS", "config_fields", "group_of", "grouped", "set_nested"]
+__all__ = ["FIELDS", "GROUPS", "LOCAL_SETTINGS", "config_fields", "group_of", "grouped", "set_nested"]
 
 #: The groups, in the order a solve meets them (also the order of `repr` and `to_dict`).
 GROUPS: tuple[str, ...] = (
@@ -149,6 +151,9 @@ FIELDS: dict[str, tuple[str, str]] = {
     "switch_container_moves": ("custom_moves", "switch_container"),
     "team_count_moves": ("custom_moves", "team_count"),
     "trade_moves": ("custom_moves", "trade"),
+    # the caller's own moves, in every use case
+    "move_libraries": ("custom_moves", "libraries"),
+    "move_library_share": ("custom_moves", "library_share"),
     # moves: the small moves, each by its relative weight (0 turns a move off)
     "change_move_weight": ("moves", "change_weight"),
     "swap_move_weight": ("moves", "swap_weight"),
@@ -232,6 +237,11 @@ FIELDS: dict[str, tuple[str, str]] = {
 }
 
 
+#: The settings of this process alone: a callback, and loaded code with the share it takes. `to_dict`
+#: leaves them out, and no data (`set_nested`: a request, a JSON body) can name them.
+LOCAL_SETTINGS = frozenset({"run.on_new_best", "custom_moves.libraries", "custom_moves.library_share"})
+
+
 def group_of(flat: str) -> tuple[str, str]:
     """The group and the name there of a compiled field."""
     return FIELDS[flat]
@@ -269,8 +279,9 @@ class _Group:
         try:
             _raw_set(self._config, flat, value)
         except (TypeError, ValueError) as error:
-            # The compiled setters name the compiled field; the caller wrote the grouped one.
-            message = str(error).replace(flat, f"{self._group}.{name}")
+            # The compiled setters name the compiled field; the caller wrote the grouped one. A part of a
+            # path, which the message of a move library has, is no name of a field.
+            message = re.sub(rf"(?<![\w./\\-]){re.escape(flat)}(?![\w/\\-])", f"{self._group}.{name}", str(error))
             if message == str(error):
                 raise
             raise type(error)(message) from None
@@ -279,15 +290,19 @@ class _Group:
         return list(self._names)
 
     def to_dict(self) -> dict[str, Any]:
-        """This group's settings by name (``on_new_best`` left out)."""
-        return {name: _raw_get(self._config, flat) for name, flat in self._names.items() if name != "on_new_best"}
+        """This group's settings by name (`LOCAL_SETTINGS` left out)."""
+        return {name: value for name, value in self._values().items() if f"{self._group}.{name}" not in LOCAL_SETTINGS}
+
+    def _values(self) -> dict[str, Any]:
+        """Every setting by name but the callback, which is another object each time it is read."""
+        return {name: _raw_get(self._config, flat) for name, flat in self._names.items() if flat != "on_new_best"}
 
     def __repr__(self) -> str:
-        body = ", ".join(f"{k}={v!r}" for k, v in self.to_dict().items())
+        body = ", ".join(f"{k}={v!r}" for k, v in self._values().items())
         return f"{self._group}({body})"
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, _Group) and self._group == other._group and self.to_dict() == other.to_dict()
+        return isinstance(other, _Group) and self._group == other._group and self._values() == other._values()
 
     __hash__ = None  # type: ignore[assignment]
 
@@ -314,8 +329,8 @@ class _GroupAccess:
         return _Group(config, self.group, self.names)
 
     def __set__(self, config: Any, values: Any) -> None:
-        if isinstance(values, _Group):
-            values = values.to_dict()
+        if isinstance(values, _Group):  # another config's
+            values = values._values()
         if not isinstance(values, dict):
             raise TypeError(f"SolverConfig.{self.group} takes a dict of its settings, not {type(values).__name__}")
         view = _Group(config, self.group, self.names)
@@ -345,6 +360,8 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
             layout.setdefault(group, {})[short] = flat
     groups = tuple(g for g in GROUPS if g in layout)
     raw = {flat: compiled.__dict__[flat] for flat in fields}
+    if "move_libraries" in raw:
+        raw["move_libraries"] = _libraries_of(raw["move_libraries"])
     for flat in fields:
         delattr(compiled, flat)
     compiled_init = compiled.__init__
@@ -377,14 +394,15 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
         object.__setattr__(self, attr, value)  # through _GroupAccess.__set__
 
     def to_dict(self) -> dict[str, dict[str, Any]]:
-        """Every setting, by group and name: the shape of a request's ``solver_parameters``."""
-        return {g: getattr(self, g).to_dict() for g in groups}
+        """The settings by group and name, the shape of a request's ``solver_parameters``, without the
+        ones of this process alone: ``run.on_new_best`` and the move libraries."""
+        return {g: settings for g in groups if (settings := getattr(self, g).to_dict())}
 
     def __repr__(self) -> str:
         return "SolverConfig(" + ", ".join(repr(getattr(self, g)) for g in groups) + ")"
 
     def __eq__(self, other: object) -> bool:
-        return type(other) is type(self) and self.to_dict() == other.to_dict()
+        return type(other) is type(self) and all(getattr(self, g) == getattr(other, g) for g in groups)
 
     members: dict[str, Any] = {
         "_optimaru_raw": raw,
@@ -413,6 +431,22 @@ def grouped(compiled: type, *, module: str | None = None) -> type:
     return compiled
 
 
+def _libraries_of(compiled: Any) -> property:
+    """``custom_moves.libraries`` over the compiled field, which holds the addresses of the libraries."""
+
+    def read(config: Any) -> Any:
+        from .moves import _libraries
+
+        return _libraries(compiled.__get__(config))
+
+    def write(config: Any, libraries: Any) -> None:
+        from .moves import _addresses
+
+        compiled.__set__(config, _addresses(libraries))
+
+    return property(read, write)
+
+
 def _table(compiled: type) -> dict[str, tuple[str, str]]:
     """`FIELDS`, then the places a build gives its own settings (``_optimaru_fields``)."""
     extra = compiled.__dict__.get("_optimaru_fields")
@@ -431,7 +465,7 @@ def set_nested(config: Any, parameters: dict[str, Any], *, refused: frozenset[st
 
     A group or a name that does not exist raises ValueError naming it (a flat name of an
     earlier version names its new place); ``refused`` holds the ``group.name`` settings the
-    caller controls elsewhere. ``on_new_best`` is a callback and never a parameter. ``None``
+    caller controls elsewhere. A setting of `LOCAL_SETTINGS` is never a parameter. ``None``
     leaves a setting as it is, a list becomes the ``stop.target_score`` tuple, and the name
     of an enum member becomes the member.
     """
@@ -448,7 +482,7 @@ def set_nested(config: Any, parameters: dict[str, Any], *, refused: frozenset[st
         for name, value in settings.items():
             if f"{group}.{name}" in refused:
                 raise ValueError(f"solver parameter {group}.{name} is controlled by the solve request")
-            if name == "on_new_best" or name not in dir(view):
+            if f"{group}.{name}" in LOCAL_SETTINGS or name not in dir(view):
                 raise ValueError(f"unknown solver parameter: {group}.{name}")
             if value is None:
                 continue

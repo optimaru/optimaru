@@ -6,6 +6,7 @@ so the site follows the packages under optimaru/ without hand-kept lists:
 - reference/<use case>.md: mkdocstrings sections for optimaru.<use case>
   (the package, `models`, `constraints` and the `_core` extension stubs);
 - reference/modeling.md: the generic modeling layer, `optimaru.modeling`;
+- reference/moves.md: building and loading move libraries, `optimaru.moves`;
 - reference/constraint-base.md: the shared constraint-spec base;
 - reference/api.md: the setting that moves a solve to the optimaru API;
 - SUMMARY.md: the site navigation (read by mkdocs-literate-nav), from the page list in
@@ -73,6 +74,13 @@ with mkdocs_gen_files.open("reference/modeling.md", "w") as out:
     )
 mkdocs_gen_files.set_edit_path("reference/modeling.md", "../optimaru/modeling/__init__.py")
 nav["API reference", "optimaru.modeling"] = "reference/modeling.md"
+with mkdocs_gen_files.open("reference/moves.md", "w") as out:
+    out.write(
+        "# `optimaru.moves`\n\nGenerated from `optimaru/moves.py`. "
+        "[Moves of your own in C++](../move-libraries.md) is the guide.\n\n::: optimaru.moves\n"
+    )
+mkdocs_gen_files.set_edit_path("reference/moves.md", "../optimaru/moves.py")
+nav["API reference", "optimaru.moves"] = "reference/moves.md"
 with mkdocs_gen_files.open("reference/constraint-base.md", "w") as out:
     out.write("# Constraint-spec base\n\n::: optimaru._constraint\n")
 nav["API reference", "optimaru._constraint"] = "reference/constraint-base.md"

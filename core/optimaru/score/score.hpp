@@ -87,11 +87,19 @@ inline bool improves(const Score& candidate, const Score& current) {
     return candidate.soft - current.soft > noise;
 }
 
+// `writer`: the caller's move or repair in whose step it showed, if it did in
+// one ("move my_move"). The objective is wrong then, or the writer has written
+// past the Editor, which the objective does not hear of.
 class ScoreMismatchError : public std::runtime_error {
 public:
-    ScoreMismatchError(const Score& incremental, const Score& full)
+    ScoreMismatchError(const Score& incremental, const Score& full, const std::string& writer = "")
         : std::runtime_error("Score corruption: incremental score " + incremental.str() +
-                             " != full recompute " + full.str()) {}
+                             " != full recompute " + full.str() +
+                             (writer.empty() ? ""
+                                             : " in a step of the " + writer +
+                                                       ": it wrote past ctx.editor, or the "
+                                                       "objective's update for what it wrote "
+                                                       "is wrong")) {}
 };
 
 }  // namespace optimaru
