@@ -82,7 +82,7 @@ print(solution.score)                          # 0hard/0medium/-10298soft
   route, route radius, fixed vehicle cost, visit order, minimum load, breaks, ...), with each default
   level and weight.
 - **A rule that is not there can be written**: as a Python function with
-  [`optimaru.modeling`](#your-own-problem-in-python), or as one C++ component that plugs into a use
+  [`optimaru.modeling`](#your-own-problem-in-python), compiled when the model is solved, or as one C++ component that plugs into a use
   case ([Contributing](#contributing-add-a-constraint-or-a-move)); neither touches the engine.
 - **The solution explains itself by constraint**: for the `problem` and `solution` above,
   `vrp.explain_request(vrp.with_initial_solution(vrp.models.RoutePlanRequest(model_input=problem), solution))`
@@ -165,9 +165,14 @@ solution = om.solve(model, time_limit_seconds=1, random_seed=0)
 The engine re-asks a unit constraint only for the units a move touched. A model can carry
 scenarios (sampled data), and a constraint with a risk measure (`om.expected()`,
 `om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them: routing with random
-travel times by the CVaR of its lateness, for one. Python costs are slower than C++ ones
-(27 to 100 times fewer steps per second with the same moves, on a routing problem and a knapsack); a model solves single-start, on
-this machine. [`docs/modeling.md`](docs/modeling.md) is the guide.
+travel times by the CVaR of its lateness, for one.
+
+With a C++ compiler on the machine, `solve` translates the Python functions to C++ and checks each
+copy against its function: 14 and 27 times as many steps per second on a routing problem and a
+knapsack, more than half of the built-in use cases' with the same moves. A function that cannot be
+translated runs in Python, with a warning that names the line, and can be written in C++ by
+itself (`om.build_costs`). A model solves on this machine only.
+[`docs/modeling.md`](docs/modeling.md) is the guide.
 
 ## Benchmarks
 
@@ -488,7 +493,9 @@ optimaru/                          the Python package (pip install optimaru)
 │                                  against and their id
 ├── modeling/                      a problem of your own in Python (not a use case):
 │                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
-│                                  header-only modeling/ it compiles into optimaru.modeling._engine)
+│                                  header-only modeling/ it compiles into optimaru.modeling._engine);
+│                                  _compiler/ (Python cost functions to C++), _compiled.py (when a
+│                                  model is solved), _cost_library.py (costs of the caller's in C++)
 ├── mcp/                           the MCP server for AI assistants (pip install "optimaru[mcp]")
 └── <use case>/                    24 subpackages, e.g. vehicle_routing/
     ├── __init__.py, models.py,    the Python API: solve, pydantic models,
@@ -507,7 +514,8 @@ tests/                             mirrors the package
 ├── test_enterprise_constraints.py the Enterprise constraints: declared, sent, refused here
 ├── test_api.py                    solving on the optimaru API, against a local stand-in
 ├── test_moves.py                  move libraries, for every solution type; moves/ holds their C++
-├── modeling/                      the modeling layer, and two use cases rebuilt with it
+├── modeling/                      the modeling layer, two use cases rebuilt with it, and the cost
+│                                  functions its compiler is tested on (cost_functions/)
 └── <use case>/                    pytest suite; cpp/ holds the C++ tests
 docs/                              the documentation site (mkdocs.yml): how a
                                    solve runs, the extending guides, one guide

@@ -3,8 +3,8 @@
 // it over as a dict (ModelSpec below); this file turns that into the engine's
 // objects (modeling/solver.hpp) and the answers back into Python values.
 //
-// The GIL is NOT released: the constraints are Python callables, called from
-// the engine on this thread throughout the solve.
+// The spec holds the references to the Python objects of a call: it is made and
+// destroyed here, with the GIL. solve() releases the GIL in between when it can.
 #include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -48,6 +48,20 @@ Risk risk_of(const std::string& kind, double alpha) {
     return risk;
 }
 
+// A function of the model, and its native copy: a NativeCost
+// (optimaru/modeling/_native_cost.py) or None.
+CostFunction function_of(const std::string& name, const py::object& fn, const py::object& native) {
+    CostFunction function;
+    function.name = name;
+    function.fn = fn;
+    if (!native.is_none()) {
+        function.address = native.attr("address").cast<std::uintptr_t>();
+        function.data = native.attr("data").cast<std::uintptr_t>();
+        function.keep = native;
+    }
+    return function;
+}
+
 ModelSpec spec_of(const py::dict& d) {
     ModelSpec spec;
     spec.lists = d["shape"].cast<std::string>() == "lists";
@@ -57,18 +71,21 @@ ModelSpec spec_of(const py::dict& d) {
     spec.unassigned_weight = d["unassigned_weight"].cast<double>();
     spec.unassigned_level = level_of(d["unassigned_level"].cast<std::string>());
     spec.unassigned_penalties = d["unassigned_penalties"].cast<std::vector<double>>();
-    spec.scenarios = d["scenarios"].cast<py::list>();
-    spec.distance = d["distance"];
+    if (!d["distance"].is_none()) {
+        spec.distance = function_of("distance", d["distance"], d["native_distance"]);
+    }
+    const py::tuple scenarios(d["scenarios"]);
     for (const py::handle& item : d["constraints"].cast<py::list>()) {
         const py::dict c = item.cast<py::dict>();
         ConstraintSpec constraint;
-        constraint.name = c["name"].cast<std::string>();
-        constraint.fn = c["fn"];
-        constraint.level = level_of(c["level"].cast<std::string>());
+        constraint.fn = function_of(c["name"].cast<std::string>(), c["fn"], c["native"]);
+        constraint.fn.level = level_of(c["level"].cast<std::string>());
+        constraint.fn.scenarios = scenarios;
+        constraint.fn.scenario_count = scenarios.size();
+        constraint.fn.batch = c["batch"].cast<bool>();
         constraint.weight = c["weight"].cast<double>();
         constraint.global = c["scope"].cast<std::string>() == "global";
         constraint.scenarios = c["scenarios"].cast<bool>();
-        constraint.batch = c["batch"].cast<bool>();
         constraint.risk = risk_of(c["risk"].cast<std::string>(), c["alpha"].cast<double>());
         spec.constraints.push_back(std::move(constraint));
     }

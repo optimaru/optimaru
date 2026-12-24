@@ -175,9 +175,10 @@ print(solution.lists, solution.score)
 ```
 
 A model can carry scenarios, and a constraint with a risk measure (`om.expected()`,
-`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them. Python constraints are
-slower than the use cases' C++ ones, and a model solves single-start on your machine, never on
-the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
+`om.quantile(a)`, `om.cvar(a)`, `om.worst_case()`) is scored over them. With a C++ compiler on
+the machine, `solve` compiles the Python functions (14 to 27 times as many steps per second) and
+checks each copy against its function; one that cannot be translated runs in Python, or in C++ that
+you write for it. A model solves on your machine, never on the API. The [guide](https://github.com/optimaru/optimaru/blob/main/docs/modeling.md) has the
 details.
 
 ## Where could this go, and what does each part cost?

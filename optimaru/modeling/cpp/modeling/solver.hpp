@@ -2,8 +2,9 @@
 // ModelSpec (bindings.cpp reads it off the Python Model), and every entry
 // point builds the engine objects of its shape afresh:
 //
-//   solve()   the engine's Solver on the model's DecomposedObjective, single
-//             start, on the calling thread (the callables need the GIL)
+//   solve()   the engine's Solver on the model's DecomposedObjective: without
+//             the GIL, and with as many starts as asked for, when every
+//             constraint has a native copy; else single start, holding the GIL
 //   score()   one full scoring of a given solution
 //   costs()   the per-constraint breakdown of a given solution
 #ifndef MODELING_SOLVER_HPP
@@ -11,15 +12,25 @@
 
 #include <pybind11/pybind11.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <functional>
+#include <future>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "modeling/constraints.hpp"
+#include "modeling/cost_function.hpp"
 #include "modeling/model.hpp"
 #include "modeling/risk.hpp"
+#include "optimaru/construct/construction.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/solver_config.hpp"
 
@@ -28,13 +39,10 @@ namespace modeling {
 namespace py = pybind11;
 
 struct ConstraintSpec {
-    std::string name;
-    py::object fn;
-    optimaru::Level level = optimaru::Level::Soft;
+    CostFunction fn;
     double weight = 1.0;
     bool global = false;     // fn(solution) instead of fn(unit, members)
     bool scenarios = false;  // evaluated per scenario, aggregated by `risk`
-    bool batch = false;      // one call returns every scenario's cost
     Risk risk;
 };
 
@@ -47,8 +55,7 @@ struct ModelSpec {
     optimaru::Level unassigned_level = optimaru::Level::Medium;
     std::vector<double> unassigned_penalties;  // per item
     std::vector<ConstraintSpec> constraints;
-    py::list scenarios;
-    py::object distance;  // fn(a, b) between items, or None
+    std::optional<CostFunction> distance;  // fn(a, b) between items
 };
 
 // The engine settings of a Python model: SolverConfigBase, RuinRecreateConfig
@@ -94,24 +101,23 @@ std::unique_ptr<Objective<Solution>> make_objective(const ModelSpec& spec,
                                                     const Solution& solution) {
     auto objective = std::make_unique<Objective<Solution>>();
     const int excluded = excluded_unit(solution);
-    // With "none" or the pool (the last unit), the callables are kept off it.
+    // With "none" or the pool (the last unit), the functions are kept off it.
     std::vector<int> scope;
     if (excluded >= 0) {
         for (int u = 0; u < spec.units; ++u) scope.push_back(u);
     }
     for (const ConstraintSpec& c : spec.constraints) {
         if (c.scenarios && c.global) {
-            objective->add(std::make_unique<ScenarioGlobalConstraint<Solution>>(
-                    c.name, c.weight, c.level, c.fn, c.batch, c.risk, spec.scenarios));
+            objective->add(
+                    std::make_unique<ScenarioGlobalConstraint<Solution>>(c.fn, c.weight, c.risk));
         } else if (c.scenarios) {
-            objective->add(std::make_unique<ScenarioUnitConstraint<Solution>>(
-                    c.name, c.weight, c.level, c.fn, c.batch, c.risk, spec.scenarios));
+            objective->add(
+                    std::make_unique<ScenarioUnitConstraint<Solution>>(c.fn, c.weight, c.risk));
         } else if (c.global) {
-            objective->add(std::make_unique<PyGlobalConstraint<Solution>>(c.name, c.weight, c.level,
-                                                                          c.fn));
+            objective->add(std::make_unique<FunctionGlobalConstraint<Solution>>(c.fn, c.weight));
         } else {
-            objective->add(std::make_unique<PyUnitConstraint<Solution>>(c.name, c.weight, c.level,
-                                                                        c.fn, scope));
+            objective->add(
+                    std::make_unique<FunctionUnitConstraint<Solution>>(c.fn, c.weight, scope));
         }
     }
     if (excluded >= 0) {
@@ -128,19 +134,61 @@ LevelScore level_score(const Objective<Solution>& objective) {
     return {static_cast<std::int64_t>(levels.hard), levels.medium, levels.soft};
 }
 
-// Ctrl-C ends a solve: Python's signal handlers run only between bytecodes,
-// and a solve spends most of its time in C++, so the search asks every few
-// hundred steps whether one is pending, and raises it.
-class InterruptCheck final : public optimaru::StopCriterion {
+// Ctrl-C ends a solve: Python runs a signal's handler only on its main thread,
+// between bytecodes, and a solve spends its time in C++. So the thread that
+// called solve() asks for a pending signal this often, and raises it.
+inline constexpr std::chrono::milliseconds kSignalInterval{50};
+
+inline void raise_signal() {
+    const py::gil_scoped_acquire gil;
+    if (PyErr_CheckSignals() != 0) throw py::error_already_set();
+}
+
+// The search of a single start is on the thread that called solve(), so it asks
+// for a signal itself: between steps, and between placements of the construction.
+class SignalCheck final : public optimaru::StopCriterion {
 public:
-    bool reached(const optimaru::StopState& /*state*/) override {
-        if (++steps_ % 256 == 0 && PyErr_CheckSignals() != 0) throw py::error_already_set();
+    bool reached(const optimaru::StopState& state) override {
+        look(state.now);
         return false;
+    }
+    void look(optimaru::StopClock::time_point now) {
+        if (now < next_) return;
+        next_ = now + kSignalInterval;
+        raise_signal();
     }
 
 private:
-    std::int64_t steps_ = 0;
+    optimaru::StopClock::time_point next_{};
 };
+
+template <typename Solution>
+void check_signals(optimaru::Solver<Solution>& solver) {
+    solver.add_stop_criterion([] { return std::make_unique<SignalCheck>(); });
+    solver.set_construction([](optimaru::Editor<Solution>& editor,
+                               optimaru::ConstructionSettings settings, std::uint64_t /*seed*/) {
+        settings.stop_requested = [signals = SignalCheck(),
+                                   stop = settings.stop_requested]() mutable {
+            signals.look(optimaru::StopClock::now());
+            return stop && stop();
+        };
+        optimaru::Construction<Solution>::run(editor, settings);
+    });
+}
+
+// The distance from its Python function: asked here, once per pair, since the
+// starts may run without the GIL. What they get in its place is where an item
+// stands among the `size` nearest of another (behind them when it is none of
+// them), from which the engine makes the same nearby lists.
+inline std::function<double(int, int)> nearest_ranks(const CostFunction& distance, int items,
+                                                     int size) {
+    const auto nearest = std::make_shared<optimaru::Neighborhoods>();
+    nearest->build(items, size, [&distance](int a, int b) { return distance.between(a, b); });
+    return [nearest](int a, int b) {
+        const std::vector<int>& near = nearest->of(a);
+        return static_cast<double>(std::find(near.begin(), near.end(), b) - near.begin());
+    };
+}
 
 template <typename Solution>
 optimaru::Settings settings_of(const Config& config, const ModelSpec& spec,
@@ -159,13 +207,16 @@ optimaru::Settings settings_of(const Config& config, const ModelSpec& spec,
     settings.strategies.iterated_local_search_max_evaluations =
             config.iterated_local_search_max_evaluations;
     if constexpr (std::is_same_v<Solution, ListSolution>) settings.unassigned_list = solution.pool;
-    if (!spec.distance.is_none() && config.nearby_probability > 0.0 && config.nearby_size > 0) {
-        // Built once, on this thread, before the search: n * (n - 1) calls.
-        const py::object distance = spec.distance;
-        const std::string name = "distance";
-        settings.selection.nearby.distance = [distance, name](int a, int b) {
-            return checked_cost(distance(a, b), name, optimaru::Level::Soft);
-        };
+    if (spec.distance && config.nearby_probability > 0.0 && config.nearby_size > 0) {
+        // n * (n - 1) calls, of a native distance by every start.
+        if (spec.distance->is_native()) {
+            settings.selection.nearby.distance = [&distance = *spec.distance](int a, int b) {
+                return distance.between(a, b);
+            };
+        } else {
+            settings.selection.nearby.distance =
+                    nearest_ranks(*spec.distance, spec.items, config.nearby_size);
+        }
         settings.selection.nearby.size = config.nearby_size;
         settings.selection.nearby.probability = config.nearby_probability;
     }
@@ -173,40 +224,76 @@ optimaru::Settings settings_of(const Config& config, const ModelSpec& spec,
 }
 
 template <typename Solution>
+LevelScore score(const ModelSpec& spec, Solution& solution) {
+    auto objective = make_objective(spec, solution);
+    objective->rebuild(solution);
+    return level_score(*objective);
+}
+
+// The constraints that have only their Python function, by name: "a, b".
+inline std::string python_constraints(const ModelSpec& spec) {
+    std::string names;
+    for (const ConstraintSpec& c : spec.constraints) {
+        if (!c.fn.is_native()) names += (names.empty() ? "" : ", ") + c.fn.name;
+    }
+    return names;
+}
+
+template <typename Solution>
 LevelScore solve(const ModelSpec& spec, const Config& config, Solution& solution,
                  const py::object& on_new_best) {
     optimaru::check_config(config);
-    if (config.parallel_solver_count != 1) {
+    const std::string python = python_constraints(spec);
+    const bool several = config.parallel_solver_count > 1;
+    if (several && !python.empty()) {
         throw std::invalid_argument(
-                "a Python model is solved single-start: its constraints are Python callables, "
-                "which run one at a time (parallel_solver_count must be 1)");
+                "parallel_solver_count must be 1: these constraints are Python functions, which "
+                "run one at a time, so the model is solved single-start: " +
+                python);
     }
     optimaru::Settings settings = settings_of(config, spec, solution);
-    auto objective = make_objective(spec, solution);
-    Objective<Solution>* tracked = objective.get();
+    settings.run.parallel_starts = config.parallel_solver_count;
+    const Objective<Solution>* first = nullptr;  // of start 0, the one that reports
     if (!on_new_best.is_none()) {
         // The objective is on the new best when the engine reports it, so
         // its three levels are the new best's.
-        settings.run.on_new_best = [tracked, on_new_best](std::int64_t step,
+        settings.run.on_new_best = [&first, &on_new_best](std::int64_t step,
                                                           const optimaru::Score&) {
-            const LevelScore score = level_score(*tracked);
+            const LevelScore score = level_score(*first);
+            const py::gil_scoped_acquire gil;
             on_new_best(step, py::make_tuple(score.hard, score.medium, score.soft));
         };
     } else {
         settings.run.on_new_best = nullptr;
     }
     optimaru::Solver<Solution> solver(std::move(settings));
-    solver.add_stop_criterion([] { return std::make_unique<InterruptCheck>(); });
-    solver.solve(solution, *objective);
-    objective->rebuild(solution);  // the reported score: one full scoring of the best
-    return level_score(*objective);
-}
-
-template <typename Solution>
-LevelScore score(const ModelSpec& spec, Solution& solution) {
-    auto objective = make_objective(spec, solution);
-    objective->rebuild(solution);
-    return level_score(*objective);
+    const auto search = [&] {
+        solver.solve_multistart(solution, [&] {
+            auto objective = make_objective(spec, solution);
+            if (first == nullptr) first = objective.get();
+            return objective;
+        });
+    };
+    {
+        std::optional<py::gil_scoped_release> released;
+        if (python.empty()) released.emplace();
+        if (!several) {
+            check_signals(solver);
+            search();
+        } else {
+            std::future<void> starts = std::async(std::launch::async, search);
+            try {
+                while (starts.wait_for(kSignalInterval) != std::future_status::ready) {
+                    raise_signal();
+                }
+            } catch (...) {
+                solver.request_stop();  // ~future waits for the starts
+                throw;
+            }
+            starts.get();
+        }
+    }
+    return score(spec, solution);  // one full scoring of the best
 }
 
 // Per constraint, in the model's order (the unassigned penalty last): its
@@ -229,7 +316,7 @@ py::list costs(const ModelSpec& spec, Solution& solution) {
         // engine global (its risk is over the whole solution) but is a unit one.
         bool global = false;
         for (const ConstraintSpec& c : spec.constraints) {
-            if (c.name == raw[i].name) global = c.global;
+            if (c.fn.name == raw[i].name) global = c.global;
         }
         entry["global"] = global;
         std::vector<double> units = raw[i].unit_costs;

@@ -51,14 +51,20 @@ Constraints, by how the engine evaluates them (the performance tiers):
 
 A cost is a number: positive is a penalty, negative a reward (soft or medium only),
 weighted by ``weight`` on its ``level`` (hard dominates medium, medium dominates
-soft). Python callables are much slower than a C++ constraint: the C++ extending guide
-(docs/extending.md) shows how to write one when a model has to run faster.
+soft).
+
+The functions are written in Python and need not run in it: where there is a C++ compiler,
+`solve` translates them to C++, compares each copy with its function and has the engine
+call the copy, 14 to 27 times as fast on the models of the guide. What cannot be
+translated runs in Python as it is, with a warning that names the line; `compile_report`
+says how every function runs, and `build_costs` compiles one that you write in C++
+yourself. The guide is docs/modeling.md.
 
 `solve`, `calculate_score` and `constraint_costs` are the entry points every use case
 has; `SolverConfig` has the engine's settings by group. A model solves on this
-machine only, single-start: its constraints are Python functions, which the optimaru
-API cannot run (with an API key set, `solve` refuses the model) and which run one at
-a time.
+machine only: its constraints are Python functions, which the optimaru API cannot run
+(with an API key set, `solve` refuses the model). In Python they run one at a time, so
+several parallel starts need a compiled copy of every one.
 """
 
 from __future__ import annotations
@@ -66,11 +72,14 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, NamedTuple
 
 from .. import _api
 from .._config import grouped as _grouped
 from .._solve import solve_clock, solver_config
+from ._compiled import CompiledFunction, CompileReport, NotCompiledWarning, compile_model, confirm, prepare
+from ._cost_library import CostLibrary, build_costs, load_costs
 from ._engine import AcceptorType, SolverConfig
 from ._engine import costs_assignment as _costs_assignment
 from ._engine import costs_lists as _costs_lists
@@ -78,6 +87,7 @@ from ._engine import score_assignment as _score_assignment
 from ._engine import score_lists as _score_lists
 from ._engine import solve_assignment as _solve_assignment
 from ._engine import solve_lists as _solve_lists
+from ._native_cost import NativeCost, checked_native
 
 # The settings by stage of the solve (optimaru._config): config.stop, config.moves, ...
 SolverConfig = _grouped(SolverConfig, module=__name__)
@@ -85,17 +95,25 @@ SolverConfig = _grouped(SolverConfig, module=__name__)
 __all__ = [
     "AcceptorType",
     "AssignmentModel",
+    "CompileReport",
+    "CompiledFunction",
     "Constraint",
+    "CostLibrary",
     "ListModel",
     "Model",
+    "NativeCost",
+    "NotCompiledWarning",
     "Risk",
     "Score",
     "Solution",
     "SolverConfig",
+    "build_costs",
     "calculate_score",
+    "compile_report",
     "constraint_costs",
     "cvar",
     "expected",
+    "load_costs",
     "quantile",
     "risk_value",
     "solve",
@@ -216,6 +234,8 @@ class Constraint:
     scope: str = "unit"
     risk: Risk | None = None
     batch: bool = False
+    native: NativeCost | str | bool = "auto"
+    """The native copy of ``fn``, or "auto" or False (`Model.constraint`)."""
 
     @property
     def per_scenario(self) -> bool:
@@ -258,6 +278,7 @@ class Model:
         unassigned_penalties: Sequence[float] | None = None,
         scenarios: Iterable[Any] | None = None,
         distance: Callable[[int, int], float] | None = None,
+        native_distance: Any = "auto",
     ) -> None:
         self.units = _check_count(self._units_name, units, 1)
         self.items = _check_count(self._items_name, items, 0)
@@ -279,6 +300,9 @@ class Model:
             raise TypeError("distance must be a function (a, b) -> float")
         #: ``distance(a, b)`` between two items, or None: with one, moves prefer near items.
         self.distance = distance
+        #: The compiled copy of ``distance``, as ``native=`` of `constraint` gives one of a cost:
+        #: ``double distance(int a, int b, const void* data)``.
+        self.native_distance = checked_native(native_distance, "native_distance")
         self.constraints: list[Constraint] = []
 
     def constraint(
@@ -291,6 +315,7 @@ class Model:
         scope: str = "unit",
         risk: Risk | None = None,
         batch: bool = False,
+        native: Any = "auto",
     ) -> Any:
         """Add a constraint; usable as a decorator (with or without arguments) or called with ``fn``.
 
@@ -303,6 +328,16 @@ class Model:
           ``fn(solution, scenario)``) and aggregate with this measure (`expected`,
           `quantile`, `cvar`, `worst_case`). With ``batch=True`` the function takes no
           scenario and returns one cost per scenario, in the model's order.
+        - ``native``: a compiled copy of ``fn``, a `NativeCost` or a ctypes function, which the
+          engine calls in its place, without the GIL and from several threads at once:
+          ``double cost(int unit, const int* members, int count, int scenario, const void* data)``,
+          or for a global constraint
+          ``double cost(const int* members, const int* starts, int count, int scenario, const void* data)``,
+          with the values of the ``count`` entities (-1 = None; ``starts`` is null), or list ``l`` of
+          ``count`` at ``members[starts[l]]`` to ``members[starts[l + 1] - 1]``. ``scenario`` is the
+          scenario's number, 0 without a risk. ``fn`` stays the reference: it is asked wherever the
+          copy returns NaN, an infinite cost or a negative one on the hard level. Without a copy
+          ("auto", the default, or False) the engine calls ``fn``. Not with ``batch=True``.
 
         ``name`` defaults to the function's name and must be unique in the model. A cost is
         a finite number, positive a penalty, negative a reward (not on the hard level).
@@ -324,6 +359,9 @@ class Model:
                 raise TypeError(f"{label}: risk must be a Risk (expected(), quantile(a), cvar(a), worst_case())")
             if batch and risk is None:
                 raise ValueError(f"{label}: batch=True is for a scenario constraint (give it a risk)")
+            copy = checked_native(native, label)
+            if batch and isinstance(copy, NativeCost):
+                raise ValueError(f"{label}: a batch=True function has no compiled copy (native=)")
             checked = _check_weight(weight, label)
             if _check_level(level, label) == "hard" and checked != int(checked):
                 raise ValueError(f"{label}: a hard weight must be a whole number, not {weight!r}")
@@ -336,6 +374,7 @@ class Model:
                     scope=scope,
                     risk=risk,
                     batch=bool(batch),
+                    native=copy,
                 )
             )
             return function
@@ -346,7 +385,8 @@ class Model:
 
     # -- what the engine is handed -------------------------------------------------
 
-    def _spec(self) -> dict[str, Any]:
+    def _spec(self, copies: Mapping[str, NativeCost] = MappingProxyType({})) -> dict[str, Any]:
+        """The model; ``copies``: what the engine calls in place of the functions of these names."""
         if any(c.risk is not None for c in self.constraints) and not self.scenarios:
             raise ValueError("the model has a scenario constraint (one with a risk) but no scenarios")
         return {
@@ -359,10 +399,12 @@ class Model:
             "unassigned_penalties": self.unassigned_penalties,
             "scenarios": self.scenarios,
             "distance": self.distance,
+            "native_distance": copies.get("distance="),
             "constraints": [
                 {
                     "name": c.name,
                     "fn": c.fn,
+                    "native": copies.get(c.name),
                     "level": c.level,
                     "weight": c.weight,
                     "scope": c.scope,
@@ -528,14 +570,29 @@ def solve(
     on_new_best: Callable[[int, Score], Any] | None = None,
     config: SolverConfig | None = None,
     initial_solution: Any = None,
+    compile: bool | None = None,
 ) -> Solution:
     """Solve ``model`` with the engine and return the best `Solution` found.
 
     The keywords are those of every use case's ``solve`` (docs/use-cases/README.md):
     ``config`` is the base settings (None = the engine defaults: a 30 s budget, ruin &
     recreate on), the keywords override it. ``on_new_best(step, score)`` gets a `Score`.
-    ``parallel_solver_count`` must be 1 (or None): the constraints are Python functions,
-    which run one at a time.
+    ``parallel_solver_count`` above 1 takes a model whose constraints are all compiled, since Python
+    functions run one at a time: ValueError names those that are not. With several starts only
+    the first one reports to ``on_new_best``.
+
+    ``compile`` says whether the Python functions are translated to C++ and compiled, which needs a
+    C++ compiler (``$CXX``, or ``c++``) and changes no result, only the speed:
+
+    - None, the default: when the solve is long enough to gain by it (0.3 s and 2,000 steps). It
+      waits for the compiler for half of the time limit at most. What has no copy by then runs in
+      Python, with a `NotCompiledWarning` at the line that stopped it.
+    - True: all of them, or ValueError with the reasons. The time limit begins when they are compiled.
+    - False: none. A copy given with ``native=`` is used all the same.
+
+    A copy is compared with its Python function on units and solutions of many sizes before the
+    engine gets it, and on the solution that was found. One that differs is not used, or its score
+    is worked out again in Python, with a RuntimeWarning.
 
     ``initial_solution`` is a warm start: a `Solution`, or the values per entity (None =
     left to the construction; a mapping entity -> value works too) or the lists (an element
@@ -567,23 +624,38 @@ def solve(
         def report(step: int, levels: tuple) -> None:
             callback(step, Score(int(levels[0]), float(levels[1]), float(levels[2])))
 
-    spec = model._spec()
-    if isinstance(model, AssignmentModel):
-        if initial_solution is None:
-            start = [-1] * model.items
-        else:
-            start = _assignment_values(model, initial_solution, complete=False)
+    assignment = isinstance(model, AssignmentModel)
+    if initial_solution is not None:
+        start = (_assignment_values if assignment else _list_lists)(model, initial_solution, complete=False)
+    elif assignment:
+        start = [-1] * model.items
+    else:
+        start = [[] for _ in range(model.units + (1 if model.allow_unassigned else 0))]
+    if assignment and any(start[e] < 0 for e in model.pinned):
         unvalued = [e for e in model.pinned if start[e] < 0]
-        if unvalued:
-            raise ValueError(f"pinned entities {unvalued} need a value in the initial_solution")
+        raise ValueError(f"pinned entities {unvalued} need a value in the initial_solution")
+    model._spec()  # a model that cannot be solved is not compiled
+    copies = prepare(model, compile, cfg, None if initial_solution is None else start)
+    spec = model._spec(copies.natives)
+    if assignment:
         decided, score = _solve_assignment(spec, cfg, start, model.pinned, report)
     else:
-        if initial_solution is None:
-            start = [[] for _ in range(model.units + (1 if model.allow_unassigned else 0))]
-        else:
-            start = _list_lists(model, initial_solution, complete=False)
         decided, score = _solve_lists(spec, cfg, start, report)
+    if not confirm(model, copies, decided):
+        score = (_score_assignment if assignment else _score_lists)(model._spec(), decided)
     return _solution(model, decided, score)
+
+
+def compile_report(model: AssignmentModel | ListModel) -> CompileReport:
+    """Compile the functions of ``model``, compare each copy with its Python function, and say how each one runs.
+
+    `solve` does the same when it begins, with less time. ``print(om.compile_report(model))`` has a line for
+    every function: ``compiled``, or why it runs in Python and the line that keeps it there. A solve later in this
+    process, or in another one on this machine, finds what was compiled here.
+    """
+    model = _check_model(model)
+    model._spec()
+    return compile_model(model)
 
 
 def calculate_score(model: AssignmentModel | ListModel, solution: Any) -> Score:

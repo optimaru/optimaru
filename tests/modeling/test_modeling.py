@@ -332,9 +332,9 @@ def test_an_exception_in_a_constraint_reaches_the_caller():
         om.solve(model, config=steps(10))
 
 
-def test_parallel_starts_are_refused():
+def test_parallel_starts_are_refused_when_the_functions_run_in_python():
     with pytest.raises(ValueError, match="single-start"):
-        om.solve(knapsack([1], [1], 1), config=steps(10), parallel_solver_count=2)
+        om.solve(knapsack([1], [1], 1), config=steps(10), parallel_solver_count=2, compile=False)
 
 
 def test_the_api_is_refused(monkeypatch):
