@@ -59,7 +59,7 @@ public:
         const Solution& solution = ctx.editor.solution();
         changes_.clear();
         if (!propose(solution, rng, changes_) || changes_.empty()) return false;
-        if (ctx.editor.checks_writes()) require_contract(solution);
+        if (checks_proposals(ctx.editor)) require_contract(solution);
         for (const ListChange& change : changes_) report_moved(solution, change, elements);
         exchange(ctx.editor);
         return true;
@@ -96,13 +96,12 @@ private:
     void exchange(Editor<Solution>& editor) {
         Solution& solution = editor.solution();
         for (ListChange& change : changes_) {
-            const int size = Traits::list_size(solution, change.list);
-            held_.resize(static_cast<std::size_t>(size));
-            for (int p = 0; p < size; ++p) {
-                held_[static_cast<std::size_t>(p)] = Traits::element_at(solution, change.list, p);
-            }
+            held_.clear();
+            append_list(solution, change.list, held_);
             editor.begin_list_edit(change.list);
-            for (int p = size - 1; p >= 0; --p) Traits::remove_element(solution, change.list, p);
+            for (int p = static_cast<int>(held_.size()) - 1; p >= 0; --p) {
+                Traits::remove_element(solution, change.list, p);
+            }
             int end = 0;
             for (int element : change.elements) {
                 Traits::insert_element(solution, change.list, end++, element);
@@ -111,34 +110,55 @@ private:
             change.elements.swap(held_);
         }
     }
-
-    // Editor::checks_writes(): what propose() promises of the changes it lists. That
-    // no element is lost or doubled is checked with the rest of a move's
-    // contract (move/custom/contract_check.hpp), once the lists are written.
-    void require_contract(const Solution& solution) const {
-        const int lists = Traits::list_count(solution);
-        const int elements = Traits::element_count(solution);
-        for (auto change = changes_.begin(); change != changes_.end(); ++change) {
-            const std::string list = "list " + std::to_string(change->list);
-            if (change->list < 0 || change->list >= lists) {
-                broken_contract(this->name(), "proposed " + list + " of " + std::to_string(lists));
-            }
-            if (std::any_of(changes_.begin(), change, [&](const ListChange& earlier) {
-                    return earlier.list == change->list;
-                })) {
-                broken_contract(this->name(), "proposed " + list + " twice");
-            }
-            for (int element : change->elements) {
-                if (element >= 0 && element < elements) continue;
-                broken_contract(this->name(), "proposed element " + std::to_string(element) +
-                                                      " of " + std::to_string(elements) + " for " +
-                                                      list);
-            }
+    static void append_list(const Solution& solution, int list, std::vector<int>& elements) {
+        for (int p = 0; p < Traits::list_size(solution, list); ++p) {
+            elements.push_back(Traits::element_at(solution, list, p));
         }
     }
 
+    // checks_proposals(): what propose() promises of the changes it lists.
+    void require_contract(const Solution& solution) {
+        const int lists = Traits::list_count(solution);
+        named_.clear();
+        held_.clear();   // what the lists hold now
+        holds_.clear();  // and afterwards
+        for (const ListChange& change : changes_) {
+            if (change.list < 0 || change.list >= lists) {
+                broken(no_such("list", change.list, lists));
+            }
+            named_.push_back(change.list);
+            append_list(solution, change.list, held_);
+            holds_.insert(holds_.end(), change.elements.begin(), change.elements.end());
+        }
+        int twice = sort_and_find_twice(named_);
+        if (twice >= 0) broken("list " + std::to_string(twice) + " twice");
+        std::sort(held_.begin(), held_.end());
+        twice = sort_and_find_twice(holds_);
+        if (twice < 0 && holds_ == held_) return;
+
+        // It does not keep its promise: the first element that shows it.
+        const int elements = Traits::element_count(solution);
+        for (int element : holds_) {
+            if (element < 0 || element >= elements) broken(no_such("element", element, elements));
+            const std::string its_name = "element " + std::to_string(element);
+            if (element == twice) broken(its_name + " in two places");
+            if (!std::binary_search(held_.begin(), held_.end(), element)) {
+                broken(its_name + " and not the list that holds it");
+            }
+        }
+        for (int element : held_) {
+            if (!std::binary_search(holds_.begin(), holds_.end(), element)) {
+                broken("to leave " + left_element_out(solution, element));
+            }
+        }
+    }
+    [[noreturn]] void broken(const std::string& what) const {
+        broken_contract(this->name(), "proposed " + what);
+    }
+
     std::vector<ListChange> changes_;  // what to write; once written, what was there
-    std::vector<int> held_;            // exchange() only
+    // Kept between calls for their memory.
+    std::vector<int> held_, holds_, named_;
 };
 
 }  // namespace optimaru

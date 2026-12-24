@@ -161,7 +161,8 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 //                                    (both on SolverConfigBase, or where the
 //                                    Config declares them)
 //   move_libraries                   the addresses of the caller's move
-//                                    libraries (optimaru/_config.py puts the
+//                                    libraries, read without a further look
+//                                    (internal: optimaru/_config.py puts the
 //                                    objects of optimaru.moves in their place)
 //   move_library_share               0 to 1
 //   _move_library_build              what a library must be built as

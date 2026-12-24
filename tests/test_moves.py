@@ -5,6 +5,7 @@ They need a C++ compiler, which a machine that runs these tests has: it built th
 
 import copy
 import ctypes
+import json
 import os
 import pickle
 import re
@@ -48,9 +49,10 @@ def any_solution(use_case: str, model: "moves._Model | None" = None) -> moves.Mo
 
 
 def counts(library: moves.MoveLibrary) -> tuple[int, int, int]:
-    """How many engines asked the library of any_solution.cpp for its move, how often it was drawn and kept."""
+    """How many engines asked the library of any_solution.cpp for its moves, how often these were
+    drawn, and how often they found a change to propose."""
     read = []
-    for name in ("engine_count", "drawn_count", "kept_count"):
+    for name in ("engine_count", "drawn_count", "found_count"):
         function = getattr(library.handle, name)
         function.restype = ctypes.c_long
         read.append(function())
@@ -115,10 +117,8 @@ def test_a_library_moves_every_solution_type(use_case, model):
         config=with_library(module.SolverConfig(), library),
     )
 
-    engines, drawn, kept = (now - then for now, then in zip(counts(library), before))
-    assert engines >= starts and drawn >= 200
-    # No exchange of two items improves the selection the knapsack demo starts from.
-    assert kept >= 1 or use_case == "knapsack"
+    engines, drawn, found = (now - then for now, then in zip(counts(library), before))
+    assert engines >= starts and drawn >= 200 and found >= 1
     if use_case == "modeling":
         assert module.calculate_score(problem, solved) == solved.score
     else:
@@ -363,11 +363,14 @@ def failing_flags(use_case: str, failure: int) -> list[str]:
         (5, RuntimeError, "the move failing broke its contract: it proposed entity 0 twice"),
         (6, RuntimeError, "the move failing broke its contract: it proposed entity -1 of"),
         (7, RuntimeError, "a move gave up"),
+        (8, RuntimeError, r"the move writing broke its contract: it wrote value 2 of 2 \(numbered from 0\)"),
+        (9, RuntimeError, "the move writing broke its contract: it left entity 0 without a value"),
     ],
 )
 @pytest.mark.parametrize("starts", [1, 2])
 def test_what_a_library_does_wrong_ends_the_solve_with_its_reason(failure, error, message, starts):
-    """Also without full_assert: the first steps of a library's moves are always checked."""
+    """Also without full_assert: what a library proposes and writes is checked in every step, and
+    the whole of a move's contract in its first ones."""
     knapsack = use_case_module("knapsack")
     library = moves.build(FAILING, use_case="knapsack", flags=failing_flags("knapsack", failure))
     config = with_library(knapsack.SolverConfig(), library)
@@ -412,16 +415,17 @@ def test_a_library_is_compiled_only_when_something_changed(tmp_path, compiler_ru
     first = moves.build(source, flags=["-O0"])
     assert len(compiler_runs) == 1
     assert moves.build(source, flags=["-O0"]) is first
-    source.write_text(f"// a comment is no change\n{text}")
-    assert moves.build(source, flags=["-O0"]) is first
     assert len(compiler_runs) == 1
-    for change in ("source", "header", "flag"):
+    changes = ["source", "header", "lines", "flag"]
+    for change in changes:
         if change == "source":
             source.write_text(text.replace('"trade"', '"trade2"'))
         elif change == "header":
             (tmp_path / "size.hpp").write_text("inline constexpr int kSize = 2;\n")
-        assert moves.build(source, flags=["-O1" if change == "flag" else "-O0"]).path != first.path
-    assert len(compiler_runs) == 4
+        elif change == "lines":  # a debugger shows them, and __LINE__ says them
+            source.write_text(f"// one more\n{source.read_text()}")
+        assert moves.build(source, flags=["-O1" if change == "flag" else "-O0"]) is not first
+        assert len(compiler_runs) == 2 + changes.index(change)
 
 
 def test_a_library_can_be_linked_with_another(tmp_path, compiler_runs):
@@ -483,6 +487,9 @@ def test_the_use_case_is_read_from_the_model_header(tmp_path):
         ValueError, match='includes no use case\'s model header, such as #include "ks/model/domain.hpp"'
     ):
         moves.build(source)
+    left_out = '//* #include "vrp/model/domain.hpp"\n/*\n#include "alb/model/domain.hpp"\n*/\n'
+    source.write_text(f'{left_out}#include "ks/model/domain.hpp"  /* the model */\n')
+    assert moves._use_case_of(source) == "knapsack"
     source.write_text('#include "ks/model/domain.hpp"\n#include <vrp/model/domain.hpp>\n')
     with pytest.raises(ValueError, match="headers of knapsack and vehicle_routing: say which one with use_case="):
         moves.build(source)
@@ -574,21 +581,21 @@ def test_a_build_system_of_its_own(tmp_path):
 
 
 def test_the_cache_is_this_user_s_alone(tmp_path, monkeypatch):
-    use_case_module("knapsack")
+    source = tiny_library(tmp_path)
     cache = tmp_path / "cache"
     monkeypatch.setenv(_native.CACHE_VARIABLE, str(cache))
-    library = moves.build(KNAPSACK_MOVES, flags=["-O0", "-DOWN_CACHE"])
-    assert library.path.parent.parent == cache.resolve() and cache.stat().st_mode & 0o777 == 0o700
-    assert list(cache.resolve().rglob("*")) == [library.path.parent, library.path]  # nothing else is left there
+    library = _native.compile_library(source, [])
+    assert library.parent.parent == cache.resolve() and cache.stat().st_mode & 0o777 == 0o700
+    assert list(cache.resolve().rglob("*")) == [library.parent, library]  # nothing else is left there
     shared = tmp_path / "shared"
     shared.mkdir()
     shared.chmod(0o777)
     monkeypatch.setenv(_native.CACHE_VARIABLE, str(shared))
     with pytest.raises(PermissionError, match="can be written by any"):
-        moves.build(KNAPSACK_MOVES)
-    monkeypatch.setenv(_native.CACHE_VARIABLE, str(KNAPSACK_MOVES / "under a file"))
+        _native.compile_library(source, [])
+    monkeypatch.setenv(_native.CACHE_VARIABLE, str(source / "under a file"))
     with pytest.raises(OSError, match=r"no place to keep a compiled library .*: name a directory in \$OPTIMARU_NATIVE"):
-        moves.build(KNAPSACK_MOVES)
+        _native.compile_library(source, [])
 
 
 # --- loading --------------------------------------------------------------------------------------
@@ -629,16 +636,16 @@ def test_what_the_loader_says_comes_with_what_helps(tmp_path, monkeypatch, said,
         moves.load(library)
 
 
-def test_a_library_is_one_object_whatever_becomes_of_its_file(compiler_runs):
+def test_a_library_is_one_object_whatever_becomes_of_its_file(tmp_path, compiler_runs):
     use_case_module("knapsack")
-    flags = ["-O0", "-DONE_OBJECT"]
-    library = moves.build(KNAPSACK_MOVES, flags=flags)
+    source = shutil.copy(KNAPSACK_MOVES, tmp_path)  # another file, so that no other test has loaded the same library
+    library = moves.build(source, flags=["-O0"])
     assert repr(library) == f"<MoveLibrary {library.path} for ks::KnapsackProblem>"
     assert moves.load(library.path) is library
     shutil.rmtree(library.path.parent)
     assert copy.copy(library) is copy.deepcopy(library) is pickle.loads(pickle.dumps(library)) is library
     # Compiled again, to a file that need not be the same to the byte.
-    assert moves.build(KNAPSACK_MOVES, flags=flags) is library and len(compiler_runs) == 2
+    assert moves.build(source, flags=["-O0"]) is library and len(compiler_runs) == 2
 
 
 def test_a_library_of_another_use_case_or_version_is_refused():
@@ -687,13 +694,37 @@ def test_the_id_of_the_headers_follows_their_content(tmp_path):
     ids = {_headers.headers_id("ks", [tmp_path / place]) for place in ("a", "b")}
     assert len(ids) == 1 and re.fullmatch(r"ks_[0-9a-f]{16}", next(iter(ids)))
     (tmp_path / "a" / ".#one.hpp").symlink_to(tmp_path / "nowhere")  # an editor's lock on a header
-    (tmp_path / "a" / "ext").mkdir()
-    (tmp_path / "a" / "ext" / "moves.hpp").write_text("a build's own, which no wheel carries")
+    for directory in ("ext", "python", "testing"):
+        (tmp_path / "a" / directory).mkdir()
+        (tmp_path / "a" / directory / "moves.hpp").write_text("no library's, so no wheel carries it")
     assert _headers.headers_id("ks", [tmp_path / "a"]) in ids
     (tmp_path / "b" / "sub" / "two.hpp").write_text("3")
     assert _headers.headers_id("ks", [tmp_path / "b"]) not in ids
     (tmp_path / "a" / "sub" / "two.hpp").rename(tmp_path / "a" / "two.hpp")
     assert _headers.headers_id("ks", [tmp_path / "a"]) not in ids
+
+
+def test_a_wheel_carries_every_header_a_library_includes():
+    """The engine's and the models' (setup.py), and they include no other header of this repository."""
+    patterns = re.search(r"^MODEL_HEADERS = (\[.*\])$", (ROOT / "setup.py").read_text(encoding="utf-8"), re.MULTILINE)
+    models = {
+        header for pattern in json.loads(patterns.group(1)) for header in (ROOT / "optimaru").glob(f"*/{pattern}")
+    }
+    engine = set(_headers.headers(ROOT / "core"))
+    for use_case, kinds in moves._MODELS.items():
+        cpp = ROOT / "optimaru" / use_case / "cpp"
+        in_the_id = set(_headers.headers((cpp / kinds[0].header).parent))
+        assert in_the_id <= models
+        included = {ROOT / "core" / "optimaru" / "move" / "custom" / "move_library.hpp"}
+        included |= {cpp / kind.header for kind in kinds}
+        unread = list(included)
+        while unread:
+            text = unread.pop().read_text(encoding="utf-8")
+            for name in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.MULTILINE):
+                found = {base / name for base in (ROOT / "core", cpp) if (base / name).is_file()} - included
+                included |= found
+                unread += found
+        assert included <= engine | in_the_id
 
 
 def test_headers_that_changed_since_the_build_are_refused(monkeypatch):

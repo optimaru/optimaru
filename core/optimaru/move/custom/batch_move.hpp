@@ -4,7 +4,6 @@
 #ifndef OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 #define OPTIMARU_MOVE_CUSTOM_BATCH_MOVE_HPP
 
-#include <algorithm>
 #include <random>
 #include <string>
 #include <vector>
@@ -45,8 +44,9 @@ class BatchMove : public MoveOperator<Solution> {
 public:
     // One random move: append the entities and their new values to `changes`
     // (empty on entry), each entity at most once and none that is pinned. An
-    // entity may be given the value it already holds. False, or no change at
-    // all, when no move is possible.
+    // entity may be given the value it already holds, and one without a value
+    // stands for -1: no more of them than before, unless may_unassign(). False,
+    // or no change at all, when no move is possible.
     virtual bool propose(const Solution& solution, std::mt19937_64& rng,
                          std::vector<EntityChange>& changes) = 0;
     // Called at the start of every step, before propose(): how many candidates
@@ -66,7 +66,7 @@ public:
             const bool drawn =
                     propose(ctx.editor.solution(), rng, candidate_) && !candidate_.empty();
             if (drawn) {
-                if (ctx.editor.checks_writes()) require_contract(ctx.editor.solution());
+                if (checks_proposals(ctx.editor)) require_contract(ctx.editor.solution());
                 bool applied = false;
                 const Score score =
                         score_batch(ctx.editor, candidate_.data(),
@@ -102,33 +102,38 @@ public:
 
 private:
     int count() const { return static_cast<int>(changes_.size()); }
-    // Editor::checks_writes(): what propose() promises of the changes it lists.
+    // checks_proposals(): what propose() promises of the changes it lists.
     void require_contract(const Solution& solution) {
         using Traits = SolutionTraits<Solution>;
         const int entities = Traits::entity_count(solution);
         const int values = Traits::value_count(solution);
+        int placed = 0;     // how many more have a value than before
+        int left_out = -1;  // one that had a value and gets none
         listed_.clear();
         for (const EntityChange& change : candidate_) {
-            const std::string entity = "entity " + std::to_string(change.entity);
-            if (change.entity < 0 || change.entity >= entities) {
-                broken_contract(this->name(),
-                                "proposed " + entity + " of " + std::to_string(entities));
+            const int e = change.entity;
+            if (e < 0 || e >= entities) {
+                broken(no_such("entity", e, entities));
             }
             if (change.value < -1 || change.value >= values) {
-                broken_contract(this->name(), "proposed value " + std::to_string(change.value) +
-                                                      " of " + std::to_string(values) + " for " +
-                                                      entity);
+                broken(no_such("value", change.value, values) + " for entity " + std::to_string(e));
             }
-            if (entity_is_pinned<Traits>(solution, change.entity)) {
-                broken_contract(this->name(), "proposed the pinned " + entity);
+            if (entity_is_pinned<Traits>(solution, e)) {
+                broken("the pinned entity " + std::to_string(e));
             }
-            listed_.push_back(change.entity);
+            const bool had_value = Traits::value_of(solution, e) >= 0;
+            placed += (change.value >= 0) - had_value;
+            if (had_value && change.value < 0) left_out = e;
+            listed_.push_back(e);
         }
-        std::sort(listed_.begin(), listed_.end());
-        const auto twice = std::adjacent_find(listed_.begin(), listed_.end());
-        if (twice != listed_.end()) {
-            broken_contract(this->name(), "proposed entity " + std::to_string(*twice) + " twice");
+        const int twice = sort_and_find_twice(listed_);
+        if (twice >= 0) broken("entity " + std::to_string(twice) + " twice");
+        if (placed < 0 && !this->may_unassign()) {
+            broken("to leave " + left_entity_out(left_out));
         }
+    }
+    [[noreturn]] void broken(const std::string& what) const {
+        broken_contract(this->name(), "proposed " + what);
     }
 
     std::vector<EntityChange> candidate_;

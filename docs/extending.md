@@ -245,7 +245,7 @@ and its two neighbours, which `bp/move/custom/moves.hpp` includes):
 #include <vector>
 
 #include "optimaru/move/custom/operators.hpp"
-#include "<ns>/domain.hpp"
+#include "<ns>/model/domain.hpp"
 
 namespace <ns> {
 
@@ -343,11 +343,12 @@ and on the plan's completeness to keep, and must not propose a pinned entity):
 - **Undo exactly.** `undo_last()` is called at most once per `apply()`, before
   anything else, and must restore the previous state exactly.
 - **Use only `rng` for randomness.** Seeded solves then stay reproducible.
-- **Leave the plan as complete as it was.** An entity that has a value keeps one, an element
-  stays in one list, a pinned entity keeps its value. In several use cases an entity without a value
-  costs nothing, so the score does not show the mistake. Only a move that is about leaving something out,
+- **Leave the plan as complete as it was.** An entity that has a value keeps one, every element
+  is in one list, a pinned entity keeps its value. In several use cases an entity without a value
+  costs nothing, so the score does not show the mistake. Only a move that is about leaving entities out,
   where the use case scores that, says so with `may_unassign()` (employee scheduling's and school
-  timetabling's `UnassignMove`).
+  timetabling's `UnassignMove`). Elements that are left out are in a list too, the one the traits'
+  `unassigned_list` names.
 - **Check `ctx.stop_requested` in long moves.** A move that runs many
   evaluations (a descent, a repair chain) should check it every few hundred
   evaluations and return early when it answers true. It is a pointer to a
@@ -432,9 +433,10 @@ binding.
   throws `ScoreMismatchError` if the move leaves the score stale. It also checks the
   rest of the contract at every step
   ([`contract_check.hpp`](../core/optimaru/move/custom/contract_check.hpp)): an entity left
-  out, a pinned one moved, a change before `return false`, an undo that is not exact or an index
-  out of range ends the solve with the move's name and what it did. Add such a
-  solve to `tests/<uc>/cpp/<ns>_test.cpp`.
+  out, a pinned one moved, a change before `return false`, an undo that is not exact or a
+  proposal out of range ends the solve with the move's name and what it did. A build with
+  `-DOPTIMARU_CHECK_WRITES` also refuses every write out of range, as a move library does. Add
+  such a solve to `tests/<uc>/cpp/<ns>_test.cpp`.
 - **Undo.** Apply and undo the move on a small instance and check that the
   solution and the score are back where they started.
 - **Value.** Show that the move helps: the same seeds and budget with the move
@@ -1112,9 +1114,9 @@ list built from outside input is validated first.
 This repository registers no extension, so every search is what it is without the extension
 point; `tests/test_layout.py` keeps the include in every use case's solver file.
 
-A wheel carries the headers of the engine and of the use cases, which
-[move libraries](move-libraries.md) are compiled against, but no `ext/` directory: what a build adds
-there does not go out with it.
+A wheel carries the headers of the engine and of the use cases' models, which
+[move libraries](move-libraries.md) are compiled against (`optimaru/_headers.py` lists them), but no
+`ext/` directory: what a build adds there does not go out with it.
 
 Builds of 0.18.1 and earlier defined `<ns>::ext::register_moves(engine, config, problem)`, which
 the use case's solver called. Nothing calls it any more and a header that still defines it

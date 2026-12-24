@@ -11,11 +11,13 @@
 //   (d) what a library throws reaches the caller of the solve as the same kind of error, and the
 //       engine has none of its moves
 //   (e) the sequence shape, and a move that only names lists and what they hold (ListBatchMove)
-// and what ScoreChecks::Full holds a move of the caller to (move/custom/contract_check.hpp), a
-// library's or not:
-//   (f) each promise of the contract, broken by a move, or a repair, of its own
-//   (g) a write out of range throws before anything is written
-//   (h) and without Full, the first steps of a library's moves
+// and what a move of the caller is held to (move/custom/contract_check.hpp), a library's or not:
+//   (f) under ScoreChecks::Full each promise of the contract, broken by a move, or a repair, of
+//       its own
+//   (g) in a build with OPTIMARU_CHECK_WRITES, as this one and every library are, a write out of
+//       range throws before anything is written
+//   (h) and without Full a library's moves: their first steps, everything they propose and every
+//       write
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -243,9 +245,9 @@ void test_engines(const Loaded& levels) {
     check(score == Score{0, 0.0}, "four starts with the library");
     check(levels.count(kEngines) == engines + 5, "each start asks for moves of its own");
 
-    // The library reads the engine's settings: with seed 77 it also adds to the pools.
+    // A ruin and a repair for the pools of the engine's own ruin and recreate.
     Settings pools = steps(200);
-    pools.run.seed = 77;
+    setenv("LEVELS_LIBRARY_POOLS", "1", 1);
     pools.custom_moves.libraries = {levels.library};
     pools.custom_moves.library_share = 0.0;  // none of its own moves is drawn
     pools.strategies.ruin_recreate_weight = 1.0;
@@ -253,6 +255,7 @@ void test_engines(const Loaded& levels) {
     Solver<Levels> pool_solver(pools);
     solution = start;
     pool_solver.solve(solution, objective);
+    unsetenv("LEVELS_LIBRARY_POOLS");
     check(levels.count(kRuined) > pool_ruins && levels.count(kRepaired) > pool_repairs,
           "a library's ruin and repair join the pools");
 
@@ -400,16 +403,13 @@ void test_refusals(const Loaded& levels, const Loaded& other_headers) {
     refused([](MoveLibrary& l) { l.magic = 1; }, "not a move library");
     refused([](MoveLibrary& l) { l.version += 1; },
             "has version 2 of the library interface and this engine version 1");
-    refused([](MoveLibrary& l) { l.build = "abi=other;headers=older"; },
-            "it was built as \"abi=other;headers=older\" and");
-    refused([](MoveLibrary& l) { l.build = "abi=other;headers=older"; },
+    refused([](MoveLibrary& l) { l.build = "stdlib=other;headers=older"; },
+            "it was built as \"stdlib=other;headers=older\" and");
+    refused([](MoveLibrary& l) { l.build = "stdlib=other;headers=older"; },
             "build it again for this installation");
-    refused([](MoveLibrary& l) { l.build = "abi=itanium;stdlib=other;ext_run=0;headers=unset"; },
+    refused([](MoveLibrary& l) { l.build = "stdlib=other;headers=unset"; },
             "build it with a compiler that has this engine's standard library");
-    refused([](MoveLibrary& l) { l.sizes.settings += 8; }, "Settings has");
-    refused([](MoveLibrary& l) { l.sizes.string += 8; }, "std::string has");
-    refused([](MoveLibrary& l) { l.solution_sizes.solution += 8; }, "the solution has");
-    refused([](MoveLibrary& l) { l.solution_sizes.editor += 8; }, "Editor has");
+    refused([](MoveLibrary& l) { l.layout += 1; }, "changes the layout of the engine's types");
     refused([](MoveLibrary& l) { l.runtime = [](std::uintptr_t* a) { a[0] = a[1] = a[2] = 1; }; },
             "another copy of the C++ runtime");
     refused(
@@ -554,10 +554,9 @@ void test_list_batch() {
     check(moved({{1, {5, 6, 3, 4}}, {0, {0, 1, 2, 7}}}) == Elements{3, 4, 7}, "ends exchanged");
     check(moved({{0, {}}, {1, {5, 6, 7, 0, 1, 2, 3, 4}}}) == Elements{0, 1, 2, 3, 4},
           "a list emptied");
-    check(moved({{0, {0, 1, 2, 4}}}) == Elements{3}, "one left out");
 }
 
-// --- (f), (g) what ScoreChecks::Full holds a move to -------------------------
+// --- (f), (g) what a move is held to -----------------------------------------
 
 // A move made of three functions, for one broken promise each.
 template <typename Solution>
@@ -717,11 +716,11 @@ void test_contract() {
         editor.assign(0, 4);
         editor.assign(1, -1);
         contract.after_apply(true, false);
-        contract.end_step();
         contract.before_apply(move, false);
         editor.assign(0, -1);
         check_message(message_of<std::logic_error>([&] { contract.after_apply(true, false); }),
-                      "left entity 0 without a value");
+                      "it left entity 0 without a value (a move that is about leaving some out "
+                      "says so in may_unassign())");
     }
     check_message(levels([](LevelsMove& m) {
                       m.on_apply = [](auto& ctx) {
@@ -757,11 +756,12 @@ void test_contract() {
     check(proposes({{0, 5}, {1, 3}}) == "(no exception)", "a batch that keeps its contract");
     check_message(proposes({{0, 5}, {1, 5}, {0, 6}}),
                   "the move proposal broke its contract: it proposed entity 0 twice");
-    check_message(proposes({{4, 5}}), "proposed entity 4 of 4");
+    check_message(proposes({{4, 5}}), "proposed entity 4 of 4 (numbered from 0)");
     check_message(proposes({{-1, 5}}), "proposed entity -1 of 4");
-    check_message(proposes({{2, 9}}), "proposed value 9 of 9 for entity 2");
+    check_message(proposes({{2, 9}}), "proposed value 9 of 9 (numbered from 0) for entity 2");
+    check_message(proposes({{2, -2}}), "proposed value -2 of 9");
     check_message(proposes({{3, 5}}), "proposed the pinned entity 3");
-    check_message(proposes({{2, -1}}), "left entity 2 without a value");
+    check_message(proposes({{0, 5}, {2, -1}}), "proposed to leave entity 2 without a value");
 
     const auto proposes_lists = [](std::vector<ListChange> changes) {
         Lines start;
@@ -774,14 +774,27 @@ void test_contract() {
           "a list move that keeps its contract");
     check_message(proposes_lists({{0, {2, 1, 0}}, {1, {3, 4, 5}}, {0, {0, 1, 2}}}),
                   "the move list_proposal broke its contract: it proposed list 0 twice");
-    check_message(proposes_lists({{2, {}}}), "proposed list 2 of 2");
+    check_message(proposes_lists({{2, {}}}), "proposed list 2 of 2 (numbered from 0)");
     check_message(proposes_lists({{-1, {}}}), "proposed list -1 of 2");
-    check_message(proposes_lists({{1, {3, 4, 6}}}), "proposed element 6 of 6 for list 1");
-    check_message(proposes_lists({{1, {3, -1, 5}}}), "proposed element -1 of 6 for list 1");
-    check_message(proposes_lists({{1, {3, 5}}}), "left element 4 out of every list");
-    check_message(proposes_lists({{0, {0, 1, 2, 4}}}), "put element 4 in two places");
+    check_message(proposes_lists({{1, {3, 4, 6}}}), "proposed element 6 of 6 (numbered from 0)");
+    check_message(proposes_lists({{1, {3, -1, 5}}}), "proposed element -1 of 6");
+    check_message(proposes_lists({{1, {3, 5}}}), "proposed to leave element 4 out of every list");
+    check_message(proposes_lists({{1, {3, 4, 5, 4}}}), "proposed element 4 in two places");
+    check_message(proposes_lists({{0, {0, 1, 2, 4}}}),
+                  "proposed element 4 and not the list that holds it");
+    check_message(proposes_lists({{0, {0, 1}}, {1, {3, 4, 5, 1}}}),
+                  "proposed element 1 in two places");
 
     check_message(lines([](LinesMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.remove(0, 1);
+                          return true;
+                      };
+                  }),
+                  "left element 1 out of every list");
+    // A list has no place for an element that is left out, so a move may not leave one out.
+    check_message(lines([](LinesMove& m) {
+                      m.unassigns = true;
                       m.on_apply = [](auto& ctx) {
                           ctx.editor.remove(0, 1);
                           return true;
@@ -795,6 +808,13 @@ void test_contract() {
                       };
                   }),
                   "put element 2 in two places");
+    check_message(lines([](LinesMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.solution().lists[0][2] = 6;
+                          return true;
+                      };
+                  }),
+                  "put element 6 of 6 (numbered from 0) in list 0");
     check_message(lines([](LinesMove& m) {
                       m.on_apply = [](auto& ctx) {
                           ctx.editor.reverse(1, 0, 2);
@@ -841,7 +861,8 @@ void test_contract() {
                   }),
                   " past the element index (RepairContext::index)");
 
-    // Out of range: before anything is written, in every write of the editor.
+    // Out of range: before anything is written, in every write of the editor, and before the
+    // objective reads what a move wrote to a list by itself.
     const auto levels_write = [&](const std::function<void(optimaru::Editor<Levels>&)>& write) {
         return levels([&](LevelsMove& m) {
             m.on_apply = [write](auto& ctx) {
@@ -858,54 +879,78 @@ void test_contract() {
             };
         });
     };
-    check_message(levels_write([](auto& e) { e.assign(4, 0); }), "a move wrote entity 4 of 4");
-    check_message(levels_write([](auto& e) { e.assign(-1, 0); }), "a move wrote entity -1 of 4");
-    check_message(levels_write([](auto& e) { e.assign(0, 9); }), "a move wrote value 9 of 9");
-    check_message(levels_write([](auto& e) { e.assign(0, -2); }), "a move wrote value -2 of 9");
-    check_message(lines_write([](auto& e) { e.remove(2, 0); }), "a move wrote list 2 of 2");
-    check_message(lines_write([](auto& e) { e.remove(0, 3); }), "a move wrote position 3 of 3");
-    check_message(lines_write([](auto& e) { e.insert(0, 4, 1); }), "a move wrote position 4 of 4");
-    check_message(lines_write([](auto& e) { e.insert(0, 0, 6); }), "a move wrote element 6 of 6");
-    check_message(lines_write([](auto& e) { e.reverse(0, 1, 3); }), "a move wrote position 3 of 3");
-    check_message(lines_write([](auto& e) { e.begin_list_edit(-1); }), "a move wrote list -1 of 2");
+    check_message(levels_write([](auto& e) { e.assign(4, 0); }),
+                  "the move scripted broke its contract: it wrote entity 4 of 4 (numbered from 0)");
+    check_message(levels_write([](auto& e) { e.assign(-1, 0); }), "it wrote entity -1 of 4");
+    check_message(levels_write([](auto& e) { e.assign(0, 9); }), "it wrote value 9 of 9");
+    check_message(levels_write([](auto& e) { e.assign(0, -2); }), "it wrote value -2 of 9");
+    check_message(lines_write([](auto& e) { e.remove(2, 0); }), "it wrote list 2 of 2");
+    check_message(lines_write([](auto& e) { e.remove(0, 3); }), "it wrote position 3 of 3");
+    check_message(lines_write([](auto& e) { e.insert(0, 4, 1); }), "it wrote position 4 of 4");
+    check_message(lines_write([](auto& e) { e.insert(0, 0, 6); }), "it wrote element 6 of 6");
+    check_message(lines_write([](auto& e) { e.reverse(0, 1, 3); }), "it wrote position 3 of 3");
+    check_message(lines_write([](auto& e) { e.begin_list_edit(-1); }), "it wrote list -1 of 2");
+    check_message(lines_write([](auto& e) {
+                      e.begin_list_edit(0);
+                      e.solution().lists[0][1] = 6;
+                      e.end_list_edit(0);
+                  }),
+                  "it wrote element 6 of 6");
+    check_message(repairs_levels([](auto& ctx, const auto& ruined) {
+                      for (int e : ruined) ctx.editor.assign(e, 9);
+                  }),
+                  "the repair scripted_repair broke its contract: it wrote value 9 of 9");
 }
 
-// --- (h) without ScoreChecks::Full: the first steps of a library's moves ------
+// --- (h) a library's moves without ScoreChecks::Full -------------------------
 
-void test_first_steps(const Loaded& levels) {
-    // A library's move that breaks its contract ends the solve, checks or none.
-    setenv("LEVELS_LIBRARY_LEAVES_OUT", "1", 1);
-    for (ScoreChecks checks : {ScoreChecks::Off, ScoreChecks::Full}) {
-        Settings settings = steps(200);
+void test_library_checks(const Loaded& levels) {
+    const auto breaks = [&](const char* how, ScoreChecks checks) {
+        setenv("LEVELS_LIBRARY_BREAKS", how, 1);
+        Settings settings = steps(40000);
         settings.run.score_checks = checks;
         settings.custom_moves.libraries = {levels.library};
+        settings.custom_moves.library_share = 1.0;
         Solver<Levels> solver(settings);
         Levels solution = some_levels();
         LevelsObjective objective;
-        check_message(message_of<std::logic_error>([&] { solver.solve(solution, objective); }),
+        const std::string message =
+                message_of<std::logic_error>([&] { solver.solve(solution, objective); });
+        unsetenv("LEVELS_LIBRARY_BREAKS");
+        return message;
+    };
+    for (ScoreChecks checks : {ScoreChecks::Off, ScoreChecks::Full}) {
+        check_message(breaks("leaves out", checks),
                       "the move leaves_out broke its contract: it left entity 1 without a value");
     }
-    unsetenv("LEVELS_LIBRARY_LEAVES_OUT");
+    // What a library's move proposes and writes is looked at in every step, also long after the
+    // first ones, whose looks at the whole solution are over by then.
+    check_message(breaks("proposes twice", ScoreChecks::Off),
+                  "the move proposes_twice broke its contract: it proposed entity 0 twice");
+    check_message(breaks("writes past the end", ScoreChecks::Off),
+                  "the move writes_past_the_end broke its contract: it wrote value 50 of 50");
 
-    // How long: until a million variables have been looked at. Only a library's moves, and
-    // only while the step is the move's.
+    // How long the first steps are: until a million variables have been looked at. Only a
+    // library's moves.
     Levels solution = some_levels(999);
     LevelsObjective objective;
     optimaru::Editor<Levels> editor(solution, objective);
-    optimaru::MoveContractCheck<Levels> contract(editor);
     const Scripted<Levels> move;
+    const int value = solution.value[0];
+    const auto looked = [&](optimaru::MoveContractCheck<Levels>& contract, bool library) {
+        contract.before_apply(move, library);
+        editor.assign(0, value == 0 ? 1 : 0);
+        const std::string message =
+                message_of<std::logic_error>([&] { contract.after_apply(false, false); });
+        editor.assign(0, value);
+        return message != "(no exception)";
+    };
+    optimaru::MoveContractCheck<Levels> contract(editor);
     int checked = 0;
-    for (int step = 0; step < 1500; ++step) {
-        contract.before_apply(move, true);
-        checked += editor.checks_writes();
-        contract.after_apply(false, false);
-        contract.end_step();
-        check(!editor.checks_writes(), "the step is over");
-    }
+    for (int step = 0; step < 1500; ++step) checked += looked(contract, true);
     check(checked == 1000, "the first thousand steps on a thousand variables");
     optimaru::MoveContractCheck<Levels> own(editor);
-    own.before_apply(move, false);
-    check(!editor.checks_writes(), "not the moves of the use case");
+    check(!looked(own, false), "not the moves of the use case");
 
     // A repair in the engine's pools, the same way.
     Settings settings = steps(50);
@@ -934,7 +979,7 @@ int main(int argc, char** argv) {
     test_lines(lines);
     test_list_batch();
     test_contract();
-    test_first_steps(levels);
+    test_library_checks(levels);
     if (failures) {
         std::printf("FAILED\n");
         return 1;

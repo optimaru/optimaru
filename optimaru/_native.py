@@ -45,7 +45,6 @@ _SUFFIX = ".dylib" if sys.platform == "darwin" else ".so"
 
 #: The preprocessor's note of where the next lines are from: ``# 1 "/home/me/my_moves.cpp" 2``.
 _MARKER = re.compile(r'^# \d+ "(.+?)"', re.MULTILINE)
-_MARKERS_AND_BLANK_LINES = re.compile(r"^(?:# \d.*|[ \t]*)\n", re.MULTILINE)
 
 #: What the loader says of a library that is in order, and what helps.
 _LOADER_HINTS = (
@@ -115,7 +114,7 @@ def compile_library(
     macros = _run(source, [*command, *flags, "-dM", "-E", "-x", "c++", os.devnull])
     command += [*_LINK, str(source), *flags]
     digest = hashlib.sha256()
-    for part in (*command, version, macros, _MARKERS_AND_BLANK_LINES.sub("", text)):
+    for part in (*command, version, macros, text):
         digest.update(part.encode() + b"\0")
     for flag in flags:
         if os.path.isfile(flag):  # an object file or a static library

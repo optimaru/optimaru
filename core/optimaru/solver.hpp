@@ -389,7 +389,7 @@ private:
 
     // What `library` has to add for this engine and `solution`.
     void add_library_moves(const MoveLibrary* library, const Solution& solution) {
-        LibraryMoves<Solution> added = library_moves(library, config_, solution);
+        LibraryMoves<Solution> added = library_moves(library, solution);
         for (auto& move : added.moves_) single_moves_.push_back({std::move(move), true});
         for (auto& pair : added.pairs_) paired_moves_.push_back({std::move(pair), true});
         for (auto& ruin : added.ruins_) ruin_operators_.push_back(std::move(ruin));
@@ -599,6 +599,7 @@ private:
                 } else {
                     if (custom) {
                         editor.track_touched_lists();
+                        editor.written_by(op->name());
                         contract.before_apply(*op, entry.library);
                     }
                     custom_entities.clear();
@@ -677,7 +678,6 @@ private:
                         for (int l : editor.touched_lists()) index.reindex(solution, l);
                     }
                     editor.untrack_touched_lists();
-                    contract.end_step();
                 }
                 // Built-in strategies and caller-provided operators may scan
                 // a neighbourhood or run a repair. Do not defer the clock

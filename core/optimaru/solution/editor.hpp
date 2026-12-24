@@ -16,6 +16,33 @@
 
 namespace optimaru {
 
+// Whether what is compiled here checks the writes of its moves: Editor then
+// refuses one out of range before anything is written, and a move that lists
+// its changes (BatchMove, ListBatchMove) answers for the list at every step, so
+// that a wrong index ends the solve with a message and not the process. A move
+// library is built with it (optimaru.moves.compile_flags); the engine is not,
+// so its own moves pay nothing for it. A program sets it for all of its files
+// or for none.
+#if defined(OPTIMARU_CHECK_WRITES)
+inline constexpr bool kChecksWrites = true;
+#else
+inline constexpr bool kChecksWrites = false;
+#endif
+
+// Ends a solve whose moves are checked: the caller's move `name` (or its
+// repair: `kind`) did what none may (MoveOperator, move/custom/operators.hpp),
+// `what`.
+[[noreturn]] inline void broken_contract(const std::string& name, const std::string& what,
+                                         const char* kind = "move") {
+    throw std::logic_error(std::string("the ") + kind + " " + name + " broke its contract: it " +
+                           what);
+}
+// An index that is none, for `what`: "value 3 of 3 (numbered from 0)".
+inline std::string no_such(const char* what, int index, int count) {
+    return std::string(what) + " " + std::to_string(index) + " of " + std::to_string(count) +
+           " (numbered from 0)";
+}
+
 // ---------------------------------------------------------------------------
 // Editor
 // ---------------------------------------------------------------------------
@@ -27,12 +54,6 @@ namespace optimaru {
 // so the objective retracts a contribution while the OLD value is still in
 // place and adds it back once the NEW one is. Nothing else ever writes a
 // decision variable directly.
-//
-// While checks_writes() is on, a write out of range throws std::out_of_range
-// before anything is written, so a move of the caller's that computes a wrong
-// index ends the solve with a message and not the process. It is on under
-// ScoreChecks::Full, and for the first steps of a move library's moves
-// (move/custom/contract_check.hpp).
 template <typename Solution>
 class Editor {
     using Traits = SolutionTraits<Solution>;
@@ -40,10 +61,7 @@ class Editor {
 public:
     Editor(Solution& solution, Objective<Solution>& objective,
            ScoreChecks score_checks = ScoreChecks::Off)
-        : solution_(solution),
-          objective_(objective),
-          mode_(score_checks),
-          checks_writes_(score_checks == ScoreChecks::Full) {
+        : solution_(solution), objective_(objective), mode_(score_checks) {
         rebuild();
     }
 
@@ -54,7 +72,7 @@ public:
 
     // `value` -1 unassigns.
     void assign(int entity_index, int value) {
-        if (checks_writes_) check_assign(entity_index, value);
+        if constexpr (kChecksWrites) check_assign(entity_index, value);
         ++work_;
         objective_.before_assign(entity_index);
         Traits::assign(solution_, entity_index, value);
@@ -70,46 +88,50 @@ public:
     // --- sequence shape ---
 
     int remove(int list_index, int position) {
-        if (checks_writes_) check_position(list_index, position, 0);
-        begin_list_edit(list_index);
+        if constexpr (kChecksWrites) check_position(list_index, position, 0);
+        open_list(list_index);
         int element = Traits::remove_element(solution_, list_index, position);
-        end_list_edit(list_index);
+        close_list(list_index);
         return element;
     }
 
     void insert(int list_index, int position, int element) {
-        if (checks_writes_) {
+        if constexpr (kChecksWrites) {
             check_position(list_index, position, 1);
-            check_index("element", element, Traits::element_count(solution_));
+            check_element(element);
         }
-        begin_list_edit(list_index);
+        open_list(list_index);
         Traits::insert_element(solution_, list_index, position, element);
-        end_list_edit(list_index);
+        close_list(list_index);
     }
 
     void reverse(int list_index, int first, int last) {
-        if (checks_writes_) {
+        if constexpr (kChecksWrites) {
             check_position(list_index, first, 0);
             check_position(list_index, last, 0);
         }
-        begin_list_edit(list_index);
+        open_list(list_index);
         Traits::reverse_segment(solution_, list_index, first, last);
-        end_list_edit(list_index);
+        close_list(list_index);
     }
 
     // Composite list mutations (e.g. a tail swap rebuilt in place) may bracket
     // their own Traits writes with this pair, so the objective still sees one
     // coherent change per list.
     void begin_list_edit(int list_index) {
-        if (checks_writes_) {
-            check_index("list", list_index, Traits::list_count(solution_));
-        }
-        ++work_;
-        objective_.before_list_edit(list_index);
+        if constexpr (kChecksWrites) check_list(list_index);
+        open_list(list_index);
     }
     void end_list_edit(int list_index) {
-        objective_.after_list_edit(list_index);
-        record_touched(list_index);
+        // Those writes did not pass through here: what they left is looked at
+        // before the objective reads it.
+        if constexpr (kChecksWrites) {
+            check_list(list_index);
+            for (int p = 0; p < Traits::list_size(solution_, list_index); ++p) {
+                check_element(Traits::element_at(solution_, list_index, p));
+            }
+        }
+        close_list(list_index);
     }
 
     // --- touched-list tracking ---
@@ -146,35 +168,51 @@ public:
     Solution& solution() { return solution_; }
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
-    bool checks_writes() const { return checks_writes_; }
-    void check_writes(bool on) { checks_writes_ = on || mode_ == ScoreChecks::Full; }
+
+    // The caller's move (or repair) that is about to write: a write out of
+    // range is told with its name (kChecksWrites).
+    void written_by(const char* name, const char* kind = "move") {
+        writer_ = name;
+        writer_kind_ = kind;
+    }
 
 private:
-    void record_touched(int list_index) {
+    void open_list(int list_index) {
+        ++work_;
+        objective_.before_list_edit(list_index);
+    }
+    void close_list(int list_index) {
+        objective_.after_list_edit(list_index);
         if (track_touched_) touched_lists_.push_back(list_index);
     }
 
-    // checks_writes() only.
-    static void check_index(const char* what, int index, int count, int first = 0) {
+    // kChecksWrites only.
+    void check_index(const char* what, int index, int count, int first = 0) const {
         if (index >= first && index < count) return;
-        throw std::out_of_range(std::string("a move wrote ") + what + " " + std::to_string(index) +
-                                " of " + std::to_string(count));
+        broken_contract(writer_, "wrote " + no_such(what, index, count), writer_kind_);
     }
     void check_assign(int entity_index, int value) const {
         check_index("entity", entity_index, Traits::entity_count(solution_));
         check_index("value", value, Traits::value_count(solution_), -1);
     }
+    void check_list(int list_index) const {
+        check_index("list", list_index, Traits::list_count(solution_));
+    }
+    void check_element(int element) const {
+        check_index("element", element, Traits::element_count(solution_));
+    }
     // `past` 1: also the place after the last element.
     void check_position(int list_index, int position, int past) const {
-        check_index("list", list_index, Traits::list_count(solution_));
+        check_list(list_index);
         check_index("position", position, Traits::list_size(solution_, list_index) + past);
     }
 
     Solution& solution_;
     Objective<Solution>& objective_;
     ScoreChecks mode_;
-    bool checks_writes_;
     bool track_touched_ = false;
+    const char* writer_ = "(built in)";
+    const char* writer_kind_ = "move";
     std::uint64_t work_ = 0;
     std::vector<int> touched_lists_;
 };

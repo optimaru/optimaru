@@ -1,10 +1,11 @@
-"""The id of the C++ headers an extension module was built from.
+"""The C++ headers that a move library is compiled against, and their id.
 
 A move library (`optimaru.moves`) and the extension that loads it share objects by their
 layout alone, so the two must come from the same headers. ``setup.py`` compiles the
-`headers_id` of an extension's headers into it, `optimaru.moves` compiles the id of the
-headers it finds into a library, and the engine refuses a library whose id is not its own
-(``core/optimaru/move/custom/move_library.hpp``, ``OPTIMARU_HEADERS_ID``).
+`headers_id` of the engine's headers and the use case's model into the extension,
+`optimaru.moves` compiles the id of the headers it finds into a library, and the engine
+refuses a library whose id is not its own (``core/optimaru/move/custom/move_library.hpp``,
+``OPTIMARU_HEADERS_ID``).
 
 ``setup.py`` runs this file by its path, before there is a package to import it from, so
 it uses the standard library only.
@@ -16,16 +17,18 @@ from pathlib import Path
 
 __all__ = ["headers", "headers_id"]
 
+#: The directories whose headers are no library's, so no wheel carries them: the bindings' side of the
+#: engine, its test helpers, and what a build adds for itself (docs/extending.md, "A build's own moves").
+_NOT_FOR_LIBRARIES = {"python", "testing", "ext"}
+
 
 def headers(root: Path) -> list[Path]:
-    """Every ``*.hpp`` under ``root``, in the same order on every system.
+    """Every ``*.hpp`` under ``root`` that a library can include, in the same order on every system.
 
-    Without the names that start with a dot, which are an editor's locks and backups, and without the
-    ``ext`` directories, which hold what a build adds for itself (docs/extending.md, "A build's own
-    moves"): no wheel carries those, so no library can be compiled against them.
+    Without the names that start with a dot, which are an editor's locks and backups.
     """
     found = (path.relative_to(root) for path in root.rglob("*.hpp"))
-    kept = (path for path in found if not path.name.startswith(".") and "ext" not in path.parent.parts)
+    kept = (p for p in found if not p.name.startswith(".") and _NOT_FOR_LIBRARIES.isdisjoint(p.parent.parts))
     return [root / path for path in sorted(kept, key=Path.as_posix)]
 
 

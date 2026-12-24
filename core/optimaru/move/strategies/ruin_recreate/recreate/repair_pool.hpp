@@ -124,15 +124,14 @@ public:
         }
         RepairContext<Solution> ctx{editor, index_, nearby_, greedy_, stop_requested};
         RepairOperator<Solution>& repair = *custom_[static_cast<std::size_t>(drawn - 1)];
+        editor.written_by(repair.name(), "repair");
         if (editor.score_checks() != ScoreChecks::Full && !first_.look(editor.solution())) {
             repair.recreate(ctx, std::move(ruined), rng);
             return;
         }
         const int given = static_cast<int>(ruined.size());
         const int placed = placed_count(editor.solution());
-        editor.check_writes(true);
         repair.recreate(ctx, std::move(ruined), rng);
-        editor.check_writes(false);
         require_contract(repair, editor.solution(), given,
                          placed_count(editor.solution()) - placed);
     }

@@ -18,7 +18,7 @@ namespace {
 
 std::atomic<long> engines{0};  // the starts of a solve add their moves at the same time
 std::atomic<long> drawn{0};
-std::atomic<long> kept{0};
+std::atomic<long> found{0};  // of the drawn ones, those that had a change to propose
 
 template <typename Solution, optimaru::Shape = optimaru::SolutionTraits<Solution>::shape>
 class AnyMove;
@@ -46,9 +46,7 @@ public:
         return true;
     }
 
-    void outcome(optimaru::MoveOutcome outcome) override {
-        if (outcome != optimaru::MoveOutcome::Rejected) ++kept;
-    }
+    void outcome(optimaru::MoveOutcome) override { ++found; }
 };
 
 // Takes one element out of its list and puts it into any place of any list.
@@ -79,9 +77,7 @@ public:
         relocate(ctx.editor, to_, to_place_, from_, from_place_);
     }
 
-    void outcome(optimaru::MoveOutcome outcome) override {
-        if (outcome != optimaru::MoveOutcome::Rejected) ++kept;
-    }
+    void outcome(optimaru::MoveOutcome) override { ++found; }
 
 private:
     static void relocate(optimaru::Editor<Solution>& editor, int from, int from_place, int to,
@@ -117,9 +113,7 @@ public:
         return true;
     }
 
-    void outcome(optimaru::MoveOutcome outcome) override {
-        if (outcome != optimaru::MoveOutcome::Rejected) ++kept;
-    }
+    void outcome(optimaru::MoveOutcome) override { ++found; }
 
 private:
     // The start of one list, up to its cut, and the end of the other, from its cut.
@@ -148,7 +142,7 @@ void add_moves(optimaru::LibraryMoves<Solution>& moves) {
 
 extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long engine_count() { return engines; }
 extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long drawn_count() { return drawn; }
-extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long kept_count() { return kept; }
+extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long found_count() { return found; }
 
 OPTIMARU_MOVE_LIBRARY(MODEL_SOLUTION, moves, solution) {
     ++engines;

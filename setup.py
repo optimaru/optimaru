@@ -33,9 +33,11 @@ ENGINE_INCLUDE = "core"
 
 # optimaru/_headers.py, by its path: there is no package to import it from yet.
 HEADERS = runpy.run_path(str(Path(HERE, "optimaru", "_headers.py")))
-# Whether a wheel carries the headers a move library is compiled against (optimaru/moves.py). Not
-# on Windows, where none can be compiled yet.
+# Whether a wheel carries the headers a move library is compiled against (optimaru/moves.py): the
+# engine's (build_py_with_headers) and those of the models. Not on Windows, where none can be
+# compiled yet.
 SHIPS_HEADERS = sys.platform != "win32"
+MODEL_HEADERS = ["cpp/*/model/*.hpp", "cpp/modeling/*.hpp"]
 # Every use case: a subpackage optimaru/<use case>/ with a _core.pyi stub and its C++ in cpp/.
 USE_CASES = sorted(p.parent.name for p in Path(HERE, "optimaru").glob("*/_core.pyi"))
 # The generic modeling layer, optimaru/modeling/: not a use case (no _core.pyi), one
@@ -58,25 +60,27 @@ def selected_use_cases():
     return [name for name in USE_CASES if not wanted or name in wanted]
 
 
-def pybind11_extension(name, module, sources, tree):
-    """`optimaru.<name>.<module>`: the id of the engine's headers and of those in `tree` is compiled
-    in, and a move library (optimaru/moves.py) has to have the same one."""
-    roots = [Path(HERE, ENGINE_INCLUDE, "optimaru"), Path(HERE, tree)]
+def pybind11_extension(name, module, sources, tree, model):
+    """`optimaru.<name>.<module>`, from `sources` and the headers in `tree`. The id of the engine's
+    headers and of those in `model` is compiled in: a move library, which is compiled against
+    these (optimaru/moves.py), has to have the same one."""
+    engine, tree, model = Path(HERE, ENGINE_INCLUDE, "optimaru"), Path(HERE, tree), Path(HERE, model)
     return Pybind11Extension(
         f"optimaru.{name}.{module}",
         sources=sources,
         # A build directory that is kept (pip's, for an editable install) has an old extension:
         # a changed header makes it anew, as a changed source does.
-        depends=[str(header.relative_to(HERE)) for root in roots for header in HEADERS["headers"](root)],
+        depends=[str(header.relative_to(HERE)) for root in (engine, tree) for header in sorted(root.rglob("*.hpp"))],
         include_dirs=[f"optimaru/{name}/cpp", ENGINE_INCLUDE],
-        define_macros=[("OPTIMARU_HEADERS_ID", HEADERS["headers_id"](name, roots))],
+        define_macros=[("OPTIMARU_HEADERS_ID", HEADERS["headers_id"](name, [engine, model]))],
         cxx_std=17,
     )
 
 
 def modeling_extension():
     cpp = f"optimaru/{MODELING}/cpp"
-    return pybind11_extension(MODELING, "_engine", [f"{cpp}/bindings.cpp"], f"{cpp}/modeling")
+    tree = f"{cpp}/modeling"
+    return pybind11_extension(MODELING, "_engine", [f"{cpp}/bindings.cpp"], tree, tree)
 
 
 def sources(name):
@@ -96,7 +100,8 @@ def sources(name):
 
 
 def extension(name):
-    return pybind11_extension(name, "_core", *sources(name))
+    files, tree = sources(name)
+    return pybind11_extension(name, "_core", files, tree, f"{tree}/model")
 
 
 class build_py_with_headers(build_py):
@@ -131,10 +136,8 @@ packages = setuptools.find_packages(HERE, include=["optimaru", "optimaru.*"])
 
 setuptools.setup(
     packages=packages,
-    # The use cases' own headers, for move libraries too, but for the ones that `headers` leaves out.
-    # Their .cpp files stay out of the wheel.
-    package_data={pkg: ["*.pyi", "py.typed", *(["cpp/*/**/*.hpp"] if SHIPS_HEADERS else [])] for pkg in packages},
-    exclude_package_data={"": ["cpp/*/ext/*"]},
+    # Of a use case's C++ its model alone.
+    package_data={pkg: ["*.pyi", "py.typed", *(MODEL_HEADERS if SHIPS_HEADERS else [])] for pkg in packages},
     ext_modules=[extension(name) for name in selected_use_cases()]
     + ([modeling_extension()] if not wanted_names() or MODELING in wanted_names() else []),
     cmdclass={"build_ext": build_ext, "build_py": build_py_with_headers},

@@ -74,7 +74,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_compile_options(run_extension_test PRIVATE -Wall -Wextra)
 
         # Moves loaded into a running program: the test loads what these build. The third is the
-        # first with the id of other headers.
+        # first with the id of other headers. Their writes are checked, as optimaru.moves builds a
+        # library, and so are the test's own moves.
         add_library(move_library_levels MODULE tests/engine/move_library/levels_library.cpp)
         add_library(move_library_lines MODULE tests/engine/move_library/lines_library.cpp)
         add_library(move_library_other_headers MODULE
@@ -85,6 +86,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         foreach(library IN LISTS move_libraries)
             target_link_libraries(${library} PRIVATE optimaru)
             target_compile_options(${library} PRIVATE -Wall -Wextra)
+            target_compile_definitions(${library} PRIVATE OPTIMARU_CHECK_WRITES)
             set_target_properties(${library} PROPERTIES
                 CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
         endforeach()
@@ -92,6 +94,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         target_link_libraries(move_library_test PRIVATE
             optimaru Threads::Threads ${CMAKE_DL_LIBS})
         target_compile_options(move_library_test PRIVATE -Wall -Wextra)
+        target_compile_definitions(move_library_test PRIVATE OPTIMARU_CHECK_WRITES)
         add_dependencies(move_library_test ${move_libraries})
 
         # The step-by-step example of docs/extending-step-by-step.md: built and

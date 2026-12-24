@@ -69,7 +69,6 @@ public:
         active_ = editor_.score_checks() == ScoreChecks::Full ||
                   (library && first_.look(editor_.solution()));
         if (!active_) return;
-        editor_.check_writes(true);
         move_ = move.name();
         may_unassign_ = move.may_unassign();
         Snapshot::capture(before_, editor_.solution());
@@ -105,12 +104,6 @@ public:
         if (active_) require_unchanged("did not restore the solution in undo_last()");
     }
 
-    // The step is over: the writes of the next one are not the move's.
-    void end_step() {
-        if (active_) editor_.check_writes(false);
-        active_ = false;
-    }
-
 private:
     [[noreturn]] void broken(const std::string& what) const { broken_contract(move_, what); }
 
@@ -137,9 +130,9 @@ private:
     // As much is placed as was, each element once; what is pinned has not moved.
     void require_whole() {
         const Solution& solution = editor_.solution();
-        int placed = 0;     // how many more than before
-        int left_out = -1;  // one that was placed and is not
         if constexpr (Traits::shape == Shape::Assignment) {
+            int placed = 0;     // how many more than before
+            int left_out = -1;  // one that had a value and has none
             for (int e = 0; e < static_cast<int>(before_.variables.size()); ++e) {
                 const int was = before_.variables[static_cast<std::size_t>(e)];
                 const int is = Traits::value_of(solution, e);
@@ -150,27 +143,28 @@ private:
                 placed += (is >= 0) - (was >= 0);
                 if (is < 0) left_out = e;
             }
-            if (placed < 0 && !may_unassign_) {
-                broken("left entity " + std::to_string(left_out) + " without a value");
-            }
+            if (placed < 0 && !may_unassign_) broken("left " + left_entity_out(left_out));
         } else {
-            places_.assign(static_cast<std::size_t>(Traits::element_count(solution)), 0);
+            const int elements = Traits::element_count(solution);
+            places_.assign(static_cast<std::size_t>(elements), 0);
             for (int l = 0; l < Traits::list_count(solution); ++l) {
-                for (int p = 0; p < Traits::list_size(solution, l); ++p, ++placed) {
+                for (int p = 0; p < Traits::list_size(solution, l); ++p) {
                     const int x = Traits::element_at(solution, l, p);
+                    if (x < 0 || x >= elements) {
+                        broken("put " + no_such("element", x, elements) + " in list " +
+                               std::to_string(l));
+                    }
                     if (++places_[static_cast<std::size_t>(x)] > 1) {
                         broken("put element " + std::to_string(x) + " in two places");
                     }
                 }
             }
             for (const std::vector<int>& list : before_.lists) {
-                placed -= static_cast<int>(list.size());
                 for (int x : list) {
-                    if (places_[static_cast<std::size_t>(x)] == 0) left_out = x;
+                    if (places_[static_cast<std::size_t>(x)] == 0) {
+                        broken("left " + left_element_out(solution, x));
+                    }
                 }
-            }
-            if (placed < 0 && !may_unassign_) {
-                broken("left element " + std::to_string(left_out) + " out of every list");
             }
         }
     }

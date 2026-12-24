@@ -46,14 +46,40 @@ private:
     const Levels& levels_;
 };
 
-// A move that leaves an entity without a value: what no move may.
-class LeavesOut final : public optimaru::BatchMove<Levels> {
+// Three moves that do what none may: at once, or after so many steps without a fault.
+class LeavesOut final : public optimaru::MoveOperator<Levels> {
 public:
     const char* name() const override { return "leaves_out"; }
-    bool propose(const Levels&, std::mt19937_64&, std::vector<EntityChange>& changes) override {
-        changes.push_back({1, -1});
+    bool apply(OperatorContext<Levels>& ctx, std::mt19937_64&, std::vector<int>&) override {
+        ctx.editor.assign(1, -1);
         return true;
     }
+    void undo_last(OperatorContext<Levels>&) override {}
+};
+constexpr int kStepsWithoutFault = 30000;
+class ProposesTwice final : public optimaru::BatchMove<Levels> {
+public:
+    const char* name() const override { return "proposes_twice"; }
+    bool propose(const Levels& now, std::mt19937_64&, std::vector<EntityChange>& changes) override {
+        changes.push_back({0, now.value[0]});
+        if (++steps_ > kStepsWithoutFault) changes.push_back({0, 1});
+        return true;
+    }
+
+private:
+    int steps_ = 0;
+};
+class WritesPastTheEnd final : public optimaru::MoveOperator<Levels> {
+public:
+    const char* name() const override { return "writes_past_the_end"; }
+    bool apply(OperatorContext<Levels>& ctx, std::mt19937_64&, std::vector<int>&) override {
+        if (++steps_ > kStepsWithoutFault) ctx.editor.assign(0, ctx.editor.solution().values);
+        return false;
+    }
+    void undo_last(OperatorContext<Levels>&) override {}
+
+private:
+    int steps_ = 0;
 };
 
 class FirstEntities final : public optimaru::RuinOperator<Levels> {
@@ -93,8 +119,10 @@ extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long levels_library_count(int which) {
 }
 
 OPTIMARU_MOVE_LIBRARY(toy::Levels, moves, levels) {
-    if (std::getenv("LEVELS_LIBRARY_LEAVES_OUT")) {
-        moves.add_move_operator(std::make_unique<LeavesOut>());
+    if (const char* breaks = std::getenv("LEVELS_LIBRARY_BREAKS")) {
+        if (*breaks == 'l') moves.add_move_operator(std::make_unique<LeavesOut>());
+        if (*breaks == 'p') moves.add_move_operator(std::make_unique<ProposesTwice>());
+        if (*breaks == 'w') moves.add_move_operator(std::make_unique<WritesPastTheEnd>());
         return;
     }
     // The test's way to make the library fail.
@@ -108,7 +136,7 @@ OPTIMARU_MOVE_LIBRARY(toy::Levels, moves, levels) {
     moves.add_move_operator(std::make_unique<ToTarget>(levels), 3.0);
     moves.add_ruin_recreate_move("pair", std::make_unique<FirstEntities>(),
                                  std::make_unique<Greedy>(), optimaru::RuinSize::up_to(3));
-    if (moves.settings().run.seed == 77) {  // the settings are the engine's
+    if (std::getenv("LEVELS_LIBRARY_POOLS")) {
         moves.add_ruin_operator(std::make_unique<FirstEntities>());
         moves.add_repair_operator(std::make_unique<Greedy>());
     }

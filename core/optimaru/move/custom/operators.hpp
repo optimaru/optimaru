@@ -64,9 +64,10 @@ struct OperatorContext {
 //    anything: a use case's move then hands the step to a small move (a
 //    built-in strategy's step is skipped).
 //  - The plan stays as complete as it was: as many entities have a value, and
-//    as many elements are in a list, once each. Only a move that is about
-//    leaving some out, where the use case scores that, says so in
-//    may_unassign(). A pinned entity keeps its value.
+//    every element is in one list. Only a move that is about leaving entities
+//    out, where the use case scores that, says so in may_unassign(); elements
+//    that are left out have a list of their own where the use case has one
+//    (SolutionTraits' unassigned_list). A pinned entity keeps its value.
 //  - undo_last() exactly reverts the last successful apply(), and reads no
 //    score while it does. It is called at
 //    most once per apply, before any other call.
@@ -86,8 +87,9 @@ struct OperatorContext {
 //
 // ScoreChecks::Full checks every step of a caller's move against this contract
 // (move/custom/contract_check.hpp) and throws std::logic_error, by
-// broken_contract(), at the first promise it does not keep. The first steps of
-// a move library's moves are checked without it.
+// broken_contract(), at the first promise it does not keep. Without it the
+// first steps of a move library's moves are checked, and every write they make
+// (kChecksWrites).
 template <typename Solution>
 class MoveOperator {
 public:
@@ -98,16 +100,36 @@ public:
     virtual void undo_last(OperatorContext<Solution>& ctx) = 0;
     virtual bool previewed(Score& /*score*/) const { return false; }
     virtual void apply_previewed(OperatorContext<Solution>& /*ctx*/) {}
-    virtual bool may_unassign() const { return false; }
+    virtual bool may_unassign() const { return false; }  // assignment shape
     virtual void outcome(MoveOutcome /*outcome*/) {}
 };
 
-// Ends a solve whose moves are checked: the caller's move `name` (or its
-// repair: `kind`) did what none may, `what`.
-[[noreturn]] inline void broken_contract(const std::string& name, const std::string& what,
-                                         const char* kind = "move") {
-    throw std::logic_error(std::string("the ") + kind + " " + name + " broke its contract: it " +
-                           what);
+// For broken_contract(): an entity that had a value and an element that was in
+// a list, with where each may go instead.
+inline std::string left_entity_out(int entity) {
+    return "entity " + std::to_string(entity) +
+           " without a value (a move that is about leaving some out says so in may_unassign())";
+}
+template <typename Solution>
+std::string left_element_out(const Solution& solution, int element) {
+    const int pool = unassigned_list_of<SolutionTraits<Solution>>(solution);
+    return "element " + std::to_string(element) + " out of every list" +
+           (pool < 0 ? "" : " (list " + std::to_string(pool) + " is for what is left out)");
+}
+
+// Whether a move that lists its changes (BatchMove, ListBatchMove) answers for
+// the list before any of it is written: at every step of a move library's
+// moves, under ScoreChecks::Full anywhere else.
+template <typename Solution>
+bool checks_proposals(const Editor<Solution>& editor) {
+    return kChecksWrites || editor.score_checks() == ScoreChecks::Full;
+}
+
+// Sorts `ids` and returns one that is there twice, -1 when none is.
+inline int sort_and_find_twice(std::vector<int>& ids) {
+    std::sort(ids.begin(), ids.end());
+    const auto twice = std::adjacent_find(ids.begin(), ids.end());
+    return twice == ids.end() ? -1 : *twice;
 }
 
 // Refuses a weight no draw can use, by the name of the caller's move it is for.

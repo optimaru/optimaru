@@ -185,8 +185,10 @@ def build(
     debug). Name a library that you rebuild by its file (``build/libmine.a``) and not by ``-l``: what is
     in the file counts as part of the source.
 
-    Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, and ValueError
-    when the use case cannot be told from the source or another copy of the headers gets in the way.
+    Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, ValueError
+    when the use case cannot be told from the source or another copy of the headers gets in the
+    way, and RuntimeError when the headers are not the ones the installed optimaru was built from,
+    or when ``output`` names a library this process has loaded and that is another one now.
     """
     source = Path(source).expanduser()
     use_case = use_case or _use_case_of(source)
@@ -205,17 +207,19 @@ def build(
 def compile_flags(use_case: str) -> list[str]:
     """The compiler flags a move library of ``use_case`` needs, for a build system of your own.
 
-    The include directories and the id of the headers in them, which the engine compares with
-    its own. The library is a shared one, in C++17 or later, with hidden visibility
+    The include directories, the id of the headers in them, which the engine compares with its
+    own, and ``-DOPTIMARU_CHECK_WRITES``, with which a wrong index ends the solve with a message and
+    not the process. The library is a shared one, in C++17 or later, with hidden visibility
     (``-fvisibility=hidden -fvisibility-inlines-hidden``); `load` takes the result.
+
+    Raises RuntimeError when the headers are not the ones the installed optimaru was built from.
     """
     refuse_windows()
     built = dict(part.split("=", 1) for part in _config_of(use_case)._move_library_build().split(";"))
     engine, model = _include_directories(use_case)
-    flags = [f"-I{engine}", f"-I{model}"]
+    flags = [f"-I{engine}", f"-I{model}", "-DOPTIMARU_CHECK_WRITES"]
     if built["headers"] != "unset":
-        namespace = _MODELS[use_case][0].header.partition("/")[0]
-        found = headers_id(use_case, [engine / "optimaru", model / namespace])
+        found = headers_id(use_case, [engine / "optimaru", (model / _MODELS[use_case][0].header).parent])
         if found != built["headers"]:
             raise RuntimeError(
                 f"the C++ headers in {engine} and {model} are not the ones optimaru.{use_case} was built from: "
@@ -244,7 +248,8 @@ def _config_of(use_case: str) -> type:
 def _use_case_of(source: Path) -> str:
     """The use case whose model header ``source`` includes."""
     text = source.read_text(encoding="utf-8", errors="replace")
-    included = set(re.findall(r'^\s*#\s*include\s*["<](\w+)/', text, re.MULTILINE))
+    code = re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
+    included = set(re.findall(r'^\s*#\s*include\s*["<](\w+)/', code, re.MULTILINE))
     found = [name for name, models in _MODELS.items() if models[0].header.partition("/")[0] in included]
     if len(found) == 1:
         return found[0]

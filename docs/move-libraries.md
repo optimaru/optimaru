@@ -157,9 +157,8 @@ void undo_last(optimaru::OperatorContext<Solution>& ctx) override;  // puts back
 - **`ctx.editor.score()`** is the score of what is written so far.
 - **`undo_last()`** puts back exactly what `apply()` found. The engine calls it right after an
   `apply()` it does not keep.
-- **`ctx.element_list[e]` and `ctx.element_position[e]`** say where element `e` was before the move
-  (−1: in no list), and `ctx.nearby` has the elements near each one, where the use case has a
-  distance.
+- **`ctx.element_list[e]` and `ctx.element_position[e]`** say where element `e` was before the move,
+  and `ctx.nearby` has the elements near each one, where the use case has a distance.
 
 [Adding a move](extending.md#1-write-the-operator) has one written out.
 
@@ -167,10 +166,11 @@ void undo_last(optimaru::OperatorContext<Solution>& ctx) override;  // puts back
 
 - **It writes the decision only**: an entity's value or a list's elements, never another field of
   the solution.
-- **It leaves the plan as complete as it was.** An entity with a value keeps one, an element stays
-  in one list. In several use cases an entity without a value costs nothing, so a move that leaves
-  one out looks like an improvement and the search keeps it. A move that is about leaving something
+- **It leaves the plan as complete as it was.** An entity with a value keeps one, and every element
+  is in one list. In several use cases an entity without a value costs nothing, so a move that leaves
+  one out looks like an improvement and the search keeps it. A move that is about leaving entities
   out, where the use case scores that, says so: `bool may_unassign() const override { return true; }`.
+  Elements that nobody serves have [a list of their own](#what-a-move-works-on).
 - **It leaves pinned entities alone**, those for which
   `optimaru::entity_is_pinned<optimaru::SolutionTraits<Solution>>(solution, entity)` is true.
 - **`false` means nothing changed.**
@@ -181,27 +181,31 @@ one computes it from the values or the lists.
 
 ## Check it
 
-The first steps of a library's moves are checked in every solve, about a thousand of them on a problem
-with a thousand entities. A move that breaks a promise there ends the solve with an error that says which
-move and what it did:
+A library's moves are checked in every solve. In every step, whatever a move proposes or writes through the
+editor has to exist. In the first steps of every start, about a thousand of them on a problem with a thousand
+entities, the whole plan is also compared before and after the move. A move that breaks a promise ends the
+solve with an error that says which move and what it did:
 
 ```
-RuntimeError: the move trade broke its contract: it left entity 3 without a value
+RuntimeError: the move trade broke its contract: it proposed value 2 of 2 (numbered from 0) for entity 7
 ```
 
-`full_assert=True` checks every step, and the score too. Solve a small problem with it before you rely on
-a move:
+`full_assert=True` compares the whole plan in every step, and recomputes the score. Solve a small problem
+with it before you rely on a move:
 
 ```python
 config.custom_moves.library_share = 1.0  # every step a move of the library
 knapsack.solve(problem, config=config, full_assert=True)
 ```
 
-It is slow, so an ordinary solve checks nothing past the first steps: a move that breaks a promise there
-gives wrong results or ends the process.
+It is slow. An ordinary solve therefore does not notice, after the first steps, that a `MoveOperator` takes
+itself back wrongly or loses an element on the way, and returns a wrong result.
 
-To step through a move, build it without optimization, `moves.build(source, flags=["-O0", "-g",
-"-UNDEBUG"])`, and start Python under your debugger.
+What a move reads is not checked: an index past the end of a vector gives any number, or ends the process.
+The standard library can check it, and ends the process with the place then:
+`flags=["-D_GLIBCXX_ASSERTIONS"]` on Linux,
+`flags=["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG"]` on macOS. To step through a move, build it
+without optimization, `flags=["-O0", "-g", "-UNDEBUG"]`, and start Python under your debugger.
 
 ## How often it runs
 
@@ -299,10 +303,10 @@ machine. Any other refuses it with a message that says what differs, so ship it 
 for example by building it into the container image that installs optimaru. After an upgrade `build`
 compiles it again by itself.
 
-A build system of your own needs two things: `moves.compile_flags("vehicle_routing")`, the include
-directories and the id of the headers in them, and a shared library in C++17 or later with
-`-fvisibility=hidden -fvisibility-inlines-hidden`. The include directories are also what an editor wants
-for completion:
+A build system of your own needs two things: `moves.compile_flags("vehicle_routing")`, which are the include
+directories, the id of the headers in them and the switch for the checks of every write, and a shared
+library in C++17 or later with `-fvisibility=hidden -fvisibility-inlines-hidden`. The include directories
+are also what an editor wants for completion:
 
 ```sh
 python -c "from optimaru import moves; print(*moves.compile_flags('vehicle_routing'))"
@@ -362,8 +366,9 @@ A C++ move gives such a model a better step, not a faster one.
   carries a C++ runtime of its own.
 - **This machine only.** Libraries are not sent to the optimaru API (a solve there with one is refused;
   `optimaru.use_local()` solves here), and neither a JSON request nor the MCP server can name one.
-- **Headers only.** A move can call what a header defines. What a use case defines in its `.cpp` files,
-  such as its calculators, is not in reach, and the build ends with an undefined symbol.
+- **The engine and the model.** The package carries the headers of the engine and of each use case's model,
+  and a move can call what they define. A use case's constraints, calculators and own moves are not in it, nor
+  is what its model defines in a `.cpp` file: the build then ends with an undefined symbol.
 - **It is native code in your process**, with all its rights, and a crash in it ends the process: load what
   you trust.
 - **A library stays loaded until the process ends.** Building a changed source again gives a new library
@@ -382,6 +387,10 @@ settings.custom_moves.libraries.push_back(library());
 ```
 
 Program and library have to come from the same headers
-([`move_library.hpp`](../core/optimaru/move/custom/move_library.hpp)). Moves that live in the build itself
-are registered without a library: [Adding a move](extending.md#adding-a-move) for a use case's own,
+([`move_library.hpp`](../core/optimaru/move/custom/move_library.hpp)), and the library is compiled with
+`-DOPTIMARU_CHECK_WRITES` for the checks of every write. A `Solver` asks a library for its moves once, for
+the first problem it solves, and they may keep references to that one: another problem gets another `Solver`.
+
+Moves that live in the build itself are registered without a library:
+[Adding a move](extending.md#adding-a-move) for a use case's own,
 [A build's own moves](extending.md#a-builds-own-moves) for a build that adds to it.

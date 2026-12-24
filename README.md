@@ -480,7 +480,8 @@ optimaru/                          the Python package (pip install optimaru)
 ├── _api.py                        solving on the optimaru API: the key, the request, the job
 ├── moves.py                       move libraries: moves of the caller's own in C++, built and
 │                                  loaded into an installed optimaru
-├── _native.py, _headers.py        compiling and loading a C++ file; the id of the headers
+├── _native.py, _headers.py        compiling and loading a C++ file; the headers it is compiled
+│                                  against and their id
 ├── modeling/                      a problem of your own in Python (not a use case):
 │                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
 │                                  header-only modeling/ it compiles into optimaru.modeling._engine)
@@ -592,10 +593,10 @@ core/optimaru/
 │   │                             their new contents,
 │   │                             move_extension.hpp, moves a build adds,
 │   │                             move_library.hpp, moves built apart and
-│   │                             loaded, and contract_check.hpp, what is
-│   │                             checked of a caller's move: every step under
-│   │                             ScoreChecks::Full, a library's first ones
-│   │                             always
+│   │                             loaded, and contract_check.hpp, what a
+│   │                             caller's move promises, checked in every step
+│   │                             under ScoreChecks::Full and in the first
+│   │                             ones of a library's
 │   └── small/                    the ordinary small moves, one file each:
 │                                 change, swap, relocate, element swap, 2-opt,
 │                                 Or-opt, 2-opt*, CROSS-exchange; list_move, the
