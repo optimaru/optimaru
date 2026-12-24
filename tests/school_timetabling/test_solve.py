@@ -5,7 +5,7 @@ import time
 import pytest
 
 import optimaru.school_timetabling as st
-from optimaru.school_timetabling.models import SolveConfig
+from optimaru.school_timetabling.models import SolveConfig, TimetableProblemModel
 
 from .conftest import solve_dict
 
@@ -191,6 +191,36 @@ def test_weights_and_constraints_do_not_mix(problem):
         st.solve(
             st.convert_problem(problem).table, time_limit_seconds=0.1, config=cfg, constraints=st.get_constraints()
         )
+    with pytest.raises(ValueError, match="without constraints="):  # the problem model: the request's weights
+        st.solve(
+            TimetableProblemModel.model_validate(problem),
+            time_limit_seconds=0.1,
+            config=cfg,
+            constraints=st.get_constraints(),
+        )
+
+
+def test_solve_of_the_model_gives_changed_config_weights_to_the_requests_weights(problem, monkeypatch):
+    """`config.cost.weights` is a compiled object, which the JSON of a request cannot carry among its
+    solver parameters: the request `solve(model, config=...)` describes holds the weights that differ."""
+    described = []
+    monkeypatch.setattr(st, "solve_request", lambda request, constraints=None: described.append(request))
+    model = TimetableProblemModel.model_validate(problem)
+    cfg = st.SolverConfig()
+    st.solve(model, config=cfg)
+    cfg.cost.weights = st.ObjectiveWeights(teacher_gap_cost=2.5, class_gap_cost=0)
+    st.solve(model, config=cfg)
+    cfg.stop.step_limit = 50
+    st.solve(model, config=cfg)
+
+    changed = {"teacher_gap_cost": 2.5, "class_gap_cost": 0.0}
+    assert [(request.weights, request.solver_parameters) for request in described] == [
+        (None, {}),
+        (changed, {}),
+        (changed, {"stop": {"step_limit": 50}}),
+    ]
+    sent = described[-1].model_dump(mode="json")  # all of it is JSON now: the request reads back as itself
+    assert st.models.TimetableRequest.model_validate(sent).model_dump(mode="json") == sent
 
 
 def test_default_weights_go_with_constraints(problem):
