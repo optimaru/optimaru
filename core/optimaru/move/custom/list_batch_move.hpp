@@ -143,7 +143,8 @@ private:
             const std::string its_name = "element " + std::to_string(element);
             if (element == twice) broken(its_name + " in two places");
             if (!std::binary_search(held_.begin(), held_.end(), element)) {
-                broken(its_name + " and not the list that holds it");
+                broken(its_name + " and not " + holder_of(solution, element) +
+                       " (a move names every list that changes)");
             }
         }
         for (int element : held_) {
@@ -151,6 +152,16 @@ private:
                 broken("to leave " + left_element_out(solution, element));
             }
         }
+    }
+    static std::string holder_of(const Solution& solution, int element) {
+        for (int l = 0; l < Traits::list_count(solution); ++l) {
+            for (int p = 0; p < Traits::list_size(solution, l); ++p) {
+                if (Traits::element_at(solution, l, p) == element) {
+                    return "list " + std::to_string(l) + ", which holds it";
+                }
+            }
+        }
+        return "a list that holds it, since none does";
     }
     [[noreturn]] void broken(const std::string& what) const {
         broken_contract(this->name(), "proposed " + what);

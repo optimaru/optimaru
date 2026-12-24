@@ -66,8 +66,10 @@ struct RepairContext {
 // When ctx.stop_requested answers true, a repair finishes at once with
 // ctx.greedy.recreate(...) on what it has not placed yet: it never leaves a
 // ruined element unplaced. That every one is back and that the index was kept
-// is checked after every repair under ScoreChecks::Full, and after the first
-// ones without it (FirstLooks): std::logic_error, by broken_contract().
+// is checked after every repair under ScoreChecks::Full, and without it after
+// the first ones of a move library (FirstLooks): std::logic_error, by
+// broken_contract(). The repair of a paired move is not looked at by itself:
+// the move is, like every other (move/custom/contract_check.hpp).
 template <typename Solution>
 class RepairOperator {
 public:
@@ -75,6 +77,14 @@ public:
     virtual const char* name() const = 0;
     virtual void recreate(RepairContext<Solution>& ctx, std::vector<int> ruined,
                           std::mt19937_64& rng) = 0;
+};
+
+// A repair of the caller's; `library`: added by a move library
+// (move/custom/move_library.hpp).
+template <typename Solution>
+struct CustomRepair {
+    std::unique_ptr<RepairOperator<Solution>> op;
+    bool library;
 };
 
 // The repairs of one solve: the engine's greedy repair, then the caller's. With
@@ -87,9 +97,8 @@ class RepairPool {
 public:
     RepairPool(GreedyRepair<Solution>& greedy, ElementIndex<Solution>& index,
                const Neighborhoods& nearby, const RuinRecreateSettings& lns,
-               const std::vector<std::unique_ptr<RepairOperator<Solution>>>& custom)
-        : greedy_(greedy), index_(index), nearby_(nearby), lns_(lns) {
-        for (const auto& op : custom) custom_.push_back(op.get());
+               const std::vector<CustomRepair<Solution>>& custom)
+        : greedy_(greedy), index_(index), nearby_(nearby), lns_(lns), custom_(custom) {
         selector_ = make_selector();
     }
 
@@ -123,16 +132,17 @@ public:
             return;
         }
         RepairContext<Solution> ctx{editor, index_, nearby_, greedy_, stop_requested};
-        RepairOperator<Solution>& repair = *custom_[static_cast<std::size_t>(drawn - 1)];
-        editor.written_by(repair.name(), "repair");
-        if (editor.score_checks() != ScoreChecks::Full && !first_.look(editor.solution())) {
-            repair.recreate(ctx, std::move(ruined), rng);
+        const auto& [repair, library] = custom_[static_cast<std::size_t>(drawn - 1)];
+        editor.written_by(repair->name(), "repair");
+        if (editor.score_checks() != ScoreChecks::Full &&
+            !(library && first_.look(editor.solution()))) {
+            repair->recreate(ctx, std::move(ruined), rng);
             return;
         }
         const int given = static_cast<int>(ruined.size());
         const int placed = placed_count(editor.solution());
-        repair.recreate(ctx, std::move(ruined), rng);
-        require_contract(repair, editor.solution(), given,
+        repair->recreate(ctx, std::move(ruined), rng);
+        require_contract(*repair, editor.solution(), given,
                          placed_count(editor.solution()) - placed);
     }
 
@@ -184,7 +194,7 @@ private:
     ElementIndex<Solution>& index_;
     const Neighborhoods& nearby_;
     const RuinRecreateSettings& lns_;
-    std::vector<RepairOperator<Solution>*> custom_;
+    const std::vector<CustomRepair<Solution>>& custom_;
     FirstLooks first_;
     std::unique_ptr<OperatorSelectionScheme> selector_;
 };

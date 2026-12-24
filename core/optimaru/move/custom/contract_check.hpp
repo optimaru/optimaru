@@ -4,6 +4,7 @@
 #ifndef OPTIMARU_MOVE_CUSTOM_CONTRACT_CHECK_HPP
 #define OPTIMARU_MOVE_CUSTOM_CONTRACT_CHECK_HPP
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -49,7 +50,8 @@ private:
 // entity, changes the solution before it returns false or takes itself back
 // inexactly leaves the two equal: on a solution that is no longer the one the
 // search believes it has. That ends in a wrong answer or a crash far from the
-// move.
+// move. So does a write past the Editor, which the score would show only under
+// Full, and only if it can still be read.
 //
 // So the step loop (Solver::run) shows this class the solution around a move of
 // the caller, and the first broken promise throws std::logic_error with the
@@ -64,7 +66,8 @@ class MoveContractCheck {
 public:
     explicit MoveContractCheck(Editor<Solution>& editor) : editor_(editor) {}
 
-    // Just before apply(); `library`: the move is of a move library.
+    // Just before apply(), with the editor tracking the lists it touches;
+    // `library`: the move is of a move library.
     void before_apply(const MoveOperator<Solution>& move, bool library) {
         active_ = editor_.score_checks() == ScoreChecks::Full ||
                   (library && first_.look(editor_.solution()));
@@ -72,6 +75,7 @@ public:
         move_ = move.name();
         may_unassign_ = move.may_unassign();
         Snapshot::capture(before_, editor_.solution());
+        work_before_ = editor_.work();
     }
 
     // After apply() and, when it found a move, previewed(): a move that found
@@ -127,24 +131,43 @@ private:
         }
     }
 
-    // As much is placed as was, each element once; what is pinned has not moved.
+    // The editor knows of what has changed; as much is placed as was, each
+    // element once; what is pinned has not moved.
     void require_whole() {
         const Solution& solution = editor_.solution();
         if constexpr (Traits::shape == Shape::Assignment) {
+            std::uint64_t changed = 0;
             int placed = 0;     // how many more than before
             int left_out = -1;  // one that had a value and has none
             for (int e = 0; e < static_cast<int>(before_.variables.size()); ++e) {
                 const int was = before_.variables[static_cast<std::size_t>(e)];
                 const int is = Traits::value_of(solution, e);
                 if (is == was) continue;
+                ++changed;
                 if (entity_is_pinned<Traits>(solution, e)) {
                     broken("moved the pinned entity " + std::to_string(e));
                 }
                 placed += (is >= 0) - (was >= 0);
                 if (is < 0) left_out = e;
             }
+            // It has no record of the entities, but one of how much was written.
+            const std::uint64_t writes = editor_.work() - work_before_;
+            if (changed > writes) {
+                broken("wrote to the solution without ctx.editor (entities changed: " +
+                       std::to_string(changed) + ", writes through it: " + std::to_string(writes) +
+                       ")");
+            }
             if (placed < 0 && !may_unassign_) broken("left " + left_entity_out(left_out));
         } else {
+            const std::vector<int>& touched = editor_.touched_lists();
+            for (int l = 0; l < Traits::list_count(solution); ++l) {
+                if (std::find(touched.begin(), touched.end(), l) == touched.end() &&
+                    !Snapshot::same_list(solution, before_, l)) {
+                    broken("wrote to list " + std::to_string(l) +
+                           " without ctx.editor (a move that writes to a list itself does so "
+                           "between begin_list_edit() and end_list_edit())");
+                }
+            }
             const int elements = Traits::element_count(solution);
             places_.assign(static_cast<std::size_t>(elements), 0);
             for (int l = 0; l < Traits::list_count(solution); ++l) {
@@ -175,6 +198,7 @@ private:
     std::string move_;
     bool may_unassign_ = false;
     Snapshot before_;
+    std::uint64_t work_before_ = 0;
     std::vector<int> places_;  // sequence shape: element -> how many places hold it
 };
 

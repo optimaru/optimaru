@@ -44,7 +44,7 @@ _LINK = ("-shared",) if sys.platform == "darwin" else ("-shared", "-Wl,--no-unde
 _SUFFIX = ".dylib" if sys.platform == "darwin" else ".so"
 
 #: The preprocessor's note of where the next lines are from: ``# 1 "/home/me/my_moves.cpp" 2``.
-_MARKER = re.compile(r'^# \d+ "(.+?)"', re.MULTILINE)
+_MARKER = re.compile(r'^# \d+ "((?:[^"\\]|\\.)+)"', re.MULTILINE)
 
 #: What the loader says of a library that is in order, and what helps.
 _LOADER_HINTS = (
@@ -55,7 +55,7 @@ _LOADER_HINTS = (
     ),
     (
         "failed to map segment|Operation not permitted",
-        f"no program may run from that file system: name a directory on another one in ${CACHE_VARIABLE}",
+        f"no program may run from that file system, it seems: name a directory on another one in ${CACHE_VARIABLE}",
     ),
 )
 
@@ -107,11 +107,13 @@ def compile_library(
     command = [*driver, *_COMPILE]
     if sys.platform == "darwin":  # the architecture of this process, which may run translated
         command += ["-arch", platform.machine()]
-    text = _run(source, [*command, "-E", str(source), *flags])
-    _refuse_other_copies(set(_MARKER.findall(text)), headers)
+    # Without warnings (-w), which -Werror among the flags would make errors: nothing is linked here,
+    # so a library among them is unused. The build itself has them all.
+    text = _run(source, [*command, "-E", str(source), *flags, "-w"])
+    _refuse_other_copies(_files_in(text), headers)
     # The predefined macros tell apart what one command makes on two machines (-march=native) or
     # under two environments (macOS's deployment target).
-    macros = _run(source, [*command, *flags, "-dM", "-E", "-x", "c++", os.devnull])
+    macros = _run(source, [*command, *flags, "-w", "-dM", "-E", "-x", "c++", os.devnull])
     command += [*_LINK, str(source), *flags]
     digest = hashlib.sha256()
     for part in (*command, version, macros, text):
@@ -144,6 +146,16 @@ def _copy(library: Path, output: Path) -> None:
         os.replace(shutil.copyfile(library, Path(scratch, output.name)), output)
 
 
+def _files_in(preprocessed: str) -> set[str]:
+    """The files whose text is in ``preprocessed``.
+
+    Their names are C strings there: a quote has a backslash before it, and clang writes every byte
+    that is not ASCII as one and three digits.
+    """
+    names = set(_MARKER.findall(preprocessed))
+    return {os.fsdecode(name.encode().decode("unicode_escape").encode("latin-1")) for name in names}
+
+
 def _refuse_other_copies(files: Iterable[str], headers: Sequence[Path]) -> None:
     """Refuse the headers that ``files`` has from somewhere else than the directories ``headers``, which have them too."""
     homes = {inside.name: directory for directory in headers for inside in directory.iterdir() if inside.is_dir()}
@@ -154,7 +166,8 @@ def _refuse_other_copies(files: Iterable[str], headers: Sequence[Path]) -> None:
                 if own.is_file() and not own.samefile(file):
                     raise ValueError(
                         f"the source includes {file} in place of {own}, which this optimaru was built from: "
-                        "keep the source and its include directories away from other copies of the headers"
+                        "keep the source and its include directories away from other copies of the headers, or "
+                        "rename the file if it is a header of your own"
                     )
 
 
@@ -184,7 +197,11 @@ def _run(source: Path, command: list[str]) -> str:
 
 
 def _capture(command: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
+    """Run ``command``. A byte in what it prints that is not UTF-8 is kept as an escape, so two sources that
+    differ in one stay two."""
+    return subprocess.run(
+        command, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="backslashreplace"
+    )
 
 
 def _cache() -> Path:

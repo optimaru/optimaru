@@ -3745,7 +3745,7 @@ std::pair<std::size_t, std::size_t> operatorCounts(const optimaru::Settings& con
     optimaru::GreedyRepair<Solution> repair(index, nearby, config.ruin_recreate,
                                             config.unassigned_list);
     optimaru::RuinPool<Solution> ruins(config.ruin_recreate, custom);
-    const std::vector<std::unique_ptr<optimaru::RepairOperator<Solution>>> no_repairs;
+    const std::vector<optimaru::CustomRepair<Solution>> no_repairs;
     optimaru::RepairPool<Solution> repairs(repair, index, nearby, config.ruin_recreate, no_repairs);
     optimaru::BuiltinStrategies<Solution> strategies(config, nearby, index, repairs, ruins);
     return {ruins.operators().size(), strategies.size()};
@@ -3803,7 +3803,7 @@ void testCustomRepair() {
         optimaru::Neighborhoods nearby;
         optimaru::ElementIndex<TspSolution> index;
         optimaru::GreedyRepair<TspSolution> greedy(index, nearby, config.ruin_recreate);
-        const std::vector<std::unique_ptr<optimaru::RepairOperator<TspSolution>>> none;
+        const std::vector<optimaru::CustomRepair<TspSolution>> none;
         optimaru::RepairPool<TspSolution> pool(greedy, index, nearby, config.ruin_recreate, none);
         const std::mt19937_64 before = rng;
         check(pool.size() == 1 && pool.selector() == nullptr && pool.make_selector() == nullptr &&

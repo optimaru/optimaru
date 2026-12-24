@@ -419,7 +419,7 @@ def test_a_library_is_compiled_only_when_something_changed(tmp_path, compiler_ru
     changes = ["source", "header", "lines", "flag"]
     for change in changes:
         if change == "source":
-            source.write_text(text.replace('"trade"', '"trade2"'))
+            source.write_text(text.replace('"put_in_bundle"', '"put_in"'))
         elif change == "header":
             (tmp_path / "size.hpp").write_text("inline constexpr int kSize = 2;\n")
         elif change == "lines":  # a debugger shows them, and __LINE__ says them
@@ -440,7 +440,7 @@ def test_a_library_can_be_linked_with_another(tmp_path, compiler_runs):
         subprocess.run(["c++", "-fPIC", "-c", "-o", str(tmp_path / "given.o"), str(given)], check=True)
         archive.unlink(missing_ok=True)
         subprocess.run(["ar", "rcs", str(archive), str(tmp_path / "given.o")], check=True)
-        return _native.open_library(_native.compile_library(source, [str(archive)])).answer()
+        return _native.open_library(_native.compile_library(source, [str(archive), "-Werror"])).answer()
 
     assert (answer(7), answer(8), len(compiler_runs)) == (7, 8, 2)
 
@@ -464,14 +464,40 @@ def test_processes_that_build_the_same_source_at_once_all_get_it(tmp_path):
     assert [process.returncode for process in processes] == [0] * 4 and len(printed) == 1
 
 
-def test_other_copies_of_the_headers_are_refused(tmp_path):
+#: clang writes the second one into the preprocessor's output byte by byte.
+FOLDERS = pytest.mark.parametrize("folder", ['a "plain" one', "caf\u00e9"])
+
+
+@FOLDERS
+def test_the_headers_can_be_in_any_directory(tmp_path, folder):
+    headers = tmp_path / folder
+    (headers / "mine").mkdir(parents=True)
+    (headers / "mine" / "answer.hpp").write_text("inline constexpr int kAnswer = 42;\n")
+    source = tiny_library(tmp_path, body="return kAnswer;")
+    source.write_text(f'#include "mine/answer.hpp"\n{source.read_text()}')
+    library = _native.compile_library(source, [f"-I{headers}"], headers=[headers])
+    assert _native.open_library(library).answer() == 42
+
+
+def test_a_source_does_not_have_to_be_utf8(tmp_path):
+    """Two that differ in one byte are two libraries, also where that byte is no UTF-8."""
+    answers = []
+    for byte in (0xE8, 0xE9):
+        source = tiny_library(tmp_path, body='return static_cast<unsigned char>("?"[0]);')
+        source.write_bytes(source.read_bytes().replace(b"?", bytes([byte])))
+        answers.append(_native.open_library(_native.compile_library(source, [])).answer())
+    assert answers == [0xE8, 0xE9]
+
+
+@FOLDERS
+def test_other_copies_of_the_headers_are_refused(tmp_path, folder):
     """The library would claim the installed headers and be laid out by the copy."""
     use_case_module("knapsack")
-    source = tmp_path / "mine.cpp"
-    source.write_text(KNAPSACK_MOVES.read_text())
+    source = tmp_path / folder / "mine.cpp"
     model = moves._include_directories("knapsack")[1] / "ks" / "model"
-    copy_of_model = tmp_path / "ks" / "model"
+    copy_of_model = tmp_path / folder / "ks" / "model"
     shutil.copytree(model, copy_of_model)
+    source.write_text(KNAPSACK_MOVES.read_text())
     with pytest.raises(ValueError, match="the source includes .*ks/model/domain.hpp in place of .*ks/model/domain.hpp"):
         moves.build(source)
     # Angle brackets do not look beside the source.

@@ -33,7 +33,8 @@ namespace optimaru {
 // mutate the solution), the precomputed nearby lists (empty when no
 // search.nearby.distance is configured), and — for sequence solutions — the engine's
 // live element index (element_list[e] / element_position[e] = where element e
-// currently is; -1 = unassigned). The index is read-only for operators; the
+// currently is; -1 = in no list. What nobody serves is in the solution's
+// unassigned_list where it has one). The index is read-only for operators; the
 // engine resynchronizes it automatically after a custom move (the editor
 // records which lists were touched).
 template <typename Solution>
@@ -108,7 +109,8 @@ public:
 // a list, with where each may go instead.
 inline std::string left_entity_out(int entity) {
     return "entity " + std::to_string(entity) +
-           " without a value (a move that is about leaving some out says so in may_unassign())";
+           " without a value (a MoveOperator or BatchMove that is about leaving some out says so "
+           "in may_unassign())";
 }
 template <typename Solution>
 std::string left_element_out(const Solution& solution, int element) {

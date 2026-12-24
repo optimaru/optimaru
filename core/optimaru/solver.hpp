@@ -137,7 +137,7 @@ public:
     // pair any ruin with it. Without one, the search draws nothing for the repair and is unchanged.
     void add_repair_operator(std::unique_ptr<RepairOperator<Solution>> op) {
         if (!op) throw std::invalid_argument("add_repair_operator needs a repair");
-        repair_operators_.push_back(std::move(op));
+        repair_operators_.push_back({std::move(op), /*library=*/false});
     }
 
     // Replace the configured AcceptanceRule with a custom acceptor; called
@@ -186,20 +186,20 @@ public:
 
     // Solves in place; returns the best score found.
     Score solve(Solution& solution, Objective<Solution>& objective) {
-        // A build's own moves (move/custom/move_extension.hpp), then those of
-        // the caller's move libraries (move/custom/move_library.hpp), once per
-        // engine. A library that failed is asked again by the next solve,
-        // which would otherwise run without its moves and not say so.
+        // A build's own moves (move/custom/move_extension.hpp), once per engine.
         if (!extension_moves_added_) {
             extension_moves_added_ = true;
             MoveExtensions<Solution>::add_moves(*this, solution);
         }
+        check_move_table(config_);  // before the problem is touched
+        require_pinned_values<Traits>(solution);
+        // The moves of the caller's move libraries (move/custom/move_library.hpp),
+        // once per engine too. A library that failed is asked again by the next
+        // solve, which would otherwise run without its moves and not say so.
         const std::vector<const MoveLibrary*>& libraries = config_.custom_moves.libraries;
         for (; libraries_asked_ < libraries.size(); ++libraries_asked_) {
             add_library_moves(libraries[libraries_asked_], solution);
         }
-        check_move_table(config_);  // before the problem is touched
-        require_pinned_values<Traits>(solution);
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
         std::vector<std::unique_ptr<StopCriterion>> custom_stops;
         for (const auto& make : stop_criterion_factories_) custom_stops.push_back(make());
@@ -378,7 +378,7 @@ private:
     std::vector<SingleMove> single_moves_;  // add_move_operator
     std::vector<PairedMove> paired_moves_;  // add_ruin_recreate_move
     std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
-    std::vector<std::unique_ptr<RepairOperator<Solution>>> repair_operators_;
+    std::vector<CustomRepair<Solution>> repair_operators_;
     std::function<std::unique_ptr<Acceptor>(const Score&)> acceptor_factory_;
     ConstructionFn<Solution> construction_;
     std::vector<std::function<std::unique_ptr<StopCriterion>()>> stop_criterion_factories_;
@@ -393,7 +393,7 @@ private:
         for (auto& move : added.moves_) single_moves_.push_back({std::move(move), true});
         for (auto& pair : added.pairs_) paired_moves_.push_back({std::move(pair), true});
         for (auto& ruin : added.ruins_) ruin_operators_.push_back(std::move(ruin));
-        for (auto& repair : added.repairs_) repair_operators_.push_back(std::move(repair));
+        for (auto& repair : added.repairs_) repair_operators_.push_back({std::move(repair), true});
     }
 
     // The search: construction has run, `editor` holds its solution. Leaves
@@ -593,13 +593,13 @@ private:
                 // How it solves, 7: the candidate's score, incremental, or a
                 // preview of a move not applied yet (MoveMixSampler::sample).
                 editor.begin_trial();
+                editor.written_by(custom ? op->name() : nullptr);
                 if (op == nullptr) {
                     previewed = moves.sample(editor, rng, move, candidate_score, entry.kind);
                     entity_count = move.entity_count;
                 } else {
                     if (custom) {
                         editor.track_touched_lists();
-                        editor.written_by(op->name());
                         contract.before_apply(*op, entry.library);
                     }
                     custom_entities.clear();
@@ -621,6 +621,7 @@ private:
                         // touched) and the small move starts from a fresh one.
                         editor.end_trial(false);
                         editor.begin_trial();
+                        editor.written_by(nullptr);
                         op = nullptr;
                         learns = false;
                         applied = true;

@@ -72,11 +72,18 @@ inline bool scores_agree(const Score& incremental, const Score& full) {
            std::fabs(incremental.soft - full.soft) <= std::max(1e-6, 1e-12 * scale);
 }
 
+// `writer`: the caller's move or repair in whose step it showed, if it did in
+// one ("move my_move"). The objective is wrong then, or the writer has written
+// past the Editor, which the objective does not hear of.
 class ScoreMismatchError : public std::runtime_error {
 public:
-    ScoreMismatchError(const Score& incremental, const Score& full)
+    ScoreMismatchError(const Score& incremental, const Score& full, const std::string& writer = "")
         : std::runtime_error("Score corruption: incremental score " + incremental.str() +
-                             " != full recompute " + full.str()) {}
+                             " != full recompute " + full.str() +
+                             (writer.empty() ? ""
+                                             : " in a step of the " + writer +
+                                                       ", whose every write has to go through "
+                                                       "ctx.editor")) {}
 };
 
 }  // namespace optimaru

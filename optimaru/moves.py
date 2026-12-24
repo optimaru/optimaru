@@ -187,8 +187,7 @@ def build(
 
     Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, ValueError
     when the use case cannot be told from the source or another copy of the headers gets in the
-    way, and RuntimeError when the headers are not the ones the installed optimaru was built from,
-    or when ``output`` names a library this process has loaded and that is another one now.
+    way, and RuntimeError when the headers are not the ones the installed optimaru was built from.
     """
     source = Path(source).expanduser()
     use_case = use_case or _use_case_of(source)
@@ -208,9 +207,10 @@ def compile_flags(use_case: str) -> list[str]:
     """The compiler flags a move library of ``use_case`` needs, for a build system of your own.
 
     The include directories, the id of the headers in them, which the engine compares with its
-    own, and ``-DOPTIMARU_CHECK_WRITES``, with which a wrong index ends the solve with a message and
-    not the process. The library is a shared one, in C++17 or later, with hidden visibility
-    (``-fvisibility=hidden -fvisibility-inlines-hidden``); `load` takes the result.
+    own, ``-DOPTIMARU_CHECK_WRITES``, with which a wrong index ends the solve with a message and
+    not the process, and on Linux the layout of ``std::string``. The library is a shared one, in
+    C++17 or later, with hidden visibility (``-fvisibility=hidden -fvisibility-inlines-hidden``);
+    `load` takes the result.
 
     Raises RuntimeError when the headers are not the ones the installed optimaru was built from.
     """

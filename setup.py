@@ -68,8 +68,8 @@ def pybind11_extension(name, module, sources, tree, model):
     return Pybind11Extension(
         f"optimaru.{name}.{module}",
         sources=sources,
-        # A build directory that is kept (pip's, for an editable install) has an old extension:
-        # a changed header makes it anew, as a changed source does.
+        # A build directory that is kept (by an install or a wheel build from a checkout) has an old
+        # extension: a changed header makes it anew, as a changed source does.
         depends=[str(header.relative_to(HERE)) for root in (engine, tree) for header in sorted(root.rglob("*.hpp"))],
         include_dirs=[f"optimaru/{name}/cpp", ENGINE_INCLUDE],
         define_macros=[("OPTIMARU_HEADERS_ID", HEADERS["headers_id"](name, [engine, model]))],
@@ -102,6 +102,18 @@ def sources(name):
 def extension(name):
     files, tree = sources(name)
     return pybind11_extension(name, "_core", files, tree, f"{tree}/model")
+
+
+class build_ext_for_these_headers(build_ext):
+    """Builds an extension again that a kept build directory has for other headers: `depends` does
+    not see one that is gone."""
+
+    def build_extension(self, ext):
+        built = Path(self.get_ext_fullpath(ext.name))
+        headers_id = dict(ext.define_macros)["OPTIMARU_HEADERS_ID"]
+        if built.is_file() and headers_id.encode() not in built.read_bytes():
+            built.unlink()
+        super().build_extension(ext)
 
 
 class build_py_with_headers(build_py):
@@ -140,5 +152,5 @@ setuptools.setup(
     package_data={pkg: ["*.pyi", "py.typed", *(MODEL_HEADERS if SHIPS_HEADERS else [])] for pkg in packages},
     ext_modules=[extension(name) for name in selected_use_cases()]
     + ([modeling_extension()] if not wanted_names() or MODELING in wanted_names() else []),
-    cmdclass={"build_ext": build_ext, "build_py": build_py_with_headers},
+    cmdclass={"build_ext": build_ext_for_these_headers, "build_py": build_py_with_headers},
 )

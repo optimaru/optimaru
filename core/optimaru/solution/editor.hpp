@@ -105,10 +105,13 @@ public:
         close_list(list_index);
     }
 
+    // `last` included; `first` - 1 there is an empty segment, as of a list
+    // without elements.
     void reverse(int list_index, int first, int last) {
         if constexpr (kChecksWrites) {
-            check_position(list_index, first, 0);
-            check_position(list_index, last, 0);
+            const bool empty = last == first - 1;
+            check_position(list_index, first, empty ? 1 : 0);
+            if (!empty) check_position(list_index, last, 0);
         }
         open_list(list_index);
         Traits::reverse_segment(solution_, list_index, first, last);
@@ -153,7 +156,11 @@ public:
         if (mode_ == ScoreChecks::Full) {
             rebuild();
             Score full = objective_.score();
-            if (!scores_agree(incremental, full)) throw ScoreMismatchError(incremental, full);
+            if (!scores_agree(incremental, full)) {
+                throw ScoreMismatchError(
+                        incremental, full,
+                        writer_ == nullptr ? "" : std::string(writer_kind_) + " " + writer_);
+            }
         }
         return incremental;
     }
@@ -169,8 +176,9 @@ public:
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
 
-    // The caller's move (or repair) that is about to write: a write out of
-    // range is told with its name (kChecksWrites).
+    // The caller's move (or repair) that writes from here on, nullptr for the
+    // engine's own: a write out of range (kChecksWrites) and a score that does
+    // not agree with the solution (ScoreChecks::Full) are told with its name.
     void written_by(const char* name, const char* kind = "move") {
         writer_ = name;
         writer_kind_ = kind;
@@ -189,7 +197,8 @@ private:
     // kChecksWrites only.
     void check_index(const char* what, int index, int count, int first = 0) const {
         if (index >= first && index < count) return;
-        broken_contract(writer_, "wrote " + no_such(what, index, count), writer_kind_);
+        broken_contract(writer_ == nullptr ? "(built in)" : writer_,
+                        "wrote " + no_such(what, index, count), writer_kind_);
     }
     void check_assign(int entity_index, int value) const {
         check_index("entity", entity_index, Traits::entity_count(solution_));
@@ -211,7 +220,7 @@ private:
     Objective<Solution>& objective_;
     ScoreChecks mode_;
     bool track_touched_ = false;
-    const char* writer_ = "(built in)";
+    const char* writer_ = nullptr;
     const char* writer_kind_ = "move";
     std::uint64_t work_ = 0;
     std::vector<int> touched_lists_;

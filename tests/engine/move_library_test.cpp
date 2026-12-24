@@ -2,12 +2,13 @@
 // a running program, here with the platform's loader, from the libraries that CMake builds of
 // move_library/*.cpp and names on the command line:
 //   (a) every engine asks a library for its moves once, before its first solve, whatever the
-//       number of starts, with that engine's settings and solution; the moves search; a solve
-//       that ends destroys them
+//       number of starts, with the solution it is about to solve; the moves search, live as long
+//       as the engine and end with it
 //   (b) the library share: that part of all steps, the rest drawn as without a library; 0 and 1;
 //       with no library nothing is set aside
 //   (c) a library built from other headers, for another solution type, with another layout or on
-//       another runtime is refused before it is called, by solve() and by solve_multistart()
+//       another runtime is refused before it is called, by solve() and by solve_multistart(); so
+//       are settings no solve can use
 //   (d) what a library throws reaches the caller of the solve as the same kind of error, and the
 //       engine has none of its moves
 //   (e) the sequence shape, and a move that only names lists and what they hold (ListBatchMove)
@@ -16,8 +17,8 @@
 //       its own
 //   (g) in a build with OPTIMARU_CHECK_WRITES, as this one and every library are, a write out of
 //       range throws before anything is written
-//   (h) and without Full a library's moves: their first steps, everything they propose and every
-//       write
+//   (h) and without Full a library's moves and repairs: their first steps, everything they propose
+//       and every write
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -425,6 +426,14 @@ void test_refusals(const Loaded& levels, const Loaded& other_headers) {
                   "(for toy::Levels) cannot be used: this solve searches a toy::Lines");
     check_message(refusal<Lines, LinesObjective>(levels.library, some_lines(), 3),
                   "another solution type");
+    Settings settings = steps(10);
+    settings.custom_moves.libraries = {levels.library};
+    settings.custom_moves.share = std::nan("");
+    Levels solution = some_levels();
+    LevelsObjective objective;
+    check_message(message_of<std::invalid_argument>(
+                          [&] { Solver<Levels>(settings).solve(solution, objective); }),
+                  "custom_moves.share must be a finite number");
     check(levels.count(kEngines) == engines, "a refused library is never called");
 
     // One that was really built from other headers (its OPTIMARU_HEADERS_ID).
@@ -591,7 +600,7 @@ private:
     std::vector<EntityChange> changes_;
 };
 
-template <typename Objective, typename Solution>
+template <typename Objective, typename Solution, typename Expected = std::logic_error>
 std::string solve_with(std::unique_ptr<MoveOperator<Solution>> move, Solution solution) {
     Settings settings = steps(50);
     settings.run.score_checks = ScoreChecks::Full;
@@ -600,7 +609,7 @@ std::string solve_with(std::unique_ptr<MoveOperator<Solution>> move, Solution so
     Solver<Solution> solver(settings);
     solver.add_move_operator(std::move(move), 1e9);
     Objective objective;
-    return message_of<std::logic_error>([&] { solver.solve(solution, objective); });
+    return message_of<Expected>([&] { solver.solve(solution, objective); });
 }
 
 template <typename Solution, typename Objective>
@@ -719,8 +728,8 @@ void test_contract() {
         contract.before_apply(move, false);
         editor.assign(0, -1);
         check_message(message_of<std::logic_error>([&] { contract.after_apply(true, false); }),
-                      "it left entity 0 without a value (a move that is about leaving some out "
-                      "says so in may_unassign())");
+                      "it left entity 0 without a value (a MoveOperator or BatchMove that is "
+                      "about leaving some out says so in may_unassign())");
     }
     check_message(levels([](LevelsMove& m) {
                       m.on_apply = [](auto& ctx) {
@@ -781,7 +790,8 @@ void test_contract() {
     check_message(proposes_lists({{1, {3, 5}}}), "proposed to leave element 4 out of every list");
     check_message(proposes_lists({{1, {3, 4, 5, 4}}}), "proposed element 4 in two places");
     check_message(proposes_lists({{0, {0, 1, 2, 4}}}),
-                  "proposed element 4 and not the list that holds it");
+                  "proposed element 4 and not list 1, which holds it (a move names every list "
+                  "that changes)");
     check_message(proposes_lists({{0, {0, 1}}, {1, {3, 4, 5, 1}}}),
                   "proposed element 1 in two places");
 
@@ -810,6 +820,7 @@ void test_contract() {
                   "put element 2 in two places");
     check_message(lines([](LinesMove& m) {
                       m.on_apply = [](auto& ctx) {
+                          ctx.editor.reverse(0, 0, 1);
                           ctx.editor.solution().lists[0][2] = 6;
                           return true;
                       };
@@ -832,6 +843,53 @@ void test_contract() {
                       };
                   }),
                   "did not restore the solution in undo_last() (list 0 differs)");
+
+    // Past the editor: which list, and of the entities how many. Where the editor has as many
+    // writes as there are changes, the score shows it, with the move's name.
+    check_message(lines([](LinesMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.reverse(0, 0, 2);
+                          std::swap(ctx.editor.solution().lists[1][0],
+                                    ctx.editor.solution().lists[1][2]);
+                          return true;
+                      };
+                  }),
+                  "it wrote to list 1 without ctx.editor (a move that writes to a list itself does "
+                  "so between begin_list_edit() and end_list_edit())");
+    check_message(levels([](LevelsMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.assign(0, 5);
+                          ctx.editor.solution().value[1] = 5;
+                          return true;
+                      };
+                  }),
+                  "it wrote to the solution without ctx.editor (entities changed: 2, writes "
+                  "through it: 1)");
+    const auto score_shows = [&](const std::function<void(LevelsMove&)>& script) {
+        auto move = std::make_unique<LevelsMove>();
+        script(*move);
+        return solve_with<LevelsObjective, Levels, optimaru::ScoreMismatchError>(std::move(move),
+                                                                                 four);
+    };
+    const std::string named =
+            "in a step of the move scripted, whose every write has to go through ctx.editor";
+    check_message(score_shows([](LevelsMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.assign(0, 5);
+                          ctx.editor.assign(0, 6);
+                          ctx.editor.solution().value[1] = 5;
+                          return true;
+                      };
+                  }),
+                  named);
+    check_message(score_shows([](LevelsMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.assign(0, 5);
+                          return true;
+                      };
+                      m.on_undo = [](auto& ctx) { ctx.editor.solution().value[0] = 4; };
+                  }),
+                  named);
 
     // A repair in the engine's pools puts back all it got, through the index.
     const auto repairs_levels = [&](ScriptedRepair<Levels>::Script script) {
@@ -889,6 +947,7 @@ void test_contract() {
     check_message(lines_write([](auto& e) { e.insert(0, 4, 1); }), "it wrote position 4 of 4");
     check_message(lines_write([](auto& e) { e.insert(0, 0, 6); }), "it wrote element 6 of 6");
     check_message(lines_write([](auto& e) { e.reverse(0, 1, 3); }), "it wrote position 3 of 3");
+    check_message(lines_write([](auto& e) { e.reverse(0, 0, -2); }), "it wrote position -2 of 3");
     check_message(lines_write([](auto& e) { e.begin_list_edit(-1); }), "it wrote list -1 of 2");
     check_message(lines_write([](auto& e) {
                       e.begin_list_edit(0);
@@ -900,6 +959,22 @@ void test_contract() {
                       for (int e : ruined) ctx.editor.assign(e, 9);
                   }),
                   "the repair scripted_repair broke its contract: it wrote value 9 of 9");
+
+    // The solution is what it was, and what is in range goes through, an empty segment too.
+    Levels values = some_levels();
+    LevelsObjective value_costs;
+    optimaru::Editor<Levels> value_editor(values, value_costs);
+    const std::vector<int> value_before = values.value;
+    message_of<std::logic_error>([&] { value_editor.assign(0, values.values); });
+    check(values.value == value_before, "a refused value is not written");
+    Lines lines_now = some_lines();
+    lines_now.lists.emplace_back();
+    LinesObjective line_costs;
+    optimaru::Editor<Lines> line_editor(lines_now, line_costs);
+    const auto lists_before = lines_now.lists;
+    message_of<std::logic_error>([&] { line_editor.insert(0, 0, 99); });
+    line_editor.reverse(static_cast<int>(lists_before.size()) - 1, 0, -1);
+    check(lines_now.lists == lists_before, "nor is an element, and an empty list can be reversed");
 }
 
 // --- (h) a library's moves without ScoreChecks::Full -------------------------
@@ -911,6 +986,7 @@ void test_library_checks(const Loaded& levels) {
         settings.run.score_checks = checks;
         settings.custom_moves.libraries = {levels.library};
         settings.custom_moves.library_share = 1.0;
+        settings.strategies.ruin_recreate_weight = 1.0;  // for its repair, which is no move
         Solver<Levels> solver(settings);
         Levels solution = some_levels();
         LevelsObjective objective;
@@ -922,6 +998,8 @@ void test_library_checks(const Loaded& levels) {
     for (ScoreChecks checks : {ScoreChecks::Off, ScoreChecks::Full}) {
         check_message(breaks("leaves out", checks),
                       "the move leaves_out broke its contract: it left entity 1 without a value");
+        check_message(breaks("repairs nothing", checks),
+                      "the repair puts_nothing_back broke its contract: it got ");
     }
     // What a library's move proposes and writes is looked at in every step, also long after the
     // first ones, whose looks at the whole solution are over by then.
@@ -930,8 +1008,8 @@ void test_library_checks(const Loaded& levels) {
     check_message(breaks("writes past the end", ScoreChecks::Off),
                   "the move writes_past_the_end broke its contract: it wrote value 50 of 50");
 
-    // How long the first steps are: until a million variables have been looked at. Only a
-    // library's moves.
+    // How long the first steps are: until a million variables have been looked at. Not the moves
+    // and repairs that the program itself adds.
     Levels solution = some_levels(999);
     LevelsObjective objective;
     optimaru::Editor<Levels> editor(solution, objective);
@@ -950,15 +1028,15 @@ void test_library_checks(const Loaded& levels) {
     for (int step = 0; step < 1500; ++step) checked += looked(contract, true);
     check(checked == 1000, "the first thousand steps on a thousand variables");
     optimaru::MoveContractCheck<Levels> own(editor);
-    check(!looked(own, false), "not the moves of the use case");
-
-    // A repair in the engine's pools, the same way.
+    check(!looked(own, false), "not the moves of the program");
     Settings settings = steps(50);
     settings.strategies.ruin_recreate_weight = 1.0;
     Solver<Levels> solver(settings);
-    solver.add_repair_operator(std::make_unique<ScriptedRepair<Levels>>([](auto&, const auto&) {}));
-    check_message(message_of<std::logic_error>([&] { solver.solve(solution, objective); }),
-                  "the repair scripted_repair broke its contract: it got ");
+    int repairs = 0;
+    solver.add_repair_operator(std::make_unique<ScriptedRepair<Levels>>(
+            [&](auto&, const auto&) { ++repairs; }));  // puts nothing back
+    solver.solve(solution, objective);
+    check(repairs > 0, "not its repairs");
 }
 
 }  // namespace

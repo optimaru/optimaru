@@ -227,7 +227,9 @@ group (`config.moves.swap_weight`, for one); the strategies' shares are in the
 `strategies` group. If a reweighting gets you what you need, stop
 there. Where entities conflict pairwise on equal values (a timeslot, a round, a bed, a
 colour), the engine also has a ready-made move that is drawn only where a use case
-registers it: [A Kempe chain move](#a-kempe-chain-move). Write a domain move when the step
+registers it: [A Kempe chain move](#a-kempe-chain-move). A use case has moves of its own too, switched in the
+`custom_moves` group: employee scheduling already exchanges what two employees work over up to three days
+(`employee_window`). Write a domain move when the step
 you want can't be expressed as one of these moves, for example "empty the lightest bin" (bin packing) or "close a
 station" (assembly-line balancing).
 
@@ -336,8 +338,10 @@ and on the plan's completeness to keep, and must not propose a pinned entity):
 
 - **Write only through `ctx.editor`.** Use `assign(entity, value)` for the
   assignment shape, and `remove(list, position)`, `insert(list, position,
-  element)` and `reverse(list, first, last)` for the sequence shape. The editor
-  keeps the incremental score right. A direct write leaves the score stale.
+  element)` and `reverse(list, first, last)` for the sequence shape, or write to a list
+  directly between `begin_list_edit(list)` and `end_list_edit(list)`. The editor
+  keeps the incremental score right. Any other direct write leaves the score stale;
+  `ScoreChecks::Full` reports one with the move's name.
 - **Group a multi-write move.** Wrap it in `ctx.editor.begin_batch()` …
   `end_batch()`, as `EmptyBinMove` does, so the objective scores it as one change.
 - **Undo exactly.** `undo_last()` is called at most once per `apply()`, before
@@ -357,7 +361,8 @@ and on the plan's completeness to keep, and must not propose a pinned entity):
   move adapts something of its own.
 
 For the sequence shape, `ctx.element_list[e]` and `ctx.element_position[e]` tell
-you where element `e` currently is (`-1` = unassigned), and `ctx.nearby` holds
+you where element `e` currently is (`-1` = in no list; what nobody serves is in the
+`unassigned_list`), and `ctx.nearby` holds
 the k-nearest-neighbour lists when the use case configures
 `settings.selection.nearby.distance` (or `.position`, one number per entity, when the
 distance is the difference of two numbers such as start times: the same lists, built without
@@ -555,7 +560,7 @@ kick) draws a ruin and a repair and credits both with the outcome: any ruin, the
 or route ruin included, can be paired with it. The caller undoes a rejected ruin and recreate,
 so a repair keeps no undo log; when `ctx.stop_requested` answers true it finishes with
 `ctx.greedy.recreate(...)` on what it has not placed, never leaving a ruined element out. A solve
-with `ScoreChecks::Full` checks that, and that the index was kept, after every custom repair.
+with `ScoreChecks::Full` checks that, and that the index was kept, after every custom repair it draws.
 Without a custom repair nothing is drawn for the repair and the search is unchanged. Like
 custom moves and ruins, a repair registered on a solver is that solver's: `solve_multistart`
 does not copy it to its starts. Register it on each start's solver (a use case on
@@ -1033,10 +1038,11 @@ engine.add_ruin_recreate_move("myStrings",
 Each time the move table draws it, the ruin picks a set, the repair puts it back, the engine
 scores the result and the acceptor rules on it like on any move; a rejected one is undone from a
 snapshot, so neither operator keeps an undo log. `weight` is its part of the table as for
-`add_move_operator`: a pair is drawn within `config.custom_moves.share` with the other moves of
-the caller (a share of 0 turns it off with them; `strategies.ruin_recreate_weight` is the built-in
-move's and does not govern it), and the paired moves come after the `add_move_operator` ones, in
-the order they were registered. The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as
+`add_move_operator`: a pair is drawn within `config.custom_moves.share`, or `library_share` in a
+[move library](move-libraries.md), with the other moves of the caller (a share of 0 turns it off
+with them; `strategies.ruin_recreate_weight` is the built-in move's and does not govern it), and
+the paired moves come after the `add_move_operator` ones, in the order they were registered.
+The size is `RuinSize::up_to(n)`, a count drawn from 1 to `n` as
 the built-in destroy-repair move draws its own, or `RuinSize::mean(m)`, `m` removed on average
 with the spread left to the ruin: `RuinOperator::select_ruin_set_of_mean` draws a count from 1 to
 `2m - 1` by default (`2m` rounded to a whole number, so the average is `m` to the nearest half),
@@ -1125,7 +1131,8 @@ point; `tests/test_layout.py` keeps the include in every use case's solver file.
 
 A wheel carries the headers of the engine and of the use cases' models, which
 [move libraries](move-libraries.md) are compiled against (`optimaru/_headers.py` lists them), but no
-`ext/` directory: what a build adds there does not go out with it.
+`ext/` directory: what a build adds there does not go out with it. A library that includes another header
+of a checkout, a use case's constraints for one, builds in that checkout only.
 
 Builds of 0.18.1 and earlier defined `<ns>::ext::register_moves(engine, config, problem)`, which
 the use case's solver called. Nothing calls it any more and a header that still defines it

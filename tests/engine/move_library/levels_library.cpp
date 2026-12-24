@@ -46,7 +46,7 @@ private:
     const Levels& levels_;
 };
 
-// Three moves that do what none may: at once, or after so many steps without a fault.
+// Three moves and a repair that do what none may: at once, or after so many steps without a fault.
 class LeavesOut final : public optimaru::MoveOperator<Levels> {
 public:
     const char* name() const override { return "leaves_out"; }
@@ -80,6 +80,12 @@ public:
 
 private:
     int steps_ = 0;
+};
+
+class PutsNothingBack final : public optimaru::RepairOperator<Levels> {
+public:
+    const char* name() const override { return "puts_nothing_back"; }
+    void recreate(RepairContext<Levels>&, std::vector<int>, std::mt19937_64&) override {}
 };
 
 class FirstEntities final : public optimaru::RuinOperator<Levels> {
@@ -123,6 +129,7 @@ OPTIMARU_MOVE_LIBRARY(toy::Levels, moves, levels) {
         if (*breaks == 'l') moves.add_move_operator(std::make_unique<LeavesOut>());
         if (*breaks == 'p') moves.add_move_operator(std::make_unique<ProposesTwice>());
         if (*breaks == 'w') moves.add_move_operator(std::make_unique<WritesPastTheEnd>());
+        if (*breaks == 'r') moves.add_repair_operator(std::make_unique<PutsNothingBack>());
         return;
     }
     // The test's way to make the library fail.
