@@ -48,6 +48,13 @@ public:
     virtual void rebuild(Solution& solution) = 0;
     virtual Score score() = 0;
 
+    // For the checks only, never the search: as of the last rebuild(), the summed
+    // magnitudes of the contributions in Score::soft (a medium one folded),
+    // which bounds what adding them in another order can change (scores_agree).
+    // The default, 0, says that nothing rounds; so may an objective whose
+    // contributions are whole numbers.
+    virtual double soft_magnitude() const { return 0.0; }
+
     // assignment-variable hooks.
     virtual void before_assign(int /*entity_index*/) {}
     virtual void after_assign(int /*entity_index*/) {}

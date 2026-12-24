@@ -2,7 +2,7 @@
 
 import pytest
 
-from optimaru.bed_allocation import disruption, solve
+from optimaru.bed_allocation import constraint_costs, disruption, solve
 from optimaru.bed_allocation.constraints import DisruptionCost, get_constraints
 from optimaru.bed_allocation.demo import generate_demo_data
 
@@ -44,3 +44,16 @@ def test_a_heavy_disruption_cost_keeps_the_reference_beds_of_a_grown_plan(as_dic
     kept = solve(grown, time_limit_seconds=0.5, random_seed=2, constraints=picks)
     assert _moved(kept, reference) == []
     assert disruption(kept, reference).changed == 0
+
+
+def test_a_stay_without_a_bed_in_a_compiled_reference_never_counts():
+    solved = solve(generate_demo_data(), time_limit_seconds=0.2, random_seed=1)
+    plan, reference = solved.to_core(), solved.to_core()
+    assert plan.stays[0].bed >= 0
+    reference.stays[0].bed = len(reference.beds)  # "no bed" as the engine writes it
+
+    def cost(now, earlier):
+        return constraint_costs(now, constraints=[DisruptionCost(reference=earlier)])["disruption_cost"]["costs"]
+
+    assert sum(cost(plan, reference)) == 0  # it got a bed: nothing was taken from it
+    assert sum(cost(reference, plan)) == 1  # it lost its bed

@@ -102,6 +102,31 @@ inline int unassigned_list_of(const Solution& solution) {
 }
 
 // ---------------------------------------------------------------------------
+// Unassigned value (assignment shape, optional)
+// ---------------------------------------------------------------------------
+// Traits MAY declare `static int unassigned_value(const Solution&)`: the value
+// that stands for "left without one" (bed allocation's "no bed"), where a use
+// case keeps that choice inside the value range. unassigned_value_of returns
+// it, or -1, no entity's value, without the hook.
+namespace detail {
+template <class T, class S, class = void>
+struct has_unassigned_value : std::false_type {};
+template <class T, class S>
+struct has_unassigned_value<T, S,
+                            std::void_t<decltype(T::unassigned_value(std::declval<const S&>()))>>
+    : std::true_type {};
+}  // namespace detail
+
+template <class Traits, class Solution>
+inline int unassigned_value_of(const Solution& solution) {
+    if constexpr (detail::has_unassigned_value<Traits, Solution>::value) {
+        return Traits::unassigned_value(solution);
+    } else {
+        return -1;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Alike lists (sequence shape, optional)
 // ---------------------------------------------------------------------------
 // Traits MAY declare `static bool lists_alike(const Solution&, int a, int b)`: true when lists a

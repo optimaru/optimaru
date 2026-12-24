@@ -205,6 +205,50 @@ void verifyByHand() {
     std::printf("\n");
 }
 
+// Bed allocation's way to leave an entity out: a value of its own, the last one.
+struct Beds {
+    int beds = 0;
+    std::vector<int> bed;
+};
+
+}  // namespace
+
+template <>
+struct optimaru::SolutionTraits<Beds> {
+    static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;
+    static int entity_count(const Beds& s) { return static_cast<int>(s.bed.size()); }
+    static int value_count(const Beds& s) { return s.beds + 1; }
+    static int unassigned_value(const Beds& s) { return s.beds; }
+    static int value_of(const Beds& s, int e) { return s.bed[static_cast<std::size_t>(e)]; }
+    static void assign(Beds& s, int e, int value) { s.bed[static_cast<std::size_t>(e)] = value; }
+};
+
+namespace {
+
+void verifyUnassignedValue() {
+    std::printf("== An unassigned value in the reference ==\n");
+    const Beds earlier{2, {0, 2, 1, -1}};  // entity 1 without a bed, entity 3 not decided
+    const Beds now{2, {2, 0, 1, 1}};
+    for (const bool plain : {false, true}) {
+        DisruptionCost<Beds> cost(plain ? DisruptionReference::of_values(earlier.bed)
+                                        : DisruptionReference::of(earlier));
+        cost.on_reset(now);
+        check(cost.cost(now, 0, {1}) == 1.0 && cost.cost(now, 1, {2, 3}) == 0.0,
+              "an entity that lost its bed costs 1, at the bed it left");
+        check(cost.cost(now, 2, {0}) == 0.0 && cost.delta_cost(now, 2, {}, 1) == 0.0,
+              "an entity the reference leaves without a bed had nothing to keep");
+    }
+    bool refused = false;
+    try {
+        DisruptionCost<Beds> cost(DisruptionReference::of(Beds{3, {2, 0, 1, 3}}));
+        cost.on_reset(now);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a bed of a larger problem is not taken for this one's unassigned value");
+    std::printf("\n");
+}
+
 void verifyAssignment() {
     std::printf("== (b) Assignment shape ==\n");
     Tasks base = randomTasks(40, 6, 11);
@@ -390,6 +434,7 @@ void verifyMismatch() {
 
 int main() {
     verifyByHand();
+    verifyUnassignedValue();
     verifyAssignment();
     verifySequence();
     verifyMismatch();

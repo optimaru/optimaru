@@ -163,6 +163,7 @@ def _compiled(extra=None):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_the_solver_parameters_a_guide_shows_are_settings_of_its_use_case(use_case):
+    """The ones its text shows in backticks; a code block is not read."""
     from optimaru._config import set_nested
 
     guide = Path(__file__).parent.parent / "docs" / "use-cases" / use_case.replace("_", "-") / "python.md"

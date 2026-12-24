@@ -580,9 +580,9 @@ def test_settings_are_written_by_their_group():
     """`config.stop.step_limit`, never the compiled field's name (`SolverConfig.step_count_limit`): a
     SolverConfig refuses that, so a reader who copies it gets an AttributeError."""
     flat = "|".join(sorted(_config.FIELDS.keys() - set(_config.GROUPS)))
-    written = re.compile(rf"SolverConfig(?:\(\))?\.(?:{flat})\b")
+    written = re.compile(rf"\b(?:SolverConfig(?:\(\))?|config)\.(?:{flat})\b")
     files = [ROOT / "README.md", *(ROOT / "docs").rglob("*.md"), *(ROOT / "examples").rglob("*.ipynb")]
     files += (ROOT / "optimaru").rglob("*.py")
     files += (ROOT / "optimaru").rglob("*.pyi")
     hits = {f"{path.relative_to(ROOT)}: {hit}" for path in files for hit in written.findall(path.read_text("utf-8"))}
-    assert not hits
+    assert sorted(hits) == [], "a flat field name: write <group>.<name> (FIELDS in optimaru/_config.py)"

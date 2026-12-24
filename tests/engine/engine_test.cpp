@@ -1708,6 +1708,10 @@ void testScoresAgree() {
     check(scores_agree({0, -12.0000004}, {0, -12.0}), "small scores: within 1e-6 agree");
     check(!scores_agree({0, -12.00001}, {0, -12.0}), "small scores: 1e-5 does not");
     check(!scores_agree({1, -12.0}, {0, -12.0}), "hard levels must be equal");
+    // +200.1 and -200.1 medium, folded by 1e9, next to a total of 0.
+    check(scores_agree({0, 0.000057}, {0, 0.0}, 400.2e9),
+          "a residue of large contributions that cancel agrees");
+    check(!scores_agree({0, 1.0}, {0, 0.0}, 400.2e9), "a soft unit next to them does not");
 
     using optimaru::improves;
     check(!improves({0, -69260.76 + 1.5e-11}, {0, -69260.76}), "rounding noise is no improvement");
