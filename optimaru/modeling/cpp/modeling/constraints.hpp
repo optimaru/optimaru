@@ -89,7 +89,9 @@ struct UnassignedConstraint final : optimaru::UnitConstraint<Solution> {
         for (int e : members) sum += penalties_[static_cast<std::size_t>(e)];
         return sum;
     }
-    bool supports_delta() const override { return true; }
+    // One penalty per member, whoever else is left out: the objective prices a
+    // move by it without making the move.
+    bool sums_member_facts() const override { return true; }
     double delta_cost(const Solution& /*solution*/, int /*unit*/,
                       const std::vector<int>& /*members*/, int entity) const override {
         return penalties_[static_cast<std::size_t>(entity)];

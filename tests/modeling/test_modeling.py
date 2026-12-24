@@ -376,3 +376,31 @@ def test_a_unit_scenario_constraint_reports_its_scope():
     model.constraint(lambda r, el, s: s * len(el), name="load", risk=om.worst_case())
     costs = om.constraint_costs(model, [[0], [1]])["load"]
     assert (costs["global"], costs["costs"]) == (False, [4.0])
+
+
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("shape", ["values", "lists"])
+def test_full_assert_accepts_fractional_medium_costs_that_cancel(shape, seed):
+    # The medium level folds into the engine's soft level by 1e9: what is left of 200.1 - 200.1
+    # was reported as a score corruption next to a total of 0.
+    rng = random.Random(seed)
+    size = [rng.randint(1, 900) / 7 for _ in range(14)]
+    options = {"allow_unassigned": True, "unassigned_penalties": size}
+    if shape == "values":
+        model = om.AssignmentModel(entities=14, values=3, **options)
+    else:
+        model = om.ListModel(lists=3, elements=14, **options)
+    side = [1, -1, 0]
+    model.constraint(lambda u, m: side[u] * sum(size[i] for i in m) if len(m) != 4 else 0, name="sides", level="medium")
+    model.constraint(lambda u, m: abs(len(m) - 5), name="even", level="hard")
+    solution = om.solve(model, config=steps(1500, seed), full_assert=True)
+    assert om.calculate_score(model, solution).medium == pytest.approx(solution.score.medium)
+
+
+def test_full_assert_still_finds_a_cost_that_changes():
+    calls = iter(range(10**9))
+    model = om.AssignmentModel(entities=6, values=2, allow_unassigned=True, unassigned_penalties=[0.1] * 6)
+    model.constraint(lambda u, m: 0.3 * len(m), name="load", level="medium")
+    model.constraint(lambda u, m: next(calls) % 3, name="drifts")
+    with pytest.raises(RuntimeError, match="Score corruption"):
+        om.solve(model, config=steps(500), full_assert=True)

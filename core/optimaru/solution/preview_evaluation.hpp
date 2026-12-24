@@ -41,7 +41,7 @@ Score evaluate_with_preview(Editor<Solution>& editor, Preview&& preview, Apply&&
     apply();
     const Score actual = editor.score();
     undo();
-    if (was_served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
+    if (was_served && !editor.agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
     return actual;
 }
 
@@ -61,7 +61,7 @@ Score score_change(Editor<Solution>& editor, int entity, int value, bool* applie
     if (served && editor.score_checks() != ScoreChecks::Full) return previewed;
     editor.assign(entity, value);
     const Score actual = editor.score();
-    if (served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
+    if (served && !editor.agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
     return actual;
 }
 
@@ -99,7 +99,7 @@ Score score_batch(Editor<Solution>& editor, const EntityChange* changes, int cou
     }
     assign_batch(editor, changes, count);
     const Score actual = editor.score();
-    if (served && !scores_agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
+    if (served && !editor.agree(previewed, actual)) throw ScoreMismatchError(previewed, actual);
     return actual;
 }
 

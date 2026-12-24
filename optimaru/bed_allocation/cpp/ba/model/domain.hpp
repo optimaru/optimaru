@@ -201,6 +201,7 @@ struct optimaru::SolutionTraits<ba::BedPlan> {
     static constexpr optimaru::Shape shape = optimaru::Shape::Assignment;
     static int entity_count(const ba::BedPlan& p) { return static_cast<int>(p.stays.size()); }
     static int value_count(const ba::BedPlan& p) { return p.bedCount() + 1; }
+    static int unassigned_value(const ba::BedPlan& p) { return p.noBedValue(); }
     static int value_of(const ba::BedPlan& p, int stayIndex) { return p.stays[stayIndex].bed; }
     static void assign(ba::BedPlan& p, int stayIndex, int bed) { p.stays[stayIndex].bed = bed; }
 };

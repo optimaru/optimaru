@@ -819,7 +819,10 @@ struct MyRuleCost final : detail::PerVehicleConstraint {
   [`score/constraint/disruption_cost.hpp`](../core/optimaru/score/constraint/disruption_cost.hpp)
   (`DisruptionCost`, distance from a reference plan) is; such a constraint is
   built from its pick by the shared binding, not added to a use case's
-  assembly.
+  assembly. A use case that keeps "left without a value" as a value of its own
+  (bed allocation's "no bed") names it in its `SolutionTraits`
+  (`static int unassigned_value(const Solution&)`), so that a reference which
+  leaves an entity there has nothing to keep.
 - **One term per member (assignment shape).** A unit constraint whose cost is a sum of one term per
   member, each a fact of the problem (the distance of a consumer from its facility, a skill a worker
   lacks for a job), writes `delta_cost()`, that term, and `sums_member_facts()`, which returns true.
