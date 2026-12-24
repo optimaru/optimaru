@@ -24,7 +24,8 @@ class Case:
     unassigned: bool = False
     scenarios: tuple = ()
     close: bool = False
-    """Whether the copy may be off by a rounding: C++ adds up in an order of its own there."""
+    """Whether the copy may be off by a rounding: C++ adds up in an order of its own there, or numpy
+    computes with the instructions of the machine (`exp`, `log1p`, `norm`, `@`)."""
     asks: bool = False
     """Whether the copy leaves some costs to Python that Python has."""
     reason: str = ""

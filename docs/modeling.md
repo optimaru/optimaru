@@ -256,8 +256,9 @@ A function stays in Python when it
 The warning names the line. Often a small change is enough; otherwise write that one function in
 C++, below.
 
-Two things to know: a copy reads the data as it was when the solve began, and a `sum` of numpy
-products (`a @ b`) may differ from numpy's in the last digits.
+Two things to know: a copy reads the data as it was when the solve began, and what
+numpy computes with the instructions of the machine (`a @ b`, `np.linalg.norm`, `np.exp`, `np.log1p`)
+may differ from numpy's in the last digits.
 
 ## A cost in C++
 

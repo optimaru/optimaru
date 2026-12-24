@@ -156,7 +156,7 @@ def euclid_diff(unit, members):
     return np.linalg.norm(np.diff(P[members], axis=0), axis=1).sum()
 
 
-@cases.add
+@cases.add(close=True)
 def euclid_loop(unit, members):
     return sum((np.linalg.norm(P[a] - P[b]) for a, b in zip(members, members[1:])))
 
@@ -444,7 +444,7 @@ def onehot(unit, members):
     return F[~x].sum()
 
 
-@cases.add
+@cases.add(close=True)
 def quad(unit, members):
     v = VEC[members].sum(axis=0)
     return v @ v
@@ -481,12 +481,12 @@ def logic2(unit, members):
     return (B[members] & (F[members] > 0) | (W[members] == 3)).sum()
 
 
-@cases.add
+@cases.add(close=True)
 def expo(unit, members):
     return np.exp(-F[members] / 5).sum()
 
 
-@cases.add
+@cases.add(close=True)
 def logs(unit, members):
     return np.log1p(W[members]).sum()
 
@@ -730,7 +730,7 @@ def cap_left(unit, members):
     return -left.min()
 
 
-@cases.add
+@cases.add(close=True)
 def norm_all(unit, members):
     return np.linalg.norm(VEC[members].sum(axis=0) - CAP)
 
