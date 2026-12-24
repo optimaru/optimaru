@@ -66,10 +66,16 @@ enum class ScoreChecks { Off, Full };
 // 1e-12 for large soft values, where a sum taken in another order differs by
 // a few units in the last place (one is about 2.4e-7 at 2e9) and the absolute
 // bound alone flagged a correct objective.
-inline bool scores_agree(const Score& incremental, const Score& full) {
+//
+// A sum rounds by the size of what is added, not of what is left: costs of
+// +200.1 and -200.1 medium leave 1e-14, which the fold turns into 1e-5 soft
+// next to a total of 0. `magnitude` is the size of the contributions the soft
+// value was summed from (Objective::soft_magnitude; 0 = nothing that rounds),
+// and a relative 1e-13 of it is noise too.
+inline bool scores_agree(const Score& incremental, const Score& full, double magnitude = 0.0) {
     const double scale = std::max(std::fabs(incremental.soft), std::fabs(full.soft));
-    return incremental.hard == full.hard &&
-           std::fabs(incremental.soft - full.soft) <= std::max(1e-6, 1e-12 * scale);
+    const double noise = std::max({1e-6, 1e-12 * scale, 1e-13 * magnitude});
+    return incremental.hard == full.hard && std::fabs(incremental.soft - full.soft) <= noise;
 }
 
 class ScoreMismatchError : public std::runtime_error {

@@ -28,8 +28,9 @@ namespace optimaru {
 // constraint costs every one of its decisions the new plan does not keep:
 //
 //   assignment shape  1 per entity whose value differs from its reference
-//                     value (an entity the reference leaves unassigned, -1,
-//                     never counts: it had nothing to keep).
+//                     value (an entity the reference leaves unassigned, -1
+//                     or the traits' unassigned_value, never counts: it had
+//                     nothing to keep).
 //   sequence shape    1 per element on another list than in the reference,
 //                     plus `predecessor_weight` per element whose predecessor
 //                     differs (the element before it in its list, or the
@@ -143,9 +144,9 @@ struct DisruptionReference {
         return reference;
     }
 
-    // Read off a solution of the same problem through its SolutionTraits. A
-    // sequence solution's unassigned pool, where its traits name one, is left
-    // out (unassigned_list_of); one its traits call unreadable
+    // Read off a solution of the same problem through its SolutionTraits. What
+    // is unassigned there, on the value or in the pool its traits name, is left
+    // out (unassigned_value_of, unassigned_list_of); a solution its traits call unreadable
     // (detail::HasReadable) is refused.
     template <typename Solution>
     static DisruptionReference of(const Solution& solution) {
@@ -159,9 +160,12 @@ struct DisruptionReference {
         }
         if constexpr (Traits::shape == Shape::Assignment) {
             const int n = Traits::entity_count(solution);
+            const int unassigned = optimaru::unassigned_value_of<Traits>(solution);
             std::vector<int> values(static_cast<std::size_t>(n), -1);
-            for (int e = 0; e < n; ++e)
-                values[static_cast<std::size_t>(e)] = Traits::value_of(solution, e);
+            for (int e = 0; e < n; ++e) {
+                const int value = Traits::value_of(solution, e);
+                if (value != unassigned) values[static_cast<std::size_t>(e)] = value;
+            }
             return of_values(std::move(values));
         } else {
             const int lists = Traits::list_count(solution);
@@ -334,6 +338,10 @@ struct DisruptionCost final : UnitConstraint<Solution> {
                                         std::to_string(reference_.unit_of.size()) +
                                         (kSequence ? " elements" : " entities") + ", the problem " +
                                         std::to_string(items) + "; read it off the same problem");
+        }
+        if constexpr (!kSequence) {  // plain values may name the unassigned one too
+            const int unassigned = optimaru::unassigned_value_of<Traits>(solution);
+            std::replace(reference_.unit_of.begin(), reference_.unit_of.end(), unassigned, -1);
         }
         reference_count_.assign(static_cast<std::size_t>(units), 0);
         for (int unit : reference_.unit_of) {
