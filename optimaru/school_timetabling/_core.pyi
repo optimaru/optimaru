@@ -754,3 +754,7 @@ class canon:
             lesson at slot -1 (the assignment-shape move mix's value range is [0,
             slot_count)). With it hard, every lesson takes a slot exactly as in
             solve(table)."""
+        def solve_with_constraints(self, table: canon.Timetable, constraints: Iterable[Any] | None = ...) -> None:
+            """The solve above on constraint picks (see optimaru.school_timetabling.constraints);
+            None = the default set at its default weights. Each parallel start builds a
+            calculator of its own from them."""

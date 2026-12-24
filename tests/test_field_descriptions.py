@@ -30,3 +30,19 @@ def test_every_field_has_a_description(use_case, name):
         if not value.get("description")
     ]
     assert missing == []
+
+
+@pytest.mark.parametrize(
+    ("use_case", "name"),
+    [
+        ("employee_scheduling", "ScheduleRequest"),
+        ("knapsack", "KnapsackRequest"),
+        ("meeting_scheduling", "MeetingScheduleRequest"),
+        ("school_timetabling", "TimetableRequest"),
+        ("vehicle_routing", "RoutePlanRequest"),
+    ],
+)
+def test_the_problem_of_a_request_has_a_description(use_case, name):
+    pytest.importorskip(f"optimaru.{use_case}._core")
+    model = getattr(importlib.import_module(f"optimaru.{use_case}.models"), name)
+    assert model.model_fields["model_input"].description

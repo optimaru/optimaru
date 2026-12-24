@@ -523,11 +523,12 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, VehicleRoutePlan& plan, const py::object& constraints) {
                         checkProfileVisits(plan);
-                        const auto build = [&constraints, &plan] {
+                        const py::object picks = opy::picks_of(constraints);
+                        const auto build = [&picks, &plan] {
                             auto calculator = std::make_unique<DecomposedCalculator>();
                             withAlwaysOnConstraints(
                                     opy::apply_constraints([] { return defaultConstraints(); },
-                                                           constraints),
+                                                           picks),
                                     plan)
                                     .into(*calculator);
                             return calculator;

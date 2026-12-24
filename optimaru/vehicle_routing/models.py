@@ -159,7 +159,9 @@ class VehicleModel(StrictModel):
     max_route_radius_meters: float = Field(
         default=0.0,
         ge=0.0,
-        description="How far from the start depot its visits may be, in meters in a straight line; 0 is no limit.",
+        description=(
+            "How far from the start depot its visits may be, in meters as the crow flies (great-circle); 0 is no limit."
+        ),
     )
     unit_distance_cost: float = Field(
         default=1.0,

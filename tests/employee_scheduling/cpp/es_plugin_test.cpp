@@ -427,6 +427,14 @@ void addEveryComponent(DecomposedCalculator& calc) {
             1.0, 0, 1, std::vector<int>{0, 1, 2, 3},
             std::vector<std::string>{"Location A", "Location A", "Location B", "Location B"},
             false);
+    // One worker as both of the pair: with penalty, every bucket they work.
+    calc.emplace<WorkerPairingCost>(
+            1.0, 2, 2, std::vector<int>{0, 1, 2, 3},
+            std::vector<std::string>{"Location A", "Location A", "Location B", "Location B"}, true);
+    calc.emplace<WorkerPairingCost>(
+            1.0, 3, 3, std::vector<int>{0, 1, 2, 3},
+            std::vector<std::string>{"Location A", "Location A", "Location B", "Location B"},
+            false);
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<MaxConsecutiveDaysCost>(1.0, 2),
                                           std::vector<int>{0, 2}, std::vector<int>{}, true, false));
     calc.add(std::make_unique<ScopedUnit>(std::make_unique<UndesiredDayCost>(), std::vector<int>{},

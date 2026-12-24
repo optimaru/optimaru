@@ -290,10 +290,18 @@ acceptance, entity tabu, simulated annealing, great deluge, step counting hill
 climbing and record-to-record travel. A rejected move is undone (a previewed one
 was never applied).
 
+A late acceptance search can end on a descent: when the last part of the time or
+of the steps begins, it goes back to its best solution and takes no worse one from
+there. When that stalls, a kick follows as always, and the kicked solution descends
+again. A search that the limit cuts off before it has converged then returns a
+solution without improving moves left over.
+
 - Code: one file per rule in
   [`core/optimaru/accept/`](../core/optimaru/accept/), the interface
-  in `acceptor.hpp` and the factory, `make_acceptor`, in `acceptors.hpp`.
-- Settings: `config.acceptance` (`rule`, and each rule's own settings).
+  in `acceptor.hpp` and the factory, `make_acceptor`, in `acceptors.hpp`; the
+  descent at the end in `closing_descent.hpp`.
+- Settings: `config.acceptance` (`rule`, and each rule's own settings). The descent is
+  `AcceptanceSettings::closing_descent` in C++, which a use case sets in its solver.
 - A use case can set its own acceptor with `Solver::set_acceptor_factory`; a new
   built-in rule is a file there, a line in `acceptors.hpp`, a value of
   `AcceptanceRule` and a case in `make_acceptor`.
@@ -312,7 +320,8 @@ The best snapshot is put back into the solution and its score returned. With
 `config.run.parallel_solver_count` above 1, `Solver::solve_multistart` (in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)) runs that
 many solves from different seeds on threads and keeps the best. A use case that
-registers moves of its own on each start goes through `solve_parallel_starts` in
+registers moves of its own on each start, and a solve on a caller's constraint picks
+(in every use case but food packaging), goes through `solve_parallel_starts` in
 [`core/optimaru/solver_config.hpp`](../core/optimaru/solver_config.hpp) instead, which
 does the same around the use case's own solve.
 

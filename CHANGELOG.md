@@ -7,6 +7,69 @@
   stands for, and which fields no solve reads. The parameters of employee scheduling's
   constraints are still to come. The texts are in the models' JSON schemas, so an editor, the MCP
   server and the API document show them. Nothing else about the models changes.
+- **School timetabling: a fixed block is the course's block, wherever it is in the week.**
+  `fixed_slots` were pinned to a course's lessons in time order and the block was always the last
+  `block_periods` of them. A three-period course with a double period fixed on Monday and its
+  single one on Wednesday was therefore infeasible, and so was one with the double period fixed and
+  the third period free. A run of fixed slots as long as the block is now pinned to the block's
+  lessons, and the other fixed slots to the other lessons. This matters most when a timetable is
+  solved again with every lesson fixed except a few: one such course made the whole timetable
+  infeasible. Fixed slots that leave no room for the block still end INFEASIBLE, and `notes` now
+  names the course. A problem without fixed slots in a course that has a block is compiled and
+  solved as before.
+- **The Claude Code plugin runs optimaru 0.21.0** (plugin version 1.1.9). Nothing changes in the package.
+- **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
+  start in every use case but vehicle routing and pickup and delivery, whatever the count said.
+  Now each start scores on its own copy of the picks, as there, and the best one is returned. One
+  start is the same solve as before, but for the two use cases of the next entry. Employee
+  scheduling's `solve(constraints=...)` still runs one start on a `DecomposedCalculator` you built
+  yourself, which keeps the state of one search. The picks can be a generator with several starts
+  too, now in vehicle routing and pickup and delivery as well, where the second start found it used
+  up, and so can a parameter of a pick, such as `worker_indices` or a disruption's `reference`. Employee scheduling's `Solver` and the one of school timetabling have
+  the `solve_with_constraints(problem, constraints)` of the other use cases now. In C++
+  `optimaru/python/constraint_binding.hpp` has the helpers a binding uses (`solve_with_constraints`,
+  and its halves `calculators_for` and `solve_starts`), and `Solver::solve(problem, calculator)` stays
+  one start.
+- **A time limit that comes early leaves fewer simple improvements behind.** Late acceptance takes
+  longer to converge the larger the problem is, and a solve cut off before that returned a plan that
+  single moves could still improve. In 17 use cases the search now goes back to its best plan when a
+  tenth of the time or step limit is left, and takes nothing worse from there but a kick when it stalls
+  (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). A solve
+  with an `acceptance.late_acceptance_size` of its own searches as before, and so do the routing use
+  cases, employee scheduling, school timetabling, bin packing, box sizing and semiconductor
+  scheduling. A seeded solve that ends on its limit returns another plan than 0.21.0.
+- **Conference scheduling and food packaging search the same way with and without a list.** With one,
+  conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
+  restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
+  another operator. Where a food packaging solve runs several searches one after the other
+  (`run.operator_rounds`), its parallel starts all go on from the best plan after each of them, with
+  a list as without one.
+- **Food packaging places the jobs when there is no time to search.** With `time_limit_seconds=0` it
+  returned the plan it was given, every other job on no line. It now returns the constructed plan, as
+  the other use cases do. A limit above 0 that is over before the search starts (a solve that waited
+  for its turn) cuts the construction short instead: the jobs are all placed, without a search for a
+  good place.
+- **Food packaging searches the whole time limit at once where lines share operators.** It split the
+  limit into five searches, with the operators reassigned between them (`run.operator_rounds` = 0,
+  automatic). On plants of 60 to 700 jobs one search ended better in 41 of 45 pairs of solves of 3,
+  10 and 30 seconds, with less than half the late and unassigned minutes. The operators are
+  reassigned after it. A solve that goes on from a plan you gave still splits the limit in five,
+  which did as well or better there. Two things change for a solve you compare with 0.21.0: a step
+  limit counts for each search, so a solve from scratch that ends on `stop.step_limit` takes a fifth
+  of the steps it took, and the searches after the first draw other random numbers for the same seed,
+  so `operator_rounds=5` brings back the five searches but not the same plan.
+- **An element taken from a compiled problem before a solve stays valid with several starts.** After
+  `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
+  freed memory in the use cases with moves of their own. It now reads the solution, as after one
+  start.
+- **One seed takes the same path on more platforms.** The worst ruin (`WorstRuin`) sorted its
+  candidates by gain alone, and in which order equal gains came was up to the C++ standard library,
+  so a seeded, step-limited solve could end on another plan on Linux than on macOS. Equal gains now
+  keep the candidates' order. A seeded solve in which gains tie can end on another plan than in
+  0.21.0. Where the last bit of a floating-point number decides, platforms can still differ.
+- **Employee scheduling: `worker_pairing_cost` with one worker as both `anchor` and `paired`.** The
+  search followed that worker's changes on one side only, so the score it kept drifted from the real
+  one.
 
 ## 0.21.0
 

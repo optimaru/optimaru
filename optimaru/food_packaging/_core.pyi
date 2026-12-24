@@ -217,7 +217,8 @@ class SolverConfig:
         late_acceptance_size: int
         """0 = auto: clamp(8 * unpinned job count, 400, 3200). The first stage's length: the search restarts with
         a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length."""
+        from a given solution keeps this one length.
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -238,6 +239,10 @@ class SolverConfig:
         parallel_solver_count: int
         full_assert: bool
         operator_rounds: int
+        """How many searches share the time limit, one after the other, with the operators
+        reassigned after each and every parallel start going on from the best plan so far.
+        0 = automatic: one search, and five where the solve goes on from a given plan whose
+        lines share operators. A step limit counts for each search."""
         on_new_best: Callable[[int, Score], None] | None
         """Progress callback (steps, best score). The score has the same three levels as the
         final schedule.score: with solve_with_constraints both come from the chosen

@@ -10,11 +10,11 @@ Each job's times are derived from list positions::
     startProduction           = startCleaning + cleanup(previous product -> product)
     end                     = startProduction + duration
 
-The second decision, each line's operator (Line.operator_index), is optimized by
-alternation: the solver wrapper reassigns it by hill climbing between engine legs (the
-engine supports one variable model per solution). With operators >= lines the assignment
-is injective and the conflict constraint is always 0, so it is exactly equivalent to one
-engine run.
+The second decision, each line's operator (Line.operator_index), is optimized apart: the
+solver wrapper reassigns it by hill climbing after the engine's search of the job lists
+(the engine supports one variable model per solution). With operators >= lines the
+assignment is injective and the conflict constraint is always 0, so there is nothing to
+reassign.
 
 Times are exchanged as "minutes" (int64) from a shared origin (the demo instance has
 Monday 00:00 == minute 0; the pydantic mirror `optimaru.food_packaging.models` converts between

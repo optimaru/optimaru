@@ -101,8 +101,6 @@ is a reward and all four are scored by default (`default_enabled`);
   i > 0 starts from the same order with equal weights shuffled.
 - **Bins are relabelled** 0..k-1 by first appearance when the search moved anything
   (score-neutral), so `bin_loads` has no gaps; a zero-budget seed comes back unchanged.
-- **Constraints path.** `solve(..., constraints=...)` is single-start
-  (`parallel_solver_count` is ignored there, as in facility-location).
 - `problem.items[i]` returns a copy (as in every C++ package): write bins with
   `problem.set_assignment([...])`; `problem.assignment()` reads them. `Score` keeps
   `==`, ordering and hashing; its repr is `<Score 0hard/-2soft>`. `problem.score` is

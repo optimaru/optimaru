@@ -71,6 +71,10 @@ void runEngine(const Solver::Config& config, MeetingSchedule& schedule, int para
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(128 * schedule.meetingAssignments.size(), 3200, 6400);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
 
@@ -149,7 +153,8 @@ void Solver::solve(MeetingSchedule& schedule,
         // Single-start: the caller-owned calculator cannot be cloned, so the
         // multi-start workers would have nothing to score with.
         runEngine(config_, schedule, 1,
-                  [&schedule, &calculator](optimaru::Solver<MeetingSchedule>& engine) {
+                  [this, &schedule, &calculator](optimaru::Solver<MeetingSchedule>& engine) {
+                      if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
                       engine.solve(schedule, calculator);
                   });
     }

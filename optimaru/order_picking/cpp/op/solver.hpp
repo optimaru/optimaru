@@ -86,6 +86,8 @@ public:
     void solve(OrderPickingSolution& solution,
                optimaru::DecomposedObjective<OrderPickingSolution>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

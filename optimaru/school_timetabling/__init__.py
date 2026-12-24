@@ -239,9 +239,8 @@ def solve(
     ones at ``config.cost.weights``). With a
     selection the search runs on the assembled `DecomposedCalculator`: a pick's
     ``weight=None`` is the component default (``config.cost.weights`` must then stay at
-    the defaults: ValueError otherwise), and the search is single-start
-    (``parallel_solver_count`` is ignored). `convert_solution(converted,
-    constraints=...)` reports the result at the selection's weights.
+    the defaults: ValueError otherwise). `convert_solution(converted, constraints=...)`
+    reports the result at the selection's weights.
 
     Only a selection that demotes `unassigned_lessons_cost` to soft can leave lessons
     unassigned (partial timetabling, the CP-SAT reference's relaxed weekly-period
@@ -273,7 +272,8 @@ def solve(
         Solver(cfg).solve(table)
     else:
         constraints = _picks_only(constraints)
-        calculator = DecomposedCalculator(get_constraints(constraints))  # the C++ knob checks first
+        picks = get_constraints(constraints)
+        DecomposedCalculator(picks)  # built for its checks alone: they come before the next line's
         _check_selection_weights(constraints, cfg.cost.weights)
-        Solver(cfg).solve(table, calculator)
+        Solver(cfg).solve_with_constraints(table, picks)
     return table

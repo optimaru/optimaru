@@ -399,6 +399,10 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(4 * solution.pickTasks.size(), 200, 1600);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;
     moves.list_swap_weight = config.list_swap_weight;
@@ -507,6 +511,7 @@ void Solver::solve(OrderPickingSolution& solution,
     if (!solution.pickTasks.empty() && !solution.trolleys.empty()) {
         const ActiveDistances distances(solution);
         optimaru::Solver<OrderPickingSolution> engine(buildEngineConfig(config_, solution));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         registerMoves(engine, config_, calculator);
         engine.solve(solution, calculator);
     }

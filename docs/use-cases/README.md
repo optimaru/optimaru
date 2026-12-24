@@ -101,10 +101,10 @@ the result.
   and its result to `solve_request`.
 
 `parallel_solver_count=N` runs N independent starts, start *i* with
-`random_seed + i`, and returns the best of them. A solve with `constraints=...`
-runs one start, except in vehicle routing and pickup and delivery, where every
-start scores on its own copy of the picks. `on_new_best` reports the first
-start only, so the returned
+`random_seed + i`, and returns the best of them; with `constraints=...` every start
+scores on its own copy of the picks. (In food packaging a solve can run several searches
+one after the other, `run.operator_rounds`; its starts then meet after each search and all
+go on from the best plan.) `on_new_best` reports the first start only, so the returned
 score can be better than the last one it was called with. A start that reaches
 a target (`stop_at_first_feasible`, `stop.target_score`) stops the others: they
 hand over their best so far, and the best of all starts is returned. Which start
@@ -189,6 +189,20 @@ are fractions of that same scale, so a start that leaves work unassigned
 widens them. A great deluge needs a step chosen for the instance: at (0, 0) it
 takes every move that keeps the score at or above the start's and never
 tightens.
+
+### The descent at the end
+
+Late acceptance gets better slowly and evenly, and the larger the problem, the longer it
+takes to converge. A time limit that comes first would return a solution that single
+moves can still improve. In 17 of the 24 use cases the search goes back to its best solution
+when a tenth of the time limit (or of the step limit) is left, and takes only moves that make
+nothing worse from there. A descent that stalls is kicked as any search is, and descends
+again from there. The routing use cases, employee scheduling and school timetabling
+do not (it was not measured there), nor do bin packing, box sizing and semiconductor
+scheduling, which search with rules of their own. A search in a later
+[stage](#late-acceptance-in-stages) has converged before and has no such end, and neither
+has another `acceptance.rule` or an `acceptance.late_acceptance_size` of your own: a length
+chosen for the time limit converges as the limit comes, and a descent would cut that short.
 
 ### Late acceptance in stages
 

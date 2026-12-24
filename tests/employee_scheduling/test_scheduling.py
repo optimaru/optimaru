@@ -1025,6 +1025,44 @@ def test_package_solve_with_constraints_equals_a_calculator_solve():
     assert str(by_package.score) == str(by_solver.score)
 
 
+@pytest.mark.parametrize("starts", [1, 2])
+def test_solver_solve_with_constraints_takes_no_list_and_any_iterable(starts):
+    """Every start reads the picks, a generator's too, which can be read only once."""
+    from optimaru.employee_scheduling.constraints import get_constraints
+
+    def solve(*constraints):
+        schedule = es.make_random_roster(days=6, shifts_per_day=5, employees=8, seed=3)
+        config = _steps(500)
+        config.run.random_seed = 5
+        config.run.parallel_solver_count = starts
+        es.Solver(config).solve_with_constraints(schedule, *constraints)
+        return str(schedule.score), [shift.employee_index for shift in schedule.shifts]
+
+    picks = get_constraints()
+    expected = solve(picks)
+    assert solve(tuple(picks)) == solve(pick for pick in picks) == expected
+    assert solve() == solve(None) == expected  # the default set
+    assert solve(picks[:3]) != expected
+
+
+def test_every_start_reads_a_scope_given_as_a_generator():
+    """The scope goes into the pick as a tuple: a start that read an empty one would not score the
+    rule, and its plan would win."""
+    from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost
+
+    def solve(scope):
+        schedule = es.make_random_roster(days=8, shifts_per_day=6, employees=9, seed=23)
+        config = _steps(3000)
+        config.run.random_seed = 4
+        config.run.parallel_solver_count = 3
+        # Nobody works two days in a row: it cannot hold here, so every start has to pay for it.
+        rule = MaxConsecutiveDaysCost(value=1, level="hard", worker_indices=scope)
+        es.solve(schedule, config=config, constraints=[*get_constraints(), rule])
+        return str(schedule.score), [shift.employee_index for shift in schedule.shifts]
+
+    assert solve(index for index in range(9)) == solve(tuple(range(9)))
+
+
 def test_parallel_solver_count_is_a_checked_config_field():
     config = es.SolverConfig()
     config.run.parallel_solver_count = 2

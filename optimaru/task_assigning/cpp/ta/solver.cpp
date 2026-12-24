@@ -40,6 +40,10 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * solution.tasks.size(), 400, 3200);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     auto& moves = engineConfig.moves;
     moves.relocate_weight = config.relocate_weight;
     moves.list_swap_weight = config.list_swap_weight;
@@ -122,6 +126,7 @@ void Solver::solve(TaskAssigningSolution& solution,
             };
         }
         auto engine = optimaru::Solver<TaskAssigningSolution>(std::move(engineConfig));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(solution, calculator);
     }
 

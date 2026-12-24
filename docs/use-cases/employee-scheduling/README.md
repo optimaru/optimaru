@@ -32,8 +32,8 @@ print([solved.employees[who].name for who in solved.assignment()])    # ['Worker
 (`es.SolverConfig`, whose fields include `stop.time_limit_seconds`, `run.random_seed`,
 `run.parallel_solver_count` and `run.full_assert`; the keywords override a copy of it) and
 `constraints`: a list of constraint specs or a `DecomposedCalculator` (see
-[Constraints](#constraints)). With `constraints` the solve is a single search and
-`parallel_solver_count` is ignored.
+[Constraints](#constraints)). With a `DecomposedCalculator` the solve is a single search
+(`parallel_solver_count` is ignored): the calculator keeps the state of one.
 
 The JSON layer solves a request model:
 

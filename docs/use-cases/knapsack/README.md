@@ -143,8 +143,7 @@ rejects an exponent other than 1).
   solved model with `score_hard` / `score_soft` (the model passed in is left as it was). `calculate_score(problem,
   constraints)` returns the engine `Score` for the defaults and a
   `constraints.Score(hard, soft)` named tuple for a selection; `constraints.score()`
-  re-prices raw costs. With `constraints=...` a solve is single-start
-  (`parallel_solver_count` is ignored), as in every C++ package.
+  re-prices raw costs.
 - `KnapsackProblemModel.to_core()` / `from_core()` convert to and from the real engine
   object. `from_core()` returns each item's `resource_usage` with its keys sorted (the
   engine keeps it in a map). `solve(model)` returns a copy of the model with only the

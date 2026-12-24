@@ -201,7 +201,8 @@ class SolverConfig:
         late_acceptance_size: int
         """0 = auto: clamp(8 * vertex count, 400, 3200). The first stage's length: the search restarts with
         a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length."""
+        from a given solution keeps this one length.
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""
@@ -220,8 +221,7 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts (seed + i each); the best wins. Ignored by
-        solve_with_constraints."""
+        """Independent starts (seed + i each); the best wins."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
         """Called as on_new_best(step, score) on every new best (by the first parallel start
@@ -240,7 +240,7 @@ class Solver:
     def solve_with_constraints(self, problem: MaxCutProblem, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.max_cut.constraints). The given list replaces the default set; None
-        keeps the default set. Single start. A name may be picked several times: each
+        keeps the default set. A name may be picked several times: each
         pick is its own instance with its own knobs (its level included), and the
         instances add up. There is no medium level: level="medium" raises ValueError."""
 

@@ -96,6 +96,8 @@ public:
     void solve(MaintenanceSchedule& schedule,
                optimaru::DecomposedObjective<MaintenanceSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

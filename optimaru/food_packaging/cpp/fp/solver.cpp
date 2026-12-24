@@ -5,8 +5,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "fp/constraints.hpp"
 #include "fp/score/calculation/score_calculator.hpp"
@@ -30,7 +32,7 @@ namespace {
 // benchmarks/food-packaging, none worse at 30 s on three seeds). Only for a
 // search that starts from the construction, with no unpinned job on a line
 // or in the pool yet: one that starts from a plan the caller gave, or from
-// the round before's best, has no lower score to start over from, and a
+// the leg before's best, has no lower score to start over from, and a
 // stage would take the place of the kicks that find something there.
 void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t historyLength,
                        int movableJobs, const PackagingSchedule& schedule) {
@@ -38,6 +40,10 @@ void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t his
             historyLength != 0
                     ? historyLength
                     : std::clamp<std::size_t>(8 * static_cast<std::size_t>(movableJobs), 400, 3200);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (historyLength == 0) acceptance.closing_descent = 0.1;
     if (optimaru::nothing_placed(schedule)) acceptance.history_growth = 2.0;
 }
 
@@ -83,6 +89,22 @@ bool anySharedOperator(const PackagingSchedule& schedule) {
         }
     }
     return false;
+}
+
+// Config::operator_rounds = 0. One search of the whole budget is best for a
+// solve that constructs its plan: on plants of 60 to 700 jobs with 2 to 6
+// operators it beat five searches in 41 of 45 pairs (3, 10 and 30 seconds, three
+// seeds), with less than half the late and unassigned minutes. A solve that goes
+// on from a plan the caller gave has little to descend, and what helps it there
+// is a new start of the acceptance and of the kicks: with every 20th job new,
+// five searches ended better in 22 of 40 pairs and worse in 16 (40 to 700 jobs),
+// and on a full week that only a kick improves they found the better plan on 39
+// of 40 seeds, one search of as many steps on 17.
+int automaticRounds(const PackagingSchedule& schedule) {
+    return !schedule.operators.empty() && anySharedOperator(schedule) &&
+                           !optimaru::nothing_placed(schedule)
+                   ? 5
+                   : 1;
 }
 
 // The Score of a caller's assembly: the calculator's three accumulators before the
@@ -161,6 +183,115 @@ bool improveOperatorAssignment(PackagingSchedule& schedule) {
     return changedAny;
 }
 
+namespace {
+
+// The acceptance, the move mix, the changeover-nearby selection and the ALNS
+// kicks of both solve() overloads. The shared fields come from settings_from();
+// searchLegs() sets the starts and, with several legs, a leg's seed and limit.
+optimaru::Settings buildEngineConfig(const Solver::Config& config,
+                                     const PackagingSchedule& schedule) {
+    const int movableJobs = static_cast<int>(schedule.engineToJob.size());
+    optimaru::Settings engineConfig = optimaru::settings_from(config);
+    engineConfig.stop.target_score = config.target_score;
+    setLateAcceptance(engineConfig.acceptance, config.history_length, movableJobs, schedule);
+    auto& moves = engineConfig.moves;
+    moves.relocate_weight = config.relocate_weight;
+    moves.list_swap_weight = config.list_swap_weight;
+    moves.two_opt_weight = config.two_opt_weight;
+    moves.or_opt_weight = config.or_opt_weight;
+    moves.tail_swap_weight = config.tail_swap_weight;
+    if (config.nearby_probability > 0 && movableJobs >= 2) {
+        engineConfig.selection.nearby.probability = config.nearby_probability;
+        engineConfig.selection.nearby.size = config.nearby_size;
+        // Element ids are engine ids; the meter reads only immutable
+        // problem facts (products, cleanup matrix, id mapping), so the
+        // lambda stays valid across the engine's worker copies. Missing
+        // cleanup pairs rank as "very far" instead of throwing (the
+        // meter must never evaluate score semantics).
+        engineConfig.selection.nearby.distance = [&schedule](int a, int b) {
+            const Job& jobA = schedule.jobs[schedule.engineToJob[a]];
+            const Job& jobB = schedule.jobs[schedule.engineToJob[b]];
+            const Minutes ab = schedule.cleanup(jobA.productIndex, jobB.productIndex);
+            const Minutes ba = schedule.cleanup(jobB.productIndex, jobA.productIndex);
+            const double changeover = (ab == kMissingCleanup || ba == kMissingCleanup)
+                                              ? 1e9
+                                              : static_cast<double>(ab + ba);
+            const double idealGap =
+                    static_cast<double>(std::llabs(jobA.idealEndTime - jobB.idealEndTime));
+            return changeover * 1e6 + idealGap;
+        };
+    }
+    engineConfig.perturbation.enabled = config.ruin_recreate && movableJobs >= 4;
+    return engineConfig;
+}
+
+// The search of every solve() overload: Config::operator_rounds legs of the
+// budget, one after the other, with a better operator assignment after each.
+// `search(engine)` runs one leg on `schedule`, from the plan the last one left,
+// and returns its score; `improveOperators()` moves lines to operators with
+// fewer cleaning conflicts; `onNewBest` is the engine's callback. `starts` is
+// how many starts a leg runs, all from the best plan of the leg before.
+template <typename Search, typename ImproveOperators>
+void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int starts,
+                const std::function<void(std::int64_t, const optimaru::Score&)>& onNewBest,
+                const Search& search, const ImproveOperators& improveOperators) {
+    // A time limit of 0 asks for the construction alone: one leg.
+    const int rounds = config.time_limit.count() == 0 ? 1
+                       : config.operator_rounds > 0   ? config.operator_rounds
+                                                      : automaticRounds(schedule);
+    const auto deadline = optimaru::solve_started_at(config) + config.time_limit;
+
+    for (int round = 0; round < rounds; ++round) {
+        optimaru::Settings engineConfig = buildEngineConfig(config, schedule);
+        engineConfig.run.parallel_starts = starts;
+        engineConfig.run.on_new_best = onNewBest;
+        if (rounds > 1) {
+            const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    deadline - std::chrono::steady_clock::now());
+            if (round > 0 && remaining.count() <= 0) break;
+            // A leg's limit is its share of what is left, counted from now, and
+            // never the 0 that asks for the construction alone.
+            engineConfig.stop.time_limit =
+                    std::max(std::chrono::milliseconds(1), remaining / (rounds - round));
+            engineConfig.stop.started_at = {};
+            // A stream of its own per leg, kept far away from the offsets of the
+            // parallel starts.
+            engineConfig.run.seed =
+                    config.seed + static_cast<std::uint64_t>(round) * 0x9E3779B97F4A7C15ULL;
+        }
+
+        auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
+        const optimaru::Score best = search(engine);
+
+        if (best >= config.target_score) break;
+        // The next leg runs even when no line changes its operator: it still
+        // searches the job lists, and the time limit is the caller's to use.
+        if (round < rounds - 1) improveOperators();
+    }
+
+    // Free posterior step: with the job lists fixed, a better operator
+    // assignment can only reduce the conflict penalty (no-op when injective).
+    improveOperators();
+}
+
+// improveOperatorAssignment() for a caller's own calculator, which may not
+// score the cleaning conflicts, or read the operators for something else too:
+// an assignment that does not score better is taken back.
+void improveOperatorsFor(optimaru::DecomposedObjective<PackagingSchedule>& calculator,
+                         PackagingSchedule& schedule) {
+    std::vector<int> before;
+    before.reserve(schedule.lines.size());
+    for (const Line& line : schedule.lines) before.push_back(line.operator_index);
+    calculator.rebuild(schedule);
+    const optimaru::Score score = calculator.score();
+    if (!improveOperatorAssignment(schedule)) return;
+    calculator.rebuild(schedule);
+    if (calculator.score() > score) return;
+    for (std::size_t l = 0; l < before.size(); ++l) schedule.lines[l].operator_index = before[l];
+}
+
+}  // namespace
+
 void Solver::solve(PackagingSchedule& schedule) {
     ScoreCalculator::refresh(schedule);  // the inputs may have changed since the last solve
     ScoreCalculator::requireCleanupForSearch(schedule);
@@ -175,153 +306,66 @@ void Solver::solve(PackagingSchedule& schedule) {
         return;
     }
 
-    // Auto rounds (R4): on the shared-operator bench 5 legs beat 3 (mean
-    // medium -350 -> -163, 5W/1L over 6 seeds) and 2 (head-to-head 4/6) —
-    // more alternations mean more operator re-optimizations and more
-    // acceptor restarts within the same wall budget.
-    const int rounds =
-            config_.operator_rounds > 0
-                    ? config_.operator_rounds
-                    : (anySharedOperator(schedule) && !schedule.operators.empty() ? 5 : 1);
-    const auto deadline = optimaru::solve_started_at(config_) + config_.time_limit;
-
-    for (int round = 0; round < rounds; ++round) {
-        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-                deadline - std::chrono::steady_clock::now());
-        if (remaining <= std::chrono::milliseconds(0)) break;
-
-        // The shared fields come from settings_from(); a leg's seed, its time
-        // limit and its kick switch are computed here, below.
-        optimaru::Settings engineConfig = optimaru::settings_from(config_);
-        engineConfig.run.seed = config_.seed + static_cast<std::uint64_t>(round) *
-                                                       static_cast<std::uint64_t>(std::max(
-                                                               1, config_.parallel_solver_count));
-        engineConfig.run.parallel_starts = std::max(1, config_.parallel_solver_count);
-        if (config_.on_new_best) {
-            auto callback = config_.on_new_best;
-            engineConfig.run.on_new_best = [callback](std::int64_t step,
-                                                      const optimaru::Score& score) {
-                callback(step, fromEngineScore(score));
-            };
-        }
-        // A leg's limit is its share of what is left, counted from now.
-        engineConfig.stop.time_limit = remaining / (rounds - round);
-        engineConfig.stop.started_at = {};
-        engineConfig.stop.target_score = config_.target_score;
-        setLateAcceptance(engineConfig.acceptance, config_.history_length, movableJobs, schedule);
-        auto& moves = engineConfig.moves;
-        moves.relocate_weight = config_.relocate_weight;
-        moves.list_swap_weight = config_.list_swap_weight;
-        moves.two_opt_weight = config_.two_opt_weight;
-        moves.or_opt_weight = config_.or_opt_weight;
-        moves.tail_swap_weight = config_.tail_swap_weight;
-        if (config_.nearby_probability > 0 && movableJobs >= 2) {
-            engineConfig.selection.nearby.probability = config_.nearby_probability;
-            engineConfig.selection.nearby.size = config_.nearby_size;
-            // Element ids are engine ids; the meter reads only immutable
-            // problem facts (products, cleanup matrix, id mapping), so the
-            // lambda stays valid across the engine's worker copies. Missing
-            // cleanup pairs rank as "very far" instead of throwing (the
-            // meter must never evaluate score semantics).
-            engineConfig.selection.nearby.distance = [&schedule](int a, int b) {
-                const Job& jobA = schedule.jobs[schedule.engineToJob[a]];
-                const Job& jobB = schedule.jobs[schedule.engineToJob[b]];
-                const Minutes ab = schedule.cleanup(jobA.productIndex, jobB.productIndex);
-                const Minutes ba = schedule.cleanup(jobB.productIndex, jobA.productIndex);
-                const double changeover = (ab == kMissingCleanup || ba == kMissingCleanup)
-                                                  ? 1e9
-                                                  : static_cast<double>(ab + ba);
-                const double idealGap =
-                        static_cast<double>(std::llabs(jobA.idealEndTime - jobB.idealEndTime));
-                return changeover * 1e6 + idealGap;
-            };
-        }
-        engineConfig.perturbation.enabled = config_.ruin_recreate && movableJobs >= 4;
-
-        // Construction heuristic (cheapest insertion over lines + the
-        // unassigned pool) + late-acceptance local search with ALNS kicks;
-        // each start gets its own calculator instance (they are stateful).
-        auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
-        const optimaru::Score best = engine.solve_multistart(schedule, [] {
-            auto calculator = std::make_unique<DecomposedCalculator>();
-            addDefaultConstraints(*calculator);
-            return calculator;
-        });
-
-        if (best >= config_.target_score) break;
-        // Keep running the remaining legs even when the operator assignment
-        // reaches a fixed point: a leg still searches the job lists (fresh
-        // acceptor + reseeded RNG = a restart-continuation), and breaking
-        // here would abandon the remaining wall budget — on a shared-
-        // operator instance the alternation hits the fixed point after leg 1
-        // and would return with 2/3 of the time limit unused.
-        if (round < rounds - 1) improveOperatorAssignment(schedule);
+    std::function<void(std::int64_t, const optimaru::Score&)> onNewBest;
+    if (config_.on_new_best) {
+        onNewBest = [callback = config_.on_new_best](std::int64_t step,
+                                                     const optimaru::Score& score) {
+            callback(step, fromEngineScore(score));
+        };
     }
-
-    // Free posterior step: with the job lists fixed, a better operator
-    // assignment can only reduce the conflict penalty (no-op when injective).
-    improveOperatorAssignment(schedule);
+    // Construction heuristic (cheapest insertion over lines + the
+    // unassigned pool) + late-acceptance local search with ALNS kicks;
+    // each start gets its own calculator instance (they are stateful).
+    searchLegs(
+            config_, schedule, std::max(1, config_.parallel_solver_count), onNewBest,
+            [&schedule](auto& engine) {
+                return engine.solve_multistart(schedule, [] {
+                    auto calculator = std::make_unique<DecomposedCalculator>();
+                    addDefaultConstraints(*calculator);
+                    return calculator;
+                });
+            },
+            [&schedule] { improveOperatorAssignment(schedule); });
 
     // The authoritative final score: a full recompute on the best solution
     // (also refreshes the jobs' derived fields for the caller).
     schedule.score = ScoreCalculator::score(schedule);
 }
 
-void Solver::solve(PackagingSchedule& schedule,
-                   optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
+namespace {
+
+// solve() on a caller's assembly, one calculator for each start.
+void solveOn(const Solver::Config& config, PackagingSchedule& schedule,
+             const std::vector<optimaru::DecomposedObjective<PackagingSchedule>*>& calculators) {
     ScoreCalculator::refresh(schedule);  // the inputs may have changed since the last solve
     ScoreCalculator::requireCleanupForSearch(schedule);
-    optimaru::check_config(config_);
+    optimaru::check_config(config);
     assignMissingOperators(schedule);
 
+    // Start 0's: on_new_best reports that start, and between the searches it
+    // scores the operators. It is left primed on the result.
+    optimaru::DecomposedObjective<PackagingSchedule>& calculator = *calculators.front();
     const int movableJobs = static_cast<int>(schedule.engineToJob.size());
     if (!schedule.jobs.empty() && !schedule.lines.empty() && movableJobs != 0) {
-        // One search leg, one start: the operator-alternation rounds and the
-        // multi-start workers both need calculators of their own, and a
-        // caller-assembled plugin cannot be cloned. The move mix, the
-        // changeover-nearby selection and the ALNS kicks are the same.
-        optimaru::Settings engineConfig = optimaru::settings_from(config_);
-        engineConfig.run.parallel_starts = 1;
-        if (config_.on_new_best) {
+        std::function<void(std::int64_t, const optimaru::Score&)> onNewBest;
+        if (config.on_new_best) {
             // Report the same three levels as the final schedule.score below.
             // The engine calls on_new_best right after the working solution
             // became the new best, so the calculator's accumulators hold
             // exactly that solution; the folded engine score it passes is not
             // decoded.
-            auto callback = config_.on_new_best;
-            engineConfig.run.on_new_best = [callback, &calculator](std::int64_t step,
-                                                                   const optimaru::Score&) {
+            onNewBest = [callback = config.on_new_best, &calculator](std::int64_t step,
+                                                                     const optimaru::Score&) {
                 callback(step, levelScoreOf(calculator));
             };
         }
-        engineConfig.stop.target_score = config_.target_score;
-        setLateAcceptance(engineConfig.acceptance, config_.history_length, movableJobs, schedule);
-        auto& moves = engineConfig.moves;
-        moves.relocate_weight = config_.relocate_weight;
-        moves.list_swap_weight = config_.list_swap_weight;
-        moves.two_opt_weight = config_.two_opt_weight;
-        moves.or_opt_weight = config_.or_opt_weight;
-        moves.tail_swap_weight = config_.tail_swap_weight;
-        if (config_.nearby_probability > 0 && movableJobs >= 2) {
-            engineConfig.selection.nearby.probability = config_.nearby_probability;
-            engineConfig.selection.nearby.size = config_.nearby_size;
-            engineConfig.selection.nearby.distance = [&schedule](int a, int b) {
-                const Job& jobA = schedule.jobs[schedule.engineToJob[a]];
-                const Job& jobB = schedule.jobs[schedule.engineToJob[b]];
-                const Minutes ab = schedule.cleanup(jobA.productIndex, jobB.productIndex);
-                const Minutes ba = schedule.cleanup(jobB.productIndex, jobA.productIndex);
-                const double changeover = (ab == kMissingCleanup || ba == kMissingCleanup)
-                                                  ? 1e9
-                                                  : static_cast<double>(ab + ba);
-                const double idealGap =
-                        static_cast<double>(std::llabs(jobA.idealEndTime - jobB.idealEndTime));
-                return changeover * 1e6 + idealGap;
-            };
-        }
-        engineConfig.perturbation.enabled = config_.ruin_recreate && movableJobs >= 4;
-
-        auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
-        engine.solve(schedule, calculator);
+        searchLegs(
+                config, schedule, static_cast<int>(calculators.size()), onNewBest,
+                [&](auto& engine) {
+                    std::size_t start = 0;
+                    return engine.solve_multistart(schedule, [&] { return calculators[start++]; });
+                },
+                [&] { improveOperatorsFor(calculator, schedule); });
     }
 
     // Refresh the jobs' derived fields on the best solution (the plugin
@@ -335,6 +379,23 @@ void Solver::solve(PackagingSchedule& schedule,
     ScoreCalculator::updateShadowVariables(schedule);
     calculator.rebuild(schedule);
     schedule.score = levelScoreOf(calculator);
+}
+
+}  // namespace
+
+void Solver::solve(PackagingSchedule& schedule,
+                   optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
+    solveOn(config_, schedule, {&calculator});
+}
+
+void Solver::solve(
+        PackagingSchedule& schedule,
+        const std::vector<std::unique_ptr<optimaru::DecomposedObjective<PackagingSchedule>>>&
+                calculators) {
+    std::vector<optimaru::DecomposedObjective<PackagingSchedule>*> starts;
+    starts.reserve(calculators.size());
+    for (const auto& calculator : calculators) starts.push_back(calculator.get());
+    solveOn(config_, schedule, starts);
 }
 
 }  // namespace fp

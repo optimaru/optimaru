@@ -32,8 +32,8 @@ Every solve scores on an **assembly**: one component per constraint, `cpp/fp/sco
 | --- | --- | --- |
 | Constraints | the five, at their defaults | the ones you list, with your knobs |
 | Steps per second | 3.7 million | 3.7 million |
-| Parallel starts | `parallel_solver_count` | one start |
-| Operators of the lines | reassigned between search legs when lines share one (`run.operator_rounds`) | assigned once, one leg |
+| Parallel starts | `parallel_solver_count`; where a solve runs several searches (next row), the starts of each go on from the best plan of the one before | the same, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
+| Operators of the lines | reassigned after the search where that cuts cleaning conflicts; with `run.operator_rounds` above 1 the time limit is split into that many searches, and it is done after each. Automatic (0): one search, and five from a plan you gave whose lines share operators | the same, where the new operators score better on your picks |
 
 The speeds are the demo plant (100 jobs, 5 lines), 2 million steps, one thread of an Apple M4 Max;
 [step 6](#6-measure) has the script and a larger plant.
@@ -437,9 +437,7 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  {schedule.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. That holds while no two lines
-share an operator; when they do, the default solve searches in several legs and
-reassigns operators between them, and a solve with picks does not.
+Both lines end on the same score: same seed, same steps, same scoring.
 
 | Measured, median of seven runs, by CPU time (million steps per second) | Demo plant: 100 jobs, 5 lines | `generate_demo_data(10, 300)`: 300 jobs, 10 lines |
 | --- | --- | --- |

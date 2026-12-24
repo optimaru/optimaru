@@ -29,6 +29,10 @@ optimaru::Settings engineConfigOf(const Solver::Config& config, const MaxCutProb
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * problem.vertexIds.size(), 400, 3200);
+    // A limit that comes before late acceptance has converged ends on a descent
+    // (AcceptanceSettings::closing_descent). A length the caller set may be
+    // the one that converges at the limit, which a descent would cut short.
+    if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth): measured on every instance of
     // benchmarks/max-cut, none worse at 30 s on three seeds. A solve that
@@ -117,6 +121,7 @@ void Solver::solve(MaxCutProblem& problem,
     if (searchable(problem)) {
         // Single-start: the caller-owned calculator cannot be cloned.
         optimaru::Solver<MaxCutProblem> engine(engineConfigOf(config_, problem, seeded));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(problem, calculator);
     }
     // Score the final solution with the caller's constraint assembly (custom

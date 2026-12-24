@@ -83,7 +83,7 @@ instance of a name ``"<name>#<k>"`` (the first keeps the plain name), and
 
 import math
 import numbers
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
 from typing import Any, ClassVar, NamedTuple, NoReturn
@@ -156,6 +156,10 @@ class Constraint:
 
     def __post_init__(self):
         _check_knobs(self.name, self.weight, self.level, self.exponent, self.offset, self.clip)
+        for name, value in self.params().items():
+            readable = _re_readable(value)
+            if readable is not value:
+                object.__setattr__(self, name, readable)
 
     def params(self) -> dict[str, Any]:
         """Return domain parameters, excluding the knobs weight, level, exponent, offset and clip."""
@@ -450,6 +454,16 @@ class ListDisruption(Disruption, abstract=True):
             raise TypeError(f"constraint {self.name!r}: predecessor_weight must be a number, not {weight!r}")
         if not math.isfinite(float(weight)) or weight < 0:
             raise ValueError(f"constraint {self.name!r}: predecessor_weight must be finite and >= 0, not {weight!r}")
+
+
+def _re_readable(value: Any) -> Any:
+    """A parameter with its generators and other iterators read into tuples: every start of a solve
+    reads the parameter for itself, and an iterator is empty after the first."""
+    if isinstance(value, Iterator):
+        value = tuple(value)
+    if isinstance(value, (list, tuple)) and any(isinstance(part, Iterator) for part in value):
+        value = tuple(tuple(part) if isinstance(part, Iterator) else part for part in value)
+    return value
 
 
 def _check_knobs(

@@ -1839,6 +1839,93 @@ void testHistoryGrowthOnRandomTsp() {
     check(solveOther(2.0, true) == solveOther(0.0, true), "a custom acceptor ignores the factor");
 }
 
+// AcceptanceSettings::closing_descent. The history is far too long for the
+// step limit, so late acceptance is still walking down when the solve ends.
+void testClosingDescent() {
+    std::printf("== late acceptance: the closing descent ==\n");
+    constexpr std::int64_t kSteps = 100000;
+    struct Run {
+        double length = 0.0;
+        std::vector<std::pair<std::int64_t, double>> bests;  // step, tour length
+    };
+    const auto solveWith = [](double part, const std::function<void(optimaru::Settings&)>& adjust,
+                              bool factory = false) {
+        TspSolution s = buildRandomTsp(2, 100);
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::minutes(10);  // the step limit binds
+        config.stop.step_limit = kSteps;
+        config.run.seed = 11;
+        config.acceptance.history_length = 50000;
+        config.acceptance.closing_descent = part;
+        Run run;
+        config.run.on_new_best = [&run](std::int64_t step, const Score& score) {
+            run.bests.emplace_back(step, -score.soft);
+        };
+        adjust(config);
+        optimaru::Solver<TspSolution> solver(config);
+        if (factory) {
+            solver.set_acceptor_factory([](const Score& initial) {
+                return std::make_unique<optimaru::LateAcceptance>(50000, initial);
+            });
+        }
+        TspCalculator calculator;
+        run.length = -solver.solve(s, calculator).soft;
+        return run;
+    };
+    const auto unchanged = [](optimaru::Settings&) {};
+
+    const Run without = solveWith(0.0, unchanged);
+    const Run with = solveWith(0.1, unchanged);
+    std::printf(
+            "    100 cities, history 50000, %lld steps: tour = %.1f, descending at the end %.1f\n",
+            static_cast<long long>(kSteps), without.length, with.length);
+    check(with.length < 0.97 * without.length, "a tour more than 3% shorter than without it");
+    // Up to there it is the same search, and from there one descent: every
+    // step taken is no worse than the best, so the bests come one by one.
+    const auto before = [](const Run& run) {
+        std::vector<std::pair<std::int64_t, double>> bests;
+        for (const auto& best : run.bests) {
+            if (best.first < kSteps * 9 / 10) bests.push_back(best);
+        }
+        return bests;
+    };
+    check(before(with) == before(without), "nothing changes before the last tenth");
+    check(with.bests.size() > before(with).size() + 20,
+          "the last tenth finds one best after another");
+
+    // It is late acceptance's: another rule, or a caller's acceptor, searches
+    // the same with and without it.
+    const auto deluge = [](optimaru::Settings& config) {
+        config.acceptance.rule = optimaru::AcceptanceRule::StepCountingHillClimbing;
+    };
+    check(solveWith(0.1, deluge).bests == solveWith(0.0, deluge).bests,
+          "another acceptance rule ignores it");
+    check(solveWith(0.1, unchanged, true).bests == solveWith(0.0, unchanged, true).bests,
+          "a custom acceptor ignores it");
+
+    // A search in a later stage of history_growth has converged before.
+    const auto stages = [](optimaru::Settings& config) {
+        config.acceptance.history_length = 1;
+        config.acceptance.history_growth = 2.0;
+    };
+    check(solveWith(0.1, stages).bests == solveWith(0.0, stages).bests, "a later stage ignores it");
+
+    // Going back to the best solution keeps every table in step with it: the
+    // kicks that follow the descent and the nearby moves read them.
+    bool threw = false;
+    try {
+        solveWith(0.5, [](optimaru::Settings& config) {
+            config.stop.step_limit = 6000;
+            config.run.score_checks = optimaru::ScoreChecks::Full;
+            config.perturbation.enabled = true;
+            config.perturbation.unimproved_step_trigger = 200;
+        });
+    } catch (const optimaru::ScoreMismatchError&) {
+        threw = true;
+    }
+    check(!threw, "it passes ScoreChecks::Full");
+}
+
 void testExpandedMoves() {
     std::printf("== Moves: Or-opt + tail swap (2-opt*) ==\n");
     {  // 2 routes with the full move mix under ScoreChecks::Full + conservation.
@@ -3299,6 +3386,7 @@ namespace {
 struct ToyProblem {
     Score score{0, 0.0};
     int solved_by = -1;  // the start that wrote this copy
+    std::vector<int> values{0, 0, 0};
 };
 
 struct ToyConfig : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
@@ -3400,6 +3488,7 @@ void testSolverConfig() {
         std::vector<std::shared_ptr<std::atomic<bool>>> flags(4);
         // Addresses to compare only: the copies are gone once the run returns.
         std::vector<const ToyProblem*> candidates(4);
+        const int* held = &problem.values[1];  // as a Python object holds an element
         optimaru::solve_parallel_starts(
                 config, problem, [&](const ToyConfig& start, ToyProblem& candidate, int i) {
                     const auto index = static_cast<std::size_t>(i);
@@ -3411,6 +3500,7 @@ void testSolverConfig() {
                     // Starts 1 and 2 tie for the best score.
                     candidate.score = Score{0, i == 1 || i == 2 ? -1.0 : -5.0};
                     candidate.solved_by = i;
+                    for (int& value : candidate.values) value = 10 + i;
                 });
         check(seeds == std::vector<std::uint64_t>({40, 41, 42, 43}),
               "solve_parallel_starts: start i searches with seed + i");
@@ -3427,6 +3517,8 @@ void testSolverConfig() {
         check(ownCopies, "solve_parallel_starts: every start searches a copy of its own");
         check(problem.solved_by == 1 && problem.score == Score{0, -1.0},
               "solve_parallel_starts: the best score wins, the lowest start on ties");
+        check(held == &problem.values[1] && *held == 11,
+              "solve_parallel_starts: an element taken before the solve reads the solution");
         check(config.seed == 40 && config.parallel_solver_count == 4 && !config.stop_flag,
               "solve_parallel_starts leaves the caller's Config as it was");
     }
@@ -4403,6 +4495,36 @@ void testSisrStringCap() {
     check(longest == 7, "the cap is the average length of the routes in use");
 }
 
+// The worst ruin ranks entities of equal gain by their index. Sorted by gain alone their order
+// is the standard library's, and one seed gives another plan on another platform.
+void testWorstRuinTies() {
+    std::printf("== the worst ruin among equal gains ==\n");
+    const int tasks = 200;
+    TaskAssignment s;
+    s.workerCount = 1;
+    for (int t = 0; t < tasks; ++t) s.cost.push_back({1 + t % 3});
+    s.assignment.assign(tasks, 0);
+    TaskAssignmentCalculator objective;
+    optimaru::Editor<TaskAssignment> editor(s, objective);
+    const optimaru::Neighborhoods nearby;
+    const std::vector<int> none;
+    optimaru::OperatorContext<TaskAssignment> ctx{editor, nearby, none, none};
+    optimaru::WorstRuin<TaskAssignment> ruin;
+
+    std::vector<int> ranked;  // what costs 3, then 2, then 1, each by index
+    for (int rest = 2; rest >= 0; --rest)
+        for (int t = rest; t < tasks; t += 3) ranked.push_back(t);
+    std::mt19937_64 rng(3), same(3);
+    std::vector<int> expected;
+    for (int i = 0; i < 40; ++i) {
+        const auto at = static_cast<std::size_t>(std::pow(optimaru::random_unit(same), 3.0) *
+                                                 static_cast<double>(ranked.size()));
+        expected.push_back(ranked[at]);
+        ranked.erase(ranked.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+    check(ruin.select_ruin_set(ctx, 40, rng) == expected, "equal gains keep the entities' order");
+}
+
 // A ruin and a repair registered as one move (Solver::add_ruin_recreate_move,
 // PairedRuinRecreateMove): every draw of the move ruins with the given ruin and
 // recreates with the given repair, every step checks against a full
@@ -4755,6 +4877,12 @@ void testMoveTable() {
     check(!refuses(fine) && refuses(nanWeight) && refuses(hugeWeights) && refuses(nanShare) &&
                   refuses(infLater) && refuses(nanAdaptation),
           "check_move_table refuses a NaN weight, an infinite total, a NaN share or adaptation");
+    optimaru::Settings nanDescent, longDescent, wholeDescent;
+    nanDescent.acceptance.closing_descent = std::nan("");
+    longDescent.acceptance.closing_descent = 1.5;
+    wholeDescent.acceptance.closing_descent = 1.0;
+    check(refuses(nanDescent) && refuses(longDescent) && !refuses(wholeDescent),
+          "check_move_table refuses a closing descent that is no part of the solve");
     optimaru::Settings infMove, hugeMoves;
     infMove.moves.swap_weight = INFINITY;
     hugeMoves.moves.relocate_weight = 1e308;
@@ -5335,6 +5463,7 @@ int main() {
     testCustomRepair();
     testConstructionPortfolio();
     testSisrStringCap();
+    testWorstRuinTies();
     testPairedRuinRecreateMove();
     testMoveTable();
     testHistoryGrowth(separableOptimum);
@@ -5347,6 +5476,7 @@ int main() {
     testNearbyAndLnsOnRandomTsp();
     testNearbyListsOnALine();
     testHistoryGrowthOnRandomTsp();
+    testClosingDescent();
     testCustomMoveShareInLaterStages();
     testExpandedMoves();
     testDecomposedDeltaCalculator();

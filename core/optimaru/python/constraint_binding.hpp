@@ -42,7 +42,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -51,8 +53,10 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
 #include "optimaru/score/constraint/disruption_cost.hpp"
+#include "optimaru/solver_config.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
@@ -404,6 +408,16 @@ inline ConstraintInfo disruption_info() {
             /*default_enabled=*/false};
 }
 
+// Whether `reference` can be read only once: an iterator, or a list with one inside.
+inline bool read_only_once(const py::handle& reference) {
+    if (PyIter_Check(reference.ptr())) return true;
+    if (!py::isinstance<py::list>(reference) && !py::isinstance<py::tuple>(reference)) return false;
+    for (const py::handle part : reference) {
+        if (PyIter_Check(part.ptr())) return true;
+    }
+    return false;
+}
+
 template <typename Solution>
 DisruptionReference disruption_reference(const py::handle& reference) {
     if (reference.is_none()) {
@@ -415,6 +429,9 @@ DisruptionReference disruption_reference(const py::handle& reference) {
         return DisruptionReference::of(reference.cast<const Solution&>());
     }
     try {
+        // Every start of a solve reads the reference. DisruptionCost reads an iterator into a
+        // list; another object with its fields would give the first start alone a reference.
+        if (read_only_once(reference)) throw py::cast_error();
         if constexpr (SolutionTraits<Solution>::shape == Shape::Assignment) {
             return DisruptionReference::of_values(reference.cast<std::vector<int>>());
         } else {
@@ -586,6 +603,64 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
     // Each disruption pick is its own instance (its own reference), after the picks' units.
     for (auto& disruption : disruptions) assembly.add_instance(std::move(disruption));
     return assembly;
+}
+
+// The picks as a list: every start reads them, and a generator can be read only once. None stays
+// None, the use case's defaults.
+inline py::object picks_of(const py::object& constraints) {
+    return constraints.is_none() ? constraints : py::object(py::list(constraints));
+}
+
+// One calculator per start, as a calculator is stateful and starts cannot share one: what
+// `make_calculator(picks)` returns, `starts` times. It reads Python picks, so call this with the
+// GIL held and before any start runs.
+template <typename MakeCalculator>
+auto calculators_for(int starts, const py::object& constraints,
+                     const MakeCalculator& make_calculator) {
+    const py::object picks = picks_of(constraints);
+    std::vector<decltype(make_calculator(picks))> calculators;
+    calculators.reserve(static_cast<std::size_t>(std::max(1, starts)));
+    for (int start = 0; start < std::max(1, starts); ++start) {
+        calculators.push_back(make_calculator(picks));
+    }
+    return calculators;
+}
+
+// A calculator on `picks`; `defaults` is the use case's default assembly (apply_constraints).
+template <typename Problem, typename Factory>
+std::unique_ptr<DecomposedObjective<Problem>> calculator_on(const Factory& defaults,
+                                                            const py::object& picks) {
+    auto calculator = std::make_unique<DecomposedObjective<Problem>>();
+    apply_constraints(defaults, picks).into(*calculator);
+    return calculator;
+}
+
+// Solves `problem` in place on independent starts, start i scored by calculators[i]
+// (calculators_for: Config::parallel_solver_count of them). Every start is the use case's
+// solve(problem, calculator) on a Solver(config) of its own, so one start is exactly that solve.
+// The rest is solve_parallel_starts' contract (solver_config.hpp), the one of a solve without
+// picks.
+template <typename Solver, typename Problem, typename Calculators>
+void solve_starts(const Solver& solver, Problem& problem, const Calculators& calculators) {
+    py::gil_scoped_release release;
+    solve_parallel_starts(solver.config(), problem,
+                          [&calculators](const auto& config, Problem& candidate, int start) {
+                              Solver(config).solve(candidate,
+                                                   *calculators[static_cast<std::size_t>(start)]);
+                          });
+}
+
+// The body of Solver.solve_with_constraints: solve_starts on the caller's picks.
+//
+//   opy::solve_with_constraints(solver, problem, [] { return defaultConstraints(); }, constraints);
+template <typename Solver, typename Problem, typename Factory>
+void solve_with_constraints(const Solver& solver, Problem& problem, const Factory& defaults,
+                            const py::object& constraints) {
+    solve_starts(solver, problem,
+                 calculators_for(solver.config().parallel_solver_count, constraints,
+                                 [&defaults](const py::object& picks) {
+                                     return calculator_on<Problem>(defaults, picks);
+                                 }));
 }
 
 // Rule 1 of "The range of a score" (level.hpp) in Python's words: the

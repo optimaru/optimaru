@@ -67,8 +67,8 @@ def test_list_constraints_matches_the_spec_names():
 def test_default_constraints_reproduce_the_full_recompute():
     """A cost function assembled from all default specs must equal ``calculate_score``.
 
-    The solution differs from a default solve's: a solve with picks runs one start, without
-    the two guided selection hooks (window_value_probability / hot_job_probability)."""
+    The solution differs from a default solve's: a solve with picks runs without the two
+    guided selection hooks (window_value_probability / hot_job_probability)."""
     schedule = build_schedule()
     mnt.solve(
         schedule,

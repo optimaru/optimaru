@@ -320,6 +320,10 @@ inline void check_move_table(const Settings& settings) {
         throw std::invalid_argument(
                 "acceptance.later_stage_custom_move_share must be a finite number");
     }
+    if (!(settings.acceptance.closing_descent >= 0.0 &&
+          settings.acceptance.closing_descent <= 1.0)) {
+        throw std::invalid_argument("acceptance.closing_descent must be from 0 to 1");
+    }
     // A small move's weight that is not finite would leave no small move a
     // share (inf / inf), and with them possibly the whole table.
     const MoveMix& mix = settings.moves;
