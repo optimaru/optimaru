@@ -238,7 +238,8 @@ class VisitModel(StrictModel):
     max_end_time: int = Field(
         default=24 * 3600,
         description=(
-            "When the service has to be over, in seconds from the day start. "
+            "The latest that arrival + `service_duration` may be, in seconds from the day start "
+            "(`max_end_time_cost`); a wait for `min_start_time` is not counted. "
             "Leave it at 86400 when `time_windows` is given."
         ),
     )
