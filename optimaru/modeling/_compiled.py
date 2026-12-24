@@ -52,6 +52,8 @@ _MOST_ASKED = 0.5
 _SHORTEST, _FEWEST = 0.3, 2000
 #: The shares of its time that a solve gives to reading the data, and to waiting for the compiler, at most.
 _READING, _WAITING = 0.3, 0.5
+#: The seconds that a solve waits for the compiler, however long it runs.
+_LONGEST = 600.0
 #: The seconds that the copies of a model are compared for, at most: some thousand costs of each.
 _COMPARING = 0.3
 #: The name of a model's distance function in a report, after the keyword that gives it.
@@ -153,13 +155,15 @@ class _Library:
 
 #: What this process has compiled, by the text. A library stays loaded until the process ends.
 _libraries: dict[str, _Library] = {}
+_libraries_lock = threading.Lock()
 
 
 def _library(text: str) -> _Library:
-    found = _libraries.get(text)
-    if found is None or found.lost or isinstance(found.error, CompilerNotFoundError):
-        found = _libraries[text] = _Library(text)
-    return found
+    with _libraries_lock:  # two solves of one model at a time compile it once
+        found = _libraries.get(text)
+        if found is None or found.lost or isinstance(found.error, CompilerNotFoundError):
+            found = _libraries[text] = _Library(text)
+        return found
 
 
 def _missing_tools() -> str | None:
@@ -473,7 +477,7 @@ def _compiled(
         library = _library(made.text)
     except OSError as error:  # no place for it
         return none(str(error))
-    if not library.wait(began + _WAITING * seconds - time.perf_counter()):
+    if not library.wait(min(began + _WAITING * seconds - time.perf_counter(), _LONGEST)):
         return none(
             "the compiler takes longer than this solve waits for it; the next solve has what it makes", library.path
         )

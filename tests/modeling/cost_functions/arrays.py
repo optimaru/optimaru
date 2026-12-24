@@ -954,3 +954,347 @@ def not_of_a_bool(unit, members):
 @cases.add
 def types_of_an_element(unit, members):
     return sum(isinstance(W[i], np.integer) + 2 * isinstance(W[i], int) + 4 * (SK[unit, i] is True) for i in members)
+
+
+# -- the rest of the library ------------------------------------------------------------------------------------------
+
+
+@cases.add
+def zeros_like(unit, members):
+    load = np.zeros_like(W)
+    for i in members:
+        load[G[i]] += W[i]
+    return load.max()
+
+
+@cases.add
+def ones_like(unit, members):
+    seen = np.ones_like(F)
+    for i in members:
+        seen[i] = F[i]
+    return seen.sum()
+
+
+@cases.add
+def ranks(unit, members):
+    return (np.arange(len(members)) * W[members]).sum() + np.arange(2, 20, 3).sum()
+
+
+@cases.add
+def full_of(unit, members):
+    best = np.full(4, 100)
+    for i in members:
+        best[G[i]] = min(best[G[i]], W[i])
+    return best.sum()
+
+
+@cases.add
+def nonzero_again(unit, members):
+    return np.nonzero(B[members])[0].sum() + np.count_nonzero(W[members] > 5)
+
+
+@cases.add
+def flatnonzero(unit, members):
+    return np.flatnonzero(W[members] > 5).sum()
+
+
+@cases.add
+def appended(unit, members):
+    return np.abs(np.diff(np.append(F[members], 2.5))).sum()
+
+
+@cases.add
+def lower(unit, members):
+    return np.tril(D[np.ix_(members, members)]).sum()
+
+
+@cases.add
+def taken(unit, members):
+    return np.take(W, members).sum() + W.take(members).max(initial=0)
+
+
+@cases.add
+def placed(unit, members):
+    return np.searchsorted(np.sort(DUE), READY[members], side="right").sum() + np.searchsorted(CAP, 21.0)
+
+
+@cases.add
+def placed_left(unit, members):
+    return np.searchsorted(np.sort(DUE), READY[members]).sum()
+
+
+@cases.add(close=True)
+def transposed_again(unit, members):
+    return D[members].T.sum(axis=0).max(initial=0) + np.transpose(C)[members, unit].sum()
+
+
+@cases.refused("`.item()` of a float", at="return")
+def item(unit, members):
+    return F[members[0]].item() if members else 0
+
+
+@cases.add
+def signs(unit, members):
+    return np.sign(F[members]).sum() + np.square(F[members]).sum()
+
+
+@cases.add
+def highest_yet(unit, members):
+    return np.maximum.accumulate(W[members]).sum()
+
+
+@cases.add
+def weighted(unit, members):
+    return np.average(F[members], weights=W[members]) if members else 0
+
+
+@cases.add
+def averaged(unit, members):
+    return np.average(F[members]) if members else 0
+
+
+@cases.add
+def exclusive(unit, members):
+    return (B[members] ^ (G[members] == 1)).sum()
+
+
+@cases.add
+def negated(unit, members):
+    return (-F[members]).sum() + (~B[members]).sum() + (+W[members]).sum()
+
+
+@cases.add
+def isin_np(unit, members):
+    return np.isin(G[members], [1, 3]).sum()
+
+
+@cases.add
+def median_np(unit, members):
+    return np.median(W[members]) if members else 0
+
+
+@cases.add
+def steps(unit, members):
+    return W[members][::2].sum() + F[members][::-1][:3].sum() + W[members][1:-1].sum()
+
+
+@cases.add
+def ellipsis(unit, members):
+    return P[members][..., 0].sum() + P[members][:, 1].sum()
+
+
+@cases.add
+def clipped(unit, members):
+    return np.clip(F[members], 0, 5).sum() + W[members].clip(2, 8).sum()
+
+
+@cases.add
+def minimum(unit, members):
+    return np.minimum(W[members], CAPU[unit] // 9).sum() + W[members].min(initial=50)
+
+
+@cases.add
+def where_both(unit, members):
+    return np.where(B[members], F[members], W[members]).sum()
+
+
+@cases.add
+def cumulated(unit, members):
+    return np.cumsum(W[members]).sum() + np.cumsum(F[members]).max(initial=0)
+
+
+@cases.add
+def products(unit, members):
+    return np.prod(G[members] + 1)
+
+
+@cases.refused("a shape that is computed", at="return")
+def stacked(unit, members):
+    return np.hstack([W[members], G[:3]]).sum()
+
+
+@cases.refused("np.vstack of something else", at="return")
+def stacked_axis(unit, members):
+    return np.stack([W[members], G[members]], axis=1).max(axis=1).sum()
+
+
+@cases.add
+def reshaped(unit, members):
+    return P[members].ravel().max(initial=0) + P[members].flatten().sum()
+
+
+@cases.add
+def as_type(unit, members):
+    return W[members].astype(float).sum() / 3 + F[members].astype(int).sum() + B[members].astype(int).sum()
+
+
+@cases.add
+def shape(unit, members):
+    return W[members].shape[0] + P[members].shape[1] + P[members].size + P[members].ndim
+
+
+@cases.add
+def to_list(unit, members):
+    return sum(W[members].tolist())
+
+
+@cases.add
+def axis_reductions(unit, members):
+    return (
+        VEC[members].max(axis=1, initial=0).sum()
+        + VEC[members].min(axis=1, initial=9).sum()
+        + VEC[members].mean(axis=1).sum()
+    )
+
+
+@cases.add
+def axis_any(unit, members):
+    return SK[:, members].any(axis=0).sum() + SK[:, members].all(axis=0).sum()
+
+
+@cases.add
+def axis_arg(unit, members):
+    return C[:, members].argmin(axis=0).sum() + C[:, members].argmax(axis=0).sum()
+
+
+@cases.refused("np.cumsum with more", at="return")
+def axis_cumulated(unit, members):
+    return np.cumsum(VEC[members], axis=0).sum()
+
+
+@cases.refused("`sort` of a table", at="return")
+def axis_sorted(unit, members):
+    return np.sort(VEC[members], axis=1)[:, 0].sum()
+
+
+@cases.add
+def keepdims(unit, members):
+    return (VEC[members] - VEC[members].max(axis=1, keepdims=True)).sum()
+
+
+@cases.add
+def swapped(unit, members):
+    kept = W[members]
+    kept[:1] = 0
+    return kept.sum()
+
+
+@cases.add
+def row_filled(unit, members):
+    grid = np.zeros((3, 4))
+    for i in members:
+        grid[i % 3, G[i]] += F[i]
+    grid[0] = 1
+    return grid.max() + grid[:, 1].sum()
+
+
+@cases.add
+def masked_write(unit, members):
+    kept = F[members]
+    kept[kept < 0] = 0
+    return kept.sum()
+
+
+@cases.add
+def copied(unit, members):
+    kept = W.copy()
+    kept[members] = 0
+    return kept.sum()
+
+
+@cases.add
+def divided(unit, members):
+    return (W[members] // 3).sum() + (W[members] % 3).sum() + (F[members] / W[members]).sum()
+
+
+@cases.add
+def powers(unit, members):
+    return (W[members] ** 2).sum() + (F[members] ** 2).sum()
+
+
+@cases.add
+def bits(unit, members):
+    return (W[members] & 3).sum() + (W[members] | 1).sum() + (W[members] ^ 5).sum()
+
+
+@cases.add
+def mod_float(unit, members):
+    return (F[members] % 2.5).sum() + (F[members] // 2.5).sum()
+
+
+@cases.add
+def rounded_np(unit, members):
+    return np.round(F[members], 1).sum() + np.floor(F[members]).sum() + np.trunc(F[members]).sum()
+
+
+@cases.add
+def finite(unit, members):
+    return np.isnan(F[members]).sum() + np.isfinite(F[members]).sum()
+
+
+@cases.refused("`repeat` of numpy", at="return")
+def repeated(unit, members):
+    return np.repeat(W[members], 2).sum() + np.tile(W[members], 2).sum()
+
+
+@cases.refused("`flip` of numpy", at="return")
+def flipped(unit, members):
+    return np.flip(W[members])[:2].sum()
+
+
+@cases.refused("`roll` of numpy", at="return")
+def rolled(unit, members):
+    return np.abs(F[members] - np.roll(F[members], 1)).sum()
+
+
+@cases.refused("`array_equal` of numpy", at="return")
+def equal_arrays(unit, members):
+    return int(np.array_equal(G[members], np.sort(G[members]))) + int((G[members] == 1).all())
+
+
+@cases.add
+def unpacked(unit, members):
+    total = 0
+    for x, y in P[members]:
+        total += abs(x) + abs(y)
+    return total
+
+
+@cases.add
+def iterated(unit, members):
+    return sum(w * 2 for w in W[members]) + sum(1 for b in B[members] if b)
+
+
+@cases.refused("a float as an index", at="return")
+def a_float_index(unit, members):
+    return W[members[0] / 2] if members else 0
+
+
+@cases.add
+def in_array(unit, members):
+    return int(3 in G[members]) + int(unit in G[members])
+
+
+@cases.add
+def truth(unit, members):
+    return 1 if W[members].any() else 0
+
+
+@cases.refused("`percentile` of numpy", at="return")
+def percentile(unit, members):
+    return np.percentile(F[members], 50) if members else 0
+
+
+@cases.refused("`einsum` of numpy", at="return")
+def einsum_again(unit, members):
+    return np.einsum("i,i->", F[members], F[members])
+
+
+@cases.refused("`delete` of numpy", at="return")
+def deleted(unit, members):
+    return np.delete(W[members], 0).sum() if members else 0
+
+
+@cases.refused("`intersect1d` of numpy", at="return")
+def intersected(unit, members):
+    return len(np.intersect1d(G[members], [1, 2])) + len(np.setdiff1d(G[members], [1]))

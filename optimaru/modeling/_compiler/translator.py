@@ -596,7 +596,7 @@ class Translator(Calls):
                     if isinstance(kind, Items):
                         value = self.listed(value, node, kind)
                     elif kind.value is None:
-                        value = self.copied_set(value, node, kind)
+                        value = self.copied_set(value, node, kind, same=True)
                     else:
                         value = self.keyed(value, node, kind)
                 return f"std::move({value.code})" if value.fresh else f"{cell_type(kind)}({value.code})"
@@ -1642,4 +1642,4 @@ def _is_iterator(value: Value) -> bool:
 
 def _in_a_list(answer: Any) -> Any:
     """An iterator would be used up by the first who reads it."""
-    return list(answer) if hasattr(answer, "__next__") else answer
+    return list(answer) if hasattr(type(answer), "__next__") else answer

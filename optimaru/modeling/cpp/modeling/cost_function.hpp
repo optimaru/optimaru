@@ -133,8 +133,9 @@ struct CostFunction {
     std::string name;
     optimaru::Level level = optimaru::Level::Soft;
     py::object fn = py::none();
-    py::tuple scenarios;  // what a function with a risk is asked for, in order
-    bool batch = false;   // one call of `fn` returns every scenario's cost
+    py::tuple scenarios;             // what a function with a risk is asked for, in order
+    std::size_t scenario_count = 0;  // their number, for a thread without the GIL
+    bool batch = false;              // one call of `fn` returns every scenario's cost
     // The native copy: the address of the C function (0: there is none), of its
     // data, and the Python object that keeps both alive.
     std::uintptr_t address = 0;
@@ -216,7 +217,7 @@ private:
     }
     template <typename Native, typename Python>
     std::vector<double> native_costs(const Native& native, const Python& python) const {
-        std::vector<double> out(scenarios.size());
+        std::vector<double> out(scenario_count);
         for (std::size_t s = 0; s < out.size(); ++s) {
             out[s] = ask([&] { return native(static_cast<int>(s)); },
                          [&] { return python(scenarios[s]); });
@@ -227,7 +228,7 @@ private:
     // one cost per scenario.
     template <typename... Args>
     std::vector<double> python_costs(const Args&... args) const {
-        const std::size_t count = scenarios.size();
+        const std::size_t count = scenario_count;
         std::vector<double> out;
         out.reserve(count);
         if (batch) {

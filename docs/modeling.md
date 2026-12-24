@@ -162,7 +162,8 @@ The entry points are those of every use case ([One way to solve](use-cases/READM
   stop_at_first_feasible, full_assert, on_new_best, config, initial_solution, compile)` returns a
   `Solution`: `values` (an assignment model: one per entity, None = unassigned) or `lists`
   (a list model), `unassigned`, and `score`, an `om.Score(hard, medium, soft)`.
-  `on_new_best(step, score)` gets that `Score` too. `initial_solution` is a warm start: a
+  `on_new_best(step, score)` gets that `Score` too; with several parallel starts it is called
+  from another thread than the one that called `solve`. `initial_solution` is a warm start: a
   `Solution`, the values (None = left to the construction) or the lists (an element in
   none is left to the construction).
 - `om.calculate_score(model, solution)` scores a `Solution`, values or lists.
@@ -235,7 +236,8 @@ with other numbers of the same types finds it there.
 
 `native=False` on a constraint keeps that one in Python without a warning.
 `parallel_solver_count` above 1 needs every constraint compiled, since Python functions run one
-at a time. Functions are not compiled on Windows, nor with the musl Linux wheels.
+at a time: with `None` too, such a solve waits for the compiler as with `True`, and its time limit
+begins when the copies are there. No solve waits longer than ten minutes for the compiler. Functions are not compiled on Windows, nor with the musl Linux wheels.
 
 ### What can be compiled
 

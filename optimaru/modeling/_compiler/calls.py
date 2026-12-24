@@ -174,7 +174,7 @@ class Calls(Containers):
 
         def call(*items: Any) -> Any:
             answer = function(*items[:count], **dict(zip(names, items[count:])))
-            return list(answer) if hasattr(answer, "__next__") else answer
+            return list(answer) if hasattr(type(answer), "__next__") else answer
 
         try:
             hash(key)

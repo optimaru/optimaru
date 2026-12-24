@@ -181,6 +181,16 @@ def test_parallel_starts_name_the_function_that_keeps_them_from_beginning():
     assert "fits" not in str(error.value)
 
 
+def test_parallel_starts_without_a_compiler_say_so(no_compiler):
+    model = om.AssignmentModel(10, 3)
+    model.constraint(lambda unit, members: 11 * len(members), name="count")
+    with pytest.raises(
+        ValueError, match="parallel_solver_count=2 takes a model whose functions are all compiled"
+    ) as error:
+        om.solve(model, config=steps(1000), parallel_solver_count=2)
+    assert "no C++ compiler 'no-such-compiler' on this machine" in str(error.value)
+
+
 def test_a_distance_in_python_does_not_keep_parallel_starts_from_beginning():
     table = {}
 

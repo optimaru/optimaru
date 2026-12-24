@@ -402,7 +402,7 @@ class Data:
 
     def _rows(self, pool: Pool) -> tuple[Pool, Pool, int]:
         rows = []
-        if any(hasattr(item, "__next__") for item in pool.items):
+        if any(hasattr(type(item), "__next__") for item in pool.items):
             raise Refused("an iterator of the caller's is used up by the first who reads it")
         for item in pool.items:
             if item is RAISED or not hasattr(item, "__iter__"):

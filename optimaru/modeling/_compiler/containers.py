@@ -572,8 +572,8 @@ class Containers(Arrays):
         self.each(value, add, node)
         return dataclasses.replace(self.types.get(key, Keyed(NEVER, None)), code=name, fresh=True)
 
-    def copied_set(self, value: Value, node: ast.AST | None, kind: Keyed | None = None) -> Keyed:
-        """set(value) of a set; `kind`: with these keys, and otherwise the very same."""
+    def copied_set(self, value: Value, node: ast.AST | None, kind: Keyed | None = None, same: bool = False) -> Keyed:
+        """set(value) of a set; `kind`: with these keys; `same`: the very same set, whose order a copy can change."""
         name = self.fresh()
         if not isinstance(value, Keyed):
             self.emit(f"Set {name};")
@@ -582,11 +582,11 @@ class Containers(Arrays):
             )
             self.set_update(made, value, node)
             return dataclasses.replace(made, fresh=True)
-        if kind is None:
+        if same:
+            self.emit(f"Set {name}({value.code});")
+        else:
             self.emit(f"Set {name};")
             self.emit(f"{name}.update({value.code});")
-        else:
-            self.emit(f"Set {name}({value.code});")
         key = value.key if kind is None else kind.key
         made = Keyed(key, None, code=name, fresh=True)
         if key != value.key and not isinstance(value.key, Never):
@@ -791,11 +791,11 @@ class Containers(Arrays):
         ]
         kind = Keyed(keys[0] if isinstance(op, ast.Sub) else self.join(*keys), None)
         if isinstance(op, ast.BitOr):
-            made = self.copied_set(a, node, None if kind.key == keys[0] else kind)
+            made = self.copied_set(a, node, kind)
             self.set_update(made, b, node)
             return made
         if isinstance(op, ast.BitXor):
-            made = self.copied_set(b, node, None if kind.key == keys[1] else kind)
+            made = self.copied_set(b, node, kind)
             self._toggle(made, a, node)
             return made
         made = dataclasses.replace(kind, code=self.fresh(), fresh=True)
@@ -834,7 +834,7 @@ class Containers(Arrays):
         self._only_sets(base, other, node)
         key = other.key if isinstance(other, Keyed) else self.as_key(self.elements(other, node).at("0"), node)
         kind = Keyed(base.key if isinstance(op, ast.Sub) else self.join(base.key, key), None)
-        made = self.copied_set(base, node, kind)
+        made = self.copied_set(base, node, kind, same=True)
         change = {ast.BitOr: self.set_update, ast.Sub: self._take_from, ast.BitXor: self._toggle}.get(type(op))
         if change is None:
             raise Refused("an operation on sets", node)

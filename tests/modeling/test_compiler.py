@@ -27,7 +27,7 @@ from optimaru.modeling._compiler import Function, Shape, translate, where  # noq
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="functions are not compiled on Windows yet")
 
-MODULES = ("everyday", "state", "order", "numbers", "arrays")
+MODULES = ("everyday", "state", "order", "numbers", "arrays", "library")
 CASES = [case for name in MODULES for case in importlib.import_module(f"{__package__}.cost_functions.{name}").cases]
 CALLS = 60
 

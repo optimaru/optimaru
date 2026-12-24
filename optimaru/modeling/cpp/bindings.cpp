@@ -81,6 +81,7 @@ ModelSpec spec_of(const py::dict& d) {
         constraint.fn = function_of(c["name"].cast<std::string>(), c["fn"], c["native"]);
         constraint.fn.level = level_of(c["level"].cast<std::string>());
         constraint.fn.scenarios = scenarios;
+        constraint.fn.scenario_count = scenarios.size();
         constraint.fn.batch = c["batch"].cast<bool>();
         constraint.weight = c["weight"].cast<double>();
         constraint.global = c["scope"].cast<std::string>() == "global";

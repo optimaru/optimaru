@@ -793,7 +793,7 @@ class Arrays:
             raise Refused("np.full with something else than a number", node)
         return self._filled([values[0], *values[2:]], named, node, self.hold(fill))
 
-    def _like(self, values: list[Value], named: dict[str, Value], node: ast.AST, one: bool) -> Value:
+    def _made_like(self, values: list[Value], named: dict[str, Value], node: ast.AST, one: bool) -> Value:
         array = self.as_array(values[0], node)
         kind = self._kind_of(named.get("dtype"), node) or array.kind
         made = self._new(kind, array.sizes, array.limits)
@@ -802,10 +802,10 @@ class Arrays:
         return made
 
     def _np_zeros_like(self, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
-        return self._like(values, named, node, one=False)
+        return self._made_like(values, named, node, one=False)
 
     def _np_ones_like(self, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
-        return self._like(values, named, node, one=True)
+        return self._made_like(values, named, node, one=True)
 
     def _np_arange(self, values: list[Value], named: dict[str, Value], node: ast.AST) -> Value:
         if named:

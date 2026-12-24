@@ -574,10 +574,15 @@ public:
     Int size() const { return used_; }
     bool has(Int key, Int hash) const { return taken(table_[slot_of(key, hash)]); }
     void add(Int key, Int hash) {
-        Entry& entry = table_[slot_of(key, hash)];
-        if (taken(entry)) return;
-        entry = Entry{key, hash};
+        Int gone = -1;
+        const Int slot = slot_of(key, hash, &gone);
+        if (taken(table_[slot])) return;
         ++used_;
+        if (gone >= 0) {  // the place of a key that was taken out
+            table_[gone] = Entry{key, hash};
+            return;
+        }
+        table_[slot] = Entry{key, hash};
         if (++filled_ * 5 >= (table_.size() - 1) * 3) resize(used_ > 50000 ? used_ * 2 : used_ * 4);
     }
     bool discard(Int key, Int hash) {
@@ -660,8 +665,9 @@ private:
         table_.reserve(slots);
         for (Int i = 0; i < slots; ++i) table_.push(Entry{});
     }
-    // Where the key is, or the free place where it would go.
-    Int slot_of(Int key, Int hash) const {
+    // Where the key is, or the first free place on its way; `gone`: the last place on
+    // the way there whose key was taken out, which is where Python puts a new one.
+    Int slot_of(Int key, Int hash, Int* gone = nullptr) const {
         const auto mask = static_cast<std::uint64_t>(table_.size() - 1);
         auto perturb = static_cast<std::uint64_t>(hash);
         for (std::uint64_t at = perturb & mask;; at = (at * 5 + 1 + perturb) & mask) {
@@ -671,6 +677,7 @@ private:
                 if (entry.hash == kFree || (entry.hash == hash && entry.key == key)) {
                     return static_cast<Int>(i);
                 }
+                if (gone != nullptr && entry.hash == kGone) *gone = static_cast<Int>(i);
             }
             perturb >>= 5;
         }

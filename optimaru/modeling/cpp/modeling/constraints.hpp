@@ -185,7 +185,7 @@ struct ScenarioUnitConstraint final : optimaru::GlobalConstraint<Solution> {
 
     void reset(const Solution& solution, const std::vector<std::vector<int>>& members) override {
         excluded_ = excluded_unit(solution);
-        rows_.assign(members.size(), std::vector<double>(fn_.scenarios.size(), 0.0));
+        rows_.assign(members.size(), std::vector<double>(fn_.scenario_count, 0.0));
         for (std::size_t u = 0; u < members.size(); ++u) {
             if (static_cast<int>(u) != excluded_) {
                 rows_[u] = fn_.unit_costs(static_cast<int>(u), members[u]);
@@ -221,7 +221,7 @@ private:
                         fn_.unit_costs(changes[c].unit, *changes[c].members);
             }
         }
-        std::vector<double> sums(fn_.scenarios.size(), 0.0);
+        std::vector<double> sums(fn_.scenario_count, 0.0);
         for (std::size_t u = 0; u < rows_.size(); ++u) {
             const std::vector<double>* r = &rows_[u];
             for (int c = 0; c < count; ++c) {
