@@ -621,7 +621,8 @@ class Solver:
         weights included; the search runs incrementally via each
         constraint's marginal-delta evaluation. One start: a calculator keeps
         the state of one search."""
-    def solve_with_constraints(self, schedule: EmployeeSchedule, constraints: list[Any]) -> None:
+    def solve_with_constraints(self, schedule: EmployeeSchedule, constraints: Iterable[Any] | None = ...) -> None:
         """The solve above on constraint picks (see
-        optimaru.employee_scheduling.constraints): each parallel start builds a
-        calculator of its own from them."""
+        optimaru.employee_scheduling.constraints); None = the default set at its
+        default weights. Each parallel start builds a calculator of its own from
+        them."""

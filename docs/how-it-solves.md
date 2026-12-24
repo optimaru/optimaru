@@ -312,8 +312,8 @@ The best snapshot is put back into the solution and its score returned. With
 `config.run.parallel_solver_count` above 1, `Solver::solve_multistart` (in
 [`core/optimaru/solver.hpp`](../core/optimaru/solver.hpp)) runs that
 many solves from different seeds on threads and keeps the best. A use case that
-registers moves of its own on each start, and every solve on a caller's constraint
-picks, goes through `solve_parallel_starts` in
+registers moves of its own on each start, and a solve on a caller's constraint picks
+(in every use case but food packaging), goes through `solve_parallel_starts` in
 [`core/optimaru/solver_config.hpp`](../core/optimaru/solver_config.hpp) instead, which
 does the same around the use case's own solve.
 

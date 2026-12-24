@@ -692,13 +692,15 @@ PYBIND11_MODULE(_core, m) {
                          &Solver::solve),
                  py::arg("schedule"), py::arg("calculator"),
                  py::call_guard<py::gil_scoped_release>())
-            // Same, scored by constraint picks (see optimaru.employee_scheduling.constraints):
-            // a calculator per parallel start.
+            // Same, scored by constraint picks (see optimaru.employee_scheduling.constraints;
+            // None = the defaults): a calculator per parallel start.
             .def(
                     "solve_with_constraints",
-                    [](Solver& solver, EmployeeSchedule& schedule, const py::list& constraints) {
-                        opy::solve_starts(solver, schedule,
-                                          [&constraints] { return calculatorFor(constraints); });
+                    [](Solver& solver, EmployeeSchedule& schedule, const py::object& constraints) {
+                        opy::solve_starts(
+                                solver, schedule,
+                                opy::calculators_for(solver.config().parallel_solver_count,
+                                                     constraints, calculatorFor));
                     },
-                    py::arg("schedule"), py::arg("constraints"));
+                    py::arg("schedule"), py::arg("constraints") = py::none());
 }

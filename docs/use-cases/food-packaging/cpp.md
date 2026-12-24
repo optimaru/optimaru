@@ -59,8 +59,9 @@ cmake --build build -j4
   injective and the conflict constraint is always 0, so nothing is lost (the demo is this
   case); with operators < lines the search works around the operators the lines have.
   `run.operator_rounds` above 1 splits the time limit into that many searches, with the
-  operators reassigned after each; automatic (0) is one search, and five for a solve that
-  goes on from a plan the caller gave.
+  operators reassigned after each and all parallel starts going on from the best plan so
+  far; automatic (0) is one search, and five where the caller gave a plan and its lines
+  share operators. A step limit counts for each search.
 - Pinned jobs must be a **prefix** of their line (validated by `prepare`).
   Pinning the jobs that have already started (those "before now") always gives a
   prefix.

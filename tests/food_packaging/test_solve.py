@@ -1,6 +1,7 @@
 """Demo solve checks: the demo instance reaches feasible with a consistent
 assignment, and pinned jobs and the unassigned pool are respected."""
 
+import functools
 import time
 
 import pytest
@@ -118,37 +119,51 @@ def test_solver_config_roundtrip():
     assert schedule.score == fp.calculate_score(schedule)
 
 
+def _solve_plant(seed, *, given_plan, operators=2, rounds=0, starts=1, constraints=None):
+    """The score, the plan and the reported scores of a plant of four lines, 2,000 steps a search."""
+    schedule = fp.generate_demo_data(line_count=4, job_count=40)
+    schedule.operators = schedule.operators[:operators]
+    if given_plan:
+        fp.solve(schedule, time_limit_seconds=0)
+    config = fp.SolverConfig()
+    config.stop.time_limit_seconds = 60  # the step limit ends every search
+    config.stop.step_limit = 2_000
+    config.run.random_seed = seed
+    config.run.parallel_solver_count = starts
+    config.run.operator_rounds = rounds
+    reported = []
+    config.run.on_new_best = lambda step, score: reported.append((step, score))
+    fp.solve(schedule, config=config, constraints=constraints)
+    score = (schedule.score.hard, schedule.score.medium, schedule.score.soft)
+    return score, [(line.operator_index, list(line.jobs)) for line in schedule.lines], reported
+
+
 @pytest.mark.parametrize(("given_plan", "automatic", "other"), [(False, 1, 5), (True, 5, 1)], ids=["new", "given"])
 def test_lines_that_share_operators(given_plan, automatic, other):
-    """Two operators for four lines. `operator_rounds` searches run one after the other, with the
-    operators reassigned after each: by default one from scratch, and five from a given plan. With
-    the default picks as a list the solve is the same, and three starts, each with searches of its
-    own, return the best of the single ones."""
-
-    def solve(seed, rounds=0, starts=1, constraints=None):
-        schedule = fp.generate_demo_data(line_count=4, job_count=40)
-        schedule.operators = schedule.operators[:2]
-        if given_plan:
-            fp.solve(schedule, time_limit_seconds=0)
-        config = fp.SolverConfig()
-        config.stop.time_limit_seconds = 60  # the step limit ends every search
-        config.stop.step_limit = 2_000
-        config.run.random_seed = seed
-        config.run.parallel_solver_count = starts
-        config.run.operator_rounds = rounds
-        reported = []
-        config.run.on_new_best = lambda step, score: reported.append((step, score))
-        fp.solve(schedule, config=config, constraints=constraints)
-        score = (schedule.score.hard, schedule.score.medium, schedule.score.soft)
-        return score, [(line.operator_index, list(line.jobs)) for line in schedule.lines], reported
-
+    """`operator_rounds` searches run one after the other, with the operators reassigned after each:
+    by default one from scratch, and five from a given plan. With the default picks as a list the
+    solve is the same, on one start and on three."""
+    solve = functools.partial(_solve_plant, given_plan=given_plan)
     singles = [solve(seed) for seed in (1, 2, 3)]
     assert [solve(seed, rounds=automatic) for seed in (1, 2, 3)] == singles
     assert [solve(seed, rounds=other) for seed in (1, 2, 3)] != singles
     assert [solve(seed, constraints=get_constraints()) for seed in (1, 2, 3)] == singles
-    best, _, reported = solve(1, starts=3, constraints=get_constraints())
-    assert best == max(score for score, _, _ in singles)
-    assert reported == singles[0][2]
+
+    three = solve(1, starts=3)
+    assert solve(1, starts=3, constraints=get_constraints()) == three
+    best_single = max(score for score, _, _ in singles)
+    if automatic == 1:
+        assert (three[0], three[2]) == (best_single, singles[0][2])
+    else:
+        # The starts meet after each search, so these are not three solves side by side.
+        assert three[0] != best_single
+
+
+def test_lines_without_operators_have_one_search():
+    """There is nothing to reassign between searches, also from a given plan."""
+    solve = functools.partial(_solve_plant, 1, given_plan=True, operators=0)
+    assert solve() == solve(rounds=1)
+    assert solve() != solve(rounds=5)
 
 
 @pytest.mark.parametrize("rounds", [0, 3])

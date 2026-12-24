@@ -1,12 +1,12 @@
 #ifndef FP_SOLVER_HPP
 #define FP_SOLVER_HPP
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "fp/model/domain.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
@@ -89,13 +89,10 @@ public:
 
         // Independent parallel starts (the engine's multi-start) per leg:
         // each worker receives seed + i and the leg's full budget; the
-        // best solution wins. A solve on constraint picks (the Python
-        // solve_with_constraints) runs every leg on each start instead
-        // (solve_parallel_starts) and keeps the best plan at the end.
+        // best solution wins, and the next leg's starts all go on from it (on
+        // plants of 60 to 700 jobs that ended better than four independent
+        // runs of five legs in 16 of 24 pairs, and worse in 7).
         int parallel_solver_count = 1;
-        // Internal to solve_parallel_starts, as in SolverConfigBase.
-        std::shared_ptr<std::atomic<bool>> stop_flag;
-        int start_index = 0;
 
         // ScoreChecks::Full re-verifies the incremental score against a full
         // recompute after every move (debugging aid; orders of magnitude
@@ -176,6 +173,13 @@ public:
     // on `calculator` is taken back.
     void solve(PackagingSchedule& schedule,
                optimaru::DecomposedObjective<PackagingSchedule>& calculator);
+
+    // The same on as many starts as there are calculators (at least one), all
+    // of the same assembly: start i scores on calculators[i], and the first one
+    // is left primed on the final solution.
+    void solve(PackagingSchedule& schedule,
+               const std::vector<std::unique_ptr<optimaru::DecomposedObjective<PackagingSchedule>>>&
+                       calculators);
 
     const Config& config() const { return config_; }
 

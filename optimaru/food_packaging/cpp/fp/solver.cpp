@@ -97,7 +97,10 @@ bool anySharedOperator(const PackagingSchedule& schedule) {
 // and on a full week that only a kick improves they found the better plan on 39
 // of 40 seeds, one search of as many steps on 17.
 int automaticRounds(const PackagingSchedule& schedule) {
-    return anySharedOperator(schedule) && !optimaru::nothing_placed(schedule) ? 5 : 1;
+    return !schedule.operators.empty() && anySharedOperator(schedule) &&
+                           !optimaru::nothing_placed(schedule)
+                   ? 5
+                   : 1;
 }
 
 // The Score of a caller's assembly: the calculator's three accumulators before the
@@ -218,12 +221,12 @@ optimaru::Settings buildEngineConfig(const Solver::Config& config,
     return engineConfig;
 }
 
-// The search of both solve() overloads: Config::operator_rounds legs of the
+// The search of every solve() overload: Config::operator_rounds legs of the
 // budget, one after the other, with a better operator assignment after each.
 // `search(engine)` runs one leg on `schedule`, from the plan the last one left,
 // and returns its score; `improveOperators()` moves lines to operators with
 // fewer cleaning conflicts; `onNewBest` is the engine's callback. `starts` is
-// how many starts a leg runs.
+// how many starts a leg runs, all from the best plan of the leg before.
 template <typename Search, typename ImproveOperators>
 void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int starts,
                 const std::function<void(std::int64_t, const optimaru::Score&)>& onNewBest,
@@ -254,17 +257,9 @@ void searchLegs(const Solver::Config& config, PackagingSchedule& schedule, int s
         }
 
         auto engine = optimaru::Solver<PackagingSchedule>(std::move(engineConfig));
-        if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
         const optimaru::Score best = search(engine);
 
-        if (best >= config.target_score) {
-            // This Config keeps its target outside SolverConfigBase, where
-            // solve_parallel_starts would read it: end the sibling starts here.
-            if (config.stop_flag) config.stop_flag->store(true);
-            break;
-        }
-        // A sibling start failed or reached the target: no further legs.
-        if (config.stop_flag && config.stop_flag->load()) break;
+        if (best >= config.target_score) break;
         // The next leg runs even when no line changes its operator: it still
         // searches the job lists, and the time limit is the caller's to use.
         if (round < rounds - 1) improveOperators();
@@ -333,31 +328,39 @@ void Solver::solve(PackagingSchedule& schedule) {
     schedule.score = ScoreCalculator::score(schedule);
 }
 
-void Solver::solve(PackagingSchedule& schedule,
-                   optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
+namespace {
+
+// solve() on a caller's assembly, one calculator for each start.
+void solveOn(const Solver::Config& config, PackagingSchedule& schedule,
+             const std::vector<optimaru::DecomposedObjective<PackagingSchedule>*>& calculators) {
     ScoreCalculator::refresh(schedule);  // the inputs may have changed since the last solve
     ScoreCalculator::requireCleanupForSearch(schedule);
-    optimaru::check_config(config_);
+    optimaru::check_config(config);
     assignMissingOperators(schedule);
 
+    // Start 0's: on_new_best reports that start, and between the searches it
+    // scores the operators. It is left primed on the result.
+    optimaru::DecomposedObjective<PackagingSchedule>& calculator = *calculators.front();
     const int movableJobs = static_cast<int>(schedule.engineToJob.size());
     if (!schedule.jobs.empty() && !schedule.lines.empty() && movableJobs != 0) {
         std::function<void(std::int64_t, const optimaru::Score&)> onNewBest;
-        if (config_.on_new_best) {
+        if (config.on_new_best) {
             // Report the same three levels as the final schedule.score below.
             // The engine calls on_new_best right after the working solution
             // became the new best, so the calculator's accumulators hold
             // exactly that solution; the folded engine score it passes is not
             // decoded.
-            onNewBest = [callback = config_.on_new_best, &calculator](std::int64_t step,
-                                                                      const optimaru::Score&) {
+            onNewBest = [callback = config.on_new_best, &calculator](std::int64_t step,
+                                                                     const optimaru::Score&) {
                 callback(step, levelScoreOf(calculator));
             };
         }
-        // One start (a caller's calculator cannot be cloned), the same legs.
         searchLegs(
-                config_, schedule, 1, onNewBest,
-                [&](auto& engine) { return engine.solve(schedule, calculator); },
+                config, schedule, static_cast<int>(calculators.size()), onNewBest,
+                [&](auto& engine) {
+                    std::size_t start = 0;
+                    return engine.solve_multistart(schedule, [&] { return calculators[start++]; });
+                },
                 [&] { improveOperatorsFor(calculator, schedule); });
     }
 
@@ -372,6 +375,23 @@ void Solver::solve(PackagingSchedule& schedule,
     ScoreCalculator::updateShadowVariables(schedule);
     calculator.rebuild(schedule);
     schedule.score = levelScoreOf(calculator);
+}
+
+}  // namespace
+
+void Solver::solve(PackagingSchedule& schedule,
+                   optimaru::DecomposedObjective<PackagingSchedule>& calculator) {
+    solveOn(config_, schedule, {&calculator});
+}
+
+void Solver::solve(
+        PackagingSchedule& schedule,
+        const std::vector<std::unique_ptr<optimaru::DecomposedObjective<PackagingSchedule>>>&
+                calculators) {
+    std::vector<optimaru::DecomposedObjective<PackagingSchedule>*> starts;
+    starts.reserve(calculators.size());
+    for (const auto& calculator : calculators) starts.push_back(calculator.get());
+    solveOn(config_, schedule, starts);
 }
 
 }  // namespace fp

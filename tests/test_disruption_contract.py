@@ -10,6 +10,7 @@ that a solve weighing the reference keeps it. A use case's own tests check its
 
 import functools
 import importlib
+import types
 
 import pytest
 
@@ -82,6 +83,23 @@ def test_a_disruption_pick_needs_a_reference(use_case):
         _costs(use_case, solved, [spec()])
     with pytest.raises(TypeError, match="reference must be"):
         _costs(use_case, solved, [spec(reference=object())])
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_an_own_pick_object_needs_a_reference_that_can_be_read_again(use_case):
+    """DisruptionCost reads an iterator into a list. Another object with its fields is read as it
+    is, by every start of a solve: only the first one would find the reference."""
+    solved = _reference(use_case)
+
+    def costs(reference):
+        own = types.SimpleNamespace(name="disruption_cost", weight=None, level=None, exponent=1.0, reference=reference)
+        own.params = lambda: {"reference": reference}  # where employee scheduling reads it
+        return _costs(use_case, solved, [own])["disruption_cost"]["costs"]
+
+    for reference in (iter(()), [iter(())], (iter(()),)):
+        with pytest.raises(TypeError, match="reference must be"):
+            costs(reference)
+    assert sum(costs(solved)) == 0
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)

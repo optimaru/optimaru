@@ -227,14 +227,6 @@ template <typename Config>
 struct HasStartedAt<Config, std::void_t<decltype(std::declval<const Config&>().started_at)>>
     : std::true_type {};
 
-// Whether a Config carries start_index: every Config on SolverConfigBase, and
-// one that declares it itself.
-template <typename Config, typename = void>
-struct HasStartIndex : std::false_type {};
-template <typename Config>
-struct HasStartIndex<Config, std::void_t<decltype(std::declval<const Config&>().start_index)>>
-    : std::true_type {};
-
 template <typename Config, typename = void>
 struct HasAsMoveKnobs : std::false_type {};
 template <typename Config>
@@ -327,10 +319,8 @@ Settings settings_from(const Config& config) {
     if constexpr (detail::HasStartedAt<Config>::value) {
         settings.stop.started_at = config.started_at;
     }
-    if constexpr (detail::HasStartIndex<Config>::value) {
-        settings.construction.start = config.start_index;
-    }
     if constexpr (detail::HasSolverConfigBase<Config>::value) {
+        settings.construction.start = config.start_index;
         settings.construction.prebuilt = config.construction_prebuilt;
     }
     if constexpr (std::is_base_of_v<AcceptanceConfig, Config>) {
@@ -365,9 +355,10 @@ Settings settings_from(const Config& config) {
 
 // Independent parallel starts of a use case's own single-start solve, for a
 // solver the engine's Solver::solve_multistart cannot serve: one that registers
-// custom operators, or whose Settings capture the problem they search. Every
-// solve on a caller's constraint picks runs its starts here as well
-// (optimaru/python/constraint_binding.hpp, solve_starts).
+// custom operators, or whose Settings capture the problem they search. A solve
+// on a caller's constraint picks runs its starts here as well
+// (optimaru/python/constraint_binding.hpp, solve_starts), in every use case but
+// food packaging, whose starts meet between its searches.
 //
 // Start i runs solve_one(start_config, candidate, i) on a copy of `problem`,
 // where start_config is `config` with seed + i, one start, the run's stop flag
@@ -407,7 +398,7 @@ void solve_parallel_starts(const Config& config, Problem& problem, const SolveOn
             start.parallel_solver_count = 1;
             start.stop_flag = stop;
             start.seed += static_cast<std::uint64_t>(i);
-            if constexpr (detail::HasStartIndex<Config>::value) start.start_index = i;
+            if constexpr (detail::HasSolverConfigBase<Config>::value) start.start_index = i;
             if (i != 0) start.on_new_best = nullptr;  // only start 0 reports
 #ifdef OPTIMARU_EXT_RUN
             // Every start enters (a Config that carries no extension enters

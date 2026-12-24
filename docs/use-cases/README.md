@@ -98,8 +98,10 @@ the result.
 
 `parallel_solver_count=N` runs N independent starts, start *i* with
 `random_seed + i`, and returns the best of them; with `constraints=...` every start
-scores on its own copy of the picks. `on_new_best` reports the first start only, so the
-returned score can be better than the last one it was called with. A start that reaches
+scores on its own copy of the picks. (In food packaging a solve can run several searches
+one after the other, `run.operator_rounds`; its starts then meet after each search and all
+go on from the best plan.) `on_new_best` reports the first start only, so the returned
+score can be better than the last one it was called with. A start that reaches
 a target (`stop_at_first_feasible`, `stop.target_score`) stops the others: they
 hand over their best so far, and the best of all starts is returned. Which start
 gets there first depends on the threads, so with a target and more than one

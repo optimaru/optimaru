@@ -218,5 +218,5 @@ def solve(
     elif isinstance(constraints, DecomposedCalculator):
         Solver(cfg).solve(schedule, constraints)
     else:
-        Solver(cfg).solve_with_constraints(schedule, list(constraints))
+        Solver(cfg).solve_with_constraints(schedule, constraints)
     return schedule

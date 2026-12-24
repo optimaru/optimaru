@@ -145,11 +145,13 @@ def test_parallel_starts_return_the_best_single_start(use_case, selection):
     start 0 alone: what a single-start solve reports.
 
     Ten steps tell the starts apart where 2,000 bring them all to one score. In a few use cases
-    the problem is so small that neither does (bin packing, flight crew scheduling, vehicle
-    routing); there only the next two tests show that the other starts run.
+    the problem is so small that neither does (bin packing, flight crew scheduling, project job
+    scheduling, vehicle routing); there only the next two tests show that the other starts run.
 
     This needs a start limited by steps to be reproducible: a solver that splits its budget
-    by the clock has to yield to a step limit, as conference scheduling's segments do."""
+    by the clock has to yield to a step limit, as conference scheduling's segments do. And it
+    holds for one search: food packaging's starts meet between its searches, which it runs from a
+    given plan only (tests/food_packaging/test_solve.py)."""
     module = use_case_module(use_case)
     picks = selection(use_case)
 
@@ -170,6 +172,23 @@ def test_parallel_starts_return_the_best_single_start(use_case, selection):
             best, reported = solve(seed, 3, steps)
             assert best == max(score for score, _ in singles)
             assert reported == singles[0][1]
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_every_start_reads_a_generator_of_picks(use_case):
+    """A generator can be read only once, and every start builds its calculator from the picks."""
+    module = use_case_module(use_case)
+
+    def solve(picks):
+        problem = small_problem(use_case)
+        config = module.SolverConfig()
+        config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
+        config.stop.step_limit = 10
+        config.run.parallel_solver_count = 3
+        compiled = problem.to_core() if hasattr(problem, "to_core") else problem
+        return score_of(module.solve(compiled, config=config, constraints=picks))
+
+    assert solve(pick for pick in _tripled(use_case)) == solve(_tripled(use_case))
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
