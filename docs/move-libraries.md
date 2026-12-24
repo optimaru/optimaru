@@ -389,9 +389,8 @@ for example by building it into the container image that installs optimaru. Afte
 compiles it again by itself.
 
 A build system of your own needs two things: the flags of `moves.compile_flags("vehicle_routing")`, and a
-shared library in C++17 or later with `-fvisibility=hidden -fvisibility-inlines-hidden`. The flags are the
-include directories, the id of the headers in them, the switch for the checks of every write and, on Linux,
-the layout of `std::string`. The include directories are also what an editor wants for completion:
+shared library in C++17 or later. The flags are the include directories, the id of the headers in them, the
+switch for the checks of every write, hidden visibility and, on Linux, the layout of `std::string`. The include directories are also what an editor wants for completion:
 
 ```sh
 python -c "from optimaru import moves; print(*moves.compile_flags('vehicle_routing'))"

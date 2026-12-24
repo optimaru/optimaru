@@ -627,10 +627,10 @@ def test_a_file_that_replaced_a_loaded_one_is_refused(tmp_path):
 
 
 def test_a_build_system_of_its_own(tmp_path):
-    """compile_flags() is all a build needs beside a shared library with hidden symbols."""
+    """compile_flags() is all a build needs beside a shared library."""
     knapsack = use_case_module("knapsack")
     built = tmp_path / "own.so"
-    command = ["c++", "-std=c++17", "-shared", "-fPIC", "-fvisibility=hidden", "-fvisibility-inlines-hidden"]
+    command = ["c++", "-std=c++17", "-shared", "-fPIC"]
     subprocess.run([*command, *moves.compile_flags("knapsack"), "-o", str(built), str(KNAPSACK_MOVES)], check=True)
     library = moves.load(built)
     assert knapsack.solve(small_problem("knapsack"), config=with_library(knapsack.SolverConfig(), library))

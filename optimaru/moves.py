@@ -210,9 +210,9 @@ def compile_flags(use_case: str) -> list[str]:
 
     The include directories, the id of the headers in them, which the engine compares with its
     own, ``-DOPTIMARU_CHECK_WRITES``, with which a wrong index ends the solve with a message and
-    not the process, and on Linux the layout of ``std::string``. The library is a shared one, in
-    C++17 or later, with hidden visibility (``-fvisibility=hidden -fvisibility-inlines-hidden``);
-    `load` takes the result.
+    not the process, hidden visibility, which keeps the library's classes apart from the engine's,
+    and on Linux the layout of ``std::string`` and of the containers. The library is a shared one, in
+    C++17 or later; `load` takes the result.
 
     Raises RuntimeError when the headers are not the ones the installed optimaru was built from, and
     NotImplementedError where optimaru takes no library, as `build` does.
@@ -221,6 +221,7 @@ def compile_flags(use_case: str) -> list[str]:
     built = dict(part.split("=", 1) for part in _config_of(use_case)._move_library_build().split(";"))
     engine, model = _include_directories(use_case)
     flags = [f"-I{engine}", f"-I{model}", "-DOPTIMARU_CHECK_WRITES"]
+    flags += ["-fvisibility=hidden", "-fvisibility-inlines-hidden"]
     if built["headers"] != "unset":
         found = headers_id(use_case, [engine / "optimaru", (model / _MODELS[use_case][0].header).parent])
         if found != built["headers"]:
@@ -231,6 +232,8 @@ def compile_flags(use_case: str) -> list[str]:
         flags.append(f"-DOPTIMARU_HEADERS_ID={found}")
     if "cxx11" in built:  # the layout of std::string in the standard library of the extension
         flags.append(f"-D_GLIBCXX_USE_CXX11_ABI={built['cxx11']}")
+    if built.get("debug") == "1":  # and of its containers, in a debug build of the extension
+        flags.append("-D_GLIBCXX_DEBUG")
     return flags
 
 
