@@ -31,6 +31,10 @@ objects. Pin an assignment with `TeamAssignmentModel.pinned=True`;
 to stop at the first feasible use
 `stop_at_first_feasible=True`.
 
+Every team assignment has an id of its own and every team a name of its own: a schedule that
+repeats one is refused with `ValueError` by every call that scores or solves, the solve of a
+`TournamentScheduleModel` included.
+
 ## JSON in, JSON out
 
 `solve_request` takes a pydantic request, `models.TournamentScheduleRequest`: the problem model as

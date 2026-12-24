@@ -1322,7 +1322,10 @@ private:
     // ~all other units they can only contribute 0 to — the dominant waste
     // when many per-worker rules exist. All cost/save/restore loops iterate
     // this instead of [0,C), so scoped-out (unit,c) cells stay at their reset
-    // value (0) forever, which is exactly their true cost.
+    // value (0) forever, which is exactly their true cost. A unit has one
+    // entry per constraint, however often the constraint's list names it (a
+    // list handed in by a caller may repeat a unit): a second entry would
+    // fold every delta of the unit twice. An index that is no unit has none.
     //
     // Within a unit the entries of constraints at weight 0 (and, once the fact
     // table is built, of the constraints in it) come last, behind
@@ -1403,13 +1406,22 @@ private:
         std::vector<std::size_t> apply_all;
         for (std::size_t c = 0; c < C; ++c)
             if (unit_constraints_[c]->scoped_units() == nullptr) apply_all.push_back(c);
+        // A scope is a set of units: listed_by[u] is the constraint that
+        // listed unit u last, so a list that names a unit again adds nothing.
+        std::vector<std::size_t> listed_by(static_cast<std::size_t>(unit_count_), C);
+        const auto lists_first = [&](std::size_t c, int u) {
+            if (u < 0 || u >= unit_count_ || listed_by[u] == c) return false;
+            listed_by[u] = c;
+            return true;
+        };
         dispatch_start_.assign(static_cast<std::size_t>(unit_count_) + 1, 0);
         for (std::size_t c = 0; c < C; ++c) {
             const std::vector<int>* su = unit_constraints_[c]->scoped_units();
             if (su == nullptr) continue;
             for (int u : *su)
-                if (u >= 0 && u < unit_count_) ++dispatch_start_[u + 1];
+                if (lists_first(c, u)) ++dispatch_start_[u + 1];
         }
+        listed_by.assign(listed_by.size(), C);  // the scopes are walked once more, to fill
         std::size_t total = 0;
         for (int u = 0; u < unit_count_; ++u) {
             total += apply_all.size() + dispatch_start_[u + 1];
@@ -1431,7 +1443,7 @@ private:
                 const std::vector<int>* su = unit_constraints_[c]->scoped_units();
                 if (su == nullptr || (metas[c].weight != 0.0) != live) continue;
                 for (int u : *su)
-                    if (u >= 0 && u < unit_count_) dispatch_[cursor[u]++] = metas[c];
+                    if (lists_first(c, u)) dispatch_[cursor[u]++] = metas[c];
             }
             if (live) {
                 for (int u = 0; u < unit_count_; ++u) dispatch_live_end_[u] = cursor[u];

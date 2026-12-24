@@ -37,35 +37,42 @@ Each use case has a subpackage, such as `optimaru.vehicle_routing` and
 `optimaru.school_timetabling`. Prebuilt wheels are available for Linux, macOS and
 Windows (Python 3.11+). No C++ toolchain is needed.
 
+Give one truck three deliveries with time windows. The example uses a two-second solve budget.
+
 ```python
 from optimaru import vehicle_routing as vrp
 from optimaru.vehicle_routing.constraints import (
-    TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost, get_constraints,
+    MaxEndTimeCost, TravelTimeCost, UnassignedVisitsCost, VehicleCapacityCost,
+)
+from optimaru.vehicle_routing.models import DepotModel, RoutingInput, VehicleModel, VisitModel
+
+customers = {"C0": (37.5700, 126.9820), "C1": (37.5512, 126.9882), "C2": (37.5133, 127.1001)}
+problem = RoutingInput(
+    depots=[DepotModel(id="depot", location=(37.5665, 126.9780))],
+    vehicles=[VehicleModel(id="V1", capacity=6, start_depot="depot", departure_time=7 * 3600)],
+    visits=[
+        VisitModel(id=name, location=place, demand=2, min_start_time=8 * 3600, max_end_time=20 * 3600,
+                   service_duration=600)
+        for name, place in customers.items()
+    ],
 )
 
-# Depot at index 0, then three customers.
-locations = [vrp.Location(37.5665, 126.9780), vrp.Location(37.5700, 126.9820),
-             vrp.Location(37.5512, 126.9882), vrp.Location(37.5133, 127.1001)]
-#                    id    name  location demand ready     due        service (s)
-visits = [vrp.Visit(f"C{i}", f"C{i}", i + 1, 2, 8 * 3600, 20 * 3600, 600) for i in range(3)]
-vehicles = [vrp.Vehicle("V1", 6, 0, departure_time=7 * 3600)]
-plan = vrp.VehicleRoutePlan("demo", locations, vehicles, visits)
-
-config = vrp.SolverConfig()
-config.stop.time_limit_seconds = 2
-solver = vrp.Solver(config)
-
-solver.solve(plan)                      # default constraints
-print(plan.score, plan.routes())        # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
+solution = vrp.solve(problem, time_limit_seconds=2)     # default constraints
+print(solution.score, {vehicle: [stop.visit_id for stop in route] for vehicle, route in solution.routes.items()})
+# 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
 
 # Pick and reweight constraints; the solver does not change.
-solver.solve_with_constraints(plan, get_constraints([
+solution = vrp.solve(problem, time_limit_seconds=2, constraints=[
     VehicleCapacityCost(),
+    MaxEndTimeCost(),
     UnassignedVisitsCost(),
     TravelTimeCost(weight=10),
-]))
-print(plan.score)                       # 0hard/0medium/-9660soft
+])
+print(solution.score)                   # 0hard/0medium/-9660soft
 ```
+
+Every use case works this way: build its model (a pydantic model, so it is JSON too), call
+`solve(model, time_limit_seconds=...)`, read the solution that comes back.
 
 Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
 `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint

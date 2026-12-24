@@ -50,7 +50,8 @@ __all__ = [
 
 
 class TeamModel(StrictModel):
-    """A participating team, identified by its list index."""
+    """A participating team, identified by its list index. Results name it by `name`: a solve
+    refuses two teams with one name."""
 
     name: str
 
@@ -70,7 +71,7 @@ class UnavailabilityPenaltyModel(StrictModel):
 
 class TeamAssignmentModel(StrictModel):
     """One match slot of a day. team is the decision variable
-    (None == unassigned); ids must be unique."""
+    (None == unassigned); ids must be unique (a solve refuses a repeated one)."""
 
     id: int
     day: int = Field(ge=0)

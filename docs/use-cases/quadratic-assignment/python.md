@@ -55,7 +55,9 @@ entry carries `"signed": True`. Hard contributions are rounded per location, whi
 only when a hard constraint's weighted, shaped per-location value is fractional: a
 fractional hard weight, or an exponent != 1 on `location_capacity_cost` (costs `[2, 2]` at
 exponent 0.5 give `-2`). An assignment that puts one facility on two locations or names an
-unknown id is refused in `to_core()`, so also on a plain solve without `warm_start`. The
+unknown id is refused in `to_core()`, so also on a plain solve without `warm_start`. A facility
+or location id used twice raises `ValueError`, in the model and on every score and solve of a
+compiled problem. The
 `SolverConfig` is the engine's (`stop.time_limit_seconds`, `stop.step_limit`, ...); see the
 [use-case README](README.md#python-api).
 
