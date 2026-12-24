@@ -70,6 +70,8 @@ public:
     // then what it carries of the caller's soft constraints at their weights.
     void solve(LeagueSchedule& schedule, optimaru::DecomposedObjective<LeagueSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

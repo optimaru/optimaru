@@ -176,9 +176,8 @@ def solve(
     (a debugging aid; much slower).
 
     ``constraints`` picks the cost function directly (see `optimaru.assembly_line_balancing.constraints`);
-    only the listed constraints are scored, a name picked several times once per pick, and the
-    solve is single-start (``parallel_solver_count`` is ignored there). None uses every default
-    constraint at its default weight::
+    only the listed constraints are scored, a name picked several times once per pick. None uses
+    every default constraint at its default weight::
 
         from optimaru.assembly_line_balancing.constraints import get_constraints
         solved = alb.solve(problem, constraints=get_constraints())

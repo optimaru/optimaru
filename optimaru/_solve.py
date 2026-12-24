@@ -14,8 +14,9 @@ steps that are the same from one use case to the next are here, and a package's
         return problem
 
 Which problem types a use case takes, and what it returns for each of them, stays in
-its own ``solve()``. So does the solver call of employee scheduling and school
-timetabling, whose constraints path hands the solver a calculator.
+its own ``solve()``. So does the solver call of employee scheduling, whose
+``constraints=`` may be a calculator the caller built, and of school timetabling, which
+checks its picks first.
 
 Minimal-disruption replanning is written here once as well: `compile_references` turns
 the reference plan of a ``DisruptionCost`` pick (a solved model or its dict) into the

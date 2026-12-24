@@ -168,9 +168,8 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
   `run.full_assert`, `stop.target_score`, `run.on_new_best`), set by attribute. Zero budget
   = `stop.time_limit_seconds = 0` (`stop.step_limit = 0` means "no limit"); a bounded
   search = `stop.step_limit = N`. Without a time limit a solve runs the 30 s
-  budget. `on_new_best(step, score)` is called on each new best. Parallel starts are
-  the engine's multi-start: every worker starts from the same permutation with
-  seed + i.
+  budget. `on_new_best(step, score)` is called on each new best. Every parallel start
+  begins from the same permutation with seed + i.
 - **Acceptors.** `LATE_ACCEPTANCE` (the default) and the others work on swaps
   only, and no move perturbs a permutation (ruin-and-recreate would break the
   bijection). One late acceptance history stops improving at a 2-swap local
@@ -197,8 +196,7 @@ The package is the C++ engine with pybind11 bindings, like the other C++ use cas
 - `solve()` returns the solved problem: the engine object it was given, solved in place (its `score` is the engine `Score`: `.hard`, `.soft`, `is_feasible()`), or, for a model, a new model with the result and `score_hard` / `score_soft` (the model passed in is not changed).
   `calculate_score(problem, constraints)` returns the engine `Score` for the
   defaults and a `constraints.Score(hard, soft)` named tuple for a selection.
-  Use `constraints.get_constraints()` / `constraints.score()` for selections. With `constraints=...` a solve is single-start
-  (`parallel_solver_count` is ignored), as in every C++ package.
+  Use `constraints.get_constraints()` / `constraints.score()` for selections.
 - `QuadraticAssignmentProblemModel.to_core()` / `from_core()` convert to and from
   the real engine object. The engine object's `score` is None until it is scored
   (`calculate_score` or a solve); `from_core()` fills `score_hard` / `score_soft`

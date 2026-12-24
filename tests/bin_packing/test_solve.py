@@ -230,6 +230,22 @@ def test_parallel_starts_each_follow_their_own_packing():
     assert sorted(problem.bin_loads()) == [1000] * 10
 
 
+def test_parallel_starts_construct_their_own_packing_with_and_without_a_list():
+    """Start i > 0 shuffles the items of equal weight before it constructs, so four starts with no
+    time to search can return a better packing than one. A list of the defaults changes nothing."""
+
+    def constructed(seed, starts, constraints=None):
+        problem = web_demo()
+        options = {"random_seed": seed, "parallel_solver_count": starts, "constraints": constraints}
+        return bp.solve(problem, time_limit_seconds=0, **options).score, problem.assignment()
+
+    one = [constructed(seed, 1) for seed in range(6)]
+    four = [constructed(seed, 4) for seed in range(6)]
+    assert any(several[0] > single[0] for several, single in zip(four, one))
+    assert [constructed(seed, 1, get_constraints()) for seed in range(6)] == one
+    assert [constructed(seed, 4, get_constraints()) for seed in range(6)] == four
+
+
 def test_the_fill_tie_break_keeps_on_new_best_to_the_score():
     """The fill decides between equal scores inside the search only: every reported score is
     a whole number of bins, each better than the one before."""

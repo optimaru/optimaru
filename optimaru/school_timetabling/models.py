@@ -397,10 +397,10 @@ def solve_request(request: TimetableRequest, *, constraints=None) -> TimetableRe
     ``constraints`` is the selection `solve` takes (canonical model only): a list of specs
     (`constraints.get_constraints`); None takes the default set, every constraint at its
     default weight. With a selection, the request's ``weights`` must stay at the defaults (a
-    selection carries its own weights), the search is single-start, and a parameter set away
-    from its default whose costs the selection leaves out is refused with ValueError
-    (`parameter_uses`). Only a selection that demotes `unassigned_lessons_cost` to soft
-    accepts unassigned lessons as a result (partial timetabling).
+    selection carries its own weights), and a parameter set away from its default whose
+    costs the selection leaves out is refused with ValueError (`parameter_uses`). Only a
+    selection that demotes `unassigned_lessons_cost` to soft accepts unassigned lessons as
+    a result (partial timetabling).
 
     The response's penalties are the raw soft counts of the canonical rescore keyed by the
     soft constraint names, objective_value their sum at the effective soft weights, and status

@@ -85,6 +85,8 @@ public:
     void solve(TournamentSchedule& schedule,
                optimaru::DecomposedObjective<TournamentSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

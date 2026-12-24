@@ -145,8 +145,7 @@ def solve(
     ``constraints`` picks the cost function directly (see
     `optimaru.container_loading.constraints`). Only the listed constraints are scored, a
     name picked several times once per pick; None uses all seventeen default constraints at
-    their default weights. With constraints the solve is single-start
-    (``parallel_solver_count`` is ignored)::
+    their default weights::
 
         from optimaru.container_loading.constraints import get_constraints
         cl.solve(problem, constraints=get_constraints())

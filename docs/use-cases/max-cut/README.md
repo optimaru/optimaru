@@ -167,8 +167,7 @@ offsets; it rejects an exponent other than 1).
   changed). `calculate_score(problem,
   constraints)` returns the engine `Score` for the defaults and a
   `constraints.Score(hard, soft)` named tuple for a selection; `constraints.score()`
-  re-prices raw costs. With `constraints=...` a solve is single-start
-  (`parallel_solver_count` is ignored), as in every C++ package.
+  re-prices raw costs.
 - `MaxCutProblemModel.to_core()` / `from_core()` convert to and from the real engine
   object; `from_core` reports `cut_weight` and the score once the core was scored, and
   lists `fixed_partition` in vertex order.

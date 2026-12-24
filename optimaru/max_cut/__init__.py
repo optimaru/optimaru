@@ -194,9 +194,8 @@ def solve(
     (a debugging aid; much slower).
 
     ``constraints`` picks the cost function directly (see `optimaru.max_cut.constraints`); only the
-    listed constraints are scored, a name picked several times once per pick, and the solve
-    is single-start (``parallel_solver_count`` is ignored there). None uses every default
-    constraint at its default weight::
+    listed constraints are scored, a name picked several times once per pick. None uses every
+    default constraint at its default weight::
 
         from optimaru.max_cut.constraints import get_constraints
         problem = max_cut.solve(problem, constraints=get_constraints())

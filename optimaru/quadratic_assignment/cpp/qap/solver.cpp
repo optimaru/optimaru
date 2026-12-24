@@ -123,6 +123,7 @@ void Solver::solve(QuadraticAssignmentProblem& problem,
         // Single-start: the caller-owned calculator cannot be cloned.
         optimaru::Solver<QuadraticAssignmentProblem> engine(
                 engineConfigOf(config_, problem, 1, seeded));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(problem, calculator);
     }
     requireBijection(problem);

@@ -238,6 +238,10 @@ class SolverConfig:
         parallel_solver_count: int
         full_assert: bool
         operator_rounds: int
+        """How many searches share the time limit, one after the other, with the operators
+        reassigned after each and every parallel start going on from the best plan so far.
+        0 = automatic: one search, and five where the solve goes on from a given plan whose
+        lines share operators. A step limit counts for each search."""
         on_new_best: Callable[[int, Score], None] | None
         """Progress callback (steps, best score). The score has the same three levels as the
         final schedule.score: with solve_with_constraints both come from the chosen

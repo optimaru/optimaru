@@ -43,7 +43,7 @@ Python names are those of the pydantic mirror, `optimaru.food_packaging.models`.
 | Part of the model | How it works |
 |---|---|
 | Job order: `LineModel.job_ids` (decision) | an ordered list of jobs per line, the engine's sequence shape. Jobs in no list are unassigned; the engine sees them as one more list, the unassigned pool |
-| Operator: `LineModel.operator_id` (decision) | reassigned by the solver wrapper with hill climbing between engine legs (alternating optimization) |
+| Operator: `LineModel.operator_id` (decision) | reassigned by the solver wrapper with hill climbing after the search of the job lists |
 | Job times: `JobModel.start_cleaning_date_time` / `start_production_date_time` / `end_date_time`, and `line_id` (derived output) | derived from list positions; a changed line is walked once for all constraints |
 | Pinning: `JobModel.pinned` | a pinned job keeps its line and position; the pinned jobs of a line must be its prefix, which is hidden from the engine view |
 | Score: `score_hard` / `score_medium` / `score_soft` | three levels, hard / medium / soft; internally `engine.soft = medium * 10^10 + soft`, the domain's medium fold (see the domain header comments) |
@@ -138,10 +138,10 @@ better = fp.solve(seeded.to_core(), time_limit_seconds=2.0, random_seed=42)
 
 `with_initial_solution` returns a new problem whose lines carry the solution's `job_ids` and `operator_id`, replacing the ones the problem had. The solve keeps those lists as its starting point and construction places only the jobs in no line, so a partial solution works. Pinned jobs stay as the problem has them: a line in the solution must start with its pinned jobs. An unknown id, a job given twice, a moved pinned job or two neighbouring jobs with no cleaning time between their products raise `ValueError`.
 
-Two things differ from the other use cases, on the default solve only (without `constraints=`):
+Two things differ from the other use cases:
 
-- Seeded operators can change. `improve_operator_assignment` runs after the search even with no time to search, and reassigns an operator whenever that strictly cuts the cleaning conflict.
-- A time limit of 1 ms or less returns before construction, so left-out jobs stay unassigned. A complete solution comes back as it went in, but to have a partial one filled give it a longer limit.
+- Seeded operators can change. `improve_operator_assignment` runs after the search even with no time to search, and reassigns an operator whenever that strictly cuts the cleaning conflict (with `constraints=`, when the solution then scores better on your picks).
+- Where lines share operators, a solve that goes on from a plan splits its time limit into five searches and reassigns the operators after each. A step limit counts for each search, and all parallel starts go on from the best plan of the search before. `config.run.operator_rounds` sets the number (0 = automatic: five here, one for a solve from nothing).
 
 `recommend_placements` scores a job (by id) at each position of each line and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 

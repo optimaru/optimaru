@@ -117,6 +117,7 @@ void Solver::solve(MaxCutProblem& problem,
     if (searchable(problem)) {
         // Single-start: the caller-owned calculator cannot be cloned.
         optimaru::Solver<MaxCutProblem> engine(engineConfigOf(config_, problem, seeded));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(problem, calculator);
     }
     // Score the final solution with the caller's constraint assembly (custom

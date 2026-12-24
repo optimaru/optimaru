@@ -190,9 +190,9 @@ def solve(
 
     ``constraints`` picks the cost function directly: a list of constraint specs
     (see `optimaru.employee_scheduling.constraints`) or a `DecomposedCalculator`.
-    Only the listed constraints are scored, by a single search
-    (``parallel_solver_count`` is ignored there); None uses the eight default
-    constraints at their default weights::
+    Only the listed constraints are scored; None uses the eight default constraints at
+    their default weights. A `DecomposedCalculator` keeps the state of one search, so a
+    solve on one runs one start whatever ``parallel_solver_count`` says::
 
         from optimaru.employee_scheduling.constraints import get_constraints
         es.solve(schedule, constraints=get_constraints())
@@ -215,7 +215,8 @@ def solve(
     )
     if constraints is None:
         Solver(cfg).solve(schedule)
+    elif isinstance(constraints, DecomposedCalculator):
+        Solver(cfg).solve(schedule, constraints)
     else:
-        calculator = constraints if isinstance(constraints, DecomposedCalculator) else DecomposedCalculator(constraints)
-        Solver(cfg).solve(schedule, calculator)
+        Solver(cfg).solve_with_constraints(schedule, constraints)
     return schedule
