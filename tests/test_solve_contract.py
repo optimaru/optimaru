@@ -1,5 +1,6 @@
 """The contract docs/use-cases/README.md states under "One way to solve"."""
 
+import importlib
 import inspect
 import subprocess
 import sys
@@ -114,32 +115,131 @@ def test_the_time_limit_counts_from_the_call(use_case):
     assert len(score_of(solved)) >= 2
 
 
+LISTED_WEIGHT = 3
+
+
+def _tripled(use_case):
+    """Every default constraint at LISTED_WEIGHT times its weight. A start that was scored on the
+    defaults instead would come out that much better and win."""
+    weights = {row.name: row.default_weight for row in use_case_module(use_case).constraint_info()}
+    picks = importlib.import_module(f"optimaru.{use_case}.constraints").get_constraints()
+    return [type(pick)(weight=LISTED_WEIGHT * weights[pick.name]) for pick in picks]
+
+
+# The engine has a solve for each: with a list, a start runs on a calculator of its own built from
+# the picks.
+SELECTIONS = {"no list": lambda use_case: None, "a list": _tripled}
+
+
+@pytest.fixture(params=SELECTIONS)
+def selection(request):
+    """What a use case's solve() gets as `constraints`, as a function of the use case."""
+    return SELECTIONS[request.param]
+
+
 @pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_parallel_starts_return_the_best_single_start(use_case):
+def test_parallel_starts_return_the_best_single_start(use_case, selection):
     """Start i searches with random_seed + i and the best score wins, so three step-limited
     starts return what the best of the three single-start solves does. A solver that ran one
-    start whatever the count says would return the first one's score.
+    start whatever the count says would return the first one's score. on_new_best reports
+    start 0 alone: what a single-start solve reports.
+
+    Ten steps tell the starts apart where 2,000 bring them all to one score. In a few use cases
+    the problem is so small that neither does (bin packing, flight crew scheduling, project job
+    scheduling, vehicle routing); there only the next two tests show that the other starts run.
 
     This needs a start limited by steps to be reproducible: a solver that splits its budget
-    by the clock has to yield to a step limit, as conference scheduling's segments do."""
+    by the clock has to yield to a step limit, as conference scheduling's segments do. And it
+    holds for one search: food packaging's starts meet between its searches, which it runs from a
+    given plan only (tests/food_packaging/test_solve.py)."""
     module = use_case_module(use_case)
+    picks = selection(use_case)
 
-    def score(seed, starts):
+    def solve(seed, starts, steps):
         config = module.SolverConfig()
         config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
-        config.stop.step_limit = 2000
+        config.stop.step_limit = steps
         config.run.random_seed = seed
         config.run.parallel_solver_count = starts
-        return score_of(module.solve(small_problem(use_case), config=config))
+        reported = []
+        config.run.on_new_best = lambda step, score: reported.append((step, levels_of(score)))
+        return score_of(module.solve(small_problem(use_case), config=config, constraints=picks)), reported
 
-    for seed in (0, 10, 20):
-        singles = [score(seed + start, 1) for start in range(3)]
-        assert score(seed, 1) == singles[0], "a step-limited start is not reproducible"
-        assert score(seed, 3) == max(singles)
+    for steps in (10, 2000):
+        for seed in (0, 10, 20):
+            singles = [solve(seed + start, 1, steps) for start in range(3)]
+            assert solve(seed, 1, steps) == singles[0], "a step-limited start is not reproducible"
+            best, reported = solve(seed, 3, steps)
+            assert best == max(score for score, _ in singles)
+            assert reported == singles[0][1]
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case):
+def test_every_start_reads_a_generator_of_picks(use_case):
+    """A generator can be read only once, and every start builds its calculator from the picks."""
+    module = use_case_module(use_case)
+
+    def solve(picks):
+        problem = small_problem(use_case)
+        config = module.SolverConfig()
+        config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
+        config.stop.step_limit = 10
+        config.run.parallel_solver_count = 3
+        compiled = problem.to_core() if hasattr(problem, "to_core") else problem
+        return score_of(module.solve(compiled, config=config, constraints=picks))
+
+    assert solve(pick for pick in _tripled(use_case)) == solve(_tripled(use_case))
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_failing_start_ends_a_multi_start_solve(use_case, selection):
+    """The callback raises in start 0 of four: its exception reaches the caller, and the other
+    starts stop at their next step instead of running out their 30 s."""
+
+    def fail(_step, _score):
+        raise ZeroDivisionError("in the callback")
+
+    started = time.monotonic()
+    with pytest.raises(ZeroDivisionError, match="in the callback"):
+        use_case_module(use_case).solve(
+            small_problem(use_case),
+            time_limit_seconds=30.0,
+            parallel_solver_count=4,
+            on_new_best=fail,
+            constraints=selection(use_case),
+        )
+    assert time.monotonic() - started < 10.0
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_every_start_runs_on_a_thread_of_its_own(use_case, selection):
+    """The thread of start 1 fails to start (injected through the module's test seam): a solve
+    with four starts stops start 0 and raises, and one with a single start needs no thread. A
+    solver that ran one start whatever the count says would run out its time limit instead."""
+    module = use_case_module(use_case)
+    seam = importlib.import_module(f"optimaru.{use_case}._core")._fail_worker_thread_start
+
+    def solve(starts, seconds):
+        module.solve(
+            small_problem(use_case),
+            time_limit_seconds=seconds,
+            parallel_solver_count=starts,
+            constraints=selection(use_case),
+        )
+
+    seam(1)
+    try:
+        started = time.monotonic()
+        with pytest.raises(RuntimeError, match="injected worker thread creation failure"):
+            solve(4, 30.0)
+        assert time.monotonic() - started < 10.0
+        solve(1, 0.05)
+    finally:
+        seam(-1)
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case, selection):
     """A start that reaches the target stops the others, and the best candidate wins, one that
     was stopped on the way included. Whichever start that is, the score on the result is the
     score of the solution on it: a stopped start hands over a scored candidate.
@@ -147,6 +247,7 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
     This checks the scoring only. On problems this small every start is feasible within
     milliseconds, so the stop itself is what tests/engine/engine_test.cpp checks."""
     module = use_case_module(use_case)
+    picks = selection(use_case)
     for seed in (0, 1, 2):
         started = time.monotonic()
         solved = module.solve(
@@ -155,11 +256,15 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
             random_seed=seed,
             parallel_solver_count=4,
             stop_at_first_feasible=True,
+            constraints=picks,
         )
         assert time.monotonic() - started < 10.0
-        assert score_of(solved)[0] == 0
+        score = score_of(solved)  # read first: calculate_score() writes a compiled problem's score
+        assert score[0] == 0
         compiled = solved.to_core() if hasattr(solved, "to_core") else solved
-        assert levels_of(module.calculate_score(compiled)) == score_of(solved)
+        unweighted = levels_of(module.calculate_score(compiled))
+        times = 1 if picks is None else LISTED_WEIGHT
+        assert score == pytest.approx([times * level for level in unweighted])
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)

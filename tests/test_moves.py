@@ -5,6 +5,7 @@ They need a C++ compiler, which a machine that runs these tests has: it built th
 
 import copy
 import ctypes
+import importlib
 import json
 import os
 import pickle
@@ -136,6 +137,25 @@ def test_a_library_goes_with_the_problem_as_a_model(use_case):
     before = counts(library)
     module.solve(problem, random_seed=1, config=with_library(module.SolverConfig(), library))
     assert counts(library)[1] > before[1]
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_library_goes_with_a_constraint_list(use_case):
+    """Whose starts take another way through the bindings: each asks for the moves there too."""
+    module = use_case_module(use_case)
+    library = any_solution(use_case)
+    picks = importlib.import_module(f"optimaru.{use_case}.constraints").get_constraints()
+    before = counts(library)
+    module.solve(
+        small_problem(use_case),
+        random_seed=1,
+        parallel_solver_count=3,
+        full_assert=True,
+        constraints=picks,
+        config=with_library(module.SolverConfig(), library),
+    )
+    engines, drawn, _ = (now - then for now, then in zip(counts(library), before))
+    assert engines >= 3 and drawn >= 200
 
 
 @pytest.mark.parametrize("use_case", ["knapsack", "vehicle_routing"])

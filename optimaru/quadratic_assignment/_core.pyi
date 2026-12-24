@@ -240,7 +240,7 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts (seed + i each); ignored by solve_with_constraints."""
+        """Independent starts (seed + i each); the best wins."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
 
@@ -259,7 +259,7 @@ class Solver:
     ) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.quadratic_assignment.constraints). The given list replaces the
-        default set; None keeps the default set. Single start. A name may be picked
+        default set; None keeps the default set. A name may be picked
         several times: each pick is its own instance with its own knobs (its level
         included), and the instances add up. There is no medium level:
         level="medium" raises ValueError."""

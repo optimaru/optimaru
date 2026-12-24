@@ -512,7 +512,7 @@ class Solver:
     def solve_with_constraints(self, problem: ContainerLoadingProblem, constraints: Iterable[Any] | None = ...) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.container_loading.constraints). The given list replaces the default
-        set; None keeps the default set. Single start. A name may be picked several
+        set; None keeps the default set. A name may be picked several
         times: each pick is its own instance with its own knobs, and the instances add
         up."""
 

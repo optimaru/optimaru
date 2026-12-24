@@ -569,7 +569,18 @@ void bindCanon(py::module_& canon) {
                         py::gil_scoped_release release;
                         solver.solve(table, calculator);
                     },
-                    py::arg("table"), py::arg("calculator"));
+                    py::arg("table"), py::arg("calculator"))
+            // Same, scored by constraint picks (see optimaru.school_timetabling.constraints): a
+            // calculator per parallel start.
+            .def(
+                    "solve_with_constraints",
+                    [](cn::Solver& solver, cn::Timetable& table, const py::object& constraints) {
+                        fresh(table);
+                        opy::solve_with_constraints(
+                                solver, table, [] { return cn::defaultConstraints(); },
+                                constraints);
+                    },
+                    py::arg("table"), py::arg("constraints") = py::none());
 }
 
 }  // namespace

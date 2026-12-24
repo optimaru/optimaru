@@ -35,7 +35,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Assembly | the default one, `defaultConstraints()`: the nine that are on by default | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/alb/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 2.10 million | 2.12 million for the same nine, 2.11 million for `get_constraints()` |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the nine written out by hand. `alb_plugin_test` checks that it and the
 default assembly give the same score, and every constraint the same raw total, on 500 random

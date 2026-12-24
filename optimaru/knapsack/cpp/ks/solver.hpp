@@ -90,6 +90,8 @@ public:
     void solve(KnapsackProblem& problem,
                optimaru::DecomposedObjective<KnapsackProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

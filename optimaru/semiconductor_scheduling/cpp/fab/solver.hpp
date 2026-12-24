@@ -90,6 +90,8 @@ public:
     void solve(SemiconductorSchedule& schedule,
                optimaru::DecomposedObjective<SemiconductorSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     // solve(schedule) after beginSearch(): the starts and endSearch().
     void searchFromBegun(SemiconductorSchedule& schedule);

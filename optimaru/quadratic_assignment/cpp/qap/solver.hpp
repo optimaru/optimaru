@@ -62,6 +62,8 @@ public:
     void solve(QuadraticAssignmentProblem& problem,
                optimaru::DecomposedObjective<QuadraticAssignmentProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

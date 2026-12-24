@@ -123,16 +123,6 @@ def test_parallel_starts_return_the_best_single_start():
     assert not all(first_was_best)
 
 
-def test_a_solve_with_constraints_runs_one_start():
-    """The constraints path is single-start (its calculator cannot be cloned for more):
-    parallel_solver_count changes nothing there."""
-    from optimaru.meeting_scheduling.constraints import get_constraints
-
-    for seed in (0, 10, 20):
-        one = _step_limited_score(seed, 1, constraints=get_constraints())
-        assert _step_limited_score(seed, 4, constraints=get_constraints()) == one
-
-
 def _boom(_step, _score):
     raise RuntimeError("boom")
 

@@ -314,11 +314,11 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, OrderPickingSolution& solution,
                        const py::object& constraints) {
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
-                        py::gil_scoped_release release;
-                        solver.solve(solution, calculator);
+                        // One table of distances for every start, as in Solver::solve.
+                        checkLayout(solution);
+                        const ActiveDistances distances(solution);
+                        opy::solve_with_constraints(
+                                solver, solution, [] { return defaultConstraints(); }, constraints);
                     },
                     py::arg("solution"), py::arg("constraints") = py::none());
 

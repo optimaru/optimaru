@@ -235,11 +235,8 @@ PYBIND11_MODULE(_core, m) {
                     [](Solver& solver, FacilityLocationProblem& problem,
                        const py::object& constraints) {
                         fresh(problem);
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
-                        py::gil_scoped_release release;
-                        solver.solve(problem, calculator);
+                        opy::solve_with_constraints(
+                                solver, problem, [] { return defaultConstraints(); }, constraints);
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 

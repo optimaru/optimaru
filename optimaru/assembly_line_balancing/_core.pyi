@@ -277,7 +277,7 @@ class Solver:
     ) -> None:
         """Score the same solve with a caller-chosen constraint set
         (see optimaru.assembly_line_balancing.constraints). The given list replaces the default set;
-        None keeps the default set. Single start. A name may be picked several times: each
+        None keeps the default set. A name may be picked several times: each
         pick is its own instance with its own knobs, and the instances add up."""
 
 def list_constraints() -> list[str]:

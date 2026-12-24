@@ -149,9 +149,7 @@ integral offsets.
   score is on the result: `.score` (`.hard`, `.soft`) of the engine object, `score_hard` /
   `score_soft` of the model. `calculate_score(problem, constraints)` returns
   the engine `Score` for the defaults and a `constraints.Score(hard, soft)` named tuple
-  for a selection (see `constraints.get_constraints()` / `constraints.score()`). With
-  `constraints=...` a solve is single-start (`parallel_solver_count` is ignored), as in
-  every C++ package.
+  for a selection (see `constraints.get_constraints()` / `constraints.score()`).
 
 ## C++
 

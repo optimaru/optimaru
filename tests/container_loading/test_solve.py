@@ -409,16 +409,6 @@ def test_the_constraints_path_scores_with_the_picks():
     assert cl.calculate_score(problem).soft == -1.0  # the defaults leave the length out
 
 
-def test_parallel_starts_are_ignored_with_constraints():
-    problem = cl.generate_demo_data()
-    config = cl.SolverConfig(stop={"step_limit": 500}, run={"random_seed": 1, "parallel_solver_count": 3})
-    single = cl.generate_demo_data()
-    cl.solve(problem, config=config, constraints=get_constraints())
-    config.run.parallel_solver_count = 1
-    cl.solve(single, config=config, constraints=get_constraints())
-    assert problem.loading() == single.loading()
-
-
 def test_solve_refuses_other_types():
     with pytest.raises(TypeError, match="ContainerLoadingProblem or a models.ContainerLoadingProblemModel"):
         cl.solve({"containers": [], "items": []})

@@ -38,7 +38,7 @@ kept current move by move.
 | --- | --- | --- |
 | Constraints | the three, at their defaults | the ones you list, with your knobs |
 | Steps per second | 0.99 million | 0.99 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The search is the same for both, so a seeded solve with `get_constraints()` ends on the score of
 the default solve of the same length. The speeds are a generated instance (600 consumers, 80
