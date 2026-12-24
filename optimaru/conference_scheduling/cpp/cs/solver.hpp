@@ -104,6 +104,8 @@ public:
     void solve(ConferenceSchedule& schedule,
                optimaru::DecomposedObjective<ConferenceSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

@@ -165,6 +165,8 @@ public:
     void solve(EmployeeSchedule& schedule,
                optimaru::DecomposedObjective<EmployeeSchedule>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

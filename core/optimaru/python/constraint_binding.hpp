@@ -42,7 +42,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -51,8 +53,10 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/score/calculation/decomposed_objective.hpp"
 #include "optimaru/score/constraint/constraint_assembly.hpp"
 #include "optimaru/score/constraint/disruption_cost.hpp"
+#include "optimaru/solver_config.hpp"
 #include "optimaru/utils/worker_threads.hpp"
 #include "optimaru/python/level_guard.hpp"
 #include "optimaru/python/names.hpp"
@@ -586,6 +590,42 @@ std::decay_t<std::invoke_result_t<Factory&>> apply_constraints(Factory&& default
     // Each disruption pick is its own instance (its own reference), after the picks' units.
     for (auto& disruption : disruptions) assembly.add_instance(std::move(disruption));
     return assembly;
+}
+
+// Solves `problem` in place on Config::parallel_solver_count independent starts, each scored by a
+// calculator of its own (a calculator is stateful, so starts cannot share one). `make_calculator()`
+// is called once per start, with the GIL held and before any start runs: it reads Python picks.
+// Every start is the use case's solve(problem, calculator), so one start is exactly that solve. The
+// rest is solve_parallel_starts' contract (solver_config.hpp), the one of a solve without picks.
+template <typename Solver, typename Problem, typename MakeCalculator>
+void solve_starts(const Solver& solver, Problem& problem, const MakeCalculator& make_calculator) {
+    const auto starts =
+            static_cast<std::size_t>(std::max(1, solver.config().parallel_solver_count));
+    std::vector<decltype(make_calculator())> calculators;
+    calculators.reserve(starts);
+    while (calculators.size() < starts) calculators.push_back(make_calculator());
+    py::gil_scoped_release release;
+    solve_parallel_starts(solver.config(), problem,
+                          [&calculators](const auto& config, Problem& candidate, int start) {
+                              Solver(config).solve(candidate,
+                                                   *calculators[static_cast<std::size_t>(start)]);
+                          });
+}
+
+// The body of Solver.solve_with_constraints: solve_starts on the caller's picks. `defaults` is the
+// use case's default assembly (apply_constraints).
+//
+//   opy::solve_with_constraints(solver, problem, [] { return defaultConstraints(); }, constraints);
+template <typename Solver, typename Problem, typename Factory>
+void solve_with_constraints(const Solver& solver, Problem& problem, const Factory& defaults,
+                            const py::object& constraints) {
+    // Read into a list once: every start reads the picks, and a generator can be read only once.
+    const py::object picks = constraints.is_none() ? constraints : py::list(constraints);
+    solve_starts(solver, problem, [&defaults, &picks] {
+        auto calculator = std::make_unique<DecomposedObjective<Problem>>();
+        apply_constraints(defaults, picks).into(*calculator);
+        return calculator;
+    });
 }
 
 // Rule 1 of "The range of a score" (level.hpp) in Python's words: the

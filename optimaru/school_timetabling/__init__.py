@@ -255,7 +255,8 @@ def solve(
         Solver(cfg).solve(table)
     else:
         constraints = _picks_only(constraints)
-        calculator = DecomposedCalculator(get_constraints(constraints))  # the C++ knob checks first
+        picks = get_constraints(constraints)
+        DecomposedCalculator(picks)  # the C++ knob checks first
         _check_selection_weights(constraints, cfg.cost.weights)
-        Solver(cfg).solve(table, calculator)
+        Solver(cfg).solve_with_constraints(table, picks)
     return table

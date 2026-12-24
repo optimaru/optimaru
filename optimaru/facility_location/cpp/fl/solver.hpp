@@ -164,6 +164,8 @@ public:
     void solve(FacilityLocationProblem& problem,
                optimaru::DecomposedObjective<FacilityLocationProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

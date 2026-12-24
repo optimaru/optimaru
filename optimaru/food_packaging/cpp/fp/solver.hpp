@@ -1,9 +1,11 @@
 #ifndef FP_SOLVER_HPP
 #define FP_SOLVER_HPP
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <utility>
 
 #include "fp/model/domain.hpp"
@@ -90,8 +92,13 @@ public:
 
         // Independent parallel starts (the engine's multi-start) per leg:
         // each worker receives seed + i and the leg's full budget; the
-        // best solution wins.
+        // best solution wins. A solve on constraint picks (the Python
+        // solve_with_constraints) runs every leg on each start instead
+        // (solve_parallel_starts) and keeps the best plan at the end.
         int parallel_solver_count = 1;
+        // Internal to solve_parallel_starts, as in SolverConfigBase.
+        std::shared_ptr<std::atomic<bool>> stop_flag;
+        int start_index = 0;
 
         // ScoreChecks::Full re-verifies the incremental score against a full
         // recompute after every move (debugging aid; orders of magnitude
@@ -165,12 +172,15 @@ public:
     // left primed on the final solution, so constraint_totals() explains
     // exactly that score.
     //
-    // Two knobs do not apply on this path: parallel_solver_count and
-    // operator_rounds. Both need a fresh calculator per start / per leg, and a
-    // caller-owned assembly cannot be cloned; this overload runs one leg,
-    // one start, with the same move mix, nearby selection and ALNS kicks.
+    // One start: parallel_solver_count does not apply on this path, since the
+    // starts need a calculator each and a caller-owned assembly cannot be
+    // cloned. The legs, the move mix, the nearby selection and the ALNS kicks
+    // are the same as above; an operator assignment that scores worse on
+    // `calculator` is taken back.
     void solve(PackagingSchedule& schedule,
                optimaru::DecomposedObjective<PackagingSchedule>& calculator);
+
+    const Config& config() const { return config_; }
 
 private:
     Config config_;

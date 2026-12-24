@@ -57,6 +57,8 @@ public:
     void solve(TaskAssigningSolution& solution,
                optimaru::DecomposedObjective<TaskAssigningSolution>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

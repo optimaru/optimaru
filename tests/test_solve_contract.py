@@ -1,5 +1,6 @@
 """The contract docs/use-cases/README.md states under "One way to solve"."""
 
+import importlib
 import inspect
 import subprocess
 import sys
@@ -114,32 +115,72 @@ def test_the_time_limit_counts_from_the_call(use_case):
     assert len(score_of(solved)) >= 2
 
 
+# The two ways to the default objective: no list, and the list of every default constraint. The
+# engine has a solve for each, the second on a calculator per start built from the picks.
+SELECTIONS = {
+    "no list": lambda use_case: None,
+    "a list": lambda use_case: importlib.import_module(f"optimaru.{use_case}.constraints").get_constraints(),
+}
+
+
+@pytest.fixture(params=SELECTIONS)
+def selection(request):
+    """What a use case's solve() gets as `constraints`, as a function of the use case."""
+    return SELECTIONS[request.param]
+
+
 @pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_parallel_starts_return_the_best_single_start(use_case):
+def test_parallel_starts_return_the_best_single_start(use_case, selection):
     """Start i searches with random_seed + i and the best score wins, so three step-limited
     starts return what the best of the three single-start solves does. A solver that ran one
-    start whatever the count says would return the first one's score.
+    start whatever the count says would return the first one's score. on_new_best reports
+    start 0 alone: what a single-start solve reports.
 
     This needs a start limited by steps to be reproducible: a solver that splits its budget
     by the clock has to yield to a step limit, as conference scheduling's segments do."""
     module = use_case_module(use_case)
+    picks = selection(use_case)
 
-    def score(seed, starts):
+    def solve(seed, starts):
         config = module.SolverConfig()
         config.stop.time_limit_seconds = 60.0  # the step limit ends the solve
         config.stop.step_limit = 2000
         config.run.random_seed = seed
         config.run.parallel_solver_count = starts
-        return score_of(module.solve(small_problem(use_case), config=config))
+        reported = []
+        config.run.on_new_best = lambda step, score: reported.append((step, levels_of(score)))
+        return score_of(module.solve(small_problem(use_case), config=config, constraints=picks)), reported
 
     for seed in (0, 10, 20):
-        singles = [score(seed + start, 1) for start in range(3)]
-        assert score(seed, 1) == singles[0], "a step-limited start is not reproducible"
-        assert score(seed, 3) == max(singles)
+        singles = [solve(seed + start, 1) for start in range(3)]
+        assert solve(seed, 1) == singles[0], "a step-limited start is not reproducible"
+        best, reported = solve(seed, 3)
+        assert best == max(score for score, _ in singles)
+        assert reported == singles[0][1]
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
-def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case):
+def test_a_failing_start_ends_a_multi_start_solve(use_case, selection):
+    """The callback raises in start 0 of four: its exception reaches the caller, and the other
+    starts stop at their next step instead of running out their 30 s."""
+
+    def fail(_step, _score):
+        raise ZeroDivisionError("in the callback")
+
+    started = time.monotonic()
+    with pytest.raises(ZeroDivisionError, match="in the callback"):
+        use_case_module(use_case).solve(
+            small_problem(use_case),
+            time_limit_seconds=30.0,
+            parallel_solver_count=4,
+            on_new_best=fail,
+            constraints=selection(use_case),
+        )
+    assert time.monotonic() - started < 10.0
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use_case, selection):
     """A start that reaches the target stops the others, and the best candidate wins, one that
     was stopped on the way included. Whichever start that is, the score on the result is the
     score of the solution on it: a stopped start hands over a scored candidate.
@@ -155,6 +196,7 @@ def test_a_multi_start_solve_with_a_target_returns_the_score_of_its_solution(use
             random_seed=seed,
             parallel_solver_count=4,
             stop_at_first_feasible=True,
+            constraints=selection(use_case),
         )
         assert time.monotonic() - started < 10.0
         assert score_of(solved)[0] == 0
