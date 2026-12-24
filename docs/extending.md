@@ -549,8 +549,8 @@ The engine puts a ruined set back with its greedy repair (cheapest insertion, or
 use case or a build whose problem has a better way to rebuild implements
 `optimaru::RepairOperator<Solution>`
 ([`move/strategies/ruin_recreate/recreate/repair_pool.hpp`](../core/optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp)): `recreate(ctx, ruined,
-rng)` gets the elements or entities a ruin has just unassigned and puts every one back. On a
-sequence solution it writes through `ctx.index` (`insert_at`, ...), which keeps the engine's
+rng)` gets the elements or entities a ruin has just unassigned and puts every one back, an entity
+that had no value before the ruin too. On a sequence solution it writes through `ctx.index` (`insert_at`, ...), which keeps the engine's
 element index in step; `ctx.greedy` is the engine's repair, for the list an element must not go
 to (`excluded_list_for(e)`) and for whatever the custom repair leaves (`insert_cheapest`,
 `recreate`). Register it with `engine.add_repair_operator(...)`. It joins the greedy repair under

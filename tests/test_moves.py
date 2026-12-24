@@ -220,8 +220,10 @@ def test_the_setting_holds_the_libraries():
     other = use_case_module("knapsack").SolverConfig()
     other.custom_moves = config.custom_moves
     assert other.custom_moves.libraries == (library,)
-    other.custom_moves = {"libraries": (), "library_share": 0.3}
+    other.custom_moves.core_repack = False
+    other.custom_moves = {"libraries": (), "library_share": 0.3}  # as a request's are put in: the rest stays
     assert (other.custom_moves.libraries, other.custom_moves.library_share) == ((), 0.3)
+    assert other.custom_moves.core_repack is False
 
 
 def test_a_config_shows_its_libraries_and_no_data_has_them():
@@ -646,6 +648,8 @@ def test_load_refuses_what_is_not_a_move_library(tmp_path):
         moves.load("~/no such library.so")
     with pytest.raises(ValueError, match="knapsack_moves.cpp is C\\+\\+ source: optimaru.moves.build compiles it"):
         moves.load(KNAPSACK_MOVES)
+    with pytest.raises(ValueError, match="MOVES.CPP is C\\+\\+ source"):
+        moves.load("MOVES.CPP")
     text = tmp_path / "text.so"
     text.write_text("not a library")
     with pytest.raises(OSError):

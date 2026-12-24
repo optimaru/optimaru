@@ -96,7 +96,7 @@ class _Descriptor(ctypes.Structure):
 _MAGIC, _VERSION = 0x314C4D4F, 1
 
 #: The file names of C++ sources, which `build` takes and `load` does not.
-_SOURCES = {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".h"}
+_SOURCES = {".cpp", ".cc", ".cxx", ".c++", ".c", ".hpp", ".h"}
 
 #: Every library loaded, by the address of its descriptor, which is what a compiled SolverConfig holds.
 _loaded: dict[int, "MoveLibrary"] = {}
@@ -146,7 +146,7 @@ def load(path: str | Path) -> MoveLibrary:
     cannot be loaded, and RuntimeError when this process has loaded another library from there.
     """
     path = Path(path).expanduser()
-    if path.suffix in _SOURCES:
+    if path.suffix.lower() in _SOURCES:
         raise ValueError(f"{path} is C++ source: optimaru.moves.build compiles it and loads the library")
     path = path.resolve(strict=True)
     handle = open_library(path)

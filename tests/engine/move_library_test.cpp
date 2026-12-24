@@ -984,6 +984,38 @@ void test_contract() {
                   }),
                   " past the element index (RepairContext::index)");
 
+    // All it got: an entity that had no value before the ruin is among them, and gets one from the
+    // engine's repair too.
+    {
+        const optimaru::RuinRecreateSettings settings;
+        const optimaru::Neighborhoods nearby;
+        optimaru::ElementIndex<Levels> index;
+        optimaru::GreedyRepair<Levels> greedy(index, nearby, settings);
+        std::vector<optimaru::CustomRepair<Levels>> custom;
+        custom.push_back({std::make_unique<ScriptedRepair<Levels>>(
+                                  [](auto& ctx, const auto&) { ctx.editor.assign(1, 4); }),
+                          false});
+        optimaru::RepairPool<Levels> pool(greedy, index, nearby, settings, custom);
+        const auto recreated = [&](int drawn, int& first) {
+            Levels open = four;
+            open.value[0] = -1;
+            LevelsObjective costs;
+            optimaru::Editor<Levels> editor(open, costs, ScoreChecks::Full);
+            std::mt19937_64 rng(1);
+            greedy.ruin(editor, {0, 1});
+            const std::string message = message_of<std::logic_error>(
+                    [&] { pool.recreate(drawn, editor, {0, 1}, rng); });
+            first = open.value[0];
+            return message;
+        };
+        int first = -1;
+        check(recreated(0, first) == "(no exception)" && first == 4,
+              "the greedy repair gives a value to an entity that had none");
+        check_message(recreated(1, first),
+                      "the repair scripted_repair broke its contract: it got 2 to put back and "
+                      "placed 1");
+    }
+
     // Out of range: before anything is written, in every write of the editor, and before the
     // objective reads what a move wrote to a list by itself.
     const auto levels_write = [&](const std::function<void(optimaru::Editor<Levels>&)>& write) {

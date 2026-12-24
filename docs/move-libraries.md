@@ -209,8 +209,8 @@ shift, is ready.
 A library's moves are checked in every solve. In every step, what `propose()` lists is checked whole: numbers
 in range, nothing twice, nothing pinned, nothing left out. So is every index that a `MoveOperator` writes
 through the editor. In the first steps of every start, about a thousand of them on a problem with a thousand
-entities, the whole plan is also compared before and after the move, which finds a write past `ctx.editor`
-too. A move that breaks a promise ends the solve with an error that says which move and what it did:
+entities, the whole plan is also compared before and after the move, which finds most writes past
+`ctx.editor` too. A move that breaks a promise ends the solve with an error that says which move and what it did:
 
 ```
 RuntimeError: the move put_in_bundle broke its contract: it proposed value 2 of 2 (numbered from 0) for entity 7
@@ -342,7 +342,8 @@ public:
 class MyRepair final : public optimaru::RepairOperator<Solution> {
 public:
     const char* name() const override { return "my_repair"; }
-    // Puts every one back: ctx.editor.assign(entity, value), or on lists
+    // Puts every one back, an entity that had no value before too:
+    // ctx.editor.assign(entity, value), or on lists
     // ctx.index.insert_at(ctx.editor, list, position, element).
     void recreate(optimaru::RepairContext<Solution>& ctx, std::vector<int> ruined,
                   std::mt19937_64& rng) override;
@@ -367,6 +368,7 @@ whatever `library_share` is. More about each is in
 `moves.build(source)` compiles only when the source, a header, a flag or the compiler changed. It keeps
 the libraries in the user's cache directory (`~/.cache/optimaru/native`, on macOS
 `~/Library/Caches/optimaru/native`, or `$OPTIMARU_NATIVE_CACHE`), which can be deleted at any time.
+Finding out that nothing changed takes about a second: call it once and use the library in every solve.
 `compiler=` or `$CXX` names another compiler than `c++`, and `flags=` adds to the package's own
 (`-std=c++17 -O3 -DNDEBUG`).
 

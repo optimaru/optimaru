@@ -61,8 +61,10 @@ struct RepairContext {
 // Contract: recreate() gets the elements (sequence) or entities (assignment)
 // the ruin has just unassigned, duplicate-free, and puts every one of them
 // back (an entity to a value, an element into a list it may go to), through
-// `ctx`. Its draws go through `rng`. The caller undoes the whole ruin and
-// recreate when the acceptor rejects it, so a repair keeps no undo log.
+// `ctx`. An entity that had no value before the ruin may be among them and gets
+// one like the others, as it does from the greedy repair. Its draws go through
+// `rng`. The caller undoes the whole ruin and recreate when the acceptor
+// rejects it, so a repair keeps no undo log.
 // When ctx.stop_requested answers true, a repair finishes at once with
 // ctx.greedy.recreate(...) on what it has not placed yet: it never leaves a
 // ruined element unplaced. That every one is back and that the index was kept

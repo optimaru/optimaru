@@ -66,9 +66,10 @@ struct OperatorContext {
 //    built-in strategy's step is skipped).
 //  - The plan stays as complete as it was: as many entities have a value, and
 //    every element is in one list. Only a move that is about leaving entities
-//    out, where the use case scores that, says so in may_unassign(); elements
-//    that are left out have a list of their own where the use case has one
-//    (SolutionTraits' unassigned_list). A pinned entity keeps its value.
+//    out, where the use case scores that, says so in may_unassign(). For
+//    elements that has no effect: one that is left out is in a list too, which
+//    a use case that allows it has for them (SolutionTraits' unassigned_list).
+//    A pinned entity keeps its value.
 //  - undo_last() exactly reverts the last successful apply(), and reads no
 //    score while it does. It is called at
 //    most once per apply, before any other call.
