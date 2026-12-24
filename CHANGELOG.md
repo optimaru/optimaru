@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The Python functions of `optimaru.modeling` are compiled.** `om.solve` translates the cost functions
+  and the distance of a model to C++, compiles them with this machine's compiler and has the engine call the
+  copies: 27 times as many steps per second on a knapsack of 200 items and 14 times on a routing problem of 100
+  visits, with the same steps and the same score. Python works out beforehand whatever depends on the data alone, so
+  the data can be dicts, dates and objects of any class; numpy arrays work too. Each copy is compared with its
+  function before the engine gets it and on the solution found, and is not used when it differs. A function that cannot
+  be translated runs in Python, with an `om.NotCompiledWarning` at the line that stopped it. `solve(compile=)` asks for
+  it (`True`) or turns it off (`False`); `om.compile_report(model)` says how each function runs. Not on Windows or
+  in the musl Linux wheels, where everything runs in Python as before.
+- **Costs of your own in C++ for a model.** `om.build_costs("costs.cpp", data={...})` compiles cost functions written
+  with `OPTIMARU_COST` and hands them the data; `native=costs["capacity"]` on a constraint has the engine
+  call one in place of its Python function, which stays the reference. `om.load_costs` takes a library built before
+  or by another language's tools, and `native=` a ctypes function.
+- **A model whose constraints are all compiled solves with several parallel starts** (`parallel_solver_count`), and
+  without holding Python's lock.
 - **Moves of your own in C++, loaded into an installed optimaru.** `optimaru.moves.build("my_moves.cpp")`
   compiles one C++ file with this machine's compiler, against the headers of the engine and of the use cases'
   models, which the package now ships, and

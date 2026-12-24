@@ -909,4 +909,5 @@ builds the extensions in place, next to the Python files. `OPTIMARU_USE_CASES`
 The generic modeling layer, `optimaru/modeling/` ([its guide](../modeling.md)), is not a
 use case and has no `_core.pyi`: `setup.py` builds its one extension,
 `optimaru.modeling._engine`, from `optimaru/modeling/cpp/bindings.cpp` with every use case,
-or when `OPTIMARU_USE_CASES` names `modeling`.
+or when `OPTIMARU_USE_CASES` names `modeling`. The C++ that `optimaru.modeling` writes for a
+model's functions is compiled on the user's machine, against `cost_runtime.hpp` there.

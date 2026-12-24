@@ -20,8 +20,8 @@ optimaru, one C++ file is enough: [Moves of your own in C++](move-libraries.md).
 
 A problem that is none of the use cases does not need C++ at first:
 [Modeling your own problem in Python](modeling.md) writes its constraints as Python
-functions on the same engine, slower per step. This page is where such a model goes once
-it has to run faster.
+functions on the same engine, compiled when the model is solved. This page is where such a
+model goes once it needs an incremental cost or strategies made for its problem.
 
 ## In short
 

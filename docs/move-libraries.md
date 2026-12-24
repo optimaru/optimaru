@@ -446,7 +446,8 @@ Lists of elements, for a `ListBatchMove`:
 can serve several use cases: [`tests/moves/any_solution.cpp`](../tests/moves/any_solution.cpp) has plain
 moves for all of them.
 
-In a model of `optimaru.modeling` the constraints are Python functions and take most of a step's time.
+In a model of `optimaru.modeling` whose constraints [run in Python](modeling.md#functions-that-are-compiled), they
+take most of a step's time.
 A C++ move gives such a model a better step, not a faster one.
 
 ## Limits

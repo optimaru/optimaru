@@ -8,9 +8,9 @@ score levels as the use cases. A model can also carry scenarios (sampled data), 
 constraint can then be scored by its expected value, a quantile, its CVaR or its worst
 case over them.
 
-The price is speed: a constraint is a Python call. [Performance](#performance) has the
-numbers, and when a model has to run faster, [Extending a use case](extending.md) is the
-way to write its constraints in C++.
+Where there is a C++ compiler the functions are [compiled](#functions-that-are-compiled) when the
+model is solved, without a change to them; the others run in Python, many times slower
+([Performance](#performance)), and can be [written in C++](#a-cost-in-c) one by one.
 
 ```python
 from optimaru import modeling as om
@@ -159,7 +159,7 @@ numpy array. A global constraint takes a risk too: `fn(solution, scenario)`.
 The entry points are those of every use case ([One way to solve](use-cases/README.md#one-way-to-solve)):
 
 - `om.solve(model, *, time_limit_seconds, random_seed, parallel_solver_count,
-  stop_at_first_feasible, full_assert, on_new_best, config, initial_solution)` returns a
+  stop_at_first_feasible, full_assert, on_new_best, config, initial_solution, compile)` returns a
   `Solution`: `values` (an assignment model: one per entity, None = unassigned) or `lists`
   (a list model), `unassigned`, and `score`, an `om.Score(hard, medium, soft)`.
   `on_new_best(step, score)` gets that `Score` too. `initial_solution` is a warm start: a
@@ -175,13 +175,13 @@ The entry points are those of every use case ([One way to solve](use-cases/READM
   (`strategies.descent_weight`), and for list models the iterated local search
   (`strategies.iterated_local_search_weight`), are off and worth trying. A draw of the
   iterated local search previews up to `strategies.iterated_local_search_max_evaluations`
-  moves (20,000 here, against the use cases' 5,000,000): with Python costs one draw takes
-  tens of milliseconds, so give it a small weight.
+  moves (20,000 here, against the use cases' 5,000,000): with costs in Python one draw takes
+  tens of milliseconds, so give it a small weight there.
 
 Two differences from the use cases, both because the constraints are Python functions:
 
-- a model solves single-start, on the calling thread (the functions run one at a time):
-  `parallel_solver_count` above 1 is refused;
+- `parallel_solver_count` above 1 needs every constraint [compiled](#functions-that-are-compiled):
+  in Python they run one at a time;
 - a model solves on this machine only. With an API key set (`optimaru.use_api`,
   `OPTIMARU_API_KEY`), `solve` refuses it with ValueError instead of solving here without
   notice: `optimaru.use_local()` turns the API off.
@@ -198,42 +198,163 @@ value) as an assignment model, and a capacitated vehicle routing problem
 [`examples/modeling.ipynb`](https://github.com/optimaru/optimaru/blob/main/examples/modeling.ipynb)
 walks through both and the stochastic routing above.
 
+## Functions that are compiled
+
+You write Python, and the search does not have to run it. Where there is a C++ compiler
+(`xcode-select --install` on macOS, the distribution's `g++` or `clang` package on Linux),
+`om.solve` translates the functions of a model to C++, compiles them and has the engine call
+the copies. The functions stay as they are, and nothing has to be marked:
+
+1. Whatever Python can work out beforehand, it does: `shifts[s].start.date()` is asked for every
+   shift and kept in a table. Only the loops, the sums and the running variables become C++.
+2. Each copy is compared with its function, on units and solutions of many sizes. A copy that
+   answers anything else is not used.
+3. Where Python would raise, or an int grows past 64 bits, the copy has no answer and the engine
+   asks the Python function.
+4. The solution that is found is compared once more, and its score is Python's if they differ.
+
+`om.compile_report(model)` compiles a model without solving it and says how each function runs:
+
+```python
+print(om.compile_report(model))
+# travel    compiled
+# lateness  Python: `try` (routes.py, line 41)
+```
+
+The first solve of a model waits for the compiler, a fraction of a second to a second. What it
+makes is kept in the user's cache directory (`$OPTIMARU_NATIVE_CACHE` names another), and a model
+with other numbers of the same types finds it there.
+
+`solve(compile=...)` decides:
+
+| `compile=` | |
+|---|---|
+| `None` (default) | compiles when the solve is long enough to gain by it (0.3 s and 2,000 steps), and waits half of the time limit at most; what is not compiled runs in Python, with a warning at the line that stopped it |
+| `True` | compiles everything, or raises ValueError with the reasons; the time limit begins when the copies are there |
+| `False` | runs the functions in Python |
+
+`native=False` on a constraint keeps that one in Python without a warning.
+`parallel_solver_count` above 1 needs every constraint compiled, since Python functions run one
+at a time. Functions are not compiled on Windows, nor with the musl Linux wheels.
+
+### What can be compiled
+
+Loops, conditions, comprehensions, sorting, lists, sets, dicts, tuples, slices, generators,
+functions that call other functions, `math`, `itertools`, `heapq`, `bisect`, `collections.Counter`
+and `defaultdict`, and numpy arrays of float64, int64 and bool. The data can be anything: lists,
+dicts, dates, enums, dataclasses, objects of your own classes with their methods.
+
+A function stays in Python when it
+
+- does more than answer (it appends to a list outside, counts its calls), or answers differently
+  each time (`random`, the clock);
+- has a `try`, `with`, `match`, `global` or `nonlocal`;
+- hands a list of its own to a helper that changes it, or changes a `deque`;
+- uses other numpy types (float32, int32, strings) or functions such as `einsum` and `percentile`,
+  or changes an array that has a view.
+
+The warning names the line. Often a small change is enough; otherwise write that one function in
+C++, below.
+
+Two things to know: a copy reads the data as it was when the solve began, and a `sum` of numpy
+products (`a @ b`) may differ from numpy's in the last digits.
+
+## A cost in C++
+
+For a function that cannot be translated, or that you want to write yourself:
+
+```cpp
+// costs.cpp
+OPTIMARU_COST(capacity, vehicle, visits, data) {
+    double load = 0;
+    for (int visit : visits) load += data.demand[visit];
+    return std::max(0.0, load - data.capacity);
+}
+```
+
+```python
+costs = om.build_costs("costs.cpp", data={"demand": demand, "capacity": 40})
+
+@model.constraint(level="hard", native=costs["capacity"])
+def capacity(vehicle, visits):
+    return max(0, sum(demand[v] for v in visits) - 40)
+```
+
+The Python function stays, as the reference: the copy is compared with it like a translated one,
+and it is asked wherever the C++ has no answer. `OPTIMARU_SCENARIO_COST(name, unit, members,
+scenario, data)` is the cost in one scenario, given by its number.
+
+`data=` holds numbers, lists and arrays, copied when the library is built or loaded:
+
+| Python | C++ |
+|---|---|
+| a bool, an int, a float | `bool`, `long long`, `double` |
+| a list of numbers, an array | `data.demand[i]`, `.size()`, a range to loop over |
+| a list of rows, of any lengths | `data.needs[i][k]`, `data.needs[i].size()` |
+| an array with two dimensions | `data.minutes[a][b]`, `.size()`, `.cols()` |
+
+- Whole numbers in the data become fractions one day. A `double` sum holds both; a `long long`
+  that would drop a fraction does not compile. `/` of two whole numbers drops it, as C++ does.
+- An index out of range is no crash: the cost has no answer and Python is asked. Python's `x[-1]`
+  is `x.back()`. Where having no answer is usual, `return NAN`: a `throw` takes far longer.
+- The code runs on several threads at once: no state between calls, and large arrays in a
+  `std::vector`, since the stacks are small.
+- `build_costs(..., output="costs.so")` copies the library to a file, and `om.load_costs("costs.so",
+  data=...)` loads it with other data of the same types on a machine without a compiler.
+
+**Another language** does as well: any that exports C functions. `load_costs` takes the library, and
+`native=` also takes a ctypes function. The signatures and the layout of the data are in the
+docstring of
+[`optimaru/modeling/_cost_library.py`](https://github.com/optimaru/optimaru/blob/main/optimaru/modeling/_cost_library.py).
+A global constraint and `native_distance=` take such a C function too.
+
 ## Performance
 
-The engine's work per step is the same as for a use case; what differs is the cost of
-the constraints. Steps per second on an Apple M4 Max, the same instance and step limit
-for the built-in use case and its model from `tests/modeling/test_parity.py`:
+The engine's work per step is the same as for a use case; what differs is the cost of the
+constraints. Steps per second on an Apple M1, one start, 500,000 steps with seed 0 of the models in
+`tests/modeling/test_parity.py`, and of the built-in use case with its own moves and strategies off:
 
-| 100,000 steps, one seed | built-in | generic model | ratio |
+| | in Python | compiled | built-in |
 |---|---:|---:|---:|
-| knapsack, 200 items: the generic move mix, the use case's own moves and strategies off | 1,085,000 steps/s | 11,000 steps/s | about 100x |
-| CVRP, 100 visits, 10 vehicles: the same | 930,000 steps/s | 34,000 steps/s | about 27x |
-| knapsack, each with its defaults | 416,000 steps/s | 3,400 steps/s | |
-| CVRP, each with its defaults | 485 steps/s | 26,000 steps/s | |
+| knapsack, 200 items | 114,000 | 3,107,000 (27x) | 4,133,000 |
+| CVRP, 100 visits, 10 vehicles | 180,000 | 2,591,000 (14x) | 4,737,000 |
 
-Measured on 2026-12-03 on the efficiency cores (`taskpolicy -b`) of a shared machine, so
-read the ratios, not the figures. A knapsack unit holds about a hundred items, so each
-call sums a hundred numbers in Python, and the ruin & recreate kicks re-cost many units at
-once: the longer the run, the more of them. The built-in vehicle routing spends its default
-steps on its strategies (ejection chains, the iterated local search), each step doing far
-more work than a move, which is why it makes fewer steps than the generic model and still
-finds better routes (12,890 s of driving against 13,872 s here).
+Measured on 2026-12-24 as CPU time, the median of three runs, without the compiler's time. In
+Python and compiled, the solves take the same steps and return the same score.
 
-The tiers, fastest first:
+A use case is still ahead where it has moves and strategies made for its problem. A list model
+whose functions are compiled has the speed for some of them, which are off by default because
+they ask for thousands of costs at a time. On routing problems of 100 and 400 visits, these
+settings of vehicle routing's brought such a model from 2 to 5% behind the built-in use case to
+equal on the smaller and at most 2.3% behind on the larger:
 
-1. a use case's C++ constraint (with an incremental `delta_cost` where it has one):
-   [Extending a use case](extending.md) and [Extending, step by step](extending-step-by-step.md);
-2. a unit constraint here: a Python call per touched unit, so a few per step;
-3. a scenario constraint: S calls per touched unit (one with `batch=True`);
-4. a global constraint: a call over the whole solution after every change.
+```python
+config = om.SolverConfig()
+config.moves.relocate_weight, config.moves.list_swap_weight = 0.4, 0.2
+config.moves.two_opt_weight, config.moves.or_opt_weight, config.moves.tail_swap_weight = 0.15, 0.15, 0.1
+config.strategies.ruin_recreate_weight = 0.05
+config.strategies.descent_weight = 0.03
+config.strategies.iterated_local_search_weight = 0.05
+config.strategies.iterated_local_search_max_evaluations = 5_000_000
+config.selection.nearby_size, config.selection.nearby_probability = 25, 1.0  # with a distance
+config.perturbation.enabled = False
+config.acceptance.late_acceptance_size = 400
+```
 
-Keep the functions cheap: precompute what they read into lists indexed by entity or
-element, and avoid building objects per call.
+What makes a function cheap, compiled or not:
+
+1. a unit constraint is asked for the units a move touched, a few per step;
+2. a scenario constraint S times as often (in Python, `batch=True` makes that one call);
+3. a global constraint reads the whole solution after every change.
+
+In Python also precompute what a function reads into lists indexed by entity or element, and
+avoid building objects per call. To put a constraint into the engine itself, with an incremental
+`delta_cost`, see [Extending a use case](extending.md).
 
 ## Not yet
 
 - A model has one shape: assignment or lists, not both.
 - Every entity has the same values. Forbid a value for an entity with a hard constraint.
 - No incremental (`delta`) form for Python constraints, no moves in Python (in C++:
-  [Moves of your own in C++](move-libraries.md)), no parallel starts, no API solving.
+  [Moves of your own in C++](move-libraries.md)), no API solving.
 - Scenarios are equally likely.

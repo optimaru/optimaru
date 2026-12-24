@@ -171,7 +171,9 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Must be 1: a Python model is solved single-start."""
+        """Independent starts, each on a thread of its own; the best one wins. More than 1 needs a
+        native copy of every constraint (`optimaru.modeling.Model.constraint`): Python functions
+        run one at a time."""
         full_assert: bool
         on_new_best: Callable[[int, Any], None] | None
         """Called as on_new_best(step, score); `optimaru.modeling.solve` hands it a
