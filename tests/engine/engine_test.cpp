@@ -1903,6 +1903,13 @@ void testClosingDescent() {
     check(solveWith(0.1, unchanged, true).bests == solveWith(0.0, unchanged, true).bests,
           "a custom acceptor ignores it");
 
+    // A search in a later stage of history_growth has converged before.
+    const auto stages = [](optimaru::Settings& config) {
+        config.acceptance.history_length = 1;
+        config.acceptance.history_growth = 2.0;
+    };
+    check(solveWith(0.1, stages).bests == solveWith(0.0, stages).bests, "a later stage ignores it");
+
     // Going back to the best solution keeps every table in step with it: the
     // kicks that follow the descent and the nearby moves read them.
     bool threw = false;

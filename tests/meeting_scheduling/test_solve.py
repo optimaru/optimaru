@@ -169,6 +169,7 @@ def test_only_an_automatic_history_ends_on_a_descent():
         return found
 
     automatic = bests(0)
+    # The automatic length (cpp/ms/solver.cpp).
     chosen = bests(min(max(128 * len(ms.generate_demo_data().meeting_assignments), 3200), 6400))
     descent = steps * 9 // 10
     assert [b for b in automatic if b[0] < descent] == [b for b in chosen if b[0] < descent]

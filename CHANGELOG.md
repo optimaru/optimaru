@@ -17,7 +17,7 @@
 - **A time limit that comes early leaves fewer simple improvements behind.** Late acceptance takes
   longer to converge the larger the problem is, and a solve cut off before that returned a plan that
   single moves could still improve. In 17 use cases the search now goes back to its best plan when a
-  tenth of the time or step limit is left, and takes nothing worse from there
+  tenth of the time or step limit is left, and takes nothing worse from there but a kick when it stalls
   (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). A solve
   with an `acceptance.late_acceptance_size` of its own searches as before, and so do the routing use
   cases, employee scheduling, school timetabling, bin packing, box sizing and semiconductor

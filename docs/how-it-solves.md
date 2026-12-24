@@ -292,7 +292,8 @@ was never applied).
 
 A late acceptance search can end on a descent: when the last part of the time or
 of the steps begins, it goes back to its best solution and takes no worse one from
-there. A search that the limit cuts off before it has converged then returns a
+there. When that stalls, a kick follows as always, and the kicked solution descends
+again. A search that the limit cuts off before it has converged then returns a
 solution without improving moves left over.
 
 - Code: one file per rule in

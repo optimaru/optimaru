@@ -214,7 +214,8 @@ class SolverConfig:
         late_acceptance_size: int
         """LA history length. 0 = automatic (clamp(32 * matches, 400, 3200)). The first stage's length: the search restarts with
         a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length."""
+        from a given solution keeps this one length.
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

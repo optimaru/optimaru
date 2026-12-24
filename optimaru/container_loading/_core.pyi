@@ -466,7 +466,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = auto: clamp(4 * item count, 200, 1600)."""
+        """0 = auto: clamp(4 * item count, 200, 1600).
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

@@ -247,10 +247,10 @@ struct AcceptanceSettings {
     // larger the problem is. A limit that comes first returns such a solution.
     // Above 0, the search goes back to its best solution when this part of the
     // time or of the steps is left and takes no worse one from there (hill
-    // climbing). When the descent stalls the search goes on as at any stall,
-    // with a kick and a fresh history, so a search that had converged long
-    // before loses little. A search in a later stage of history_growth has no
-    // such end: a stage starts only where it fits in what is left. 0 = off.
+    // climbing). A descent that stalls is kicked as any stalled search, and the
+    // kicked solution descends again. A search in a later stage of
+    // history_growth has no such end: a stage starts only where it fits in
+    // what is left. 0 = off.
     double closing_descent = 0.0;
     int tabu_tenure = 7;  // EntityTabu
     // SimulatedAnnealing: the starting temperature, cooling to 0 over the

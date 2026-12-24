@@ -491,9 +491,15 @@ private:
         // (AcceptanceSettings::history_growth).
         HistoryStages stages(config_, acceptor_factory_ != nullptr, current_score, stop.progress());
         ClosingDescent closing(config_.acceptance, acceptor_factory_ != nullptr);
+        // The acceptor of a search that starts over from a solution of that score.
+        const auto fresh_acceptor = [&](const Score& score) -> std::unique_ptr<Acceptor> {
+            if (closing.descending()) return std::make_unique<HillClimbing>();
+            return stages.enabled() ? stages.acceptor(score) : new_acceptor(score);
+        };
 
         // How it solves, 3: the stop condition, at the head of every step.
         while (!stop.should_stop(step, best_score, force_time_check)) {
+            // The steps on which should_stop() has just read the clock.
             const bool time_checked = force_time_check || (step & 63) == 0;
             force_time_check = false;
 #ifdef OPTIMARU_EXT_RUN
@@ -512,8 +518,7 @@ private:
                     if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
                     current_score = editor.score();
                     best_score = current_score;
-                    acceptor = stages.enabled() ? stages.acceptor(current_score)
-                                                : new_acceptor(current_score);
+                    acceptor = fresh_acceptor(current_score);
                     stop.on_improvement(step);
                     stages.on_new_best(stop.progress());
                     steps_since_best_or_lns = 0;
@@ -525,14 +530,14 @@ private:
             }
 #endif
             // The descent at the end (AcceptanceSettings::closing_descent).
-            if (time_checked && closing.starts(stop.progress()) && !stages.in_later_stage()) {
+            if (time_checked && !stages.in_later_stage() && closing.starts(stop.progress())) {
                 if (current_score < best_score) {
                     Snapshot::restore(editor, best);
                     // restore() writes past the editor's list hooks.
                     if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
                     current_score = editor.score();
                 }
-                acceptor = std::make_unique<HillClimbing>();
+                acceptor = fresh_acceptor(current_score);
                 steps_since_best_or_lns = 0;
                 lns_trigger = trigger.unimproved_step_trigger;
             }
@@ -556,9 +561,9 @@ private:
                 // the following small moves re-polish the kicked solution
                 // instead of instantly rejecting it (best is snapshotted, so
                 // a bad kick can never worsen the returned solution).
-                // (In stages: with the history of the stage the search is in.)
-                acceptor = stages.enabled() ? stages.acceptor(current_score)
-                                            : new_acceptor(current_score);
+                // (In stages: with the history of the stage the search is in; in the
+                // closing descent, one that takes nothing worse.)
+                acceptor = fresh_acceptor(current_score);
                 steps_since_best_or_lns = 0;
                 lns_trigger = std::min(lns_trigger * 2, lns_trigger_cap);
             } else if (stalled && stages.enabled()) {

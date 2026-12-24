@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Part of the optimaru engine. See NOTICE.
+// Part of the optimaru engine; portions derive from Timefold Solver (Apache-2.0). See NOTICE.
 
 #ifndef OPTIMARU_ACCEPT_CLOSING_DESCENT_HPP
 #define OPTIMARU_ACCEPT_CLOSING_DESCENT_HPP
@@ -22,12 +22,15 @@ public:
     bool starts(double now) {
         if (!pending_ || now < starts_at_) return false;
         pending_ = false;
+        descending_ = true;
         return true;
     }
+    bool descending() const { return descending_; }
 
 private:
     double starts_at_;
     bool pending_;
+    bool descending_ = false;
 };
 
 }  // namespace optimaru

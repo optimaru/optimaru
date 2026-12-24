@@ -194,9 +194,10 @@ tightens.
 
 Late acceptance gets better slowly and evenly, and the larger the problem, the longer it
 takes to converge. A time limit that comes first would return a solution that single
-moves can still improve. In most use cases the search goes back to its best solution when
-a tenth of the time limit (or of the step limit) is left, and takes only moves that make
-nothing worse from there. The routing use cases, employee scheduling and school timetabling
+moves can still improve. In 17 of the 24 use cases the search goes back to its best solution
+when a tenth of the time limit (or of the step limit) is left, and takes only moves that make
+nothing worse from there. A descent that stalls is kicked as any search is, and descends
+again from there. The routing use cases, employee scheduling and school timetabling
 do not (it was not measured there), nor do bin packing, box sizing and semiconductor
 scheduling, which search with rules of their own. A search in a later
 [stage](#late-acceptance-in-stages) has converged before and has no such end, and neither
