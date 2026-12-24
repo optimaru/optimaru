@@ -116,7 +116,7 @@ def _build_config(**settings) -> SolverConfig:
     return solver_config(SolverConfig, first_feasible_limit=(0, -(2**63), -(2**63)), **settings)
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() preserves the input type (compiled problem or Pydantic model).
 _Problem = TypeVar("_Problem")
 
 

@@ -1,11 +1,11 @@
 # Benchmarks
 
-Reproducible comparisons of the engine's use cases against other open-source
-solvers. The competing solvers live only here, never in the `optimaru` package.
-Instance data is generated deterministically or downloaded on demand
-(checksum-verified, kept out of Git), and every returned solution is rescored
-by the use case's own evaluator; a solver's self-reported objective is never
-taken as the result.
+These benchmarks compare optimaru with other open-source solvers. Each evaluator
+rescores both solvers’ solutions so the results use the same objective. The comparison
+solvers are separate from the `optimaru` package.
+
+The runners generate reproducible instances or download them on demand. They verify
+checksums and keep downloaded data out of Git.
 
 | Benchmark | Compared against | Instances |
 | --- | --- | --- |

@@ -244,7 +244,7 @@ print(warm.partition, warm.cut_weight)
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
+See [Extending a use case](../../extending.md) for interfaces and code examples.
 The solution has the **assignment** shape; the domain solver that configures the engine is
 `optimaru/max_cut/cpp/mc/solver.hpp` + `optimaru/max_cut/cpp/mc/solver.cpp`.
 
@@ -261,9 +261,9 @@ overload. Under exact size bounds a move must keep the side sizes.
 every vertex a side before the engine starts (the alternating start); the
 Python reference-parity tests pin it.
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, moved to the default fast path and measured.
+[Adding a constraint, step by step](extending.md) shows how to configure a hard or soft
+constraint in Python, implement and test it in C++, reduce the cost of scoring each
+move and measure the impact of enabling it by default.
 
 ## Benchmark
 

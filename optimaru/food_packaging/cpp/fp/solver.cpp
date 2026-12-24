@@ -15,9 +15,8 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 
-// A build's own moves (docs/extending.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// Custom builds can register a MoveExtension for this solution type in the optional
+// header below. Each engine loads it before solving. See docs/extending.md.
 #if __has_include("fp/ext/moves.hpp")
 #include "fp/ext/moves.hpp"
 #endif
@@ -40,9 +39,9 @@ void setLateAcceptance(optimaru::AcceptanceSettings& acceptance, std::size_t his
             historyLength != 0
                     ? historyLength
                     : std::clamp<std::size_t>(8 * static_cast<std::size_t>(movableJobs), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // Reserve the final part of the search for descent when using the default history
+    // length. A caller who sets the length may need the full budget for late acceptance
+    // to converge (AcceptanceSettings::closing_descent).
     if (historyLength == 0) acceptance.closing_descent = 0.1;
     if (optimaru::nothing_placed(schedule)) acceptance.history_growth = 2.0;
 }

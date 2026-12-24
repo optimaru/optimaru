@@ -71,7 +71,7 @@ from optimaru import vehicle_routing as vrp
 from optimaru.vehicle_routing.constraints import VehicleCapacityCost, get_constraints
 
 picks = [
-    *[spec for spec in get_constraints() if spec.name != "vehicle_capacity_cost"],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name != "vehicle_capacity_cost"],  # keep the other defaults
     VehicleCapacityCost(level="soft", weight=50),                                  # hard by default
 ]
 result = vrp.solve_request(request, constraints=picks)

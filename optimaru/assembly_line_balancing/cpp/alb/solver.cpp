@@ -17,9 +17,8 @@
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/extending.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// Custom builds can register a MoveExtension for this solution type in the optional
+// header below. Each engine loads it before solving. See docs/extending.md.
 #if __has_include("alb/ext/moves.hpp")
 #include "alb/ext/moves.hpp"
 #endif
@@ -219,9 +218,9 @@ void runEngine(const Solver::Config& config, AssemblyLineBalancingProblem& probl
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(8 * problem.tasks.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // Reserve the final part of the search for descent when using the default history
+    // length. A caller who sets the length may need the full budget for late acceptance
+    // to converge (AcceptanceSettings::closing_descent).
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;

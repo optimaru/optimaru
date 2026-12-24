@@ -507,7 +507,7 @@ A vehicle's `pinned_stops` stay as the request has them: its route in the soluti
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
+See [Extending a use case](../../extending.md) for interfaces and code examples.
 The solution has the **sequence** shape; the domain solver that configures the
 engine is `optimaru/pickup_delivery/cpp/pdp/solver.hpp` + `optimaru/pickup_delivery/cpp/pdp/solver.cpp`.
 
@@ -522,9 +522,9 @@ to the engine construction in `optimaru/pickup_delivery/cpp/pdp/solver.cpp`; a r
 Decreasing ordering, or pre-assign part of the solution in the domain
 solver's `solve` before the engine runs — the engine only fills what is still unassigned.
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+[Adding a constraint, step by step](extending.md) shows how to configure a hard or soft
+constraint in Python, implement and test it in C++, reduce the cost of scoring each
+move and measure the impact of enabling it by default.
 
 ## Benchmark
 

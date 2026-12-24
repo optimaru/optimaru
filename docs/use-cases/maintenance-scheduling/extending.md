@@ -1,24 +1,24 @@
 # Maintenance scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its six constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its six
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, six checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, six checks that count or list the catalog |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `weekendSpanCost`, the Saturdays and Sundays a job stays open across,
-between its first and its last working day. A job left open over a weekend keeps its site out of
-service on days nobody works on it. Every snippet below was compiled and run, and every figure
-measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
-figures, not the steps.
+The example constraint `weekendSpanCost` counts Saturdays and Sundays between a job's first
+and last working days. A job left open over a weekend keeps its site out of service on days
+nobody works on it. Every snippet below was compiled and run, and every figure measured, on
+0.20.0, the first release with a single scoring path. Timing results may vary with the solver
+version.
 
 ## How a schedule is scored
 
@@ -33,7 +33,7 @@ kept current move by move.
 
 | | `mnt.solve(schedule)` | `mnt.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the six, at their defaults | the ones you list, with your knobs |
+| Constraints | the six, at their defaults | the ones you list, with your settings |
 | Steps per second | 5.24 million | 5.70 million |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 | Guided moves | `selection.window_value_probability`, `selection.hot_job_probability` | none |
@@ -59,7 +59,7 @@ from optimaru.maintenance_scheduling.constraints import AfterIdealEndDateCost, T
 schedule = mnt.generate_demo_data("LARGE", 20_454)  # a fixed Monday; the default is next Monday
 changed = {"after_ideal_end_date_cost", "tag_conflict_cost", "before_ideal_end_date_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     AfterIdealEndDateCost(weight=10_000),                               # lighter (default 1,000,000)
     TagConflictCost(level="hard"),                                      # soft by default
 ]                                                                       # before_ideal_end_date_cost: dropped
@@ -75,7 +75,7 @@ raw = mnt.constraint_costs(result, picks)  # raw cost of every constraint, per c
 print(score(raw, picks))                   # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/maintenance_scheduling/constraints.py).
 `level` is `"hard"` or `"soft"`: this use case has no medium level, and
 `level="medium"` raises `ValueError`. Stop here if the constraint you need is one of the six.

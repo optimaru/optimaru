@@ -13,9 +13,8 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
 
-// A build's own moves (docs/extending.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// Custom builds can register a MoveExtension for this solution type in the optional
+// header below. Each engine loads it before solving. See docs/extending.md.
 #if __has_include("sls/ext/moves.hpp")
 #include "sls/ext/moves.hpp"
 #endif
@@ -36,9 +35,9 @@ void configureEngine(const Solver::Config& config, LeagueSchedule& schedule,
             config.history_length != 0
                     ? config.history_length
                     : std::clamp<std::size_t>(32 * schedule.matches.size(), 400, 3200);
-    // A limit that comes before late acceptance has converged ends on a descent
-    // (AcceptanceSettings::closing_descent). A length the caller set may be
-    // the one that converges at the limit, which a descent would cut short.
+    // Reserve the final part of the search for descent when using the default history
+    // length. A caller who sets the length may need the full budget for late acceptance
+    // to converge (AcceptanceSettings::closing_descent).
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
     // Restart late acceptance with a doubled history when the search stalls
     // (see AcceptanceSettings::history_growth): measured on every instance of

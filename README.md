@@ -6,13 +6,15 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
 
-optimaru is an optimization engine in which every objective and every constraint is a plugin.
-It ships 24 ready-made models for routes, rosters, timetables, packings and production schedules,
-with 303 constraints between them, and each one is a separate piece: pick the ones your problem
-has, say how much each weighs and whether it is a hard rule or a preference, use one twice with
-different settings, or write a new one, in Python or C++, without touching the solver. You describe
-the problem in Python or JSON, and a metaheuristic search written in C++ returns a good plan within
-the time you give it. Released under Apache-2.0.
+optimaru is a Python package for planning routes, assigning shifts, building timetables,
+packing goods and scheduling production. Describe your problem in Python or JSON and set a
+time limit. The C++ solver uses metaheuristic search to find a plan within that budget.
+
+The 24 built-in models offer 303 constraints. Each constraint and objective is a plugin.
+You can set its weight and priority, use it more than once with different settings, or
+write your own in Python or C++ without modifying the solver.
+
+optimaru is licensed under Apache-2.0.
 
 ## Quick start
 
@@ -44,14 +46,14 @@ print(solution.score, {vehicle: [stop.visit_id for stop in route] for vehicle, r
 # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
 ```
 
-Every use case works this way: build its model (a pydantic model, so it is JSON too), call
-`solve(model, time_limit_seconds=...)`, read the solution that comes back.
+Each use case follows the same pattern. Build a Pydantic model from Python data or JSON,
+call `solve(model, time_limit_seconds=...)` and inspect the returned solution.
 
 ## Change the rules
 
-The score above is three rules at work: capacity and time windows are hard, a skipped visit costs
-medium points, and driving time is the soft objective. None of them is built into the solver. Pass
-`constraints=` and the solve scores exactly what you list:
+Capacity and time windows are hard constraints. Skipped visits incur a medium penalty,
+and driving time contributes to the soft score. Pass `constraints=` to replace the defaults.
+The solver scores only the constraints you list.
 
 ```python
 from optimaru.vehicle_routing.constraints import (
@@ -139,11 +141,10 @@ A problem none of them covers can be written in Python with `optimaru.modeling`
 
 ## Your own problem, in Python
 
-A problem that none of the use cases covers can be written in Python with `optimaru.modeling`
-and solved by the same engine: declare the decisions (an `AssignmentModel`, every entity takes
-a value, or a `ListModel`, elements in ordered lists), write each constraint as a function of
-one unit (a value and its entities, a list and its elements) or of the whole solution, on the
-hard, medium or soft level:
+Use `optimaru.modeling` to define a new problem in Python. Choose `AssignmentModel` to assign
+one value to each entity or `ListModel` to arrange elements in ordered lists. Each constraint
+is a Python function that scores a single unit (a value and its entities or a list and its
+elements) or the entire solution. Assign each constraint a hard, medium or soft priority.
 
 ```python
 from optimaru import modeling as om
@@ -327,23 +328,23 @@ each step is, which settings change it and how to add to it.
 
 ## Contributing: add a constraint or a move
 
-Constraints and moves both plug into a use case without touching the engine. Start with
-[`docs/extending-step-by-step.md`](docs/extending-step-by-step.md): one small program,
-[`examples/extending/tutorial.cpp`](examples/extending/tutorial.cpp), that builds with the engine
-alone and takes a constraint from the easiest way to write it to the fastest, then adds a move:
+You can add constraints and moves without changing the engine.
+The [step-by-step tutorial](docs/extending-step-by-step.md) uses a
+[standalone C++ program](examples/extending/tutorial.cpp) to show how to write a
+constraint, speed up score updates and add a move.
 
 | Step | You write | |
 | --- | --- | --- |
-| 1 | nothing: reweight, re-level, shape or drop a constraint that exists | a Python call |
-| 2 | a new constraint as one plain function of one unit (`UnitConstraint::cost()`) | correct already: the engine re-costs only the units a move touched |
-| 3 | a solve with `ScoreChecks::Full` | proof that the incremental score is right |
+| 1 | adjust or remove an existing constraint | a Python call |
+| 2 | a new constraint as one plain function of one unit (`UnitConstraint::cost()`) | the engine rescores only the affected units |
+| 3 | a solve with `ScoreChecks::Full` | compare incremental scores with full recalculations |
 | 4 | `delta_cost()`, the cost of one member joining or leaving | 8.6 times the steps per second in the example, the same results |
 | 5, 6 | a constraint across units (`GlobalConstraint`), then O(1) per change | |
 | 7, 8 | the built-in moves' weights, then a `MoveOperator` of your own | |
 
-A move also goes into an installed optimaru, with nothing built but the move: one C++ file, which
-`optimaru.moves.build("my_moves.cpp")` compiles and loads and `config.custom_moves.libraries` puts into a
-solve. [Moves of your own in C++](docs/move-libraries.md) is the guide.
+To add custom moves to an installed package, compile and load your C++ file with
+`optimaru.moves.build("my_moves.cpp")`. Add the returned library to
+`config.custom_moves.libraries`. See [Moves of your own in C++](docs/move-libraries.md).
 
 Then, in a real use case:
 

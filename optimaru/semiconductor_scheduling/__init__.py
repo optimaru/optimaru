@@ -137,7 +137,7 @@ def _assignment_models(core, assignments):
     ]
 
 
-# solve() returns what it was given: the compiled problem, or its pydantic model.
+# solve() preserves the input type (compiled problem or Pydantic model).
 _Problem = TypeVar("_Problem")
 
 

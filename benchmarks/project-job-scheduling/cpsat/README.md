@@ -7,9 +7,8 @@ shared engine.
 
 ## Engine comparison
 
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
+The runner generates reproducible instances and gives both solvers the same time
+limit. The engine then evaluates both solutions using the same scoring function.
 
 ```sh
 uv run project-job-scheduling-compare --seconds 10

@@ -1,9 +1,7 @@
 # Use cases
 
-Each use case is an independent problem built on the engine in
-[`core/optimaru/`](../../core/optimaru) and shipped as a subpackage of
-`optimaru`. This directory holds one guide per use case. Competing solvers
-(OR-Tools CP-SAT / Routing) never live in the package; they are in
+Each guide describes a Python subpackage built on the [C++ engine](../../core/optimaru).
+The OR-Tools CP-SAT and Routing comparisons are available separately in
 [`benchmarks/`](../../benchmarks).
 
 | Use case (guide) | Python package |

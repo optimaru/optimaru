@@ -1,25 +1,25 @@
 # Conference scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default path.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its 37 constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its 37
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one term in the full recompute and in the tallies, one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, one table row and three counts in the C++ test, two lists in the Python tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | one C++ test case, one table row and three counts in the C++ test, two lists in the Python tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight and the weighted total |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `roomOverflowCost`, for every talk the people who marked it as a
-favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk
-out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only
+The example constraint `roomOverflowCost` multiplies the number of people who favorited a talk
+beyond the room's capacity by the duration of the talk in minutes. It keeps a popular talk out
+of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only
 compares talks with each other.) Every snippet below was compiled and run, and every figure
-measured, on 0.20.0, the first with one scoring path; a later change to the solver moves the
-figures, not the steps.
+measured, on 0.20.0, the first release with a single scoring path. Timing results may vary
+with the solver version.
 
 ## How a schedule is scored
 
@@ -31,7 +31,7 @@ no constraint is a sum over cells. All 37 constraints are **global**: each has o
 for the whole schedule.
 
 Every solve scores on the constraint **assembly**: one component per constraint, in
-`cpp/cs/score/constraint/`, with its own knobs. The components read the same **tallies**,
+`cpp/cs/score/constraint/`, with its own settings. The components read the same **tallies**,
 `ConferenceTallies` in
 [`cpp/cs/score/calculation/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/calculation/tallies.cpp): the
 raw units of every constraint (one `Breakdown`), kept up from counters per timeslot for the talk
@@ -41,7 +41,7 @@ random moves (`cs_plugin_test`), and over 3,000 random moves (`cs_test`).
 
 | | `cs.solve(schedule)` | `cs.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the 37, at their defaults (`addDefaultConstraints()`) | the ones you list, with your knobs |
+| Constraints | the 37, at their defaults (`addDefaultConstraints()`) | the ones you list, with your settings |
 | Steps per second | 745 thousand | 761 thousand |
 | Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | the same, each start on its own copy of the picks (the C++ overload `Solver::solve(schedule, calculator)`: one start) |
 
@@ -63,7 +63,7 @@ from optimaru.conference_scheduling.constraints import ContentConflictCost, Spea
 schedule = cs.generate_demo_data()
 changed = {"content_conflict_cost", "speaker_makespan_cost", "language_diversity_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     ContentConflictCost(weight=500),                                    # heavier (default 100)
     SpeakerMakespanCost(level="hard"),                                  # soft by default
 ]                                                                       # language_diversity_cost: dropped
@@ -79,7 +79,7 @@ raw = cs.constraint_costs(schedule, picks)  # raw cost of every constraint, one 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/conference_scheduling/constraints.py).
 There is no medium level here: `level` is `"hard"` or `"soft"`. The three
 `*_diversity_cost` constraints are rewards: they are never hard and keep their level.

@@ -1,24 +1,24 @@
 # Flight crew scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its six constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its six
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | three C++ test cases, five checks that count or list the catalog |
+| [3](#3-check-it) | Check the score against expected values | three C++ test cases, five checks that count or list the catalog |
 | [4](#4-make-it-cheaper-per-move) | Know what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one term in the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `unavailabilityBufferCost`, the seats whose flight lands on the day
-before a day the crew member is unavailable, or leaves on the day after one. It keeps a free day
-on both sides of time off. Every snippet below was compiled and run, and every figure measured in
-one session, on 0.20.0, the first with one scoring path; a later change to the solver moves the
-figures, not the steps. Paths that start with `cpp/` are under `optimaru/flight_crew_scheduling/`.
+The example constraint `unavailabilityBufferCost` counts crew assignments that land the day
+before an unavailable day or depart the day after one. It keeps a free day on both sides of
+time off. Every snippet below was compiled and run, and every figure measured in one session,
+on 0.20.0, the first release with a single scoring path. Timing results may vary with the
+solver version. Paths that start with `cpp/` are under `optimaru/flight_crew_scheduling/`.
 
 ## How a schedule is scored
 
@@ -33,7 +33,7 @@ Every solve searches on an assembly of components, one per constraint, in
 
 | | `fc.solve(schedule)` | `fc.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the six, at their defaults | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()`: the six, at their defaults | the ones you list, with your settings |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fcs/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 4.1 million | 4.2 million with the six defaults (the same assembly; the difference is noise) |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
@@ -89,7 +89,7 @@ from optimaru.flight_crew_scheduling.constraints import EmployeeUnavailabilityCo
 schedule = generate_schedule()
 changed = {"required_skill_cost", "employee_unavailability_cost", "transfer_between_two_flights_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     RequiredSkillCost(weight=500),                                      # heavier (default 100)
     EmployeeUnavailabilityCost(level="soft"),                           # hard by default
 ]                                                                       # transfer_between_two_flights_cost: dropped
@@ -105,7 +105,7 @@ raw = fc.constraint_costs(result, picks)  # raw cost of every constraint, per cr
 print(score(raw, picks))                  # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/flight_crew_scheduling/constraints.py).
 Stop here if the constraint you need is one of the six.
 

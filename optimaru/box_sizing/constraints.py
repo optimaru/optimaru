@@ -149,7 +149,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
     (`board_area_cost`, `shipping_cost` and `box_type_cost` at weight 0, so five of them score).
 
     When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored. To change just one default, list the others as they are::
+    constraints are scored. To change just one default, include the remaining defaults unchanged::
 
         [BoxCost(weight=1000) if spec.name == "box_cost" else spec for spec in get_constraints()]
 

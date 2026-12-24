@@ -16,9 +16,8 @@ solution = solve(problem, time_limit_seconds=10, random_seed=0)
 
 ## Engine comparison
 
-The comparison runner is owned by this use case. It builds deterministic
-instances, gives both backends the same solve budget, and re-scores both answers
-with the engine evaluator.
+The runner generates reproducible instances and gives both solvers the same time
+limit. The engine then evaluates both solutions using the same scoring function.
 
 ```sh
 uv run facility-location-compare --seconds 10

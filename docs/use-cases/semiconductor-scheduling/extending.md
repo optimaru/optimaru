@@ -1,25 +1,25 @@
 # Semiconductor fab scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its twenty constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its
+twenty constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-unit-formula) | Add a constraint, off by default | one header, a `Term`, four lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, the catalog in the tests, the Python reference scorer |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing, for this constraint |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, the catalog in the tests, the Python reference scorer |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | nothing, for this constraint |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one line in `ScoreCalculator::scoreOf` |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `lateLotsCost`, the number of lots that complete after their due
-time, whatever the delay and the priority. `weightedTardinessCost` charges how late the lots are;
-this constraint charges how many are late, the on-time delivery count a fab reports. Every snippet
-below was compiled and run, and every speed and result measured in one session, on 0.20.0, the
-first with one scoring path; the counts of failing tests in steps 3 and 5 were taken on 0.4.3. A
-later change to the solver moves the figures, not the steps.
+The example constraint `lateLotsCost` counts lots that finish late, regardless of priority or
+length of delay. `weightedTardinessCost` charges how late the lots are; this constraint
+charges how many are late, the on-time delivery count a fab reports. Every snippet below was
+compiled and run, and every speed and result measured in one session, on 0.20.0, the first
+with one scoring path; the counts of failing tests in steps 3 and 5 were taken on 0.4.3.
+Timing results may vary with the solver version.
 
 ## How a schedule is scored
 
@@ -44,7 +44,7 @@ Every solve searches on an assembly of components, one per constraint, in
 
 | | `fab.solve(problem)` | `fab.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the twenty, at their defaults | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()`: the twenty, at their defaults | the ones you list, with your settings |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fab/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 94.0 thousand | 93.2 thousand with the twenty defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
@@ -72,7 +72,7 @@ from optimaru.semiconductor_scheduling.models import SemiconductorScheduleModel
 problem = SemiconductorScheduleModel.model_validate_json(open("tests/semiconductor_scheduling/fixtures/web_demo.json").read())
 changed = {"weighted_tardiness_cost", "max_queue_time_cost", "machine_load_imbalance_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     WeightedTardinessCost(weight=40),                                  # heavier (default 10)
     MaxQueueTimeCost(level="soft"),                                    # hard by default
 ]                                                                      # machine_load_imbalance_cost: dropped
@@ -89,7 +89,7 @@ print(score(raw, picks))                   # the score those picks give this sch
 print(fab.constraint_items(result)["weighted_tardiness_cost"])  # one item per completed lot
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/semiconductor_scheduling/constraints.py).
 Every constraint is global, so `exponent` and `offset` shape its total, not each lot.
 Stop here if the constraint you need is one of the twenty.
@@ -543,7 +543,7 @@ of the runs (up to 6 thousand steps per second between runs of one row): the con
 nothing measurable. The old hand-written calculator, gone in 0.20.0, ran the same 500,000 steps at
 96.6 thousand in the same session, on the same final score.
 
-**What it buys.** A constraint changes what the search can reach, so compare the results at
+**Solution quality.** A constraint changes what the search can reach, so compare the results at
 the same budget over several seeds, with and without it:
 
 ```python

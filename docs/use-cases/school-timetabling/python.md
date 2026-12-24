@@ -328,10 +328,11 @@ quickstart module docstring for details.
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, or `solve` with the problem
-model, with `constraints=`; a solve without it scores every cost); a compiled problem is solved as
-given.
+Some fields affect the score only through specific constraints. If you set one of these
+fields and omit all corresponding constraints, the solver raises `ValueError` and lists
+the field and the missing constraints. A constraint with weight 0 counts as present.
+
+This check applies to `solve_request` and to `solve` with a problem model and explicit
+`constraints=`. Without an explicit selection, the solver scores every cost. Compiled
+problems skip this check. Use `models.parameter_uses(model)` to list the fields set in a
+request. See [Parameters and their costs](../README.md#parameters-and-their-costs) for the mapping.

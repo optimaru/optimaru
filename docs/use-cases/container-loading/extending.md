@@ -1,28 +1,29 @@
 # Container loading: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint that is on in every solve.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its seventeen constraints are in the [guide](README.md) and [python.md](python.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its
+seventeen constraints are in the [guide](README.md) and [python.md](python.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, a catalog row, a count, the lists in the tests, the two reference scorers |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the decode |
+| [3](#3-check-it) | Check the score against expected values | one C++ test case, a catalog row, a count, the lists in the tests, the two reference scorers |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header, the decode |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `gravityHeightCost`, how high a container's load sits. A
+The example constraint `gravityHeightCost` measures how high the load sits in a container. A
 pallet with its heavy cartons on top tips; a van with them on the floor drives better. The
 seventeen constraints say whether a box may stand where it stands and what the containers
 cost; none says that of two loadings that fit, the one with the weight low is the better.
-Every snippet below was compiled and run, and every figure measured, on optimaru 0.8.0
-with this use case added, when it had eight constraints (before `stacking_rule_cost`,
-`stop_zone_cost`, `balance_limit_cost`, `segregation_cost`, `axle_load_cost`, `optional_item_cost`,
-`incomplete_group_cost`, `single_container_cost` and `shipping_cost`, which add one row each to the catalogs the steps name); a later
-change to the solver moves the figures, not the steps.
+Every snippet below was compiled and run, and every figure measured, on optimaru 0.8.0 with
+this use case added, when it had eight constraints (before `stacking_rule_cost`,
+`stop_zone_cost`, `balance_limit_cost`, `segregation_cost`, `axle_load_cost`,
+`optional_item_cost`, `incomplete_group_cost`, `single_container_cost` and `shipping_cost`,
+which add one row each to the catalogs the steps name). Timing results may vary with the
+solver version.
 
 ## How a loading is scored
 
@@ -51,7 +52,7 @@ the same loading (`cl_plugin_test` checks the assembly against a full recompute,
 | | `cl.solve(problem)` | `cl.solve(problem, constraints=[...])` |
 | --- | --- | --- |
 | Scored by | the assembly: one component per constraint, `cpp/cl/score/constraint/` | the same |
-| Constraints | the seventeen, at their defaults (three of them at weight 0) | the ones you list, with your knobs |
+| Constraints | the seventeen, at their defaults (three of them at weight 0) | the ones you list, with your settings |
 | Steps per second | 39.4 thousand | 41.8 thousand with the defaults listed (one search: the difference is noise) |
 | Moves | the built-in list moves, `EmptyContainerMove`, `RepackPairMove`, `SwitchContainerMove`, `StopOrderMove` | the same |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
@@ -74,7 +75,7 @@ from optimaru.container_loading.constraints import GroupSplitCost, StackingLoadC
 problem = cl.generate_demo_data(item_count=120, container_count=8)
 changed = {"group_split_cost", "stacking_load_cost", "used_length_cost", "load_balance_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     GroupSplitCost(weight=0.2),                    # lighter (default 1): a pallet saved beats an order kept whole
     StackingLoadCost(level="soft", weight=0.001),  # hard by default
     UsedLengthCost(weight=0.0005),                 # opt-in: 0 by default
@@ -91,7 +92,7 @@ raw = cl.constraint_costs(problem, picks)   # raw cost of every constraint, per 
 print(score(raw, picks))                    # the (hard, soft) those picks give this loading
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/container_loading/constraints.py).
 The domain has two levels: `level="medium"` raises `ValueError`. A compiled problem is
 solved as it is given; a pydantic model that sets `max_load_on_top` while the list leaves

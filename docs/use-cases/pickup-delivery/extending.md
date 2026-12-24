@@ -1,25 +1,25 @@
 # Pickup and delivery: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its twenty-four constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its
+twenty-four constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, a catalog row, two lists in the tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, a catalog row, two lists in the tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `rideTimeCost`, the seconds each request spends on board, from
-leaving its pickup to reaching its dropoff. `travel_time_cost` prices the driving and
-`latency_cost` the time from the vehicle's departure to each stop; no constraint prices how long
-the goods or passengers ride. Every snippet below was compiled and run, and every figure measured,
-on 0.20.0, the first with one scoring path. A later change to the solver moves the figures, not
-the steps.
+The example constraint `rideTimeCost` measures how many seconds each request spends on board,
+from departure at pickup to arrival at dropoff. `travel_time_cost` prices the driving and
+`latency_cost` the time from the vehicle's departure to each stop; no constraint prices how
+long the goods or passengers ride. Every snippet below was compiled and run, and every figure
+measured, on 0.20.0, the first release with a single scoring path. Timing results may vary
+with the solver version.
 
 ## How a plan is scored
 
@@ -36,7 +36,7 @@ Every solve scores on an **assembly**: one component per constraint, `cpp/pdp/sc
 
 | | `pdp.solve(plan)` | `pdp.solve(plan, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the twenty-four, at their defaults | the ones you list, with your knobs |
+| Constraints | the twenty-four, at their defaults | the ones you list, with your settings |
 | Steps per second | 91.7 thousand | 92.6 thousand |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(plan, calculator)`: one start) |
 
@@ -76,7 +76,7 @@ from optimaru.pickup_delivery.constraints import LatencyCost, MaxEndTimeCost, ge
 plan = pdp.build_random_instance(request_count=100, vehicle_count=10, seed=7)
 changed = {"max_end_time_cost", "latency_cost", "vehicle_fixed_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     MaxEndTimeCost(level="soft", weight=600),                          # hard by default
     LatencyCost(weight=0.01),                                          # off by default (weight 0)
 ]                                                                      # vehicle_fixed_cost: dropped
@@ -92,7 +92,7 @@ raw = pdp.constraint_costs(plan, picks)  # raw cost of every constraint, per veh
 print(score(raw, picks))                 # the (hard, soft) those picks give this plan, medium folded in
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/pickup_delivery/constraints.py).
 Stop here if the constraint you need is one of the twenty-four: five are objectives that
 wait for a weight (`travel_distance_cost`, `enclosing_circle_radius_cost`,

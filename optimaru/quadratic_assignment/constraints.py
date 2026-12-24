@@ -129,7 +129,7 @@ def get_constraints(constraints: list[Constraint] | None = None) -> list[Constra
     """Return the cost function. Without arguments, every default constraint.
 
     When `constraints` is given, that list is used as-is — only the listed
-    constraints are scored. To change just one default, list the others as they are::
+    constraints are scored. To change just one default, include the remaining defaults unchanged::
 
         picks = [
             FlowDistanceCost(weight=2) if spec.name == "flow_distance_cost" else spec

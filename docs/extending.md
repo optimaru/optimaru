@@ -1,27 +1,18 @@
 # Extending a use case
 
-How to add a move or a cost to one of the use cases under `optimaru/`. The
-steps are the same for all 24, with the few differences in file names listed
-under the table below. The examples use real code you can open next to this
-guide: bin packing's `EmptyBinMove` for a move and vehicle routing's
-`LatencyCost` for a cost.
+This guide covers the C++ interfaces for adding moves and costs to all 24 models.
+It uses two working examples, `EmptyBinMove` from bin packing and `LatencyCost` from
+vehicle routing. The table below lists the file names for each model.
 
-This page is the reference for the contracts. To learn them on a toy program
-that builds with the engine alone, read [Extending, step by step](extending-step-by-step.md):
-a constraint written as one plain function, checked, then made incremental, a
-global constraint, and a move, each step measured. To see a cost added from start to
-finish in one use case, read that use case's `use-cases/<slug>/extending.md`
-([bed allocation's](use-cases/bed-allocation/extending.md), for one): it takes a new
-constraint from a pick in Python to every default solve in six steps and measures
-the steps per second at each.
+- [Extending, step by step](extending-step-by-step.md) uses a small standalone program.
+  Start with a scoring function, test it, update scores incrementally, then add a global
+  constraint and a move. The tutorial measures performance at each step.
+- Each model has a tutorial in `use-cases/<slug>/extending.md`. The
+  [bed allocation tutorial](use-cases/bed-allocation/extending.md), for example, shows
+  how to configure a constraint in Python, add it to the defaults and measure search speed.
 
-This page changes the source of optimaru and builds it. For a move of your own in an installed
-optimaru, one C++ file is enough: [Moves of your own in C++](move-libraries.md).
-
-A problem that is none of the use cases does not need C++ at first:
-[Modeling your own problem in Python](modeling.md) writes its constraints as Python
-functions on the same engine, slower per step. This page is where such a model goes once
-it has to run faster.
+The examples here require a source build. To add moves to an installed package,
+see [Moves of your own in C++](move-libraries.md).
 
 ## In short
 

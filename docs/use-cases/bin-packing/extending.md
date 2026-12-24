@@ -1,25 +1,25 @@
 # Bin packing: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its four
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | hand cases in the C++ test, the reference scorer, the counts and lists in the tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | hand cases in the C++ test, the reference scorer, the counts and lists in the tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `loadBalanceCost`, the load a bin in use is short of the even share.
-The even share is the total item weight divided by the fewest bins that could hold it. The
-constraint evens out the loads of the bins in use. Every snippet below was compiled and run, and
-every figure measured, on optimaru 0.4.3. Steps 3 and 5 and every steps-per-second figure are from
-0.20.0, the first with one scoring path. A later change to the solver moves the figures, not the
-steps.
+The example constraint `loadBalanceCost` measures how far each occupied bin falls short of an
+even share of the load. The even share is the total item weight divided by the fewest bins
+that could hold it. The constraint evens out the loads of the bins in use. Every snippet below
+was compiled and run, and every figure measured, on optimaru 0.4.3. Steps 3 and 5 and every
+steps-per-second figure are from 0.20.0, the first release with a single scoring path. Timing
+results may vary with the solver version.
 
 ## How a packing is scored
 
@@ -34,7 +34,7 @@ Every solve searches on an assembly of components, one per constraint, in
 
 | | `bp.solve(problem)` | `bp.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your settings |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/bp/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 0.97 million | 0.99 million with the four defaults (the same assembly) |
 | Steps per second, macro moves off | 7.35 million | 7.33 million |
@@ -68,7 +68,7 @@ demo = json.loads(Path("tests/bin_packing/fixtures/web_demo.json").read_text())
 problem = BinPackingProblemModel.model_validate(demo).to_core()  # 20 items, capacity 100
 changed = {"color_conflict_cost", "used_bins_cost", "item_conflict_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     UsedBinsCost(weight=10),                                           # heavier (default 1)
     ColorConflictCost(level="soft"),                                   # hard by default
 ]                                                                      # item_conflict_cost: dropped
@@ -84,7 +84,7 @@ raw = bp.constraint_costs(problem, picks)  # raw cost of every constraint, per b
 print(score(raw, picks))                   # the score those picks give this packing
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/bin_packing/constraints.py).
 Stop here if the constraint you need is one of the four.
 

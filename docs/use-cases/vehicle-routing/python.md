@@ -1,21 +1,18 @@
 # optimaru.vehicle_routing (Python)
 
-Python bindings for the C++ vehicle-routing example in
-[`optimaru/vehicle_routing/cpp`](../../../optimaru/vehicle_routing/cpp) — one solver, one module.
+The [C++ routing solver](../../../optimaru/vehicle_routing/cpp) assigns visits to vehicles
+and orders the stops to minimize driving time. Each vehicle starts at its depot and has
+a limited capacity. Each visit specifies demand, service duration and one or more time windows.
 
-**The problem:** vehicles with capacities start from their depots;
-customer visits have demands, time windows and service durations. Decide
-which vehicle serves which visits, in what order, driving as little as
-possible. Routes are open by default — a vehicle ends its day at its last
-visit; give a vehicle an `end_depot` (its start depot or another) to charge
-and time the leg there. A visit may have several time windows, a vehicle extra
-capacity dimensions (weight, volume) and driver breaks, a reload stop at a depot lets
-a vehicle make several trips, and a backhaul visit collects a load on the way back (served
-after the deliveries on a rear-loaded vehicle). `RouteSolution.vehicle_metrics`
-reports per-vehicle stops, trips, load, driving seconds and meters, waiting, service and break
-seconds and the route end time; these are post-processed from the finished routes
-(`vehicle_metrics()`) and never scored. `RouteSolution.breaks` lists the breaks each
-route takes and when.
+By default, a route ends at the last visit. Set `end_depot` to include travel time and cost
+to the starting depot or another destination. Vehicles can have separate limits for weight
+and volume, take driver breaks and reload at a depot between trips. A backhaul visit picks
+up a load on the return trip. Rear-loaded vehicles complete deliveries before backhauls.
+
+After the search, `vehicle_metrics()` computes `RouteSolution.vehicle_metrics` for each
+vehicle. It reports stops, trips, load, distance in meters, driving, waiting, service and
+break times in seconds, and the route end time. These summary metrics do not affect scoring.
+`RouteSolution.breaks` lists the breaks on each route and when they occur.
 
 ## Install and test
 
@@ -283,12 +280,13 @@ The reference may name vehicles and visits the changed request no longer has: th
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+Some fields affect the score only through specific constraints. If you set one of these
+fields and omit all corresponding constraints, `solve_request` and `solve(model)` raise
+`ValueError`. The message names the field and lists the constraints you can add. A
+constraint with weight 0 still counts as present. Compiled problems skip this check.
+
+Use `models.parameter_uses(model)` to list the fields set in a request. See
+[Parameters and their costs](../README.md#parameters-and-their-costs) for the mapping.
 
 ## Files
 

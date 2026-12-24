@@ -1,16 +1,15 @@
 # Modeling your own problem in Python
 
-Each use case under `optimaru/` has a model written in C++. `optimaru.modeling` lets you
-describe a problem that none of them covers without writing C++: you declare the
-decisions, write each constraint as a Python function, and the engine solves it with the
-same construction, move mix, search strategies, ruin & recreate, acceptors, limits and
-score levels as the use cases. A model can also carry scenarios (sampled data), and a
-constraint can then be scored by its expected value, a quantile, its CVaR or its worst
-case over them.
+If the built-in models do not fit your problem, use `optimaru.modeling` to define
+decisions and constraints in Python. The solver uses the same construction heuristics,
+moves, search strategies, ruin and recreate operators, acceptors, limits and score
+levels as the built-in models.
 
-The price is speed: a constraint is a Python call. [Performance](#performance) has the
-numbers, and when a model has to run faster, [Extending a use case](extending.md) is the
-way to write its constraints in C++.
+For uncertain inputs, supply a sample of scenarios. You can score each constraint
+by its expected value, a quantile, CVaR or the worst outcome across scenarios.
+
+Each constraint evaluation calls Python. See [Performance](#performance) for timings
+and [Extending a use case](extending.md) for instructions on implementing constraints in C++.
 
 ```python
 from optimaru import modeling as om

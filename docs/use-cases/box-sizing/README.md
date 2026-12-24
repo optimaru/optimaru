@@ -421,7 +421,7 @@ the problem.
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
+See [Extending a use case](../../extending.md) for interfaces and code examples.
 The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/box_sizing/cpp/bs/solver.hpp` + `optimaru/box_sizing/cpp/bs/solver.cpp`.
 
@@ -437,9 +437,9 @@ of the `Config`.
 `bs/construct/construction.cpp` runs before the engine; the engine only fills what is still
 unassigned, which is nothing.
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+[Adding a constraint, step by step](extending.md) shows how to configure a hard or soft
+constraint in Python, implement and test it in C++, reduce the cost of scoring each
+move and measure the impact of enabling it by default.
 
 ## Benchmark
 

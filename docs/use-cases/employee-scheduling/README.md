@@ -118,7 +118,7 @@ shift the solution moves or unassigns raises `ValueError`. Details:
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
+See [Extending a use case](../../extending.md) for interfaces and code examples.
 The solution has the **assignment** shape; the domain solver that configures the
 engine is `optimaru/employee_scheduling/cpp/es/solver.hpp` + `optimaru/employee_scheduling/cpp/es/solver.cpp`.
 
@@ -148,9 +148,9 @@ First Fit then fills whatever is left. Both only touch shifts that are still
 unassigned, so pre-assigning part of the solution (`ShiftModel.worker`, or
 `with_initial_solution`) keeps that part as the starting point.
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+[Adding a constraint, step by step](extending.md) shows how to configure a hard or soft
+constraint in Python, implement and test it in C++, reduce the cost of scoring each
+move and measure the impact of enabling it by default.
 
 ## Benchmark
 

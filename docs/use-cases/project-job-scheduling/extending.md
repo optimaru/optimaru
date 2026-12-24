@@ -1,25 +1,25 @@
 # Project job scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its four
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, two raw-cost checks, six checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, two raw-cost checks, six checks that count or list the catalog |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `nonRenewableResourceUsageCost`, what the chosen execution modes take
-from the non-renewable resources in total, within capacity or not. It makes the solver prefer
-modes that spend less stock. Paths that start with `cpp/` are under
+The example constraint `nonRenewableResourceUsageCost` totals the non-renewable resources
+consumed by the selected execution modes, including any usage above capacity. It makes the
+solver prefer modes that spend less stock. Paths that start with `cpp/` are under
 `optimaru/project_job_scheduling/`. Every snippet below was compiled and run, and every figure
-measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
-figures, not the steps.
+measured, on 0.20.0, the first release with a single scoring path. Timing results may vary
+with the solver version.
 
 ## How a schedule is scored
 
@@ -38,7 +38,7 @@ kept current move by move.
 
 | | `pj.solve(schedule)` | `pj.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the four, at their defaults | the ones you list, with your knobs |
+| Constraints | the four, at their defaults | the ones you list, with your settings |
 | Steps per second | 2.8 million | 2.9 million |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
@@ -72,7 +72,7 @@ from optimaru.project_job_scheduling.demo import generate_demo_data
 schedule = generate_demo_data()
 changed = {"renewable_resource_capacity_cost", "project_delay_cost", "makespan_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     RenewableResourceCapacityCost(weight=10),                           # heavier (default 1)
     ProjectDelayCost(level="soft"),                                     # medium by default
 ]                                                                       # makespan_cost: dropped
@@ -88,7 +88,7 @@ raw = pj.constraint_costs(result.to_core(), picks)  # the raw total of every con
 print(score(raw, picks))                            # (hard, medium * 10**9 + soft) under those picks
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/project_job_scheduling/constraints.py).
 The score a solve reports keeps whole numbers on every level, so a fractional weight
 is rounded there; `score()` gives the exact value. Stop here if the constraint you need is

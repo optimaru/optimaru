@@ -135,7 +135,7 @@ class AcceptorType:
 class SolverConfig:
     """The solver settings, by stage of the solve: ``stop``, ``custom_moves``, ``acceptance``, ``run``.
 
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
+    Access settings with ``config.<group>.<name>``. You can also pass groups to the constructor, as in
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
 
     def __init__(
@@ -148,7 +148,7 @@ class SolverConfig:
     ) -> None: ...
     GROUPS: tuple[str, ...]
     def to_dict(self) -> dict[str, dict[str, object]]:
-        """Every setting by group and name: the shape of a request's ``solver_parameters``."""
+        """Return all settings grouped by name in the format expected by ``solver_parameters``."""
         ...
 
     class Construction:
@@ -171,7 +171,7 @@ class SolverConfig:
     """The first solution s0."""
 
     class Stop:
-        """``config.stop``: When the search stops: the first limit reached."""
+        """``config.stop``: The search stops when it reaches any limit."""
 
         time_limit_seconds: float
         """Wall-clock budget (30 s by default). 0 returns the start unchanged."""
@@ -184,20 +184,20 @@ class SolverConfig:
         the first feasible solution."""
 
     stop: Stop
-    """When the search stops: the first limit reached."""
+    """The search stops when it reaches any limit."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+        """``config.custom_moves``: Fraction of steps reserved for custom C++ moves (`optimaru.moves`)."""
 
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """C++ move libraries returned by `optimaru.moves.build` or `optimaru.moves.load`.
+        Defaults to None. See docs/move-libraries.md."""
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """Fraction of steps allocated to all loaded move libraries combined (0 to 1, default 0.1).
+        Other moves retain their relative weights for the remaining steps."""
 
     custom_moves: CustomMoves
-    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+    """Fraction of steps reserved for custom C++ moves (`optimaru.moves`)."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

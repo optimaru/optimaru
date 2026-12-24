@@ -1,23 +1,23 @@
 # Food packaging: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its five constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its five
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, five checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one field of the shared walk |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, five checks that count or list the catalog |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header, one field of the shared walk |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `beforeIdealEndTimeCost`, the minutes a job is done before its ideal
-end time, the mirror of `afterIdealEndTimeCost`. What is packaged early has to be stored until it
-is due. Every snippet below was compiled and run, and every figure measured, on 0.20.0, the first
-with one scoring path. A later change to the solver moves the figures, not the steps.
+The example constraint `beforeIdealEndTimeCost` counts how many minutes early a job finishes.
+Its counterpart, `afterIdealEndTimeCost`, measures lateness. What is packaged early has to be
+stored until it is due. Every snippet below was compiled and run, and every figure measured,
+on 0.20.0, the first with one scoring path. Timing results may vary with the solver version.
 
 ## How a schedule is scored
 
@@ -30,7 +30,7 @@ Every solve scores on an **assembly**: one component per constraint, `cpp/fp/sco
 
 | | `fp.solve(schedule)` | `fp.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the five, at their defaults | the ones you list, with your knobs |
+| Constraints | the five, at their defaults | the ones you list, with your settings |
 | Steps per second | 3.7 million | 3.7 million |
 | Parallel starts | `parallel_solver_count`; where a solve runs several searches (next row), the starts of each go on from the best plan of the one before | the same, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 | Operators of the lines | reassigned after the search where that cuts cleaning conflicts; with `run.operator_rounds` above 1 the time limit is split into that many searches, and it is done after each. Automatic (0): one search, and five from a plan you gave whose lines share operators | the same, where the new operators score better on your picks |
@@ -61,7 +61,7 @@ from optimaru.food_packaging.constraints import AfterIdealEndTimeCost, Unassigne
 schedule = fp.generate_demo_data()
 changed = {"after_ideal_end_time_cost", "unassigned_jobs_cost", "operator_cleaning_conflict_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     AfterIdealEndTimeCost(weight=3),                                    # heavier (default 1)
     UnassignedJobsCost(level="hard"),                                   # medium by default
 ]                                                                       # operator_cleaning_conflict_cost: dropped
@@ -77,7 +77,7 @@ raw = fp.constraint_costs(schedule, picks)  # raw cost of every constraint, per 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/food_packaging/constraints.py).
 Stop here if the constraint you need is one of the five.
 

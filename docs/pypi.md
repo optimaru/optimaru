@@ -1,25 +1,25 @@
 # optimaru
 
-optimaru is an optimization engine in which every objective and every constraint is a plugin:
-24 Python models for routing, scheduling, timetabling and allocation, 303 constraints between
-them, and each one can be picked, weighted, moved between hard rule and preference, used twice
-or replaced by one of your own, without touching the solver. The Python wheel includes the
-compiled C++ solver.
+optimaru is a Python package for planning routes, assigning shifts, building timetables,
+packing goods and scheduling production. Describe your problem in Python or JSON and set a
+time limit. The C++ solver uses metaheuristic search to find a plan within that budget.
+
+The 24 built-in models offer 303 constraints. Each constraint and objective is a plugin.
+You can set its weight and priority, use it more than once with different settings, or
+write your own in Python or C++ without modifying the solver.
+
+The Python wheel includes the compiled solver.
 
 ![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)
 
-*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of the
-[vehicle-routing notebook](https://github.com/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
-([open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)).*
+*The [vehicle-routing notebook](https://github.com/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)
+plans routes for five trucks serving 50 customers across four delivery windows in five seconds.
+[Open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb).*
 
-**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
-mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
-single-threaded, seed 0; the OR-Tools Routing solver gets 6.19% at the same budget
-([details](https://github.com/optimaru/optimaru/blob/main/benchmarks/vehicle-routing/README.md);
-measured 2026-12-17).
-
-Business rules and preferences are constraint plugins. You can choose which constraints to use,
-set their weights and levels, and include the same constraint more than once with different settings.
+On CVRPLIB Set X (100 instances with 100–1000 customers), optimaru completed all 100 runs.
+The mean gap to the best-known solutions was **1.42%** for optimaru and **6.19%** for
+OR-Tools Routing. Both solvers ran on one thread with seed 0 and **30 seconds per run**.
+See the [benchmark results from 2026-12-17](https://github.com/optimaru/optimaru/blob/main/benchmarks/vehicle-routing/README.md).
 
 ```bash
 pip install optimaru

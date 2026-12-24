@@ -1,24 +1,24 @@
 # Meeting scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its twelve constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its
+twelve constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, the catalog check and one count in the C++ test, six Python tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, the catalog check and one count in the C++ test, six Python tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `lateStartCost`, for every meeting the time grains between the first
-grain of the day it starts on and its starting grain. It fills the mornings first and keeps the
-afternoons free. (The existing `meetingEndTimeCost` fills the first days of the calendar instead.)
-Every snippet below was compiled and run, and every figure measured, on 0.20.0, the first with one
-scoring path. A later change to the solver moves the figures, not the steps.
+The example constraint `lateStartCost` counts the time grains from the start of each meeting's
+day to the start of the meeting. It fills the mornings first and keeps the afternoons free.
+(The existing `meetingEndTimeCost` fills the first days of the calendar instead.) Every
+snippet below was compiled and run, and every figure measured, on 0.20.0, the first release
+with a single scoring path. Timing results may vary with the solver version.
 
 ## How a schedule is scored
 
@@ -35,7 +35,7 @@ kept current move by move.
 
 | | `ms.solve(schedule)` | `ms.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the twelve, at their defaults | the ones you list, with your knobs |
+| Constraints | the twelve, at their defaults | the ones you list, with your settings |
 | Steps per second | 3.11 million | 3.15 million |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
@@ -58,7 +58,7 @@ from optimaru.meeting_scheduling.constraints import MeetingOverlapCost, RoomChan
 schedule = ms.generate_demo_data()
 changed = {"meeting_overlap_cost", "room_change_cost", "larger_room_capacity_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     MeetingOverlapCost(weight=40),                                      # heavier (default 10)
     RoomChangeCost(level="medium"),                                     # soft by default
 ]                                                                       # larger_room_capacity_cost: dropped
@@ -74,7 +74,7 @@ raw = ms.constraint_costs(schedule, picks)  # raw cost of every constraint: per 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/meeting_scheduling/constraints.py).
 Stop here if the constraint you need is one of the twelve.
 

@@ -1,25 +1,26 @@
 # Knapsack: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its seven constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its seven
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-three-functions) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, the catalog in the tests, the Python reference scorer |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | one C++ test case, the catalog in the tests, the Python reference scorer |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `unusedCapacityCost`, the capacity the selected items leave unused.
-It is the other side of `knapsackCapacityCost`, which charges the weight over the capacity, and it
-makes the search prefer a full knapsack. Every snippet below was compiled and run, and every
-figure measured, on optimaru 0.4.3, except the `idle_at_weight_zero()` of step 4, on 0.5.1, and
-step 5 and every steps-per-second figure, on 0.20.0, the first with one scoring path; a later
-change to the solver moves the figures, not the steps.
+The example constraint `unusedCapacityCost` measures how much capacity remains after packing
+the selected items. It is the other side of `knapsackCapacityCost`, which charges the weight
+over the capacity, and it makes the search prefer a full knapsack. Every snippet below was
+compiled and run, and every figure measured, on optimaru 0.4.3, except the
+`idle_at_weight_zero()` of step 4, on 0.5.1, and step 5 and every steps-per-second figure, on
+0.20.0, the first release with a single scoring path. Timing results may vary with the solver
+version.
 
 ## How a selection is scored
 
@@ -35,7 +36,7 @@ Every solve searches on an assembly of these components, in `cpp/ks/score/constr
 
 | | `knapsack.solve(problem)` | `knapsack.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()` | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()` | the ones you list, with your settings |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 1.0 million | 1.0 million with the seven defaults (the same assembly) |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
@@ -65,7 +66,7 @@ problem = KnapsackProblemModel(capacity=sum(item.weight for item in items) // 3,
 
 changed = {"knapsack_capacity_cost", "selected_value_cost", "item_dependency_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     SelectedValueCost(weight=2),                                       # heavier (default 1)
     KnapsackCapacityCost(level="soft", weight=50),                     # hard by default
 ]                                                                      # item_dependency_cost: dropped
@@ -81,7 +82,7 @@ raw = knapsack.constraint_costs(result, picks)  # raw total of every constraint
 print(score(raw, picks))                        # the score those picks give this selection
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/knapsack/constraints.py).
 Stop here if the constraint you need is one of the seven.
 
@@ -477,7 +478,7 @@ Both lines search on an assembly of the same components, so they end on the same
 The rows come from five builds, one for each state of the example, measured one after the
 other. The seven alone ran at 1.02 to 1.07 million in them, so differences below 5% are noise.
 
-**What it buys.** A constraint changes what the search can reach, so compare the results
+**Solution quality.** A constraint changes what the search can reach, so compare the results
 at the same budget over several seeds, with and without it:
 
 ```python

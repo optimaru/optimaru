@@ -1,8 +1,9 @@
 # Moves of your own in C++
 
-A move library is one C++ file with moves of your own for an installed optimaru. Python compiles it
-with your compiler and loads it, and the search draws its moves next to the built-in ones. Nothing
-of optimaru is built again, and no Python runs inside the search:
+You can add custom moves to an installed copy of optimaru without rebuilding it.
+Define the moves in a single C++ file. Python invokes your compiler and loads the
+resulting library. The solver then selects from both built-in and custom moves
+without calling Python during the search.
 
 ```python
 from optimaru import knapsack, moves

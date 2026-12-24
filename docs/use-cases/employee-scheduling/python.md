@@ -1,14 +1,12 @@
 # optimaru.employee_scheduling (Python)
 
-You have a list of *shifts* (work slots: "Tuesday 09:00–17:00 at Location A,
-needs Skill A") and a list of *workers* (each with skills, days they cannot work,
-days they would rather not work, days they would like to work). This package
-decides **who works which shift** without breaking the constraints, while keeping
-everyone as happy as possible.
+Assign workers to shifts based on skills, availability and preferences. For example,
+a Tuesday shift from 09:00 to 17:00 at Location A might require Skill A. Each worker
+lists the days they cannot work separately from the days they prefer to work or take off.
 
-The search runs in C++: the domain wrapper in `optimaru/employee_scheduling/cpp` is built on the generic
-engine in `core/optimaru`, and pybind11 exposes it to Python. A
-pydantic layer (`optimaru.employee_scheduling.models`) adds JSON-friendly requests and solutions.
+The C++ model in `optimaru/employee_scheduling/cpp` uses the engine in `core/optimaru`.
+Python calls it through pybind11. For JSON requests and solutions, use the Pydantic
+models in `optimaru.employee_scheduling.models`.
 
 ```
  workers                  shifts                             the answer
@@ -459,12 +457,13 @@ exponents need no code.
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+Some fields affect the score only through specific constraints. If you set one of these
+fields and omit all corresponding constraints, `solve_request` and `solve(model)` raise
+`ValueError`. The message names the field and lists the constraints you can add. A
+constraint with weight 0 still counts as present. Compiled problems skip this check.
+
+Use `models.parameter_uses(model)` to list the fields set in a request. See
+[Parameters and their costs](../README.md#parameters-and-their-costs) for the mapping.
 `desired_shift_cost` is not in the default constraints, so a worker's `desired_shifts`
 needs it picked.
 

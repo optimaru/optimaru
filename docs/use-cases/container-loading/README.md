@@ -894,7 +894,7 @@ loadings and on solves.
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
+See [Extending a use case](../../extending.md) for interfaces and code examples.
 The solution has the **sequence** shape; the domain solver that configures the engine is
 `optimaru/container_loading/cpp/cl/solver.hpp` + `optimaru/container_loading/cpp/cl/solver.cpp`.
 
@@ -915,9 +915,9 @@ list, so a different heuristic is a different order or rule there.
 facts, the container and the list alone, and of the list's prefix (item k's place may
 depend on items 0 .. k - 1 only): `cl_test` (b) checks both on random lists.
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one
-new constraint through this use case's files in six steps: changed from Python, written
-as a component, tested, made cheaper per move, turned on by default and measured.
+[Adding a constraint, step by step](extending.md) shows how to configure a hard or soft
+constraint in Python, implement and test it in C++, reduce the cost of scoring each
+move and measure the impact of enabling it by default.
 
 ## Benchmark
 

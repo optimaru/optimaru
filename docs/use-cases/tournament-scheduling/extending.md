@@ -1,24 +1,24 @@
 # Tournament scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its four
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, two counts in the C++ test, five lists in the Python tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, two counts in the C++ test, five lists in the Python tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one term in the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `consecutiveDaysCost`, for every team the pairs of its assignments on
-two days in a row. It gives every team a day off between two matches. Every snippet below was
-compiled and run, and every speed and solve result measured in one session, on 0.20.0, the first
-with one scoring path; the failing tests listed in step 5 were taken on 0.5.1, and the comparison
-step 4 names as such on 0.4.3. A later change to the solver moves the figures, not the steps.
+The example constraint `consecutiveDaysCost` counts pairs of assignments on consecutive days
+for each team. It encourages a rest day between matches. Every snippet below was compiled and
+run, and every speed and solve result measured in one session, on 0.20.0, the first with one
+scoring path; the failing tests listed in step 5 were taken on 0.5.1, and the comparison step
+4 names as such on 0.4.3. Timing results may vary with the solver version.
 
 ## How a schedule is scored
 
@@ -35,7 +35,7 @@ Every solve searches on an assembly of components, one per constraint, in
 
 | | `ts.solve(schedule)` | `ts.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your knobs |
+| Assembly | the default one, `defaultConstraints()`: the four, at their defaults | the ones you list, with your settings |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ts/score/calculation/score_calculator.cpp` | your assembly's |
 | Moves | change, swap, ruin and recreate, and `TeamCountMove` | the same |
 | Steps per second | 0.56 million (3.60 million without `TeamCountMove`) | 0.56 million with the four defaults (the same assembly) |
@@ -78,7 +78,7 @@ from optimaru.tournament_scheduling.models import generate_demo_data
 schedule = generate_demo_data()
 changed = {"confrontation_count_imbalance_cost", "team_unavailability_cost", "assignment_count_imbalance_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     ConfrontationCountImbalanceCost(weight=10),                         # heavier (default 1)
     TeamUnavailabilityCost(level="soft"),                               # hard by default
 ]                                                                       # assignment_count_imbalance_cost: dropped
@@ -94,7 +94,7 @@ raw = ts.constraint_costs(result.to_core(), picks)  # raw cost of every constrai
 print(score(raw, picks))                            # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/tournament_scheduling/constraints.py).
 `assignment_count_imbalance_cost` is on the medium level; any constraint may move onto any
 of the three levels. Stop here if the constraint you need is one of the four.

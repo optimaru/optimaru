@@ -1,24 +1,24 @@
 # Employee scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default. Each step is
-complete by itself, so stop at the first one that does what you need. The engine contracts
-behind the steps are in [Extending a use case](../../extending.md); the model and its 30
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its 30
 constraints are in the [guide](README.md) and in [python.md](python.md#the-constraints).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level, shape or pick a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add an opt-in constraint | one header, three lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one Python test case, one line in the C++ walk, the catalog in the tests |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, the compiled delta group |
+| [3](#3-check-it) | Check the score against expected values | one Python test case, one line in the C++ walk, the catalog in the tests |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header, the compiled delta group |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | one line of C++, one of Python, the term in the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `unusedSkillCost`, for each assigned shift the skills its employee
-holds that some shift requires and this one does not. It keeps multi-skilled workers free for the
-shifts only they can take. Every snippet below was compiled and run, and every figure measured, on
-0.20.0, the first with one scoring path; a later change to the solver moves the figures, not the
-steps. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
+The example constraint `unusedSkillCost` counts skills an employee has that other shifts
+require but the assigned shift does not. It keeps multi-skilled workers free for the shifts
+only they can take. Every snippet below was compiled and run, and every figure measured, on
+0.20.0, the first release with a single scoring path. Timing results may vary with the solver
+version. Paths that start with `cpp/` are under `optimaru/employee_scheduling/`.
 
 ## How a schedule is scored
 
@@ -38,7 +38,7 @@ Every solve searches on an assembly of components, one per pick, in `cpp/es/scor
 
 | | `es.solve(schedule)` | `es.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()` | the ones you list, defaults and opt-in alike, with your knobs and parameters |
+| Assembly | the default one, `defaultConstraints()` | the ones you list, defaults and opt-in alike, with your settings and parameters |
 | C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` per start |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/es/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 2.89 million | 2.87 million with the eight defaults |
@@ -67,7 +67,7 @@ from optimaru.employee_scheduling.models import to_schedule
 schedule = to_schedule(generate_demo_data().model_input)
 changed = {"undesired_day_cost", "min_rest_cost", "max_one_shift_per_day_cost"}
 picks = [
-    *[spec for spec in get_constraints() if spec.name not in changed],  # the others as they are
+    *[spec for spec in get_constraints() if spec.name not in changed],  # keep the other defaults
     UndesiredDayCost(weight=3, per_day=True),                          # heavier, one per shift
     MinRestCost(min_gap_minutes=720, level="soft"),                    # 12 hours, and soft
     MaxConsecutiveDaysCost(value=5),                                   # an opt-in constraint, picked
@@ -84,7 +84,7 @@ raw = es.constraint_costs(schedule, picks)  # raw cost of every constraint, per 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`), the scopes (`worker_indices`,
+The settings (`weight`, `level`, `exponent`, `offset`, `clip`), the scopes (`worker_indices`,
 `shift_indices`) and picking a constraint twice are described in
 [`constraints.py`](../../../optimaru/employee_scheduling/constraints.py). There is no medium
 level: `level="medium"` raises `ValueError`. A JSON request states the same picks in

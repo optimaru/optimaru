@@ -25,9 +25,8 @@
 #include "optimaru/solver.hpp"
 #include "optimaru/utils/random.hpp"
 
-// A build's own moves (docs/extending.md, "A build's own moves"): its header
-// registers a MoveExtension for this use case's solution type, which every engine
-// below adds before it solves. This repository has none.
+// Custom builds can register a MoveExtension for this solution type in the optional
+// header below. Each engine loads it before solving. See docs/extending.md.
 #if __has_include("es/ext/moves.hpp")
 #include "es/ext/moves.hpp"
 #endif

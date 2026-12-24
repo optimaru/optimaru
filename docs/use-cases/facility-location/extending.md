@@ -1,27 +1,28 @@
 # Facility location: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its three constraints are in the [guide](README.md).
+Start by adjusting an existing constraint in Python. If you need a new constraint, the
+remaining steps show how to implement it, test it and enable it by default. See [Extending a
+use case](../../extending.md) for the engine interfaces. Details about the model and its three
+constraints are in the [guide](README.md).
 
-| Step | What you do | What it touches |
+| Step | What you do | Files and code to change |
 | --- | --- | --- |
-| [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
+| [1](#1-change-a-constraint-that-exists) | Configure or remove an existing constraint | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, five checks that count or list the catalog |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
+| [3](#3-check-it) | Check the score against expected values | two C++ test cases, five checks that count or list the catalog |
+| [4](#4-make-it-cheaper-per-move) | Reduce scoring time per move | the header |
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
-| [6](#6-measure) | Show what it costs and what it buys | no code |
+| [6](#6-measure) | Measure search speed and solution quality | no code |
 
-The steps build one example: `demandDistanceCost`, the meters a consumer stands from its facility
-times the demand it draws. `distanceFromFacilityCost` counts every consumer the same; this
-constraint pulls the large consumers closer than the small ones. Every snippet below was compiled
-and run, and every figure measured, on 0.20.0, the first with one scoring path. A later change to
-the solver moves the figures, not the steps. The engine now does the same weighting without a new
-constraint: give each consumer a `distance_weight` (its demand, a volume, trips per period) and
-`distance_from_facility_cost` counts meters x weight (see the
-[guide](README.md#domain-assignment-shape)). The example stays as the walk through the steps.
+The example constraint `demandDistanceCost` multiplies the distance in meters from each
+consumer to its facility by the consumer's demand. `distanceFromFacilityCost` counts every
+consumer the same; this constraint pulls the large consumers closer than the small ones. Every
+snippet below was compiled and run, and every figure measured, on 0.20.0, the first release
+with a single scoring path. Timing results may vary with the solver version. The engine now
+does the same weighting without a new constraint: give each consumer a `distance_weight` (its
+demand, a volume, trips per period) and `distance_from_facility_cost` counts meters x weight
+(see the [guide](README.md#domain-assignment-shape)). The example stays as the walk through
+the steps.
 
 ## How an assignment is scored
 
@@ -36,7 +37,7 @@ kept current move by move.
 
 | | `fl.solve(problem)` | `fl.solve(problem, constraints=[...])` |
 | --- | --- | --- |
-| Constraints | the three, at their defaults | the ones you list, with your knobs |
+| Constraints | the three, at their defaults | the ones you list, with your settings |
 | Steps per second | 0.99 million | 0.99 million |
 | Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
@@ -97,7 +98,7 @@ raw = fl.constraint_costs(problem, picks)  # raw cost of every constraint, per f
 print(score(raw, picks))                   # the score those picks give this assignment
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
+The scoring options (`weight`, `level`, `exponent`, `offset`, `clip`) and repeated constraints
 are described in [`constraints.py`](../../../optimaru/facility_location/constraints.py).
 Stop here if the constraint you need is one of the three.
 

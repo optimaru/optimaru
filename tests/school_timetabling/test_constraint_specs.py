@@ -606,7 +606,7 @@ def test_the_allowed_combinations_on_hard(pick, expected):
 
 
 def test_the_refusal_comes_after_every_knob_of_a_duck_typed_pick():
-    """The engine checks once a pick's knobs are all re-stated: the level a pick moves to decides."""
+    """The engine validates the final level after applying all constraint settings."""
     moved = SimpleNamespace(name="teacher_conflict_cost", weight=3, level="soft", exponent=1.0, offset=0.5, clip=False)
     assert _engine([moved]) == (0, 6.0)
     kept = SimpleNamespace(name="teacher_conflict_cost", weight=3, level=None, exponent=1.0, offset=0.5, clip=False)

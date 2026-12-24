@@ -326,7 +326,7 @@ def generate_demo_data(
 class SolverConfig:
     """The solver settings, by stage of the solve: ``construction``, ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
 
-    Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
+    Access settings with ``config.<group>.<name>``. You can also pass groups to the constructor, as in
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
 
     def __init__(
@@ -344,7 +344,7 @@ class SolverConfig:
     ) -> None: ...
     GROUPS: tuple[str, ...]
     def to_dict(self) -> dict[str, dict[str, object]]:
-        """Every setting by group and name: the shape of a request's ``solver_parameters``."""
+        """Return all settings grouped by name in the format expected by ``solver_parameters``."""
         ...
 
     class Construction:
@@ -373,7 +373,7 @@ class SolverConfig:
     """How the first solution is built."""
 
     class Stop:
-        """``config.stop``: When the search stops: the first limit reached."""
+        """``config.stop``: The search stops when it reaches any limit."""
 
         time_limit_seconds: float
         """Wall-clock budget (30 s). 0 = no search: the construction comes back."""
@@ -385,7 +385,7 @@ class SolverConfig:
         the first feasible solution."""
 
     stop: Stop
-    """When the search stops: the first limit reached."""
+    """The search stops when it reaches any limit."""
 
     class Perturbation:
         """``config.perturbation``: When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
@@ -403,7 +403,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
+        """``config.custom_moves``: Each model-specific move gets one equal share of steps. Small moves share one additional portion. Use `libraries` to add C++ moves."""
 
         empty_container: bool
         """Enable EmptyContainerMove: it moves the items of one of the least filled
@@ -434,17 +434,17 @@ class SolverConfig:
         swapped, or the block ordered afresh by volume, height, base area, depth or
         at random."""
         libraries: Sequence[MoveLibrary]
-        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
-        return. None by default. See docs/move-libraries.md."""
+        """C++ move libraries returned by `optimaru.moves.build` or `optimaru.moves.load`.
+        Defaults to None. See docs/move-libraries.md."""
         library_share: float
-        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
-        other moves share the rest as they would without a library."""
+        """Fraction of steps allocated to all loaded move libraries combined (0 to 1, default 0.1).
+        Other moves retain their relative weights for the remaining steps."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
+    """Each model-specific move gets one equal share of steps. Small moves share one additional portion. Use `libraries` to add C++ moves."""
 
     class Moves:
-        """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
+        """``config.moves``: Relative weights for small moves on the remaining steps. Set a weight to 0 to disable a move."""
 
         relocate_weight: float
         list_swap_weight: float
@@ -452,7 +452,7 @@ class SolverConfig:
         or_opt_weight: float
 
     moves: Moves
-    """A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
+    """Relative weights for small moves on the remaining steps. Set a weight to 0 to disable a move."""
 
     class Selection:
         """``config.selection``: What a small move moves: nearby candidates and this use case's hints."""
