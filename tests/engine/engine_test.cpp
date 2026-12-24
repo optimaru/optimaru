@@ -4495,6 +4495,36 @@ void testSisrStringCap() {
     check(longest == 7, "the cap is the average length of the routes in use");
 }
 
+// The worst ruin ranks entities of equal gain by their index. Sorted by gain alone their order
+// is the standard library's, and one seed gives another plan on another platform.
+void testWorstRuinTies() {
+    std::printf("== the worst ruin among equal gains ==\n");
+    const int tasks = 200;
+    TaskAssignment s;
+    s.workerCount = 1;
+    for (int t = 0; t < tasks; ++t) s.cost.push_back({1 + t % 3});
+    s.assignment.assign(tasks, 0);
+    TaskAssignmentCalculator objective;
+    optimaru::Editor<TaskAssignment> editor(s, objective);
+    const optimaru::Neighborhoods nearby;
+    const std::vector<int> none;
+    optimaru::OperatorContext<TaskAssignment> ctx{editor, nearby, none, none};
+    optimaru::WorstRuin<TaskAssignment> ruin;
+
+    std::vector<int> ranked;  // what costs 3, then 2, then 1, each by index
+    for (int rest = 2; rest >= 0; --rest)
+        for (int t = rest; t < tasks; t += 3) ranked.push_back(t);
+    std::mt19937_64 rng(3), same(3);
+    std::vector<int> expected;
+    for (int i = 0; i < 40; ++i) {
+        const auto at = static_cast<std::size_t>(std::pow(optimaru::random_unit(same), 3.0) *
+                                                 static_cast<double>(ranked.size()));
+        expected.push_back(ranked[at]);
+        ranked.erase(ranked.begin() + static_cast<std::ptrdiff_t>(at));
+    }
+    check(ruin.select_ruin_set(ctx, 40, rng) == expected, "equal gains keep the entities' order");
+}
+
 // A ruin and a repair registered as one move (Solver::add_ruin_recreate_move,
 // PairedRuinRecreateMove): every draw of the move ruins with the given ruin and
 // recreates with the given repair, every step checks against a full
@@ -5433,6 +5463,7 @@ int main() {
     testCustomRepair();
     testConstructionPortfolio();
     testSisrStringCap();
+    testWorstRuinTies();
     testPairedRuinRecreateMove();
     testMoveTable();
     testHistoryGrowth(separableOptimum);

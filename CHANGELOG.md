@@ -57,6 +57,14 @@
   `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
   freed memory in the use cases with moves of their own. It now reads the solution, as after one
   start.
+- **One seed takes the same path on more platforms.** The worst ruin (`WorstRuin`) sorted its
+  candidates by gain alone, and in which order equal gains came was up to the C++ standard library,
+  so a seeded, step-limited solve could end on another plan on Linux than on macOS. Equal gains now
+  keep the candidates' order. A seeded solve in which gains tie can end on another plan than in
+  0.21.0. Where the last bit of a floating-point number decides, platforms can still differ.
+- **Employee scheduling: `worker_pairing_cost` with one worker as both `anchor` and `paired`.** The
+  search followed that worker's changes on one side only, so the score it kept drifted from the real
+  one.
 
 ## 0.21.0
 

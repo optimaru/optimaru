@@ -50,13 +50,11 @@ struct WorkerPairingCost final : EsGlobalConstraint {
     }
     void on_unit_changed(const EmployeeSchedule&, int unit,
                          const std::vector<int>& members) override {
-        if (unit == anchor_) {
-            aMembers_ = members;
-            recompute();
-        } else if (unit == paired_) {
-            bMembers_ = members;
-            recompute();
-        }
+        if (unit != anchor_ && unit != paired_) return;
+        // One worker can be both.
+        if (unit == anchor_) aMembers_ = members;
+        if (unit == paired_) bMembers_ = members;
+        recompute();
     }
     double cost() const override { return cost_; }
 
