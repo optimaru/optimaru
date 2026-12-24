@@ -92,6 +92,10 @@ struct DisruptionReference {
     // -(list + 2) for "first in that list"; -1 where unit_of is -1.
     std::vector<int> predecessor;
 
+    // Given as plain values, which may hold the problem's unassigned_value: it
+    // is known only at the reset. One read off a solution holds -1 there.
+    bool plain_values = false;
+
     // Encodes "the start of list `list`" as a predecessor.
     static int list_start(int list) { return -(list + 2); }
 
@@ -106,6 +110,7 @@ struct DisruptionReference {
             }
         }
         reference.unit_of = std::move(values);
+        reference.plain_values = true;
         return reference;
     }
 
@@ -166,7 +171,9 @@ struct DisruptionReference {
                 const int value = Traits::value_of(solution, e);
                 if (value != unassigned) values[static_cast<std::size_t>(e)] = value;
             }
-            return of_values(std::move(values));
+            DisruptionReference reference = of_values(std::move(values));
+            reference.plain_values = false;
+            return reference;
         } else {
             const int lists = Traits::list_count(solution);
             const int pool = optimaru::unassigned_list_of<Traits>(solution);
@@ -339,14 +346,16 @@ struct DisruptionCost final : UnitConstraint<Solution> {
                                         (kSequence ? " elements" : " entities") + ", the problem " +
                                         std::to_string(items) + "; read it off the same problem");
         }
-        if constexpr (!kSequence) {  // plain values may name the unassigned one too
-            const int unassigned = optimaru::unassigned_value_of<Traits>(solution);
+        int unassigned = -1;
+        if constexpr (!kSequence) unassigned = optimaru::unassigned_value_of<Traits>(solution);
+        if (unassigned >= 0 && reference_.plain_values) {
             std::replace(reference_.unit_of.begin(), reference_.unit_of.end(), unassigned, -1);
         }
         reference_count_.assign(static_cast<std::size_t>(units), 0);
         for (int unit : reference_.unit_of) {
             if (unit < 0) continue;
-            if (unit >= units) {
+            // The unassigned value here is a real one of a larger problem.
+            if (unit >= units || unit == unassigned) {
                 throw std::invalid_argument(std::string("disruptionCost: the reference names ") +
                                             (kSequence ? "list " : "value ") +
                                             std::to_string(unit) + ", the problem has " +

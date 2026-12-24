@@ -238,6 +238,14 @@ void verifyUnassignedValue() {
         check(cost.cost(now, 2, {0}) == 0.0 && cost.delta_cost(now, 2, {}, 1) == 0.0,
               "an entity the reference leaves without a bed had nothing to keep");
     }
+    bool refused = false;
+    try {
+        DisruptionCost<Beds> cost(DisruptionReference::of(Beds{3, {2, 0, 1, 3}}));
+        cost.on_reset(now);
+    } catch (const std::invalid_argument&) {
+        refused = true;
+    }
+    check(refused, "a bed of a larger problem is not taken for this one's unassigned value");
     std::printf("\n");
 }
 

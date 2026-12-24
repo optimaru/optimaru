@@ -145,7 +145,7 @@ private:
     Solution& solution_;
     Objective<Solution>& objective_;
     ScoreChecks mode_;
-    double magnitude_ = 0.0;  // the largest Objective::soft_magnitude() seen
+    double magnitude_ = 0.0;  // the largest Objective::soft_magnitude() seen; never lowered
     bool track_touched_ = false;
     std::uint64_t work_ = 0;
     std::vector<int> touched_lists_;

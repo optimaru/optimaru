@@ -367,7 +367,8 @@ public:
     }
 
     // The medium and soft contributions as the reset left them. A level whose
-    // contributions are all whole numbers adds up exactly and counts as 0.
+    // contributions are all whole numbers, below 2^53 in all, adds up exactly
+    // and counts as 0.
     double soft_magnitude() const override {
         double medium = 0.0, soft = 0.0;
         bool medium_whole = true, soft_whole = true;
@@ -391,8 +392,10 @@ public:
             if (level != Level::Hard)
                 count(level, global_contribution(entry, entry.constraint->cost()));
         }
-        if (soft_whole) soft = 0.0;
-        if (medium_whole || kMediumFold.kind != MediumFold::Kind::IntoSoft) return soft;
+        if (soft_whole && soft < kExactDoubleLimit) soft = 0.0;
+        if ((medium_whole && medium < kExactDoubleLimit) ||
+            kMediumFold.kind != MediumFold::Kind::IntoSoft)
+            return soft;
         return soft + medium * kMediumFold.unit;
     }
 

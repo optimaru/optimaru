@@ -71,7 +71,8 @@ enum class ScoreChecks { Off, Full };
 // +200.1 and -200.1 medium leave 1e-14, which the fold turns into 1e-5 soft
 // next to a total of 0. `magnitude` is the size of the contributions the soft
 // value was summed from (Objective::soft_magnitude; 0 = nothing that rounds),
-// and a relative 1e-13 of it is noise too.
+// and a relative 1e-13 of it is noise too: a rule of thumb (450 roundings all
+// one way), not a bound for any number of terms.
 inline bool scores_agree(const Score& incremental, const Score& full, double magnitude = 0.0) {
     const double scale = std::max(std::fabs(incremental.soft), std::fabs(full.soft));
     const double noise = std::max({1e-6, 1e-12 * scale, 1e-13 * magnitude});
