@@ -235,7 +235,10 @@ class VisitModel(StrictModel):
     )
     max_end_time: int = Field(
         default=24 * 3600,
-        description="When the service has to be over, in seconds from the day start. Leave it at 86400 when `time_windows` is given.",
+        description=(
+            "When the service has to be over, in seconds from the day start. "
+            "Leave it at 86400 when `time_windows` is given."
+        ),
     )
     service_duration: int = Field(default=0, ge=0, description="How long the service takes, in seconds.")
     name: str | None = Field(default=None, description="A name for people to read; no solve reads it.")
@@ -244,8 +247,8 @@ class VisitModel(StrictModel):
         ge=-1,
         description=(
             "What leaving the visit out costs (`unassigned_visits_cost`); 0 is nothing. -1 (the default) is "
-            "`service_duration` in whole minutes, so a visit of less than a minute then costs nothing to "
-            "leave out."
+            "`service_duration` in whole minutes (0 for a reload stop), so a visit of less than a minute "
+            "then costs nothing to leave out."
         ),
     )
     group: str | None = Field(
