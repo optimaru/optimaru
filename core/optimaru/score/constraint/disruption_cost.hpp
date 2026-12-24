@@ -354,8 +354,13 @@ struct DisruptionCost final : UnitConstraint<Solution> {
         reference_count_.assign(static_cast<std::size_t>(units), 0);
         for (int unit : reference_.unit_of) {
             if (unit < 0) continue;
-            // The unassigned value here is a real one of a larger problem.
-            if (unit >= units || unit == unassigned) {
+            if (unit == unassigned) {  // a real value of a larger problem
+                throw std::invalid_argument("disruptionCost: the reference names value " +
+                                            std::to_string(unit) +
+                                            ", which here stands for unassigned; read it off the "
+                                            "same problem");
+            }
+            if (unit >= units) {
                 throw std::invalid_argument(std::string("disruptionCost: the reference names ") +
                                             (kSequence ? "list " : "value ") +
                                             std::to_string(unit) + ", the problem has " +

@@ -72,7 +72,9 @@ enum class ScoreChecks { Off, Full };
 // next to a total of 0. `magnitude` is the size of the contributions the soft
 // value was summed from (Objective::soft_magnitude; 0 = nothing that rounds),
 // and a relative 1e-13 of it is noise too: a rule of thumb (450 roundings all
-// one way), not a bound for any number of terms.
+// one way), not a bound for any number of terms. The levels are one number by
+// then, so large fractional medium costs also hide a small error of the soft
+// level: 0.04 at 400 medium units and a fold of 1e9.
 inline bool scores_agree(const Score& incremental, const Score& full, double magnitude = 0.0) {
     const double scale = std::max(std::fabs(incremental.soft), std::fabs(full.soft));
     const double noise = std::max({1e-6, 1e-12 * scale, 1e-13 * magnitude});
