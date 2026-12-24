@@ -144,6 +144,11 @@ jobs:
           cd "$RUNNER_TEMP"
           uv run --no-project --python 3.14 --with "$GITHUB_WORKSPACE"/wheelhouse/*.whl --with pydantic \
             python -c "import optimaru, optimaru.knapsack as k; assert 'knapsack_capacity_cost' in k.list_constraints(); print(optimaru.__file__)"
+      - name: A move library builds against that wheel and moves its solve
+        run: |
+          for compiler in g++ clang++; do
+            CXX=$compiler uv run --no-project --python 3.14 --with wheelhouse/*.whl python scripts/check_move_library.py
+          done
 
   use-case-cpp:
     name: ${{ matrix.use_case }} (C++)
@@ -225,13 +230,13 @@ jobs:
         env:
           CC: ccache cc
           CXX: ccache c++
-      # The contract tests, and the tests of solving on the optimaru API (against a stand-in on a local
-      # port), are parametrized over every use case and skip the ones this job did not build.
+      # The contract tests, the tests of solving on the optimaru API (against a stand-in on a local port)
+      # and those of move libraries are parametrized over every use case and skip the ones this job did not build.
       - name: Test (the use case, and the contracts every use case shares)
         run: >-
           uv run --python 3.14 python -m pytest -q tests/${{ matrix.use_case }}
           tests/test_solve_contract.py tests/test_solver_config_contract.py tests/test_constraints_contract.py
-          tests/test_api.py
+          tests/test_api.py tests/test_moves.py
 
   # The generic modeling layer (optimaru/modeling/): not a use case, so in none of the
   # matrices above. Its parity tests compare it with knapsack and vehicle routing.
@@ -254,7 +259,24 @@ jobs:
           CC: ccache cc
           CXX: ccache c++
       - name: Test
-        run: uv run --python 3.14 python -m pytest -q tests/modeling
+        run: uv run --python 3.14 python -m pytest -q tests/modeling tests/test_moves.py
+
+  # Move libraries (optimaru/moves.py) on macOS: another compiler, linker, loader and C++ standard
+  # library than in the jobs above, which run the same tests on Linux.
+  moves-macos:
+    name: move libraries (macOS)
+    runs-on: macos-latest
+    env:
+      OPTIMARU_USE_CASES: modeling,knapsack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - name: Install (builds the C++ extensions)
+        run: uv sync --python 3.14 --all-groups
+      - name: Test
+        run: uv run --python 3.14 python -m pytest -q tests/test_moves.py
 
   benchmark-cpsat:
     name: ${{ matrix.benchmark }} (CP-SAT benchmark)

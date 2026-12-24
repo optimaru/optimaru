@@ -15,6 +15,7 @@ __pycache__/
 dist/
 wheelhouse/
 *.so
+*.dylib
 .pytest_cache/
 .ipynb_checkpoints/
 

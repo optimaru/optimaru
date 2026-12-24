@@ -34,9 +34,11 @@ the exact rules). Medium weights are in medium units: project_delay_cost's defau
 weight is 1, not 10**9.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from typing import Any, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     """Hard / medium / soft score. hard 0 == feasible. Lexicographic comparison (hard first)."""
@@ -244,7 +246,7 @@ class SolverConfig:
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         serial_schedule: bool
         """Enable SerialScheduleMove: change the order of the schedule (one allocation's place, a
@@ -256,9 +258,15 @@ class SolverConfig:
         serial schedule move and the small moves together (at the default 0.2 the move has a tenth
         of them). The move makes a few passes over the schedule where a built-in move changes one
         value."""
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -273,7 +281,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic: clamp(16 * allocations, 400, 3200)."""
+        """0 = automatic: clamp(16 * allocations, 400, 3200).
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

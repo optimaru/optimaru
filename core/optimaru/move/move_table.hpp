@@ -59,11 +59,13 @@ private:
 };
 
 // A move of the use case (Solver::add_move_operator) and its weight within
-// the use-case share.
+// the use-case share, or one of a move library (move/custom/move_library.hpp)
+// and its weight within the libraries' share.
 template <typename Solution>
 struct UseCaseMove {
     MoveOperator<Solution>* op;
     double weight;
+    bool library = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -75,7 +77,8 @@ struct UseCaseMove {
 //   each small move          change, swap (assignment); relocate, swap,
 //                            2-opt, Or-opt, 2-opt*, CROSS-exchange (sequence);
 //   each built-in strategy   descent, the ejection chain, ...;
-//   each move of the use case.
+//   each move of the use case;
+//   each move of the caller's move libraries.
 //
 // An entry's share of all steps comes from the settings:
 //
@@ -89,11 +92,15 @@ struct UseCaseMove {
 //                            Solver::add_move_operator is given another): a
 //                            move with weight w gets share * w / (1 + the sum
 //                            of the weights);
-//   a small move             its MoveMix weight's part of the steps left.
+//   a small move             its MoveMix weight's part of the steps left;
+//   a library's move         its weight's part of CustomMoveSettings::library_share,
+//                            which is taken off every other entry in
+//                            proportion.
 //
 // In a later stage of late acceptance the use-case share is scaled by
 // AcceptanceSettings::later_stage_custom_move_share, so the table holds two
-// rows of shares. An entry with share 0 in both is not in the table.
+// rows of shares; the libraries' share is the same in both. An entry with
+// share 0 in both is not in the table.
 //
 // With MoveSelectionSettings::adaptation above 1 the table also learns: an
 // entry's share is its configured one times a factor in [1/adaptation,
@@ -109,7 +116,9 @@ public:
     struct Entry {
         const char* name = "";
         MoveOperator<Solution>* op = nullptr;  // nullptr: a small move, by its kind
-        bool use_case = false;                 // a move of the use case
+        bool use_case = false;                 // a move of the use case or of a library: when it
+                                               // finds nothing, a small move takes the step
+        bool library = false;                  // a move of a library
         int kind = -1;                         // small move: MoveMixSampler's kind
         double share[2] = {0.0, 0.0};          // first stage, later stages
         double gain = 0.0;                     // discounted (adaptation only)
@@ -127,15 +136,30 @@ public:
         const double rest = std::max(0.0, 1.0 - strategy_total);
 
         double parts = 1.0;  // the small moves' part of the use-case share
-        for (const auto& move : use_case_moves) parts += std::max(0.0, move.weight);
+        double library_parts = 0.0;
+        for (const auto& move : use_case_moves) {
+            (move.library ? library_parts : parts) += std::max(0.0, move.weight);
+        }
+        if (!std::isfinite(parts) || !std::isfinite(library_parts)) {  // every share would be 0
+            throw std::invalid_argument(
+                    "the weights of the custom moves must add up to a finite number");
+        }
+        double library_share = library_parts > 0.0 ? settings.custom_moves.library_share : 0.0;
+        library_share = library_share > 0.0 ? std::min(library_share, 1.0) : 0.0;  // NaN too: none
+        // What every other entry keeps of its share: all of it, to the bit,
+        // without a library. At a library share of 1 none of them is drawn; the
+        // small move that takes a step from a move that found nothing still is,
+        // since it does not come from the table.
+        const double kept = 1.0 - library_share;
         double small_part[2] = {rest, rest};
-        std::vector<double> use_case_share[2];
+        std::vector<double> use_case_share[2];  // 0 for a library's move
         for (int stage = 0; stage < 2; ++stage) {
             double share = use_case_moves.empty() ? 0.0 : settings.custom_moves.share;
             if (stage == 1) share *= settings.acceptance.later_stage_custom_move_share;
             share = share > 0.0 ? std::min(share, 1.0) : 0.0;  // NaN too: no share
             for (const auto& move : use_case_moves) {
-                use_case_share[stage].push_back(rest * share * std::max(0.0, move.weight) / parts);
+                const double weight = move.library ? 0.0 : std::max(0.0, move.weight);
+                use_case_share[stage].push_back(rest * share * weight / parts);
                 small_part[stage] -= use_case_share[stage].back();
             }
         }
@@ -152,23 +176,28 @@ public:
                                                   : (e.kind == 0 ? 1.0 : 0.0);
             e.share[0] = small_part[0] * part;
             e.share[1] = small_part[1] * part;
-            add(e);
+            add(e, kept);
         }
         for (const auto& s : strategies.all()) {
             Entry e;
             e.name = s.op->name();
             e.op = s.op;
             e.share[0] = e.share[1] = s.weight * scale;
-            add(e);
+            add(e, kept);
         }
         for (std::size_t i = 0; i < use_case_moves.size(); ++i) {
             Entry e;
             e.name = use_case_moves[i].op->name();
             e.op = use_case_moves[i].op;
             e.use_case = true;
-            e.share[0] = use_case_share[0][i];
-            e.share[1] = use_case_share[1][i];
-            add(e);
+            e.library = use_case_moves[i].library;
+            if (!e.library) {
+                e.share[0] = use_case_share[0][i];
+                e.share[1] = use_case_share[1][i];
+            } else if (library_share > 0.0) {
+                e.share[0] = e.share[1] = std::max(0.0, use_case_moves[i].weight) / library_parts;
+            }
+            add(e, e.library ? library_share : kept);
         }
         probability_.assign(entries_.size(), 0.0);
         rebuild(0);
@@ -241,7 +270,9 @@ private:
         return std::min(1.0, (to - from) / std::max(std::fabs(from), 1e-9));
     }
 
-    void add(const Entry& entry) {
+    void add(Entry entry, double scale) {
+        entry.share[0] *= scale;
+        entry.share[1] *= scale;
         if (entry.share[0] > 0.0 || entry.share[1] > 0.0) entries_.push_back(entry);
     }
 
@@ -288,8 +319,8 @@ private:
 // Refuses move-table settings a draw cannot use, by their Python names
 // (move_selection.adaptation is the engine's alone): a
 // strategy weight, a small move's weight, the use-case share or its
-// later-stage factor that is not a finite number, or weights whose sum is
-// not. Every strategy
+// later-stage factor, the libraries' share that is not a finite number, or
+// weights whose sum is not. Every strategy
 // weight is checked whatever the solution's shape, also the sequence-only
 // ones an assignment solve does not register. Solver::solve and
 // solve_multistart call it before anything is touched.
@@ -316,9 +347,16 @@ inline void check_move_table(const Settings& settings) {
     if (!std::isfinite(settings.custom_moves.share)) {
         throw std::invalid_argument("custom_moves.share must be a finite number");
     }
+    if (!std::isfinite(settings.custom_moves.library_share)) {
+        throw std::invalid_argument("custom_moves.library_share must be a finite number");
+    }
     if (!std::isfinite(settings.acceptance.later_stage_custom_move_share)) {
         throw std::invalid_argument(
                 "acceptance.later_stage_custom_move_share must be a finite number");
+    }
+    if (!(settings.acceptance.closing_descent >= 0.0 &&
+          settings.acceptance.closing_descent <= 1.0)) {
+        throw std::invalid_argument("acceptance.closing_descent must be from 0 to 1");
     }
     // A small move's weight that is not finite would leave no small move a
     // share (inf / inf), and with them possibly the whole table.

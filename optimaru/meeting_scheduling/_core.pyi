@@ -37,6 +37,8 @@ from its start grain, and every overlap constraint is computed over that whole s
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
+from optimaru.moves import MoveLibrary
+
 MEDIUM_SCALE: float
 GRAIN_LENGTH_IN_MINUTES: int
 
@@ -166,7 +168,7 @@ def generate_demo_data() -> MeetingSchedule:
 demo_data = generate_demo_data  # the name before 0.5.1
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
+    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``strategies``, ``custom_moves``, ``moves``, ``selection``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -177,6 +179,7 @@ class SolverConfig:
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
         strategies: dict[str, object] | None = None,
+        custom_moves: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
         selection: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
@@ -246,6 +249,19 @@ class SolverConfig:
     strategies: Strategies
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
+    class CustomMoves:
+        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
+
+    custom_moves: CustomMoves
+    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
 
@@ -269,7 +285,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic: clamp(128 * assignments, 3200, 6400)."""
+        """0 = automatic: clamp(128 * assignments, 3200, 6400).
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

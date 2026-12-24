@@ -64,6 +64,7 @@ public:
     }
 
     const char* name() const override { return "employeeUnassign"; }
+    bool may_unassign() const override { return true; }
 
     bool apply(optimaru::OperatorContext<EmployeeSchedule>& ctx, std::mt19937_64& rng,
                std::vector<int>& entities) override {

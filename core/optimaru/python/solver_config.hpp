@@ -34,6 +34,7 @@
 #include <utility>
 #include <vector>
 
+#include "optimaru/move/custom/move_library.hpp"
 #include "optimaru/score/score.hpp"
 #include "optimaru/solver_config.hpp"
 
@@ -159,6 +160,15 @@ inline void bind_acceptor_type(pybind11::module_& m) {
 //   construction_portfolio_seconds   finite and >= 0 (0 = automatic)
 //                                    (both on SolverConfigBase, or where the
 //                                    Config declares them)
+//   move_libraries                   the addresses of the caller's move
+//                                    libraries, read without a further look
+//                                    (internal: optimaru/_config.py puts the
+//                                    objects of optimaru.moves in their place)
+//   move_library_share               0 to 1
+//   _move_library_build              what a library must be built as
+//                                    (internal, optimaru/moves.py)
+//                                    (the three on SolverConfigBase, or where
+//                                    the Config declares the two settings)
 //   best_score_limit                 SolverConfigBase<Score>::target_score as
 //                                    (hard, soft); a use case with a Score of
 //                                    its own binds it in that Score's shape
@@ -299,6 +309,38 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                     seconds_to_millis(s, "construction_portfolio_seconds");  // the range check
                     c.construction_portfolio_seconds = s;
                 });
+    }
+    if constexpr (optimaru::detail::HasMoveLibraries<Config>::value) {
+        cls.def_property(
+                "move_libraries",
+                [](const Config& c) {
+                    std::vector<std::uintptr_t> addresses;
+                    for (const MoveLibrary* library : c.move_libraries) {
+                        addresses.push_back(reinterpret_cast<std::uintptr_t>(library));
+                    }
+                    return addresses;
+                },
+                // Trusts its caller: nothing tells here whether an address is a library's. So
+                // optimaru/_config.py takes this name off the class, and gives it only what
+                // optimaru.moves has loaded.
+                [](Config& c, const std::vector<std::uintptr_t>& addresses) {
+                    std::vector<const MoveLibrary*> libraries;
+                    for (std::uintptr_t address : addresses) {
+                        const auto* library = reinterpret_cast<const MoveLibrary*>(address);
+                        check_move_library_build(library);
+                        libraries.push_back(library);
+                    }
+                    c.move_libraries = std::move(libraries);
+                });
+        cls.def_property(
+                "move_library_share", [](const Config& c) { return c.move_library_share; },
+                [](Config& c, double share) {
+                    if (!(share >= 0.0 && share <= 1.0)) {
+                        throw pybind11::value_error("move_library_share must be from 0 to 1");
+                    }
+                    c.move_library_share = share;
+                });
+        cls.def_static("_move_library_build", [] { return OPTIMARU_MOVE_LIBRARY_BUILD; });
     }
     if constexpr (std::is_base_of_v<RuinRecreateConfig, Config>) {
         cls.def_readwrite("ruin_recreate", &Config::ruin_recreate);

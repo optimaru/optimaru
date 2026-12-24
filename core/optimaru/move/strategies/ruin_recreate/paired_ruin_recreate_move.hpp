@@ -5,8 +5,11 @@
 #define OPTIMARU_MOVE_STRATEGIES_RUIN_RECREATE_PAIRED_RUIN_RECREATE_MOVE_HPP
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <memory>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +27,36 @@
 #include "optimaru/utils/random.hpp"
 
 namespace optimaru {
+
+// A ruin and a repair of the caller with the size and the weight of the move
+// they make, checked as they are added (add_ruin_recreate_move of Solver and,
+// in a move library, of LibraryMoves).
+template <typename Solution>
+struct AddedPair {
+    AddedPair(std::string its_name, std::unique_ptr<RuinOperator<Solution>> its_ruin,
+              std::unique_ptr<RepairOperator<Solution>> its_repair, RuinSize its_size,
+              double its_weight)
+        : name(std::move(its_name)),
+          ruin(std::move(its_ruin)),
+          repair(std::move(its_repair)),
+          size(its_size),
+          weight(its_weight) {
+        if (!ruin || !repair) {
+            throw std::invalid_argument("the move " + name + " needs a ruin and a repair");
+        }
+        check_move_weight(name, weight);
+        if (size.by_mean ? !(std::isfinite(size.mean_count) && size.mean_count >= 1.0)
+                         : size.max_count < 1) {
+            throw std::invalid_argument("the ruin size of the move " + name + " must be 1 or more");
+        }
+    }
+
+    std::string name;
+    std::unique_ptr<RuinOperator<Solution>> ruin;
+    std::unique_ptr<RepairOperator<Solution>> repair;
+    RuinSize size;
+    double weight;
+};
 
 // One given ruin with one given repair as an ordinary move (registered with
 // Solver::add_ruin_recreate_move): every apply ruins with `ruin`, sized by

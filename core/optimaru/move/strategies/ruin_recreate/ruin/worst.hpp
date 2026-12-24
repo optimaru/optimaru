@@ -36,8 +36,10 @@ public:
         std::vector<std::pair<Score, int>> gains;
         gains.reserve(n);
         for (int e = 0; e < n; ++e) gains.emplace_back(removal_gain(ctx, e), e);
-        std::sort(gains.begin(), gains.end(),
-                  [](const auto& a, const auto& b) { return a.first > b.first; });
+        // Equal gains keep the candidates' order: std::sort leaves it to the
+        // standard library, and one seed then gives another plan on another platform.
+        std::stable_sort(gains.begin(), gains.end(),
+                         [](const auto& a, const auto& b) { return a.first > b.first; });
         std::vector<int> set;
         set.reserve(ruin_count);
         while (static_cast<int>(set.size()) < ruin_count && !gains.empty()) {

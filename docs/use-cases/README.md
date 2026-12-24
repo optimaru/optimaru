@@ -190,6 +190,20 @@ widens them. A great deluge needs a step chosen for the instance: at (0, 0) it
 takes every move that keeps the score at or above the start's and never
 tightens.
 
+### The descent at the end
+
+Late acceptance gets better slowly and evenly, and the larger the problem, the longer it
+takes to converge. A time limit that comes first would return a solution that single
+moves can still improve. In 17 of the 24 use cases the search goes back to its best solution
+when a tenth of the time limit (or of the step limit) is left, and takes only moves that make
+nothing worse from there. A descent that stalls is kicked as any search is, and descends
+again from there. The routing use cases, employee scheduling and school timetabling
+do not (it was not measured there), nor do bin packing, box sizing and semiconductor
+scheduling, which search with rules of their own. A search in a later
+[stage](#late-acceptance-in-stages) has converged before and has no such end, and neither
+has another `acceptance.rule` or an `acceptance.late_acceptance_size` of your own: a length
+chosen for the time limit converges as the limit comes, and a descent would cut that short.
+
 ### Late acceptance in stages
 
 A late acceptance history is a trade: a short one converges fast, a long one
@@ -264,7 +278,8 @@ key nothing is sent.
   comes back; in vehicle routing, pickup and delivery, order picking, employee scheduling
   and school timetabling, whose compiled problem has no such model, pass the problem
   model to `solve` or a request to `solve_request`), a callback (`on_new_best`, employee
-  scheduling's `select`) and a non-finite number.
+  scheduling's `select`), a move library (`config.custom_moves.libraries`) and a non-finite
+  number.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
   always runs on this machine.
@@ -876,6 +891,10 @@ changing the construction, and adding a hard or soft cost (a component under
 docs). Each use case has `extending.md` next to its guide: one new constraint taken
 through that use case's own files in six steps, from a pick in Python to a
 constraint every solve scores by default, with the steps per second measured on the way.
+
+A move of your own also works in the installed package, in every use case, with nothing of optimaru built
+again: [Moves of your own in C++](../move-libraries.md) shows how, and lists what a move changes in each
+use case.
 
 ## How the extensions are built
 

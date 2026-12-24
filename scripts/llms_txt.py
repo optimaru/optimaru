@@ -161,6 +161,7 @@ def site_pages(root: Path, use_cases: list[str]) -> list[Page]:
         Page(("Home",), "index.md", "Docs"),
         Page(("How a solve runs, in the code",), "how-it-solves.md", "Docs"),
         Page(("Using optimaru from an AI assistant",), "ai-assistants.md", "Docs"),
+        Page(("Moves of your own in C++",), "move-libraries.md", "Docs"),
         Page(("Extending a use case",), "extending.md", "Contributing"),
         Page(("Extending, step by step",), "extending-step-by-step.md", "Contributing"),
         Page(("Modeling your own problem in Python",), "modeling.md", "Docs"),

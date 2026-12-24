@@ -13,6 +13,31 @@
 - **Models of your own: the penalty for what is left unassigned joins the engine's table of facts
   per entity and value** and no longer keeps a move from being previewed. The cost functions
   themselves still do: a model with one is searched as before.
+- **Moves of your own in C++, loaded into an installed optimaru.** `optimaru.moves.build("my_moves.cpp")`
+  compiles one C++ file with this machine's compiler, against the headers of the engine and of the use cases'
+  models, which the package now ships, and
+  `config.custom_moves.libraries = [...]` gives its moves a share of the steps
+  (`config.custom_moves.library_share`, one step in ten by default). It works with `solve` in every use case, in
+  every parallel start, and in a model of `optimaru.modeling`. `moves.load` takes a library built
+  before, for a machine without a compiler, and `moves.compile_flags` serves a build system of your own. Linux and
+  macOS; not Windows or the musl Linux wheels. A library built from other headers, or for another C++ standard
+  library, is refused with the difference named; so is a solve on the optimaru API with one, since the code is on
+  this machine. A C++ program puts libraries into `CustomMoveSettings::libraries`
+  (`move/custom/move_library.hpp`). Without a library every seeded solve is what it was. The guide is
+  [Moves of your own in C++](https://github.com/optimaru/optimaru/blob/main/docs/move-libraries.md).
+- **`full_assert` checks what a move promises, not only the score.** A use case's, a build's or a library's move that
+  leaves an entity without a value or an element out of every list, moves a pinned entity, changes the solution
+  before it returns `false`, does not undo exactly, makes another move than the one it priced, writes to the solution
+  without the editor, or proposes an index out of range now ends the solve with the move's name and what it did
+  (`move/custom/contract_check.hpp`). So does a repair of the caller's that does not put back all it got. Before, the
+  score agreed with the recompute and the solve returned the damaged plan, or crashed later. The `Score corruption`
+  error names the move as well when it shows in a step of one. A move that leaves entities out on purpose declares it:
+  `MoveOperator::may_unassign()`. A move library is checked in every solve, without `full_assert` too: all of it in
+  the first steps of each move, and in every step what it proposes and every index it writes. C++ code compiled with
+  `OPTIMARU_CHECK_WRITES` has the check of every write as well.
+- **A move on lists can be `propose()` alone.** `optimaru::ListBatchMove` (`move/custom/list_batch_move.hpp`) is
+  what `BatchMove` is for entities: the move names the lists that change and what each holds afterwards, and the
+  engine writes, scores and undoes it.
 - **School timetabling: a fixed block is the course's block, wherever it is in the week.**
   `fixed_slots` were pinned to a course's lessons in time order and the block was always the last
   `block_periods` of them. A three-period course with a double period fixed on Monday and its
@@ -36,6 +61,14 @@
   `optimaru/python/constraint_binding.hpp` has the helpers a binding uses (`solve_with_constraints`,
   and its halves `calculators_for` and `solve_starts`), and `Solver::solve(problem, calculator)` stays
   one start.
+- **A time limit that comes early leaves fewer simple improvements behind.** Late acceptance takes
+  longer to converge the larger the problem is, and a solve cut off before that returned a plan that
+  single moves could still improve. In 17 use cases the search now goes back to its best plan when a
+  tenth of the time or step limit is left, and takes nothing worse from there but a kick when it stalls
+  (`AcceptanceSettings::closing_descent` in C++, 0 = off, which a solver of your own keeps). A solve
+  with an `acceptance.late_acceptance_size` of its own searches as before, and so do the routing use
+  cases, employee scheduling, school timetabling, bin packing, box sizing and semiconductor
+  scheduling. A seeded solve that ends on its limit returns another plan than 0.21.0.
 - **Conference scheduling and food packaging search the same way with and without a list.** With one,
   conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
   restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
@@ -60,6 +93,22 @@
   `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
   freed memory in the use cases with moves of their own. It now reads the solution, as after one
   start.
+- **`enclosing_circle_radius_cost` no longer stalls the search.** In vehicle routing and pickup and
+  delivery the circle was built in route order, so the radius of the same stops differed by up to
+  1e-7 m from one order to another, and the local search took reordering a route for a gain. On some
+  plans one search step went on doing so for more than ten seconds: a plan of 32 visits and 400 steps
+  that took 14 s of CPU now takes 0.2 s. The radius of the same stops is now the same number in every
+  order, and the local search asks for an improvement above rounding noise (1e-9, or a relative 1e-14
+  for large scores) in every use case that visits elements in a sequence. A seeded solve can end on
+  another plan than in 0.21.0.
+- **One seed takes the same path on more platforms.** The worst ruin (`WorstRuin`) sorted its
+  candidates by gain alone, and in which order equal gains came was up to the C++ standard library,
+  so a seeded, step-limited solve could end on another plan on Linux than on macOS. Equal gains now
+  keep the candidates' order. A seeded solve in which gains tie can end on another plan than in
+  0.21.0. Where the last bit of a floating-point number decides, platforms can still differ.
+- **Employee scheduling: `worker_pairing_cost` with one worker as both `anchor` and `paired`.** The
+  search followed that worker's changes on one side only, so the score it kept drifted from the real
+  one.
 
 ## 0.21.0
 

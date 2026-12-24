@@ -17,6 +17,34 @@
 
 namespace optimaru {
 
+// Whether what is compiled here checks the writes of its moves: Editor then
+// refuses one out of range before anything is written, and a move that lists
+// its changes (BatchMove, ListBatchMove) answers for the list at every step, so
+// that a wrong index ends the solve with a message and not the process. A move
+// library is built with it (optimaru.moves.compile_flags); the engine is not,
+// so its own moves pay nothing for it. The two are different classes under one
+// name, which a library's hidden visibility keeps apart. A program sets it for
+// all of its files or for none.
+#if defined(OPTIMARU_CHECK_WRITES)
+inline constexpr bool kChecksWrites = true;
+#else
+inline constexpr bool kChecksWrites = false;
+#endif
+
+// Ends a solve whose moves are checked: the caller's move `name` (or its
+// repair: `kind`) did what none may (MoveOperator, move/custom/operators.hpp),
+// `what`.
+[[noreturn]] inline void broken_contract(const std::string& name, const std::string& what,
+                                         const char* kind = "move") {
+    throw std::logic_error(std::string("the ") + kind + " " + name + " broke its contract: it " +
+                           what);
+}
+// An index that is none, for `what`: "value 3 of 3 (numbered from 0)".
+inline std::string no_such(const char* what, int index, int count) {
+    return std::string(what) + " " + std::to_string(index) + " of " + std::to_string(count) +
+           " (numbered from 0)";
+}
+
 // ---------------------------------------------------------------------------
 // Editor
 // ---------------------------------------------------------------------------
@@ -49,8 +77,10 @@ public:
 
     // --- assignment shape ---
 
+    // `value` -1 unassigns.
     void assign(int entity_index, int value) {
-        ++work_;
+        if constexpr (kChecksWrites) check_assign(entity_index, value);
+        ++assigns_;
         objective_.before_assign(entity_index);
         Traits::assign(solution_, entity_index, value);
         objective_.after_assign(entity_index);
@@ -65,34 +95,53 @@ public:
     // --- sequence shape ---
 
     int remove(int list_index, int position) {
-        begin_list_edit(list_index);
+        if constexpr (kChecksWrites) check_position(list_index, position, 0);
+        open_list(list_index);
         int element = Traits::remove_element(solution_, list_index, position);
-        end_list_edit(list_index);
+        close_list(list_index);
         return element;
     }
 
     void insert(int list_index, int position, int element) {
-        begin_list_edit(list_index);
+        if constexpr (kChecksWrites) {
+            check_position(list_index, position, 1);
+            check_element(element);
+        }
+        open_list(list_index);
         Traits::insert_element(solution_, list_index, position, element);
-        end_list_edit(list_index);
+        close_list(list_index);
     }
 
+    // `last` included; `first` - 1 there is an empty segment, as of a list
+    // without elements.
     void reverse(int list_index, int first, int last) {
-        begin_list_edit(list_index);
+        if constexpr (kChecksWrites) {
+            const bool empty = last == first - 1;
+            check_position(list_index, first, empty ? 1 : 0);
+            if (!empty) check_position(list_index, last, 0);
+        }
+        open_list(list_index);
         Traits::reverse_segment(solution_, list_index, first, last);
-        end_list_edit(list_index);
+        close_list(list_index);
     }
 
     // Composite list mutations (e.g. a tail swap rebuilt in place) may bracket
     // their own Traits writes with this pair, so the objective still sees one
     // coherent change per list.
     void begin_list_edit(int list_index) {
-        ++work_;
-        objective_.before_list_edit(list_index);
+        if constexpr (kChecksWrites) check_list(list_index);
+        open_list(list_index);
     }
     void end_list_edit(int list_index) {
-        objective_.after_list_edit(list_index);
-        record_touched(list_index);
+        // Those writes did not pass through here: what they left is looked at
+        // before the objective reads it.
+        if constexpr (kChecksWrites) {
+            check_list(list_index);
+            for (int p = 0; p < Traits::list_size(solution_, list_index); ++p) {
+                check_element(Traits::element_at(solution_, list_index, p));
+            }
+        }
+        close_list(list_index);
     }
 
     // --- touched-list tracking ---
@@ -114,7 +163,11 @@ public:
         if (mode_ == ScoreChecks::Full) {
             rebuild();
             Score full = objective_.score();
-            if (!agree(incremental, full)) throw ScoreMismatchError(incremental, full);
+            if (!agree(incremental, full)) {
+                throw ScoreMismatchError(
+                        incremental, full,
+                        writer_ == nullptr ? "" : std::string(writer_kind_) + " " + writer_);
+            }
         }
         return incremental;
     }
@@ -130,16 +183,53 @@ public:
     // solution, every score asked and every preview (count_work). A count,
     // not a time, so it is the same on every run of a seed; the move selector
     // reads what a move cost from it.
-    std::uint64_t work() const { return work_; }
+    std::uint64_t work() const { return assigns_ + work_; }
+    // Of these, the entities assigned.
+    std::uint64_t assigns() const { return assigns_; }
     void count_work(std::uint64_t amount = 1) { work_ += amount; }
 
     Solution& solution() { return solution_; }
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
 
+    // The caller's move (or repair) that writes from here on, nullptr when it
+    // is done: a write out of range (kChecksWrites) and a score that does not
+    // agree with the solution (ScoreChecks::Full) are told with its name.
+    void written_by(const char* name, const char* kind = "move") {
+        writer_ = name;
+        writer_kind_ = kind;
+    }
+
 private:
-    void record_touched(int list_index) {
+    void open_list(int list_index) {
+        ++work_;
+        objective_.before_list_edit(list_index);
+    }
+    void close_list(int list_index) {
+        objective_.after_list_edit(list_index);
         if (track_touched_) touched_lists_.push_back(list_index);
+    }
+
+    // kChecksWrites only.
+    void check_index(const char* what, int index, int count, int first = 0) const {
+        if (index >= first && index < count) return;
+        broken_contract(writer_ == nullptr ? "(built in)" : writer_,
+                        "wrote " + no_such(what, index, count), writer_kind_);
+    }
+    void check_assign(int entity_index, int value) const {
+        check_index("entity", entity_index, Traits::entity_count(solution_));
+        check_index("value", value, Traits::value_count(solution_), -1);
+    }
+    void check_list(int list_index) const {
+        check_index("list", list_index, Traits::list_count(solution_));
+    }
+    void check_element(int element) const {
+        check_index("element", element, Traits::element_count(solution_));
+    }
+    // `past` 1: also the place after the last element.
+    void check_position(int list_index, int position, int past) const {
+        check_list(list_index);
+        check_index("position", position, Traits::list_size(solution_, list_index) + past);
     }
 
     Solution& solution_;
@@ -147,7 +237,10 @@ private:
     ScoreChecks mode_;
     double magnitude_ = 0.0;  // the largest Objective::soft_magnitude() seen; never lowered
     bool track_touched_ = false;
-    std::uint64_t work_ = 0;
+    const char* writer_ = nullptr;
+    const char* writer_kind_ = "move";
+    std::uint64_t assigns_ = 0;
+    std::uint64_t work_ = 0;  // everything else that counts as work
     std::vector<int> touched_lists_;
 };
 

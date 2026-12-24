@@ -11,8 +11,10 @@ dependencies), soft = +(selected value), a reward. The weights are the C++
 components' defaults (constraint_info()); the problem carries none.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     @property
@@ -196,16 +198,22 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+        """``config.custom_moves``: A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
         core_repack: bool
         """Re-decide a window of the value / weight order around the break item
         exactly, by dynamic programming over the weight (on by default): the
         exchanges at the capacity boundary that no single flip or swap reaches. It
         looks at the capacity only; the score judges everything else."""
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves)."""
+    """A step's move: this use case's own moves, each with an equal part of their share of steps (one part stays with the small moves); and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -235,7 +243,8 @@ class SolverConfig:
         late_acceptance_size: int
         """0 = auto: clamp(8 * item count, 400, 3200). The first stage's length: the search restarts with
         a doubled history when it stalls and the next stage fits in the budget. A solve that starts
-        from a given solution keeps this one length."""
+        from a given solution keeps this one length.
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

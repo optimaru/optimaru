@@ -23,6 +23,8 @@ to 6 significant digits (HALF_EVEN).
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, Literal, NamedTuple
 
+from optimaru.moves import MoveLibrary
+
 MEDIUM_SCALE: float
 
 class Score:
@@ -191,7 +193,7 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves)."""
+        """``config.custom_moves``: A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves); and your own in C++ (`libraries`)."""
 
         share: float
         """Share of the steps the built-in strategies leave that may draw TeamCountMove. The move
@@ -199,9 +201,15 @@ class SolverConfig:
         team_count: bool
         """Macro moves on the number of loaded teams (empty / revive a team), with or without
         `constraints=`. The only path across the medium-level team-count barrier, so default True."""
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves)."""
+    """A step's move: this use case's own move, on its weight's part of their share of steps (the rest stays with the small moves); and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""
@@ -226,7 +234,8 @@ class SolverConfig:
         """``config.acceptance``: Whether the candidate becomes the current solution."""
 
         late_acceptance_size: int
-        """0 = automatic: clamp(8 * assignments, 400, 3200)."""
+        """0 = automatic: clamp(8 * assignments, 400, 3200).
+        The automatic length ends on a descent, which takes the last tenth of the limit; one of your own does not."""
 
     acceptance: Acceptance
     """Whether the candidate becomes the current solution."""

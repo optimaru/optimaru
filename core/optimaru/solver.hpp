@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -29,10 +29,13 @@
 #include "optimaru/construct/construction_extension.hpp"
 #include "optimaru/solution/neighborhoods.hpp"
 #include "optimaru/accept/acceptors.hpp"
+#include "optimaru/accept/closing_descent.hpp"
 #include "optimaru/accept/history_stages.hpp"
 #include "optimaru/move/small/move_mix.hpp"
 #include "optimaru/move/move_table.hpp"
+#include "optimaru/move/custom/contract_check.hpp"
 #include "optimaru/move/custom/move_extension.hpp"
+#include "optimaru/move/custom/move_library.hpp"
 #include "optimaru/move/custom/operators.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair.hpp"
 #include "optimaru/move/strategies/ruin_recreate/recreate/repair_pool.hpp"
@@ -99,14 +102,9 @@ public:
     // strategy. `weight` is its part of CustomMoveSettings::share, against a
     // part of 1 for the small moves together: with one move of weight 1 and
     // a share of 1 it is drawn on half the steps the strategies leave.
-    // A custom move must keep every entity/element assigned.
+    // What a move promises is with MoveOperator (move/custom/operators.hpp).
     void add_move_operator(std::unique_ptr<MoveOperator<Solution>> op, double weight = 1.0) {
-        if (!std::isfinite(weight) || weight < 0.0) {
-            throw std::invalid_argument(std::string("the weight of the move ") + op->name() +
-                                        " must be a finite number, 0 or more");
-        }
-        move_operators_.push_back(std::move(op));
-        move_weights_.push_back(weight);
+        single_moves_.push_back({AddedMove<Solution>(std::move(op), weight), /*library=*/false});
     }
 
     // Register a ruin and a repair as one move of the caller's own
@@ -122,24 +120,15 @@ public:
     void add_ruin_recreate_move(std::string name, std::unique_ptr<RuinOperator<Solution>> ruin,
                                 std::unique_ptr<RepairOperator<Solution>> repair, RuinSize size,
                                 double weight = 1.0) {
-        if (!ruin || !repair) {
-            throw std::invalid_argument("the move " + name + " needs a ruin and a repair");
-        }
-        if (!std::isfinite(weight) || weight < 0.0) {
-            throw std::invalid_argument("the weight of the move " + name +
-                                        " must be a finite number, 0 or more");
-        }
-        if (size.by_mean ? !(std::isfinite(size.mean_count) && size.mean_count >= 1.0)
-                         : size.max_count < 1) {
-            throw std::invalid_argument("the ruin size of the move " + name + " must be 1 or more");
-        }
-        paired_moves_.push_back(
-                {std::move(name), std::move(ruin), std::move(repair), size, weight});
+        paired_moves_.push_back({AddedPair<Solution>(std::move(name), std::move(ruin),
+                                                     std::move(repair), size, weight),
+                                 /*library=*/false});
     }
 
     // Register a custom LNS ruin operator; it joins the built-in
     // random/related/worst ruins under the same adaptive selection.
     void add_ruin_operator(std::unique_ptr<RuinOperator<Solution>> op) {
+        if (!op) throw std::invalid_argument("add_ruin_operator needs a ruin");
         ruin_operators_.push_back(std::move(op));
     }
 
@@ -148,7 +137,8 @@ public:
     // and recreate of the search (destroy-repair move, iterated local search, stagnation kick) can
     // pair any ruin with it. Without one, the search draws nothing for the repair and is unchanged.
     void add_repair_operator(std::unique_ptr<RepairOperator<Solution>> op) {
-        repair_operators_.push_back(std::move(op));
+        if (!op) throw std::invalid_argument("add_repair_operator needs a repair");
+        repair_operators_.push_back({std::move(op), /*library=*/false});
     }
 
     // Replace the configured AcceptanceRule with a custom acceptor; called
@@ -204,6 +194,21 @@ public:
         }
         check_move_table(config_);  // before the problem is touched
         require_pinned_values<Traits>(solution);
+        // The moves of the caller's move libraries (move/custom/move_library.hpp),
+        // once per engine too. A library that failed is asked again by the next
+        // solve, which would otherwise run without its moves and not say so.
+        // They may keep a reference to the solution they were asked for.
+        const std::vector<const MoveLibrary*>& libraries = config_.custom_moves.libraries;
+        if (libraries_asked_ == 0) {
+            library_solution_ = &solution;
+        } else if (library_solution_ != &solution) {
+            throw std::logic_error(
+                    "the moves of this Solver's move libraries were made for the solution of its "
+                    "first solve: make another Solver to solve another one");
+        }
+        for (; libraries_asked_ < libraries.size(); ++libraries_asked_) {
+            add_library_moves(libraries[libraries_asked_], solution);
+        }
         Editor<Solution> editor(solution, objective, config_.run.score_checks);
         std::vector<std::unique_ptr<StopCriterion>> custom_stops;
         for (const auto& make : stop_criterion_factories_) custom_stops.push_back(make());
@@ -274,9 +279,10 @@ public:
     // Note: registered custom operators are per-Solver (possibly stateful) and
     // are not copied to the starts (add_move_operator, add_ruin_recreate_move,
     // add_ruin_operator, add_repair_operator: a pair registered on this solver
-    // is not used by the starts). A build's move extensions are
-    // (move/custom/move_extension.hpp): every start's solver adds them in its own
-    // solve(). The acceptor factory
+    // is not used by the starts). A build's move extensions
+    // (move/custom/move_extension.hpp) and the move libraries of the settings
+    // (move/custom/move_library.hpp) are: every start's solver adds their moves in
+    // its own solve(). The acceptor factory
     // (set_acceptor_factory) IS shared: every start calls it for an acceptor
     // of its own, so it must be safe to call concurrently. So is the
     // construction (set_construction): every start runs its own copy at the
@@ -287,6 +293,7 @@ public:
     template <typename ObjectiveFactory>
     Score solve_multistart(Solution& solution, ObjectiveFactory&& make_objective) {
         check_move_table(config_);  // before the copies and the objectives
+        check_move_libraries<Solution>(config_.custom_moves);
         require_pinned_values<Traits>(solution);
         const int starts = std::max(1, config_.run.parallel_starts);
         if (starts == 1) {
@@ -362,21 +369,26 @@ public:
     }
 
 private:
+    // A move of the caller's; `library`: added by a move library, whose moves
+    // have a share of the steps of their own (move/move_table.hpp).
+    struct SingleMove {
+        AddedMove<Solution> move;
+        bool library;
+    };
+    struct PairedMove {
+        AddedPair<Solution> pair;
+        bool library;
+    };
+
     Settings config_;
     bool extension_moves_added_ = false;
+    std::size_t libraries_asked_ = 0;  // how many of the move libraries have added their moves
+    const Solution* library_solution_ = nullptr;  // and for which solution; compared, never read
     Neighborhoods nearby_;
-    std::vector<std::unique_ptr<MoveOperator<Solution>>> move_operators_;
-    std::vector<double> move_weights_;  // one per move operator
-    std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
-    std::vector<std::unique_ptr<RepairOperator<Solution>>> repair_operators_;
-    struct PairedMove {
-        std::string name;
-        std::unique_ptr<RuinOperator<Solution>> ruin;
-        std::unique_ptr<RepairOperator<Solution>> repair;
-        RuinSize size;
-        double weight;
-    };
+    std::vector<SingleMove> single_moves_;  // add_move_operator
     std::vector<PairedMove> paired_moves_;  // add_ruin_recreate_move
+    std::vector<std::unique_ptr<RuinOperator<Solution>>> ruin_operators_;
+    std::vector<CustomRepair<Solution>> repair_operators_;
     std::function<std::unique_ptr<Acceptor>(const Score&)> acceptor_factory_;
     ConstructionFn<Solution> construction_;
     std::vector<std::function<std::unique_ptr<StopCriterion>()>> stop_criterion_factories_;
@@ -384,6 +396,15 @@ private:
     std::shared_ptr<std::atomic<bool>> stop_requested_ = std::make_shared<std::atomic<bool>>(false);
     // Run-scoped stop of one multi-start start (null outside solve_multistart).
     std::shared_ptr<std::atomic<bool>> run_stop_;
+
+    // What `library` has to add for this engine and `solution`.
+    void add_library_moves(const MoveLibrary* library, const Solution& solution) {
+        LibraryMoves<Solution> added = library_moves(library, solution);
+        for (auto& move : added.moves_) single_moves_.push_back({std::move(move), true});
+        for (auto& pair : added.pairs_) paired_moves_.push_back({std::move(pair), true});
+        for (auto& ruin : added.ruins_) ruin_operators_.push_back(std::move(ruin));
+        for (auto& repair : added.repairs_) repair_operators_.push_back({std::move(repair), true});
+    }
 
     // The search: construction has run, `editor` holds its solution. Leaves
     // the best solution found in place and returns its score.
@@ -427,14 +448,14 @@ private:
         // The step's move table: every small move, every strategy and every
         // move of the caller an entry of its own.
         std::vector<UseCaseMove<Solution>> use_case_moves;
-        for (std::size_t i = 0; i < move_operators_.size(); ++i) {
-            use_case_moves.push_back({move_operators_[i].get(), move_weights_[i]});
+        for (const auto& [move, library] : single_moves_) {
+            use_case_moves.push_back({move.op.get(), move.weight, library});
         }
         std::vector<std::unique_ptr<PairedRuinRecreateMove<Solution>>> paired;
-        for (PairedMove& pair : paired_moves_) {
+        for (const auto& [pair, library] : paired_moves_) {
             paired.push_back(std::make_unique<PairedRuinRecreateMove<Solution>>(
                     pair.name, index, repair, *pair.ruin, *pair.repair, pair.size));
-            use_case_moves.push_back({paired.back().get(), pair.weight});
+            use_case_moves.push_back({paired.back().get(), pair.weight, library});
         }
         MoveTable<Solution> table(config_, strategies.shares(), use_case_moves,
                                   MoveMixSampler<Solution>::kinds(config_.moves, solution));
@@ -460,6 +481,9 @@ private:
         // avoids constructing and destroying a std::vector on every built-in
         // move, which is the hot path for all use cases.
         std::vector<int> custom_entities;
+        // What a move of the caller promises: under ScoreChecks::Full, and for
+        // the first steps of each move of a library.
+        MoveContractCheck<Solution> contract(editor);
         std::int64_t step = 0;
         std::int64_t steps_since_best_or_lns = 0;
         // The strategies that evaluate thousands of candidates inside one
@@ -489,9 +513,17 @@ private:
         // Late acceptance in stages of growing history
         // (AcceptanceSettings::history_growth).
         HistoryStages stages(config_, acceptor_factory_ != nullptr, current_score, stop.progress());
+        ClosingDescent closing(config_.acceptance, acceptor_factory_ != nullptr);
+        // The acceptor of a search that starts over from a solution of that score.
+        const auto fresh_acceptor = [&](const Score& score) -> std::unique_ptr<Acceptor> {
+            if (closing.descending()) return std::make_unique<HillClimbing>();
+            return stages.enabled() ? stages.acceptor(score) : new_acceptor(score);
+        };
 
         // How it solves, 3: the stop condition, at the head of every step.
         while (!stop.should_stop(step, best_score, force_time_check)) {
+            // The steps on which should_stop() has just read the clock.
+            const bool time_checked = force_time_check || (step & 63) == 0;
             force_time_check = false;
 #ifdef OPTIMARU_EXT_RUN
             // At the head of a step the extension may hand the search a
@@ -509,8 +541,7 @@ private:
                     if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
                     current_score = editor.score();
                     best_score = current_score;
-                    acceptor = stages.enabled() ? stages.acceptor(current_score)
-                                                : new_acceptor(current_score);
+                    acceptor = fresh_acceptor(current_score);
                     stop.on_improvement(step);
                     stages.on_new_best(stop.progress());
                     steps_since_best_or_lns = 0;
@@ -521,6 +552,18 @@ private:
                 force_time_check = true;
             }
 #endif
+            // The descent at the end (AcceptanceSettings::closing_descent).
+            if (time_checked && !stages.in_later_stage() && closing.starts(stop.progress())) {
+                if (current_score < best_score) {
+                    Snapshot::restore(editor, best);
+                    // restore() writes past the editor's list hooks.
+                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
+                    current_score = editor.score();
+                }
+                acceptor = fresh_acceptor(current_score);
+                steps_since_best_or_lns = 0;
+                lns_trigger = trigger.unimproved_step_trigger;
+            }
             std::int64_t patience = std::max(lns_trigger, 8 * ema_best_gap);
             // A stage has converged only when a whole history has gone by
             // without an improving move.
@@ -541,9 +584,9 @@ private:
                 // the following small moves re-polish the kicked solution
                 // instead of instantly rejecting it (best is snapshotted, so
                 // a bad kick can never worsen the returned solution).
-                // (In stages: with the history of the stage the search is in.)
-                acceptor = stages.enabled() ? stages.acceptor(current_score)
-                                            : new_acceptor(current_score);
+                // (In stages: with the history of the stage the search is in; in the
+                // closing descent, one that takes nothing worse.)
+                acceptor = fresh_acceptor(current_score);
                 steps_since_best_or_lns = 0;
                 lns_trigger = std::min(lns_trigger * 2, lns_trigger_cap);
             } else if (stalled && stages.enabled()) {
@@ -583,11 +626,16 @@ private:
                     previewed = moves.sample(editor, rng, move, candidate_score, entry.kind);
                     entity_count = move.entity_count;
                 } else {
-                    if (custom) editor.track_touched_lists();
+                    if (custom) {
+                        editor.track_touched_lists();
+                        editor.written_by(op->name());
+                        contract.before_apply(*op, entry_index, entry.library);
+                    }
                     custom_entities.clear();
                     applied = op->apply(operator_context, rng, custom_entities);
+                    if (applied) previewed = op->previewed(candidate_score);
+                    if (custom) contract.after_apply(applied, previewed);
                     if (applied) {
-                        previewed = op->previewed(candidate_score);
                         if (!previewed) candidate_score = editor.score();
                         entities = custom_entities.data();
                         entity_count = static_cast<int>(custom_entities.size());
@@ -602,6 +650,7 @@ private:
                         // touched) and the small move starts from a fresh one.
                         editor.end_trial(false);
                         editor.begin_trial();
+                        editor.written_by(nullptr);
                         op = nullptr;
                         learns = false;
                         applied = true;
@@ -635,6 +684,7 @@ private:
                                 moves.apply_previewed(editor, move);
                             } else {
                                 op->apply_previewed(operator_context);
+                                if (custom) contract.after_apply_previewed(candidate_score);
                             }
                         }
                     } else if (!previewed) {  // a previewed move was never applied
@@ -643,6 +693,7 @@ private:
                             moves.undo(editor, move);
                         } else {
                             op->undo_last(operator_context);
+                            if (custom) contract.after_undo();
                         }
                     }
                     if (!(accepted && previewed)) editor.end_trial(accepted);
@@ -657,6 +708,7 @@ private:
                         for (int l : editor.touched_lists()) index.reindex(solution, l);
                     }
                     editor.untrack_touched_lists();
+                    editor.written_by(nullptr);  // the engine's own from here on, a kick's first
                 }
                 // Built-in strategies and caller-provided operators may scan
                 // a neighbourhood or run a repair. Do not defer the clock
