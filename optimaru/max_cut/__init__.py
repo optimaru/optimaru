@@ -186,7 +186,7 @@ def solve(
     ``config`` becomes the base settings (None = engine defaults: 30 s budget, ALNS on).
     Explicit keyword arguments override config. A zero time budget
     (``time_limit_seconds=0``) returns the start partition unchanged, scored;
-    ``SolverConfig.step_count_limit = N`` bounds the search to N steps (0 = no step
+    ``config.stop.step_limit = N`` bounds the search to N steps (0 = no step
     limit). ``stop_at_first_feasible`` stops as soon as hard 0 is reached.
     ``on_new_best(step, score)`` is called on every new best solution.
 
