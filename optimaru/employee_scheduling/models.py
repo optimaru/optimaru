@@ -120,8 +120,10 @@ __all__ = [
 class WorkerModel(StrictModel):
     """One person who can be assigned to shifts."""
 
-    id: str
-    skills: list[str] = Field(default_factory=list)
+    id: str = Field(description="Id of the worker, unique in the problem.")
+    skills: list[str] = Field(
+        default_factory=list, description="The skills the worker has; a shift's `required_skill` is one of them."
+    )
     unavailable_dates: list[int] = Field(default_factory=list, description="day indices")
     undesired_dates: list[int] = Field(default_factory=list, description="day indices")
     desired_dates: list[int] = Field(default_factory=list, description="day indices")
@@ -134,11 +136,13 @@ class WorkerModel(StrictModel):
 class ShiftModel(StrictModel):
     """One shift to be covered by exactly one worker."""
 
-    id: str
+    id: str = Field(description="Id of the shift, unique in the problem.")
     start: int = Field(ge=0, description="minutes from day 0 00:00; day 0 is the first day, history included")
     end: int = Field(description="minutes from day 0 00:00, after `start`")
-    location: str = ""
-    required_skill: str = ""
+    location: str = Field(
+        default="", description="Where the shift is, or any other label: the constraints about locations compare it."
+    )
+    required_skill: str = Field(default="", description="The skill the worker needs; empty is none.")
     worker: str | None = Field(
         default=None,
         description=(
@@ -477,8 +481,8 @@ class SchedulingInput(BaseModel):
     # construction goes through the same validators as the constructor.
     model_config = ConfigDict(extra="forbid", validate_assignment=True, validate_by_name=True, validate_by_alias=True)
 
-    workers: list[WorkerModel]
-    shifts: list[ShiftModel]
+    workers: list[WorkerModel] = Field(description="The people who can work.")
+    shifts: list[ShiftModel] = Field(description="The shifts to cover, each by one worker.")
     # Constraint specs or their JSON form; a constraint may repeat (each entry is its
     # own instance), and the list may not be empty.
     constraints: list[ConstraintModel] = Field(
@@ -557,7 +561,7 @@ class ScheduleRequest(SolveRequest):
     was built with, so change ``request.settings``, not the object that was passed in.
     """
 
-    model_input: SchedulingInput
+    model_input: SchedulingInput = Field(description="The problem to solve.")
     settings: SolverSettings = Field(default_factory=SolverSettings)
 
     @model_validator(mode="after")
@@ -594,11 +598,11 @@ class ScheduleRequest(SolveRequest):
 
 
 class ShiftAssignmentModel(BaseModel):
-    shift_id: str
-    start: int
-    end: int
-    location: str = ""
-    required_skill: str = ""
+    shift_id: str = Field(description="Id of the shift.")
+    start: int = Field(description="The shift's start, in minutes from day 0 00:00.")
+    end: int = Field(description="The shift's end, in minutes from day 0 00:00.")
+    location: str = Field(default="", description="The shift's location.")
+    required_skill: str = Field(default="", description="The skill the shift needs; empty is none.")
 
 
 class ConstraintTotal(BaseModel):
@@ -608,21 +612,24 @@ class ConstraintTotal(BaseModel):
     of a parametrized constraint apart (``"Shift coverage[Skill A 1..inf]"``; empty
     for a constraint without one)."""
 
-    name: str
-    label: str = ""
-    cost: float
-    level: Literal["hard", "medium", "soft"] = "soft"
-    is_hard: bool
+    name: str = Field(description="The constraint's name.")
+    label: str = Field(
+        default="",
+        description="Tells the instances of one constraint apart; empty for a constraint without parameters.",
+    )
+    cost: float = Field(description="Its weighted cost in the schedule: positive is a penalty, negative a reward.")
+    level: Literal["hard", "medium", "soft"] = Field(default="soft", description="The score level it counts on.")
+    is_hard: bool = Field(description="Whether `level` is hard.")
 
 
 class ScheduleSolution(BaseModel):
     model_config = ConfigDict(validate_by_name=True, validate_by_alias=True)
 
-    schedule: dict[str, list[ShiftAssignmentModel]]  # worker id -> assignments
-    unassigned: list[str] = Field(default_factory=list)  # shift ids
-    score_hard: int
-    score_soft: float
-    feasible: bool
+    schedule: dict[str, list[ShiftAssignmentModel]] = Field(description="Worker id -> the shifts they work.")
+    unassigned: list[str] = Field(default_factory=list, description="Ids of the shifts nobody works.")
+    score_hard: int = Field(description="The hard score, 0 when no hard constraint is broken and negative otherwise.")
+    score_soft: float = Field(description="The soft score, the higher the better.")
+    feasible: bool = Field(description="Whether no hard constraint is broken.")
     constraint_totals: list[ConstraintTotal] = Field(
         default_factory=list,
         validation_alias=AliasChoices("constraint_totals", "rule_totals"),

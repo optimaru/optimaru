@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Every field of the problem and result models of vehicle routing, employee scheduling, school
+  timetabling, meeting scheduling and knapsack says what it means**: its unit, what 0 or None
+  stands for, and which fields no solve reads. The parameters of employee scheduling's
+  constraints are still to come. The texts are in the models' JSON schemas, so an editor, the MCP
+  server and the API document show them. Nothing else about the models changes.
+
 ## 0.21.0
 
 `solve()` takes the pydantic problem in every use case. Vehicle routing and pickup and delivery say

@@ -123,8 +123,8 @@ class BreakModel(StrictModel):
 
 
 class VehicleModel(StrictModel):
-    id: str
-    capacity: int = Field(ge=0)
+    id: str = Field(description="Id of the vehicle, unique in the problem.")
+    capacity: int = Field(ge=0, description="The most it carries, in the unit of the visits' `demand`.")
     start_depot: str = Field(description="Id of the depot the route starts at.")
     end_depot: str | None = Field(
         default=None,
@@ -138,14 +138,27 @@ class VehicleModel(StrictModel):
         default=DEFAULT_PROFILE,
         description="Name of the travel profile in `RoutingInput.profiles` the vehicle drives on.",
     )
-    departure_time: int = 0  # seconds from day start
-    max_travel_time: int = Field(default=0, ge=0)
-    max_route_duration: int = Field(default=0, ge=0)
-    max_end_time: int = Field(default=0, ge=0)
-    max_stops: int = Field(default=0, ge=0)
-    min_load_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
-    fixed_cost: float = Field(default=0.0, ge=0.0)
-    max_route_radius_meters: float = Field(default=0.0, ge=0.0)
+    departure_time: int = Field(default=0, description="When it leaves its start depot, in seconds from the day start.")
+    max_travel_time: int = Field(default=0, ge=0, description="Most seconds of driving on its route; 0 is no limit.")
+    max_route_duration: int = Field(
+        default=0, ge=0, description="Most seconds from departure to the end of its route; 0 is no limit."
+    )
+    max_end_time: int = Field(
+        default=0, ge=0, description="When its route has to be over, in seconds from the day start; 0 is no limit."
+    )
+    max_stops: int = Field(
+        default=0, ge=0, description="Most visits on its route, reload stops not counted; 0 is no limit."
+    )
+    min_load_ratio: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="The share of `capacity` its load should reach when it is used; 0 is no target.",
+    )
+    fixed_cost: float = Field(default=0.0, ge=0.0, description="What using it at all costs (`vehicle_fixed_cost`).")
+    max_route_radius_meters: float = Field(
+        default=0.0, ge=0.0, description="How far from the start depot its visits may be, in meters; 0 is no limit."
+    )
     unit_distance_cost: float = Field(
         default=1.0,
         ge=0.0,
@@ -208,14 +221,29 @@ class VehicleModel(StrictModel):
 
 
 class VisitModel(StrictModel):
-    id: str
-    location: tuple[float, float]
-    demand: int = Field(default=1, ge=0)
-    min_start_time: int = 0
-    max_end_time: int = 24 * 3600
-    service_duration: int = Field(default=0, ge=0)
-    name: str | None = None
-    unassigned_penalty_minutes: int = Field(default=-1, ge=-1)
+    id: str = Field(description="Id of the visit, unique in the problem.")
+    location: tuple[float, float] = Field(description="Latitude and longitude.")
+    demand: int = Field(default=1, ge=0, description="What the visit takes of the vehicle's `capacity`.")
+    min_start_time: int = Field(
+        default=0,
+        description=(
+            "The earliest the service starts, in seconds from the day start. A vehicle that comes before waits."
+        ),
+    )
+    max_end_time: int = Field(
+        default=24 * 3600, description="When the service has to be over, in seconds from the day start."
+    )
+    service_duration: int = Field(default=0, ge=0, description="How long the service takes, in seconds.")
+    name: str | None = Field(default=None, description="A name for people to read; no solve reads it.")
+    unassigned_penalty_minutes: int = Field(
+        default=-1,
+        ge=-1,
+        description=(
+            "What leaving the visit out costs (`unassigned_visits_cost`); 0 is nothing. -1 (the default) is "
+            "`service_duration` in whole minutes, so a visit of less than a minute then costs nothing to "
+            "leave out."
+        ),
+    )
     group: str | None = Field(
         default=None,
         description=(
@@ -322,9 +350,9 @@ class VisitModel(StrictModel):
 
 
 class RoutingInput(StrictModel):
-    depots: list[DepotModel]
-    vehicles: list[VehicleModel]
-    visits: list[VisitModel]
+    depots: list[DepotModel] = Field(description="The places where routes start and end.")
+    vehicles: list[VehicleModel] = Field(description="The fleet.")
+    visits: list[VisitModel] = Field(description="The places to serve.")
     profiles: dict[str, TravelProfile] = Field(
         default_factory=dict,
         description=(
@@ -417,13 +445,17 @@ class RoutingInput(StrictModel):
 class RoutePlanRequest(SolveRequest):
     """The routing problem with the settings of one solve (see `SolveRequest` for those)."""
 
-    model_input: RoutingInput
+    model_input: RoutingInput = Field(description="The problem to solve.")
 
 
 class VisitStop(StrictModel):
-    visit_id: str
-    arrival_time: int  # seconds from day start
-    demand: int
+    visit_id: str = Field(description="Id of the visit.")
+    arrival_time: int = Field(
+        description=(
+            "When the vehicle gets there, in seconds from the day start. Before the visit's window opens it waits."
+        )
+    )
+    demand: int = Field(description="The visit's demand.")
 
 
 class BreakStop(StrictModel):
@@ -431,7 +463,7 @@ class BreakStop(StrictModel):
 
     break_index: int = Field(description="Which of the vehicle's `breaks` (index in its list).")
     start_time: int = Field(description="When the break starts, in seconds from the day start.")
-    duration: int
+    duration: int = Field(description="How long the break takes, in seconds.")
     position: int = Field(
         description=(
             "How many of the route's visits come before the break: it is taken between visit "
@@ -448,27 +480,40 @@ class VehicleMetrics(StrictModel):
     order and arrival times with the vehicle's travel profile.
     """
 
-    stops: int = 0  # visits served, reload stops not counted
-    trips: int = 0  # the trips that serve at least one visit; 0 for an idle vehicle
-    load: int = 0  # total demand carried
-    driving_seconds: int = 0
-    driving_meters: int = 0
-    departure_time: int
-    end_time: int  # departure from the last stop, plus the leg to the end depot if there is one
-    route_duration_seconds: int = 0  # end_time - departure_time
-    waiting_seconds: int = 0  # idle time spent before a visit's window opens, breaks taken there excluded
-    service_seconds: int = 0
-    break_seconds: int = 0  # the breaks the route takes
+    stops: int = Field(default=0, description="Visits served, reload stops not counted.")
+    trips: int = Field(default=0, description="The trips that serve at least one visit; 0 for an idle vehicle.")
+    load: int = Field(default=0, description="The summed demand of its visits.")
+    driving_seconds: int = Field(default=0, description="Seconds of driving, the way to the end depot included.")
+    driving_meters: int = Field(default=0, description="Meters driven, the way to the end depot included.")
+    departure_time: int = Field(description="The vehicle's `departure_time`.")
+    end_time: int = Field(
+        description=(
+            "When the route ends, in seconds from the day start: at the end depot, or at the last visit of "
+            "an open route."
+        )
+    )
+    route_duration_seconds: int = Field(default=0, description="Seconds from `departure_time` to `end_time`.")
+    waiting_seconds: int = Field(
+        default=0, description="Seconds spent waiting for visits' windows to open, breaks taken meanwhile not counted."
+    )
+    service_seconds: int = Field(default=0, description="Seconds of service.")
+    break_seconds: int = Field(default=0, description="Seconds of the breaks the route takes.")
 
 
 class RouteSolution(StrictModel):
-    routes: dict[str, list[VisitStop]]  # vehicle id -> ordered stops
-    unassigned: list[str] = Field(default_factory=list)  # visit ids; unused reload stops are not listed
-    score: str
-    feasible: bool
-    total_driving_seconds: int
-    total_driving_meters: int = 0
-    vehicle_metrics: dict[str, VehicleMetrics] = Field(default_factory=dict)
+    routes: dict[str, list[VisitStop]] = Field(description="Vehicle id -> its stops, in order.")
+    unassigned: list[str] = Field(
+        default_factory=list, description="Ids of the visits left out; unused reload stops are not listed."
+    )
+    score: str = Field(
+        description="The score as text, such as `0hard/0medium/-966soft`; the higher the better, hard first."
+    )
+    feasible: bool = Field(description="Whether no hard constraint is broken.")
+    total_driving_seconds: int = Field(description="Seconds of driving of all vehicles.")
+    total_driving_meters: int = Field(default=0, description="Meters driven by all vehicles.")
+    vehicle_metrics: dict[str, VehicleMetrics] = Field(
+        default_factory=dict, description="Vehicle id -> figures of its route."
+    )
     breaks: dict[str, list[BreakStop]] = Field(
         default_factory=dict,
         description="Vehicle id -> the breaks its route takes, in order; vehicles that take none are left out.",
