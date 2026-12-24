@@ -258,7 +258,8 @@ an API key, both functions run locally.
   comes back; in vehicle routing, pickup and delivery, order picking, employee scheduling
   and school timetabling, whose compiled problem has no such model, pass the problem
   model to `solve` or a request to `solve_request`), a callback (`on_new_best`, employee
-  scheduling's `select`) and a non-finite number.
+  scheduling's `select`), a move library (`config.custom_moves.libraries`) and a non-finite
+  number.
 - The setting moves `solve` and `solve_request`. The compiled `Solver` class
   (`Solver(config).solve(problem)`, `solve_with_constraints`) is the engine itself and
   always runs on this machine.
@@ -340,12 +341,16 @@ alone and takes a constraint from the easiest way to write it to the fastest, th
 | 5, 6 | a constraint across units (`GlobalConstraint`), then O(1) per change | |
 | 7, 8 | the built-in moves' weights, then a `MoveOperator` of your own | |
 
+A move also goes into an installed optimaru, with nothing built but the move: one C++ file, which
+`optimaru.moves.build("my_moves.cpp")` compiles and loads and `config.custom_moves.libraries` puts into a
+solve. [Moves of your own in C++](docs/move-libraries.md) is the guide.
+
 Then, in a real use case:
 
 | To add | You write | Guide |
 | --- | --- | --- |
 | A constraint (hard, medium or soft cost) | one `<Subject>Cost` component in `optimaru/<use case>/cpp/<ns>/score/constraint/`, a line in `defaultConstraints()`, a spec class in a file of its own in `_constraints/`, listed in `constraints.py` | [Adding a cost](docs/extending.md#adding-a-cost) |
-| A move | one `MoveOperator` with `apply()` and `undo_last()`, or a `BatchMove` with `propose()` alone for a move that only gives entities new values, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
+| A move | one `MoveOperator` with `apply()` and `undo_last()`, or a `BatchMove` (on lists a `ListBatchMove`) with `propose()` alone for a move that only says what changes, registered with `add_move_operator()` in the use case's `solver.cpp` | [Adding a move](docs/extending.md#adding-a-move) |
 | A rule of a common shape: overlapping pairs on a resource over time, runs in a row, an uneven load, several rules over one projection | the rule's own cost on an engine helper that keeps the counts: `UnitLoads`, `OccupancyGrid`, `RunRows`, `unfairnessFromAggregates`, `ContextGlobalConstraint` | [The component](docs/extending.md#2-the-component) |
 | A ruin operator or a construction heuristic | a `RuinOperator` (alone, or paired with one repair as a move by `add_ruin_recreate_move()`), or a difficulty order / domain constructor | [A ruin instead of a move](docs/extending.md#a-ruin-instead-of-a-move), [A ruin and a repair as one move](docs/extending.md#a-ruin-and-a-repair-as-one-move), [Construction instead of search](docs/extending.md#construction-instead-of-search) |
 
@@ -448,12 +453,16 @@ cmake -B build && cmake --build build -j && ctest --test-dir build   # engine + 
   ends a running solve from another thread.
 - **Custom operators**: implement `MoveOperator` / `RuinOperator`
   (`move/custom/operators.hpp`), `BatchMove` (`move/custom/batch_move.hpp`: a move that is a
-  list of entities and their new values) or `RepairOperator` (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
+  list of entities and their new values), `ListBatchMove` (`move/custom/list_batch_move.hpp`:
+  lists and their new contents) or `RepairOperator`
+  (`move/strategies/ruin_recreate/recreate/repair_pool.hpp`) and register them
   with `Solver::add_move_operator` / `add_ruin_operator` / `add_repair_operator`, or pair one
   ruin with one repair as a move with `add_ruin_recreate_move`;
   `set_acceptor_factory` swaps the acceptor; `ConstructionExtension`
   (`construct/construction_extension.hpp`) adds constructions that
-  `config.construction.portfolio` tries across the starts. (Simulated
+  `config.construction.portfolio` tries across the starts. A move library
+  (`move/custom/move_library.hpp`) holds moves, ruins and repairs that are built apart and loaded
+  into a running program, in `CustomMoveSettings::libraries`. (Simulated
   annealing needs none for its starting temperature: with
   `start_temperature_fraction` the engine sizes it from the start's soft level.)
 
@@ -473,6 +482,10 @@ optimaru/                          the Python package (pip install optimaru)
 ├── _solve.py                      the steps the use cases' solve() functions share
 ├── _models.py                     what the use cases' pydantic models share
 ├── _api.py                        solving on the optimaru API: the key, the request, the job
+├── moves.py                       move libraries: moves of the caller's own in C++, built and
+│                                  loaded into an installed optimaru
+├── _native.py, _headers.py        compiling and loading a C++ file; the headers it is compiled
+│                                  against and their id
 ├── modeling/                      a problem of your own in Python (not a use case):
 │                                  __init__.py, _engine.pyi and cpp/ (bindings.cpp and the
 │                                  header-only modeling/ it compiles into optimaru.modeling._engine)
@@ -493,6 +506,7 @@ tests/                             mirrors the package
 ├── test_constraint.py             the constraint-spec base
 ├── test_enterprise_constraints.py the Enterprise constraints: declared, sent, refused here
 ├── test_api.py                    solving on the optimaru API, against a local stand-in
+├── test_moves.py                  move libraries, for every solution type; moves/ holds their C++
 ├── modeling/                      the modeling layer, and two use cases rebuilt with it
 └── <use case>/                    pytest suite; cpp/ holds the C++ tests
 docs/                              the documentation site (mkdocs.yml): how a
@@ -501,7 +515,8 @@ docs/                              the documentation site (mkdocs.yml): how a
                                    (docs/use-cases/<slug>/), the PyPI page
 CONTRIBUTING.md                    setup, adding a constraint or a move, PR rules
 examples/                          one Jupyter notebook per use case; extending/,
-                                   the step-by-step constraint and move example
+                                   the step-by-step constraint and move example;
+                                   moves/, two move libraries
 benchmarks/<slug>/                 the same problems against OR-Tools (CP-SAT,
                                    or the Routing solver for VRP); competing
                                    solvers live only here. cpp/ holds the use
@@ -577,8 +592,15 @@ core/optimaru/
 │   ├── custom/                   the use case's own moves: operators.hpp, the
 │   │                             plugin points (MoveOperator / RuinOperator),
 │   │                             batch_move.hpp, a move that is a list of
-│   │                             entities and their new values,
-│   │                             and move_extension.hpp, moves a build adds
+│   │                             entities and their new values, and
+│   │                             list_batch_move.hpp, one that is lists and
+│   │                             their new contents,
+│   │                             move_extension.hpp, moves a build adds,
+│   │                             move_library.hpp, moves built apart and
+│   │                             loaded, and contract_check.hpp, what a
+│   │                             caller's move promises, checked in every step
+│   │                             under ScoreChecks::Full and in the first
+│   │                             ones of a library's
 │   └── small/                    the ordinary small moves, one file each:
 │                                 change, swap, relocate, element swap, 2-opt,
 │                                 Or-opt, 2-opt*, CROSS-exchange; list_move, the

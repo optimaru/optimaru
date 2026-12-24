@@ -21,7 +21,7 @@ one solve under the names of ``solve``'s keywords (`SolveRequest`).
 import math
 from typing import Any
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from ._config import GROUPS, set_nested
 from ._solve import FIRST_FEASIBLE_LIMIT
@@ -37,6 +37,7 @@ __all__ = [
     "StrictModel",
     "apply_solver_parameters",
     "entities_by_id",
+    "move_libraries_of",
     "require_same_order",
     "solution_dict",
     "solve_model_request",
@@ -263,6 +264,9 @@ class SolveRequest(StrictModel):
         default_factory=dict,
         description='Further SolverConfig settings by group, such as {"stop": {"step_limit": 1000}}.',
     )
+    # What no field can say of the config that `solve_as_request` made the request from: its move
+    # libraries (optimaru.moves), which are code of this process, and their share. In no JSON and no schema.
+    _move_libraries: dict[str, Any] = PrivateAttr(default_factory=dict)
 
     def model_copy(self, *, update=None, deep: bool = False):
         """`BaseModel.model_copy`, with the earlier field names in ``update`` read as the new ones.
@@ -296,6 +300,13 @@ class SolveRequest(StrictModel):
     @num_workers.setter
     def num_workers(self, value: int) -> None:
         self.parallel_solver_count = value
+
+
+def move_libraries_of(request) -> dict[str, Any]:
+    """The ``custom_moves`` settings that a request carries besides its fields (`solve_as_request`):
+    ``libraries`` and ``library_share``, or none."""
+    # A request pickled by a version that had no such attribute comes back without private attributes.
+    return (getattr(request, "__pydantic_private__", None) or {}).get("_move_libraries", {})
 
 
 def request_settings(
@@ -391,6 +402,11 @@ def solve_as_request(solve_request, request_of, problem, *, constraints=None, co
     Returns what ``solve_request`` returns, its response model; ``problem`` is not changed.
     """
     request = request_of(problem, request_settings(config, **settings))
+    if config is not None and config.custom_moves.libraries:
+        request._move_libraries = {
+            "libraries": config.custom_moves.libraries,
+            "library_share": config.custom_moves.library_share,
+        }
     return solve_request(request, constraints=constraints)
 
 

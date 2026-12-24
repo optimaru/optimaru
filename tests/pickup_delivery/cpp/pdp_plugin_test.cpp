@@ -28,6 +28,7 @@
 //       radius included): previews == applied score under ScoreChecks::Full, a
 //       ScoreChecks::Full solve, and after a 20000-step solve plan.score == a fresh
 //       recompute == the last (incremental) on_new_best report
+//   (o) the enclosing radius does not depend on the order of the stops
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -49,6 +50,7 @@
 #include "optimaru/solution/editor.hpp"
 #include "optimaru/testing/preview_parity.hpp"
 #include "optimaru/testing/check.hpp"
+#include "optimaru/utils/random.hpp"
 
 using namespace pdp;
 
@@ -1352,6 +1354,29 @@ void verifyProfileRequests() {
     std::printf("\n");
 }
 
+// -------------------------------------------------------------------------
+// (o) The enclosing radius of the same stops is the same number in every order.
+// -------------------------------------------------------------------------
+void verifyRadiusIgnoresTheOrder() {
+    std::printf("== (o) The enclosing radius of the same stops ==\n");
+    const EnclosingCircleRadiusCost radius;
+    int reordered = 0;
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        PdpRoutePlan plan = buildRandomInstance(6, 1, seed);
+        std::mt19937_64 rng(seed);
+        randomizeRoutes(plan, rng, /*poolRate=*/0.0);
+        std::vector<int> order = plan.vehicles[0].nodeIndices;
+        const double before = radius.cost(plan, 0, order);
+        for (int i = 0; i < 50; ++i) {
+            optimaru::random_shuffle(order.begin(), order.end(), rng);
+            if (radius.cost(plan, 0, order) != before) ++reordered;
+        }
+    }
+    check(reordered == 0, "the same radius in every order (" + std::to_string(reordered) +
+                                  " of 1000 orders differ)");
+    std::printf("\n");
+}
+
 int main() {
     verifyAssemblyParity();
     verifyIncremental();
@@ -1368,6 +1393,7 @@ int main() {
     verifyRepeatsAndOffsets();
     verifyNegativeThresholds();
     verifyProfileRequests();
+    verifyRadiusIgnoresTheOrder();
 
     if (failures == 0) {
         std::printf("All pickup-delivery constraint checks PASSED.\n");

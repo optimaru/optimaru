@@ -25,9 +25,11 @@ folds below hard and the soft level packs soft1 above soft2:
 see cpp/ta/model/domain.hpp for the exact rules).
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from typing import Any, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     """Four-level score, [1]hard/[3]soft. hard 0 == feasible (unassigned is soft0).
@@ -153,7 +155,7 @@ def calculate_score(solution: TaskAssigningSolution) -> Score:
     stores solution.score)."""
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
+    """The solver settings, by stage of the solve: ``stop``, ``perturbation``, ``custom_moves``, ``moves``, ``acceptance``, ``ruin_recreate``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -163,6 +165,7 @@ class SolverConfig:
         *,
         stop: dict[str, object] | None = None,
         perturbation: dict[str, object] | None = None,
+        custom_moves: dict[str, object] | None = None,
         moves: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
         ruin_recreate: dict[str, object] | None = None,
@@ -220,6 +223,19 @@ class SolverConfig:
 
     perturbation: Perturbation
     """When a stalled search is kicked, and the kick: a large ruin & recreate taken whatever it scores."""
+
+    class CustomMoves:
+        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
+
+    custom_moves: CustomMoves
+    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

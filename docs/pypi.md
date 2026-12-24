@@ -278,6 +278,22 @@ starts with `config.construction.portfolio = "rotate"` (start *i* uses construct
 or `"best"` (every start keeps the best); the default, `"off"`, leaves the solve as it is
 ([extending guide](https://github.com/optimaru/optimaru/blob/main/docs/extending.md#constructions-of-your-own)).
 
+## Moves of your own
+
+A search step that makes sense in your problem alone can be written in C++, in one file, and loaded
+into the installed package. It runs inside the solver, with no Python in the loop:
+
+```python
+from optimaru import knapsack, moves
+
+config = knapsack.SolverConfig()
+config.custom_moves.libraries = [moves.build("my_moves.cpp")]
+solution = knapsack.solve(problem, config=config)
+```
+
+It needs a C++17 compiler, on Linux or macOS. The
+[guide](https://github.com/optimaru/optimaru/blob/main/docs/move-libraries.md) has two moves to start from.
+
 ## Links
 
 - Website: <https://optimaru.com>

@@ -16,7 +16,7 @@ from pydantic import Field, model_validator
 
 from .. import _api, _routing
 from .._constraint import ParameterUse, is_set
-from .._models import SolveRequest, StrictModel, apply_solver_parameters
+from .._models import SolveRequest, StrictModel, apply_solver_parameters, move_libraries_of
 from .._routing import (
     DEFAULT_PROFILE,
     MISSING_TRAVEL_VALUE,
@@ -548,6 +548,7 @@ def solve_request(request: PdpRequest, *, constraints=None) -> PdpSolution:
     config.run.parallel_solver_count = request.parallel_solver_count
     config.run.full_assert = request.full_assert
     apply_solver_parameters(config, request.solver_parameters)
+    config.custom_moves = move_libraries_of(request)
     if request.stop_at_first_feasible:
         # Hard 0: -(2**63) on medium/soft is "no floor" (the engine compares hard only).
         config.stop.target_score = (0, -(2**63), -(2**63))

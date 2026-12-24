@@ -30,6 +30,7 @@ public:
     explicit UnassignMove(const DecomposedCalculator& calculator) : calculator_(calculator) {}
 
     const char* name() const override { return "unassign"; }
+    bool may_unassign() const override { return true; }
 
     bool propose(const Timetable& table, std::mt19937_64& rng,
                  std::vector<optimaru::EntityChange>& changes) override {

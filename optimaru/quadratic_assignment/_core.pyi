@@ -13,8 +13,10 @@ location + demand above location capacities), soft = -(direct assignment cost
 (constraint_info()); the problem carries none.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, ClassVar, Literal, NamedTuple
+
+from optimaru.moves import MoveLibrary
 
 class Score:
     @property
@@ -131,7 +133,7 @@ class AcceptorType:
     def value(self) -> int: ...
 
 class SolverConfig:
-    """The solver settings, by stage of the solve: ``stop``, ``acceptance``, ``run``.
+    """The solver settings, by stage of the solve: ``stop``, ``custom_moves``, ``acceptance``, ``run``.
 
     Read and write a setting as ``config.<group>.<name>``, or give whole groups when making it:
     ``SolverConfig(stop={"time_limit_seconds": 10})``. See `optimaru._config`."""
@@ -140,6 +142,7 @@ class SolverConfig:
         self,
         *,
         stop: dict[str, object] | None = None,
+        custom_moves: dict[str, object] | None = None,
         acceptance: dict[str, object] | None = None,
         run: dict[str, object] | None = None,
     ) -> None: ...
@@ -182,6 +185,19 @@ class SolverConfig:
 
     stop: Stop
     """When the search stops: the first limit reached."""
+
+    class CustomMoves:
+        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+
+        libraries: Sequence[MoveLibrary]
+        """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
+        return. None by default. See docs/move-libraries.md."""
+        library_share: float
+        """The part of all steps, 0 to 1, that the libraries' moves take together (0.1); the
+        other moves share the rest as they would without a library."""
+
+    custom_moves: CustomMoves
+    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
 
     class Acceptance:
         """``config.acceptance``: Whether the candidate becomes the current solution."""

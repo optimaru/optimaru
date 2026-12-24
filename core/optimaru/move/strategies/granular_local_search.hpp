@@ -29,7 +29,8 @@ namespace optimaru {
 // element u and every nearby v, the handful of moves that reconnect u next to
 // v — relocate (before/after), swap, 2-opt within a list, 2-opt* across lists,
 // Or-opt segments and small CROSS exchanges — plus the relocation of u into an
-// empty list. The first improving move is applied and the search goes on
+// empty list. The first improving move (by more than rounding noise:
+// `improves` in score.hpp) is applied and the search goes on
 // until no element has one left ("don't look bits": an element is only
 // re-examined after one of the lists it touches has changed).
 //
@@ -205,7 +206,7 @@ private:
         const int su = Traits::list_size(solution, lu);
 
         auto try_move = [&](const ListMove& m) {
-            if (evaluate(editor, m) > current) {
+            if (improves(evaluate(editor, m), current)) {
                 if (mark_near_) {
                     copy_list(editor.solution(), m.l1, before1_);
                     if (m.l2 != m.l1) copy_list(editor.solution(), m.l2, before2_);

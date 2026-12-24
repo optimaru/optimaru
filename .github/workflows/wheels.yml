@@ -136,6 +136,43 @@ jobs:
           name: wheels-${{ matrix.os }}-${{ matrix.python }}${{ startsWith(matrix.os, 'ubuntu') && format('-{0}', matrix.libc) || '' }}
           path: wheelhouse/*.whl
 
+  # A move library (docs/move-libraries.md) is compiled on the user's machine and loaded by an
+  # extension that was compiled somewhere else, by another compiler. So this takes the wheels as they are
+  # published, on a machine that did not build them. Not for musl Linux and Windows, where move
+  # libraries are not supported yet.
+  move-libraries:
+    needs: [version, wheels]
+    if: needs.version.outputs.build == 'true'
+    name: move library (${{ matrix.wheels }}, ${{ matrix.compiler }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, wheels: ubuntu-latest-cp314-manylinux, compiler: g++ }
+          - { os: ubuntu-latest, wheels: ubuntu-latest-cp314-manylinux, compiler: clang++ }
+          - { os: ubuntu-24.04-arm, wheels: ubuntu-24.04-arm-cp314-manylinux, compiler: g++ }
+          - { os: macos-latest, wheels: macos-latest-cp314, compiler: c++ }
+          - { os: macos-15-intel, wheels: macos-15-intel-cp314, compiler: c++ }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wheels-${{ matrix.wheels }}
+          path: dist
+
+      - name: Build a move library against the wheel and solve with it
+        env:
+          CXX: ${{ matrix.compiler }}
+        run: |
+          python -m pip install dist/*.whl
+          python scripts/check_move_library.py
+
   sdist:
     needs: version
     if: needs.version.outputs.build == 'true'
@@ -164,7 +201,7 @@ jobs:
   publish:
     name: publish v${{ needs.version.outputs.version }}
     if: needs.version.outputs.release == 'true'
-    needs: [version, wheels, sdist]
+    needs: [version, wheels, move-libraries, sdist]
     runs-on: ubuntu-latest
     # Must match the environment registered as the trusted publisher on PyPI.
     environment:
