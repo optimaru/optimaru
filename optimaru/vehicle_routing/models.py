@@ -232,7 +232,7 @@ class VisitModel(StrictModel):
         default=0,
         description=(
             "The earliest the service starts, in seconds from the day start. A vehicle that comes before waits. "
-            "Leave it at 0 when `time_windows` is given."
+            "Must stay 0 when `time_windows` is given."
         ),
     )
     max_end_time: int = Field(
@@ -240,7 +240,7 @@ class VisitModel(StrictModel):
         description=(
             "The latest that arrival + `service_duration` may be, in seconds from the day start "
             "(`max_end_time_cost`); a wait for `min_start_time` is not counted. "
-            "Leave it at 86400 when `time_windows` is given."
+            "Must stay 86400 when `time_windows` is given."
         ),
     )
     service_duration: int = Field(default=0, ge=0, description="How long the service takes, in seconds.")
@@ -500,7 +500,7 @@ class VehicleMetrics(StrictModel):
         description=(
             "When the route ends, in seconds from the day start: the arrival at the end depot or, on an open "
             "route, the departure from the last visit, after its service and any break taken there. The "
-            "`departure_time` of a vehicle that serves nothing."
+            "`departure_time` of a vehicle with an empty route."
         )
     )
     route_duration_seconds: int = Field(default=0, description="Seconds from `departure_time` to `end_time`.")

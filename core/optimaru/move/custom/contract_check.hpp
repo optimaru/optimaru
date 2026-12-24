@@ -104,7 +104,10 @@ public:
         require_whole();
         // The incremental score, as the preview's is, and not counted as work of the move.
         const Score made = editor_.objective().score();
-        if (!scores_agree(previewed, made)) {
+        // The size of the costs is asked only when they seem to differ: this check also runs
+        // without ScoreChecks::Full, where the editor does not keep it.
+        if (!editor_.agree(previewed, made) &&
+            !scores_agree(previewed, made, editor_.objective().soft_magnitude())) {
             broken("previewed the score " + previewed.str() + " and made a move that scores " +
                    made.str());
         }

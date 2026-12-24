@@ -2,11 +2,17 @@
 
 ## Unreleased
 
-- **Every field of the problem and result models of vehicle routing, employee scheduling, school
-  timetabling, meeting scheduling and knapsack says what it means**: its unit, what 0 or None
-  stands for, and which fields no solve reads. The parameters of employee scheduling's
-  constraints are still to come. The texts are in the models' JSON schemas, so an editor, the MCP
-  server and the API document show them. Nothing else about the models changes.
+- **`full_assert` no longer calls a correct model corrupt over a rounding residue.** Fractional
+  medium costs that cancel (200.1 and -200.1) leave about 1e-14, which is 1e-5 of the soft level,
+  and next to a total near 0 the check took that for a wrong score. It now allows for the size of
+  the costs that were added, not only of their total. Solves are unchanged.
+- **Bed allocation: a stay without a bed in the reference of `DisruptionCost` never counts**, also
+  when the reference is a compiled `BedPlan`, where "no bed" is a value of its own: giving such a
+  stay a bed cost 1, and leaving it without one was rewarded. References given as a model or a dict
+  were read right. In the engine `SolutionTraits` may name that value (`unassigned_value`).
+- **Models of your own: the penalty for what is left unassigned joins the engine's table of facts
+  per entity and value** and no longer keeps a move from being previewed. The cost functions
+  themselves still do: a model with one is searched as before.
 - **Moves of your own in C++, loaded into an installed optimaru.** `optimaru.moves.build("my_moves.cpp")`
   compiles one C++ file with this machine's compiler, against the headers of the engine and of the use cases'
   models, which the package now ships, and
@@ -103,6 +109,11 @@
 - **Employee scheduling: `worker_pairing_cost` with one worker as both `anchor` and `paired`.** The
   search followed that worker's changes on one side only, so the score it kept drifted from the real
   one.
+- **Every field of the problem and result models of vehicle routing, employee scheduling, school
+  timetabling, meeting scheduling and knapsack says what it means**: its unit, what 0 or None
+  stands for, and which fields no solve reads. The parameters of employee scheduling's
+  constraints are still to come. The texts are in the models' JSON schemas, so an editor, the MCP
+  server and the API document show them. Nothing else about the models changes.
 
 ## 0.21.0
 

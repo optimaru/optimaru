@@ -4,6 +4,7 @@
 #ifndef OPTIMARU_SOLUTION_EDITOR_HPP
 #define OPTIMARU_SOLUTION_EDITOR_HPP
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
@@ -67,7 +68,12 @@ public:
     }
 
     // Rebuild everything the objective computes from the decision variables.
-    void rebuild() { objective_.rebuild(solution_); }
+    void rebuild() {
+        objective_.rebuild(solution_);
+        if (mode_ == ScoreChecks::Full) {
+            magnitude_ = std::max(magnitude_, objective_.soft_magnitude());
+        }
+    }
 
     // --- assignment shape ---
 
@@ -157,13 +163,20 @@ public:
         if (mode_ == ScoreChecks::Full) {
             rebuild();
             Score full = objective_.score();
-            if (!scores_agree(incremental, full)) {
+            if (!agree(incremental, full)) {
                 throw ScoreMismatchError(
                         incremental, full,
                         writer_ == nullptr ? "" : std::string(writer_kind_) + " " + writer_);
             }
         }
         return incremental;
+    }
+
+    // scores_agree() for this editor's solution, under ScoreChecks::Full. A
+    // change starts from the sums of the solution before it, so the largest
+    // contributions seen so far count.
+    bool agree(const Score& incremental, const Score& full) const {
+        return scores_agree(incremental, full, magnitude_);
     }
 
     // How much has been done through this editor: one for every write to the
@@ -222,6 +235,7 @@ private:
     Solution& solution_;
     Objective<Solution>& objective_;
     ScoreChecks mode_;
+    double magnitude_ = 0.0;  // the largest Objective::soft_magnitude() seen; never lowered
     bool track_touched_ = false;
     const char* writer_ = nullptr;
     const char* writer_kind_ = "move";
