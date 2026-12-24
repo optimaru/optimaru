@@ -4,8 +4,9 @@
 
 `solve()` takes the pydantic problem in every use case. Vehicle routing and pickup and delivery say
 what kept a visit or a request out of the plan (`unassigned_reasons`). Employee scheduling searches
-faster on large rosters and with constraints scoped to some shifts, and with too few people for the
-shifts it can leave one empty instead of breaking a hard rule.
+faster on large rosters and with constraints scoped to some shifts, and with
+`custom_moves.employee_unassign` on and `unassigned_shifts_cost` soft it can leave a shift empty
+instead of breaking a hard rule when there are too few people.
 
 Some problems that were solved before are refused now, with a `ValueError` that names the list and
 the id: two items of one list with the same id in a problem of any use case, two employees of one
