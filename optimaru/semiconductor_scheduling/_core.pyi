@@ -380,8 +380,7 @@ class SolverConfig:
 
         random_seed: int
         parallel_solver_count: int
-        """Independent starts, one thread each (seed + i); the strictly best wins. The
-        constraints path runs one start."""
+        """Independent starts, one thread each (seed + i); the strictly best wins."""
         full_assert: bool
         on_new_best: Callable[[int, Score], None] | None
 
@@ -397,7 +396,7 @@ class Solver:
     def __init__(self, config: SolverConfig = ...) -> None: ...
     def solve(self, schedule: SemiconductorSchedule) -> None: ...
     def solve_with_constraints(self, schedule: SemiconductorSchedule, constraints: Iterable[Any] | None = ...) -> None:
-        """The same search scored by a caller-chosen constraint set (single start); the
+        """The same search scored by a caller-chosen constraint set; the
         list replaces the defaults, None keeps them. A name may be picked several times:
         each pick is its own instance with its own knobs (its level included), and the
         instances add up. There is no medium level: level="medium" raises ValueError."""

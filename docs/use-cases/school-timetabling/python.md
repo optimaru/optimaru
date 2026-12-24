@@ -238,8 +238,6 @@ Rules:
   component default 1, cheap enough to drop a lesson to save one gap. Do not
   use `stop_at_first_feasible` with this assembly: a solution that drops
   everything is hard 0 too and the search would stop there.
-- A solve with `constraints=` is single-start (`parallel_solver_count` is ignored; a
-  caller-owned calculator cannot be cloned).
 
 ## Names and weights
 

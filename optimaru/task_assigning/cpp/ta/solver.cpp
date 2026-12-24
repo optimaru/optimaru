@@ -122,6 +122,7 @@ void Solver::solve(TaskAssigningSolution& solution,
             };
         }
         auto engine = optimaru::Solver<TaskAssigningSolution>(std::move(engineConfig));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(solution, calculator);
     }
 

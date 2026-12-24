@@ -122,6 +122,8 @@ public:
     void solve(BinPackingProblem& problem,
                optimaru::DecomposedObjective<BinPackingProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

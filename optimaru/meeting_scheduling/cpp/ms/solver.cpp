@@ -149,7 +149,8 @@ void Solver::solve(MeetingSchedule& schedule,
         // Single-start: the caller-owned calculator cannot be cloned, so the
         // multi-start workers would have nothing to score with.
         runEngine(config_, schedule, 1,
-                  [&schedule, &calculator](optimaru::Solver<MeetingSchedule>& engine) {
+                  [this, &schedule, &calculator](optimaru::Solver<MeetingSchedule>& engine) {
+                      if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
                       engine.solve(schedule, calculator);
                   });
     }

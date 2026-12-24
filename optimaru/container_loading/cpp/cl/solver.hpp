@@ -131,6 +131,8 @@ public:
     void solve(ContainerLoadingProblem& problem,
                optimaru::DecomposedObjective<ContainerLoadingProblem>& calculator);
 
+    const Config& config() const { return config_; }
+
 private:
     Config config_;
 };

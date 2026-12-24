@@ -26,11 +26,7 @@ NOT_GREEDY = {"L1": ("op2", ["b3", "a1", "b2"]), "L2": ("op1", ["a3", "b1", "a2"
 
 
 def no_search() -> fp.SolverConfig:
-    """Stops right after construction: any score clears this floor.
-
-    A zero time limit would not do: the default solve then returns before
-    construction, which is what `test_a_zero_time_limit_skips_construction` shows.
-    """
+    """Stops right after construction: any score clears this floor."""
     config = fp.SolverConfig()
     config.stop.target_score = (-(10**15), -1e18)
     return config
@@ -117,15 +113,14 @@ def test_a_partial_seed_keeps_its_part_and_fills_the_rest(constraints):
     assert [name for name in solution["L1"][1] if name in ("b3", "a1")] == ["b3", "a1"]
 
 
-def test_a_zero_time_limit_skips_construction():
-    """The default solve checks its deadline first, so nothing places the left-out jobs."""
+@pytest.mark.parametrize("constraints", PATHS)
+def test_a_zero_time_limit_still_constructs(constraints):
     seeded = with_initial_solution(problem(), seed_of({"L1": ("op1", ["b3", "a1"]), "L2": ("op2", [])}))
 
-    assert lines_of(solve(seeded, seconds=0))["L1"][1] == ["b3", "a1"]
-    assert lines_of(solve(seeded, seconds=0))["L2"][1] == []
-    # The constraints path has no such check: construction runs before its first deadline test.
-    filled = lines_of(solve(seeded, constraints=get_constraints(), seconds=0))
+    filled = lines_of(solve(seeded, constraints=constraints(), seconds=0))
+
     assert sorted(filled["L1"][1] + filled["L2"][1]) == JOBS
+    assert [name for name in filled["L1"][1] if name in ("b3", "a1")] == ["b3", "a1"]
 
 
 def test_the_seed_replaces_what_the_problem_had():
@@ -139,28 +134,23 @@ def test_the_seed_replaces_what_the_problem_had():
 SHARED = {"L1": ("op1", ["a1", "b1", "a3"]), "L2": ("op1", ["a2", "b2", "b3"])}  # both clean at once, one operator
 
 
-def test_the_default_solve_reassigns_a_conflicting_operator_even_without_search():
+@pytest.mark.parametrize("constraints", PATHS)
+@pytest.mark.parametrize("without_time", [{"config": no_search()}, {"seconds": 0}], ids=["no search", "no time"])
+def test_a_solve_reassigns_a_conflicting_operator_even_without_search(constraints, without_time):
     seeded = with_initial_solution(problem(), seed_of(SHARED))
 
-    solution = lines_of(solve(seeded, config=no_search()))
+    solution = lines_of(solve(seeded, constraints=constraints(), **without_time))
 
     assert {line: jobs for line, (_, jobs) in solution.items()} == {line: jobs for line, (_, jobs) in SHARED.items()}
     assert {operator for operator, _ in solution.values()} == {"op1", "op2"}
 
 
-def test_the_default_solve_also_reassigns_it_with_no_time():
+def test_a_list_without_the_conflict_keeps_the_operators():
+    """Nothing scores the operators then, so the ones the plan came with stay."""
     seeded = with_initial_solution(problem(), seed_of(SHARED))
+    picks = [pick for pick in get_constraints() if pick.name != "operator_cleaning_conflict_cost"]
 
-    assert {operator for operator, _ in lines_of(solve(seeded, seconds=0)).values()} == {"op1", "op2"}
-
-
-def test_the_constraints_solve_keeps_a_conflicting_operator():
-    seeded = with_initial_solution(problem(), seed_of(SHARED))
-
-    solution = solve(seeded, constraints=get_constraints(), config=no_search())
-
-    assert lines_of(solution) == SHARED
-    assert solution.score_hard < 0  # the conflict is scored, not repaired
+    assert lines_of(solve(seeded, constraints=picks, config=no_search())) == SHARED
 
 
 def pinned_problem() -> PackagingScheduleModel:

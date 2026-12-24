@@ -73,6 +73,7 @@ void Solver::solve(FlightCrewSchedule& schedule,
         // Single-start: the caller-owned calculator cannot be cloned, so the
         // multi-start factory would have nothing to hand its extra workers.
         auto engine = optimaru::Solver<FlightCrewSchedule>(buildEngineConfig(config_, schedule, 1));
+        if (config_.stop_flag) engine.share_stop_flag(config_.stop_flag);
         engine.solve(schedule, calculator);
     }
 

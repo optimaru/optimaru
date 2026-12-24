@@ -209,17 +209,14 @@ PYBIND11_MODULE(_core, m) {
                  py::call_guard<py::gil_scoped_release>())
             // Same solve, scored by a caller-chosen constraint set (see
             // optimaru.bin_packing.constraints). The picks replace the defaults; None
-            // keeps them. Single start (parallel_solver_count is ignored). A
-            // name may be picked several times: every pick is its own instance
-            // (a fresh copy of the default component) with its own knobs.
+            // keeps them. A name may be picked several times: every pick is its
+            // own instance (a fresh copy of the default component) with its own
+            // knobs.
             .def(
                     "solve_with_constraints",
                     [](Solver& solver, BinPackingProblem& problem, const py::object& constraints) {
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
-                        py::gil_scoped_release release;
-                        solver.solve(problem, calculator);
+                        opy::solve_with_constraints(
+                                solver, problem, [] { return defaultConstraints(); }, constraints);
                     },
                     py::arg("problem"), py::arg("constraints") = py::none());
 

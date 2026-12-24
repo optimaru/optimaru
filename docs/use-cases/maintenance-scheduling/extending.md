@@ -35,7 +35,7 @@ kept current move by move.
 | --- | --- | --- |
 | Constraints | the six, at their defaults | the ones you list, with your knobs |
 | Steps per second | 5.24 million | 5.70 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 | Guided moves | `selection.window_value_probability`, `selection.hot_job_probability` | none |
 
 The speeds are the benchmark's `large` instance (48 jobs, 5 crews, 80 start dates),
