@@ -147,7 +147,9 @@ public:
         double library_share = library_parts > 0.0 ? settings.custom_moves.library_share : 0.0;
         library_share = library_share > 0.0 ? std::min(library_share, 1.0) : 0.0;  // NaN too: none
         // What every other entry keeps of its share: all of it, to the bit,
-        // without a library.
+        // without a library. At a library share of 1 none of them is drawn; the
+        // small move that takes a step from a move that found nothing still is,
+        // since it does not come from the table.
         const double kept = 1.0 - library_share;
         double small_part[2] = {rest, rest};
         std::vector<double> use_case_share[2];  // 0 for a library's move

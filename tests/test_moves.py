@@ -615,13 +615,24 @@ def test_the_cache_is_this_user_s_alone(tmp_path, monkeypatch):
     assert list(cache.resolve().rglob("*")) == [library.parent, library]  # nothing else is left there
     shared = tmp_path / "shared"
     shared.mkdir()
-    shared.chmod(0o777)
     monkeypatch.setenv(_native.CACHE_VARIABLE, str(shared))
-    with pytest.raises(PermissionError, match="can be written by any"):
-        _native.compile_library(source, [])
+    for mode in (0o777, 0o770, 0o702):
+        shared.chmod(mode)
+        with pytest.raises(PermissionError, match="can be written by others"):
+            _native.compile_library(source, [])
     monkeypatch.setenv(_native.CACHE_VARIABLE, str(source / "under a file"))
     with pytest.raises(OSError, match=r"no place to keep a compiled library .*: name a directory in \$OPTIMARU_NATIVE"):
         _native.compile_library(source, [])
+
+
+def test_an_entry_of_the_cache_that_lost_its_library_is_filled_again(tmp_path):
+    source = tiny_library(tmp_path)
+    library = _native.compile_library(source, [])
+    for beside in ([], ["a file of the system's"]):
+        library.unlink()
+        for name in beside:
+            (library.parent / name).touch()
+        assert _native.compile_library(source, []) == library and library.is_file()
 
 
 # --- loading --------------------------------------------------------------------------------------

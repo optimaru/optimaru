@@ -130,9 +130,10 @@ def compile_library(
             try:
                 made.rename(library.parent)  # whole, and never over one that is there
             except OSError:
+                # Another process was faster, and may have loaded its own already. Or something took the
+                # library out of the cache and left what lay beside it.
                 if not library.exists():
-                    raise
-                # Another process was faster, and may have loaded its own already.
+                    os.replace(made / library.name, library)
     if output is not None:
         _copy(library, output.expanduser().absolute())
     _entries.add(library)
@@ -220,10 +221,10 @@ def _cache() -> Path:
         ) from error
     directory = directory.resolve()
     status = directory.stat()
-    if status.st_uid != os.geteuid() or status.st_mode & 0o002:
+    if status.st_uid != os.geteuid() or status.st_mode & 0o022:
         raise PermissionError(
-            f"{directory} belongs to another user or can be written by any, and the libraries in it are run: "
-            f"name a directory of your own in ${CACHE_VARIABLE}"
+            f"{directory} belongs to another user or can be written by others, and the libraries in it are run: "
+            f"let only yourself write there (chmod go-w), or name a directory of your own in ${CACHE_VARIABLE}"
         )
     return directory
 

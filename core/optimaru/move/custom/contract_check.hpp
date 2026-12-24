@@ -96,7 +96,8 @@ public:
     void after_apply_previewed(const Score& previewed) {
         if (!active_) return;
         require_whole();
-        const Score made = editor_.objective().score();  // not counted as work of the move
+        // The incremental score, as the preview's is, and not counted as work of the move.
+        const Score made = editor_.objective().score();
         if (!scores_agree(previewed, made)) {
             broken("previewed the score " + previewed.str() + " and made a move that scores " +
                    made.str());

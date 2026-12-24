@@ -476,7 +476,8 @@ settings.custom_moves.libraries.push_back(library());
 Program and library have to come from the same headers
 ([`move_library.hpp`](../core/optimaru/move/custom/move_library.hpp)), and the library is compiled with
 `-DOPTIMARU_CHECK_WRITES` for the checks of every write. A `Solver` asks a library for its moves once, for
-the first problem it solves, and they may keep references to that one: another problem gets another `Solver`.
+the first problem it solves, and they may keep references to that one. Never give the same `Solver` another
+problem: the moves would read the first one, which may be gone.
 
 Moves that live in the build itself are registered without a library:
 [Adding a move](extending.md#adding-a-move) for a use case's own,
