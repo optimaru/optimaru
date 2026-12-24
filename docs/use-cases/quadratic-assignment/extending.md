@@ -39,7 +39,7 @@ Every solve searches on an assembly of components, one per constraint, in
 | Assembly | the default one, `defaultConstraints()`: the five, at their defaults | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 4.23 million | 4.25 million with the five defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the five written out by hand. `qap_plugin_test` checks that it and the
 default assembly give the same score and every constraint the same raw total on 500 random

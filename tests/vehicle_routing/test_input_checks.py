@@ -171,6 +171,22 @@ def test_unassigned_reasons_names_the_hard_constraint_in_the_way():
     assert vrp.unassigned_reasons(plan) == {}
 
 
+def test_unassigned_reasons_says_how_to_build_the_plan_when_given_a_model():
+    from optimaru.vehicle_routing import models
+
+    problem = models.RoutingInput(
+        depots=[models.DepotModel(id="depot", location=(37.5, 127.0))],
+        vehicles=[models.VehicleModel(id="V", capacity=1, start_depot="depot")],
+        visits=[models.VisitModel(id="heavy", location=(37.5, 127.01), demand=2, max_end_time=DAY)],
+    )
+    solution = vrp.solve(problem, config=_steps())
+    for model in (problem, solution):
+        with pytest.raises(TypeError, match=rf"not a {type(model).__name__}: .*to_plan"):
+            vrp.unassigned_reasons(model)
+    request = vrp.with_initial_solution(models.RoutePlanRequest(model_input=problem), solution)
+    assert vrp.unassigned_reasons(models.to_plan(request.model_input)) == {"heavy": ["vehicle_capacity_cost"]}
+
+
 def test_unassigned_reasons_tells_no_place_at_all_from_nothing_in_the_way():
     locations = [vrp.Location(37.5, 127.0), vrp.Location(37.5, 127.01)]
     plan = vrp.VehicleRoutePlan("plan", locations, [], [vrp.Visit("a", "a", 1, 1, 0, DAY, 0)])

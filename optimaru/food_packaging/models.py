@@ -263,15 +263,12 @@ def with_initial_solution(
 
     Jobs in no line are placed by construction, which may also leave them in the
     unassigned pool when that scores best. A solution that assigns every job is
-    the exact starting point of the job lists, with two limits on the default
-    solve (`fp.solve` without `constraints=`):
+    the exact starting point of the job lists.
 
-    - The operators are not fixed. `improve_operator_assignment` runs after the
-      search even with no time to search, and moves a seeded operator whenever
-      that strictly cuts the cleaning conflict. The `constraints=` solve never
-      moves one.
-    - A time limit of 1 ms or less returns before construction, so jobs left out
-      stay unassigned. Give it any longer limit to have them placed.
+    The operators are not fixed. `improve_operator_assignment` runs after the
+    search even with no time to search, and moves a seeded operator whenever
+    that strictly cuts the cleaning conflict (with `constraints=`, when the
+    schedule then scores better on those picks).
 
     Pinned jobs stay problem facts: a line in `solution` must start with the
     pinned jobs it has in `problem`, and no other pinned job may appear. Raises

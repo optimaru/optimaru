@@ -1,11 +1,14 @@
 """Demo solve checks: the demo instance reaches feasible with a consistent
 assignment, and pinned jobs and the unassigned pool are respected."""
 
+import functools
 import time
 
 import pytest
 
 import optimaru.food_packaging as fp
+from optimaru._solve import solve_clock
+from optimaru.food_packaging.constraints import get_constraints
 
 
 def test_demo_data_shape():
@@ -114,6 +117,74 @@ def test_solver_config_roundtrip():
     schedule = fp.generate_demo_data(line_count=2, job_count=8)
     fp.solve(schedule, config=config)
     assert schedule.score == fp.calculate_score(schedule)
+
+
+def _solve_plant(seed, *, given_plan, operators=2, rounds=0, starts=1, constraints=None):
+    """The score, the plan and the reported scores of a plant of four lines, 2,000 steps a search."""
+    schedule = fp.generate_demo_data(line_count=4, job_count=40)
+    schedule.operators = schedule.operators[:operators]
+    if given_plan:
+        fp.solve(schedule, time_limit_seconds=0)
+    config = fp.SolverConfig()
+    config.stop.time_limit_seconds = 60  # the step limit ends every search
+    config.stop.step_limit = 2_000
+    config.run.random_seed = seed
+    config.run.parallel_solver_count = starts
+    config.run.operator_rounds = rounds
+    reported = []
+    config.run.on_new_best = lambda step, score: reported.append((step, score))
+    fp.solve(schedule, config=config, constraints=constraints)
+    score = (schedule.score.hard, schedule.score.medium, schedule.score.soft)
+    return score, [(line.operator_index, list(line.jobs)) for line in schedule.lines], reported
+
+
+@pytest.mark.parametrize(("given_plan", "automatic", "other"), [(False, 1, 5), (True, 5, 1)], ids=["new", "given"])
+def test_lines_that_share_operators(given_plan, automatic, other):
+    """`operator_rounds` searches run one after the other, with the operators reassigned after each:
+    by default one from scratch, and five from a given plan. With the default picks as a list the
+    solve is the same, on one start and on three."""
+    solve = functools.partial(_solve_plant, given_plan=given_plan)
+    singles = [solve(seed) for seed in (1, 2, 3)]
+    assert [solve(seed, rounds=automatic) for seed in (1, 2, 3)] == singles
+    assert [solve(seed, rounds=other) for seed in (1, 2, 3)] != singles
+    assert [solve(seed, constraints=get_constraints()) for seed in (1, 2, 3)] == singles
+
+    three = solve(1, starts=3)
+    assert solve(1, starts=3, constraints=get_constraints()) == three
+    best_single = max(score for score, _, _ in singles)
+    if automatic == 1:
+        assert (three[0], three[2]) == (best_single, singles[0][2])
+    else:
+        # The starts meet after each search, so these are not three solves side by side.
+        assert three[0] != best_single
+
+
+def test_lines_without_operators_have_one_search():
+    """There is nothing to reassign between searches, also from a given plan."""
+    solve = functools.partial(_solve_plant, 1, given_plan=True, operators=0)
+    assert solve() == solve(rounds=1)
+    assert solve() != solve(rounds=5)
+
+
+@pytest.mark.parametrize("rounds", [0, 3])
+def test_a_time_limit_that_is_over_before_the_search_is_not_the_limit_0(rounds):
+    """A limit of 0 asks for the whole construction. A limit spent before the search starts cuts
+    the construction short: it places the rest of the jobs without looking for a good place."""
+
+    def seconds_and_plan(limit):
+        schedule = fp.generate_demo_data(line_count=10, job_count=800)
+        config = fp.SolverConfig()
+        config.stop.time_limit_seconds = limit
+        config.run.operator_rounds = rounds
+        with solve_clock(started=time.monotonic() - 60.0):
+            started = time.process_time()
+            fp.solve(schedule, config=config)
+        return time.process_time() - started, [list(line.jobs) for line in schedule.lines]
+
+    whole, constructed = seconds_and_plan(0.0)
+    cut, plan = seconds_and_plan(30.0)
+    assert cut < whole / 2
+    assert plan != constructed
 
 
 def _boom(_step, _score):

@@ -13,6 +13,8 @@ docs/use-cases/README.md ("Recommend and explain placements").
 from collections.abc import Callable
 from typing import Any
 
+from pydantic import BaseModel
+
 __all__ = ["EXPLAIN_DOC", "RECOMMEND_DOC", "as_json", "unplaced_reasons", "wrap"]
 
 RECOMMEND_DOC = """The best ``top`` places for one element or entity, best first. Read-only.
@@ -78,6 +80,12 @@ def unplaced_reasons(explain: Callable[..., Any], all_placed: Callable[[Any], bo
     """
 
     def unassigned_reasons(plan, constraints=None) -> dict[str, list[str] | None]:
+        if isinstance(plan, BaseModel):
+            raise TypeError(
+                f"{module}.unassigned_reasons() reads a compiled plan, not a {type(plan).__name__}: "
+                "with_initial_solution(request, solution) puts a solution on its request, and "
+                f"{module}.models.to_plan(request.model_input) builds the plan"
+            )
         if all_placed(plan):
             return {}
         rows = explain(plan, constraints=constraints)["unplaced"]

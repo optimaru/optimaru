@@ -10,6 +10,7 @@ that a solve weighing the reference keeps it. A use case's own tests check its
 
 import functools
 import importlib
+import types
 
 import pytest
 
@@ -85,6 +86,23 @@ def test_a_disruption_pick_needs_a_reference(use_case):
 
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_an_own_pick_object_needs_a_reference_that_can_be_read_again(use_case):
+    """DisruptionCost reads an iterator into a tuple. Another object with its fields is read as it
+    is, by every start of a solve: only the first one would find the reference."""
+    solved = _reference(use_case)
+
+    def costs(reference):
+        own = types.SimpleNamespace(name="disruption_cost", weight=None, level=None, exponent=1.0, reference=reference)
+        own.params = lambda: {"reference": reference}  # where employee scheduling reads it
+        return _costs(use_case, solved, [own])["disruption_cost"]["costs"]
+
+    for reference in (iter(()), [iter(())], (iter(()),)):
+        with pytest.raises(TypeError, match="reference must be"):
+            costs(reference)
+    assert sum(costs(solved)) == 0
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_the_reference_costs_nothing_against_itself(use_case):
     reference = _reference(use_case)
     spec = _constraints(use_case).DisruptionCost
@@ -108,3 +126,37 @@ def test_a_solve_that_weighs_the_reference_heavily_keeps_it(use_case):
     module.solve(core, time_limit_seconds=2.0, random_seed=2, constraints=picks)
     costs = _costs(use_case, core, [constraints.DisruptionCost(reference=reference)])
     assert sum(costs["disruption_cost"]["costs"]) == 0
+
+
+@pytest.mark.parametrize("use_case", optimaru.__all__)
+def test_a_plain_reference_can_be_read_more_than_once(use_case):
+    """Every start of a solve reads the reference for itself, so a generator becomes a tuple."""
+    spec = _constraints(use_case).DisruptionCost
+    assert spec(reference=(value for value in (3, 1, 2))).reference == (3, 1, 2)
+    assert spec(reference=map(iter, ((1, 2), (), (3,)))).reference == ((1, 2), (), (3,))
+    assert spec(reference=[iter((1, 2)), (3,)]).reference == ((1, 2), (3,))
+    plan = ((1, 2), (3,))
+    assert spec(reference=plan).reference is plan
+
+
+@pytest.mark.parametrize(
+    ("use_case", "values", "starts"),
+    [
+        ("conference_scheduling", lambda plan: [talk.slot_room for talk in plan.talks], 3),
+        ("food_packaging", lambda plan: [list(line.jobs) for line in plan.lines], 3),
+        ("school_timetabling", lambda plan: [lesson.slot for lesson in plan.lessons], 1),
+    ],
+)
+def test_every_start_scores_a_reference_given_as_a_generator(use_case, values, starts):
+    """A start that read an empty reference would leave the plan for a better score and win."""
+    module = use_case_module(use_case)
+    constraints = _constraints(use_case)
+    plan = values(_reference(use_case))
+    core = _core(use_case)
+    config = module.SolverConfig()
+    config.stop.time_limit_seconds = 60  # the step limit ends it
+    config.stop.step_limit = 1_500
+    config.run.parallel_solver_count = starts
+    pick = constraints.DisruptionCost(reference=(value for value in plan), weight=1000, level="hard")
+    module.solve(core, config=config, constraints=[*constraints.get_constraints(), pick])
+    assert values(core) == plan

@@ -12,9 +12,58 @@
   infeasible. Fixed slots that leave no room for the block still end INFEASIBLE, and `notes` now
   names the course. A problem without fixed slots in a course that has a block is compiled and
   solved as before.
-- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
-  settings and search hooks"). Its `Config` was the only one without them, so a build could add
-  moves to its search but not a setting that turns them on. Nothing changes in the package.
+- **`parallel_solver_count` works with a constraint list.** A solve with `constraints=[...]` ran one
+  start in every use case but vehicle routing and pickup and delivery, whatever the count said.
+  Now each start scores on its own copy of the picks, as there, and the best one is returned. One
+  start is the same solve as before, but for the two use cases of the next entry. Employee
+  scheduling's `solve(constraints=...)` still runs one start on a `DecomposedCalculator` you built
+  yourself, which keeps the state of one search. The picks can be a generator with several starts
+  too, now in vehicle routing and pickup and delivery as well, where the second start found it used
+  up, and so can a parameter of a pick, such as `worker_indices` or a disruption's `reference`. Employee scheduling's `Solver` and the one of school timetabling have
+  the `solve_with_constraints(problem, constraints)` of the other use cases now. In C++
+  `optimaru/python/constraint_binding.hpp` has the helpers a binding uses (`solve_with_constraints`,
+  and its halves `calculators_for` and `solve_starts`), and `Solver::solve(problem, calculator)` stays
+  one start.
+- **Conference scheduling and food packaging search the same way with and without a list.** With one,
+  conference scheduling ran its time limit as one search instead of `acceptance.restart_segments`
+  restarts and left `selection.hot_talk_probability` out, and food packaging never moved a line to
+  another operator. Where a food packaging solve runs several searches one after the other
+  (`run.operator_rounds`), its parallel starts all go on from the best plan after each of them, with
+  a list as without one.
+- **Food packaging places the jobs when there is no time to search.** With `time_limit_seconds=0` it
+  returned the plan it was given, every other job on no line. It now returns the constructed plan, as
+  the other use cases do. A limit above 0 that is over before the search starts (a solve that waited
+  for its turn) cuts the construction short instead: the jobs are all placed, without a search for a
+  good place.
+- **Food packaging searches the whole time limit at once where lines share operators.** It split the
+  limit into five searches, with the operators reassigned between them (`run.operator_rounds` = 0,
+  automatic). On plants of 60 to 700 jobs one search ended better in 41 of 45 pairs of solves of 3,
+  10 and 30 seconds, with less than half the late and unassigned minutes. The operators are
+  reassigned after it. A solve that goes on from a plan you gave still splits the limit in five,
+  which did as well or better there. Two things change for a solve you compare with 0.21.0: a step
+  limit counts for each search, so a solve from scratch that ends on `stop.step_limit` takes a fifth
+  of the steps it took, and the searches after the first draw other random numbers for the same seed,
+  so `operator_rounds=5` brings back the five searches but not the same plan.
+- **An element taken from a compiled problem before a solve stays valid with several starts.** After
+  `shift = schedule.shifts[0]` and a solve with `parallel_solver_count` above 1, `shift` referred to
+  freed memory in the use cases with moves of their own. It now reads the solution, as after one
+  start.
+
+## 0.21.0
+
+`solve()` takes the pydantic problem in every use case. Vehicle routing and pickup and delivery say
+what kept a visit or a request out of the plan (`unassigned_reasons`). Employee scheduling searches
+faster on large rosters and with constraints scoped to some shifts, and with
+`custom_moves.employee_unassign` on and `unassigned_shifts_cost` soft it can leave a shift empty
+instead of breaking a hard rule when there are too few people.
+
+Some problems that were solved before are refused now, with a `ValueError` that names the list and
+the id: two items of one list with the same id in a problem of any use case, two employees of one
+name in an `EmployeeSchedule` built by hand, two teams of one name in a tournament, and a repeated
+subject, teacher, class group, room or course id in school timetabling's quickstart mode. The result
+of such a problem could not tell the two apart. No Python name and no field of a request or a result
+is removed or renamed.
+
 - **`solve()` takes the pydantic problem in every use case.** In vehicle routing, pickup and
   delivery, order picking, employee scheduling and school timetabling `solve()` took the compiled
   problem only and a model had to be wrapped in a request for `solve_request()`. It now also
@@ -23,35 +72,36 @@
   model, as `solve_request()` does for the request its keywords describe. `config` travels as
   the settings that differ from the defaults; `on_new_best` is refused for a model. With an
   optimaru API key set, a model passed to `solve()` is solved on the API. A compiled problem is
-  solved in place as before.
-- **The README opens with the model-based quick start and with changing the rules**: picking,
-  weighting and re-levelling constraints, an objective swapped for another, a constraint used
-  twice.
+  solved in place as before. In school timetabling changed `config.cost.weights` travel as the
+  request's `weights`.
 - **Vehicle routing and pickup and delivery refuse ids used twice.** A compiled plan with two
   vehicles of one id solved without complaint, and `routes()`, a map by vehicle id, then held
   one route for the two: the other route's visits were in no route of the result. Two vehicles
   or two visits (two vehicles, two requests or two stops in pickup and delivery) with one id
   now raise `ValueError` on every solve and score, as the models already did; a
-  `VehicleRoutePlan` with two visits of one id is refused when it is made.
-- **Every use case refuses ids used twice.** The same check now runs on the compiled problems
-  of the thirteen use cases that still took two items of one list with one id (two shifts, two
-  rooms, two lessons, two teams, ...) and returned a result that held one of them: assembly line
-  balancing, bed allocation, conference scheduling, employee scheduling, facility location,
-  food packaging, maintenance scheduling, meeting scheduling, order picking, project job
-  scheduling, school timetabling, sports league scheduling and task assigning. A solve or a
-  score of such a problem raises `ValueError` naming the list and the id; project job scheduling
-  and task assigning refuse it when the compiled problem is made. Two conference talks with one
-  `code` are refused the same way. A compiled employee is identified by its `name` (the models
-  pass the worker's id there): an `EmployeeSchedule` built by hand with two employees of one name
-  solved before and is now refused, so give each a name of its own. School timetabling's
-  quickstart mode refuses a repeated subject, teacher, class group, room or course id with the
-  canonical mode's message; it used to keep the last entry of each id.
+  `VehicleRoutePlan` or a `PdpRoutePlan` with such ids is refused when it is made.
+- **Every use case refuses ids used twice.** The same check now runs on the compiled problems of the
+  sixteen use cases that still took two items of one list with one id (two shifts, two rooms, two
+  lessons, two teams, ...) and returned a result in which two items shared it: assembly line
+  balancing, bed allocation, conference scheduling, employee scheduling, facility location, flight
+  crew scheduling, food packaging, maintenance scheduling, meeting scheduling, order picking,
+  project job scheduling, quadratic assignment, school timetabling, sports league scheduling, task
+  assigning and tournament scheduling (team assignment ids, and teams by their name). A solve or a
+  score of such a problem raises `ValueError` naming the list and the id; project job scheduling,
+  task assigning and order picking refuse it when the compiled problem is made. `solve()` of a
+  pydantic model with such ids (two rooms of a conference, two crews, two teams, ...) raises the
+  same error where 0.20.0 solved it. Two conference talks with one `code` are refused the same way.
+  A compiled employee is identified by its `name` (the models pass the worker's id there): an
+  `EmployeeSchedule` built by hand with two employees of one name solved before and is now refused,
+  so give each a name of its own. School timetabling's quickstart mode refuses a repeated subject,
+  teacher, class group, room or course id with the canonical mode's message; it used to take such
+  input, teaching a repeated course twice and counting a repeated room as two rooms.
 - **`unassigned_reasons(plan)`** in vehicle routing and pickup and delivery: per unassigned
   visit or request, the hard and medium constraints that get worse at its best place
   (`{"C7": ["vehicle_capacity_cost"]}` for a demand no vehicle carries), read from
   `explain_placements`. A solve that leaves something out still raises nothing; this is the
-  short way to ask why.
-- **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
+  short way to ask why. It reads a compiled plan; for a pydantic model it raises `TypeError`,
+  which says how to build the plan.
 - **Employee scheduling: too few people for the shifts no longer breaks the hard rules** when
   `custom_moves.employee_unassign` is on and `unassigned_shifts_cost` is soft. The search never
   emptied the last assigned shift of a day and location, so a shift for one person was always
@@ -60,17 +110,30 @@
   included. Nothing changes with the option off, or while nobody has a hard violation.
 - **Employee scheduling searches faster with constraints scoped to some shifts and on large
   rosters.** A constraint with `shift_indices` priced every move by counting the employee's whole
-  row again; it now keeps the delta of the constraint it scopes. `assignment_cost`, scoped or not,
-  joins the engine's table of facts per shift and employee and its move previews. The list of nearby
-  shifts, built at the start of a solve, no longer compares every pair of shifts, so a long roster
-  no longer starts its search late (and overruns a short time limit). In the engine a use case whose
-  nearby distance is the difference of two numbers sets `settings.selection.nearby.position` for the
-  same lists.
+  row again; it now keeps the delta of the constraint it scopes. A build's own constraint whose
+  `delta_cost()` looks at the employee's other shifts must read them through `members` alone: a
+  shift scope now asks that delta, with the shifts in scope as `members`, where 0.20.0 recomputed
+  `cost()`. `assignment_cost`, scoped or not, joins the engine's table of facts per shift and
+  employee and its move previews. A seeded solve with `assignment_cost` on some shifts can end on
+  another solution than in 0.20.0. The list of nearby shifts, built at the start of a solve, no
+  longer compares every pair of shifts, so a long roster no longer starts its search late, which
+  could overrun a short time limit. In the engine a use case whose nearby distance is the
+  difference of two numbers sets `settings.selection.nearby.position` for the same lists.
+- **Employee scheduling: a worker named twice in `worker_indices` counts once.** The search added
+  up such a worker's changes twice, so the score it kept drifted from the real one and it could end
+  on a worse roster. In the engine a constraint's `scoped_units()` list is read as a set.
+- **The README opens with the model-based quick start and with changing the rules**: picking,
+  weighting and re-levelling constraints, an objective swapped for another, a constraint used
+  twice.
 - **Employee scheduling constraints can describe their rule for a worker's row**
   (`DescribesRow`, `es/score/constraint/row_rules.hpp`): the runs, gaps, totals and patterns a custom
   move needs to build a row day by day. The constraints about consecutive days, weekly hours and
   rest days, rest after a run, day and location counts, target days off and day patterns describe
   themselves. Solves are unchanged.
+- **A build's own run settings reach food packaging too** (docs/extending.md, "A build's own run
+  settings and search hooks"). Its `Config` was the only one without them, so a build could add
+  moves to its search but not a setting that turns them on. Nothing changes in the package.
+- **The Claude Code plugin runs optimaru 0.20.0** (plugin version 1.1.8). Nothing changes in the package.
 
 ## 0.20.0
 

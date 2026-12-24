@@ -45,14 +45,15 @@ kept current move by move.
 | --- | --- | --- |
 | Constraints | the seventeen, soft weights from `config.cost.weights` | the ones you list, with your knobs |
 | Steps per second | 1.36 million | 1.34 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The search is the same for both, so a seeded solve with `get_constraints()` ends on the timetable
 of the default solve of the same length. The speeds are the M school of
 `school_timetabling_cpsat/gen_canonical.py` in `benchmarks/school-timetabling/cpsat` (12
 classes, 408 lessons, 34 slots), 2 million steps, one thread of an Apple M4 Max;
-[step 6](#6-measure) has the script. With `constraints=` Python builds a
-`st.DecomposedCalculator` and hands it to `st.Solver(config).solve(table, calculator)`.
+[step 6](#6-measure) has the script. With `constraints=` Python hands the picks to
+`st.Solver(config).solve_with_constraints(table, picks)`, which builds a
+`DecomposedCalculator` per start and runs `Solver::solve(table, calculator)` on each.
 
 `ScoreCalculator` (`cpp/st/score/calculation/canonical_score_calculator.cpp`) computes the default
 score from nothing. It gives `calculate_score` and the final score of a default solve, and
@@ -103,7 +104,7 @@ partial timetabling (`unassigned_lessons_cost` demoted to soft) are described in
 [`constraints.py`](../../../optimaru/school_timetabling/constraints.py) and
 [python.md](python.md#plugin-constraint-assembly-constraints). To change nothing but soft weights,
 `config.cost.weights.teacher_gap_cost = 40` (a request's `weights={"teacher_gap_cost": 40}`)
-does it without a list, and keeps the parallel starts. Stop here if the constraint you need is one of the seventeen.
+does it without a list. Stop here if the constraint you need is one of the seventeen.
 
 ## 2. A new constraint from one function
 

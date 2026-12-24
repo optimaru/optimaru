@@ -79,7 +79,7 @@ C++ namespace `<ns>` (such as `vrp`):
 | One file per constraint | `optimaru/<uc>/cpp/<ns>/score/constraint/<subject>_cost.hpp` |
 | The default constraint set | `optimaru/<uc>/cpp/<ns>/constraints.hpp` (`defaultConstraints()`) |
 | The full recompute the default assembly is checked against, and the default score of a finished solution | `optimaru/<uc>/cpp/<ns>/score/calculation/score_calculator.cpp` (vehicle routing scores on the assembly here too). Every use case solves on the constraint assembly |
-| The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)` and `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()` |
+| The Python module `optimaru.<uc>._core` | `optimaru/<uc>/cpp/bindings.cpp`, stubs in `optimaru/<uc>/_core.pyi`. The parts every use case binds come from the engine's helpers: `opy::bind_score<Score>(m)`, `opy::bind_solver_config(...)`, `opy::bind_constraints<Solution>(...)` for `constraint_costs()`, `list_constraints()` and `constraint_info()`, and `opy::solve_with_constraints(solver, problem, defaults, constraints)` for a solve on picks. That one needs a `Solver` with a constructor from its `Config` and a `config()` that returns it, as every start is a `Solver` of its own on the start's seed; a binding that makes its calculators another way calls the two halves, `opy::calculators_for` and `opy::solve_starts` (employee scheduling does) |
 | Constraint specs for Python | `optimaru/<uc>/constraints.py` (the public module: instances, defaults, `get_constraints()`, `score()`), one spec class per file in `optimaru/<uc>/_constraints/` |
 | Python models (`to_core()` / `from_core()`) | `optimaru/<uc>/models.py` |
 | What the use cases' Python shares | `optimaru/_constraint.py` (the constraint-spec base), `optimaru/_solve.py` (the steps of `solve()`), `optimaru/_models.py` (the model base and helpers), `optimaru/_api.py` (solving on the optimaru API) |
@@ -94,10 +94,9 @@ Where a use case differs from the table:
   `st/score/constraint/`, and its plugin tests in `st_canonical_plugin_test.cpp`.
 - Employee scheduling has `es_plugin_test.cpp` only, and a second catalog of
   opt-in constraints (see [step 3](#3-add-it-to-the-assembly) of adding a cost).
-- Employee scheduling and school timetabling have no
-  `Solver.solve_with_constraints`: their `Solver.solve(x, calculator)` takes the
-  picks as a calculator. The package-level `solve(x, constraints=picks)` is the
-  same for all 24.
+- Employee scheduling and school timetabling also bind
+  `Solver.solve(x, calculator)`, which takes the picks as a calculator and runs
+  one start. `solve(x, constraints=picks)` is the same for all 24.
 
 The engine is header-only, in `core/optimaru/`. You never edit it to add a
 move or a cost: both plug in from the use case.
@@ -370,8 +369,11 @@ moves runs its parallel starts through `optimaru::solve_parallel_starts`
 (`optimaru/solver_config.hpp`) instead: every start gets an `optimaru::Solver` of
 its own and registers its own operators.
 `assembly_line_balancing/cpp/alb/solver.cpp` shows the pattern. If the use case
-you extend calls `solve_multistart` (knapsack does, for example), switch it to
-that pattern before adding a move.
+you extend calls `solve_multistart` (task assigning does, for example), switch it
+to that pattern before adding a move. A solve on a caller's constraint picks runs
+its starts through `solve_parallel_starts` in every use case but food packaging, so
+the overload that takes a calculator hands the engine the run's stop flag
+(`engine.share_stop_flag(config_.stop_flag)`) whichever way the default solve goes.
 
 In both, a start that reaches the target stops the others, and the best of all
 starts wins, a stopped one included. So the function a start runs (`solve_one`)
@@ -975,7 +977,10 @@ assembly does not hold; the primary template adds nothing. A use case's `binding
 includes `<ns>/ext/constraints.hpp` when that header exists, and a specialization there
 builds the component from the pick's `params()`; the pick's knobs are then re-stated on it
 as on a default component, and it joins the selection after the default ones (employee
-scheduling's factory asks `es::ext::build` in the same place). This repository has no such
+scheduling's factory asks `es::ext::build` in the same place). With several parallel starts
+`add` runs once per start for the same pick, before any of them searches, and the components
+it added then score at the same time on their own threads: whatever a component remembers
+belongs in the component itself. This repository has no such
 header, so the code compiles to what it was without the extension point. The spec class
 says the build scores it by setting `scored_here = True`, which turns off the Python
 refusals (`refuse_enterprise_picks`).

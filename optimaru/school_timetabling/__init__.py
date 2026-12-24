@@ -175,11 +175,28 @@ def _check_selection_weights(constraints, weights) -> None:
         )
 
 
+def _request_of(model, fields) -> TimetableRequest:
+    """The request for `model` with the settings of a ``solve`` call (`optimaru._models.request_settings`).
+
+    Changed ``config.cost.weights`` come among the solver parameters as the compiled
+    `ObjectiveWeights`, which JSON cannot carry: a request that holds it solves here and
+    cannot be sent to the optimaru API. They become the request's ``weights``, which say
+    the same: each weight that differs from its default, by constraint name.
+    """
+    parameters = fields.pop("solver_parameters", {})
+    weights = parameters.get("cost", {}).pop("weights", None)
+    if weights is not None:
+        defaults = _soft_weights()
+        fields["weights"] = {name: value for name, value in _soft_weights(weights).items() if value != defaults[name]}
+    parameters = {group: settings for group, settings in parameters.items() if settings}
+    if parameters:
+        fields["solver_parameters"] = parameters
+    return TimetableRequest(model_input=model, **fields)
+
+
 def _solve_model(problem, **keywords):
     """`solve` for the problem model: the request these keywords describe, through `solve_request`."""
-    return _solve_as_request(
-        solve_request, lambda model, fields: TimetableRequest(model_input=model, **fields), problem, **keywords
-    )
+    return _solve_as_request(solve_request, _request_of, problem, **keywords)
 
 
 @_api.compiled_solve(TimetableProblemModel, _solve_model)
@@ -200,7 +217,8 @@ def solve(
     `table` may also be the problem as a pydantic model, a `models.TimetableProblemModel`: it is solved as
     `solve_request` solves the request these keywords describe, and the solution comes back
     as a new `models.TimetableResultModel`; the model is not changed. ``config`` then travels as the
-    settings that differ from the defaults, and ``on_new_best`` is refused (a request has
+    settings that differ from the defaults (changed ``config.cost.weights`` as the request's
+    ``weights``), and ``on_new_best`` is refused (a request has
     no callback). With an optimaru API key set, a model is solved on the API.
 
     ``config`` becomes the base settings (`SolverConfig`; None = engine defaults, a 30 s
@@ -221,9 +239,8 @@ def solve(
     ones at ``config.cost.weights``). With a
     selection the search runs on the assembled `DecomposedCalculator`: a pick's
     ``weight=None`` is the component default (``config.cost.weights`` must then stay at
-    the defaults: ValueError otherwise), and the search is single-start
-    (``parallel_solver_count`` is ignored). `convert_solution(converted,
-    constraints=...)` reports the result at the selection's weights.
+    the defaults: ValueError otherwise). `convert_solution(converted, constraints=...)`
+    reports the result at the selection's weights.
 
     Only a selection that demotes `unassigned_lessons_cost` to soft can leave lessons
     unassigned (partial timetabling, the CP-SAT reference's relaxed weekly-period
@@ -255,7 +272,8 @@ def solve(
         Solver(cfg).solve(table)
     else:
         constraints = _picks_only(constraints)
-        calculator = DecomposedCalculator(get_constraints(constraints))  # the C++ knob checks first
+        picks = get_constraints(constraints)
+        DecomposedCalculator(picks)  # built for its checks alone: they come before the next line's
         _check_selection_weights(constraints, cfg.cost.weights)
-        Solver(cfg).solve(table, calculator)
+        Solver(cfg).solve_with_constraints(table, picks)
     return table

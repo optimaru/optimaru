@@ -75,8 +75,8 @@ pydantic serialization:
 from optimaru.food_packaging.models import PackagingScheduleModel
 
 model = PackagingScheduleModel.from_core(schedule)  # engine -> pydantic
-text = model.model_dump_json()
-schedule2 = PackagingScheduleModel.model_validate_json(text).to_core()
+json_text = model.model_dump_json()
+schedule2 = PackagingScheduleModel.model_validate_json(json_text).to_core()
 ```
 
 ## JSON in, JSON out
@@ -122,8 +122,12 @@ Every product, operator, line and job has an id of its own: the solved model nam
 jobs and operator by id (`LineModel.job_ids`, `operator_id`), so two products, operators,
 lines or jobs of one id raise `ValueError` on every solve and score.
 `Line.operator_index` (each line's operator, the second decision next to the job order)
-is reassigned by the solver with hill climbing between engine legs — exact when there
-are at least as many operators as lines, an alternating heuristic otherwise (caveat).
+is reassigned by the solver with hill climbing after the search of the job lists — exact
+when there are at least as many operators as lines, a heuristic otherwise (caveat).
+A solve that goes on from a plan you gave whose lines share operators splits its time limit
+into five searches and reassigns the operators after each; every other solve is one search.
+`config.run.operator_rounds` sets the number (0 = automatic). A step limit counts for each
+search, and with several parallel starts each search goes on from the best plan of all of them.
 
 ## Replanning
 

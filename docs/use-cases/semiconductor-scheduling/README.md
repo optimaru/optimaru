@@ -151,8 +151,7 @@ constraints; its twelve structural ones refuse an offset like a weight or a leve
   threads (seed + i), the strictly best wins. The temperature follows the larger of the
   step fraction and the time fraction, so a seeded, step-limited run repeats only while
   the step fraction leads: give it a time limit generous enough for the step budget. Once
-  the clock leads, the run depends on timing. With `constraints=...` the solve is single
-  start. A complete warm-start seed is recognised by its values (not by object identity),
+  the clock leads, the run depends on timing. A complete warm-start seed is recognised by its values (not by object identity),
   so returning to the seed's values later in the search scores the supplied schedule
   again.
 - `solve` / `calculate_score` accept the Pydantic model or the

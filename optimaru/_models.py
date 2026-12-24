@@ -316,7 +316,9 @@ def request_settings(
     ``full_assert`` as the request's own fields, the rest as ``solver_parameters`` in the
     form JSON carries (an enum member by its name, a tuple as a list; a ``stop.target_score``
     of hard 0 with no floor below is ``stop_at_first_feasible``); a keyword given next to it
-    wins, as in ``solve()``. ``on_new_best`` is refused: a
+    wins, as in ``solve()``. A changed setting of the ``cost`` group is an object of the use
+    case's own (school timetabling's weights) and stays that object here: the use case gives
+    it its place in the request. ``on_new_best`` is refused: a
     request has no callback.
     """
     if on_new_best is not None or (config is not None and config.run.on_new_best is not None):

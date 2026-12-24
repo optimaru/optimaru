@@ -20,7 +20,7 @@ from optimaru import sports_league_scheduling as sl
 
 schedule = sl.generate_demo_data()  # the demo instance (14 teams/32 rounds/182 matches)
 sl.solve(schedule, time_limit_seconds=10.0, random_seed=42, stop_at_first_feasible=True)
-print(schedule.score)  # e.g. 0hard/-218994soft (value at the first feasible stop)
+print(schedule.score)  # e.g. 0hard/-258302soft (value at the first feasible stop)
 print(sum(sl.constraint_costs(schedule)["away_to_away_hop_cost"]["costs"]))  # raw km
 ```
 

@@ -572,8 +572,6 @@ are the decoder's and hold under every selection; `cost` is `used_container_cost
   the same). The bounds keep a volume inside 64 bits.
 - **The lists a problem comes with are the starting point.** A solve keeps them and
   constructs only the items in no list; `time_limit_seconds=0` returns the construction.
-- **Constraints path.** `solve(..., constraints=...)` is single-start
-  (`parallel_solver_count` is ignored there, as in bin packing).
 - `problem.items[i]` and `problem.containers[i]` return copies (as in every C++ package):
   write loading orders with `problem.set_loading([...])`; `problem.loading()` reads them.
   `problem.score` is read-only (set by `calculate_score` / `solve`).

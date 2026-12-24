@@ -37,7 +37,7 @@ Every solve scores on an **assembly**: one component per constraint, `cpp/op/sco
 | --- | --- | --- |
 | Constraints | the four, at their defaults | the ones you list, with your knobs |
 | Steps per second | 0.83 million | 0.83 million |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The speeds are the demo warehouse made larger, `op.generate_demo_data(trolleys_count=10,
 orders_count=24)` (24 orders, 304 picks, 10 trolleys of 4 buckets), 3 million steps, one thread of an

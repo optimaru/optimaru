@@ -84,7 +84,11 @@ print(solution.score)                          # 0hard/0medium/-10298soft
 - **A rule that is not there can be written**: as a Python function with
   [`optimaru.modeling`](#your-own-problem-in-python), or as one C++ component that plugs into a use
   case ([Contributing](#contributing-add-a-constraint-or-a-move)); neither touches the engine.
-- **The solution explains itself by constraint**: `constraint_costs()` gives each constraint's cost,
+- **The solution explains itself by constraint**: for the `problem` and `solution` above,
+  `vrp.explain_request(vrp.with_initial_solution(vrp.models.RoutePlanRequest(model_input=problem), solution))`
+  returns what each routed visit costs and what keeps each unassigned one out, constraint by constraint
+  (by the default rules; `constraints=[...]` prices it by yours). On a compiled problem
+  ([Entry points](#entry-points)), `constraint_costs()` gives each constraint's cost,
   `explain_placements()` what each placed item costs, and `unassigned_reasons()` (routing) which rules
   keep a visit out.
 

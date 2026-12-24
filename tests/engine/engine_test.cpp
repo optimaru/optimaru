@@ -1479,6 +1479,27 @@ void testUniqueIds() {
                       optimaru::require_unique_ids(std::vector<Named>{}, "shift");
                   }).empty(),
           "distinct ids and an empty list pass");
+
+    // A key that is a whole number is written between the same quotes.
+    struct Numbered {
+        std::int64_t id;
+        int lane;
+    };
+    const std::vector<Numbered> numbered{{7, 1}, {-3, 2}, {7, 2}};
+    check(message([&] { optimaru::require_unique_ids(numbered, "team assignment"); }) ==
+                  "team assignment id '7' is used more than once: every team assignment needs "
+                  "its own id",
+          "a whole-number id used twice is refused by name");
+    check(message([&] {
+              optimaru::require_unique_keys(numbered, &Numbered::lane, "slot", "lane");
+          }) == "slot lane '2' is used more than once: every slot needs its own lane",
+          "another whole-number member can be the key");
+    const std::vector<Numbered> apart{{0, 1}, {-1, 2}, {1, 3}};
+    check(message([&] { optimaru::require_unique_ids(apart, "team assignment"); }).empty() &&
+                  message([&] {
+                      optimaru::require_unique_ids(std::vector<Numbered>{}, "team assignment");
+                  }).empty(),
+          "distinct whole-number ids and an empty list pass");
 }
 
 void testNothingPlaced() {
@@ -3278,6 +3299,7 @@ namespace {
 struct ToyProblem {
     Score score{0, 0.0};
     int solved_by = -1;  // the start that wrote this copy
+    std::vector<int> values{0, 0, 0};
 };
 
 struct ToyConfig : optimaru::SolverConfigBase<Score>, optimaru::RuinRecreateConfig {
@@ -3379,6 +3401,7 @@ void testSolverConfig() {
         std::vector<std::shared_ptr<std::atomic<bool>>> flags(4);
         // Addresses to compare only: the copies are gone once the run returns.
         std::vector<const ToyProblem*> candidates(4);
+        const int* held = &problem.values[1];  // as a Python object holds an element
         optimaru::solve_parallel_starts(
                 config, problem, [&](const ToyConfig& start, ToyProblem& candidate, int i) {
                     const auto index = static_cast<std::size_t>(i);
@@ -3390,6 +3413,7 @@ void testSolverConfig() {
                     // Starts 1 and 2 tie for the best score.
                     candidate.score = Score{0, i == 1 || i == 2 ? -1.0 : -5.0};
                     candidate.solved_by = i;
+                    for (int& value : candidate.values) value = 10 + i;
                 });
         check(seeds == std::vector<std::uint64_t>({40, 41, 42, 43}),
               "solve_parallel_starts: start i searches with seed + i");
@@ -3406,6 +3430,8 @@ void testSolverConfig() {
         check(ownCopies, "solve_parallel_starts: every start searches a copy of its own");
         check(problem.solved_by == 1 && problem.score == Score{0, -1.0},
               "solve_parallel_starts: the best score wins, the lowest start on ties");
+        check(held == &problem.values[1] && *held == 11,
+              "solve_parallel_starts: an element taken before the solve reads the solution");
         check(config.seed == 40 && config.parallel_solver_count == 4 && !config.stop_flag,
               "solve_parallel_starts leaves the caller's Config as it was");
     }

@@ -38,7 +38,7 @@ Every solve searches on an assembly of these components, in `cpp/ks/score/constr
 | Assembly | the default one, `defaultConstraints()` | the ones you list, with your knobs |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/ks/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 1.0 million | 1.0 million with the seven defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the seven defaults written out by hand. `ks_plugin_test` checks that it and
 the default assembly give the same score on 500 random selections, and

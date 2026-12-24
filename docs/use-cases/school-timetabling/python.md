@@ -94,9 +94,10 @@ course has free periods or parallel sections at different times raise `ValueErro
 course may not use is accepted and scores as a hard violation, so an INFEASIBLE result can be
 resumed.
 
-With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve_request` sends the request
-to the optimaru API (`POST /api/use-cases/school-timetabling/solve/jobs`) and returns the
-`TimetableResultModel` it reads back; a `constraints=` selection travels beside it as its picks.
+With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), `solve_request`, and `solve` with
+the problem model, send the request to the optimaru API
+(`POST /api/use-cases/school-timetabling/solve/jobs`) and return the `TimetableResultModel` they
+read back; a `constraints=` selection travels beside it as its picks.
 `solve(table)` solves a compiled problem in place, which the API cannot do: with a key set it is
 refused with `TypeError`, naming `solve_request`.
 See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
@@ -237,8 +238,6 @@ Rules:
   component default 1, cheap enough to drop a lesson to save one gap. Do not
   use `stop_at_first_feasible` with this assembly: a solution that drops
   everything is hard 0 too and the search would stop there.
-- A solve with `constraints=` is single-start (`parallel_solver_count` is ignored; a
-  caller-owned calculator cannot be cloned).
 
 ## Names and weights
 
@@ -333,5 +332,6 @@ A request that sets a field which acts only through a cost, while its constraint
 every such cost out, is refused with `ValueError` naming the field and the costs to add;
 a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
 and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request` with `constraints=`; a
-solve without it scores every cost); a compiled problem is solved as given.
+It is checked where the input is the JSON model (`solve_request`, or `solve` with the problem
+model, with `constraints=`; a solve without it scores every cost); a compiled problem is solved as
+given.

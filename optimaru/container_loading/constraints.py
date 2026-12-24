@@ -57,8 +57,7 @@ mechanically, so there is no hand-maintained alias table — check them with
 `cl.list_constraints()`. Module-level instance names use the same snake_case,
 so they match the strings `list_constraints()` prints.
 
-With a selection the solve is single-start: `run.parallel_solver_count` is ignored. The
-search is the same one, the domain's moves included.
+With a selection the search is the same one, the domain's moves included.
 """
 
 from .._constraint import Constraint, Level, Score, adopt_spec_classes, score_costs, select

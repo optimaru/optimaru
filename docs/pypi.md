@@ -36,7 +36,7 @@ from optimaru.vehicle_routing.models import DepotModel, RoutingInput, VehicleMod
 problem = RoutingInput(
     depots=[DepotModel(id="depot", location=(37.5665, 126.9780))],
     vehicles=[VehicleModel(id="V1", capacity=6, start_depot="depot", departure_time=7 * 3600)],
-    visits=[VisitModel(id="C0", location=(37.5700, 126.9820), demand=2, max_end_time=20 * 3600)],
+    visits=[VisitModel(id="C0", location=(37.5700, 126.9820), demand=2, max_end_time=20 * 3600, service_duration=600)],
 )
 solution = vrp.solve(problem, time_limit_seconds=2)   # a models.RouteSolution
 ```
@@ -231,8 +231,8 @@ With a key, `solve(model, ...)` and `solve_request(request, ...)` send the probl
 the API, wait for the solve job and return what they return on your machine. A problem
 built from the compiled classes is solved in place and cannot be sent: pass its model, or,
 for vehicle routing, pickup and delivery, order picking, employee scheduling and school
-timetabling, call `solve_request` with a request. The compiled `Solver` class used directly keeps solving locally, as in the
-example above.
+timetabling, pass the problem model to `solve` or a request to `solve_request`. The
+compiled `Solver` class used directly keeps solving locally, as in the example above.
 `optimaru.use_local()` turns the API off again, `OPTIMARU_API_URL` names another API,
 and what the API refuses raises `optimaru.ApiError`. A `solve` keyword or a `SolverConfig`
 field left at its default takes the default of the engine the API runs, which can be an

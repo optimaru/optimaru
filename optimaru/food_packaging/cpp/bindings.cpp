@@ -215,7 +215,7 @@ PYBIND11_MODULE(_core, m) {
 
     optimaru::python::bind_solver_config(config);
     config.def(py::init<>())
-            // 0 = auto: 1 without operator sharing, else 5 alternating rounds.
+            // 0 = auto: 1, and 5 where a given plan has lines that share operators.
             .def_readwrite("operator_rounds", &Solver::Config::operator_rounds)
             .def_readwrite("relocate_move_weight", &Solver::Config::relocate_weight)
             .def_readwrite("list_swap_move_weight", &Solver::Config::list_swap_weight)
@@ -249,7 +249,7 @@ PYBIND11_MODULE(_core, m) {
             .def(py::init<>())
             .def(py::init<Solver::Config>(), py::arg("config"))
             // Solves in place: mutates lines[*].jobs / unassigned_jobs (and
-            // lines[*].operator_index when sharing forces alternation), then
+            // lines[*].operator_index where lines share operators), then
             // refreshes the derived job fields and schedule.score. The GIL is released so
             // parallel multi-start workers can fire on_new_best.
             .def("solve", py::overload_cast<PackagingSchedule&>(&Solver::solve),
@@ -265,11 +265,16 @@ PYBIND11_MODULE(_core, m) {
                     "solve_with_constraints",
                     [](Solver& solver, PackagingSchedule& schedule, const py::object& constraints) {
                         ScoreCalculator::refresh(schedule);
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
+                        // Not opy::solve_with_constraints, whose starts are independent:
+                        // these meet after every leg (Config::parallel_solver_count).
+                        const auto calculators = opy::calculators_for(
+                                solver.config().parallel_solver_count, constraints,
+                                [](const py::object& picks) {
+                                    return opy::calculator_on<PackagingSchedule>(
+                                            [] { return defaultConstraints(); }, picks);
+                                });
                         py::gil_scoped_release release;
-                        solver.solve(schedule, calculator);
+                        solver.solve(schedule, calculators);
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 

@@ -39,10 +39,10 @@ Every solve searches on an assembly of components, one per pick, in `cpp/es/scor
 | | `es.solve(schedule)` | `es.solve(schedule, constraints=[...])` |
 | --- | --- | --- |
 | Assembly | the default one, `defaultConstraints()` | the ones you list, defaults and opt-in alike, with your knobs and parameters |
-| C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` |
+| C++ call | `Solver::solve(schedule)` | `Solver::solve(schedule, calculator)` with a `DecomposedCalculator` per start |
 | Final score | the full recompute, `ScoreCalculator::score()` in `cpp/es/score/calculation/score_calculator.cpp` | your assembly's |
 | Steps per second | 2.89 million | 2.87 million with the eight defaults |
-| Parallel starts | `parallel_solver_count` | one start |
+| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
 
 The full recompute is the eight defaults written out by hand. `es_plugin_test` checks that it and
 the default assembly give the same score on 300 random assignments, some with unassigned shifts,
@@ -185,8 +185,10 @@ the end of `catalogConstraints()`:
 
 A constraint with parameters reads them there by their Python field names, with the constructor's
 defaults as fallbacks (`param<int>(p, "value", 6)`). The table's order is that of
-`CONSTRAINT_NAMES` and `catalogConstraints()`. A worker or shift scope needs nothing from the
-constraint: the factory wraps a unit pick that has one in `ScopedUnit`.
+`CONSTRAINT_NAMES` and `catalogConstraints()`. A worker or shift scope needs no code in the
+constraint: the factory wraps a unit pick that has one in `ScopedUnit`. Under a shift scope the
+wrapper hands `cost()` only the shifts in scope as `members`, and a `delta_cost()` over the
+employee's other shifts gets the same list, so both must read those shifts through `members` alone.
 
 **4. The Python spec**, a file of its own (one spec class per file), `optimaru/employee_scheduling/_constraints/unused_skill_cost.py`:
 

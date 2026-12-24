@@ -206,6 +206,8 @@ struct UnitConstraint : ConstraintMetadata {
     // scoped to a subset (e.g. a per-worker rule): the objective then visits it
     // only for those units and skips it everywhere else. The skip is exact ONLY
     // if cost()/delta_cost() are guaranteed 0 for every unit not in the list.
+    // The list is read as a set: a unit it names more than once is evaluated
+    // once, and an index that is no unit is ignored.
     //
     // The list is also the set of units the constraint EVALUATES (nullptr =
     // every unit): the literal offset formula (clip = false) charges

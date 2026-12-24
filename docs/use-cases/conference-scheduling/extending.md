@@ -43,14 +43,14 @@ random moves (`cs_plugin_test`), and over 3,000 random moves (`cs_test`).
 | --- | --- | --- |
 | Constraints | the 37, at their defaults (`addDefaultConstraints()`) | the ones you list, with your knobs |
 | Steps per second | 745 thousand | 761 thousand |
-| Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | one start, one run |
+| Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | the same, each start on its own copy of the picks (the C++ overload `Solver::solve(schedule, calculator)`: one start) |
 
 The speeds are a generated conference (70 talks, 18 timeslots, 8 rooms), 2 million steps, one
 thread of an Apple M4 Max; [step 6](#6-measure) has the script and how the runs were taken. Both
-columns score alike; they differ in how the time is split. A score does not ask the 37
-components for their totals: each one names its member of `Breakdown`, and the engine reads the
-members from the tallies and weighs them (`raw_source()`, step 2). Steps 1 to 4 add a
-constraint off by default; step 5 turns it on for `cs.solve(schedule)`.
+columns score and search alike. A score does not ask the 37 components for their totals: each one
+names its member of `Breakdown`, and the engine reads the members from the tallies and weighs them
+(`raw_source()`, step 2). Steps 1 to 4 add a constraint off by default; step 5 turns it on for
+`cs.solve(schedule)`.
 
 ## 1. Change a constraint that exists
 
@@ -399,8 +399,7 @@ together with the defaults, the form of step 2 is as cheap as this assembly gets
 ## 5. Put it on the default path
 
 Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`cs.solve(schedule)` scores it: the default assembly is every constraint at its default,
-and it is the only path that runs parallel starts and restarts.
+`cs.solve(schedule)` scores it: the default assembly is every constraint at its default.
 
 `cs_plugin_test` and `cs_test` compare the default assembly with `ScoreCalculator::score()`,
 the full recompute's score. So from the moment the weight is not 0 they fail, until the full
@@ -514,8 +513,8 @@ print(solve(60_000, None)[1], solve(60_000, get_constraints())[1])
 ```
 
 The last line prints the same score twice: same seed, same steps, same scoring. If
-the two differ after a change, the two paths no longer score alike. (With a step
-limit the default path makes one run from one start, like the assembly.)
+the two differ after a change, the two paths no longer score alike. (With a step limit a
+solve makes one run; without one it restarts within its time limit.)
 
 | Measured on that conference | Steps per second |
 | --- | --- |

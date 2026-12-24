@@ -177,11 +177,8 @@ PYBIND11_MODULE(_core, m) {
                     [](Solver& solver, TournamentSchedule& schedule,
                        const py::object& constraints) {
                         ScoreCalculator::validate(schedule);
-                        DecomposedCalculator calculator;
-                        opy::apply_constraints([] { return defaultConstraints(); }, constraints)
-                                .into(calculator);
-                        py::gil_scoped_release release;
-                        solver.solve(schedule, calculator);
+                        opy::solve_with_constraints(
+                                solver, schedule, [] { return defaultConstraints(); }, constraints);
                     },
                     py::arg("schedule"), py::arg("constraints") = py::none());
 
