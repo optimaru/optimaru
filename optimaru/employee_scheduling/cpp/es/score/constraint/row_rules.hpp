@@ -62,6 +62,10 @@ struct RowRules {
     // the shift's length (`minutes` true) for each shift at `location`: the
     // shortfall below min and the excess above max. `days`, when not empty,
     // has a cell for each day of the horizon and marks the days that count.
+    // The range is the rule's own, not clipped to the horizon: it may end
+    // past the last day (the week the horizon cuts, a range the caller
+    // named) or lie past it altogether. No shift starts on those days, so
+    // they add nothing; walk first_day..min(last_day, horizon - 1).
     struct Total {
         int first_day = 0, last_day = -1;
         std::string location;
