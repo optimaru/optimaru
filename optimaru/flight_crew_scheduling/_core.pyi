@@ -105,6 +105,8 @@ class FlightAssignment:
 class FlightCrewSchedule:
     """Problem and solution in one object. solve changes the flight_assignments' `employee` and
     `score` in place.
+    Every employee and every flight assignment needs an id of its own: scoring and solving
+    raise ValueError for two employees or two flight assignments with one id.
 
     Note: list attributes such as `flight_assignments` return copies, so use
     `set_assignment` to change assignments."""

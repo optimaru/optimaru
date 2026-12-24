@@ -5,6 +5,7 @@
 #include <string>
 
 #include "optimaru/score/constraint/fairness.hpp"
+#include "optimaru/utils/unique_ids.hpp"
 #include "ts/constraints.hpp"
 
 namespace ts {
@@ -24,6 +25,10 @@ double ScoreCalculator::unfairness(const std::vector<std::int64_t>& loads) {
 }
 
 void ScoreCalculator::validate(const TournamentSchedule& schedule) {
+    // Results are read by team assignment id and name the team of each, so both name one thing.
+    optimaru::require_unique_ids(schedule.teamAssignments, "team assignment");
+    optimaru::require_unique_keys(schedule.teams, &Team::name, "team", "name");
+
     const int teamCount = schedule.teamCount();
     const int dayCount = schedule.dayCount();
     auto refuse = [](const std::string& who, const char* what, int value, int low, int count) {

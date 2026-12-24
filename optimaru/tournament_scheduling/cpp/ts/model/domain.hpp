@@ -44,6 +44,8 @@ constexpr optimaru::MediumFold kMediumFold = optimaru::MediumFold::into_soft(kMe
 // Team  (problem fact, identified by its index in TournamentSchedule::
 // teams — the value range of the decision variable)
 // ---------------------------------------------------------------------------
+// Results name a team by `name`, so every team needs a name of its own
+// (ScoreCalculator::validate refuses a repeat).
 struct Team {
     std::string name;
 };
@@ -73,7 +75,8 @@ struct UnavailabilityPenalty {
 // ---------------------------------------------------------------------------
 // One match slot on a day; the solver assigns which team fills it. `team` is
 // the only decision variable (-1 == unassigned). `id` must be unique
-// (teamConflictCost counts each unordered pair of assignments once).
+// (teamConflictCost counts each unordered pair of assignments once, and
+// results are read by id): ScoreCalculator::validate refuses a repeat.
 struct TeamAssignment {
     std::int64_t id = 0;
     int day = 0;         // index into days (problem fact)
