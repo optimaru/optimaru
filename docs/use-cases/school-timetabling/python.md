@@ -281,6 +281,14 @@ Rules:
 - `fixed_slots` -> pinned lessons (`fixed_slots_cost`: the engine never moves
   them); `forbidden_slots` + class/teacher `unavailable` -> a per-lesson
   allowed_slot table (`disallowed_slot_cost`, hard).
+- A course with `fixed_slots` and a block: the conversion decides which fixed
+  slots are pinned to the block's lessons, and the search keeps to it. A run of
+  fixed slots as long as the block is the block, wherever it is in the week (the
+  last run, if there are several). Without one they stay out of the block, as long
+  as the other lessons can hold them and the block has a place left. Otherwise the
+  block takes the window with the most fixed slots that the free lessons can
+  complete. If the fixed slots leave no window at all, the result is INFEASIBLE and
+  `notes` names the course.
 - With team teaching every teacher goes into `teachers`, so clashes, caps and
   gaps are checked for each.
 - `required_room_type` is a hard constraint (`room_capacity_cost`) that
@@ -301,9 +309,9 @@ With full parity, what remains are properties of the search and the design, not 
   backend when you need a proof).
 - Bitmask design limits: periods <= 16, weekday index < 8 (a larger calendar
   is rejected with ValueError).
-- A solution with hard violations left (INFEASIBLE) may report unassigned lessons
-  or missing special rooms in `notes`. On a hard-0 solution notes are always
-  empty.
+- A solution with hard violations left (INFEASIBLE) may report unassigned lessons,
+  missing special rooms or a course whose fixed slots leave no block in `notes`. On a
+  hard-0 solution notes are always empty.
 
 ## Quickstart mode (`mode="quickstart"`)
 
