@@ -431,8 +431,8 @@ LibraryMoves<Solution> library_moves(const MoveLibrary* library, const Solution&
 // starts' threads at the same time, so what the starts share (a global) must
 // be safe to use from several threads. State of one search belongs in the move
 // objects, which are made anew for every engine. An engine asks at its first
-// solve and keeps the moves: a program with another problem to solve makes
-// another Solver for it.
+// solve and keeps the moves: a program with another solution to solve makes
+// another Solver for it (solve() throws std::logic_error otherwise).
 #define OPTIMARU_MOVE_LIBRARY_EXPORT __attribute__((visibility("default")))
 
 #define OPTIMARU_MOVE_LIBRARY(SolutionType, MovesName, SolutionName)                               \

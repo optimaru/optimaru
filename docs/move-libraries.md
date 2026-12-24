@@ -370,7 +370,8 @@ whatever `library_share` is. More about each is in
 
 `moves.build(source)` compiles only when the source, a header, a flag or the compiler changed. It keeps
 the libraries in the user's cache directory (`~/.cache/optimaru/native`, on macOS
-`~/Library/Caches/optimaru/native`, or `$OPTIMARU_NATIVE_CACHE`), which can be deleted at any time.
+`~/Library/Caches/optimaru/native`, or `$OPTIMARU_NATIVE_CACHE`), which can be deleted at any time. A directory you name there
+should lie where only you can write, its parents too: what is in it is run.
 Finding out that nothing changed takes about a second: call it once and use the library in every solve.
 `compiler=` or `$CXX` names another compiler than `c++`, and `flags=` adds to the package's own
 (`-std=c++17 -O3 -DNDEBUG`).

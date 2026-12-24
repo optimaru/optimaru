@@ -74,7 +74,7 @@ public:
     // `value` -1 unassigns.
     void assign(int entity_index, int value) {
         if constexpr (kChecksWrites) check_assign(entity_index, value);
-        ++work_;
+        ++assigns_;
         objective_.before_assign(entity_index);
         Traits::assign(solution_, entity_index, value);
         objective_.after_assign(entity_index);
@@ -170,7 +170,9 @@ public:
     // solution, every score asked and every preview (count_work). A count,
     // not a time, so it is the same on every run of a seed; the move selector
     // reads what a move cost from it.
-    std::uint64_t work() const { return work_; }
+    std::uint64_t work() const { return assigns_ + work_; }
+    // Of these, the entities assigned.
+    std::uint64_t assigns() const { return assigns_; }
     void count_work(std::uint64_t amount = 1) { work_ += amount; }
 
     Solution& solution() { return solution_; }
@@ -223,7 +225,8 @@ private:
     bool track_touched_ = false;
     const char* writer_ = nullptr;
     const char* writer_kind_ = "move";
-    std::uint64_t work_ = 0;
+    std::uint64_t assigns_ = 0;
+    std::uint64_t work_ = 0;  // everything else that counts as work
     std::vector<int> touched_lists_;
 };
 

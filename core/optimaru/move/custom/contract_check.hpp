@@ -81,7 +81,7 @@ public:
         move_ = move.name();
         may_unassign_ = move.may_unassign();
         Snapshot::capture(before_, editor_.solution());
-        work_before_ = editor_.work();
+        assigns_before_ = editor_.assigns();
     }
 
     // After apply() and, when it found a move, previewed(): a move that found
@@ -158,7 +158,7 @@ private:
                 if (is < 0) left_out = e;
             }
             // It has no record of the entities, but one of how much was written.
-            const std::uint64_t writes = editor_.work() - work_before_;
+            const std::uint64_t writes = editor_.assigns() - assigns_before_;
             if (changed > writes) {
                 broken("wrote to the solution without ctx.editor (entities changed: " +
                        std::to_string(changed) + ", writes through it: " + std::to_string(writes) +
@@ -205,7 +205,7 @@ private:
     std::string move_;
     bool may_unassign_ = false;
     Snapshot before_;
-    std::uint64_t work_before_ = 0;
+    std::uint64_t assigns_before_ = 0;
     std::vector<int> places_;  // sequence shape: element -> how many places hold it
 };
 

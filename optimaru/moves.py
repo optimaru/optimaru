@@ -44,7 +44,8 @@ class _Model(NamedTuple):
     solution: str
 
 
-#: Every use case, and the modeling layer: what its move libraries include and name.
+#: Every use case, and the modeling layer: what its move libraries include and name. The headers of one
+#: use case share their top directory, by which `_use_case_of` tells it.
 _MODELS: dict[str, tuple[_Model, ...]] = {
     "assembly_line_balancing": (_Model("alb/model/domain.hpp", "alb::AssemblyLineBalancingProblem"),),
     "bed_allocation": (_Model("ba/model/domain.hpp", "ba::BedPlan"),),

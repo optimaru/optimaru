@@ -281,7 +281,7 @@ class _Group:
         except (TypeError, ValueError) as error:
             # The compiled setters name the compiled field; the caller wrote the grouped one. A part of a
             # path, which the message of a move library has, is no name of a field.
-            message = re.sub(rf"(?<![\w./\\-]){flat}(?![\w/\\-])", f"{self._group}.{name}", str(error))
+            message = re.sub(rf"(?<![\w./\\-]){re.escape(flat)}(?![\w/\\-])", f"{self._group}.{name}", str(error))
             if message == str(error):
                 raise
             raise type(error)(message) from None

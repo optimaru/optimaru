@@ -248,6 +248,10 @@ void test_engines(const Loaded& levels) {
         solver.solve(solution, objective);
         check(levels.count(kEngines) == engines + 1,
               "a second solve of the engine: no second call");
+        Levels another = start;
+        check_message(message_of<std::logic_error>([&] { solver.solve(another, objective); }),
+                      "make another Solver to solve another one");
+        check(another.value == start.value, "another solution is refused untouched");
         check(levels.count(kDestroyed) == destroyed, "the moves live as long as the engine");
     }
     check(levels.count(kDestroyed) == destroyed + 1, "and end with it");
@@ -896,6 +900,16 @@ void test_contract() {
                   }),
                   "it wrote to the solution without ctx.editor (entities changed: 2, writes "
                   "through it: 1)");
+    check_message(levels([](LevelsMove& m) {
+                      m.on_apply = [](auto& ctx) {
+                          ctx.editor.assign(0, 5);
+                          ctx.editor.score();  // work of the move, and no write
+                          ctx.editor.count_work(3);
+                          ctx.editor.solution().value[1] = 5;
+                          return true;
+                      };
+                  }),
+                  "(entities changed: 2, writes through it: 1)");
     const auto score_shows = [&](const std::function<void(LevelsMove&)>& script) {
         auto move = std::make_unique<LevelsMove>();
         script(*move);

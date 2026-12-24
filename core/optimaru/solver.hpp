@@ -196,7 +196,15 @@ public:
         // The moves of the caller's move libraries (move/custom/move_library.hpp),
         // once per engine too. A library that failed is asked again by the next
         // solve, which would otherwise run without its moves and not say so.
+        // They may keep a reference to the solution they were asked for.
         const std::vector<const MoveLibrary*>& libraries = config_.custom_moves.libraries;
+        if (libraries_asked_ == 0) {
+            library_solution_ = &solution;
+        } else if (library_solution_ != &solution) {
+            throw std::logic_error(
+                    "the moves of this Solver's move libraries were made for the solution of its "
+                    "first solve: make another Solver to solve another one");
+        }
         for (; libraries_asked_ < libraries.size(); ++libraries_asked_) {
             add_library_moves(libraries[libraries_asked_], solution);
         }
@@ -374,6 +382,7 @@ private:
     Settings config_;
     bool extension_moves_added_ = false;
     std::size_t libraries_asked_ = 0;  // how many of the move libraries have added their moves
+    const Solution* library_solution_ = nullptr;  // and for which solution; compared, never read
     Neighborhoods nearby_;
     std::vector<SingleMove> single_moves_;  // add_move_operator
     std::vector<PairedMove> paired_moves_;  // add_ruin_recreate_move
