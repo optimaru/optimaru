@@ -9,7 +9,7 @@
   scheduling's `solve(constraints=...)` still runs one start on a `DecomposedCalculator` you built
   yourself, which keeps the state of one search. The picks can be a generator with several starts
   too, now in vehicle routing and pickup and delivery as well, where the second start found it used
-  up. Employee scheduling's `Solver` and the one of school timetabling have
+  up, and so can a parameter of a pick, such as `worker_indices` or a disruption's `reference`. Employee scheduling's `Solver` and the one of school timetabling have
   the `solve_with_constraints(problem, constraints)` of the other use cases now. In C++
   `optimaru/python/constraint_binding.hpp` has the helpers a binding uses (`solve_with_constraints`,
   and its halves `calculators_for` and `solve_starts`), and `Solver::solve(problem, calculator)` stays

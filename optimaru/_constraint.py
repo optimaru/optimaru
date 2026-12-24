@@ -156,6 +156,10 @@ class Constraint:
 
     def __post_init__(self):
         _check_knobs(self.name, self.weight, self.level, self.exponent, self.offset, self.clip)
+        for name, value in self.params().items():
+            readable = _re_readable(value)
+            if readable is not value:
+                object.__setattr__(self, name, readable)
 
     def params(self) -> dict[str, Any]:
         """Return domain parameters, excluding the knobs weight, level, exponent, offset and clip."""
@@ -429,10 +433,6 @@ class Disruption(Constraint, abstract=True):
 
     reference: Any = field(default=None, kw_only=True, repr=False, hash=False)
 
-    def __post_init__(self):
-        super().__post_init__()
-        object.__setattr__(self, "reference", _re_readable(self.reference))
-
 
 @dataclass(frozen=True)
 class ListDisruption(Disruption, abstract=True):
@@ -456,14 +456,14 @@ class ListDisruption(Disruption, abstract=True):
             raise ValueError(f"constraint {self.name!r}: predecessor_weight must be finite and >= 0, not {weight!r}")
 
 
-def _re_readable(reference: Any) -> Any:
-    """A plain reference with its generators and other iterators read into lists: every start of a
-    solve reads the reference for itself, and an iterator is empty after the first."""
-    if isinstance(reference, Iterator):
-        reference = list(reference)
-    if isinstance(reference, (list, tuple)) and any(isinstance(part, Iterator) for part in reference):
-        reference = [list(part) if isinstance(part, Iterator) else part for part in reference]
-    return reference
+def _re_readable(value: Any) -> Any:
+    """A parameter with its generators and other iterators read into tuples: every start of a solve
+    reads the parameter for itself, and an iterator is empty after the first."""
+    if isinstance(value, Iterator):
+        value = tuple(value)
+    if isinstance(value, (list, tuple)) and any(isinstance(part, Iterator) for part in value):
+        value = tuple(tuple(part) if isinstance(part, Iterator) else part for part in value)
+    return value
 
 
 def _check_knobs(

@@ -87,7 +87,7 @@ def test_a_disruption_pick_needs_a_reference(use_case):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_an_own_pick_object_needs_a_reference_that_can_be_read_again(use_case):
-    """DisruptionCost reads an iterator into a list. Another object with its fields is read as it
+    """DisruptionCost reads an iterator into a tuple. Another object with its fields is read as it
     is, by every start of a solve: only the first one would find the reference."""
     solved = _reference(use_case)
 
@@ -130,11 +130,11 @@ def test_a_solve_that_weighs_the_reference_heavily_keeps_it(use_case):
 
 @pytest.mark.parametrize("use_case", optimaru.__all__)
 def test_a_plain_reference_can_be_read_more_than_once(use_case):
-    """Every start of a solve reads the reference for itself, so a generator becomes a list."""
+    """Every start of a solve reads the reference for itself, so a generator becomes a tuple."""
     spec = _constraints(use_case).DisruptionCost
-    assert spec(reference=(value for value in (3, 1, 2))).reference == [3, 1, 2]
-    assert spec(reference=map(iter, ((1, 2), (), (3,)))).reference == [[1, 2], [], [3]]
-    assert spec(reference=[iter((1, 2)), (3,)]).reference == [[1, 2], (3,)]
+    assert spec(reference=(value for value in (3, 1, 2))).reference == (3, 1, 2)
+    assert spec(reference=map(iter, ((1, 2), (), (3,)))).reference == ((1, 2), (), (3,))
+    assert spec(reference=[iter((1, 2)), (3,)]).reference == ((1, 2), (3,))
     plan = ((1, 2), (3,))
     assert spec(reference=plan).reference is plan
 
