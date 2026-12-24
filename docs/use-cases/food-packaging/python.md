@@ -75,8 +75,8 @@ pydantic serialization:
 from optimaru.food_packaging.models import PackagingScheduleModel
 
 model = PackagingScheduleModel.from_core(schedule)  # engine -> pydantic
-text = model.model_dump_json()
-schedule2 = PackagingScheduleModel.model_validate_json(text).to_core()
+json_text = model.model_dump_json()
+schedule2 = PackagingScheduleModel.model_validate_json(json_text).to_core()
 ```
 
 ## JSON in, JSON out
