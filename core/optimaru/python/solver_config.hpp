@@ -320,6 +320,9 @@ Class& bind_solver_config(Class& cls, bool late_acceptance_auto = true) {
                     }
                     return addresses;
                 },
+                // Trusts its caller: nothing tells here whether an address is a library's. So
+                // optimaru/_config.py takes this name off the class, and gives it only what
+                // optimaru.moves has loaded.
                 [](Config& c, const std::vector<std::uintptr_t>& addresses) {
                     std::vector<const MoveLibrary*> libraries;
                     for (std::uintptr_t address : addresses) {

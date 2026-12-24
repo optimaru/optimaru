@@ -68,10 +68,11 @@ struct RepairContext {
 // When ctx.stop_requested answers true, a repair finishes at once with
 // ctx.greedy.recreate(...) on what it has not placed yet: it never leaves a
 // ruined element unplaced. That every one is back and that the index was kept
-// is checked after every repair under ScoreChecks::Full, and without it after
-// the first ones of a move library (FirstLooks): std::logic_error, by
-// broken_contract(). The repair of a paired move is not looked at by itself:
-// the move is, like every other (move/custom/contract_check.hpp).
+// is checked after every repair under ScoreChecks::Full, and without it the
+// first times that each repair of a move library runs (FirstLooks):
+// std::logic_error, by broken_contract(). The repair of a paired move is not
+// looked at by itself: the move is, like every other
+// (move/custom/contract_check.hpp).
 template <typename Solution>
 class RepairOperator {
 public:
@@ -134,10 +135,11 @@ public:
             return;
         }
         RepairContext<Solution> ctx{editor, index_, nearby_, greedy_, stop_requested};
-        const auto& [repair, library] = custom_[static_cast<std::size_t>(drawn - 1)];
+        const std::size_t which = static_cast<std::size_t>(drawn - 1);
+        const auto& [repair, library] = custom_[which];
         const bool full = editor.score_checks() == ScoreChecks::Full;
         editor.written_by(repair->name(), "repair");
-        if (full || (library && first_.look(editor.solution()))) {
+        if (full || (library && first_.look(which, editor.solution()))) {
             const int given = static_cast<int>(ruined.size());
             const int placed = placed_count(editor.solution());
             repair->recreate(ctx, std::move(ruined), rng);

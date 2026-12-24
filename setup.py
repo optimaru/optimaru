@@ -17,6 +17,7 @@ unset for a release build.
 """
 
 import os
+import platform
 import runpy
 import shutil
 import sys
@@ -34,9 +35,13 @@ ENGINE_INCLUDE = "core"
 # optimaru/_headers.py, by its path: there is no package to import it from yet.
 HEADERS = runpy.run_path(str(Path(HERE, "optimaru", "_headers.py")))
 # Whether a wheel carries the headers a move library is compiled against (optimaru/moves.py): the
-# engine's (build_py_with_headers) and those of the models. Not on Windows, where none can be
-# compiled yet.
-SHIPS_HEADERS = sys.platform != "win32"
+# engine's (build_py_with_headers) and those of the models. Not where none can be loaded: on Windows,
+# not supported yet, and in the prebuilt wheels for musl Linux (cibuildwheel's, which sets the variable),
+# into which the repair tool puts a C++ runtime. Built from source there, optimaru takes them.
+PREBUILT_FOR_MUSL = (
+    sys.platform == "linux" and platform.libc_ver()[0] != "glibc" and os.environ.get("CIBUILDWHEEL") == "1"
+)
+SHIPS_HEADERS = sys.platform != "win32" and not PREBUILT_FOR_MUSL
 MODEL_HEADERS = ["cpp/*/model/*.hpp", "cpp/modeling/*.hpp"]
 # Every use case: a subpackage optimaru/<use case>/ with a _core.pyi stub and its C++ in cpp/.
 USE_CASES = sorted(p.parent.name for p in Path(HERE, "optimaru").glob("*/_core.pyi"))

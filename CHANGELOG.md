@@ -22,7 +22,7 @@
   score agreed with the recompute and the solve returned the damaged plan, or crashed later. The `Score corruption`
   error names the move as well when it shows in a step of one. A move that leaves entities out on purpose declares it:
   `MoveOperator::may_unassign()`. A move library is checked in every solve, without `full_assert` too: all of it in
-  its first steps, and in every step what it proposes and every index it writes. C++ code compiled with
+  the first steps of each move, and in every step what it proposes and every index it writes. C++ code compiled with
   `OPTIMARU_CHECK_WRITES` has the check of every write as well.
 - **A move on lists can be `propose()` alone.** `optimaru::ListBatchMove` (`move/custom/list_batch_move.hpp`) is
   what `BatchMove` is for entities: the move names the lists that change and what each holds afterwards, and the

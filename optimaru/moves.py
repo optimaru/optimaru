@@ -187,7 +187,8 @@ def build(
 
     Raises `CompileError` with the compiler's messages, `CompilerNotFoundError`, ValueError
     when the use case cannot be told from the source or another copy of the headers gets in the
-    way, and RuntimeError when the headers are not the ones the installed optimaru was built from.
+    way, RuntimeError when the headers are not the ones the installed optimaru was built from, and
+    NotImplementedError where optimaru takes no library: on Windows, and as the prebuilt wheel for musl Linux.
     """
     source = Path(source).expanduser()
     use_case = use_case or _use_case_of(source)
@@ -212,7 +213,8 @@ def compile_flags(use_case: str) -> list[str]:
     C++17 or later, with hidden visibility (``-fvisibility=hidden -fvisibility-inlines-hidden``);
     `load` takes the result.
 
-    Raises RuntimeError when the headers are not the ones the installed optimaru was built from.
+    Raises RuntimeError when the headers are not the ones the installed optimaru was built from, and
+    NotImplementedError where optimaru takes no library, as `build` does.
     """
     refuse_windows()
     built = dict(part.split("=", 1) for part in _config_of(use_case)._move_library_build().split(";"))
@@ -235,7 +237,15 @@ def _include_directories(use_case: str) -> tuple[Path, Path]:
     """Where the engine's headers are, and the use case's."""
     package = Path(__file__).resolve().parent
     engine = package / "_include"  # in a wheel; an editable install has the checkout's own
-    return engine if engine.is_dir() else package.parent / "core", package / use_case / "cpp"
+    if not engine.is_dir():
+        engine = package.parent / "core"
+        if not (engine / "optimaru").is_dir():  # setup.py, SHIPS_HEADERS
+            raise NotImplementedError(
+                "this optimaru has no C++ headers, since it could not load a move library: it is a prebuilt package "
+                "with a C++ runtime of its own, as the wheel for musl Linux is. Install optimaru from source on this "
+                "machine (pip install --no-binary optimaru optimaru)"
+            )
+    return engine, package / use_case / "cpp"
 
 
 def _config_of(use_case: str) -> type:

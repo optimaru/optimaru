@@ -18,27 +18,32 @@
 
 namespace optimaru {
 
-// Which of a library's steps are checked without ScoreChecks::Full: the first
-// ones, until they have looked at a million variables, which is a few
-// milliseconds of a solve whatever the size of its solution. A library is
-// native code in somebody's program, and most mistakes show within that.
+// Which steps of a library's moves are checked without ScoreChecks::Full: the
+// first ones of each move, until they have looked at a million variables, which
+// is a few milliseconds of a solve whatever the size of its solution. Of each,
+// so that one that is drawn once in a thousand steps gets as many as the one
+// that is drawn in all the others. A library is native code in somebody's
+// program, and most mistakes show within that. The same for its repairs.
 class FirstLooks {
 public:
-    // Whether `solution` is looked at once more.
+    // Whether `solution` is looked at once more for the move, or the repair,
+    // number `which`: its place in the move table, or among the repairs.
     template <typename Solution>
-    bool look(const Solution& solution) {
-        if (left_ <= 0) return false;
+    bool look(std::size_t which, const Solution& solution) {
         using Traits = SolutionTraits<Solution>;
+        if (which >= left_.size()) left_.resize(which + 1, 1000000);
+        std::int64_t& left = left_[which];
+        if (left <= 0) return false;
         if constexpr (Traits::shape == Shape::Assignment) {
-            left_ -= 1 + Traits::entity_count(solution);
+            left -= 1 + Traits::entity_count(solution);
         } else {
-            left_ -= 1 + Traits::element_count(solution);
+            left -= 1 + Traits::element_count(solution);
         }
         return true;
     }
 
 private:
-    std::int64_t left_ = 1000000;
+    std::vector<std::int64_t> left_;  // variables, of each
 };
 
 // ---------------------------------------------------------------------------
@@ -56,7 +61,7 @@ private:
 // So the step loop (Solver::run) shows this class the solution around a move of
 // the caller, and the first broken promise throws std::logic_error with the
 // move's name and what it did: every step under Full, and without it the first
-// steps of a move library's moves (FirstLooks). Each look copies or compares
+// steps of each move of a library (FirstLooks). Each look copies or compares
 // every variable.
 template <typename Solution>
 class MoveContractCheck {
@@ -66,11 +71,12 @@ class MoveContractCheck {
 public:
     explicit MoveContractCheck(Editor<Solution>& editor) : editor_(editor) {}
 
-    // Just before apply(), with the editor tracking the lists it touches;
-    // `library`: the move is of a move library.
-    void before_apply(const MoveOperator<Solution>& move, bool library) {
+    // Just before apply(), with the editor tracking the lists it touches.
+    // `entry`: the move's place in the move table; `library`: it is of a move
+    // library.
+    void before_apply(const MoveOperator<Solution>& move, std::size_t entry, bool library) {
         active_ = editor_.score_checks() == ScoreChecks::Full ||
-                  (library && first_.look(editor_.solution()));
+                  (library && first_.look(entry, editor_.solution()));
         if (!active_) return;
         move_ = move.name();
         may_unassign_ = move.may_unassign();

@@ -189,6 +189,22 @@ def test_a_library_takes_its_share_of_the_steps():
     assert 300 < drawn[0.1] < 500 and 1800 < drawn[0.5] < 2200
 
 
+def test_two_libraries_divide_the_share_and_are_each_checked():
+    """By the weights of their moves, one each here; and the one that breaks its contract is named."""
+    knapsack = use_case_module("knapsack")
+    library = _knapsack_library()
+    config = with_library(knapsack.SolverConfig(), library, steps=4000)
+    config.perturbation.enabled = False  # every step draws a move
+    config.custom_moves.libraries = [library, moves.build(KNAPSACK_MOVES)]
+    before = counts(library)
+    knapsack.solve(small_problem("knapsack"), random_seed=2, config=config)
+    assert 1800 < counts(library)[1] - before[1] < 2200
+    failing = moves.build(FAILING, use_case="knapsack", flags=failing_flags("knapsack", 9))
+    config.custom_moves.libraries = [library, failing]
+    with pytest.raises(RuntimeError, match="the move writing broke its contract: it left entity 0 without a value"):
+        knapsack.solve(small_problem("knapsack"), config=config)
+
+
 def test_a_config_without_a_library_solves_as_if_there_were_none():
     """The share is set aside only when a library has a move, so nothing else hears of it."""
     knapsack = use_case_module("knapsack")
@@ -559,6 +575,18 @@ def test_windows_is_refused_and_not_tried(monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     for attempt in (lambda: moves.build(KNAPSACK_MOVES), lambda: moves.load(library.path)):
         with pytest.raises(NotImplementedError, match="not supported on Windows yet"):
+            attempt()
+
+
+def test_an_install_without_headers_is_refused_before_anything_is_compiled(tmp_path, monkeypatch):
+    """The prebuilt wheel for musl Linux has none (setup.py, SHIPS_HEADERS)."""
+    use_case_module("knapsack")
+    monkeypatch.setattr(moves, "__file__", str(tmp_path / "optimaru" / "moves.py"))
+    for attempt in (
+        lambda: moves.build(KNAPSACK_MOVES, compiler="no-compiler"),
+        lambda: moves.compile_flags("knapsack"),
+    ):
+        with pytest.raises(NotImplementedError, match="Install optimaru from source"):
             attempt()
 
 

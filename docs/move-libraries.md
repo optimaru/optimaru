@@ -150,7 +150,8 @@ OPTIMARU_MOVE_LIBRARY(Plan, moves, plan) {
 
 **`propose()`** adds each list that changes to `changes`, once, with everything it holds afterwards. A
 move that takes a visit from one vehicle to another names both. Together the lists hold what they held
-before. It is one proposal per step: a move that compares several writes them itself, as in the next section.
+before. It is one proposal per step, and the engine writes the lists it names whole: a move that compares
+several proposals, or that changes little of long lists, writes them itself, as in the next section.
 
 ## A move that writes for itself
 
@@ -208,9 +209,11 @@ shift, is ready.
 
 A library's moves are checked in every solve. In every step, what `propose()` lists is checked whole: numbers
 in range, nothing twice, nothing pinned, nothing left out. So is every index that a `MoveOperator` writes
-through the editor. In the first steps of every start, about a thousand of them on a problem with a thousand
-entities, the whole plan is also compared before and after the move, which finds most writes past
-`ctx.editor` too. A move that breaks a promise ends the solve with an error that says which move and what it did:
+through the editor. In the first steps of each move, about a thousand in every start on a problem with a thousand
+entities, the whole plan is also compared before and after. That finds a write past `ctx.editor` too, with one
+gap: for entities, the engine only compares how many changed with how many writes the editor made, so a move
+that writes one of them twice can hide a direct write to another. A move that breaks a promise ends the solve
+with an error that says which move and what it did:
 
 ```
 RuntimeError: the move put_in_bundle broke its contract: it proposed value 2 of 2 (numbered from 0) for entity 7
@@ -227,7 +230,7 @@ knapsack.solve(problem, config=config, full_assert=True)
 A `Score corruption` error means that the move it names wrote to the solution without `ctx.editor`, or changed
 more than the decision.
 
-A solve with `full_assert` is slow. An ordinary one does not look at the whole plan after its first steps:
+A solve with `full_assert` is slow. An ordinary one does not look at the whole plan after a move's first steps:
 when a `MoveOperator` takes itself back wrongly later on, or loses an element, it does not notice and
 returns a wrong result.
 
@@ -449,7 +452,7 @@ A C++ move gives such a model a better step, not a faster one.
 ## Limits
 
 - **Linux and macOS.** Windows is not supported yet, nor is the prebuilt wheel for musl Linux, which
-  carries a C++ runtime of its own.
+  carries a C++ runtime of its own: install from source there (`pip install --no-binary optimaru optimaru`).
 - **This machine only.** Libraries are not sent to the optimaru API (a solve there with one is refused;
   `optimaru.use_local()` solves here), and neither a request nor the MCP server can name one: give `solve`
   the problem of a request, with a `config`.

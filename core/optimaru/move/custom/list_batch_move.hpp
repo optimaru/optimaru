@@ -38,7 +38,10 @@ struct ListChange {
 //     };
 //
 // Each list it names is written whole, one after the other, and a rejected
-// move is written back: name the lists that change and no others.
+// move is written back: name the lists that change and no others. A step so
+// costs what the named lists are long, however little of them changes: for a
+// small change to long lists, a MoveOperator that writes only the positions that
+// change (Editor::insert, remove, reverse) is the faster one.
 template <typename Solution>
 class ListBatchMove : public MoveOperator<Solution> {
     using Traits = SolutionTraits<Solution>;

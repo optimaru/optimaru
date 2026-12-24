@@ -472,7 +472,7 @@ private:
         // move, which is the hot path for all use cases.
         std::vector<int> custom_entities;
         // What a move of the caller promises: under ScoreChecks::Full, and for
-        // the first steps of a library's moves.
+        // the first steps of each move of a library.
         MoveContractCheck<Solution> contract(editor);
         std::int64_t step = 0;
         std::int64_t steps_since_best_or_lns = 0;
@@ -600,7 +600,7 @@ private:
                     if (custom) {
                         editor.track_touched_lists();
                         editor.written_by(op->name());
-                        contract.before_apply(*op, entry.library);
+                        contract.before_apply(*op, entry_index, entry.library);
                     }
                     custom_entities.clear();
                     applied = op->apply(operator_context, rng, custom_entities);

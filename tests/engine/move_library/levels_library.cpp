@@ -46,15 +46,33 @@ private:
     const Levels& levels_;
 };
 
-// Three moves and a repair that do what none may: at once, or after so many steps without a fault.
+// Finds nothing to do, however often it is asked.
+std::atomic<long> asked{0};
+class FindsNothing final : public optimaru::MoveOperator<Levels> {
+public:
+    const char* name() const override { return "finds_nothing"; }
+    bool apply(OperatorContext<Levels>&, std::mt19937_64&, std::vector<int>&) override {
+        ++asked;
+        return false;
+    }
+    void undo_last(OperatorContext<Levels>&) override {}
+};
+
+// Three moves and a repair that do what none may: at once, or after so many steps without a fault,
+// its own or the ones of the move above.
 class LeavesOut final : public optimaru::MoveOperator<Levels> {
 public:
+    explicit LeavesOut(long after = 0) : after_(after) {}
     const char* name() const override { return "leaves_out"; }
     bool apply(OperatorContext<Levels>& ctx, std::mt19937_64&, std::vector<int>&) override {
+        if (asked < after_) return false;
         ctx.editor.assign(1, -1);
         return true;
     }
     void undo_last(OperatorContext<Levels>&) override {}
+
+private:
+    long after_;
 };
 constexpr int kStepsWithoutFault = 30000;
 class ProposesTwice final : public optimaru::BatchMove<Levels> {
@@ -127,6 +145,11 @@ extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT long levels_library_count(int which) {
 OPTIMARU_MOVE_LIBRARY(toy::Levels, moves, levels) {
     if (const char* breaks = std::getenv("LEVELS_LIBRARY_BREAKS")) {
         if (*breaks == 'l') moves.add_move_operator(std::make_unique<LeavesOut>());
+        if (*breaks == 's') {
+            asked = 0;
+            moves.add_move_operator(std::make_unique<FindsNothing>());
+            moves.add_move_operator(std::make_unique<LeavesOut>(kStepsWithoutFault), 0.001);
+        }
         if (*breaks == 'p') moves.add_move_operator(std::make_unique<ProposesTwice>());
         if (*breaks == 'w') moves.add_move_operator(std::make_unique<WritesPastTheEnd>());
         if (*breaks == 'r') moves.add_repair_operator(std::make_unique<PutsNothingBack>());

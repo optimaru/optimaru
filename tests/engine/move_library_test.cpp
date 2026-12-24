@@ -17,8 +17,8 @@
 //       its own
 //   (g) in a build with OPTIMARU_CHECK_WRITES, as this one and every library are, a write out of
 //       range throws before anything is written
-//   (h) and without Full a library's moves and repairs: their first steps, everything they propose
-//       and every write
+//   (h) and without Full a library's moves and repairs: the first steps of each, everything they
+//       propose and every write
 #include <dlfcn.h>
 
 #include <algorithm>
@@ -752,11 +752,11 @@ void test_contract() {
         optimaru::Editor<Levels> editor(open, objective, ScoreChecks::Full);
         optimaru::MoveContractCheck<Levels> contract(editor);
         const LevelsMove move;
-        contract.before_apply(move, false);
+        contract.before_apply(move, 0, false);
         editor.assign(0, 4);
         editor.assign(1, -1);
         contract.after_apply(true, false);
-        contract.before_apply(move, false);
+        contract.before_apply(move, 0, false);
         editor.assign(0, -1);
         check_message(message_of<std::logic_error>([&] { contract.after_apply(true, false); }),
                       "it left entity 0 without a value (a MoveOperator or BatchMove that is "
@@ -1097,6 +1097,9 @@ void test_library_checks(const Loaded& levels) {
                       "the move leaves_out broke its contract: it left entity 1 without a value");
         check_message(breaks("repairs nothing", checks),
                       "the repair puts_nothing_back broke its contract: it got ");
+        // One step in a thousand, after 30000 steps of the move beside it.
+        check_message(breaks("seldom leaves out", checks),
+                      "the move leaves_out broke its contract: it left entity 1 without a value");
     }
     // What a library's move proposes and writes is looked at in every step, also long after the
     // first ones, whose looks at the whole solution are over by then.
@@ -1105,15 +1108,16 @@ void test_library_checks(const Loaded& levels) {
     check_message(breaks("writes past the end", ScoreChecks::Off),
                   "the move writes_past_the_end broke its contract: it wrote value 50 of 50");
 
-    // How long the first steps are: until a million variables have been looked at. Not the moves
-    // and repairs that the program itself adds.
+    // How long the first steps are: until a move, or a repair, has had a million variables looked
+    // at, whatever the others have had. Not the moves and repairs that the program itself adds.
     Levels solution = some_levels(999);
     LevelsObjective objective;
     optimaru::Editor<Levels> editor(solution, objective);
     const Scripted<Levels> move;
     const int value = solution.value[0];
-    const auto looked = [&](optimaru::MoveContractCheck<Levels>& contract, bool library) {
-        contract.before_apply(move, library);
+    const auto looked = [&](optimaru::MoveContractCheck<Levels>& contract, std::size_t entry,
+                            bool library) {
+        contract.before_apply(move, entry, library);
         editor.assign(0, value == 0 ? 1 : 0);
         const std::string message =
                 message_of<std::logic_error>([&] { contract.after_apply(false, false); });
@@ -1122,10 +1126,36 @@ void test_library_checks(const Loaded& levels) {
     };
     optimaru::MoveContractCheck<Levels> contract(editor);
     int checked = 0;
-    for (int step = 0; step < 1500; ++step) checked += looked(contract, true);
+    for (int step = 0; step < 1500; ++step) checked += looked(contract, 7, true);
     check(checked == 1000, "the first thousand steps on a thousand variables");
-    optimaru::MoveContractCheck<Levels> own(editor);
-    check(!looked(own, false), "not the moves of the program");
+    check(looked(contract, 8, true) && looked(contract, 6, true),
+          "each move has first steps of its own");
+    check(!looked(contract, 5, false), "not the moves of the program");
+    {
+        const optimaru::RuinRecreateSettings lns;
+        const optimaru::Neighborhoods nearby;
+        optimaru::ElementIndex<Levels> index;
+        optimaru::GreedyRepair<Levels> greedy(index, nearby, lns);
+        std::vector<optimaru::CustomRepair<Levels>> custom;
+        for (const bool library : {true, true, false}) {
+            custom.push_back({std::make_unique<ScriptedRepair<Levels>>([](auto&, const auto&) {}),
+                              library});  // puts nothing back
+        }
+        optimaru::RepairPool<Levels> pool(greedy, index, nearby, lns, custom);
+        std::mt19937_64 rng(1);
+        const auto told = [&](int drawn) {
+            greedy.ruin(editor, {0});
+            const std::string message =
+                    message_of<std::logic_error>([&] { pool.recreate(drawn, editor, {0}, rng); });
+            editor.assign(0, value);
+            return message != "(no exception)";
+        };
+        checked = 0;
+        for (int step = 0; step < 1500; ++step) checked += told(1);
+        check(checked == 1000, "the first thousand times that a repair runs");
+        check(told(2), "each repair has first times of its own");
+        check(!told(3), "not the repairs of the program");
+    }
     Settings settings = steps(50);
     settings.strategies.ruin_recreate_weight = 1.0;
     Solver<Levels> solver(settings);

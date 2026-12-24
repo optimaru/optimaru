@@ -90,7 +90,7 @@ struct OperatorContext {
 // ScoreChecks::Full checks every step of a caller's move against this contract
 // (move/custom/contract_check.hpp) and throws std::logic_error, by
 // broken_contract(), at the first promise it does not keep. Without it the
-// first steps of a move library's moves are checked, and every write they make
+// first steps of each move of a library are checked, and every write they make
 // (kChecksWrites).
 template <typename Solution>
 class MoveOperator {
