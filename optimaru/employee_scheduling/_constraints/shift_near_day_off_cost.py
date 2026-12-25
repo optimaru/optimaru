@@ -19,7 +19,7 @@ class ShiftNearDayOffCost(_Scoped, EnterpriseConstraint):
         "late shift before it or an early one after it."
     )
     description_ko = (
-        "직원이 요청한 휴무일을 갉아먹는 근무를 셉니다. 휴무일 전날 late_start_minute 이후에 시작하는 근무, 또는 "
+        "직원이 요청한 휴무일과 너무 가까운 근무를 셉니다. 휴무일 전날 late_start_minute 이후에 시작하는 근무, 또는 "
         "다음 날 early_start_minute 전에 시작하는 근무입니다(하루 중 분, 기본 18:00과 08:00). 휴무일은 직원의 근무 "
         "불가일(unavailable), 기피일(undesired), 또는 둘 다(both)이며 days로 고릅니다. 그런 근무 하나가 비용 1이고 "
         "한 번만 셉니다. 0이면 요청한 휴무일 앞에 늦은 근무도, 뒤에 이른 근무도 없습니다."

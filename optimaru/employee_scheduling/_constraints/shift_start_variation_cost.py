@@ -17,6 +17,6 @@ class ShiftStartVariationCost(_Scoped, EnterpriseConstraint):
         "means everyone starts at the same time all week."
     )
     description_ko = (
-        "직원별·주별(0일째부터 7일씩)로 근무 시작 시각 가운데 가장 이른 것과 가장 늦은 것의 차이(분)입니다. 한 주의 생활 "
-        "리듬을 일정하게 합니다. 1분이 비용 1이며, 0이면 모두 한 주 내내 같은 시각에 출근합니다."
+        "직원별·주별(0일째부터 7일씩)로 근무 시작 시각 가운데 가장 이른 것과 가장 늦은 것의 차이(분)입니다. 한 주 "
+        "동안 비슷한 시각에 출근하게 합니다. 1분이 비용 1이며, 0이면 모두 한 주 내내 같은 시각에 출근합니다."
     )

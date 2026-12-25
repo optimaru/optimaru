@@ -17,7 +17,7 @@ class ZoneSwitchCost(EnterpriseConstraint):
     )
     description_ko = (
         "경로가 한 구역의 방문에서 다른 구역의 방문으로 넘어가는 횟수입니다(visit_zones: 방문, 구역 이름). 한 지역을 "
-        "마치고 다음 지역으로 가게 합니다. 구역이 없는 방문과 재적재 정지는 건너뜁니다. 구역이 바뀌는 한 번이 "
+        "마치고 다음 지역으로 가게 합니다. 구역이 없는 방문과 재적재 지점은 건너뜁니다. 구역이 한 번 바뀔 때마다 "
         "비용 1이며, 0이면 모든 경로가 한 구역 안에 머뭅니다."
     )
     kinds = {"visit_zones": "index_labels"}

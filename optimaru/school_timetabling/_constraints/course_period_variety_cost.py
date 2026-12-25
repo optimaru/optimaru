@@ -16,6 +16,6 @@ class CoursePeriodVarietyCost(EnterpriseConstraint):
         "the same period on two days."
     )
     description_ko = (
-        "수업마다 교시마다, 그 교시에 수업하는 날이 하루를 넘는 만큼을 셉니다(블록 수업 제외). 한 과목이 늘 같은 "
+        "수업과 교시마다, 그 교시에 수업하는 날이 하루를 넘는 만큼을 셉니다(블록 수업 제외). 한 과목이 늘 같은 "
         "교시에 오지 않게 합니다. 반복 한 번이 비용 1이며, 0이면 어느 수업도 두 날에 같은 교시를 쓰지 않습니다."
     )

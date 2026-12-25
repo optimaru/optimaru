@@ -18,6 +18,6 @@ class ShippingCost(Constraint):
         "0 without rate tables; opt-in: at the default weight 0 it scores nothing."
     )
     description_ko = (
-        "상자마다 그 상자로 나가는 화물의 수량 x 청구 중량(화물 무게와 상자 부피중량 중 큰 값)에 대한 "
-        "그 존 요율표의 운임을 모두 더합니다. 요율표가 없으면 0이며, 기본 가중치 0에서는 점수에 반영되지 않습니다."
+        "상자마다 그 상자로 나가는 화물의 수량 x 청구 중량(화물 무게와 상자 부피중량 중 큰 값)에 해당하는 그 구역 "
+        "요율표의 운임을 모두 더합니다. 요율표가 없으면 0이며, 기본 가중치 0에서는 점수에 반영되지 않습니다."
     )

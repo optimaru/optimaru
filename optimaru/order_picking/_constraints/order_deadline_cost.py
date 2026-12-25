@@ -18,11 +18,10 @@ class OrderDeadlineCost(EnterpriseConstraint):
         "of cost is one second late; 0 means every listed order is complete by its due time."
     )
     description_ko = (
-        "due_seconds에 적은 주문마다 마감 시각보다 늦게 끝난 초입니다. 주문은 그 주문을 피킹한 트롤리 가운데 "
-        "마지막 것이 주차 위치로 돌아왔을 때 끝납니다. 트롤리는 start_seconds에 출발하고, 순회 시간은 경로 "
-        "길이를 speed(초당 거리)로 나눈 값에 피킹 작업마다 handling_seconds를 더한 것입니다. 어느 트롤리도 "
-        "피킹하지 않은 주문은 세지 않습니다. 늦은 1초가 비용 1이며, 0이면 적은 주문이 모두 마감 안에 "
-        "끝납니다."
+        "due_seconds에 지정한 주문마다 마감 시각보다 늦게 끝난 시간(초)입니다. 주문은 그 주문을 피킹한 트롤리 가운데 "
+        "마지막 것이 주차 위치로 돌아왔을 때 끝납니다. 트롤리는 start_seconds에 출발하고, 순회 시간은 경로 길이를 "
+        "speed(초당 거리)로 나눈 값에 피킹 작업마다 handling_seconds를 더한 것입니다. 어느 트롤리도 피킹하지 않은 "
+        "주문은 세지 않습니다. 늦은 1초가 비용 1이며, 0이면 지정한 주문이 모두 마감 안에 끝납니다."
     )
     kinds = {
         "due_seconds": "index_numbers",

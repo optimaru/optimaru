@@ -11,7 +11,7 @@ class LocationRunLengthCost(_Scoped):
 
     name = "location_run_length_cost"
     label_en = "Location run length"
-    label_ko = "장소 연속 근무 길이"
+    label_ko = "장소 연속 근무 일수"
     description_en = (
         "Each run of consecutive days an employee works at location (empty: any work) should last min_run to "
         "max_run days (-1: no cap); the cost is the shortfall or excess per run. "

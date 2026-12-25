@@ -8,7 +8,7 @@ class EnclosingCircleRadiusCost(Constraint):
 
     name = "enclosing_circle_radius_cost"
     label_en = "Enclosing circle radius"
-    label_ko = "경로 최소 포함 원 반지름"
+    label_ko = "정차지를 감싸는 원의 반지름"
     description_en = (
         "Radius in meters of the smallest circle enclosing each route's stops (depots excluded), to "
         "prefer compact routes. One unit of cost is one meter; 0 for a route with fewer than two stops. "

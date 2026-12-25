@@ -19,11 +19,11 @@ class ParcelClearanceCost(EnterpriseConstraint):
         "means every listed parcel has clearance to spare on each side."
     )
     description_ko = (
-        "parcels에 적은 화물마다, 그 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 짧은 변부터 "
-        "긴 변까지 차례로 견주며, 깨지기 쉬운 물품에 완충재를 넣을 자리를 둡니다. clearance는 세 변 각각에 더하는 "
-        "여유의 합(양쪽 면을 합친 값)입니다. parcels에 문제의 화물 목록에서의 위치를 적고, 비워 두면 모든 "
-        "화물입니다. 모자란 길이 1이 비용 1이고 수량과 상관없이 화물마다 한 번 세며, 0이면 지정한 화물 모두가 "
-        "각 변에 clearance만큼의 여유를 가집니다."
+        "parcels에 지정한 화물마다, 그 상자의 각 변이 화물의 변에 clearance를 더한 길이에 모자란 양입니다. 변은 짧은 "
+        "것부터 긴 것까지 순서대로 비교합니다. 깨지기 쉬운 물품에 완충재를 넣을 공간을 남길 때 씁니다. clearance는 "
+        "세 변 각각에 더하는 여유의 합(양쪽 면을 합친 값)입니다. parcels에 문제의 화물 목록에서의 위치를 지정하고, "
+        "비워 두면 모든 화물입니다. 모자란 길이 1이 비용 1이고 수량과 상관없이 화물마다 한 번 세며, 0이면 지정한 "
+        "모든 화물의 각 변에 clearance 이상의 여유가 있습니다."
     )
     kinds = {"clearance": "amount", "parcels": "indices"}
     default_level = "hard"

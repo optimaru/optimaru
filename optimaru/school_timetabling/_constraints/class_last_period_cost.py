@@ -16,8 +16,9 @@ class ClassLastPeriodCost(EnterpriseConstraint):
         "done by last_period."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)의 수업이 last_period 교시보다 뒤에 놓인 경우를 셉니다. "
-        "일찍 끝나는 저학년 같은 경우에 씁니다. 그런 수업 하나가 비용 1이며, 0이면 적은 학급이 모두 last_period 안에 끝납니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)의 수업이 last_period 교시보다 뒤에 놓인 경우를 셉니다. "
+        "일찍 끝나는 저학년 같은 경우에 씁니다. 그런 수업 하나가 비용 1이며, 0이면 지정한 학급이 모두 last_period "
+        "안에 끝납니다."
     )
     kinds = {"classes": "labels", "last_period": "count"}
     default_level = "hard"

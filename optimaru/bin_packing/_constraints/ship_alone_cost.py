@@ -16,9 +16,9 @@ class ShipAloneCost(EnterpriseConstraint):
         "sharing a bin with a listed item; 0 means every listed item is alone in its bin."
     )
     description_ko = (
-        "items에 적은 물품이 상자에 담겨 있을 때, 그 상자에 함께 담긴 다른 물품 수입니다. 상자 하나를 혼자 "
-        "써야 하는 물품에 씁니다. 적은 물품 둘이 한 상자에 있으면 서로를 셉니다. 적은 물품과 상자를 함께 쓰는 "
-        "물품 하나가 비용 1이며, 0이면 적은 물품이 모두 혼자 담깁니다."
+        "items에 지정한 물품이 상자에 담겨 있을 때, 그 상자에 함께 담긴 다른 물품 수입니다. 상자 하나를 혼자 써야 "
+        "하는 물품에 씁니다. 지정한 물품 둘이 한 상자에 있으면 양쪽에서 한 번씩 셉니다. 지정한 물품과 상자를 함께 "
+        "쓰는 물품 하나가 비용 1이며, 0이면 지정한 물품이 모두 혼자 담깁니다."
     )
     kinds = {"items": "indices"}
     default_level = "hard"

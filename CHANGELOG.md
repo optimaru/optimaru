@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
+- **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
+  16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
 
 ## 0.22.0
 

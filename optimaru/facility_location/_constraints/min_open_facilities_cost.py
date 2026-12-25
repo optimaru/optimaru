@@ -16,8 +16,8 @@ class MinOpenFacilitiesCost(EnterpriseConstraint):
         "serve consumers."
     )
     description_ko = (
-        "사용하는 시설 수가 value에 모자란 만큼입니다. 열어야 하는 거점 수의 하한(복원력, 계약상 거점 수)에 씁니다. "
-        "모자란 시설 하나가 비용 1이며, 0이면 적어도 value개의 시설이 쓰입니다."
+        "사용하는 시설 수가 value에 모자란 만큼입니다. 장애에 대비하거나 계약을 지키려고 거점을 일정 수 이상 열어야 "
+        "할 때 씁니다. 모자란 시설 하나가 비용 1이며, 0이면 사용하는 시설이 value개 이상입니다."
     )
     kinds = {"value": "count"}
     default_level = "hard"

@@ -19,7 +19,7 @@ class MaxConsecutiveNightsCost(_Scoped, EnterpriseConstraint):
     description_ko = (
         "연속 야간 근무 묶음마다 value(기본 3)를 넘는 밤의 수입니다. 야간 근무는 night_start_minute 이후나 "
         "night_end_minute 전에 시작하는 근무입니다(하루 중 분, 기본 21:00과 05:00). 초과한 밤 하나가 비용 1이며, "
-        "0이면 아무도 value일 밤보다 길게 연속 야간 근무를 하지 않습니다."
+        "0이면 아무도 야간 근무를 value번보다 많이 연속으로 하지 않습니다."
     )
     kinds = {"night_start_minute": "minute", "night_end_minute": "minute"}
     default_level = "hard"

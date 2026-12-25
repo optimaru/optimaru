@@ -17,9 +17,9 @@ class VisitPositionCost(EnterpriseConstraint):
         "visit that is served opens or closes its route as asked."
     )
     description_ko = (
-        "first에 적었는데 경로의 첫 방문이 아닌 방문과, last에 적었는데 마지막 방문이 아닌 방문을 셉니다. 무엇보다 먼저 "
-        "들러야 하는 수거나 하루 끝에 들르는 납품에 씁니다. 재적재 정지는 방문으로 세지 않습니다. 그런 방문 하나가 "
-        "비용 1이며, 0이면 배정된 지정 방문이 모두 경로의 처음이나 끝에 있습니다."
+        "first에 지정했지만 경로의 첫 방문이 아닌 방문과, last에 지정했지만 마지막 방문이 아닌 방문을 셉니다. "
+        "무엇보다 먼저 들러야 하는 수거나 하루 끝에 들르는 납품에 씁니다. 재적재 지점은 방문으로 세지 않습니다. 그런 "
+        "방문 하나가 비용 1이며, 0이면 배정된 지정 방문이 모두 경로의 처음이나 끝에 있습니다."
     )
     kinds = {"first": "indices", "last": "indices"}
     default_level = "hard"

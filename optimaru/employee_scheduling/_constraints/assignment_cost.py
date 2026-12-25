@@ -18,9 +18,9 @@ class AssignmentCost(_Scoped):
         "One unit of cost is one unit of money; 0 means the roster costs nothing (always so at the default rates of 0)."
     )
     description_ko = (
-        "근무표에 드는 비용입니다. 배정된 근무마다 shift_costs[직원][근무] 값이 있으면 그 값을, 없으면 "
-        "cost_per_hour에 근무 시간을 곱한 값을, 그것도 없으면 cost_per_shift를 더합니다. "
-        "금액 1이 비용 1이며, 0이면 비용이 들지 않습니다(기본 단가 0이면 늘 0입니다)."
+        "근무를 배정하는 데 드는 금액입니다. 배정된 근무마다 shift_costs[직원][근무] 값이 있으면 그 값을, 없으면 "
+        "cost_per_hour에 근무 시간을 곱한 값을, 그것도 없으면 cost_per_shift를 더합니다. 금액 1이 비용 1이며, 0이면 "
+        "비용이 들지 않습니다(기본 단가 0이면 늘 0입니다)."
     )
     cost_per_hour: float = 0.0
     cost_per_shift: float = 0.0

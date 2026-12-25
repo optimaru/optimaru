@@ -15,5 +15,6 @@ class BoxCost(Constraint):
         "0 means the boxes in use cost nothing."
     )
     description_ko = (
-        "상자마다 그 상자로 나가는 화물의 수량 x 상자 단가(cost)를 모두 더합니다. 0이면 쓰는 상자에 비용이 없습니다."
+        "상자마다 그 상자로 나가는 화물의 수량 x 상자 단가(cost)를 모두 더합니다. 0이면 사용하는 상자의 단가가 모두 "
+        "0입니다."
     )

@@ -16,7 +16,7 @@ class VisitOrderCost(Constraint):
         "the order. A pair whose visits ride different vehicles is priced by `visit_group_cost`."
     )
     description_ko = (
-        "한 경로에서 순서가 뒤바뀐 방문지 쌍을 셉니다. `after`에 적힌 방문지보다 먼저 방문한 경우입니다. "
-        "순서를 어긴 쌍마다 비용 1을 더하며, 0이면 모든 경로가 순서를 지킵니다. 두 방문지가 서로 다른 차량에 배정되면 "
+        "한 경로에서 순서가 뒤바뀐 방문지 쌍을 셉니다. `after`에 지정된 방문지보다 먼저 방문한 경우입니다. 순서를 "
+        "어긴 쌍마다 비용 1을 더하며, 0이면 모든 경로가 순서를 지킵니다. 두 방문지가 서로 다른 차량에 배정되면 "
         "`visit_group_cost`에서 비용을 계산합니다."
     )

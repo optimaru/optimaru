@@ -16,8 +16,9 @@ class SoftDeadlineCost(EnterpriseConstraint):
         "allowed but costs. One unit of cost is one weighted second late; 0 means every deadline is met."
     )
     description_ko = (
-        "방문이 희망 기한(시간 창과 같은 기준의 초) 뒤에 시작한 초에 priorities의 우선순위(없으면 1)를 곱합니다. "
-        "시간 창과 달리 늦어도 되지만 비용이 듭니다. 가중한 1초 지연이 비용 1이며, 0이면 모든 기한을 지킵니다."
+        "방문이 희망 기한(시간 창과 같은 기준의 초)보다 늦게 시작한 시간(초)에 priorities의 우선순위(없으면 1)를 "
+        "곱합니다. 시간 창과 달리 늦어도 되지만 비용이 듭니다. 우선순위를 곱한 지연 1초가 비용 1이며, 0이면 모든 "
+        "기한을 지킵니다."
     )
     kinds = {"deadlines": "index_numbers", "priorities": "index_numbers"}
     deadlines: tuple[tuple[int, float], ...] = ()  # (visit, seconds)

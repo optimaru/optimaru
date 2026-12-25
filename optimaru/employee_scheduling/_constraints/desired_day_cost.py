@@ -17,8 +17,8 @@ class DesiredDayCost(_Scoped):
         "The raw cost is never positive; 0 means no desired day is worked. It cannot be made hard."
     )
     description_ko = (
-        "보상 항목입니다. 직원이 일하고 싶다고 한 날에 배정된 근무 시간(per_day이면 근무 수)을 음수로 셉니다"
-        "(고정 근무는 세지 않습니다). "
-        "원시 비용은 0 이하이며, 0이면 희망일에 배정된 근무가 없습니다. 하드 제약으로 바꿀 수 없습니다."
+        "보상 항목입니다. 직원이 일하고 싶다고 한 날에 배정된 근무 시간(per_day이면 근무 수)을 음수로 더합니다(고정 "
+        "근무는 세지 않습니다). 원시 비용은 0 이하이며, 0이면 희망일에 배정된 근무가 없습니다. 하드 제약으로 바꿀 수 "
+        "없습니다."
     )
     per_day: bool = False

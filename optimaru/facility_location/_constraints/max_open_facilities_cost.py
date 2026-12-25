@@ -15,8 +15,8 @@ class MaxOpenFacilitiesCost(EnterpriseConstraint):
         "too many; 0 means at most value facilities serve consumers."
     )
     description_ko = (
-        "value를 넘겨 사용하는 시설 수입니다. 열 수 있는 거점 수의 예산에 씁니다. 초과한 시설 하나가 비용 1이며, "
-        "0이면 많아야 value개의 시설이 쓰입니다."
+        "value를 넘겨 사용하는 시설 수입니다. 열 수 있는 거점 수가 정해져 있을 때 씁니다. 초과한 시설 하나가 비용 "
+        "1이며, 0이면 사용하는 시설이 value개 이하입니다."
     )
     kinds = {"value": "count"}
     default_level = "hard"

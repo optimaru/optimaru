@@ -9,7 +9,7 @@ class LastAssignmentNotArrivingAtHomeCost(Constraint):
 
     name = "last_assignment_not_arriving_at_home_cost"
     label_en = "Last flight not to home"
-    label_ko = "마지막 항공편 거점 외 도착"
+    label_ko = "거점이 아닌 곳에서 일정 종료"
     description_en = (
         "Crew members whose latest flight lands at an airport other than their home airport, so the "
         "roster ends away from home; flights tied on the latest departure all count. One unit of cost "

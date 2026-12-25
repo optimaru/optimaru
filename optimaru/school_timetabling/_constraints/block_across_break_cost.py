@@ -16,9 +16,9 @@ class BlockAcrossBreakCost(EnterpriseConstraint):
         "One unit of cost is one block split by a break; 0 means no block runs across a listed break."
     )
     description_ko = (
-        "수업마다 날마다, after_periods에 적은 쉬는 시간(적은 교시 바로 뒤, 예: 4교시 뒤 점심)의 앞 "
-        "교시와 뒤 교시에 모두 그 수업의 블록 수업이 놓인 경우를 셉니다. 쉬는 시간에 걸친 블록 하나가 비용 1이며, "
-        "0이면 어떤 블록도 적은 쉬는 시간을 넘어가지 않습니다."
+        "수업과 날짜마다, after_periods에 지정한 쉬는 시간(지정한 교시 바로 뒤, 예: 4교시 뒤 점심)의 앞 교시와 뒤 "
+        "교시에 모두 그 수업의 블록 수업이 놓인 경우를 셉니다. 쉬는 시간에 걸친 블록 하나가 비용 1이며, 0이면 어떤 "
+        "블록도 지정한 쉬는 시간을 넘어가지 않습니다."
     )
     kinds = {"after_periods": "indices"}
     default_level = "hard"

@@ -16,8 +16,9 @@ class MaxContinuousDrivingCost(EnterpriseConstraint):
         "cost is one second over; 0 means no driver drives longer than the limit without resting."
     )
     description_ko = (
-        "마지막으로 min_rest_seconds 이상 쉰 뒤(휴게 또는 방문지 대기) max_driving_seconds를 넘겨 운전한 초입니다. "
-        "기본값은 4시간 30분과 45분입니다. 1초 초과가 비용 1이며, 0이면 아무도 쉬지 않고 한도보다 오래 운전하지 않습니다."
+        "마지막으로 min_rest_seconds 이상 쉰 뒤(휴게 또는 방문지 대기)로 max_driving_seconds를 넘겨 운전한 "
+        "시간(초)입니다. 기본값은 운전 4시간 30분, 휴식 45분입니다. 초과한 1초가 비용 1이며, 0이면 아무도 쉬지 않고 "
+        "한도보다 오래 운전하지 않습니다."
     )
     kinds = {"max_driving_seconds": "positive", "min_rest_seconds": "positive"}
     default_level = "hard"

@@ -17,10 +17,9 @@ class ClassIntervalMaxDaysCost(EnterpriseConstraint):
         "max_days days."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, first_period 교시부터 "
-        "last_period 교시(None이면 하루 끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. "
-        "'7교시는 주 1일만' 같은 조건입니다. 넘은 하루가 비용 1이며, 0이면 적은 학급이 그 교시대에 "
-        "max_days일 이하로 수업합니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)마다, first_period 교시부터 last_period 교시(None이면 하루 "
+        "끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. '7교시는 주 1일만' 같은 조건입니다. 넘은 하루가 비용 "
+        "1이며, 0이면 지정한 학급이 그 교시대에 max_days일 이하로 수업합니다."
     )
     kinds = {"classes": "labels", "first_period": "count", "last_period": "count", "max_days": "whole"}
     default_level = "hard"

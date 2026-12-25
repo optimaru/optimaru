@@ -15,8 +15,8 @@ class MaxWaitingTimeCost(EnterpriseConstraint):
         "of cost is one second over; 0 means no stop makes the driver wait longer than the limit."
     )
     description_ko = (
-        "방문지에서 시간 창이 열리기를 기다린 시간 가운데 방문마다 max_seconds를 넘긴 초입니다. 1초 초과가 비용 1이며, "
-        "0이면 어느 방문지에서도 한도보다 오래 기다리지 않습니다."
+        "방문지에서 시간 창이 열리기를 기다린 시간 가운데 방문마다 max_seconds를 넘긴 시간(초)입니다. 초과한 1초가 "
+        "비용 1이며, 0이면 어느 방문지에서도 한도보다 오래 기다리지 않습니다."
     )
     kinds = {"max_seconds": "amount"}
     max_seconds: float = 1800.0

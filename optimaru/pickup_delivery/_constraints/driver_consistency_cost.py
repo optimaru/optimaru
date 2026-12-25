@@ -16,8 +16,8 @@ class DriverConsistencyCost(EnterpriseConstraint):
         "request keeps its vehicle."
     )
     description_ko = (
-        "previous_vehicle에 적힌 차량이 아닌 다른 차량이 수거한 요청을 셉니다. 고객이 익숙한 기사를 계속 만나게 합니다. "
-        "그런 요청 하나가 비용 1이며, 0이면 적힌 요청이 모두 같은 차량에 남습니다."
+        "previous_vehicle에 지정된 차량이 아닌 다른 차량이 픽업한 요청을 셉니다. 고객을 늘 같은 기사가 담당하게 "
+        "합니다. 그런 요청 하나가 비용 1이며, 0이면 지정된 요청을 모두 이전과 같은 차량이 맡습니다."
     )
     kinds = {"previous_vehicle": "index_pairs"}
     previous_vehicle: tuple[tuple[int, int], ...] = ()  # (request, vehicle)

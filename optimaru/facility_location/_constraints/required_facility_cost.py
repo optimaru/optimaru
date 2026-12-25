@@ -16,8 +16,8 @@ class RequiredFacilityCost(EnterpriseConstraint):
         "0 means every listed facility serves at least one consumer."
     )
     description_ko = (
-        "facilities에 적은 시설 가운데 어느 수요처도 맡지 않은 시설을 셉니다. 이미 운영 중이거나 약정이 있어 "
-        "네트워크에 남아야 하는 거점에 씁니다. 쓰이지 않은 시설 하나가 비용 1이며, 0이면 적은 시설이 모두 "
+        "facilities에 지정한 시설 가운데 어느 수요처도 맡지 않은 시설을 셉니다. 이미 운영 중이거나 약정이 있어 "
+        "네트워크에 남아야 하는 거점에 씁니다. 사용하지 않은 시설 하나가 비용 1이며, 0이면 지정한 시설이 모두 "
         "수요처를 하나 이상 맡습니다."
     )
     kinds = {"facilities": "indices"}

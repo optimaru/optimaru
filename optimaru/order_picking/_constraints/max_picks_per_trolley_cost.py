@@ -15,8 +15,8 @@ class MaxPicksPerTrolleyCost(EnterpriseConstraint):
         "pick task too many; 0 means no trolley does more than value pick tasks."
     )
     description_ko = (
-        "트롤리가 value를 넘겨 맡은 피킹 작업 수입니다. 한 번의 순회에 담을 최대 라인 수에 씁니다. 초과한 "
-        "피킹 작업 하나가 비용 1이며, 0이면 어느 트롤리도 value개보다 많이 맡지 않습니다."
+        "트롤리가 value를 넘겨 맡은 피킹 작업 수입니다. 한 번 순회하면서 담을 최대 라인 수가 정해져 있을 때 씁니다. "
+        "초과한 피킹 작업 하나가 비용 1이며, 0이면 어느 트롤리도 value개보다 많이 맡지 않습니다."
     )
     kinds = {"value": "count"}
     default_level = "hard"

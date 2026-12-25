@@ -9,7 +9,7 @@ class IncompatibleVisitsCost(EnterpriseConstraint):
 
     name = "incompatible_visits_cost"
     label_en = "Incompatible visits"
-    label_ko = "동승 불가 방문"
+    label_ko = "함께 배정할 수 없는 방문"
     description_en = (
         "Pairs of visits that must not be served by the same vehicle, such as food and chemicals, or two "
         "customers who must not share a truck. One unit of cost is one listed pair on one route; 0 means no "

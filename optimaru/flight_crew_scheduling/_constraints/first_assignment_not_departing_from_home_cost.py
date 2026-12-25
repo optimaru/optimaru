@@ -9,7 +9,7 @@ class FirstAssignmentNotDepartingFromHomeCost(Constraint):
 
     name = "first_assignment_not_departing_from_home_cost"
     label_en = "First flight not from home"
-    label_ko = "첫 항공편 거점 외 출발"
+    label_ko = "거점이 아닌 곳에서 일정 시작"
     description_en = (
         "Crew members whose earliest flight departs from an airport other than their home airport, so "
         "they must travel there first; flights tied on the earliest departure all count. One unit of "

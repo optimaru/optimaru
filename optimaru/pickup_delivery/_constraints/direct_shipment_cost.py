@@ -16,8 +16,9 @@ class DirectShipmentCost(EnterpriseConstraint):
         "is one such request; 0 means every listed request is driven directly."
     )
     description_ko = (
-        "수거와 하차 사이에 차량이 다른 정지를 들르는 요청을 셉니다. 목적지로 곧장 가야 하는 화물에 씁니다. "
-        "requests에 대상 요청을 적습니다(None이면 모든 요청). 그런 요청 하나가 비용 1이며, 0이면 적은 요청이 모두 직행합니다."
+        "픽업과 하차 사이에 차량이 다른 정차지에 들르는 요청을 셉니다. 목적지로 곧장 가야 하는 화물에 씁니다. "
+        "requests에 대상 요청을 지정합니다(None이면 모든 요청). 그런 요청 하나가 비용 1이며, 0이면 지정한 요청이 "
+        "모두 직행합니다."
     )
     kinds = {"requests": "indices"}
     default_level = "hard"

@@ -16,8 +16,9 @@ class EmissionCost(EnterpriseConstraint):
         "of cost is one gram; 0 means nothing is driven."
     )
     description_ko = (
-        "경로가 배출하는 CO2 그램입니다. 달린 미터에 차량의 미터당 그램(per_vehicle 또는 grams_per_meter)을 곱하고, "
-        "실은 양에 비례해 만재 시 load_factor만큼 늘립니다. 1그램이 비용 1이며, 0이면 아무것도 달리지 않습니다."
+        "경로의 CO2 배출량(그램)입니다. 주행 거리(미터)에 차량의 미터당 배출량(per_vehicle 또는 grams_per_meter)을 "
+        "곱하고, 적재량에 비례해 늘립니다(만재일 때 load_factor만큼). 1그램이 비용 1이며, 0이면 운행하는 차량이 "
+        "없습니다."
     )
     kinds = {"grams_per_meter": "amount", "per_vehicle": "index_numbers", "load_factor": "amount"}
     grams_per_meter: float = 0.2

@@ -18,10 +18,10 @@ class MaxTimeInVehicleCost(EnterpriseConstraint):
         "over; 0 means every load is delivered in time."
     )
     description_ko = (
-        "방문의 짐이 차에 실려 있던 시간이 한도(모든 방문에 max_seconds, 또는 per_visit)를 넘은 초입니다. 신선·냉장 "
-        "화물에 씁니다. 시간은 짐을 실은 때(경로 출발, 그 방문 앞의 마지막 재적재 정지 출발, 또는 경로에서 그 짐을 "
-        "수거한 방문의 출발)부터 방문의 서비스 시작까지 잽니다. 초과한 1초가 비용 1이며, 0이면 모든 짐이 제때 "
-        "배송됩니다."
+        "방문의 짐이 차에 실려 있던 시간이 한도(모든 방문에 max_seconds, 또는 per_visit)를 넘은 시간(초)입니다. "
+        "신선·냉장 화물에 씁니다. 시간은 짐을 실은 때(경로 출발, 그 방문 앞의 마지막 재적재 지점 출발, 또는 경로에서 "
+        "그 짐을 수거한 방문의 출발)부터 방문의 서비스 시작까지 계산합니다. 초과한 1초가 비용 1이며, 0이면 모든 짐이 "
+        "제때 배송됩니다."
     )
     kinds = {"max_seconds": "amount", "per_visit": "index_numbers"}
     default_level = "hard"

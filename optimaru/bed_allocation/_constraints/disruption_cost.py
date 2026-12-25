@@ -14,7 +14,6 @@ class DisruptionCost(Disruption):
         "left. Stays the reference leaves without a bed never count; 0 means every stay keeps its reference bed."
     )
     description_ko = (
-        "기준 계획과 다른 병상을 배정받았거나 이제 병상 없이 남은 입원의 수로, 입원이 떠난 병상에서 "
-        "셉니다. 기준 계획에서 병상이 없던 입원은 세지 않으며, 0이면 모든 입원이 기준 계획의 병상을 "
-        "그대로 유지합니다."
+        "기준 계획과 다른 병상을 배정받았거나 병상 없이 남은 입원의 수입니다. 기준 계획의 병상별로 집계합니다. 기준 "
+        "계획에서 병상이 없던 입원은 세지 않으며, 0이면 모든 입원이 기준 계획의 병상을 그대로 유지합니다."
     )

@@ -20,8 +20,8 @@ class BalanceLimitCost(Constraint):
         "centre of gravity is within its limits (or the containers have none)."
     )
     description_ko = (
-        "max_offset_length나 max_offset_width가 있는 컨테이너마다 적재물의 무게중심이 "
-        "컨테이너 중심에서 한도를 넘어 떨어진 만큼을 더합니다. 길이 방향은 길이 절반의 백분율, "
-        "폭 방향은 폭 절반의 백분율로 재고 각각 올림합니다. 한도를 넘은 1%가 비용 1이며, "
-        "0이면 모든 적재물의 무게중심이 한도 안에 있습니다(또는 한도가 없습니다)."
+        "max_offset_length나 max_offset_width가 있는 컨테이너마다 적재물의 무게중심이 컨테이너 중심에서 한도를 넘어 "
+        "떨어진 만큼을 더합니다. 길이 방향은 길이 절반의 백분율, 폭 방향은 폭 절반의 백분율로 계산해 각각 "
+        "올림합니다. 한도를 넘은 1%가 비용 1이며, 0이면 모든 적재물의 무게중심이 한도 안에 있습니다(또는 한도가 "
+        "없습니다)."
     )
