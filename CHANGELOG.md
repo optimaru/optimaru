@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
+
 ## 0.22.0
 
 Code of your own runs at the engine's speed. The Python cost functions of `optimaru.modeling` are compiled, and
