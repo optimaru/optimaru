@@ -19,7 +19,7 @@ class VisitVehicleCost(EnterpriseConstraint):
     description_ko = (
         "costs에 (방문, 차량, 비용)으로 지정한 값을, 그 차량이 맡은 방문마다 더합니다. 주문당 수수료나 고객별로 "
         "선호하는 기사 순위를 반영할 때 씁니다. 지정하지 않은 조합은 비용이 없습니다. 지정한 값 1이 비용 1이며, "
-        "0이면 비용을 지정한 차량에 배정된 방문이 없습니다."
+        "0이면 비용을 지정한 (방문, 차량) 조합이 하나도 쓰이지 않습니다."
     )
     kinds = {"costs": "index_pair_numbers"}
     costs: tuple[tuple[int, int, float], ...] = ()  # (visit, vehicle, cost)

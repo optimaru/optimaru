@@ -7,7 +7,7 @@ class CrowdControlRiskCost(Constraint):
 
     name = "crowd_control_risk_cost"
     label_en = "Crowd control risk"
-    label_ko = "혼잡 위험 발표 집중"
+    label_ko = "혼잡 위험 발표 몰림"
     description_en = (
         "The timeslot's duration in minutes for each talk with a crowd-control risk in a timeslot that holds three or "
         "more such talks. 0 means no timeslot has more than two risky talks."
