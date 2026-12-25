@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
+
+Code of your own runs at the engine's speed. The Python cost functions of `optimaru.modeling` are compiled, and
+costs and moves you write in C++ load into an installed optimaru. `parallel_solver_count` works with a constraint list
+in every use case, and in 17 use cases a solve that is cut off by its limit ends on a descent, so it leaves fewer simple
+improvements behind.
+
+What to know before you upgrade: a seeded solve can end on another plan than in 0.21.0. `om.solve` calls this
+machine's C++ compiler when there is one and the solve is long enough to gain by it; `compile=False` turns that off.
+`full_assert` ends a solve with an error when a move breaks its contract, where 0.21.0 could return the damaged plan.
 
 - **The Python functions of `optimaru.modeling` are compiled.** `om.solve` translates the cost functions
   and the distance of a model to C++, compiles them with this machine's compiler and has the engine call the
