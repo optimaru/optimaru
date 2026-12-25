@@ -16,8 +16,9 @@ class LateSubjectCost(EnterpriseConstraint):
         "means every listed subject is taught by latest_period."
     )
     description_ko = (
-        "subjects에 적은 과목(과목 id)의 수업이 latest_period 교시보다 뒤에 놓인 경우를 셉니다. 수학처럼 집중이 필요한 "
-        "과목을 학생이 덜 지쳤을 때 배치합니다. 그런 수업 하나가 비용 1이며, 0이면 적은 과목이 모두 latest_period 안에 있습니다."
+        "subjects에 지정한 과목(과목 id)의 수업이 latest_period 교시보다 뒤에 놓인 경우를 셉니다. 수학처럼 집중이 "
+        "필요한 과목을 학생이 덜 지쳤을 때 배치합니다. 그런 수업 하나가 비용 1이며, 0이면 지정한 과목이 모두 "
+        "latest_period 안에 있습니다."
     )
     kinds = {"subjects": "labels", "latest_period": "count"}
     subjects: tuple[str, ...] = ()

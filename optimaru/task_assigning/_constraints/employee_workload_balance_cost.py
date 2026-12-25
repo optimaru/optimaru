@@ -15,5 +15,6 @@ class EmployeeWorkloadBalanceCost(EnterpriseConstraint):
         "is one minute; 0 means everyone works as long."
     )
     description_ko = (
-        "작업 시간이 가장 많은 직원과 가장 적은 직원의 차이(분)입니다. 1분이 비용 1이며, 0이면 모두 같은 시간 일합니다."
+        "작업 시간이 가장 많은 직원과 가장 적은 직원의 차이(분)입니다. 1분이 비용 1이며, 0이면 모든 직원의 작업 "
+        "시간이 같습니다."
     )

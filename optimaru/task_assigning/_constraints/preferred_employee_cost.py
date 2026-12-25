@@ -16,8 +16,8 @@ class PreferredEmployeeCost(EnterpriseConstraint):
         "employee."
     )
     description_ko = (
-        "preferred에 적힌 직원이 아닌 사람이 맡은 작업을 셉니다(예: 현장을 잘 아는 기사). 그런 작업 하나가 비용 1이며, "
-        "0이면 적은 작업이 모두 선호 담당자에게 갑니다."
+        "preferred에 지정된 직원이 아닌 사람이 맡은 작업을 셉니다(예: 현장을 잘 아는 기사). 그런 작업 하나가 비용 "
+        "1이며, 0이면 지정한 작업이 모두 선호 담당자에게 배정됩니다."
     )
     kinds = {"preferred": "index_pairs"}
     preferred: tuple[tuple[int, int], ...] = ()  # (task, employee); a task may list several

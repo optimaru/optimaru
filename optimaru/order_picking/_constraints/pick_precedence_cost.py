@@ -17,10 +17,9 @@ class PickPrecedenceCost(EnterpriseConstraint):
         "task picked too early; 0 means every trolley picks in descending rank."
     )
     description_ko = (
-        "같은 트롤리에서 자기보다 순위가 높은 작업이 뒤에 오는 피킹 작업을 셉니다. 무겁고 단단한 물품을 먼저, "
-        "가볍고 눌리기 쉬운 물품을 위에 담게 합니다. ranks에 피킹 작업별 순위(높을수록 먼저)를 적으며, 순위가 "
-        "없는 작업은 세지 않습니다. 너무 일찍 담은 피킹 작업 하나가 비용 1이며, 0이면 모든 트롤리가 순위가 "
-        "높은 것부터 담습니다."
+        "같은 트롤리에서 자기보다 순위가 높은 작업이 뒤에 오는 피킹 작업을 셉니다. 무겁고 단단한 물품을 먼저, 가볍고 "
+        "눌리기 쉬운 물품을 위에 담게 합니다. ranks에 피킹 작업별 순위(높을수록 먼저)를 지정하며, 순위가 없는 작업은 "
+        "세지 않습니다. 너무 일찍 담은 피킹 작업 하나가 비용 1이며, 0이면 모든 트롤리가 순위가 높은 것부터 담습니다."
     )
     kinds = {"ranks": "index_numbers"}
     ranks: tuple[tuple[int, float], ...] = ()  # (pick task, rank)

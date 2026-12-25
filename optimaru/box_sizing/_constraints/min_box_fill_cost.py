@@ -16,9 +16,9 @@ class MinBoxFillCost(EnterpriseConstraint):
         "one shipment; 0 means every shipment fills min_ratio of its box at least."
     )
     description_ko = (
-        "상자에 담긴 화물마다, 화물 부피가 상자 부피의 min_ratio배에 모자란 양에 수량을 곱한 값입니다. 대부분이 "
-        "빈 공간인 상자로 나가는 일을 막습니다. 한 건의 배송에서 모자란 부피 1이 비용 1이며, 0이면 모든 배송이 "
-        "상자의 min_ratio 이상을 채웁니다."
+        "상자에 담긴 화물마다, 화물 부피가 상자 부피의 min_ratio배에 모자란 양에 수량을 곱한 값입니다. 상자 안이 "
+        "대부분 비는 포장을 막습니다. 한 건의 배송에서 모자란 부피 1이 비용 1이며, 0이면 모든 배송이 상자의 "
+        "min_ratio 이상을 채웁니다."
     )
     kinds = {"min_ratio": "fraction"}
     min_ratio: float = 0.5

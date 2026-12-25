@@ -16,9 +16,9 @@ class MaxContinuousWorkCost(EnterpriseConstraint):
         "One unit of cost is one second over; 0 means no driver works longer than the limit without resting."
     )
     description_ko = (
-        "운전자가 min_rest_seconds 이상의 휴식(휴게, 방문지에서의 대기) 뒤로 max_work_seconds를 넘겨 일한 초입니다. "
-        "운전과 서비스 시간을 함께 셉니다. 기본값은 6시간과 30분입니다. 초과한 1초가 비용 1이며, 0이면 누구도 쉬지 "
-        "않고 한도보다 오래 일하지 않습니다."
+        "마지막으로 min_rest_seconds 이상 쉰 뒤(휴게 또는 방문지 대기)로 max_work_seconds를 넘겨 일한 "
+        "시간(초)입니다. 운전과 서비스 시간을 함께 셉니다. 기본값은 근무 6시간, 휴식 30분입니다. 초과한 1초가 비용 "
+        "1이며, 0이면 누구도 쉬지 않고 한도보다 오래 일하지 않습니다."
     )
     kinds = {"max_work_seconds": "positive", "min_rest_seconds": "positive"}
     default_level = "hard"

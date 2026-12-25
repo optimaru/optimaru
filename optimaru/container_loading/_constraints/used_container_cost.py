@@ -16,7 +16,6 @@ class UsedContainerCost(Constraint):
         "the price of the ones chosen. 0 only when nothing is placed."
     )
     description_ko = (
-        "물품이 하나라도 놓인 컨테이너의 cost를 모두 더합니다. cost가 전부 1이면 사용한 컨테이너 "
-        "수이고, 상자나 차량 종류별로 cost를 주면 선택한 것들의 가격입니다. 놓인 물품이 없을 "
-        "때만 0입니다."
+        "물품이 하나라도 놓인 컨테이너의 cost를 모두 더합니다. cost가 전부 1이면 사용한 컨테이너 수이고, 상자나 차량 "
+        "종류별로 cost를 지정하면 사용한 것들의 가격 합계입니다. 놓인 물품이 없을 때만 0입니다."
     )

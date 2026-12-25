@@ -16,6 +16,6 @@ class ResourceLevelingCost(EnterpriseConstraint):
         "change; 0 means every resource is used at a constant level."
     )
     description_ko = (
-        "재생 자원마다 기간에서 다음 기간으로 사용량이 바뀐 크기를 모두 더합니다. 인력과 장비를 들쭉날쭉하지 않고 고르게 "
-        "쓰게 합니다. 변화량 1이 비용 1이며, 0이면 모든 자원이 일정하게 쓰입니다."
+        "재생 자원마다 한 기간에서 다음 기간으로 넘어갈 때 사용량이 바뀐 크기를 모두 더합니다. 인력과 장비를 "
+        "들쭉날쭉하지 않고 고르게 쓰게 합니다. 변화량 1이 비용 1이며, 0이면 모든 자원이 일정하게 쓰입니다."
     )

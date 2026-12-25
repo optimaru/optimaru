@@ -19,11 +19,10 @@ class CoursePairRelationCost(EnterpriseConstraint):
         "relation."
     )
     description_ko = (
-        "pairs에 적은 수업 쌍(수업 id)마다 relation을 어긴 만큼을 셉니다. not_overlapping은 "
-        "둘이 함께 놓인 교시 수, same_day는 둘 중 하나만 있는 날, different_day는 둘 다 있는 "
-        "날, adjacent는 둘 다 있는데 서로 붙어 있지 않은 날, consecutive는 둘 다 있는데 첫째 바로 "
-        "다음 교시에 둘째가 오지 않는 날, ordered는 첫째 수업이 둘째의 첫 수업보다 뒤에 오는 날입니다. 시간표에 "
-        "없는 수업 id는 아무것도 가리키지 않습니다. 0이면 모든 쌍이 관계를 지킵니다."
+        "pairs에 지정한 수업 쌍(수업 id)마다 relation을 어긴 만큼을 셉니다. not_overlapping은 둘이 함께 놓인 교시 "
+        "수, same_day는 둘 중 하나만 있는 날, different_day는 둘 다 있는 날, adjacent는 둘 다 있는데 서로 붙어 있지 "
+        "않은 날, consecutive는 둘 다 있는데 첫째 바로 다음 교시에 둘째가 오지 않는 날, ordered는 첫째 수업이 둘째의 "
+        "첫 수업보다 뒤에 오는 날입니다. 시간표에 없는 수업 id는 무시합니다. 0이면 모든 쌍이 관계를 지킵니다."
     )
     kinds = {
         "pairs": "label_pairs",

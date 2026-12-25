@@ -16,8 +16,9 @@ class BinPriceCost(EnterpriseConstraint):
         "price; 0 means only free bins are in use."
     )
     description_ko = (
-        "물품이 담긴 상자마다 그 가격을 더합니다. prices에 적은 그 상자의 값, 없으면 price이며, 상자는 상자들 "
-        "가운데 위치(첫 상자가 0)입니다. 가격 1이 비용 1이며, 0이면 값이 없는 상자만 쓰입니다."
+        "물품이 담긴 상자마다 가격을 더합니다. 가격은 prices에 지정한 그 상자의 값이고, 지정하지 않은 상자는 "
+        "price입니다. 상자는 목록에서의 위치(첫 상자가 0)로 지정합니다. 가격 1이 비용 1이며, 0이면 가격이 0인 상자만 "
+        "사용합니다."
     )
     kinds = {"prices": "index_numbers", "price": "amount"}
     prices: tuple[tuple[int, float], ...] = ()  # (bin, price)

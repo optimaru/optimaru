@@ -16,7 +16,8 @@ class FirstInFirstOutCost(EnterpriseConstraint):
         "such dropoff; 0 means every load comes off in loading order."
     )
     description_ko = (
-        "아직 실려 있는 짐 가운데 가장 먼저 실은 것이 아닌 짐을 내리는 하차를 셉니다. 실은 순서대로 내려야 하는 차량"
-        "(컨베이어식, 앞에서 뒤로 채우는 적재함)에 씁니다. 그런 하차 하나가 비용 1이며, 0이면 모든 짐이 실은 순서대로 내립니다."
+        "아직 실려 있는 짐 가운데 가장 먼저 실은 것이 아닌 짐을 내리는 하차를 셉니다. 실은 순서대로 내려야 하는 "
+        "차량(컨베이어식, 앞에서 뒤로 채우는 적재함)에 씁니다. 그런 하차 하나가 비용 1이며, 0이면 모든 짐을 실은 "
+        "순서대로 내립니다."
     )
     default_level = "hard"

@@ -16,9 +16,9 @@ class ClassMaxSpanCost(EnterpriseConstraint):
         "period; 0 means no listed class's day stretches over more than max_span periods."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 하루의 첫 수업부터 마지막 수업까지의 교시 "
-        "수(양 끝과 사이 공강 포함)가 max_span을 넘는 만큼입니다. 한 교시가 비용 1이며, 0이면 적은 학급의 "
-        "하루가 max_span 교시를 넘지 않습니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)마다, 하루의 첫 수업부터 마지막 수업까지의 교시 수(양 끝과 "
+        "사이 공강 포함)가 max_span을 넘는 만큼입니다. 한 교시가 비용 1이며, 0이면 지정한 학급의 하루가 max_span "
+        "교시를 넘지 않습니다."
     )
     kinds = {"classes": "labels", "max_span": "count"}
     classes: tuple[str, ...] = ()

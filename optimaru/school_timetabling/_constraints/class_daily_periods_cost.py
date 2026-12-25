@@ -16,10 +16,9 @@ class ClassDailyPeriodsCost(EnterpriseConstraint):
         "period; 0 means every listed class has between min_per_day and max_per_day periods on each of its days."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날의 수업 교시 수가 "
-        "max_per_day(None이면 상한 없음)를 넘는 만큼과 min_per_day에 모자라는 만큼을 더합니다. "
-        "한 교시가 비용 1이며, 0이면 적은 학급이 수업 있는 날마다 min_per_day 이상 max_per_day "
-        "이하로 수업합니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날의 수업 교시 수가 max_per_day(None이면 "
+        "상한 없음)를 넘는 만큼과 min_per_day에 모자라는 만큼을 더합니다. 한 교시가 비용 1이며, 0이면 지정한 학급이 "
+        "수업 있는 날마다 min_per_day 이상 max_per_day 이하로 수업합니다."
     )
     kinds = {"classes": "labels", "min_per_day": "whole", "max_per_day": "count"}
     ordered = (("min_per_day", "max_per_day"),)

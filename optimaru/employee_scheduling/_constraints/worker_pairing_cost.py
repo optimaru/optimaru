@@ -14,7 +14,7 @@ class WorkerPairingCost(_EsConstraint):
 
     name = "worker_pairing_cost"
     label_en = "Worker pairing"
-    label_ko = "직원 짝 근무"
+    label_ko = "직원 함께·따로 근무"
     description_en = (
         "Over the given (bucket_days, bucket_locations) buckets, whether anchor and paired work together: with "
         "penalty=False they should share, so a bucket where only one of them works costs 1; with penalty=True they "
@@ -22,9 +22,9 @@ class WorkerPairingCost(_EsConstraint):
         "The raw cost is never negative; 0 means the pairing holds everywhere."
     )
     description_ko = (
-        "bucket_days와 bucket_locations로 주어진 (날짜, 장소) 칸마다 anchor와 paired 직원이 함께 일하는지 봅니다. "
-        "penalty=False이면 함께 일해야 하므로 한 명만 일한 칸이 비용 1이고, penalty=True이면 함께 일하면 안 되므로 "
-        "둘 다 일한 칸이 비용 1입니다. 원시 비용은 음수가 아니며, 0이면 모든 칸에서 조건이 지켜집니다."
+        "bucket_days와 bucket_locations로 주어진 (날짜, 장소) 칸마다 anchor와 paired 직원이 함께 일하는지 "
+        "확인합니다. penalty=False이면 함께 일해야 하므로 한 명만 일한 칸이 비용 1이고, penalty=True이면 함께 일하면 "
+        "안 되므로 둘 다 일한 칸이 비용 1입니다. 원시 비용은 음수가 아니며, 0이면 모든 칸에서 조건이 지켜집니다."
     )
     anchor: int = -1
     paired: int = -1

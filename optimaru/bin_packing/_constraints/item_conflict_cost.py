@@ -15,6 +15,6 @@ class ItemConflictCost(Constraint):
         "0 means every conflicting pair is packed apart."
     )
     description_ko = (
-        "함께 담으면 안 되는 물건 쌍 가운데 두 물건이 같은 상자에 담긴 쌍의 수입니다. 목록에 적힌 "
-        "쌍 하나당 1이며, 0이면 모든 충돌 쌍이 서로 다른 상자에 담겨 있습니다."
+        "함께 담으면 안 되는 물건 쌍 가운데 두 물건이 같은 상자에 담긴 쌍의 수입니다. 목록에 지정된 쌍 하나당 1이며, "
+        "0이면 모든 충돌 쌍이 서로 다른 상자에 담겨 있습니다."
     )

@@ -16,9 +16,9 @@ class WaitingTimeCost(EnterpriseConstraint):
         "driving. One unit of cost is one second waited at rate 1; 0 means no vehicle waits."
     )
     description_ko = (
-        "차량이 정지에서 시간 창이 열리기를 기다린 초에 그 차량의 단가(모든 차량에 같은 rate, 또는 per_vehicle의 "
-        "차량별 값)를 곱합니다. 대기 시간을 운전 시간과 따로 값 매깁니다. 단가 1에서 1초 대기가 비용 1이며, 0이면 "
-        "어느 차량도 기다리지 않습니다."
+        "차량이 정차지에서 시간 창이 열리기를 기다린 시간(초)에 그 차량의 단가(모든 차량에 같은 rate, 또는 "
+        "per_vehicle의 차량별 값)를 곱합니다. 대기 시간의 비용을 운전 시간과 따로 정할 때 씁니다. 단가 1에서 1초 "
+        "대기가 비용 1이며, 0이면 어느 차량도 기다리지 않습니다."
     )
     kinds = {"rate": "amount", "per_vehicle": "index_numbers"}
     rate: float = 1.0

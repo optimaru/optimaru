@@ -17,9 +17,9 @@ class TrolleyMixingCost(EnterpriseConstraint):
         "than max_distinct kinds of order."
     )
     description_ko = (
-        "트롤리가 맡은 주문들의 서로 다른 라벨 수가 max_distinct를 넘긴 만큼입니다. order_labels에 주문마다 "
-        "라벨 하나(운송사, 노선, 출고일 등)를 적으며, 라벨이 없는 주문은 세지 않습니다. 한 트롤리에서 초과한 "
-        "라벨 하나가 비용 1이며, 0이면 어느 트롤리도 max_distinct가지보다 많은 종류의 주문을 섞지 않습니다."
+        "트롤리가 맡은 주문들의 서로 다른 라벨 수가 max_distinct를 넘긴 만큼입니다. order_labels에 주문마다 라벨 "
+        "하나(운송사, 노선, 출고일 등)를 지정하며, 라벨이 없는 주문은 세지 않습니다. 한 트롤리에서 초과한 라벨 "
+        "하나가 비용 1이며, 0이면 어느 트롤리도 max_distinct가지보다 많은 종류의 주문을 섞지 않습니다."
     )
     kinds = {"order_labels": "index_labels", "max_distinct": "count"}
     default_level = "hard"

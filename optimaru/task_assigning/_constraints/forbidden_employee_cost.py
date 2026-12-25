@@ -15,8 +15,8 @@ class ForbiddenEmployeeCost(EnterpriseConstraint):
         "someone again. One unit of cost is one such task; 0 means no task goes to an excluded employee."
     )
     description_ko = (
-        "forbidden에 적힌 직원이 맡은 작업을 셉니다(예: 고객이 다시 보지 않기를 요청한 직원). 그런 작업 하나가 비용 1이며, "
-        "0이면 어떤 작업도 금지된 직원에게 가지 않습니다."
+        "forbidden에 지정된 직원이 맡은 작업을 셉니다(예: 고객이 다시 보지 않기를 요청한 직원). 그런 작업 하나가 "
+        "비용 1이며, 0이면 금지된 직원에게 배정된 작업이 없습니다."
     )
     kinds = {"forbidden": "index_pairs"}
     default_level = "hard"

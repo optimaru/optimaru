@@ -17,9 +17,9 @@ class AllowedBoxCost(EnterpriseConstraint):
         "quantity) in such a box; 0 means every parcel ships in a box it may use."
     )
     description_ko = (
-        "허용된 상자가 아닌 상자로 나가는 화물입니다. 보강 상자나 보냉 상자가 필요한 물품에 씁니다. allowed에 "
-        "(화물, 상자) 쌍을 문제 목록에서의 위치로 적으며, 쌍이 없는 화물은 어느 상자든 쓸 수 있습니다. 그런 "
-        "상자로 나가는 배송 한 건(화물의 수량)이 비용 1이며, 0이면 모든 화물이 허용된 상자로 나갑니다."
+        "허용된 상자가 아닌 상자로 나가는 화물입니다. 보강 상자나 보냉 상자가 필요한 물품에 씁니다. allowed에 (화물, "
+        "상자) 쌍을 문제 목록에서의 위치로 지정하며, 쌍이 없는 화물은 어느 상자든 쓸 수 있습니다. 그런 상자로 나가는 "
+        "배송 한 건(화물의 수량)이 비용 1이며, 0이면 모든 화물이 허용된 상자로 나갑니다."
     )
     kinds = {"allowed": "index_pairs"}
     default_level = "hard"

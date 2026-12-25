@@ -15,8 +15,8 @@ class PreferredCrewCost(EnterpriseConstraint):
         "equipment. One unit of cost is one such job; 0 means every listed job goes to a preferred crew."
     )
     description_ko = (
-        "preferred에 적힌 작업조가 아닌 조가 맡은 작업을 셉니다(예: 그 설비 자격이 있는 작업조). 그런 작업 하나가 비용 1이며, "
-        "0이면 적은 작업이 모두 선호 작업조에 갑니다."
+        "preferred에 지정된 작업조가 아닌 조가 맡은 작업을 셉니다(예: 그 설비 자격이 있는 작업조). 그런 작업 하나가 "
+        "비용 1이며, 0이면 지정한 작업이 모두 선호 작업조에 배정됩니다."
     )
     kinds = {"preferred": "index_pairs"}
     preferred: tuple[tuple[int, int], ...] = ()  # (job, crew)

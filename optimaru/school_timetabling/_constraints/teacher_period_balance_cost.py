@@ -16,9 +16,9 @@ class TeacherPeriodBalanceCost(EnterpriseConstraint):
         "day; 0 means every listed teacher teaches in that period on as many days."
     )
     description_ko = (
-        "teachers에 적은 교사(교사 id, 비우면 모든 교사) 가운데 period 교시에 수업하는 날이 가장 많은 "
-        "교사와 가장 적은 교사의 일수 차이입니다. 1교시 수업을 고르게 나눌 때 씁니다. 하루가 비용 1이며, 0이면 "
-        "적은 교사가 그 교시에 같은 일수만큼 수업합니다."
+        "teachers에 지정한 교사(교사 id, 비우면 모든 교사) 가운데 period 교시에 수업하는 날이 가장 많은 교사와 가장 "
+        "적은 교사의 일수 차이입니다. 1교시 수업을 고르게 나눌 때 씁니다. 하루가 비용 1이며, 0이면 지정한 교사가 그 "
+        "교시에 같은 일수만큼 수업합니다."
     )
     kinds = {"teachers": "labels", "period": "count"}
     teachers: tuple[str, ...] = ()

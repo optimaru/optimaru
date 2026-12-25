@@ -17,10 +17,10 @@ class SubjectDailyLoadCost(EnterpriseConstraint):
         "has more of those subjects on a day, or in a row, than allowed."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다 날마다, subjects에 적은 과목(과목 id, "
-        "비우면 모든 과목)의 교시 수가 max_per_day(None이면 상한 없음)를 넘는 만큼과, 그 과목이 연달아 "
-        "이어진 구간마다 max_consecutive(None이면 상한 없음)를 넘는 만큼을 더합니다. 한 교시가 비용 "
-        "1이며, 0이면 어느 학급도 그 과목을 하루에, 또는 연달아 허용보다 많이 듣지 않습니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)과 날짜마다, subjects에 지정한 과목(과목 id, 비우면 모든 "
+        "과목)의 교시 수가 max_per_day(None이면 상한 없음)를 넘는 만큼과, 그 과목이 연달아 이어진 구간마다 "
+        "max_consecutive(None이면 상한 없음)를 넘는 만큼을 더합니다. 한 교시가 비용 1이며, 0이면 어느 학급도 그 "
+        "과목을 하루에, 또는 연달아 허용보다 많이 듣지 않습니다."
     )
     kinds = {"subjects": "labels", "classes": "labels", "max_per_day": "whole", "max_consecutive": "count"}
     subjects: tuple[str, ...] = ()

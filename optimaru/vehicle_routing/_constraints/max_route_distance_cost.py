@@ -15,8 +15,8 @@ class MaxRouteDistanceCost(EnterpriseConstraint):
         "own in per_vehicle. One unit of cost is one meter over the limit; 0 means every route is within it."
     )
     description_ko = (
-        "차량이 거리 한도를 넘겨 달린 미터입니다. 한도는 모든 차량에 같은 max_meters이거나 per_vehicle에 적은 차량별 "
-        "값입니다. 1미터 초과가 비용 1이며, 0이면 모든 경로가 한도 안에 있습니다."
+        "차량이 거리 한도를 넘겨 달린 거리(미터)입니다. 한도는 모든 차량에 같은 max_meters이거나 per_vehicle에 "
+        "지정한 차량별 값입니다. 초과한 1미터가 비용 1이며, 0이면 모든 경로가 한도 안에 있습니다."
     )
     kinds = {"max_meters": "amount", "per_vehicle": "index_numbers"}
     default_level = "hard"

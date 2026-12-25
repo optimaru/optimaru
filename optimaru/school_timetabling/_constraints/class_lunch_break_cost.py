@@ -16,10 +16,9 @@ class ClassLunchBreakCost(EnterpriseConstraint):
         "without a lunch break; 0 means every listed class has min_free free periods in the window on each of its days."
     )
     description_ko = (
-        "classes에 적은 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날에 first_period "
-        "교시부터 last_period 교시까지 중 수업 없는 교시가 min_free보다 적으면 1입니다. 점심 시간이 "
-        "없는 하루가 비용 1이며, 0이면 적은 학급이 수업 있는 날마다 그 시간대에 min_free 교시 이상 비어 "
-        "있습니다."
+        "classes에 지정한 학급(학급 id, 비우면 모든 학급)마다, 수업이 있는 날에 first_period 교시부터 last_period "
+        "교시까지 중 수업 없는 교시가 min_free보다 적으면 1입니다. 점심 시간이 없는 하루가 비용 1이며, 0이면 지정한 "
+        "학급이 수업 있는 날마다 그 시간대에 min_free 교시 이상 비어 있습니다."
     )
     kinds = {"classes": "labels", "first_period": "count", "last_period": "count", "min_free": "count"}
     default_level = "hard"

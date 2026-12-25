@@ -17,9 +17,9 @@ class TrolleyWeightCost(EnterpriseConstraint):
         "trolley carries no more than it may."
     )
     description_ko = (
-        "트롤리에 실린 피킹 작업의 무게가 한도(max_weight, 또는 per_trolley에 적은 그 트롤리의 값)를 넘긴 "
-        "양입니다. weights에 피킹 작업별 무게를 적으며, 적지 않은 작업은 무게가 0이고 한도가 없는 트롤리는 "
-        "세지 않습니다. 초과한 무게 1이 비용 1이며, 0이면 모든 트롤리가 한도 안에서 싣습니다."
+        "트롤리에 실린 피킹 작업의 무게가 한도(max_weight, 또는 per_trolley에 지정한 그 트롤리의 값)를 넘긴 "
+        "양입니다. weights에 피킹 작업별 무게를 지정하며, 지정하지 않은 작업은 무게가 0이고 한도가 없는 트롤리는 "
+        "세지 않습니다. 초과한 무게 1이 비용 1이며, 0이면 모든 트롤리의 무게가 한도 안에 있습니다."
     )
     kinds = {"weights": "index_numbers", "max_weight": "amount", "per_trolley": "index_numbers"}
     default_level = "hard"

@@ -17,7 +17,8 @@ class VehicleOvertimeCost(EnterpriseConstraint):
     )
     description_ko = (
         "경로가 기사의 정규 근무 종료(모든 차량에 같은 regular_end_seconds 또는 per_vehicle의 차량별 값) 뒤에 끝난 "
-        "초입니다. 따로 수당이 드는 초과 근무입니다. 1초가 비용 1이며, 0이면 모든 경로가 정규 시간 안에 끝납니다."
+        "시간(초)입니다. 초과 근무에 수당이 따로 들 때 씁니다. 1초가 비용 1이며, 0이면 모든 경로가 정규 시간 안에 "
+        "끝납니다."
     )
     kinds = {"regular_end_seconds": "amount", "per_vehicle": "index_numbers"}
     regular_end_seconds: float | None = None

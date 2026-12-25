@@ -15,6 +15,6 @@ class FixedSlotsCost(Constraint):
         "so the cost is 0 by construction; it cannot be made soft."
     )
     description_ko = (
-        "강좌의 fixed_slots에 놓이지 않은 수업 수입니다. 엔진은 고정 수업을 그 시간에 묶어 두므로 "
-        "비용은 늘 0이며, 소프트 제약으로 바꿀 수 없습니다."
+        "강좌의 fixed_slots에 놓이지 않은 수업 수입니다. 엔진이 고정 수업을 그 시간에 고정해 두므로 비용은 늘 0이며, "
+        "소프트 제약으로 바꿀 수 없습니다."
     )

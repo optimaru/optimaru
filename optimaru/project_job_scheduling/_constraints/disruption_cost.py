@@ -15,7 +15,6 @@ class DisruptionCost(Disruption):
         "reference leaves unplanned never count; 0 means every job keeps its reference mode and delay."
     )
     description_ko = (
-        "기준 계획과 실행 모드나 지연 일수가 달라진 작업의 수로, 작업마다 한 번 셉니다. 기준 계획에서 "
-        "정해지지 않은 작업은 세지 않으며, 0이면 모든 작업이 기준 계획의 실행 모드와 지연 일수를 "
-        "그대로 유지합니다."
+        "기준 계획과 실행 모드나 지연 일수가 달라진 작업의 수입니다. 작업마다 한 번만 셉니다. 기준 계획에서 정해지지 "
+        "않은 작업은 세지 않으며, 0이면 모든 작업이 기준 계획의 실행 모드와 지연 일수를 그대로 유지합니다."
     )

@@ -17,8 +17,8 @@ class MaxTotalMinutesCost(_Scoped, EnterpriseConstraint):
         "minutes in the period."
     )
     description_ko = (
-        "직원이 일정 전체에서 value(기본 9600분, 160시간)를 넘겨 일한 분입니다. 월 계약 시간 같은 한도에 씁니다. "
-        "1분 초과가 비용 1이며, 0이면 아무도 기간 동안 value분보다 많이 일하지 않습니다."
+        "직원이 일정 전체에서 value(기본 9600분, 160시간)를 넘겨 일한 시간(분)입니다. 월 계약 시간 같은 한도에 "
+        "씁니다. 초과한 1분이 비용 1이며, 0이면 아무도 기간 동안 value분보다 많이 일하지 않습니다."
     )
     default_level = "hard"
     bounds = {"value": {"ge": 1}}

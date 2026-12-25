@@ -17,8 +17,9 @@ class UndesiredShiftCost(_Scoped, EnterpriseConstraint):
         "0 means every shift-off request is granted."
     )
     description_ko = (
-        "pairs에 적은 배정을 셉니다. [직원 색인, 근무 색인] 하나는 그 직원이 맡지 않기를 바란 근무입니다(기피일보다 "
-        "세밀한, 근무 하나 단위의 요청). 그런 배정 하나가 비용 1이며, 0이면 모든 기피 요청이 받아들여집니다."
+        "pairs에 지정한 배정을 셉니다. [직원 색인, 근무 색인] 쌍마다 그 직원이 맡고 싶어 하지 않는 근무를 "
+        "지정합니다(기피일보다 세밀한, 근무 하나 단위의 요청). 그런 배정 하나가 비용 1이며, 0이면 모든 기피 요청이 "
+        "반영됩니다."
     )
     kinds = {"pairs": "index_pairs"}
     pairs: tuple[tuple[int, int], ...] = ()

@@ -17,10 +17,9 @@ class TeacherIntervalMaxDaysCost(EnterpriseConstraint):
         "days."
     )
     description_ko = (
-        "teachers에 적은 교사(교사 id, 비우면 모든 교사)마다, first_period 교시부터 "
-        "last_period 교시(None이면 하루 끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. "
-        "'오후 수업은 주 2일까지' 같은 조건입니다. 넘은 하루가 비용 1이며, 0이면 적은 교사가 그 교시대에 "
-        "max_days일 이하로 가르칩니다."
+        "teachers에 지정한 교사(교사 id, 비우면 모든 교사)마다, first_period 교시부터 last_period 교시(None이면 하루 "
+        "끝)까지에 수업이 있는 날이 max_days를 넘는 일수입니다. '오후 수업은 주 2일까지' 같은 조건입니다. 넘은 "
+        "하루가 비용 1이며, 0이면 지정한 교사가 그 교시대에 max_days일 이하로 가르칩니다."
     )
     kinds = {"teachers": "labels", "first_period": "count", "last_period": "count", "max_days": "whole"}
     default_level = "hard"

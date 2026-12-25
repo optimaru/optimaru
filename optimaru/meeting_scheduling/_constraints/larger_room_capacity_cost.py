@@ -10,7 +10,7 @@ class LargerRoomCapacityCost(Constraint):
 
     name = "larger_room_capacity_cost"
     label_en = "Larger rooms left free"
-    label_ko = "더 큰 회의실의 남는 좌석"
+    label_ko = "큰 회의실부터 사용"
     description_en = (
         "For each meeting, the capacity of every strictly larger room minus the capacity of its own room, "
         "summed, so the big rooms fill first and the small ones stay free for meetings that only fit there. "

@@ -17,9 +17,9 @@ class VisitVehicleCost(EnterpriseConstraint):
         "has a cost with."
     )
     description_ko = (
-        "costs에 적은 (방문, 차량, 비용) 가운데 그 차량이 그 방문을 맡은 것의 비용을 더합니다. 주문당 수수료, 고객별 "
-        "기사 순위 같은 단계가 있는 선호에 씁니다. 적지 않은 조합은 비용이 없습니다. 적은 비용의 1이 비용 1이며, "
-        "0이면 비용이 적힌 차량에 오른 방문이 없습니다."
+        "costs에 (방문, 차량, 비용)으로 지정한 값을, 그 차량이 맡은 방문마다 더합니다. 주문당 수수료나 고객별로 "
+        "선호하는 기사 순위를 반영할 때 씁니다. 지정하지 않은 조합은 비용이 없습니다. 지정한 값 1이 비용 1이며, "
+        "0이면 비용을 지정한 (방문, 차량) 조합이 하나도 쓰이지 않습니다."
     )
     kinds = {"costs": "index_pair_numbers"}
     costs: tuple[tuple[int, int, float], ...] = ()  # (visit, vehicle, cost)

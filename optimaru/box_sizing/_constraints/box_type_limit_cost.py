@@ -15,6 +15,6 @@ class BoxTypeLimitCost(Constraint):
         "max_box_types. 0 means the limit holds; a problem without max_box_types never costs."
     )
     description_ko = (
-        "쓰는 상자 종류(화물이 나가는 상자와 required 상자)의 수가 max_box_types를 넘는 만큼입니다. "
-        "0이면 제한을 지키며, max_box_types가 없으면 비용이 없습니다."
+        "사용하는 상자 종류(화물이 나가는 상자와 required 상자)의 수가 max_box_types를 넘는 만큼입니다. 0이면 제한을 "
+        "지키며, max_box_types가 없으면 비용이 없습니다."
     )

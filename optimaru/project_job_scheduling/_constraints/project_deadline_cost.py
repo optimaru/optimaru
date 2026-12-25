@@ -15,7 +15,7 @@ class ProjectDeadlineCost(EnterpriseConstraint):
         "cost is one period late; 0 means every listed project meets its deadline."
     )
     description_ko = (
-        "프로젝트가 deadlines의 마감(일정과 같은 기준) 뒤에 끝난 기간입니다. 한 기간 지연이 비용 1이며, 0이면 적은 "
+        "프로젝트가 deadlines의 마감(일정과 같은 기준) 뒤에 끝난 기간입니다. 한 기간 지연이 비용 1이며, 0이면 지정한 "
         "프로젝트가 모두 마감을 지킵니다."
     )
     kinds = {"deadlines": "index_numbers"}

@@ -13,6 +13,6 @@ class DisruptionCost(Disruption):
         "the reference does not assign never count; 0 means every task keeps its reference station."
     )
     description_ko = (
-        "기준 계획과 다른 작업장에 배정된 작업의 수로, 작업이 떠난 작업장에서 셉니다. 기준 계획에서 "
-        "배정되지 않은 작업은 세지 않으며, 0이면 모든 작업이 기준 계획의 작업장에 그대로 있습니다."
+        "기준 계획과 다른 작업장에 배정된 작업의 수입니다. 기준 계획의 작업장별로 집계합니다. 기준 계획에서 배정되지 "
+        "않은 작업은 세지 않으며, 0이면 모든 작업이 기준 계획의 작업장에 그대로 있습니다."
     )

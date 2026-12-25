@@ -17,10 +17,10 @@ class BinExtraCapacityCost(EnterpriseConstraint):
         "measure. One unit of cost is one unit of that measure over; 0 means every bin is within its limit."
     )
     description_ko = (
-        "상자에 담긴 물품들의 두 번째 척도(부피, 개수, 특정 성분의 무게 등) 합이 상자의 한도(limit, 또는 "
-        "per_bin에 적은 그 상자의 값)를 넘긴 양입니다. amounts에 물품별 양을 적으며, 적지 않은 물품은 0이고 "
-        "한도가 없는 상자는 세지 않습니다. 척도마다 한 번씩 고릅니다. 초과한 그 척도 1이 비용 1이며, 0이면 "
-        "모든 상자가 한도 안에 있습니다."
+        "상자에 담긴 물품들의 무게 외에 제한할 양(부피, 개수, 특정 성분의 무게 등)의 합이 상자의 한도(limit, 또는 "
+        "per_bin에 지정한 그 상자의 값)를 넘긴 양입니다. amounts에 물품별 양을 지정하며, 지정하지 않은 물품은 0이고 "
+        "한도가 없는 상자는 세지 않습니다. 제한할 양이 여러 가지면 양마다 이 제약을 하나씩 추가합니다. 초과한 양 "
+        "1단위가 비용 1이며, 0이면 모든 상자가 한도 안에 있습니다."
     )
     kinds = {"amounts": "index_numbers", "limit": "amount", "per_bin": "index_numbers"}
     default_level = "hard"
