@@ -21,6 +21,10 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from cpsat_plugins.checkout import use_checkout_engine
+
+from . import gen_canonical
+
 
 def _drop_day(problem: dict, day: int) -> int:
     """Removes one weekday so the instance cannot be filled. Returns the cells lost per class.
@@ -50,155 +54,88 @@ def _drop_day(problem: dict, day: int) -> int:
     return lost
 
 
-def run(args) -> None:
-    """Partial timetabling — how much of an unfillable instance each backend fills.
+def _rescore(problem, problem_dict: dict, timetable) -> dict:
+    """Shared rescoring. Separates the weekly-period shortfall from the other hard constraints.
 
-    A canonical instance loses one weekday so that periods > cells, and both sides
-    solve with unassigned_lessons_cost (weekly periods) relaxed — CP-SAT with
-    `solve_partial`, the engine with the equivalent assembly
-    (`unassigned_lessons_cost` level=soft). Both
-    follow the same contract, "unfilled periods are a penalty, not a hard
-    violation", so the comparison is **how much was filled** (placed periods) and
-    the soft quality of the result.
-
-    Both results are rescored with cpsat's validate.py, with weekly-period violations counted
-    separately — here they are the intended shortfall, not a defect, and the
-    other hard violations must be 0.
+    The other hard constraints are checked on **the placed part only** — the
+    problem is re-validated with the weekly periods reduced to the placed counts,
+    and courses with nothing placed are dropped. validate.py assumes a complete
+    timetable and would report "no 2-period block" even for a block course
+    dropped as a whole — in partial timetabling that is the intended shortfall,
+    not a violation. Leaving only one cell of a 2-period block, on the other
+    hand, is still caught as a violation here.
     """
     from pydantic import ValidationError
 
-    from cpsat_plugins.checkout import use_checkout_engine
-
-    # This checkout's engine, solved here (an API key in the environment is set aside).
-    use_checkout_engine("school_timetabling")
-    import optimaru.school_timetabling as st
-    from optimaru.school_timetabling.constraints import UnassignedLessonsCost, get_constraints
-    from teacher_scheduling import SolverConfig, Timetable, TimetableProblem
-    from teacher_scheduling.partial import UNASSIGNED_WEIGHT, solve_partial, unassigned_courses
+    from teacher_scheduling import TimetableProblem
+    from teacher_scheduling.partial import unassigned_courses
     from teacher_scheduling.solver.config import ObjectiveWeights
     from teacher_scheduling.validate import compute_penalties, validate_timetable
 
-    from . import gen_canonical
-
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    sizes = gen_canonical.expand_sizes(args.sizes)
+    missing = sum(item.missing for item in unassigned_courses(problem, timetable))
+    scheduled = Counter(lesson.course_id for lesson in timetable.lessons)
+    shrunk = {
+        **problem_dict,
+        "courses": [
+            course | {"periods_per_week": placed}
+            for course in problem_dict["courses"]
+            if (placed := scheduled.get(course["id"], 0))
+        ],
+    }
+    try:
+        others = validate_timetable(TimetableProblem.model_validate(shrunk), timetable)
+    except ValidationError as exc:
+        # The reduced problem itself does not hold = the placement shape is broken (e.g. a
+        # 2-period block course with only one cell left). Surface it as a violation.
+        others = [f"the partial assignment does not form a valid model: {exc}"]
+    penalties = compute_penalties(problem, timetable)
     weights = ObjectiveWeights()
+    return {
+        "placed": len(timetable.lessons),
+        "missing": missing,
+        "violations": others,
+        "penalties": penalties,
+        "weighted": sum(getattr(weights, k) * v for k, v in penalties.items()),
+    }
 
-    def evaluate_result(problem, problem_dict, timetable) -> dict:
-        """Shared rescoring. Separates the weekly-period shortfall from the other hard constraints.
 
-        The other hard constraints are checked on **the placed part only** — the
-        problem is re-validated with the weekly periods reduced to the placed counts,
-        and courses with nothing placed are dropped. validate.py assumes a complete
-        timetable and would report "no 2-period block" even for a block course
-        dropped as a whole — in partial timetabling that is the intended shortfall,
-        not a violation. Leaving only one cell of a 2-period block, on the other
-        hand, is still caught as a violation here.
-        """
-        missing = sum(item.missing for item in unassigned_courses(problem, timetable))
-        scheduled = Counter(lesson.course_id for lesson in timetable.lessons)
-        shrunk = {
-            **problem_dict,
-            "courses": [
-                course | {"periods_per_week": placed}
-                for course in problem_dict["courses"]
-                if (placed := scheduled.get(course["id"], 0))
-            ],
-        }
-        try:
-            others = validate_timetable(TimetableProblem.model_validate(shrunk), timetable)
-        except ValidationError as exc:
-            # The reduced problem itself does not hold = the placement shape is broken (e.g. a
-            # 2-period block course with only one cell left). Surface it as a violation.
-            others = [f"the partial assignment does not form a valid model: {exc}"]
-        penalties = compute_penalties(problem, timetable)
-        return {
-            "placed": len(timetable.lessons),
-            "missing": missing,
-            "violations": others,
-            "penalties": penalties,
-            "weighted": sum(getattr(weights, k) * v for k, v in penalties.items()),
-        }
+def _solve_cpsat(problem, args):
+    from teacher_scheduling import SolverConfig
+    from teacher_scheduling.partial import solve_partial
 
-    rows: list[dict] = []
-    for size in sizes:
-        problem_dict = gen_canonical.generate(size)
-        required = sum(c["periods_per_week"] for c in problem_dict["courses"])
-        lost = _drop_day(problem_dict, args.drop_day)
-        with open(out_dir / f"partial_{size}.json", "w", encoding="utf-8") as f:
-            json.dump(problem_dict, f, ensure_ascii=False, indent=2)
-        problem = TimetableProblem.model_validate(problem_dict)
-        capacity = sum(problem_dict["calendar"]["periods_per_day"].values()) * len(problem_dict["class_groups"])
-        print(
-            f"\n== partial_{size}: {required} periods, {capacity} cells (weekday {args.drop_day} removed: {lost} cells fewer per class) =="
-        )
+    return solve_partial(
+        problem,
+        SolverConfig(
+            time_limit_seconds=float(args.seconds),
+            num_workers=args.workers,
+            random_seed=args.seed,
+            log_search_progress=False,
+        ),
+    )
 
-        print(f"== CP-SAT partial_{size} ({args.seconds}s) ==")
-        timetable = solve_partial(
-            problem,
-            SolverConfig(
-                time_limit_seconds=float(args.seconds),
-                num_workers=args.workers,
-                random_seed=args.seed,
-                log_search_progress=False,
-            ),
-        )
-        rows.append(
-            {
-                "size": size,
-                "backend": "cpsat",
-                "status": str(timetable.status),
-                "wall": timetable.wall_time_seconds,
-                "required": required,
-                "capacity": capacity,
-                **evaluate_result(problem, problem_dict, timetable),
-            }
-        )
 
-        print(f"== engine partial_{size} ({args.seconds}s) ==")
-        t0 = time.perf_counter()
-        try:
-            # Same contract as cpsat's relaxed mode: one unassigned period = UNASSIGNED_WEIGHT.
-            picks = [
-                UnassignedLessonsCost(level="soft", weight=UNASSIGNED_WEIGHT)
-                if spec.name == "unassigned_lessons_cost"
-                else spec
-                for spec in get_constraints()
-            ]
-            converted = st.convert_problem(problem_dict)
-            st.solve(converted.table, time_limit_seconds=float(args.seconds), random_seed=args.seed, constraints=picks)
-            result = st.convert_solution(converted, wall_time_seconds=time.perf_counter() - t0, constraints=picks)
-        except Exception as e:  # noqa: BLE001 — show backend failures in the table as they are
-            rows.append(
-                {
-                    "size": size,
-                    "backend": "engine",
-                    "status": f"error: {e}",
-                    "wall": None,
-                    "required": required,
-                    "capacity": capacity,
-                    "placed": None,
-                    "missing": None,
-                    "violations": [],
-                    "penalties": {},
-                    "weighted": None,
-                }
-            )
-            continue
-        wall = time.perf_counter() - t0
-        timetable = Timetable.model_validate(result)
-        rows.append(
-            {
-                "size": size,
-                "backend": "engine",
-                "status": str(timetable.status),
-                "wall": wall,
-                "required": required,
-                "capacity": capacity,
-                **evaluate_result(problem, problem_dict, timetable),
-            }
-        )
+def _solve_engine(problem_dict: dict, args) -> tuple[dict, float]:
+    """The engine's timetable and the seconds it took, conversions included."""
+    import optimaru.school_timetabling as st
+    from optimaru.school_timetabling.constraints import UnassignedLessonsCost, get_constraints
+    from teacher_scheduling.partial import UNASSIGNED_WEIGHT
+
+    start = time.perf_counter()
+    # Same contract as cpsat's relaxed mode: one unassigned period = UNASSIGNED_WEIGHT.
+    picks = [
+        UnassignedLessonsCost(level="soft", weight=UNASSIGNED_WEIGHT)
+        if spec.name == "unassigned_lessons_cost"
+        else spec
+        for spec in get_constraints()
+    ]
+    converted = st.convert_problem(problem_dict)
+    st.solve(converted.table, time_limit_seconds=float(args.seconds), random_seed=args.seed, constraints=picks)
+    result = st.convert_solution(converted, wall_time_seconds=time.perf_counter() - start, constraints=picks)
+    return result, time.perf_counter() - start
+
+
+def _report(rows: list[dict], args) -> str:
+    from teacher_scheduling.partial import UNASSIGNED_WEIGHT
 
     lines = [
         f"## Track 3: partial timetabling — C++ canonical vs CP-SAT ({args.seconds}s, seed {args.seed})",
@@ -235,7 +172,73 @@ def run(args) -> None:
         if row["violations"]:
             lines += ["", f"### partial_{row['size']} / {row['backend']} remaining hard violations"]
             lines += [f"- {v}" for v in row["violations"][:20]]
-    report = "\n".join(lines)
+    return "\n".join(lines)
+
+
+def _compare(size: str, args, out_dir: Path) -> list[dict]:
+    """One instance solved by both backends: a table row each."""
+    from teacher_scheduling import Timetable, TimetableProblem
+
+    problem_dict = gen_canonical.generate(size)
+    required = sum(c["periods_per_week"] for c in problem_dict["courses"])
+    lost = _drop_day(problem_dict, args.drop_day)
+    with open(out_dir / f"partial_{size}.json", "w", encoding="utf-8") as f:
+        json.dump(problem_dict, f, ensure_ascii=False, indent=2)
+    problem = TimetableProblem.model_validate(problem_dict)
+    capacity = sum(problem_dict["calendar"]["periods_per_day"].values()) * len(problem_dict["class_groups"])
+    print(
+        f"\n== partial_{size}: {required} periods, {capacity} cells (weekday {args.drop_day} removed: {lost} cells fewer per class) =="
+    )
+    instance = {"size": size, "required": required, "capacity": capacity}
+
+    print(f"== CP-SAT partial_{size} ({args.seconds}s) ==")
+    timetable = _solve_cpsat(problem, args)
+    cpsat = {
+        **instance,
+        "backend": "cpsat",
+        "status": str(timetable.status),
+        "wall": timetable.wall_time_seconds,
+        **_rescore(problem, problem_dict, timetable),
+    }
+
+    print(f"== engine partial_{size} ({args.seconds}s) ==")
+    try:
+        result, wall = _solve_engine(problem_dict, args)
+    except Exception as e:  # noqa: BLE001 — show backend failures in the table as they are
+        nothing = {"placed": None, "missing": None, "violations": [], "penalties": {}, "weighted": None}
+        return [cpsat, {**instance, "backend": "engine", "status": f"error: {e}", "wall": None, **nothing}]
+    timetable = Timetable.model_validate(result)
+    engine = {
+        **instance,
+        "backend": "engine",
+        "status": str(timetable.status),
+        "wall": wall,
+        **_rescore(problem, problem_dict, timetable),
+    }
+    return [cpsat, engine]
+
+
+def run(args) -> None:
+    """Partial timetabling — how much of an unfillable instance each backend fills.
+
+    A canonical instance loses one weekday so that periods > cells, and both sides
+    solve with unassigned_lessons_cost (weekly periods) relaxed — CP-SAT with
+    `solve_partial`, the engine with the equivalent assembly
+    (`unassigned_lessons_cost` level=soft). Both
+    follow the same contract, "unfilled periods are a penalty, not a hard
+    violation", so the comparison is **how much was filled** (placed periods) and
+    the soft quality of the result.
+
+    Both results are rescored with cpsat's validate.py, with weekly-period violations counted
+    separately — here they are the intended shortfall, not a defect, and the
+    other hard violations must be 0.
+    """
+    # This checkout's engine, solved here (an API key in the environment is set aside).
+    use_checkout_engine("school_timetabling")
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows = [row for size in gen_canonical.expand_sizes(args.sizes) for row in _compare(size, args, out_dir)]
+    report = _report(rows, args)
     print("\n" + report)
     (out_dir / "RESULTS_track3.md").write_text(report + "\n", encoding="utf-8")
 

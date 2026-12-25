@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import math
 import sys
@@ -105,6 +106,15 @@ _SUBJECT_NAMES = {
     "HR": "Homeroom",
 }
 
+# What a subject asks of its room and its periods; a subject not listed asks nothing.
+_SUBJECT_NEEDS: dict[str, dict] = {
+    "MATH": {"preferred_periods": [1, 2, 3, 4]},
+    "SCI": {"required_room_type": "SCIENCE_LAB"},
+    "PE": {"required_room_type": "GYM", "avoided_periods": [1]},
+    "MUS": {"required_room_type": "MUSIC_ROOM"},
+    "ART": {"required_room_type": "ART_ROOM"},
+}
+
 # Periods per weekday (Weekday 0=Mon .. 4=Fri).
 _PERIODS_PER_DAY = {0: 7, 1: 7, 2: 7, 3: 7, 4: 6}
 _SLOTS_PER_WEEK = sum(_PERIODS_PER_DAY.values())  # 34
@@ -116,21 +126,20 @@ def _class_ids(classes: int) -> list[str]:
     return [f"C{grade}{section}" for grade in (1, 2, 3) for section in range(1, per_grade + 1)]
 
 
-def generate(size: str) -> dict:
-    classes = class_count(size)
-    class_ids = _class_ids(classes)
+class _Staff:
+    """The teachers, and which of them teaches what: ``pools`` by subject, ``teacher_of`` by (subject, class)."""
 
-    # --- teachers: per subject, classes are dealt out in chunks ---
-    teachers: list[dict] = []
-    teacher_of: dict[tuple[str, str], str] = {}  # (subject, class) -> teacher id
-    pools: dict[str, list[str]] = defaultdict(list)
+    def __init__(self) -> None:
+        self.teachers: list[dict] = []
+        self.pools: dict[str, list[str]] = defaultdict(list)
+        self.teacher_of: dict[tuple[str, str], str] = {}
 
-    def new_teacher(subject_ids: list[str]) -> str:
-        tid = f"T{len(teachers) + 1:02d}"
-        teachers.append(
+    def hire(self, subject_ids: list[str]) -> str:
+        tid = f"T{len(self.teachers) + 1:02d}"
+        self.teachers.append(
             {
                 "id": tid,
-                "name": f"{_SUBJECT_NAMES[subject_ids[0]]}{len(pools[subject_ids[0]]) + 1}",
+                "name": f"{_SUBJECT_NAMES[subject_ids[0]]}{len(self.pools[subject_ids[0]]) + 1}",
                 "subject_ids": subject_ids,
                 "unavailable": [],
                 "max_periods_per_week": None,
@@ -141,24 +150,32 @@ def generate(size: str) -> dict:
             }
         )
         for s in subject_ids:
-            pools[s].append(tid)
+            self.pools[s].append(tid)
         return tid
 
+    def colleague(self, subject: str, tid: str) -> str:
+        """The next teacher of the subject after ``tid``."""
+        pool = self.pools[subject]
+        return pool[(pool.index(tid) + 1) % len(pool)]
+
+
+def _staff(class_ids: list[str]) -> _Staff:
+    """Per subject the classes are dealt out in chunks; then homerooms and unavailability."""
+    classes = len(class_ids)
+    staff = _Staff()
     for subject, chunk in _CHUNK.items():
         subject_ids = ["SOC", "ETH"] if subject == "SOC" else [subject]
         count = max(2 if subject in ("TECH", "ENG") else 1, math.ceil(classes / chunk))
-        pool = [new_teacher(subject_ids) for _ in range(count)]
+        pool = [staff.hire(subject_ids) for _ in range(count)]
         for i, cid in enumerate(class_ids):
-            teacher_of[subject, cid] = pool[i % len(pool)]
-            if subject == "SOC":
-                teacher_of["ETH", cid] = pool[i % len(pool)]
+            for taught in subject_ids:
+                staff.teacher_of[taught, cid] = pool[i % len(pool)]
 
     # Homeroom teachers: one class per teacher from the front, in charge of homeroom (HR).
-    by_id = {t["id"]: t for t in teachers}
+    teachers = staff.teachers
     if len(teachers) < classes:
         raise ValueError(f"cannot assign homeroom teachers: {len(teachers)} teachers < {classes} classes")
-    for i, cid in enumerate(class_ids):
-        teacher = teachers[i]
+    for teacher, cid in zip(teachers, class_ids, strict=False):
         teacher["homeroom_class_id"] = cid
         teacher["subject_ids"] = [*teacher["subject_ids"], "HR"]
 
@@ -169,119 +186,89 @@ def generate(size: str) -> dict:
             teacher["unavailable"] = [{"day": 0, "period": 7}, {"day": 1, "period": 7}]
         if i % 6 == 5:
             teacher["preferred_free_days"] = [4]
-    mus1 = by_id[pools["MUS"][0]]
-    mus1["unavailable"] = [{"day": 4, "period": p} for p in range(1, _PERIODS_PER_DAY[4] + 1)]
+    music = next(teacher for teacher in teachers if teacher["id"] == staff.pools["MUS"][0])
+    music["unavailable"] = [{"day": 4, "period": p} for p in range(1, _PERIODS_PER_DAY[4] + 1)]
+    return staff
 
-    # --- special rooms: in proportion to the class count ---
-    rooms: list[dict] = []
-    for room_type, korean, count in (
-        ("SCIENCE_LAB", "Science lab", max(2, math.ceil(classes / 3))),
-        ("MUSIC_ROOM", "Music room", max(1, math.ceil(classes / 8))),
-        ("ART_ROOM", "Art room", max(1, math.ceil(classes / 8))),
-        ("GYM", "Gym", max(1, math.ceil(classes / 6))),
-    ):
-        for k in range(1, count + 1):
-            rooms.append({"id": f"R_{room_type}{k}", "name": f"{korean}{k}", "room_type": room_type})
 
-    subjects = [
-        {"id": "KOR", "name": "Korean", "required_room_type": None, "preferred_periods": [], "avoided_periods": []},
-        {
-            "id": "MATH",
-            "name": "Math",
-            "required_room_type": None,
-            "preferred_periods": [1, 2, 3, 4],
-            "avoided_periods": [],
-        },
-        {"id": "ENG", "name": "English", "required_room_type": None, "preferred_periods": [], "avoided_periods": []},
-        {
-            "id": "SCI",
-            "name": "Science",
-            "required_room_type": "SCIENCE_LAB",
-            "preferred_periods": [],
-            "avoided_periods": [],
-        },
-        {
-            "id": "SOC",
-            "name": "Social studies",
-            "required_room_type": None,
-            "preferred_periods": [],
-            "avoided_periods": [],
-        },
-        {"id": "PE", "name": "PE", "required_room_type": "GYM", "preferred_periods": [], "avoided_periods": [1]},
-        {
-            "id": "MUS",
-            "name": "Music",
-            "required_room_type": "MUSIC_ROOM",
-            "preferred_periods": [],
-            "avoided_periods": [],
-        },
-        {"id": "ART", "name": "Art", "required_room_type": "ART_ROOM", "preferred_periods": [], "avoided_periods": []},
-        {
-            "id": "TECH",
-            "name": "Technology and Home Economics",
-            "required_room_type": None,
-            "preferred_periods": [],
-            "avoided_periods": [],
-        },
-        {"id": "ETH", "name": "Ethics", "required_room_type": None, "preferred_periods": [], "avoided_periods": []},
-        {"id": "HR", "name": "Homeroom", "required_room_type": None, "preferred_periods": [], "avoided_periods": []},
+def _special_rooms(classes: int) -> list[dict]:
+    """The special rooms, in proportion to the class count."""
+    return [
+        {"id": f"R_{room_type}{k}", "name": f"{name}{k}", "room_type": room_type}
+        for room_type, name, count in (
+            ("SCIENCE_LAB", "Science lab", max(2, math.ceil(classes / 3))),
+            ("MUSIC_ROOM", "Music room", max(1, math.ceil(classes / 8))),
+            ("ART_ROOM", "Art room", max(1, math.ceil(classes / 8))),
+            ("GYM", "Gym", max(1, math.ceil(classes / 6))),
+        )
+        for k in range(1, count + 1)
     ]
 
-    # --- courses ---
-    def course(cid: str, subject: str, teacher_ids: list[str], periods: int, **extra) -> dict:
-        return {
-            "id": extra.pop("id", f"{cid}-{subject}"),
-            "class_group_id": cid,
-            "subject_id": subject,
-            "teacher_ids": teacher_ids,
-            "periods_per_week": periods,
-            "block_periods": extra.pop("block_periods", 0),
-            "max_periods_per_day": extra.pop("max_periods_per_day", 1),
-            "fixed_slots": extra.pop("fixed_slots", []),
-            "forbidden_slots": [],
-            "parallel_group": extra.pop("parallel_group", None),
-        }
 
+def _subjects() -> list[dict]:
+    asks_nothing = {"required_room_type": None, "preferred_periods": [], "avoided_periods": []}
+    return [
+        {"id": subject, "name": name, **copy.deepcopy(asks_nothing | _SUBJECT_NEEDS.get(subject, {}))}
+        for subject, name in _SUBJECT_NAMES.items()
+    ]
+
+
+def _course(cid: str, subject: str, teacher_ids: list[str], periods: int, *, id: str | None = None, **extra) -> dict:
+    return {
+        "id": id or f"{cid}-{subject}",
+        "class_group_id": cid,
+        "subject_id": subject,
+        "teacher_ids": teacher_ids,
+        "periods_per_week": periods,
+        "block_periods": 0,
+        "max_periods_per_day": 1,
+        "fixed_slots": [],
+        "forbidden_slots": [],
+        "parallel_group": None,
+    } | extra
+
+
+def _courses(class_ids: list[str], staff: _Staff) -> list[dict]:
     split_classes = {f"C{grade}1" for grade in (1, 2, 3)}  # each grade's class 1: parallel sections + team teaching
+    homeroom_of = {teacher["homeroom_class_id"]: teacher["id"] for teacher in staff.teachers}
     courses: list[dict] = []
     for cid in class_ids:
         for subject, hours in CURRICULUM.items():
-            tid = teacher_of[subject, cid]
+            tid = staff.teacher_of[subject, cid]
             if subject == "TECH" and cid in split_classes:
                 # Parallel sections: technology and home economics groups at the same time (two teachers needed).
-                pool = pools["TECH"]
-                other = pool[(pool.index(tid) + 1) % len(pool)]
-                for suffix, teacher in (("A", tid), ("B", other)):
+                for suffix, teacher in (("A", tid), ("B", staff.colleague("TECH", tid))):
                     courses.append(
-                        course(cid, "TECH", [teacher], hours, id=f"{cid}-TECH-{suffix}", parallel_group=f"{cid}-TECH")
+                        _course(cid, "TECH", [teacher], hours, id=f"{cid}-TECH-{suffix}", parallel_group=f"{cid}-TECH")
                     )
-                continue
-            if subject == "ENG" and cid in split_classes:
+            elif subject == "ENG" and cid in split_classes:
                 # Team teaching: one English hour with two teachers (the main course loses one hour).
-                pool = pools["ENG"]
-                other = pool[(pool.index(tid) + 1) % len(pool)]
-                courses.append(course(cid, "ENG", [tid], hours - 1))
-                courses.append(course(cid, "ENG", [tid, other], 1, id=f"{cid}-ENG-TT"))
-                continue
-            if subject == "ART":
+                courses.append(_course(cid, "ENG", [tid], hours - 1))
+                courses.append(_course(cid, "ENG", [tid, staff.colleague("ENG", tid)], 1, id=f"{cid}-ENG-TT"))
+            elif subject == "ART":
                 # Art once a week as a 2-period block.
-                courses.append(course(cid, "ART", [tid], hours, block_periods=2))
-                continue
-            courses.append(course(cid, subject, [tid], hours))
+                courses.append(_course(cid, "ART", [tid], hours, block_periods=2))
+            else:
+                courses.append(_course(cid, subject, [tid], hours))
         # Homeroom: the homeroom teacher, fixed to Monday period 1.
-        homeroom = next(t["id"] for t in teachers if t["homeroom_class_id"] == cid)
-        courses.append(course(cid, "HR", [homeroom], 1, id=f"{cid}-HR", fixed_slots=[{"day": 0, "period": 1}]))
+        courses.append(_course(cid, "HR", [homeroom_of[cid]], 1, fixed_slots=[{"day": 0, "period": 1}]))
+    return courses
 
+
+def generate(size: str) -> dict:
+    classes = class_count(size)
+    class_ids = _class_ids(classes)
+    staff = _staff(class_ids)
     problem = {
         "calendar": {"periods_per_day": {str(d): p for d, p in _PERIODS_PER_DAY.items()}},
-        "subjects": subjects,
-        "teachers": teachers,
+        "subjects": _subjects(),
+        "teachers": staff.teachers,
         "class_groups": [
             {"id": cid, "name": f"{cid[1]}-{int(cid[2:])}", "grade": int(cid[1]), "unavailable": []}
             for cid in class_ids
         ],
-        "rooms": rooms,
-        "courses": courses,
+        "rooms": _special_rooms(classes),
+        "courses": _courses(class_ids, staff),
     }
     _verify(problem, size)
     return problem

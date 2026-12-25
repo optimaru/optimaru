@@ -64,15 +64,8 @@ def _orientations(item) -> list[tuple[int, int, int]]:
     return sorted(set(itertools.permutations(sides)))
 
 
-def _default_weights() -> dict[str, float]:
-    """The engine's default weight per constraint; the model prices its costs with them."""
-    return {row.name: row.default_weight for row in container_loading.constraint_info()}
-
-
-def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 0, workers: int = 8) -> Answer:
-    """Solve `problem` with free placement. Raises ValueError for an instance the model does not
-    cover, and RuntimeError naming the CP-SAT status when it finds no solution in time or the
-    instance is larger than `MAX_ITEMS`."""
+def _refuse_unsupported(problem: ContainerLoadingProblemModel) -> None:
+    """Raise ValueError for a rule the model leaves out, RuntimeError for more than `MAX_ITEMS` items."""
     items, containers = problem.items, problem.containers
     if any(item.max_load_on_top is not None or item.unload_order is not None for item in items):
         raise ValueError("the CP-SAT model covers neither max_load_on_top nor unload_order")
@@ -109,22 +102,44 @@ def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 
         )
     if len(items) > MAX_ITEMS:
         raise RuntimeError(f"the model is for up to {MAX_ITEMS} items, not {len(items)} (status=TOO_LARGE)")
-    defaults = _default_weights()
+
+
+def _default_weights() -> dict[str, int]:
+    """The engine's default weight of every constraint the model prices."""
+    defaults = {row.name: row.default_weight for row in container_loading.constraint_info()}
     weights = {}
     for name in ("unplaced_item_cost", "container_weight_cost", "group_split_cost", "used_container_cost"):
         if defaults[name] != int(defaults[name]):
             raise ValueError(f"{name}: the default weight must be a whole number for CP-SAT")
         weights[name] = int(defaults[name])
+    return weights
+
+
+def _scaled_costs(containers) -> list[int]:
+    """Every container's cost in units of 1/`COST_SCALE`."""
     costs = [container.cost * COST_SCALE for container in containers]
     if any(abs(cost - round(cost)) > 1e-9 for cost in costs):
         raise ValueError(f"a container cost must be a whole number of 1/{COST_SCALE}")
-    costs = [round(cost) for cost in costs]
+    return [round(cost) for cost in costs]
 
-    model = cp_model.CpModel()
+
+@dataclass(frozen=True)
+class _Placement:
+    """The decisions of the model, by item index: which container, which orientation, where."""
+
+    far: list[int]  # the largest container's length, width and height
+    sizes: list[list[tuple[int, int, int]]]  # the orientations an item may take
+    inside: list[list]  # [item][container]
+    left_out: list
+    turned: list[list]  # [item][orientation]
+    low: list[list]  # [item][axis], the corner nearest the origin
+    high: list[list]  # [item][axis], the opposite corner
+
+
+def _add_placement(model: cp_model.CpModel, items, containers) -> _Placement:
+    """Which container, which orientation, where; every placed item inside its container's walls."""
     count, spaces = len(items), range(len(containers))
     far = [max(getattr(container, side) for container in containers) for side in ("length", "width", "height")]
-
-    # Which container, which orientation, where.
     inside = [[model.new_bool_var(f"in[{i},{c}]") for c in spaces] for i in range(count)]
     left_out = [model.new_bool_var(f"out[{i}]") for i in range(count)]
     sizes = [_orientations(item) for item in items]
@@ -141,74 +156,95 @@ def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 
             walls = (containers[c].length, containers[c].width, containers[c].height)
             for axis in range(3):
                 model.add(high[i][axis] <= walls[axis]).only_enforce_if(inside[i][c])
+    return _Placement(far, sizes, inside, left_out, turned, low, high)
 
-    # Two items of one container do not overlap: one is beyond the other along some axis.
+
+def _add_no_overlap(model: cp_model.CpModel, at: _Placement) -> dict:
+    """Two items of one container do not overlap: one is beyond the other along some axis.
+
+    Returns the literal "both are in one container" of every pair, under both orders of the pair.
+    """
     together = {}
-    for i, j in itertools.combinations(range(count), 2):
+    for i, j in itertools.combinations(range(len(at.sizes)), 2):
         same = model.new_bool_var(f"same[{i},{j}]")
         # same <=> both are placed, in one container.
-        model.add_implication(same, ~left_out[i])
-        model.add_implication(same, ~left_out[j])
-        for c in spaces:
-            model.add_bool_or([~inside[i][c], ~inside[j][c], same])
-            model.add(inside[i][c] == inside[j][c]).only_enforce_if(same)
+        model.add_implication(same, ~at.left_out[i])
+        model.add_implication(same, ~at.left_out[j])
+        for in_first, in_second in zip(at.inside[i], at.inside[j], strict=True):
+            model.add_bool_or([~in_first, ~in_second, same])
+            model.add(in_first == in_second).only_enforce_if(same)
         apart = []
         for axis in range(3):
             for first, second in ((i, j), (j, i)):
                 beyond = model.new_bool_var(f"apart[{first},{second},{axis}]")
-                model.add(high[first][axis] <= low[second][axis]).only_enforce_if(beyond)
+                model.add(at.high[first][axis] <= at.low[second][axis]).only_enforce_if(beyond)
                 apart.append(beyond)
         model.add_bool_or([*apart, ~same])
         together[i, j] = together[j, i] = same
+    return together
 
-    # Support. The length two items share along x and along y, and its product: the contact
-    # area if one rests on the other.
+
+def _add_shared_areas(model: cp_model.CpModel, at: _Placement) -> dict:
+    """The length two items share along x and along y, and its product: the contact area if one
+    rests on the other. Under both orders of the pair."""
     shared = {}
-    for i, j in itertools.combinations(range(count), 2):
+    for i, j in itertools.combinations(range(len(at.sizes)), 2):
         lengths = []
         for axis in range(2):
-            start = model.new_int_var(0, far[axis], f"start[{i},{j},{axis}]")
-            end = model.new_int_var(0, far[axis], f"end[{i},{j},{axis}]")
-            model.add_max_equality(start, [low[i][axis], low[j][axis]])
-            model.add_min_equality(end, [high[i][axis], high[j][axis]])
-            length = model.new_int_var(0, far[axis], f"shared[{i},{j},{axis}]")
+            start = model.new_int_var(0, at.far[axis], f"start[{i},{j},{axis}]")
+            end = model.new_int_var(0, at.far[axis], f"end[{i},{j},{axis}]")
+            model.add_max_equality(start, [at.low[i][axis], at.low[j][axis]])
+            model.add_min_equality(end, [at.high[i][axis], at.high[j][axis]])
+            length = model.new_int_var(0, at.far[axis], f"shared[{i},{j},{axis}]")
             model.add_max_equality(length, [end - start, 0])
             lengths.append(length)
-        area = model.new_int_var(0, far[0] * far[1], f"area[{i},{j}]")
+        area = model.new_int_var(0, at.far[0] * at.far[1], f"area[{i},{j}]")
         model.add_multiplication_equality(area, lengths)
         shared[i, j] = shared[j, i] = area
+    return shared
+
+
+def _add_support(model: cp_model.CpModel, at: _Placement, together: dict, min_support_ratio: float) -> None:
+    """Every placed item stands on the floor, or enough of its base rests on the tops of others."""
+    shared = _add_shared_areas(model, at)
+    count = len(at.sizes)
     for i in range(count):
         on_floor = model.new_bool_var(f"floor[{i}]")
-        model.add(low[i][2] == 0).only_enforce_if(on_floor)
+        model.add(at.low[i][2] == 0).only_enforce_if(on_floor)
         carried = []
         for j in range(count):
             if j == i:
                 continue
             rests = model.new_bool_var(f"rests[{i},{j}]")
             model.add_implication(rests, together[i, j])
-            model.add(high[j][2] == low[i][2]).only_enforce_if(rests)
-            contact = model.new_int_var(0, far[0] * far[1], f"contact[{i},{j}]")
+            model.add(at.high[j][2] == at.low[i][2]).only_enforce_if(rests)
+            contact = model.new_int_var(0, at.far[0] * at.far[1], f"contact[{i},{j}]")
             model.add(contact == shared[i, j]).only_enforce_if(rests)
             model.add(contact == 0).only_enforce_if(~rests)
             carried.append(contact)
         # The engine's rule with its tolerance: supported >= ratio * base, in whole units.
         needed = sum(
-            turned[i][k] * math.ceil(problem.min_support_ratio * size[0] * size[1] - 1e-6)
-            for k, size in enumerate(sizes[i])
+            at.turned[i][k] * math.ceil(min_support_ratio * size[0] * size[1] - 1e-6)
+            for k, size in enumerate(at.sizes[i])
         )
-        model.add(sum(carried) >= needed).only_enforce_if([~on_floor, ~left_out[i]])
+        model.add(sum(carried) >= needed).only_enforce_if([~on_floor, ~at.left_out[i]])
 
-    # The costs.
-    hard = [weights["unplaced_item_cost"] * out for out in left_out]
+
+def _minimize_costs(
+    model: cp_model.CpModel, at: _Placement, items, containers, weights: dict[str, int], costs: list[int]
+) -> None:
+    """The objective: the hard costs before the soft ones."""
+    count, spaces = len(items), range(len(containers))
+    hard = [weights["unplaced_item_cost"] * out for out in at.left_out]
     used = [model.new_bool_var(f"used[{c}]") for c in spaces]
     for c in spaces:
         container = containers[c]
         for i in range(count):
-            model.add_implication(inside[i][c], used[c])
+            model.add_implication(at.inside[i][c], used[c])
         volume = container.length * container.width * container.height
-        model.add(sum(inside[i][c] * sizes[i][0][0] * sizes[i][0][1] * sizes[i][0][2] for i in range(count)) <= volume)
+        model.add(sum(at.inside[i][c] * math.prod(at.sizes[i][0]) for i in range(count)) <= volume)
         if container.max_weight is not None:
-            load = sum(inside[i][c] * items[i].weight for i in range(count))
+            load = sum(at.inside[i][c] * items[i].weight for i in range(count))
             excess = model.new_int_var(0, sum(item.weight for item in items), f"excess[{c}]")
             model.add(excess >= load - container.max_weight)
             hard.append(weights["container_weight_cost"] * excess)
@@ -221,7 +257,7 @@ def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 
         holds = [model.new_bool_var(f"holds[{name},{c}]") for c in spaces]
         for c in spaces:
             for i in members:
-                model.add_implication(inside[i][c], holds[c])
+                model.add_implication(at.inside[i][c], holds[c])
         split = model.new_int_var(0, len(containers), f"split[{name}]")
         model.add(split >= sum(holds) - 1)
         soft.append(weights["group_split_cost"] * COST_SCALE * split)
@@ -236,13 +272,29 @@ def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 
             here.max_weight,
         ):
             model.add_implication(used[c], used[c - 1])
-    # Hard before soft: one unit of hard cost outweighs every soft cost there can be.
+    # One unit of hard cost outweighs every soft cost there can be.
     most_soft = (
         weights["used_container_cost"] * sum(costs)
         + weights["group_split_cost"] * COST_SCALE * len(groups) * len(containers)
         + 1
     )
     model.minimize(most_soft * sum(hard) + sum(soft))
+
+
+def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 0, workers: int = 8) -> Answer:
+    """Solve `problem` with free placement. Raises ValueError for an instance the model does not
+    cover, and RuntimeError naming the CP-SAT status when it finds no solution in time or the
+    instance is larger than `MAX_ITEMS`."""
+    _refuse_unsupported(problem)
+    items, containers = problem.items, problem.containers
+    weights = _default_weights()
+    costs = _scaled_costs(containers)
+
+    model = cp_model.CpModel()
+    at = _add_placement(model, items, containers)
+    together = _add_no_overlap(model, at)
+    _add_support(model, at, together, problem.min_support_ratio)
+    _minimize_costs(model, at, items, containers, weights, costs)
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = float(seconds)
@@ -255,12 +307,12 @@ def solve(problem: ContainerLoadingProblemModel, *, seconds: float, seed: int = 
     placed = {
         i: (
             c,
-            tuple(solver.value(low[i][axis]) for axis in range(3)),
-            tuple(solver.value(high[i][axis]) for axis in range(3)),
+            tuple(solver.value(at.low[i][axis]) for axis in range(3)),
+            tuple(solver.value(at.high[i][axis]) for axis in range(3)),
         )
-        for i in range(count)
-        for c in spaces
-        if solver.value(inside[i][c])
+        for i in range(len(items))
+        for c in range(len(containers))
+        if solver.value(at.inside[i][c])
     }
     return Answer(_solved(problem, placed), solver.status_name(status), status == cp_model.OPTIMAL)
 
