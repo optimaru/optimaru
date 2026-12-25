@@ -113,6 +113,18 @@ has results for, and, with `--homepage`, the homepage repository's `src/data/ben
 keeps its text. The file names each harness writes are in the script's docstring.
 `tests/test_publish_benchmarks.py` covers it (CI runs that test).
 
+The script takes the arguments and goes through the kinds of results; what it does with each is in
+the package beside it, `scripts/local/publishing/`:
+
+- `publishing/harness_results.py`: reading the result files, and the checks before one is published;
+- `publishing/comparisons.py`: the use cases compared with CP-SAT by the shared runner (`compare/`);
+- `publishing/routing.py`: CVRPLIB and the VRPTW series;
+- `publishing/li_lim.py`: pickup and delivery on the Li & Lim instances;
+- `publishing/public_sets.py`: RCPSP, bin packing, QAPLIB and SALBP-1;
+- `publishing/budgets.py`: the engine alone at several time budgets (`budgets/`);
+- `publishing/tables.py`: number texts, cells, footers and README blocks that these share;
+- `publishing/homepage_files.py`: the homepage's two data files.
+
 Put one machine's results in a directory; `--machine` / `--machine-ko` name that machine.
 `--seconds` (default 30) and `--workers` (default 8) must equal what the harnesses ran with: a
 result that records another budget or worker count is refused. `--ortools` (default `9.15`) is the
