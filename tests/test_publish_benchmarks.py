@@ -4,18 +4,17 @@ The script is pure Python and reads only JSON, so these tests need no extension.
 """
 
 import argparse
-import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location(
-    "publish_benchmarks", ROOT / "scripts" / "local" / "publish_benchmarks.py"
-)
-publish = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(publish)
+sys.path.insert(0, str(ROOT / "scripts" / "local"))  # where the script finds its package `publishing`
+
+import publish_benchmarks  # noqa: E402
+from publishing import budgets, comparisons, harness_results, homepage_files, li_lim, public_sets, routing, tables  # noqa: E402
 
 ARGS = argparse.Namespace(date="2026-01-02", machine="one test machine", seconds=30.0, workers=8)
 
@@ -41,11 +40,11 @@ def _compared(engine, cpsat, names=("hard", "soft")):
 
 
 def test_the_script_resolves_the_repository_root() -> None:
-    assert publish.ROOT == ROOT
+    assert tables.ROOT == ROOT
 
 
 def test_planning_row_is_decided_on_the_first_level_that_differs() -> None:
-    row = publish.planning_row(_compared([0, -30], [-2, -10]))
+    row = comparisons.planning_row(_compared([0, -30], [-2, -10]))
     assert row["level"] == "hard" and row["best"] == ["engine"]
     assert row["cells"] == {
         "engine": {"value": 0.0, "detail": "0hard/-30soft"},
@@ -54,9 +53,9 @@ def test_planning_row_is_decided_on_the_first_level_that_differs() -> None:
 
 
 def test_planning_row_of_a_tie_and_of_a_missing_solution() -> None:
-    tie = publish.planning_row(_compared([0, -7], [0, -7]))
+    tie = comparisons.planning_row(_compared([0, -7], [0, -7]))
     assert tie["level"] == "soft" and tie["best"] == ["engine", "ortools"]
-    alone = publish.planning_row(_compared([0, -7], None))
+    alone = comparisons.planning_row(_compared([0, -7], None))
     assert alone["level"] == "soft" and alone["best"] == ["engine"]
     assert alone["cells"]["ortools"] == {"value": None, "status": "no solution"}
 
@@ -64,39 +63,41 @@ def test_planning_row_of_a_tie_and_of_a_missing_solution() -> None:
 def test_planning_row_of_a_run_refused_as_too_large() -> None:
     result = _compared([0, -7], None)
     result["runs"][1]["status"] = "TOO_LARGE"
-    row = publish.planning_row(result)
+    row = comparisons.planning_row(result)
     assert row["cells"]["ortools"] == {"value": None, "status": "not run"}
     assert row["best"] == []
     # The README table says so too, and bolds no winner.
-    block = publish.compare_block([result], "footer")
+    block = comparisons.compare_block([result], "footer")
     assert "| 0hard/-7soft | not run (size cap) |" in block
 
 
 def test_planning_row_with_requests_left_unserved() -> None:
     # Pickup and delivery: the hard level counts requests left out, so such a plan is incomplete
     # and the row is decided on the distance of the complete one.
-    row = publish.planning_row(_compared([0, -900], [-31, -500]), hard_is_incomplete=True)
+    row = comparisons.planning_row(_compared([0, -900], [-31, -500]), hard_is_incomplete=True)
     assert row["level"] == "soft" and row["best"] == ["engine"]
     assert row["cells"] == {
         "engine": {"value": 900.0, "detail": "0hard/-900soft"},
         "ortools": {"value": None, "status": "incomplete", "detail": "-31hard/-500soft"},
     }
     # An incomplete plan is never best: with no complete plan the row has none.
-    assert publish.planning_row(_compared([-2, -900], [-31, -500]), hard_is_incomplete=True)["best"] == []
-    assert publish.planning_row(_compared([-2, -900], None), hard_is_incomplete=True)["best"] == []
-    block = publish.compare_block([_compared([0, -900], [-31, -500])], "footer", hard_is_incomplete=True)
+    assert comparisons.planning_row(_compared([-2, -900], [-31, -500]), hard_is_incomplete=True)["best"] == []
+    assert comparisons.planning_row(_compared([-2, -900], None), hard_is_incomplete=True)["best"] == []
+    block = comparisons.compare_block([_compared([0, -900], [-31, -500])], "footer", hard_is_incomplete=True)
     assert "| **0hard/-900soft** | -31hard/-500soft (incomplete: leaves requests unserved) |" in block
     # Elsewhere a hard penalty is a value like any other.
-    assert publish.planning_row(_compared([0, -900], [-31, -500]))["cells"]["ortools"]["value"] == 31.0
+    assert comparisons.planning_row(_compared([0, -900], [-31, -500]))["cells"]["ortools"]["value"] == 31.0
 
 
 def test_lowest_counts_only_rows_where_both_solvers_ran() -> None:
-    assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": 3}}) == ["engine", "ortools"]
-    assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": 2}}) == ["ortools"]
+    assert harness_results.lowest({"engine": {"value": 3}, "ortools": {"value": 3}}) == ["engine", "ortools"]
+    assert harness_results.lowest({"engine": {"value": 3}, "ortools": {"value": 2}}) == ["ortools"]
     # No solution in time is a loss; a solver that was not run is no comparison.
-    assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": None, "status": "no solution"}}) == ["engine"]
-    assert publish._lowest({"engine": {"value": 3}, "ortools": {"value": None, "status": "not run"}}) == []
-    assert publish._lowest({"engine": {"value": 3}}) == []
+    assert harness_results.lowest({"engine": {"value": 3}, "ortools": {"value": None, "status": "no solution"}}) == [
+        "engine"
+    ]
+    assert harness_results.lowest({"engine": {"value": 3}, "ortools": {"value": None, "status": "not run"}}) == []
+    assert harness_results.lowest({"engine": {"value": 3}}) == []
 
 
 def _vrp(instance, backend, customers, gap, *, unassigned=0, feasible=True, distance=1000, best=990):
@@ -124,7 +125,7 @@ def test_vrp_dataset_has_gaps_incomplete_runs_and_bucket_means() -> None:
             _vrp("X-n401-k29", "ortools", 400, 5.0),
         ],
     }
-    dataset = publish.vrp_dataset("cvrplib-x", data)
+    dataset = routing.vrp_dataset("cvrplib-x", data)
     section = dataset["sections"][0]
     first, second, _ = section["rows"]
     assert first["size"] == "100 customers" and first["reference"] == "27,591"
@@ -139,7 +140,7 @@ def test_vrp_dataset_has_gaps_incomplete_runs_and_bucket_means() -> None:
     assert medium["instance"] == "400–600 customers"
     assert "--series x" in dataset["command"] and dataset["opponent"] == "routing"
 
-    block = publish.vrp_block(data, None, ARGS)
+    block = routing.vrp_block(data, None, ARGS)
     assert "| X-n101-k25 | 100 | 27,591 | **1.00%** | 2 unassigned |" in block
     assert "| 100-200 | 2 | 1.50% (2/2) | 1.00% (1/2) |" in block
 
@@ -157,7 +158,7 @@ def test_vrptw_rows_are_in_tenths_and_grouped_by_class_or_size() -> None:
             run("R101", "ortools", "R1", 100, None, feasible=False, distance=16000, best=16377),
         ],
     }
-    dataset = publish.vrp_dataset("solomon-vrptw", solomon)
+    dataset = routing.vrp_dataset("solomon-vrptw", solomon)
     section = dataset["sections"][0]
     c101, r101 = section["rows"]
     assert c101["reference"] == "827.3" and c101["best"] == ["engine", "ortools"]
@@ -172,25 +173,25 @@ def test_vrptw_rows_are_in_tenths_and_grouped_by_class_or_size() -> None:
     }
     big = run("C1_10_1", "engine", "C1", 1000, 2.0)
     assert (
-        publish.vrp_dataset("homberger-vrptw", {**homberger, "results": [big]})["sections"][0]["chart"][0]["instance"]
+        routing.vrp_dataset("homberger-vrptw", {**homberger, "results": [big]})["sections"][0]["chart"][0]["instance"]
         == "1,000 customers"
     )
-    chart = publish.vrp_dataset("homberger-vrptw", homberger)["sections"][0]["chart"]
+    chart = routing.vrp_dataset("homberger-vrptw", homberger)["sections"][0]["chart"]
     assert chart[0]["instance"] == "200 customers" and chart[0]["size"] == "1 instance"
 
-    block = publish.vrptw_block({"solomon": solomon, "homberger": homberger}, ARGS)
+    block = routing.vrptw_block({"solomon": solomon, "homberger": homberger}, ARGS)
     assert "| R101 | 100 | 1,637.7 | **0.49%** | infeasible |" in block
     assert "| R1 | 1 | 0.49% (1/1) | - (0/1) |" in block
     assert "| 200 | 1 | 1.00% (1/1) | 3.00% (1/1) |" in block
     assert "single-threaded, 3 runs side by side" in block
     with pytest.raises(SystemExit, match="different jobs"):
-        publish.vrp_block(
+        routing.vrp_block(
             solomon | {"protocol": solomon["protocol"] | {"series": "x"}},
             solomon | {"protocol": solomon["protocol"] | {"series": "a", "jobs": 1}},
             ARGS,
         )
     with pytest.raises(SystemExit, match="different seeds"):
-        publish.vrptw_block(
+        routing.vrptw_block(
             {"solomon": solomon, "homberger": homberger | {"protocol": homberger["protocol"] | {"seed": 1}}}, ARGS
         )
 
@@ -199,8 +200,8 @@ def test_every_data_set_names_its_machine(tmp_path) -> None:
     # A file from before data sets named their machine: its one machine goes into each data set.
     target = tmp_path / "benchmarks.ts"
     old = {"slug": "qaplib", "date": "2026-01-01", "sections": []}
-    publish.write_homepage(target, {"ortools": "9.15", "machine": {"en": "old", "ko": "옛"}}, [old])
-    kept = publish._current_datasets(target)["qaplib"]
+    homepage_files.write_homepage(target, {"ortools": "9.15", "machine": {"en": "old", "ko": "옛"}}, [old])
+    kept = homepage_files.current_datasets(target)["qaplib"]
     assert kept["machine"] == {"en": "old", "ko": "옛"} and list(kept)[-1] == "sections"
 
 
@@ -229,7 +230,7 @@ def test_pdp_li_lim_dataset_splits_whole_instances_from_the_head_to_head_runs() 
         _pdp("lr101", 25, 53, (12, 1015.9), "rejected: time window violated at node 7"),
         _pdp("lr101", 10, 53, (8, 553.0), "no solution: CP-SAT did not find a solution (status=UNKNOWN)"),
     ]
-    whole, head = publish.pdp_li_lim_dataset(cases, 30)["sections"]
+    whole, head = li_lim.pdp_li_lim_dataset(cases, 30)["sections"]
     assert whole["id"] == "all" and whole["solvers"] == ["engine"]
     assert [row["instance"] for row in whole["rows"]] == ["lc101", "lr102"]
     assert whole["rows"][0]["reference"] == "10 vehicles · 828.94" and whole["rows"][0]["ref"] == 828.94
@@ -264,11 +265,11 @@ def test_count_rows_mark_a_solver_that_was_not_run() -> None:
             "runs": [{"solver": "engine", "bins": 21}, {"solver": "cp-sat", "bins": None, "status": "UNKNOWN"}],
         },
     ]
-    rows = publish.bpp_dataset(results, 30)["sections"][0]["rows"]
+    rows = public_sets.bpp_dataset(results, 30)["sections"][0]["rows"]
     assert rows[0]["best"] == ["engine"] and rows[0]["reference"] == "48" and rows[0]["ref"] == 48
     assert rows[1]["cells"]["ortools"] == {"value": None, "status": "not run"} and rows[1]["best"] == []
     assert rows[2]["cells"]["ortools"] == {"value": None, "status": "no solution"} and rows[2]["best"] == ["engine"]
-    block = publish.bpp_block(results, ARGS)
+    block = public_sets.bpp_block(results, ARGS)
     assert "| u120_00 | 120 | 48 | **48** | 49 |" in block
     assert "| u250_00 | 250 | 99 | 100 | not run (size cap) |" in block
     assert "| t60_00 | 60 | 20 | **21** | no solution in time |" in block
@@ -276,7 +277,7 @@ def test_count_rows_mark_a_solver_that_was_not_run() -> None:
     # A packing that breaks a rule is "infeasible", with no "in time": the solver did answer.
     broken = {"instance": "t60_01", "items": 60, "best_known": 20}
     broken["runs"] = [{"solver": "engine", "bins": 21}, {"solver": "cp-sat", "bins": 20, "feasible": False}]
-    cells, texts = publish._count_cells(broken, "bins")
+    cells, texts = tables.count_cells(broken, "bins")
     assert cells["ortools"] == {"value": None, "status": "infeasible"} and texts["ortools"] == "infeasible"
 
 
@@ -285,29 +286,29 @@ def test_replace_block_keeps_the_text_around_the_markers(tmp_path) -> None:
     readme.write_text(
         "intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\ntail\n<!-- qaplib:start -->\n<!-- qaplib:end -->\n"
     )
-    publish._replace_block(readme, "new table\n")
-    publish._replace_block(readme, "## QAPLIB", "qaplib")
+    tables.replace_block(readme, "new table\n")
+    tables.replace_block(readme, "## QAPLIB", "qaplib")
     assert readme.read_text() == (
         "intro\n<!-- results:start -->\nnew table\n<!-- results:end -->\ntail\n"
         "<!-- qaplib:start -->\n## QAPLIB\n<!-- qaplib:end -->\n"
     )
     with pytest.raises(ValueError):
-        publish._replace_block(readme, "x", "missing")
+        tables.replace_block(readme, "x", "missing")
 
 
 def test_homepage_file_round_trips_and_keeps_data_sets_a_run_did_not_measure(tmp_path) -> None:
     target = tmp_path / "benchmarks.ts"
     target.write_text("// an older file without data sets\n")
-    assert publish._current_datasets(target) == {}
+    assert homepage_files.current_datasets(target) == {}
     kept = {"slug": "qaplib", "date": "2025-12-01", "sections": []}
-    publish.write_homepage(target, {"ortools": "9.15"}, [kept])
+    homepage_files.write_homepage(target, {"ortools": "9.15"}, [kept])
     text = target.read_text()
     assert text.startswith("// GENERATED") and "export const datasets: Dataset[] = [" in text
-    assert publish._current_datasets(target) == {"qaplib": kept}
+    assert homepage_files.current_datasets(target) == {"qaplib": kept}
 
 
 def test_a_use_case_that_scores_a_reward_is_shown_as_scores() -> None:
-    reward = publish.compare_dataset(
+    reward = comparisons.compare_dataset(
         "knapsack", [_compared([0, 34333], [0, 34336]), _compared([0, 1569], [0, 1569])], 30
     )
     section = reward["sections"][0]
@@ -316,7 +317,9 @@ def test_a_use_case_that_scores_a_reward_is_shown_as_scores() -> None:
     assert section["rows"][0]["best"] == ["ortools"] and section["rows"][1]["best"] == ["engine", "ortools"]
     assert reward["command"] == "uv run knapsack-compare --seconds 30 --workers 8"
 
-    penalty = publish.compare_dataset("bed-allocation", [_compared([0, -30], [-2, -10]), _compared([0, 0], [0, 0])], 30)
+    penalty = comparisons.compare_dataset(
+        "bed-allocation", [_compared([0, -30], [-2, -10]), _compared([0, 0], [0, 0])], 30
+    )
     assert penalty["sections"][0]["metric"] == "penalty"
     assert penalty["sections"][0]["rows"][0]["cells"]["ortools"]["value"] == 2.0
 
@@ -324,7 +327,7 @@ def test_a_use_case_that_scores_a_reward_is_shown_as_scores() -> None:
 def test_a_reward_table_stays_one_when_a_row_is_decided_on_a_hard_rule() -> None:
     # A roster scores a reward; on the largest instance one solver breaks hard rules.
     results = [_compared([0, 46080], [0, 32141]), _compared([0, 76800], [-45242, 70011])]
-    section = publish.compare_dataset("employee-scheduling", results, 30)["sections"][0]
+    section = comparisons.compare_dataset("employee-scheduling", results, 30)["sections"][0]
 
     assert section["metric"] == "reward"
     soft, hard = section["rows"]
@@ -345,7 +348,7 @@ def test_a_reward_table_stays_one_when_a_row_is_decided_on_a_hard_rule() -> None
 def test_a_penalty_table_has_no_negative_value() -> None:
     # A tie at zero and a hard row do not make a penalty table a reward table.
     results = [_compared([0, 0], [0, 0]), _compared([0, -30], [-2, -10]), _compared([0, -7], [0, -9])]
-    section = publish.compare_dataset("bed-allocation", results, 30)["sections"][0]
+    section = comparisons.compare_dataset("bed-allocation", results, 30)["sections"][0]
     assert section["metric"] == "penalty"
     values = [cell["value"] for row in section["rows"] for cell in row["cells"].values()]
     assert values == [0.0, 0.0, 0.0, 2.0, 7.0, 9.0]
@@ -356,23 +359,27 @@ def test_pickup_delivery_cells_follow_the_recorded_outcome() -> None:
         return {"solver": "cp-sat", "vehicles": None, "distance": None, "outcome": outcome, "status": status}
 
     # The outcome decides, whatever the words of the status are.
-    assert publish._pdp_cell(run("incomplete", "rejected: reworded"))[0] == {"value": None, "status": "incomplete"}
-    assert publish._pdp_cell(run("infeasible", "rejected: time window violated at node 7"))[0]["status"] == "infeasible"
-    assert publish._pdp_cell(run("no solution", "no solution: status=UNKNOWN"))[1] == "no solution in time"
+    assert li_lim._pdp_cell(run("incomplete", "rejected: reworded"))[0] == {"value": None, "status": "incomplete"}
+    assert li_lim._pdp_cell(run("infeasible", "rejected: time window violated at node 7"))[0]["status"] == "infeasible"
+    assert li_lim._pdp_cell(run("no solution", "no solution: status=UNKNOWN"))[1] == "no solution in time"
     with pytest.raises(SystemExit, match="cannot be published"):
-        publish._pdp_cell(run("mismatch", "mismatch: the solver reports 5, the independent scorer 6"))
+        li_lim._pdp_cell(run("mismatch", "mismatch: the solver reports 5, the independent scorer 6"))
 
 
 def test_results_run_with_another_budget_or_worker_count_are_refused() -> None:
     engine, cpsat = {"solver": "engine"}, {"solver": "cp-sat"}
-    publish._check_protocol("x", [{"instance": "a", "runs": [engine, cpsat]}], ARGS)  # nothing recorded
-    publish._check_protocol("x", [{"instance": "a", "budget": 30.0, "workers": 8, "runs": [engine, cpsat]}], ARGS)
+    harness_results.check_protocol("x", [{"instance": "a", "runs": [engine, cpsat]}], ARGS)  # nothing recorded
+    harness_results.check_protocol(
+        "x", [{"instance": "a", "budget": 30.0, "workers": 8, "runs": [engine, cpsat]}], ARGS
+    )
     # An engine-only run has no CP-SAT workers to state.
-    publish._check_protocol("x", [{"instance": "a", "budget": 30.0, "workers": 1, "runs": [engine]}], ARGS)
+    harness_results.check_protocol("x", [{"instance": "a", "budget": 30.0, "workers": 1, "runs": [engine]}], ARGS)
     with pytest.raises(SystemExit, match="10 s, not --seconds 30"):
-        publish._check_protocol("x", [{"instance": "a", "budget": 10.0, "runs": [engine]}], ARGS)
+        harness_results.check_protocol("x", [{"instance": "a", "budget": 10.0, "runs": [engine]}], ARGS)
     with pytest.raises(SystemExit, match="1 workers, not --workers 8"):
-        publish._check_protocol("x", [{"instance": "a", "budget": 30.0, "workers": 1, "runs": [engine, cpsat]}], ARGS)
+        harness_results.check_protocol(
+            "x", [{"instance": "a", "budget": 30.0, "workers": 1, "runs": [engine, cpsat]}], ARGS
+        )
 
 
 def _qap(instance, objective, best):
@@ -383,15 +390,15 @@ def _qap(instance, objective, best):
 
 def test_qaplib_tables_leave_out_what_has_no_reference() -> None:
     results = [_qap("esc32a", 140, None), _qap("nug30", 6256, 6124), _qap("lipa30b", 151426, 151426)]
-    block = publish.qaplib_block(results, ARGS)
+    block = public_sets.qaplib_block(results, ARGS)
     assert "no solution file for esc32a" in block
     assert "| esc32a | 30 | — | 140 | — |" in block and "| nug30 | 30 | 6,124 | 6,256 | 2.16% |" in block
     assert "Mean gap 1.08%, median 1.08%, worst 2.16%." in block
-    rows = publish.qaplib_dataset(results, 30)["sections"][0]["rows"]
+    rows = public_sets.qaplib_dataset(results, 30)["sections"][0]["rows"]
     assert [row["instance"] for row in rows] == ["nug30", "lipa30b"]
     assert rows[0]["cells"] == {"engine": {"value": 2.16, "detail": "6,256"}} and rows[0]["reference"] == "6,124"
     # Nothing but instances without a reference: a table, and no statistics to divide by zero.
-    assert "Mean gap" not in publish.qaplib_block([_qap("esc32a", 140, None)], ARGS)
+    assert "Mean gap" not in public_sets.qaplib_block([_qap("esc32a", 140, None)], ARGS)
 
 
 def test_sample_and_size_cap_in_the_prose_come_from_the_results() -> None:
@@ -405,23 +412,23 @@ def test_sample_and_size_cap_in_the_prose_come_from_the_results() -> None:
         "large": [station("instance_n=100_1", 100, 24, 23), station("instance_n=100_500", 100, 14, 14)],
         "very-large": [station("instance_n=1000_1", 1000, 137), station("instance_n=1000_500", 1000, 555)],
     }
-    block = publish.salbp_block(sets, ARGS)
+    block = public_sets.salbp_block(sets, ARGS)
     assert "SALBP-1: instances 1 and 500 of each data set." in block
     assert "(`--exact-max-size`, 100 tasks)" in block
     assert "| large | instance_n=100_1 | 100 | 24 | 24 | **23** |" in block
     assert "| very-large | instance_n=1000_1 | 1000 | 137 | 137 | not run (size cap) |" in block
-    command = publish.salbp_dataset(sets, 30)["command"]
+    command = public_sets.salbp_dataset(sets, 30)["command"]
     assert command.endswith("--dataset large --instance instance_n=100_1 --instance instance_n=100_500 --seconds 30")
 
     def bins(instance, items):
         return {"instance": instance, "items": items, "best_known": 20, "runs": [{"solver": "engine", "bins": 21}]}
 
     sampled = [bins(f"{name}_{number}", 60) for name in ("u120", "t60") for number in ("00", "10", "19")]
-    assert "Falkenauer: instances 00, 10 and 19 of each class." in publish.bpp_block(sampled, ARGS)
-    assert "--sample-per-class 3 --seconds 30" in publish.bpp_dataset(sampled, 30)["command"]
+    assert "Falkenauer: instances 00, 10 and 19 of each class." in public_sets.bpp_block(sampled, ARGS)
+    assert "--sample-per-class 3 --seconds 30" in public_sets.bpp_dataset(sampled, 30)["command"]
     uneven = [bins("u120_00", 120), bins("u120_04", 120), bins("t60_00", 60)]
-    assert "Falkenauer: 3 instances." in publish.bpp_block(uneven, ARGS)
-    assert "--instance u120_00 --instance u120_04 --instance t60_00" in publish.bpp_dataset(uneven, 30)["command"]
+    assert "Falkenauer: 3 instances." in public_sets.bpp_block(uneven, ARGS)
+    assert "--instance u120_00 --instance u120_04 --instance t60_00" in public_sets.bpp_dataset(uneven, 30)["command"]
 
 
 def test_a_routing_file_of_another_budget_seed_or_of_chosen_instances_is_refused() -> None:
@@ -431,18 +438,18 @@ def test_a_routing_file_of_another_budget_seed_or_of_chosen_instances_is_refused
             "results": [_vrp("X-n101-k25", "engine", 100, 1.0), _vrp("X-n101-k25", "ortools", 100, 2.0)],
         }
 
-    publish._check_vrp("vehicle-routing (Set X)", series("x"), ARGS)
+    routing.check_vrp("vehicle-routing (Set X)", series("x"), ARGS)
     sampled = series("homberger") | {"protocol": series("homberger")["protocol"] | {"limit_per_bucket": 1}}
     with pytest.raises(SystemExit, match="sampled run"):
-        publish._check_vrp("vehicle-routing (homberger)", sampled, ARGS)
+        routing.check_vrp("vehicle-routing (homberger)", sampled, ARGS)
     with pytest.raises(SystemExit, match="10 s, not --seconds 30"):
-        publish._check_vrp("vehicle-routing (Set X)", series("x", seconds=10.0), ARGS)
+        routing.check_vrp("vehicle-routing (Set X)", series("x", seconds=10.0), ARGS)
     # A run of --only instances would read as the whole series in the tables and bucket means.
     with pytest.raises(SystemExit, match="chosen instances \\(X-n101-k25\\) is not published"):
-        publish._check_vrp("vehicle-routing (Set X)", series("x", only=["X-n101-k25"]), ARGS)
-    assert "seed 0, single-threaded" in publish.vrp_block(series("x"), series("a"), ARGS)
+        routing.check_vrp("vehicle-routing (Set X)", series("x", only=["X-n101-k25"]), ARGS)
+    assert "seed 0, single-threaded" in routing.vrp_block(series("x"), series("a"), ARGS)
     with pytest.raises(SystemExit, match="different seeds"):
-        publish.vrp_block(series("x"), series("a", seed=3), ARGS)
+        routing.vrp_block(series("x"), series("a", seed=3), ARGS)
 
 
 def test_the_footer_states_the_seed_the_results_record() -> None:
@@ -452,25 +459,25 @@ def test_the_footer_states_the_seed_the_results_record() -> None:
         return result if seed is None else result | {"seed": seed}
 
     # Results written before a harness recorded its seed: the harness default.
-    assert "seed 0." in publish.rcpsp_block([makespan("Pat1")], ARGS)
-    assert "seed 7." in publish.rcpsp_block([makespan("Pat1", 7), makespan("Pat2", 7)], ARGS)
+    assert "seed 0." in public_sets.rcpsp_block([makespan("Pat1")], ARGS)
+    assert "seed 7." in public_sets.rcpsp_block([makespan("Pat1", 7), makespan("Pat2", 7)], ARGS)
     with pytest.raises(SystemExit, match="different seeds"):
-        publish.rcpsp_block([makespan("Pat1", 0), makespan("Pat2", 7)], ARGS)
+        public_sets.rcpsp_block([makespan("Pat1", 0), makespan("Pat2", 7)], ARGS)
 
 
 def test_a_run_whose_score_disagrees_with_the_scorer_is_not_published() -> None:
     run = {"solver": "cp-sat", "makespan": None, "outcome": "mismatch", "status": "mismatch: hard -1, excess 0"}
     result = {"instance": "Pat1", "tasks": 32, "resources": 4, "critical_path": 20, "runs": [run]}
     with pytest.raises(SystemExit, match="Pat1: a run cannot be published"):
-        publish._count_cells(result, "makespan")
+        tables.count_cells(result, "makespan")
 
 
 def test_a_pickup_delivery_file_of_one_backend_publishes_the_other_as_not_run() -> None:
     cases = [_pdp("lc101", 10, 53, (2, 155.4))]
     cases[0]["runs"] = [{"solver": "cp-sat", "vehicles": 2, "distance": 155.4, "status": ""}]
-    block = publish.pdp_li_lim_block(cases)
+    block = li_lim.pdp_li_lim_block(cases)
     assert "| lc101 | first 10 of 53 requests | not run | 2 / 155.4 |" in block
-    row = publish.pdp_li_lim_dataset(cases, 30)["sections"][0]["rows"][0]
+    row = li_lim.pdp_li_lim_dataset(cases, 30)["sections"][0]["rows"][0]
     assert row["cells"]["engine"] == {"value": None, "status": "not run"} and row["best"] == []
 
 
@@ -490,7 +497,7 @@ def _files(directory, **files):
 
 def test_the_two_solver_runs_of_a_use_case_are_joined_into_its_comparison(tmp_path) -> None:
     engine, cpsat = [_half("engine", "a"), _half("engine", "b")], [_half("cp-sat", "a"), _half("cp-sat", "b")]
-    compared = publish.load_compared(_files(tmp_path / "compare", knapsack__engine=engine, knapsack__cp_sat=cpsat))
+    compared = comparisons.load_compared(_files(tmp_path / "compare", knapsack__engine=engine, knapsack__cp_sat=cpsat))
 
     assert list(compared) == ["knapsack"]
     assert [result["instance"] for result in compared["knapsack"]] == ["a", "b"]
@@ -498,10 +505,12 @@ def test_the_two_solver_runs_of_a_use_case_are_joined_into_its_comparison(tmp_pa
     # The joined result is the one a run of both solvers writes (read back from JSON, like it).
     both = {**_half("engine", "a"), "runs": _compared((0, -3), (0, -5))["runs"]}
     assert compared["knapsack"][0] == json.loads(json.dumps(both))
-    assert "| a | 3 jobs | **0hard/-3soft** | 0hard/-5soft |" in publish.compare_block(compared["knapsack"], "footer")
+    assert "| a | 3 jobs | **0hard/-3soft** | 0hard/-5soft |" in comparisons.compare_block(
+        compared["knapsack"], "footer"
+    )
 
     # `--workers` is CP-SAT's: the engine half may record another value, and the join keeps CP-SAT's.
-    (joined,) = publish.join_solver_runs("knapsack", [_half("engine", workers=1)], [_half("cp-sat", workers=8)])
+    (joined,) = comparisons.join_solver_runs("knapsack", [_half("engine", workers=1)], [_half("cp-sat", workers=8)])
     assert joined["workers"] == 8
 
 
@@ -521,17 +530,17 @@ def test_the_two_solver_runs_of_a_use_case_are_joined_into_its_comparison(tmp_pa
 def test_solver_runs_that_do_not_belong_together_are_not_joined(cpsat, message) -> None:
     engine = [_half("engine", "a"), _half("engine", "b")]
     with pytest.raises(SystemExit, match=message):
-        publish.join_solver_runs("knapsack", engine, cpsat)
+        comparisons.join_solver_runs("knapsack", engine, cpsat)
 
 
 def test_a_comparison_without_a_run_of_each_solver_is_refused(tmp_path) -> None:
     # Published as it is, the missing solver would read as one that found no solution.
     with pytest.raises(SystemExit, match=r"demo has runs of \['engine'\], not of both"):
-        publish.load_compared(_files(tmp_path / "whole", knapsack=[_half("engine")]))
+        comparisons.load_compared(_files(tmp_path / "whole", knapsack=[_half("engine")]))
     with pytest.raises(SystemExit, match=r"knapsack\.cp-sat\.json is missing"):
-        publish.load_compared(_files(tmp_path / "half", knapsack__engine=[_half("engine")]))
+        comparisons.load_compared(_files(tmp_path / "half", knapsack__engine=[_half("engine")]))
     with pytest.raises(SystemExit, match="keep one form"):
-        publish.load_compared(
+        comparisons.load_compared(
             _files(
                 tmp_path / "both",
                 knapsack=[_compared((0, -3), (0, -5))],
@@ -540,10 +549,10 @@ def test_a_comparison_without_a_run_of_each_solver_is_refused(tmp_path) -> None:
             )
         )
     with pytest.raises(SystemExit, match="expected <slug>.json"):
-        publish.load_compared(_files(tmp_path / "other", knapsack__other=[_half("engine")]))
+        comparisons.load_compared(_files(tmp_path / "other", knapsack__other=[_half("engine")]))
     # A failed instance has no runs to count; it is reported as failed, as before.
     failed = [{"case": "knapsack", "instance": "demo", "error": "Traceback"}]
-    assert publish.load_compared(_files(tmp_path / "failed", knapsack=failed)) == {"knapsack": failed}
+    assert comparisons.load_compared(_files(tmp_path / "failed", knapsack=failed)) == {"knapsack": failed}
 
 
 def _school(classes, engine, cpsat, budget=30.0):
@@ -563,11 +572,11 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
     (tmp_path / "compare" / "school-timetabling.json").write_text(json.dumps(results))
     target = tmp_path / "RESULTS.md"
     target.write_text("## The ladder\n\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
-    place = publish.Elsewhere(target, "school-timetabling", heading=False)
-    monkeypatch.setitem(publish.COMPARED_ELSEWHERE, "school-timetabling", place)
+    place = comparisons.Elsewhere(target, "school-timetabling", heading=False)
+    monkeypatch.setitem(comparisons.COMPARED_ELSEWHERE, "school-timetabling", place)
     argv = ["publish", str(tmp_path), "--date", "2026-01-02", "--machine", "m", "--machine-ko", "m"]
     monkeypatch.setattr("sys.argv", argv)
-    publish.main()
+    publish_benchmarks.main()
 
     text = target.read_text()
     # The block keeps the file's own heading and has none of its own.
@@ -580,7 +589,7 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
     assert "| canonical_12 | 12 classes / 48 teachers / 132 courses | **0hard/-1151soft** | -2hard/-900soft |" in text
 
     # The homepage rows are the penalties of the level a row is decided on.
-    dataset = publish.compare_dataset("school-timetabling", results, 30)
+    dataset = comparisons.compare_dataset("school-timetabling", results, 30)
     assert (dataset["code"], dataset["command"]) == (
         "school-timetabling/cpsat",
         "uv run school-timetabling-compare --seconds 30 --workers 8",
@@ -594,11 +603,11 @@ def test_school_timetabling_is_published_from_the_shared_runners_results(tmp_pat
     ]
     assert rows[1]["cells"]["ortools"] == {"value": None, "status": "no solution"}
     # It keeps its place among the instance sets on the homepage.
-    assert "school-timetabling" not in publish.COMPARED
-    assert publish.ORDER.index("school-timetabling") < publish.ORDER.index("pickup-delivery-synthetic")
+    assert "school-timetabling" not in comparisons.COMPARED
+    assert homepage_files.ORDER.index("school-timetabling") < homepage_files.ORDER.index("pickup-delivery-synthetic")
 
     with pytest.raises(SystemExit, match="10 s, not --seconds 30"):
-        publish._check_protocol("school-timetabling", [_school(3, [0, -1], [0, -1], budget=10.0)], ARGS)
+        harness_results.check_protocol("school-timetabling", [_school(3, [0, -1], [0, -1], budget=10.0)], ARGS)
 
 
 def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(tmp_path, monkeypatch) -> None:
@@ -621,14 +630,16 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
     (tmp_path / "compare" / "pickup-delivery.json").write_text(json.dumps(results))
     target = tmp_path / "README.md"
     target.write_text("intro\n<!-- results:start -->\nstale table\n<!-- results:end -->\n")
-    place = publish.COMPARED_ELSEWHERE["pickup-delivery"]
+    place = comparisons.COMPARED_ELSEWHERE["pickup-delivery"]
     assert (place.path, place.dataset, place.heading) == (
-        publish.BENCHMARKS / "pickup-delivery" / "README.md",
+        tables.BENCHMARKS / "pickup-delivery" / "README.md",
         "pickup-delivery-synthetic",
         True,
     )
     monkeypatch.setitem(
-        publish.COMPARED_ELSEWHERE, "pickup-delivery", publish.Elsewhere(target, place.dataset, True, place.after)
+        comparisons.COMPARED_ELSEWHERE,
+        "pickup-delivery",
+        comparisons.Elsewhere(target, place.dataset, True, place.after),
     )
     argv = [
         "publish",
@@ -645,7 +656,7 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
     (tmp_path / "src" / "data").mkdir(parents=True)
     (tmp_path / "src" / "data" / "benchmarks.ts").write_text("// an older file without data sets\n")
     monkeypatch.setattr("sys.argv", argv)
-    publish.main()
+    publish_benchmarks.main()
 
     text = target.read_text()
     assert "<!-- results:start -->\n## Results\n\nEvery cell is the score" in text and "stale table" not in text
@@ -682,7 +693,7 @@ def test_generated_pickup_delivery_is_published_from_the_shared_runners_results(
         ("soft", 4569.7),
     ]
     assert rows[1]["cells"]["ortools"]["status"] == "incomplete"
-    assert "pickup-delivery" not in publish.COMPARED and "pickup-delivery-synthetic" in publish.ORDER
+    assert "pickup-delivery" not in comparisons.COMPARED and "pickup-delivery-synthetic" in homepage_files.ORDER
 
 
 def test_generated_rcpsp_instances_are_a_second_table_of_the_data_set() -> None:
@@ -698,13 +709,13 @@ def test_generated_rcpsp_instances_are_a_second_table_of_the_data_set() -> None:
 
     # On the homepage the generated instances are a data set of their own, so the public set counts
     # the instances from the literature alone.
-    public_set = publish.rcpsp_dataset(public, 30)
+    public_set = public_sets.rcpsp_dataset(public, 30)
     assert (public_set["slug"], public_set["kind"], len(public_set["sections"][0]["rows"])) == (
         "rg30-rcpsp",
         "public",
         1,
     )
-    dataset = publish.rcpsp_synthetic_dataset(generated, 30)
+    dataset = public_sets.rcpsp_synthetic_dataset(generated, 30)
     assert (dataset["slug"], dataset["kind"]) == ("rcpsp-synthetic", "generated")
     assert [(section["id"], len(section["rows"])) for section in dataset["sections"]] == [("instances", 6)]
     assert dataset["sections"][0]["rows"][3]["size"] == "60 activities / 4 resources"
@@ -713,27 +724,27 @@ def test_generated_rcpsp_instances_are_a_second_table_of_the_data_set() -> None:
         "--seconds 30 --workers 8"
     )
     assert public_set["command"] == "uv run project-job-scheduling-public-bench --all --seconds 30 --workers 8"
-    block = publish.rcpsp_block(public, ARGS, generated)
+    block = public_sets.rcpsp_block(public, ARGS, generated)
     assert "| Pat1 | 30 | 20 | 66 | **62** |" in block
     assert "(`--synthetic N`, instance seeds 0, 1 and 2):" in block
     assert "| synthetic-60-s1 | 60 | 20 | **101** | **101** |" in block
     assert block.count("| Instance | Activities |") == 2 and block.count("Measured ") == 1
 
     # Without generated results: the RG30 table alone, as before.
-    assert "Generated" not in publish.rcpsp_block(public, ARGS)
+    assert "Generated" not in public_sets.rcpsp_block(public, ARGS)
     # Sizes and seeds are read from the names the runner gives its generated instances.
     with pytest.raises(SystemExit, match="Pat2: a generated instance is named synthetic-<size>-s<seed>"):
-        publish.rcpsp_block(public, ARGS, [makespan("Pat2", 30, 1, 1)])
+        public_sets.rcpsp_block(public, ARGS, [makespan("Pat2", 30, 1, 1)])
     # The two tables share one footer, so one seed.
     with pytest.raises(SystemExit, match="different seeds"):
-        publish.rcpsp_block(public, ARGS, [makespan("synthetic-30-s0", 30, 1, 1) | {"seed": 4}])
+        public_sets.rcpsp_block(public, ARGS, [makespan("synthetic-30-s0", 30, 1, 1) | {"seed": 4}])
 
 
 def test_the_vrptw_series_are_published_together(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("sys.argv", ["publish", str(tmp_path), "--date", "d", "--machine", "m", "--machine-ko", "m"])
     (tmp_path / "vrptw-solomon.json").write_text(json.dumps({"protocol": {"series": "solomon", "seconds": 30.0}}))
     with pytest.raises(SystemExit, match="published together"):
-        publish.main()
+        publish_benchmarks.main()
 
 
 def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refused(tmp_path, monkeypatch) -> None:
@@ -741,12 +752,12 @@ def test_the_generated_rcpsp_results_need_the_rg30_ones_and_stale_files_are_refu
     monkeypatch.setattr("sys.argv", argv)
     (tmp_path / "rcpsp-synthetic.json").write_text(json.dumps([{"instance": "synthetic-30-s0", "runs": []}]))
     with pytest.raises(SystemExit, match="published together with rcpsp.json"):
-        publish.main()
+        publish_benchmarks.main()
     (tmp_path / "rcpsp-synthetic.json").unlink()
     for stale in ("extra.json", "timetabling.json", "pdp-synthetic.json"):
         (tmp_path / stale).write_text("{}")
         with pytest.raises(SystemExit, match=f"{stale} is replaced by compare/"):
-            publish.main()
+            publish_benchmarks.main()
         (tmp_path / stale).unlink()
 
 
@@ -767,14 +778,14 @@ BUDGET_ARGS = argparse.Namespace(
 
 
 def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
-    runs, protocol = publish.budget_runs(
+    runs, protocol = budgets.budget_runs(
         "vrp-x",
         _budget_x(10.0, 0, {"X-n101-k25": (100, 0.0), "X-n106-k14": (105, 1.5), "X-n401-k29": (400, None)}),
         10.0,
     )
     assert protocol == {"seed": 0, "jobs": 4, "unreferenced": 0}
     assert [run.group for run in runs] == ["100-200", "100-200", "400-600"]
-    stats = publish.budget_stats(runs)
+    stats = budgets.budget_stats(runs)
     assert stats == {
         "instances": 3,
         "complete": 2,
@@ -789,13 +800,13 @@ def test_budget_stats_count_every_run_and_average_the_complete_ones() -> None:
 def test_budget_files_are_the_engines_alone_at_the_budget_their_name_says() -> None:
     data = _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})
     with pytest.raises(SystemExit, match="run with 10 s"):
-        publish.budget_runs("vrp-x", data, 60.0)
+        budgets.budget_runs("vrp-x", data, 60.0)
     with pytest.raises(SystemExit, match="the engine's alone"):
-        publish.budget_runs("vrp-x", data | {"protocol": data["protocol"] | {"backends": ["engine", "ortools"]}}, 10.0)
+        budgets.budget_runs("vrp-x", data | {"protocol": data["protocol"] | {"backends": ["engine", "ortools"]}}, 10.0)
     with pytest.raises(SystemExit, match="only as a spread file"):
-        publish.budget_runs("vrp-x", _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}, limit_per_bucket=2), 10.0)
+        budgets.budget_runs("vrp-x", _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)}, limit_per_bucket=2), 10.0)
     with pytest.raises(SystemExit, match="holds the x series"):
-        publish.budget_runs("vrptw-solomon", data, 10.0)
+        budgets.budget_runs("vrptw-solomon", data, 10.0)
     # A public runner's list: every result at the budget, and no CP-SAT run.
     bpp = [
         {
@@ -807,13 +818,13 @@ def test_budget_files_are_the_engines_alone_at_the_budget_their_name_says() -> N
             "runs": [{"solver": "engine", "bins": 49, "gap_to_best_known_percent": 100 / 48}],
         }
     ]
-    runs, protocol = publish.budget_runs("bpp", bpp, 10.0)
+    runs, protocol = budgets.budget_runs("bpp", bpp, 10.0)
     assert runs[0].group == "u120" and runs[0].reference == "48" and protocol["seed"] == 1
     with pytest.raises(SystemExit, match="was run with 10.0 s, not 60"):
-        publish.budget_runs("bpp", bpp, 60.0)
+        budgets.budget_runs("bpp", bpp, 60.0)
     both = [bpp[0] | {"runs": [*bpp[0]["runs"], {"solver": "cp-sat", "bins": 48}]}]
     with pytest.raises(SystemExit, match="the engine's alone"):
-        publish.budget_runs("bpp", both, 10.0)
+        budgets.budget_runs("bpp", both, 10.0)
 
 
 def test_li_lim_gaps_are_to_the_best_known_distance_of_whole_instances() -> None:
@@ -826,11 +837,11 @@ def test_li_lim_gaps_are_to_the_best_known_distance_of_whole_instances() -> None
         "seed": 0,
         "runs": [{"solver": "engine", "vehicles": 4, "distance": 990.0, "outcome": "ok"}],
     }
-    (run,), _ = publish.budget_runs("pdp-li-lim", [case], 10.0)
+    (run,), _ = budgets.budget_runs("pdp-li-lim", [case], 10.0)
     # Shorter than the best known, which ranks fewer vehicles first: a negative gap.
     assert run.group == "lr2" and run.gap == pytest.approx(-1.0) and run.reference == "3 / 1,000"
     with pytest.raises(SystemExit, match="cut to 10 requests"):
-        publish.budget_runs("pdp-li-lim", [case | {"requests": 10}], 10.0)
+        budgets.budget_runs("pdp-li-lim", [case | {"requests": 10}], 10.0)
 
 
 def _write_budgets(directory, files: dict[str, object]) -> None:
@@ -851,9 +862,9 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
             "vrp-x.60s.seed1.json": _budget_x(60.0, 1, {"X-n101-k25": (100, 0.5)}, limit_per_bucket=1, jobs=2),
         },
     )
-    loaded = publish.load_budgets(tmp_path / "budgets")
+    loaded = budgets.load_budgets(tmp_path / "budgets")
     assert list(loaded["vrp-x"]["budgets"]) == [10.0, 60.0]
-    block = publish.budgets_block("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
+    block = budgets.budgets_block("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
     assert "| 10 s | 2/2 | 3.00% | 3.00% | 0/2 | 0/2 | 1/2 |" in block
     assert "| 60 s | 2/2 | 1.50% | 1.50% | 0/2 | 1/2 | 2/2 |" in block
     assert "| 100-200 | 1 | 2.00% | 1.00% |" in block and "| 400-600 | 1 | 4.00% | 2.00% |" in block
@@ -864,14 +875,14 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
     assert "by 1.00 points at 10 s and 0.50 points at 60 s on average" in block
     assert "with optimaru 0.0.0 (main at abc1234)" in block and "(seed 0), at most 4 runs side by side." in block
 
-    summary = publish.budgets_summary_block(loaded, BUDGET_ARGS)
+    summary = budgets.budgets_summary_block(loaded, BUDGET_ARGS)
     assert "| [CVRPLIB Set X](vehicle-routing/README.md) | 2 | 3.00% · 0% | 1.50% · 50% |" in summary
 
-    homepage = publish.budgets_dataset("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
+    homepage = budgets.budgets_dataset("vrp-x", loaded["vrp-x"], BUDGET_ARGS)
     assert homepage["seconds"] == [10, 60] and homepage["stats"][1]["within1"] == 1
     assert homepage["groups"][0] == {"label": "100-200", "instances": 1, "meanGaps": [2.0, 1.0]}
     path = tmp_path / "benchmarkBudgets.ts"
-    publish.write_homepage_budgets(path, [homepage])
+    homepage_files.write_homepage_budgets(path, [homepage])
     assert "export const budgetSets: BudgetSet[] = [" in path.read_text()
 
 
@@ -914,7 +925,7 @@ def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_pat
 def test_budget_files_that_do_not_belong_together_are_refused(tmp_path, files, message) -> None:
     _write_budgets(tmp_path / "budgets", files)
     with pytest.raises(SystemExit, match=message):
-        publish.load_budgets(tmp_path / "budgets")
+        budgets.load_budgets(tmp_path / "budgets")
 
 
 def test_the_budget_sets_are_published_together_and_name_their_engine(tmp_path, monkeypatch) -> None:
@@ -923,14 +934,14 @@ def test_the_budget_sets_are_published_together_and_name_their_engine(tmp_path, 
     (tmp_path / "compare").mkdir()
     _write_budgets(tmp_path / "budgets", {"vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})})
     with pytest.raises(SystemExit, match="published together; budgets/ has none of vrptw-solomon"):
-        publish.main()
+        publish_benchmarks.main()
 
 
 def test_at_best_known_means_at_or_below_it_and_unreferenced_instances_are_named() -> None:
-    runs, _ = publish.budget_runs(
+    runs, _ = budgets.budget_runs(
         "vrp-x", _budget_x(10.0, 0, {"X-n101-k25": (100, 0.004), "X-n106-k14": (105, -0.1)}), 10.0
     )
-    assert publish.budget_stats(runs)["atBest"] == 1
+    assert budgets.budget_stats(runs)["atBest"] == 1
     qap = [
         {
             "instance": name,
@@ -942,20 +953,20 @@ def test_at_best_known_means_at_or_below_it_and_unreferenced_instances_are_named
         }
         for name, best in (("tai30a", 9), ("esc32a", None))
     ]
-    runs, protocol = publish.budget_runs("qaplib", qap, 10.0)
+    runs, protocol = budgets.budget_runs("qaplib", qap, 10.0)
     assert [run.instance for run in runs] == ["tai30a"] and protocol["unreferenced"] == 1
     entry = {"budgets": {10.0: {"runs": runs, **protocol}}, "spread": {}}
-    assert "1 more instances of the run have no reference solution" in publish.budgets_block(
+    assert "1 more instances of the run have no reference solution" in budgets.budgets_block(
         "qaplib", entry, BUDGET_ARGS
     )
-    summary = publish.budgets_summary_block({"qaplib": entry}, BUDGET_ARGS)
+    summary = budgets.budgets_summary_block({"qaplib": entry}, BUDGET_ARGS)
     assert "left out (1 of QAPLIB (30 to 50 facilities))" in summary
-    assert publish.budgets_dataset("qaplib", entry, BUDGET_ARGS)["leftOut"] == 1
+    assert budgets.budgets_dataset("qaplib", entry, BUDGET_ARGS)["leftOut"] == 1
 
 
 def test_the_budget_tables_need_the_runs_side_by_side_and_refuse_more_than_it_says(tmp_path, monkeypatch) -> None:
     files = {}
-    for name in publish.BUDGET_SETS:
+    for name in budgets.BUDGET_SETS:
         if name.startswith("vrp"):
             series = {"vrp-x": "x", "vrptw-solomon": "solomon", "vrptw-homberger": "homberger"}[name]
             data = _budget_x(10.0, 0, {"X-n101-k25": (100, 1.0)})
@@ -969,7 +980,7 @@ def test_the_budget_tables_need_the_runs_side_by_side_and_refuse_more_than_it_sa
     argv = ["publish", str(tmp_path), "--date", "d", "--machine", "m", "--machine-ko", "m", "--engine", "e"]
     monkeypatch.setattr("sys.argv", argv)
     with pytest.raises(SystemExit, match="--side-by-side states"):
-        publish.main()
+        publish_benchmarks.main()
     monkeypatch.setattr("sys.argv", [*argv, "--side-by-side", "2"])
     with pytest.raises(SystemExit, match="records 4 runs side by side, more than --side-by-side"):
-        publish.main()
+        publish_benchmarks.main()

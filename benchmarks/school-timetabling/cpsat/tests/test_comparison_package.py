@@ -43,8 +43,8 @@ def test_the_modules_import():
 
 @pytest.mark.parametrize("module", MODULES)
 def test_every_relative_import_resolves(module):
-    """Partial timetabling and the track-1 CP-SAT run import their siblings lazily
-    (`from . import gen_canonical` inside the function): resolve each of them here."""
+    """The track-1 comparison imports its CP-SAT run lazily (`from . import cpsat_quickstart`
+    inside the function): resolve each of them here."""
     tree = ast.parse((PACKAGE_DIR / f"{module}.py").read_text(encoding="utf-8"))
     found = 0
     for node in ast.walk(tree):

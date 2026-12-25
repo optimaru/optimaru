@@ -572,6 +572,11 @@ def test_scripts_readme_lists_every_script_in_the_section_of_its_folder():
             assert relative not in named, f"scripts/README.md has two headings for scripts/{relative}"
             named[relative] = match.start()
     scripts = {script.relative_to(ROOT / "scripts").as_posix() for script in (ROOT / "scripts").rglob("*.py")}
+    # The modules of a script's package (scripts/local/publishing/) are listed below its heading instead.
+    modules = {script for script in scripts if script.count("/") > script.startswith("local/")}
+    unlisted = [module for module in modules if f"`{module.removeprefix('local/')}`" not in text]
+    assert sorted(unlisted) == [], "modules of a script's package that scripts/README.md does not list"
+    scripts -= modules
     assert sorted(scripts - named.keys()) == [], "scripts without a heading in their folder's section"
     assert sorted(named.keys() - scripts) == [], "headings of scripts that are not in that folder"
 

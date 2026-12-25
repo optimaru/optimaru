@@ -68,7 +68,15 @@ from .._models import StrictModel
 from .._solve import solve_clock, solver_config
 from . import _core
 from ._core import Lesson, Room, Score, Solver, Timeslot, Timetable, calculate_score
-from .convert import _check_unique_ids, _slot_key, slots_by_course
+from .convert import (
+    _check_unique_ids,
+    _periods_per_day,
+    _required_room_type,
+    _slot_indices,
+    _slot_key,
+    _timeslots,
+    slots_by_course,
+)
 
 __all__ = [
     "ConvertedProblem",
@@ -259,6 +267,40 @@ class ConvertedProblem:
     notes: list[str] = field(default_factory=list)
 
 
+def _unsupported_notes(problem: dict) -> list[str]:
+    """What the problem asks for and the quickstart model has no constraint for."""
+    courses, teachers = problem["courses"], problem.get("teachers", [])
+
+    def ids(items: list[dict], asks) -> str:
+        return ", ".join(item["id"] for item in items if asks(item))
+
+    notes = []
+    if team_teaching := ids(courses, lambda c: len(c["teacher_ids"]) > 1):
+        notes.append(
+            f"team-taught courses use only teacher_ids[0] as the teacher (co-teacher clashes not checked): {team_teaching}"
+        )
+    if blocked := ids(courses, lambda c: c.get("block_periods", 0) >= 2):
+        notes.append(f"block_periods (consecutive blocks) not supported — ignored: {blocked}")
+    parallel = {c["parallel_group"] for c in courses if c.get("parallel_group") is not None}
+    if parallel:
+        notes.append(
+            f"parallel_group (parallel sections) not supported — courses are placed independently and each takes the class's cell: {', '.join(sorted(parallel))}"
+        )
+    if forbidden := ids(courses, lambda c: c.get("forbidden_slots")):
+        notes.append(f"forbidden_slots not supported — ignored: {forbidden}")
+    if unavailable := ids(problem["class_groups"], lambda cg: cg.get("unavailable")):
+        notes.append(f"class unavailability not supported — ignored: {unavailable}")
+    if capped := ids(teachers, lambda t: t.get("max_periods_per_week") is not None):
+        notes.append(
+            f"per-teacher period caps (max_periods_per_week/day, max_consecutive_periods) not supported — ignored: {capped}"
+        )
+    if free_days := ids(teachers, lambda t: t.get("preferred_free_days")):
+        notes.append(f"preferred_free_days not supported — ignored: {free_days}")
+    if any(s.get("preferred_periods") or s.get("avoided_periods") for s in problem["subjects"]):
+        notes.append("preferred/avoided periods per subject not supported — ignored")
+    return notes
+
+
 def convert_problem(problem) -> ConvertedProblem:
     """Converts a canonical TimetableProblem (a dict or a `models.TimetableProblemModel`) into a quickstart Timetable.
 
@@ -270,22 +312,13 @@ def convert_problem(problem) -> ConvertedProblem:
     _check_unique_ids(problem)
     notes: list[str] = []
 
-    # --- timeslots: periods per weekday -> (day, period) grid ---
-    periods_per_day = {int(day): int(count) for day, count in problem["calendar"]["periods_per_day"].items()}
-    timeslots = [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
+    timeslots = _timeslots(_periods_per_day(problem))
     slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
     subjects_by_id = {s["id"]: s for s in problem["subjects"]}
     class_groups = list(problem["class_groups"])
     class_ids = {cg["id"] for cg in class_groups}
     courses = list(problem["courses"])
-    courses_by_id = {c["id"]: c for c in courses}
-
-    def required_room_type(course: dict) -> str | None:
-        subject = subjects_by_id.get(course["subject_id"])
-        if subject is None:
-            raise ValueError(f"[{course['id']}] unknown subject: {course['subject_id']}")
-        return subject.get("required_room_type")
 
     # --- rooms: placeholder home room per class + the special rooms actually needed ---
     rooms: list[_core.Room] = []
@@ -298,7 +331,7 @@ def convert_problem(problem) -> ConvertedProblem:
         room_ids.append(None)
         room_types.append(CLASS_ROOM_TYPE)
 
-    needed_types = {rt for c in courses if (rt := required_room_type(c)) is not None}
+    needed_types = {rt for c in courses if (rt := _required_room_type(c, subjects_by_id)) is not None}
     rooms_of_type: dict[str, list[int]] = {rt: [] for rt in needed_types}
     dropped: list[str] = []
     for room in problem.get("rooms", []):
@@ -325,44 +358,24 @@ def convert_problem(problem) -> ConvertedProblem:
     lessons: list[_core.Lesson] = []
     lesson_courses: list[str] = []
     pinned_used: set[tuple[int, int]] = set()  # (timeslot index, room index)
-    team_teaching: list[str] = []
-    blocked: list[str] = []
-    parallel: set[str] = set()
-    forbidden: list[str] = []
-
     for course in courses:
         course_id = course["id"]
         group_id = course["class_group_id"]
         if group_id not in class_ids:
             raise ValueError(f"[{course_id}] unknown class: {group_id}")
-        room_type = required_room_type(course)
-        teacher_ids = list(course["teacher_ids"])
-        if len(teacher_ids) > 1:
-            team_teaching.append(course_id)
-        if course.get("block_periods", 0) >= 2:
-            blocked.append(course_id)
-        if course.get("parallel_group") is not None:
-            parallel.add(course["parallel_group"])
-        if course.get("forbidden_slots"):
-            forbidden.append(course_id)
+        room_type = _required_room_type(course, subjects_by_id)
+        candidates = [homeroom_index[group_id]] if room_type is None else rooms_of_type[room_type]
 
         # fixed_slots are pinned to the Lessons from the first one on, in (day, period) order.
         fixed = sorted(_slot_key(s) for s in course.get("fixed_slots", []))
         for k in range(1, int(course["periods_per_week"]) + 1):
-            lesson = _core.Lesson(f"{course_id}#{k}", course["subject_id"], teacher_ids[0], group_id)
+            lesson = _core.Lesson(f"{course_id}#{k}", course["subject_id"], course["teacher_ids"][0], group_id)
             if k <= len(fixed):
                 slot = fixed[k - 1]
                 if slot not in slot_index:
                     raise ValueError(f"[{course_id}] fixed_slot not in the calendar: {slot}")
                 ts = slot_index[slot]
-                if room_type is None:
-                    room = homeroom_index[group_id]
-                else:
-                    candidates = rooms_of_type[room_type]
-                    room = next(
-                        (r for r in candidates if (ts, r) not in pinned_used),
-                        candidates[0],
-                    )
+                room = next((r for r in candidates if (ts, r) not in pinned_used), candidates[0])
                 if (ts, room) in pinned_used:
                     notes.append(
                         f"{course_id}: no free room for fixed_slot {slot}, so pinned "
@@ -376,41 +389,12 @@ def convert_problem(problem) -> ConvertedProblem:
 
     # --- teacher unavailability (hard 4) ---
     teacher_unavailable: dict[str, set[int]] = {}
-    caps: list[str] = []
-    free_days: list[str] = []
     for teacher in problem.get("teachers", []):
-        slots = {slot_index[key] for s in teacher.get("unavailable", []) if (key := _slot_key(s)) in slot_index}
+        slots = _slot_indices(teacher.get("unavailable", []), slot_index)
         if slots:
             teacher_unavailable[teacher["id"]] = slots
-        if teacher.get("max_periods_per_week") is not None:
-            caps.append(teacher["id"])
-        if teacher.get("preferred_free_days"):
-            free_days.append(teacher["id"])
 
-    # --- record the constraints the conversion cannot express in notes ---
-    if team_teaching:
-        notes.append(
-            f"team-taught courses use only teacher_ids[0] as the teacher (co-teacher clashes not checked): {', '.join(team_teaching)}"
-        )
-    if blocked:
-        notes.append(f"block_periods (consecutive blocks) not supported — ignored: {', '.join(blocked)}")
-    if parallel:
-        notes.append(
-            f"parallel_group (parallel sections) not supported — courses are placed independently and each takes the class's cell: {', '.join(sorted(parallel))}"
-        )
-    if forbidden:
-        notes.append(f"forbidden_slots not supported — ignored: {', '.join(forbidden)}")
-    unavailable_groups = [cg["id"] for cg in class_groups if cg.get("unavailable")]
-    if unavailable_groups:
-        notes.append(f"class unavailability not supported — ignored: {', '.join(unavailable_groups)}")
-    if caps:
-        notes.append(
-            f"per-teacher period caps (max_periods_per_week/day, max_consecutive_periods) not supported — ignored: {', '.join(caps)}"
-        )
-    if free_days:
-        notes.append(f"preferred_free_days not supported — ignored: {', '.join(free_days)}")
-    if any(s.get("preferred_periods") or s.get("avoided_periods") for s in problem["subjects"]):
-        notes.append("preferred/avoided periods per subject not supported — ignored")
+    notes += _unsupported_notes(problem)
     notes.append(
         "the engine backend's soft objective uses built-in constraints instead of the canonical weights "
         "(minimise teacher room changes · favour consecutive teacher lessons · spread a class's subjects)"
@@ -429,7 +413,7 @@ def convert_problem(problem) -> ConvertedProblem:
         room_ids=room_ids,
         room_types=room_types,
         lesson_courses=lesson_courses,
-        courses_by_id=courses_by_id,
+        courses_by_id={c["id"]: c for c in courses},
         subjects_by_id=subjects_by_id,
         homeroom_index=homeroom_index,
         notes=notes,
@@ -487,6 +471,48 @@ def inject_solution(converted: ConvertedProblem, lessons: list[dict]) -> None:
     table.set_assignment(assignment)
 
 
+def _required_of(converted: ConvertedProblem, index: int) -> str | None:
+    """The special-room type that the lesson of this index needs."""
+    course = converted.courses_by_id[converted.lesson_courses[index]]
+    return converted.subjects_by_id[course["subject_id"]].get("required_room_type")
+
+
+def _matched_special_rooms(converted: ConvertedProblem) -> dict[int, int | None]:
+    """The special-room repair of `convert_solution`: lesson index -> room index, for the placed lessons
+    that need a special room; None where a time has more of them than rooms."""
+    room_count = len(converted.room_ids)
+    assignment = converted.table.assignment()
+    rooms_of_type: dict[str, list[int]] = {}
+    for room_index, room_type in enumerate(converted.room_types):
+        if room_type != CLASS_ROOM_TYPE:
+            rooms_of_type.setdefault(room_type, []).append(room_index)
+
+    # Group special-room lessons per (timeslot, required type) and match rooms.
+    special: dict[tuple[int, str], list[int]] = {}
+    for index, slot_room in enumerate(assignment):
+        if slot_room < 0:
+            continue
+        required = _required_of(converted, index)
+        if required is not None:
+            special.setdefault((slot_room // room_count, required), []).append(index)
+
+    matched: dict[int, int | None] = {}
+    for (_, required), members in special.items():
+        taken: set[int] = set()
+        pending: list[int] = []
+        for index in members:  # pass 1: keep a room of the right type it already has
+            room_index = assignment[index] % room_count
+            if converted.room_types[room_index] == required and room_index not in taken:
+                matched[index] = room_index
+                taken.add(room_index)
+            else:
+                pending.append(index)
+        free = [r for r in rooms_of_type[required] if r not in taken]
+        for index in pending:  # pass 2: re-match to free special rooms; report a shortage
+            matched[index] = free.pop(0) if free else None
+    return matched
+
+
 def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 0.0) -> dict:
     """Turns the engine result (`converted.table`, mutated by solve) back into a
     canonical Timetable JSON (dict). Lessons are regrouped per course, and
@@ -504,38 +530,7 @@ def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 
     notes = list(converted.notes)
     assignment = table.assignment()
 
-    def required_of(index: int) -> str | None:
-        course = converted.courses_by_id[converted.lesson_courses[index]]
-        return converted.subjects_by_id[course["subject_id"]].get("required_room_type")
-
-    rooms_of_type: dict[str, list[int]] = {}
-    for room_index, room_type in enumerate(converted.room_types):
-        if room_type != CLASS_ROOM_TYPE:
-            rooms_of_type.setdefault(room_type, []).append(room_index)
-
-    # Group special-room lessons per (timeslot, required type) and match rooms.
-    special: dict[tuple[int, str], list[int]] = {}
-    for index, slot_room in enumerate(assignment):
-        if slot_room < 0:
-            continue
-        required = required_of(index)
-        if required is not None:
-            special.setdefault((slot_room // room_count, required), []).append(index)
-
-    repaired_room: dict[int, int | None] = {}  # lesson index -> room index
-    for (_, required), members in special.items():
-        taken: set[int] = set()
-        pending: list[int] = []
-        for index in members:  # pass 1: keep a room of the right type it already has
-            room_index = assignment[index] % room_count
-            if converted.room_types[room_index] == required and room_index not in taken:
-                repaired_room[index] = room_index
-                taken.add(room_index)
-            else:
-                pending.append(index)
-        free = [r for r in rooms_of_type[required] if r not in taken]
-        for index in pending:  # pass 2: re-match to free special rooms; report a shortage
-            repaired_room[index] = free.pop(0) if free else None
+    repaired_room = _matched_special_rooms(converted)
 
     lessons_out: list[dict] = []
     for index, slot_room in enumerate(assignment):
@@ -548,7 +543,7 @@ def convert_solution(converted: ConvertedProblem, *, wall_time_seconds: float = 
         # room_id is filled only for lessons needing a special room. Regular lessons
         # are always null (their own room) — the API_SPEC convention.
         room_id = None
-        required = required_of(index)
+        required = _required_of(converted, index)
         if required is not None:
             room_index = repaired_room[index]
             if room_index is not None:

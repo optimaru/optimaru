@@ -156,6 +156,18 @@ def _slot_key(slot: dict) -> tuple[int, int]:
     return (int(slot["day"]), int(slot["period"]))
 
 
+def _slot_indices(slots: list[dict], slot_index: dict[tuple[int, int], int]) -> set[int]:
+    """The slots of the calendar among ``slots``; the others are impossible anyway and ignored."""
+    return {slot_index[key] for slot in slots if (key := _slot_key(slot)) in slot_index}
+
+
+def _required_room_type(course: dict, subjects_by_id: dict[str, dict]) -> str | None:
+    subject = subjects_by_id.get(course["subject_id"])
+    if subject is None:
+        raise ValueError(f"[{course['id']}] unknown subject: {course['subject_id']}")
+    return subject.get("required_room_type")
+
+
 def _period_mask(periods) -> int:
     """1-based periods -> 16-bit mask (periods outside the calendar are impossible and ignored)."""
     mask = 0
@@ -209,71 +221,43 @@ def _check_unique_ids(problem: dict) -> None:
             raise ValueError(f"duplicate {label} ids: {duplicates}")
 
 
-def convert_problem(problem) -> ConvertedProblem:
-    """Converts a canonical TimetableProblem into the compiled problem: ``converted.table``, a `Timetable`.
+def _periods_per_day(problem: dict) -> dict[int, int]:
+    return {int(day): int(count) for day, count in problem["calendar"]["periods_per_day"].items()}
 
-    ``problem`` is the dict of API_SPEC.md's shape or a `models.TimetableProblemModel`.
-    `solve` solves ``converted.table`` in place and `convert_solution` reads the result
-    back into the canonical Timetable JSON."""
-    if hasattr(problem, "model_dump"):
-        problem = problem.model_dump(mode="json", exclude_none=True)
-    # --- timeslots: periods per weekday -> (day, period) grid ---
-    periods_per_day = {int(day): int(count) for day, count in problem["calendar"]["periods_per_day"].items()}
-    if max(periods_per_day.values()) > 16 or max(periods_per_day) > 7:
-        # st::canon is designed around bitmasks of periods <= 16, weekdays < 8 (prepare rejects more).
-        raise ValueError("the calendar exceeds the engine limits (periods <= 16, weekday index < 8)")
-    timeslots = [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
-    slot_index = {slot: i for i, slot in enumerate(timeslots)}
 
-    _check_unique_ids(problem)
+def _timeslots(periods_per_day: dict[int, int]) -> list[tuple[int, int]]:
+    """The calendar's (day, period) grid, in order."""
+    return [(day, period) for day in sorted(periods_per_day) for period in range(1, periods_per_day[day] + 1)]
 
-    subjects_by_id = {s["id"]: s for s in problem["subjects"]}
-    class_groups = list(problem["class_groups"])
-    class_index = {cg["id"]: i for i, cg in enumerate(class_groups)}
-    teachers = list(problem.get("teachers", []))
-    teacher_index = {t["id"]: i for i, t in enumerate(teachers)}
-    courses = list(problem["courses"])
-    courses_by_id = {c["id"]: c for c in courses}
 
-    def required_room_type(course: dict) -> str | None:
-        subject = subjects_by_id.get(course["subject_id"])
-        if subject is None:
-            raise ValueError(f"[{course['id']}] unknown subject: {course['subject_id']}")
-        return subject.get("required_room_type")
-
-    # --- special-room types -> dense index, room counts (room_capacity_cost) ---
-    needed_types = sorted({rt for c in courses if (rt := required_room_type(c)) is not None})
-    room_ids_by_type: dict[str, list[str]] = {}
-    for room in problem.get("rooms", []):
-        room_ids_by_type.setdefault(room["room_type"], []).append(room["id"])
-    for room_type in needed_types:
-        if not room_ids_by_type.get(room_type):
-            raise ValueError(f"no room of the required type: {room_type}")
-    room_type_index = {room_type: i for i, room_type in enumerate(needed_types)}
-
-    # --- teacher unavailability + period caps (teacher_max_periods_cost,
-    #     teacher_max_consecutive_periods_cost, teacher_free_day_cost) ---
-    teacher_blocked: list[set[int]] = []
+def _teacher_limits(teachers: list[dict], slot_index: dict[tuple[int, int], int]) -> tuple[list[set[int]], dict]:
+    """The slots each teacher is unavailable at, and what the `Timetable` holds per teacher:
+    its attributes for teacher_max_periods_cost, teacher_max_consecutive_periods_cost and
+    teacher_free_day_cost."""
+    blocked: list[set[int]] = []
     max_per_day: list[int] = []
     max_per_week: list[int] = []
     max_consecutive: list[int] = []
     free_day_mask: list[int] = []
     for teacher in teachers:
-        teacher_blocked.append(
-            {slot_index[key] for s in teacher.get("unavailable", []) if (key := _slot_key(s)) in slot_index}
-        )
+        blocked.append(_slot_indices(teacher.get("unavailable", []), slot_index))
         max_per_day.append(int(teacher.get("max_periods_per_day") or 6))
         weekly = teacher.get("max_periods_per_week")
         max_per_week.append(-1 if weekly is None else int(weekly))
         max_consecutive.append(int(teacher.get("max_consecutive_periods") or 4))
         free_day_mask.append(sum(1 << int(d) for d in set(teacher.get("preferred_free_days", []))))
+    return blocked, {
+        "teacher_max_per_day": max_per_day,
+        "teacher_max_per_week": max_per_week,
+        "teacher_max_consecutive": max_consecutive,
+        "teacher_preferred_free_days": free_day_mask,
+    }
 
-    class_blocked: list[set[int]] = [
-        {slot_index[key] for s in cg.get("unavailable", []) if (key := _slot_key(s)) in slot_index}
-        for cg in class_groups
-    ]
 
-    # --- occupancy groups: merge parallel_group, every other course is a group of one ---
+def _courses_by_group(
+    courses: list[dict], class_index: dict[str, int], teacher_index: dict[str, int]
+) -> dict[str, list[dict]]:
+    """The member courses of each occupancy group: a parallel_group is one, every other course is its own."""
     members_by_key: dict[str, list[dict]] = {}
     # A group is keyed by its parallel_group name, a lone course by its id: one key space.
     group_names = {c["parallel_group"] for c in courses if c.get("parallel_group")}
@@ -287,19 +271,78 @@ def convert_problem(problem) -> ConvertedProblem:
                 raise ValueError(f"[{course['id']}] unknown teacher: {teacher_id}")
         key = course.get("parallel_group") or course["id"]
         members_by_key.setdefault(key, []).append(course)
+    return members_by_key
+
+
+def _check_same_shape(group_key: str, members: list[dict]) -> None:
+    """Parallel sections are taught at the same times, so they agree on class, weekly periods and block."""
+    if len({c["class_group_id"] for c in members}) > 1:
+        raise ValueError(f"parallel group {group_key} spans different classes (a parallel group splits one class)")
+    if len({int(c["periods_per_week"]) for c in members}) > 1:
+        raise ValueError(f"parallel group {group_key} has differing weekly periods")
+    if len({int(c.get("block_periods", 0)) for c in members}) > 1:
+        raise ValueError(f"parallel group {group_key} has differing block periods")
+
+
+def _fixed_slots(
+    group_key: str, members: list[dict], slot_index: dict[tuple[int, int], int], allowed: list[bool]
+) -> list[tuple[int, int]]:
+    """The fixed (day, period)s of a group: the union over its members, sorted."""
+    fixed = sorted({_slot_key(s) for c in members for s in c.get("fixed_slots", [])})
+    for slot in fixed:
+        if slot not in slot_index:
+            raise ValueError(f"[{group_key}] fixed_slot not in the calendar: {slot}")
+        if not allowed[slot_index[slot]]:
+            # Same failure as cpsat _add_fixed_slots: a fixed time contradicts a forbidden/unavailable one.
+            raise ValueError(f"[{group_key}] fixed time {slot} clashes with a forbidden/unavailable time")
+    if len(fixed) > int(members[0]["periods_per_week"]):
+        raise ValueError(f"group {group_key} has more fixed times than weekly periods")
+    return fixed
+
+
+def convert_problem(problem) -> ConvertedProblem:
+    """Converts a canonical TimetableProblem into the compiled problem: ``converted.table``, a `Timetable`.
+
+    ``problem`` is the dict of API_SPEC.md's shape or a `models.TimetableProblemModel`.
+    `solve` solves ``converted.table`` in place and `convert_solution` reads the result
+    back into the canonical Timetable JSON."""
+    if hasattr(problem, "model_dump"):
+        problem = problem.model_dump(mode="json", exclude_none=True)
+    periods_per_day = _periods_per_day(problem)
+    if max(periods_per_day.values()) > 16 or max(periods_per_day) > 7:
+        # st::canon is designed around bitmasks of periods <= 16, weekdays < 8 (prepare rejects more).
+        raise ValueError("the calendar exceeds the engine limits (periods <= 16, weekday index < 8)")
+    timeslots = _timeslots(periods_per_day)
+    slot_index = {slot: i for i, slot in enumerate(timeslots)}
+
+    _check_unique_ids(problem)
+
+    subjects_by_id = {s["id"]: s for s in problem["subjects"]}
+    class_groups = list(problem["class_groups"])
+    class_index = {cg["id"]: i for i, cg in enumerate(class_groups)}
+    teachers = list(problem.get("teachers", []))
+    teacher_index = {t["id"]: i for i, t in enumerate(teachers)}
+    courses = list(problem["courses"])
+    courses_by_id = {c["id"]: c for c in courses}
+
+    # Special-room types -> dense index, room counts (room_capacity_cost).
+    needed_types = sorted({rt for c in courses if (rt := _required_room_type(c, subjects_by_id)) is not None})
+    room_ids_by_type: dict[str, list[str]] = {}
+    for room in problem.get("rooms", []):
+        room_ids_by_type.setdefault(room["room_type"], []).append(room["id"])
+    for room_type in needed_types:
+        if not room_ids_by_type.get(room_type):
+            raise ValueError(f"no room of the required type: {room_type}")
+
+    teacher_blocked, teacher_limits = _teacher_limits(teachers, slot_index)
+    class_blocked = [_slot_indices(cg.get("unavailable", []), slot_index) for cg in class_groups]
 
     lessons: list[canon.Lesson] = []
     groups: list[OccupancyGroup] = []
     daily_limits: list[int] = []
     block_group_count = 0
-    for group_key, members in members_by_key.items():
-        if len({c["class_group_id"] for c in members}) > 1:
-            raise ValueError(f"parallel group {group_key} spans different classes (a parallel group splits one class)")
-        if len({int(c["periods_per_week"]) for c in members}) > 1:
-            raise ValueError(f"parallel group {group_key} has differing weekly periods")
-        if len({int(c.get("block_periods", 0)) for c in members}) > 1:
-            raise ValueError(f"parallel group {group_key} has differing block periods")
-
+    for group_key, members in _courses_by_group(courses, class_index, teacher_index).items():
+        _check_same_shape(group_key, members)
         class_id = members[0]["class_group_id"]
         ppw = int(members[0]["periods_per_week"])
         block = int(members[0].get("block_periods", 0))
@@ -308,37 +351,22 @@ def convert_problem(problem) -> ConvertedProblem:
         group_teachers = [teacher_index[t] for c in members for t in c["teacher_ids"]]
 
         # Special-room demand: the members' sum (room_capacity_cost).
-        demand = [0] * len(needed_types)
-        for course in members:
-            room_type = required_room_type(course)
-            if room_type is not None:
-                demand[room_type_index[room_type]] += 1
+        room_types = [_required_room_type(course, subjects_by_id) for course in members]
+        demand = [room_types.count(room_type) for room_type in needed_types]
 
         # allowed_slot: removes the union of forbidden/unavailable times (disallowed_slot_cost). Same as
         # cpsat's _course_allowed_slots + the intersection over parallel sections.
         blocked: set[int] = set(class_blocked[class_index[class_id]])
         for course in members:
-            blocked.update(
-                slot_index[key] for s in course.get("forbidden_slots", []) if (key := _slot_key(s)) in slot_index
-            )
+            blocked |= _slot_indices(course.get("forbidden_slots", []), slot_index)
             for teacher_id in course["teacher_ids"]:
-                blocked.update(teacher_blocked[teacher_index[teacher_id]])
+                blocked |= teacher_blocked[teacher_index[teacher_id]]
         allowed = [i not in blocked for i in range(len(timeslots))]
-
-        # fixed_slots: union over members, sorted by (day, period).
-        fixed = sorted({_slot_key(s) for c in members for s in c.get("fixed_slots", [])})
-        for slot in fixed:
-            if slot not in slot_index:
-                raise ValueError(f"[{group_key}] fixed_slot not in the calendar: {slot}")
-            if not allowed[slot_index[slot]]:
-                # Same failure as cpsat _add_fixed_slots: a fixed time contradicts a forbidden/unavailable one.
-                raise ValueError(f"[{group_key}] fixed time {slot} clashes with a forbidden/unavailable time")
-        if len(fixed) > ppw:
-            raise ValueError(f"group {group_key} has more fixed times than weekly periods")
+        fixed = _fixed_slots(group_key, members, slot_index, allowed)
 
         # course_max_periods_per_day_cost: minimum over members of the effective daily cap
-        # (max(own cap, block size)). A
-        # merged group places the same count per day for every member, so the minimum is the whole condition.
+        # (max(own cap, block size)). A merged group places the same count per day for every member, so
+        # the minimum is the whole condition.
         daily_limits.append(min(max(int(c.get("max_periods_per_day", 1)), block) for c in members))
 
         # avoided/non-preferred periods: one (avoided, preferred) mask unit per member subject.
@@ -394,10 +422,8 @@ def convert_problem(problem) -> ConvertedProblem:
     table.teacher_count = len(teachers)
     table.class_count = len(class_groups)
     table.room_capacity_by_type = [len(room_ids_by_type[rt]) for rt in needed_types]
-    table.teacher_max_per_day = max_per_day
-    table.teacher_max_per_week = max_per_week
-    table.teacher_max_consecutive = max_consecutive
-    table.teacher_preferred_free_days = free_day_mask
+    for name, per_teacher in teacher_limits.items():
+        setattr(table, name, per_teacher)
     table.course_daily_limit = daily_limits
     table.teacher_ids = [t["id"] for t in teachers]
     table.class_ids = [cg["id"] for cg in class_groups]
@@ -571,6 +597,67 @@ def selection_weights(constraints) -> tuple[dict[str, float], float | None]:
     return report, unassigned_weight
 
 
+def _unfold_lessons(
+    converted: ConvertedProblem, partial: bool, notes: list[str]
+) -> tuple[list[dict], dict[tuple[str, int], list[int]]]:
+    """The placed lessons in canonical form, one per member course and still without rooms, and which of
+    them (by their place in the list) need a special room: (room_type, slot) -> places."""
+    assignment = converted.table.assignment()
+    lessons_out: list[dict] = []
+    special: dict[tuple[str, int], list[int]] = {}  # (room_type, slot) -> output indices
+    for group in converted.groups:
+        for lesson_index in group.lesson_indices:
+            slot = assignment[lesson_index]
+            if slot < 0:
+                if not partial:
+                    notes.append(f"{group.key}: unassigned lessons left (search failure)")
+                continue
+            day, period = converted.timeslots[slot]
+            for course_id in group.course_ids:
+                course = converted.courses_by_id[course_id]
+                room_type = converted.subjects_by_id[course["subject_id"]].get("required_room_type")
+                if room_type is not None:
+                    special.setdefault((room_type, slot), []).append(len(lessons_out))
+                lessons_out.append(
+                    {
+                        "course_id": course_id,
+                        "class_group_id": course["class_group_id"],
+                        "subject_id": course["subject_id"],
+                        "teacher_ids": list(course["teacher_ids"]),
+                        "slot": {"day": day, "period": period},
+                        "room_id": None,
+                    }
+                )
+    return lessons_out, special
+
+
+def _assign_rooms(
+    converted: ConvertedProblem, lessons_out: list[dict], special: dict[tuple[str, int], list[int]], notes: list[str]
+) -> None:
+    """Fills in the special rooms, by the same greedy rule as cpsat's rooms.assign_rooms."""
+    preferred: dict[str, str] = {}  # the room a course used last
+    for (room_type, slot), indices in sorted(special.items(), key=lambda kv: (kv[0][0], kv[0][1])):
+        remaining = sorted(indices, key=lambda i: lessons_out[i]["course_id"])
+        free = list(converted.room_ids_by_type[room_type])
+        for index in list(remaining):  # pass 1: keep the previous room when it is free
+            room_id = preferred.get(lessons_out[index]["course_id"])
+            if room_id in free:
+                free.remove(room_id)
+                remaining.remove(index)
+                lessons_out[index]["room_id"] = room_id
+        for index in remaining:  # pass 2: free rooms in order; short only on a solution violating room capacity
+            if free:
+                room_id = free.pop(0)
+                preferred[lessons_out[index]["course_id"]] = room_id
+                lessons_out[index]["room_id"] = room_id
+            else:
+                day, period = converted.timeslots[slot]
+                notes.append(
+                    f"{lessons_out[index]['course_id']}: no special room ({room_type}) "
+                    f"(day {day} period {period}) — the solution still has hard violations"
+                )
+
+
 def convert_solution(
     converted: ConvertedProblem,
     *,
@@ -638,56 +725,8 @@ def convert_solution(
         if entry["level"] != "soft":
             hard_total += round(entry["weight"] * sum(entry["costs"]))
     notes: list[str] = list(converted.notes)
-    assignment = table.assignment()
-
-    lessons_out: list[dict] = []
-    special: dict[tuple[str, int], list[int]] = {}  # (room_type, slot) -> output indices
-    for group in converted.groups:
-        for lesson_index in group.lesson_indices:
-            slot = assignment[lesson_index]
-            if slot < 0:
-                if not partial:
-                    notes.append(f"{group.key}: unassigned lessons left (search failure)")
-                continue
-            day, period = converted.timeslots[slot]
-            for course_id in group.course_ids:
-                course = converted.courses_by_id[course_id]
-                room_type = converted.subjects_by_id[course["subject_id"]].get("required_room_type")
-                if room_type is not None:
-                    special.setdefault((room_type, slot), []).append(len(lessons_out))
-                lessons_out.append(
-                    {
-                        "course_id": course_id,
-                        "class_group_id": course["class_group_id"],
-                        "subject_id": course["subject_id"],
-                        "teacher_ids": list(course["teacher_ids"]),
-                        "slot": {"day": day, "period": period},
-                        "room_id": None,
-                    }
-                )
-
-    # Special rooms afterwards (same greedy rule as cpsat rooms.assign_rooms).
-    preferred: dict[str, str] = {}  # the room a course used last
-    for (room_type, slot), indices in sorted(special.items(), key=lambda kv: (kv[0][0], kv[0][1])):
-        remaining = sorted(indices, key=lambda i: lessons_out[i]["course_id"])
-        free = list(converted.room_ids_by_type[room_type])
-        for index in list(remaining):  # pass 1: keep the previous room when it is free
-            room_id = preferred.get(lessons_out[index]["course_id"])
-            if room_id in free:
-                free.remove(room_id)
-                remaining.remove(index)
-                lessons_out[index]["room_id"] = room_id
-        for index in remaining:  # pass 2: free rooms in order; short only on a solution violating room capacity
-            if free:
-                room_id = free.pop(0)
-                preferred[lessons_out[index]["course_id"]] = room_id
-                lessons_out[index]["room_id"] = room_id
-            else:
-                day, period = converted.timeslots[slot]
-                notes.append(
-                    f"{lessons_out[index]['course_id']}: no special room ({room_type}) "
-                    f"(day {day} period {period}) — the solution still has hard violations"
-                )
+    lessons_out, special = _unfold_lessons(converted, partial, notes)
+    _assign_rooms(converted, lessons_out, special, notes)
 
     # Hard 0 is FEASIBLE; hard violations left at the time limit are reported as
     # INFEASIBLE (not proven — local search proves neither optimality nor

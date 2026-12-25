@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from external_solver._plugins import ConstraintConfig
 from external_solver.errors import NoSolutionError
@@ -18,6 +19,7 @@ from ortools.sat.python import cp_model
 
 from optimaru.pickup_delivery.constraints import Constraint
 from optimaru.pickup_delivery.models import (
+    PdpInput,
     PdpRequest,
     PdpSolution,
     PdpStop,
@@ -44,7 +46,7 @@ def catalog() -> list[dict]:
 
 def _fix_routes(
     model: cp_model.CpModel,
-    route_arcs: dict[int, list[tuple[int, int, object]]],
+    route_arcs: Sequence[list[tuple[int, int, object]]],
     vehicle_ids: Sequence[str],
     stop_ids: Sequence[str],
     fixed_routes: Mapping[str, Sequence[str]],
@@ -100,6 +102,190 @@ def _longest_legs(plan, stops: Sequence[int]) -> tuple[int, int]:
     return drive, meters
 
 
+@dataclass(frozen=True)
+class _Stops:
+    """The stops of every request and the variables all vehicles share, by node index (pickup, then dropoff)."""
+
+    nodes: list
+    node_delivery: list[int]
+    delta: list[int]  # what the load changes by at the stop
+    horizon: int
+    max_capacity: int
+    assigned: dict[tuple[int, int], object]  # [vehicle, delivery]
+    unassigned: list
+    arrival: list
+    service_start: list
+    order: list
+    load: dict[tuple[int, int], object]  # [vehicle, node]
+
+
+def _add_stops(model: cp_model.CpModel, data: PdpInput, longest_drive: int) -> _Stops:
+    """Every request on one vehicle or on none; every stop's times, position on its route and load.
+
+    ``longest_drive`` bounds the driving of a whole route.
+    """
+    vehicle_count, delivery_count = len(data.vehicles), len(data.deliveries)
+    node_count = 2 * delivery_count
+    nodes = [stop for delivery in data.deliveries for stop in (delivery.pickup, delivery.dropoff)]
+    assigned = {
+        (v, d): model.new_bool_var(f"vehicle_{v}_delivery_{d}")
+        for v in range(vehicle_count)
+        for d in range(delivery_count)
+    }
+    unassigned = [model.new_bool_var(f"delivery_{d}_unassigned") for d in range(delivery_count)]
+    for d in range(delivery_count):
+        model.add_exactly_one([unassigned[d], *(assigned[v, d] for v in range(vehicle_count))])
+
+    horizon = (
+        max([stop.max_end_time for stop in nodes] + [vehicle.departure_time for vehicle in data.vehicles] + [24 * 3600])
+        + sum(stop.service_duration for stop in nodes)
+        # A pair a profile leaves out costs its missing value, which may outlast a week.
+        + max(7 * 24 * 3600, longest_drive)
+    )
+    arrival = [model.new_int_var(0, horizon, f"node_{i}_arrival") for i in range(node_count)]
+    service_start = [model.new_int_var(0, horizon, f"node_{i}_service_start") for i in range(node_count)]
+    order = [model.new_int_var(0, max(0, node_count - 1), f"node_{i}_order") for i in range(node_count)]
+    for i, stop in enumerate(nodes):
+        model.add_max_equality(service_start[i], [arrival[i], stop.min_start_time])
+    max_capacity = max(0, sum(max(0, delivery.demand) for delivery in data.deliveries))
+    load = {
+        (v, i): model.new_int_var(0, max_capacity, f"vehicle_{v}_node_{i}_load")
+        for v in range(vehicle_count)
+        for i in range(node_count)
+    }
+    return _Stops(
+        nodes=nodes,
+        node_delivery=[d for d in range(delivery_count) for _ in range(2)],
+        delta=[value for delivery in data.deliveries for value in (delivery.demand, -delivery.demand)],
+        horizon=horizon,
+        max_capacity=max_capacity,
+        assigned=assigned,
+        unassigned=unassigned,
+        arrival=arrival,
+        service_start=service_start,
+        order=order,
+        load=load,
+    )
+
+
+@dataclass(frozen=True)
+class _Route:
+    """One vehicle's circuit and the expressions the constraint plugins read from it."""
+
+    arcs: list[tuple[int, int, object]]
+    used: object
+    travel_terms: list
+    distance: object
+    end: object
+    latency: object
+    stop_count: object
+    delivered: object
+    radius: object
+
+
+def _add_route(model: cp_model.CpModel, data: PdpInput, plan, stops: _Stops, v: int) -> _Route:
+    """Vehicle ``v``'s circuit: the arcs set the arrival, load and order of the stops it serves."""
+    vehicle, compiled = data.vehicles[v], plan.vehicles[v]
+    start, end, profile = compiled.start_location_index, compiled.end_location_index, compiled.profile_index
+    assigned, arrival, order, load = stops.assigned, stops.arrival, stops.order, stops.load
+    depot_count = len(data.depots)  # the locations are the depots, then the stops
+    node_count, delivery_count = len(stops.nodes), len(data.deliveries)
+    empty = model.new_bool_var(f"vehicle_{v}_empty")
+    count = sum(assigned[v, d] for d in range(delivery_count))
+    model.add(count == 0).only_enforce_if(empty)
+    model.add(count >= 1).only_enforce_if(empty.Not())
+    arcs: list[tuple[int, int, object]] = [(0, 0, empty)]
+    travel_terms: list = []
+    distance_terms: list = []
+    latency_terms: list = []
+    route_end = model.new_int_var(vehicle.departure_time, stops.horizon, f"vehicle_{v}_end")
+    model.add(route_end == vehicle.departure_time).only_enforce_if(empty)
+    for i in range(node_count):
+        present = assigned[v, stops.node_delivery[i]]
+        arcs.append((i + 1, i + 1, present.Not()))
+        first = model.new_bool_var(f"vehicle_{v}_first_{i}")
+        last = model.new_bool_var(f"vehicle_{v}_last_{i}")
+        arcs.extend([(0, i + 1, first), (i + 1, 0, last)])
+        location = depot_count + i
+        from_home = plan.driving_time(start, location, profile)
+        # An open route (no end depot, the default) ends at its last stop: no
+        # closing leg is driven or added to the route end time.
+        to_home = plan.driving_time(location, end, profile) if end >= 0 else 0
+        leaves = stops.service_start[i] + stops.nodes[i].service_duration
+        model.add(arrival[i] >= vehicle.departure_time + from_home).only_enforce_if(first)
+        model.add(load[v, i] == stops.delta[i]).only_enforce_if(first)
+        model.add(order[i] == 0).only_enforce_if(first)
+        model.add(route_end == leaves + to_home).only_enforce_if(last)
+        latency = model.new_int_var(0, stops.horizon, f"vehicle_{v}_node_{i}_latency")
+        model.add(latency == arrival[i] - vehicle.departure_time).only_enforce_if(present)
+        model.add(latency == 0).only_enforce_if(present.Not())
+        latency_terms.append(latency)
+        travel_terms.extend([from_home * first, to_home * last])
+        meters_out = plan.driving_distance(start, location, profile)
+        meters_back = plan.driving_distance(location, end, profile) if end >= 0 else 0
+        distance_terms.extend([meters_out * first, meters_back * last])
+    for i in range(node_count):
+        for j in range(node_count):
+            if i == j:
+                continue
+            arc = model.new_bool_var(f"vehicle_{v}_arc_{i}_{j}")
+            arcs.append((i + 1, j + 1, arc))
+            drive = plan.driving_time(depot_count + i, depot_count + j, profile)
+            leaves = stops.service_start[i] + stops.nodes[i].service_duration
+            model.add(arrival[j] >= leaves + drive).only_enforce_if(arc)
+            model.add(load[v, j] == load[v, i] + stops.delta[j]).only_enforce_if(arc)
+            model.add(order[j] == order[i] + 1).only_enforce_if(arc)
+            travel_terms.append(drive * arc)
+            distance_terms.append(plan.driving_distance(depot_count + i, depot_count + j, profile) * arc)
+    model.add_circuit(arcs)
+    return _Route(
+        arcs=arcs,
+        used=empty.Not(),
+        travel_terms=travel_terms,
+        distance=sum(distance_terms),
+        end=route_end,
+        latency=sum(latency_terms),
+        stop_count=2 * count,
+        delivered=sum(data.deliveries[d].demand * assigned[v, d] for d in range(delivery_count)),
+        radius=_add_radius(model, plan.locations[start], stops, v),
+    )
+
+
+def _add_radius(model: cp_model.CpModel, origin, stops: _Stops, v: int) -> cp_model.IntVar:
+    """The distance to the furthest stop vehicle ``v`` serves, measured from its start location as the engine does."""
+    home = (origin.latitude, origin.longitude)
+    meters = [_haversine_meters(home, stop.location) for stop in stops.nodes]
+    served = [meters[i] * stops.assigned[v, d] for i, d in enumerate(stops.node_delivery)]
+    furthest = model.new_int_var(0, max(meters, default=0), f"vehicle_{v}_route_radius")
+    model.add_max_equality(furthest, [0, *served])
+    return furthest
+
+
+def _read_routes(
+    solver: cp_model.CpSolver, data: PdpInput, stops: _Stops, routes: Sequence[_Route]
+) -> dict[str, list[PdpStop]]:
+    """The stops of every vehicle in the order its circuit visits them."""
+    solved: dict[str, list[PdpStop]] = {}
+    for vehicle, route in zip(data.vehicles, routes, strict=True):
+        successors = {
+            tail - 1: head - 1 for tail, head, literal in route.arcs if tail != head and solver.value(literal)
+        }
+        visited = []
+        current = successors.get(-1, -1)
+        while current >= 0:
+            visited.append(
+                PdpStop(
+                    stop_id=stops.nodes[current].id,
+                    delivery_id=data.deliveries[stops.node_delivery[current]].id,
+                    pickup=current % 2 == 0,
+                    arrival_time=solver.value(stops.arrival[current]),
+                )
+            )
+            current = successors.get(current, -1)
+        solved[vehicle.id] = visited
+    return solved
+
+
 def solve_request(
     request: PdpRequest,
     *,
@@ -118,154 +304,47 @@ def solve_request(
     # The engine's medium folds into soft, so a medium pick may take the literal
     # offset formula; hard refuses it (cpsat-common, in the engine's words).
     objective = REGISTRY.objective(model, ("hard", "medium", "soft"), constraints, medium_fold="into_soft")
-    vehicle_count, delivery_count = len(data.vehicles), len(data.deliveries)
-    node_count = 2 * delivery_count
-    nodes = [stop for delivery in data.deliveries for stop in (delivery.pickup, delivery.dropoff)]
-    node_delivery = [d for d in range(delivery_count) for _ in range(2)]
-    delta = [value for delivery in data.deliveries for value in (delivery.demand, -delivery.demand)]
-    assigned = {
-        (v, d): model.new_bool_var(f"vehicle_{v}_delivery_{d}")
-        for v in range(vehicle_count)
-        for d in range(delivery_count)
-    }
-    unassigned = [model.new_bool_var(f"delivery_{d}_unassigned") for d in range(delivery_count)]
-    for d in range(delivery_count):
-        model.add_exactly_one([unassigned[d], *(assigned[v, d] for v in range(vehicle_count))])
-
-    depot_count = len(data.depots)  # the locations are the depots, then the stops
-    size = depot_count + node_count
-    max_drive, max_meters = _longest_legs(plan, range(depot_count, size))
+    depot_count, node_count = len(data.depots), 2 * len(data.deliveries)
+    max_drive, max_meters = _longest_legs(plan, range(depot_count, depot_count + node_count))
     legs = node_count + 1  # one leg per stop plus the leg to the end depot
-    horizon = (
-        max([stop.max_end_time for stop in nodes] + [vehicle.departure_time for vehicle in data.vehicles] + [24 * 3600])
-        + sum(stop.service_duration for stop in nodes)
-        # A pair a profile leaves out costs its missing value, which may outlast a week.
-        + max(7 * 24 * 3600, max_drive * legs)
-    )
-    arrival = [model.new_int_var(0, horizon, f"node_{i}_arrival") for i in range(node_count)]
-    service_start = [model.new_int_var(0, horizon, f"node_{i}_service_start") for i in range(node_count)]
-    order = [model.new_int_var(0, max(0, node_count - 1), f"node_{i}_order") for i in range(node_count)]
-    for i, stop in enumerate(nodes):
-        model.add_max_equality(service_start[i], [arrival[i], stop.min_start_time])
-
-    travel_terms: list = []
-    route_arcs: dict[int, list[tuple[int, int, object]]] = {}
-    vehicle_used: dict[int, object] = {}
-    vehicle_travel: dict[int, object] = {}
-    vehicle_distance: dict[int, object] = {}
-    vehicle_end: dict[int, object] = {}
-    vehicle_latency: dict[int, object] = {}
-    vehicle_stop_count: dict[int, object] = {}
-    vehicle_delivered: dict[int, object] = {}
-    vehicle_radius: dict[int, object] = {}
-    max_capacity = max(0, sum(max(0, delivery.demand) for delivery in data.deliveries))
-    load = {
-        (v, i): model.new_int_var(0, max_capacity, f"vehicle_{v}_node_{i}_load")
-        for v in range(vehicle_count)
-        for i in range(node_count)
-    }
-    for v, vehicle in enumerate(data.vehicles):
-        compiled = plan.vehicles[v]
-        start, end, profile = compiled.start_location_index, compiled.end_location_index, compiled.profile_index
-        empty = model.new_bool_var(f"vehicle_{v}_empty")
-        vehicle_used[v] = empty.Not()
-        count = sum(assigned[v, d] for d in range(delivery_count))
-        vehicle_stop_count[v] = 2 * count
-        vehicle_delivered[v] = sum(data.deliveries[d].demand * assigned[v, d] for d in range(delivery_count))
-        model.add(count == 0).only_enforce_if(empty)
-        model.add(count >= 1).only_enforce_if(empty.Not())
-        arcs: list[tuple[int, int, object]] = [(0, 0, empty)]
-        route_travel_terms: list = []
-        distance_terms: list = []
-        latency_terms: list = []
-        route_end = model.new_int_var(vehicle.departure_time, horizon, f"vehicle_{v}_end")
-        model.add(route_end == vehicle.departure_time).only_enforce_if(empty)
-        for i in range(node_count):
-            present = assigned[v, node_delivery[i]]
-            arcs.append((i + 1, i + 1, present.Not()))
-            first = model.new_bool_var(f"vehicle_{v}_first_{i}")
-            last = model.new_bool_var(f"vehicle_{v}_last_{i}")
-            arcs.extend([(0, i + 1, first), (i + 1, 0, last)])
-            location = depot_count + i
-            from_home = plan.driving_time(start, location, profile)
-            # An open route (no end depot, the default) ends at its last stop: no
-            # closing leg is driven or added to the route end time.
-            to_home = plan.driving_time(location, end, profile) if end >= 0 else 0
-            model.add(arrival[i] >= vehicle.departure_time + from_home).only_enforce_if(first)
-            model.add(load[v, i] == delta[i]).only_enforce_if(first)
-            model.add(order[i] == 0).only_enforce_if(first)
-            model.add(route_end == service_start[i] + nodes[i].service_duration + to_home).only_enforce_if(last)
-            latency = model.new_int_var(0, horizon, f"vehicle_{v}_node_{i}_latency")
-            model.add(latency == arrival[i] - vehicle.departure_time).only_enforce_if(present)
-            model.add(latency == 0).only_enforce_if(present.Not())
-            latency_terms.append(latency)
-            route_travel_terms.extend([from_home * first, to_home * last])
-            meters_out = plan.driving_distance(start, location, profile)
-            meters_back = plan.driving_distance(location, end, profile) if end >= 0 else 0
-            distance_terms.extend([meters_out * first, meters_back * last])
-        for i in range(node_count):
-            for j in range(node_count):
-                if i == j:
-                    continue
-                arc = model.new_bool_var(f"vehicle_{v}_arc_{i}_{j}")
-                arcs.append((i + 1, j + 1, arc))
-                drive = plan.driving_time(depot_count + i, depot_count + j, profile)
-                model.add(arrival[j] >= service_start[i] + nodes[i].service_duration + drive).only_enforce_if(arc)
-                model.add(load[v, j] == load[v, i] + delta[j]).only_enforce_if(arc)
-                model.add(order[j] == order[i] + 1).only_enforce_if(arc)
-                route_travel_terms.append(drive * arc)
-                distance_terms.append(plan.driving_distance(depot_count + i, depot_count + j, profile) * arc)
-        model.add_circuit(arcs)
-        route_arcs[v] = arcs
-        travel_terms.extend(route_travel_terms)
-        vehicle_travel[v] = sum(route_travel_terms)
-        vehicle_distance[v] = sum(distance_terms)
-        vehicle_end[v] = route_end
-        vehicle_latency[v] = sum(latency_terms)
-        origin = plan.locations[start]  # the engine measures the radius from the start location
-        home = (origin.latitude, origin.longitude)
-        radius_values = [_haversine_meters(home, stop.location) for stop in nodes]
-        radii = [radius_values[i] * assigned[v, node_delivery[i]] for i in range(node_count)]
-        furthest = model.new_int_var(0, max(radius_values, default=0), f"vehicle_{v}_route_radius")
-        model.add_max_equality(furthest, [0, *radii])
-        vehicle_radius[v] = furthest
+    stops = _add_stops(model, data, max_drive * legs)
+    routes = [_add_route(model, data, plan, stops, v) for v in range(len(data.vehicles))]
     if _fixed_routes is not None:
         _fix_routes(
             model,
-            route_arcs,
+            [route.arcs for route in routes],
             [vehicle.id for vehicle in data.vehicles],
-            [node.id for node in nodes],
+            [node.id for node in stops.nodes],
             _fixed_routes,
         )
-
-    for d in range(delivery_count):
+    for d, unassigned in enumerate(stops.unassigned):
         pickup, dropoff = 2 * d, 2 * d + 1
-        model.add(order[pickup] < order[dropoff]).only_enforce_if(unassigned[d].Not())
+        model.add(stops.order[pickup] < stops.order[dropoff]).only_enforce_if(unassigned.Not())
 
     REGISTRY.build(
         PdpContext(
-            model,
-            data,
-            plan,
-            nodes,
-            node_delivery,
-            horizon,
-            assigned,
-            unassigned,
-            arrival,
-            load,
-            max_capacity,
-            travel_terms,
-            max_drive * legs,
-            max_meters * legs,
-            vehicle_used,
-            vehicle_travel,
-            vehicle_distance,
-            vehicle_end,
-            vehicle_latency,
-            vehicle_stop_count,
-            vehicle_delivered,
-            vehicle_radius,
+            model=model,
+            data=data,
+            plan=plan,
+            nodes=stops.nodes,
+            node_delivery=stops.node_delivery,
+            horizon=stops.horizon,
+            assigned=stops.assigned,
+            unassigned=stops.unassigned,
+            arrival=stops.arrival,
+            load=stops.load,
+            max_capacity=stops.max_capacity,
+            travel_terms=[term for route in routes for term in route.travel_terms],
+            travel_bound=max_drive * legs,
+            distance_bound=max_meters * legs,
+            vehicle_used={v: route.used for v, route in enumerate(routes)},
+            vehicle_travel={v: sum(route.travel_terms) for v, route in enumerate(routes)},
+            vehicle_distance={v: route.distance for v, route in enumerate(routes)},
+            vehicle_end={v: route.end for v, route in enumerate(routes)},
+            vehicle_latency={v: route.latency for v, route in enumerate(routes)},
+            vehicle_stop_count={v: route.stop_count for v, route in enumerate(routes)},
+            vehicle_delivered={v: route.delivered for v, route in enumerate(routes)},
+            vehicle_radius={v: route.radius for v, route in enumerate(routes)},
         ),
         objective,
     )
@@ -278,35 +357,20 @@ def solve_request(
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         raise NoSolutionError(solver.status_name(status))
 
-    routes: dict[str, list[PdpStop]] = {}
-    for v, vehicle in enumerate(data.vehicles):
-        successors = {
-            tail - 1: head - 1 for tail, head, literal in route_arcs[v] if tail != head and solver.value(literal)
-        }
-        route = []
-        current = successors.get(-1, -1)
-        while current >= 0:
-            d = node_delivery[current]
-            route.append(
-                PdpStop(
-                    stop_id=nodes[current].id,
-                    delivery_id=data.deliveries[d].id,
-                    pickup=current % 2 == 0,
-                    arrival_time=solver.value(arrival[current]),
-                )
-            )
-            current = successors.get(current, -1)
-        routes[vehicle.id] = route
-    unassigned_ids = [data.deliveries[d].id for d in range(delivery_count) if solver.value(unassigned[d])]
+    solved = _read_routes(solver, data, stops, routes)
     score = objective.score(solver)
     hard = score["hard"]
     medium = score["medium"]
     # Per-vehicle figures are post-processed from the routes exactly like the
     # C++ backend does, so both report the same numbers for the same routes.
-    metrics = vehicle_metrics(plan, routes)
+    metrics = vehicle_metrics(plan, solved)
     return PdpSolution(
-        routes=routes,
-        unassigned=unassigned_ids,
+        routes=solved,
+        unassigned=[
+            delivery.id
+            for delivery, left_out in zip(data.deliveries, stops.unassigned, strict=True)
+            if solver.value(left_out)
+        ],
         score=f"{hard}hard/{medium}medium/{score['soft']}soft",
         feasible=hard == 0,
         total_driving_seconds=sum(m.driving_seconds for m in metrics.values()),

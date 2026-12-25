@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 __all__ = [
+    "CONTAINERS",
     "NEVER",
     "RAISED",
     "Array",
@@ -141,6 +142,10 @@ class Keyed:
     code: str = field(default="", compare=False)
     fresh: bool = field(default=False, compare=False)
     grow: Callable[[Value], None] | None = field(default=None, compare=False)
+
+
+#: What the function's own lists, tuples, dicts and sets are.
+CONTAINERS = (Items, Keyed)
 
 
 @dataclass(frozen=True)

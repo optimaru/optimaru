@@ -8,7 +8,17 @@ bits) makes the compiled function return NaN, which has the engine ask Python.
 - `source.py`: the syntax tree of a function, and what the names in it are;
 - `flow.py`: which assignments of a name are one variable;
 - `tables.py`: what Python can work out beforehand, in tables;
-- `translator.py`, `containers.py`, `calls.py`: the rest, as C++ on `cpp/modeling/cost_runtime.hpp`.
+- `values.py`: what the compiler knows of a value, and `frame.py`: the variables of one run through a function.
+
+The rest is written as C++ on `cpp/modeling/cost_runtime.hpp` by one object, a `Translator`. Its class is
+in parts by what they translate, each a subclass of the one before; they call each other in both directions:
+
+- `arrays.py`, `numpy_calls.py`: numpy's arrays and functions;
+- `containers.py`, `container_methods.py`: lists, tuples, dicts and sets, and their methods;
+- `builtin_calls.py`, `library_calls.py`: Python's builtins and the standard library;
+- `calls.py`: which of these a call is, and the caller's own functions;
+- `writer.py`: the lines of the C++ function, and values and their types in them;
+- `expressions.py`, `translator.py`: Python's expressions, its variables and statements.
 """
 
 from __future__ import annotations
@@ -21,7 +31,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .._native_cost import Function, Shape
-from .calls import _defaults
+from .calls import defaults_of
 from .flow import Refused
 from .source import NoSource, source_of, unwrapped
 from .tables import Data
@@ -85,7 +95,7 @@ def _translated(name: str, function: Function, shape: Shape, data: Data) -> str:
     given = [*map(data.constant, before), *values]
     arguments = source.node.args
     positional = [*arguments.posonlyargs, *arguments.args]
-    defaults = {**_defaults(source.node, call), **(call.__kwdefaults__ or {}), **named}
+    defaults = {**defaults_of(source.node, call), **(call.__kwdefaults__ or {}), **named}
     for argument in (*positional[len(given) :], *arguments.kwonlyargs):
         if argument.arg not in defaults:
             raise Refused(f"it needs `{argument.arg}`", source.node)
