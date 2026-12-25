@@ -9,8 +9,8 @@ import operator
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
-from .arrays import Arrays
 from .flow import Refused
+from .numpy_calls import NumpyCalls
 from .tables import FEW
 from .values import (
     NEVER,
@@ -45,7 +45,7 @@ class Later:
         return self.text
 
 
-class Containers(Arrays):
+class Containers(NumpyCalls):
     # -- one element after the other -----------------------------------------------------------------------------------
 
     def elements(self, value: Value, node: ast.AST) -> Indexed | Stream:
