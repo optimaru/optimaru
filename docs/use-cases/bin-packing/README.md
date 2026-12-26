@@ -33,7 +33,7 @@ The solver decides one thing per item: `bin`, a position from 0. There are as ma
 | `warm_start` (False) | start from the items' bins ([below](#starting-from-an-existing-solution)); every solve clears it |
 
 - `ValueError` is raised for a capacity or weight that is not positive, a repeated id, a conflict with an unknown item or with itself, and a bin outside -1 to items - 1.
-- **After a search the bins are renumbered** 0, 1, 2, ... in the order the items first use them, so `bin_loads` has no gaps.
+- **After a search the bins are renumbered** 0, 1, 2, ... in the order the items first use them, so `bin_loads` has no gaps. They keep their numbers after a [warm start](#starting-from-an-existing-solution), and when a constraint compares the numbers (`disruption_cost`, `allowed_bin_cost`, `bin_price_cost`).
 
 ## Constraints
 
@@ -107,7 +107,7 @@ print(again.bins_used, again.bin_loads)
 - Items are matched by id. The construction packs only the items the solution leaves out.
 - With `time_limit_seconds=0` a complete solution comes back unchanged, gaps between the bins included.
 - `ValueError`: an unknown or repeated id, or a bin outside the item count.
-- **`disruption_cost` compares bin numbers**, and the renumbering after a search follows the order of the items. Add new items at the end of the list, or the old bins get other numbers and count as changed.
+- A search from an existing solution keeps its bin numbers, so a bin it empties stays in `bin_loads` with 0, and `disruption` counts only the items that changed bins.
 
 `recommend_placements` ranks the bins for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 

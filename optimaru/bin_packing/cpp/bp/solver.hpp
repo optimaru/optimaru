@@ -103,10 +103,10 @@ public:
 
     // Solves in place: sets items[*].bin and problem.score, clears
     // warmStart. A plain solve (warmStart false) ignores the input bins; a
-    // warm start keeps them and completes the items still at -1. When the
-    // search moved anything, the bins are relabelled 0..k-1 by first
-    // appearance (score-neutral), so a complete seed with a zero budget
-    // comes back exactly as it was, gaps included.
+    // warm start keeps them and completes the items still at -1. A plain
+    // solve relabels the bins 0..k-1 by first appearance after the search,
+    // unless that changes the score (a constraint that compares bin
+    // numbers). A warm start keeps its bin numbers, gaps included.
     // Throws std::invalid_argument for binCapacity <= 0, a repeated item
     // id, a weight <= 0, a bad conflict or (warm start) a bin outside
     // -1..n-1.

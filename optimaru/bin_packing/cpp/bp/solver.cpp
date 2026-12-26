@@ -1,6 +1,7 @@
 #include "bp/solver.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <random>
@@ -128,11 +129,21 @@ void runEngine(const Solver::Config& config, BinPackingProblem& problem,
     engine.solve(problem, calculator);
 }
 
-// After the search: relabel the bins 0..k-1 when anything moved (a result
-// equal to its start keeps its labels, so a zero-budget seed comes back as
-// it was).
-void compactIfMoved(BinPackingProblem& problem, const std::vector<int>& start) {
-    if (problem.assignment() != start) compactBins(problem);
+// Relabels the bins 0..k-1, unless a constraint of the caller's compares bin
+// numbers (disruption_cost's reference): then the score changes with the
+// labels, and the bins keep theirs. The tolerance is for sums of fractions
+// added up in another order.
+void compactIfNeutral(BinPackingProblem& problem,
+                      optimaru::Objective<BinPackingProblem>& calculator) {
+    calculator.rebuild(problem);
+    const Score before = calculator.score();
+    const std::vector<int> labels = problem.assignment();
+    compactBins(problem);
+    calculator.rebuild(problem);
+    const Score after = calculator.score();
+    const double tolerance = 1e-9 * std::max(1.0, std::abs(before.soft));
+    if (after.hard != before.hard || std::abs(after.soft - before.soft) > tolerance)
+        problem.setAssignment(labels);
 }
 
 // The order the construction takes the items in: the heaviest first. Start
@@ -152,7 +163,8 @@ void searchOneStart(const Solver::Config& config, BinPackingProblem& problem,
     constructBins(problem, constructionOrder(config, problem));
     const std::vector<int> start = problem.assignment();
     runEngine(config, problem, calculator, built);
-    compactIfMoved(problem, start);
+    // A caller's start keeps its bin numbers, and so does a start the search left as it was.
+    if (built && problem.assignment() != start) compactIfNeutral(problem, calculator);
 }
 
 }  // namespace
