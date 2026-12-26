@@ -9,6 +9,10 @@ easiest way to write it (one plain function) to the fastest, then adds a move, a
 step. [`docs/extending.md`](docs/extending.md) is the full reference, with real use-case code to
 copy from.
 
+Two draft pull requests show a complete change each, file by file:
+[Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) and [Example of adding a move](https://github.com/optimaru/optimaru/pull/377). They stay open as
+examples and are not merged.
+
 A question, or an idea you want to talk through before writing code, goes to
 [GitHub Discussions](https://github.com/optimaru/optimaru/discussions); bugs go to the
 [issues](https://github.com/optimaru/optimaru/issues).
@@ -32,6 +36,64 @@ uv rebuilds when it changes, and the three contract tests
 `tests/test_constraints_contract.py`) and `tests/test_api.py` skip only the use cases it
 leaves out.
 You need a C++17 compiler, CMake and uv.
+
+## What goes where
+
+Three places, and most changes need only the second:
+
+| | What belongs there | What does not |
+| --- | --- | --- |
+| `core/optimaru/` | the search engine: the step loop, acceptance, ruin and recreate, the built-in moves, the scoring machinery. All 24 use cases run on it | anything about one problem. No vehicles, shifts or bins in `core/` |
+| `optimaru/<use case>/` | everything about one problem: its model, **its constraints, its moves**, its Python API | code of another use case: they never include each other |
+| `tests/`, `docs/`, `examples/`, `benchmarks/` | the tests, guide, notebook and comparison of that use case, in the folder of its name | other solvers, except in `benchmarks/` |
+
+So, for what you want to add:
+
+- **A constraint or a move** goes into its use case: `score/constraint/` or `move/custom/` in
+  `optimaru/<use case>/cpp/<ns>/`. Nothing in `core/` changes.
+- **The same helper in two use cases** (counting overlaps, fairness, runs in a row): look in
+  `core/optimaru/score/constraint/` first, it may be there. If not, a helper that knows nothing about
+  either problem can go there.
+- **A change to `core/`** touches every use case's results and speed. Talk it through in
+  [Discussions](https://github.com/optimaru/optimaru/discussions) first, then see
+  [Changing the engine](#changing-the-engine).
+- **Something only your problem needs** does not have to be here: a [move library](docs/move-libraries.md)
+  loads your move into an installed optimaru, and [`optimaru.modeling`](docs/modeling.md) takes a whole
+  problem of your own in Python.
+
+## Rules a cost and a move keep
+
+A cost:
+
+- returns the **raw** cost of one unit: positive for a violation, `0` for none. It does not read its own
+  weight or level; the engine applies them.
+- reads the problem's facts and the members it is given, not fields computed from the plan.
+- is a whole number if it is hard.
+- starts **opt-in** (`kDefaultWeight = 0.0`), so that no existing result changes.
+
+A move:
+
+- draws random numbers only from the `rng` it is given, through `optimaru/utils/random.hpp`.
+- leaves pinned entities alone, and leaves nothing out that was in the plan.
+- changes the solution only through `propose()` or `ctx.editor`, and undoes itself exactly.
+- comes with a comparison: the same seeds and budget, with the move on and off. If the default search does
+  as well without it, leave it off by default.
+
+`ScoreChecks::Full` (Python: `full_assert=True`) catches most mistakes in either: it compares every
+incremental score with a full recompute.
+
+## AI-assisted contributions
+
+They are welcome, and so are pull requests an agent wrote from start to finish. optimaru is built that way
+itself: much of the engine, its tests and its docs was written with AI coding agents, and the commits say so in
+their `Co-Authored-By` lines.
+
+- Point your agent at [`AGENTS.md`](AGENTS.md): it holds this repository's rules, commands and layout.
+  This page and the two example pull requests are the rest it needs.
+- Every change is judged the same way, whoever wrote it: is it right, is it tested, does it follow the layout.
+- You answer for what you submit. Read the diff, run the tests, and put in the description what you ran and
+  what it printed. Measure a claim about speed or quality; do not estimate it.
+- One constraint or one move per pull request.
 
 ## Where things are
 

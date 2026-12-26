@@ -14,6 +14,10 @@ different settings, or write a new one, in Python or C++, without touching the s
 the problem in Python or JSON, and a metaheuristic search written in C++ returns a good plan within
 the time you give it. Released under Apache-2.0.
 
+**[Try it in your browser](https://app.optimaru.com/demos/?lang=en)** (all 24 use cases, on sample data, no sign-up) ·
+[Docs](https://optimaru.com/engine-docs/latest/) ·
+[Add a cost or a move](#contributing-add-a-constraint-or-a-move)
+
 ## Quick start
 
 Install with Python 3.11 or later. Prebuilt wheels for Linux, macOS and Windows include the solver.
@@ -92,8 +96,9 @@ print(solution.score)                          # 0hard/0medium/-10298soft
   `explain_placements()` what each placed item costs, and `unassigned_reasons()` (routing) which rules
   keep a visit out.
 
-Try the [interactive routing demo](https://app.optimaru.com/demos/vehicle-routing/) in your
-browser, or [run the Python notebook](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb).
+Try the [interactive routing demo](https://app.optimaru.com/demos/vehicle-routing/?lang=en) in your
+browser (change the constraints and the solver settings and see what the plan becomes; there is
+[one for every use case](https://app.optimaru.com/demos/?lang=en)), or [run the Python notebook](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb).
 
 <img alt="Five optimized truck routes from one depot through 50 customers in central Seoul, drawn one truck at a time" src="docs/assets/vehicle-routing-demo.gif" width="560">
 
@@ -103,32 +108,32 @@ Five trucks serve 50 customers across four delivery windows with a five-second s
 
 ## Use cases
 
-| Family | Use case (guide) | Notebook | |
-| --- | --- | --- | --- |
-| Routing and logistics | [vehicle routing](docs/use-cases/vehicle-routing) (CVRPTW) | [`vehicle-routing.ipynb`](examples/vehicle-routing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb) |
-|  | [pickup and delivery](docs/use-cases/pickup-delivery) (PDPTW) | [`pickup-delivery.ipynb`](examples/pickup-delivery.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/pickup-delivery.ipynb) |
-|  | [order picking](docs/use-cases/order-picking) | [`order-picking.ipynb`](examples/order-picking.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/order-picking.ipynb) |
-|  | [facility location](docs/use-cases/facility-location) | [`facility-location.ipynb`](examples/facility-location.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/facility-location.ipynb) |
-| Scheduling | [employee shifts](docs/use-cases/employee-scheduling) | [`employee-scheduling.ipynb`](examples/employee-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/employee-scheduling.ipynb) |
-|  | [flight crew](docs/use-cases/flight-crew-scheduling) | [`flight-crew-scheduling.ipynb`](examples/flight-crew-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/flight-crew-scheduling.ipynb) |
-|  | [maintenance](docs/use-cases/maintenance-scheduling) | [`maintenance-scheduling.ipynb`](examples/maintenance-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/maintenance-scheduling.ipynb) |
-|  | [project jobs](docs/use-cases/project-job-scheduling) (RCPSP) | [`project-job-scheduling.ipynb`](examples/project-job-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/project-job-scheduling.ipynb) |
-|  | [semiconductor fab](docs/use-cases/semiconductor-scheduling) | [`semiconductor-scheduling.ipynb`](examples/semiconductor-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/semiconductor-scheduling.ipynb) |
-|  | [food packaging](docs/use-cases/food-packaging) | [`food-packaging.ipynb`](examples/food-packaging.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/food-packaging.ipynb) |
-|  | [task assigning](docs/use-cases/task-assigning) | [`task-assigning.ipynb`](examples/task-assigning.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/task-assigning.ipynb) |
-|  | [meetings](docs/use-cases/meeting-scheduling) | [`meeting-scheduling.ipynb`](examples/meeting-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/meeting-scheduling.ipynb) |
-| Timetabling | [school timetabling](docs/use-cases/school-timetabling) | [`school-timetabling.ipynb`](examples/school-timetabling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/school-timetabling.ipynb) |
-|  | [conference](docs/use-cases/conference-scheduling) | [`conference-scheduling.ipynb`](examples/conference-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/conference-scheduling.ipynb) |
-|  | [sports league](docs/use-cases/sports-league-scheduling) | [`sports-league-scheduling.ipynb`](examples/sports-league-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/sports-league-scheduling.ipynb) |
-|  | [tournament](docs/use-cases/tournament-scheduling) | [`tournament-scheduling.ipynb`](examples/tournament-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/tournament-scheduling.ipynb) |
-| Allocation and packing | [bed allocation](docs/use-cases/bed-allocation) | [`bed-allocation.ipynb`](examples/bed-allocation.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bed-allocation.ipynb) |
-|  | [bin packing](docs/use-cases/bin-packing) | [`bin-packing.ipynb`](examples/bin-packing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bin-packing.ipynb) |
-|  | [box sizing](docs/use-cases/box-sizing) | [`box-sizing.ipynb`](examples/box-sizing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/box-sizing.ipynb) |
-|  | [container loading](docs/use-cases/container-loading) (3D) | [`container-loading.ipynb`](examples/container-loading.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/container-loading.ipynb) |
-|  | [knapsack](docs/use-cases/knapsack) | [`knapsack.ipynb`](examples/knapsack.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/knapsack.ipynb) |
-|  | [assembly-line balancing](docs/use-cases/assembly-line-balancing) | [`assembly-line-balancing.ipynb`](examples/assembly-line-balancing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/assembly-line-balancing.ipynb) |
-|  | [quadratic assignment](docs/use-cases/quadratic-assignment) | [`quadratic-assignment.ipynb`](examples/quadratic-assignment.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/quadratic-assignment.ipynb) |
-|  | [max-cut](docs/use-cases/max-cut) | [`max-cut.ipynb`](examples/max-cut.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/max-cut.ipynb) |
+| Family | Use case (guide) | Demo | Notebook | |
+| --- | --- | --- | --- | --- |
+| Routing and logistics | [vehicle routing](docs/use-cases/vehicle-routing) (CVRPTW) | [try it](https://app.optimaru.com/demos/vehicle-routing/?lang=en) | [`vehicle-routing.ipynb`](examples/vehicle-routing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb) |
+|  | [pickup and delivery](docs/use-cases/pickup-delivery) (PDPTW) | [try it](https://app.optimaru.com/demos/pickup-delivery/?lang=en) | [`pickup-delivery.ipynb`](examples/pickup-delivery.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/pickup-delivery.ipynb) |
+|  | [order picking](docs/use-cases/order-picking) | [try it](https://app.optimaru.com/demos/order-picking/?lang=en) | [`order-picking.ipynb`](examples/order-picking.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/order-picking.ipynb) |
+|  | [facility location](docs/use-cases/facility-location) | [try it](https://app.optimaru.com/demos/facility-location/?lang=en) | [`facility-location.ipynb`](examples/facility-location.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/facility-location.ipynb) |
+| Scheduling | [employee shifts](docs/use-cases/employee-scheduling) | [try it](https://app.optimaru.com/demos/employee-scheduling/?lang=en) | [`employee-scheduling.ipynb`](examples/employee-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/employee-scheduling.ipynb) |
+|  | [flight crew](docs/use-cases/flight-crew-scheduling) | [try it](https://app.optimaru.com/demos/flight-crew-scheduling/?lang=en) | [`flight-crew-scheduling.ipynb`](examples/flight-crew-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/flight-crew-scheduling.ipynb) |
+|  | [maintenance](docs/use-cases/maintenance-scheduling) | [try it](https://app.optimaru.com/demos/maintenance-scheduling/?lang=en) | [`maintenance-scheduling.ipynb`](examples/maintenance-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/maintenance-scheduling.ipynb) |
+|  | [project jobs](docs/use-cases/project-job-scheduling) (RCPSP) | [try it](https://app.optimaru.com/demos/project-job-scheduling/?lang=en) | [`project-job-scheduling.ipynb`](examples/project-job-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/project-job-scheduling.ipynb) |
+|  | [semiconductor fab](docs/use-cases/semiconductor-scheduling) | [try it](https://app.optimaru.com/demos/semiconductor-scheduling/?lang=en) | [`semiconductor-scheduling.ipynb`](examples/semiconductor-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/semiconductor-scheduling.ipynb) |
+|  | [food packaging](docs/use-cases/food-packaging) | [try it](https://app.optimaru.com/demos/food-packaging/?lang=en) | [`food-packaging.ipynb`](examples/food-packaging.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/food-packaging.ipynb) |
+|  | [task assigning](docs/use-cases/task-assigning) | [try it](https://app.optimaru.com/demos/task-assigning/?lang=en) | [`task-assigning.ipynb`](examples/task-assigning.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/task-assigning.ipynb) |
+|  | [meetings](docs/use-cases/meeting-scheduling) | [try it](https://app.optimaru.com/demos/meeting-scheduling/?lang=en) | [`meeting-scheduling.ipynb`](examples/meeting-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/meeting-scheduling.ipynb) |
+| Timetabling | [school timetabling](docs/use-cases/school-timetabling) | [try it](https://app.optimaru.com/demos/school-timetabling/?lang=en) | [`school-timetabling.ipynb`](examples/school-timetabling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/school-timetabling.ipynb) |
+|  | [conference](docs/use-cases/conference-scheduling) | [try it](https://app.optimaru.com/demos/conference-scheduling/?lang=en) | [`conference-scheduling.ipynb`](examples/conference-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/conference-scheduling.ipynb) |
+|  | [sports league](docs/use-cases/sports-league-scheduling) | [try it](https://app.optimaru.com/demos/sports-league-scheduling/?lang=en) | [`sports-league-scheduling.ipynb`](examples/sports-league-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/sports-league-scheduling.ipynb) |
+|  | [tournament](docs/use-cases/tournament-scheduling) | [try it](https://app.optimaru.com/demos/tournament-scheduling/?lang=en) | [`tournament-scheduling.ipynb`](examples/tournament-scheduling.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/tournament-scheduling.ipynb) |
+| Allocation and packing | [bed allocation](docs/use-cases/bed-allocation) | [try it](https://app.optimaru.com/demos/bed-allocation/?lang=en) | [`bed-allocation.ipynb`](examples/bed-allocation.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bed-allocation.ipynb) |
+|  | [bin packing](docs/use-cases/bin-packing) | [try it](https://app.optimaru.com/demos/bin-packing/?lang=en) | [`bin-packing.ipynb`](examples/bin-packing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/bin-packing.ipynb) |
+|  | [box sizing](docs/use-cases/box-sizing) | [try it](https://app.optimaru.com/demos/box-sizing/?lang=en) | [`box-sizing.ipynb`](examples/box-sizing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/box-sizing.ipynb) |
+|  | [container loading](docs/use-cases/container-loading) (3D) | [try it](https://app.optimaru.com/demos/container-loading/?lang=en) | [`container-loading.ipynb`](examples/container-loading.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/container-loading.ipynb) |
+|  | [knapsack](docs/use-cases/knapsack) | [try it](https://app.optimaru.com/demos/knapsack/?lang=en) | [`knapsack.ipynb`](examples/knapsack.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/knapsack.ipynb) |
+|  | [assembly-line balancing](docs/use-cases/assembly-line-balancing) | [try it](https://app.optimaru.com/demos/assembly-line-balancing/?lang=en) | [`assembly-line-balancing.ipynb`](examples/assembly-line-balancing.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/assembly-line-balancing.ipynb) |
+|  | [quadratic assignment](docs/use-cases/quadratic-assignment) | [try it](https://app.optimaru.com/demos/quadratic-assignment/?lang=en) | [`quadratic-assignment.ipynb`](examples/quadratic-assignment.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/quadratic-assignment.ipynb) |
+|  | [max-cut](docs/use-cases/max-cut) | [try it](https://app.optimaru.com/demos/max-cut/?lang=en) | [`max-cut.ipynb`](examples/max-cut.ipynb) | [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/max-cut.ipynb) |
 
 Every notebook builds a fictional problem, solves it, draws the result and changes the rules. They
 are saved with their outputs, so you can read them on GitHub, or run them in Colab without installing
@@ -332,7 +337,21 @@ each step is, which settings change it and how to add to it.
 
 ## Contributing: add a constraint or a move
 
-Constraints and moves both plug into a use case without touching the engine. Start with
+Contributions are welcome, and the two that fit best are a **constraint** (a cost) and a **move**.
+Both plug into one use case under `optimaru/<use case>/`; the engine in `core/` stays as it is.
+Two draft pull requests show a complete one each, file by file, to copy from:
+
+| Example | What it adds to bin packing |
+| --- | --- |
+| [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) | a constraint that spreads the weight evenly over the bins |
+| [Example of adding a move](https://github.com/optimaru/optimaru/pull/377) | a move that takes two items apart that must not share a bin |
+
+**AI-assisted pull requests are welcome.** optimaru itself is built with heavy use of AI coding agents.
+Point yours at [`AGENTS.md`](AGENTS.md); the same rules and tests apply to every change, whoever wrote it.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says [what goes where](CONTRIBUTING.md#what-goes-where) and the
+rules a cost and a move keep.
+
+To learn it step by step, start with
 [`docs/extending-step-by-step.md`](docs/extending-step-by-step.md): one small program,
 [`examples/extending/tutorial.cpp`](examples/extending/tutorial.cpp), that builds with the engine
 alone and takes a constraint from the easiest way to write it to the fastest, then adds a move:
