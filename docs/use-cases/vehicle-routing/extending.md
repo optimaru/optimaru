@@ -14,7 +14,7 @@ the model and its twenty-two constraints are in the [guide](README.md), the C++ 
 | [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the expected scores in the tests |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The example is `idleTimeCost`: the seconds a vehicle stands at a visit before the visit's time window opens. `vehicle_metrics` reports that time as `waiting_seconds`; this engine has no constraint that prices it. (The Enterprise `waiting_time_cost` does, so do not reuse that name.)
+The example is `idleTimeCost`: the seconds a vehicle stands at a visit before the visit's time window opens. `vehicle_metrics` reports that time as `waiting_seconds`; this engine has no constraint that prices it. (The Enterprise `waiting_time_cost` does, so do not reuse that name.) Steps 2 to 4 were built, and their C++ tests run, on 0.22.0.
 
 ## How a plan is scored
 
@@ -179,7 +179,7 @@ raw = vrp.constraint_costs(plan, picks)
 print(sum(raw["idle_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-This prints about 29,000 seconds of waiting and 5,900 of driving. At weight 0 the same solve leaves 128,694 seconds of waiting and drives 4,923 (0.22.0).
+This prints 29,233 seconds of waiting and 5,951 of driving. At weight 0 the same solve leaves 128,694 seconds of waiting and drives 4,923 (0.22.0).
 
 ## 3. Check it
 
@@ -325,16 +325,13 @@ for label, picked in (("defaults", None), ("with waiting", picks)):
     print(f"{label:14s} {steps / seconds / 1e3:5.1f} k steps/s  {plan.score}")
 ```
 
-On 0.20.0 the defaults run at 116 thousand steps per second on this plan, and at 142 with every window open all day (one thread of an Apple M4 Max). Differences of about 2% are noise.
-
-What the example costs, in thousand steps per second. These are from 0.5.1, which was slower overall, so read the ratios only:
+In thousand steps per second (0.22.0, one thread of an Apple M4 Max with other work running, median of 7 runs):
 
 | Assembly | This plan | Every window open all day |
 | --- | --- | --- |
-| the defaults | 13.1 | 12.8 |
-| + the example at weight 0 | 13.0 | 12.8 |
-| + the example of step 2 at weight 0.1 | 7.0 | 11.3 |
-| + the example of step 4 at weight 0.1 | 6.7 | 12.1 |
+| the defaults | 103 to 108 | 107 to 110 |
+| + the example of step 2 at weight 0.1 | 30 | 54 |
+| + the example of step 4 at weight 0.1 | 29 | 88 |
 
 Compare two rates only when both solves make the same moves, as in the second column, where the constraint is always 0. In the first column the search also finds more to try.
 
