@@ -13,6 +13,7 @@
 #include "mnt/score/constraint/tag_conflict_cost.hpp"
 #include "optimaru/score/levels.hpp"
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace mnt {
 
@@ -80,6 +81,8 @@ void ScoreCalculator::prepare(MaintenanceSchedule& schedule) {
     for (std::int64_t day = schedule.fromDate; day < schedule.toDate; ++day) {
         if (!isWeekend(day)) schedule.startDates.push_back(day);
     }
+    optimaru::require_values_in_range(schedule.jobs, &Job::crewDate, schedule.crewDateCount(),
+                                      "job", "crew_date");
 
     // The endDate table: end for every (duration, startDateIndex).
     schedule.maxDuration = 0;

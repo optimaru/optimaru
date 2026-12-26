@@ -22,6 +22,7 @@
 #include "optimaru/python/constraint_binding.hpp"
 #include "optimaru/python/placement_binding.hpp"
 #include "optimaru/python/score_binding.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 // Constraints a build scores beyond the default assembly (optimaru::python::ConstraintExtension,
 // constraint_binding.hpp). This repository has none: the header exists only in builds that add
@@ -218,6 +219,11 @@ PYBIND11_MODULE(_core, m) {
                         if (assignment.size() != schedule.allocations.size())
                             throw py::value_error(
                                     "assignment length must equal the allocation count");
+                        // prepare() has run (the constructor), and does not run again.
+                        for (std::size_t i = 0; i < assignment.size(); ++i)
+                            optimaru::require_value_in_range(
+                                    assignment[i], schedule.value_count(), "allocation",
+                                    schedule.allocations[i].id, "mode_delay");
                         for (std::size_t i = 0; i < assignment.size(); ++i)
                             schedule.allocations[i].modeDelay = assignment[i];
                     },

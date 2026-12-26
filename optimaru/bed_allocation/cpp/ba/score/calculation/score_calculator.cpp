@@ -18,6 +18,7 @@
 #include "ba/score/constraint/required_patient_equipment_cost.hpp"
 #include "ba/score/constraint/unassigned_stays_cost.hpp"
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace ba {
 
@@ -83,6 +84,8 @@ void ScoreCalculator::prepare(BedPlan& plan) {
     optimaru::require_unique_ids(plan.rooms, "room");
     optimaru::require_unique_ids(plan.beds, "bed");
     optimaru::require_unique_ids(plan.stays, "stay");
+    // The bed count itself is a value: no bed.
+    optimaru::require_values_in_range(plan.stays, &Stay::bed, plan.bedCount() + 1, "stay", "bed");
 
     // Intern every equipment name that appears anywhere (rooms, required,
     // preferred) into a dense id.

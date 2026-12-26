@@ -12,6 +12,7 @@
 #include "pjs/score/constraint/project_delay_cost.hpp"
 #include "pjs/score/constraint/renewable_resource_capacity_cost.hpp"
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace pjs {
 
@@ -81,6 +82,8 @@ void ScoreCalculator::prepare(ProjectJobSchedule& schedule) {
         }
     }
     schedule.maxModeCount = maxModeCount;
+    optimaru::require_values_in_range(schedule.allocations, &Allocation::modeDelay,
+                                      schedule.value_count(), "allocation", "mode_delay");
 
     // Successor lists (inverse of the predecessor lists) + Kahn topological
     // order over the precedence DAG.
