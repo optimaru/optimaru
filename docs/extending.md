@@ -760,8 +760,8 @@ add them. The caller chooses in `config.construction`:
 | `portfolio` | `"off"` | `"off"`: entry 0 only. `"rotate"`: start `i` of `run.parallel_solver_count` uses entry `i mod n`. `"best"`: every start runs every entry and keeps the best score, the earlier entry on ties |
 | `portfolio_seconds` | `0` | `"best"` only: the time all entries of one start may take. `0` is a tenth of `stop.time_limit_seconds`. Entry 0 is never cut by it; the entry running when it ends is stopped, and the rest are skipped |
 
-- **Set a time limit with `"rotate"` and `"best"`.** With a limit of 0 they stop at once and place
-  nothing. With `"off"` a limit of 0 runs the construction to its end.
+- **With a time limit of 0** the construction runs to its end, as with `"off"`. `"best"` then runs the
+  other entries only within `portfolio_seconds`, so set it.
 - **`"best"` repeats for a seed only when every entry finishes** within `portfolio_seconds`.
   `"rotate"` repeats when the construction finishes within the time limit.
 - **The rules of [a construction](#construction-instead-of-search) apply** to each entry: place only

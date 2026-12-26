@@ -37,7 +37,7 @@ list element its best list and position (cheapest insertion).
 At the time limit or a stop request, the rest is placed without a search: in the unassigned list where there is one,
 else at the ends of the lists in turn, or at the first value. Such a start can break hard constraints with no time
 left to repair it, so give a solve the time its construction needs. With a time limit of 0 only the
-construction runs, to its end; use this without a `portfolio`, which would place nothing.
+construction runs, to its end.
 
 - Code: [`core/optimaru/construct/construction.hpp`](../core/optimaru/construct/construction.hpp), with
   `first_fit.hpp` and `cheapest_insertion.hpp` beside it.

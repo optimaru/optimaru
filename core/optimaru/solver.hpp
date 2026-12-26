@@ -220,7 +220,11 @@ public:
                                (config_.construction.prebuilt || nothing_placed(solution));
         if (portfolio) {
             // The construction portfolio (construct/construction_extension.hpp).
-            const std::function<bool()> interrupted = [&stop] { return stop.interrupted(); };
+            // As below, a time limit of 0 means construction only: nothing interrupts it.
+            std::function<bool()> interrupted;
+            if (config_.stop.time_limit.count() > 0) {
+                interrupted = [&stop] { return stop.interrupted(); };
+            }
             run_construction_portfolio(editor, config_, nearby_, construction_,
                                        config_.construction.prebuilt, interrupted);
         } else {

@@ -4069,6 +4069,18 @@ void testConstructionPortfolio() {
     check(solveOnce(rotate) == before && portfolioRuns.empty(),
           "rotate, one start: entry 0, the same solve");
 
+    // A time limit of 0 is construction only, and nothing cuts that short: as with Off.
+    {
+        optimaru::Settings none = config;
+        none.stop.time_limit = std::chrono::milliseconds(0);
+        const auto built = solveOnce(none);
+        for (const auto mode : {optimaru::ConstructionPortfolioMode::Rotate,
+                                optimaru::ConstructionPortfolioMode::Best}) {
+            none.construction.portfolio = mode;
+            check(solveOnce(none) == built, "time limit 0: entry 0 in full");
+        }
+    }
+
     // Rotate over 4 starts: builtin, zero, best, builtin.
     portfolioExtensionCalls = 0;
     portfolioRuns.clear();

@@ -84,7 +84,7 @@ again = bp.solve(changed_problem, constraints=picks)
 disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, reordered=...)
 ```
 
-`by_unit` is keyed by the bin an item left. Add new items at the end of `items` ([why](README.md#starting-from-an-existing-solution)). For a compiled problem the reference is `models.disruption_reference(problem, solved)`.
+`by_unit` is keyed by the bin an item left. For a compiled problem the reference is `models.disruption_reference(problem, solved)`.
 
 ## Parameters and their costs
 
