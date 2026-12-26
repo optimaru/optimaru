@@ -1,31 +1,14 @@
 # optimaru
 
-optimaru plans routes, schedules, timetables and packings. It is a metaheuristic optimization
-engine with 24 ready-made Python models: you describe the problem in Python or JSON, pick and weigh
-the constraints, and the search returns a good plan within the time you give it. The Python wheel
-includes the precompiled solver, which is written in header-only C++.
+optimaru plans routes, schedules, timetables and packings. It is an optimization engine with 24
+ready-made Python models. You describe the problem in Python or JSON and weigh the constraints; the
+search returns a good plan within the time you give it.
 
 <img alt="Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds" src="assets/vehicle-routing-routes.png" width="560">
 
-*50 customers in four delivery slots, five trucks, solved in 5 seconds: the route map of the
+*50 customers in four delivery slots, five trucks, solved in 5 seconds: the
 [vehicle-routing notebook](../examples/vehicle-routing.ipynb)
 ([open in Colab](https://colab.research.google.com/github/optimaru/optimaru/blob/main/examples/vehicle-routing.ipynb)).*
-
-**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
-mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
-single-threaded, seed 0; the OR-Tools Routing solver gets 6.19% at the same budget
-([vehicle-routing benchmark](../benchmarks/vehicle-routing/README.md);
-measured 2026-12-17, every other use case in [`benchmarks/`](../benchmarks/README.md)).
-
-| Family | Use cases |
-| --- | --- |
-| Routing and logistics | [vehicle routing](use-cases/vehicle-routing/README.md) (CVRPTW), [pickup and delivery](use-cases/pickup-delivery/README.md) (PDPTW), [order picking](use-cases/order-picking/README.md), [facility location](use-cases/facility-location/README.md) |
-| Scheduling | [employee shifts](use-cases/employee-scheduling/README.md), [flight crew](use-cases/flight-crew-scheduling/README.md), [maintenance](use-cases/maintenance-scheduling/README.md), [project jobs](use-cases/project-job-scheduling/README.md) (RCPSP), [semiconductor fab](use-cases/semiconductor-scheduling/README.md), [food packaging](use-cases/food-packaging/README.md), [task assigning](use-cases/task-assigning/README.md), [meetings](use-cases/meeting-scheduling/README.md) |
-| Timetabling | [school timetabling](use-cases/school-timetabling/README.md), [conference](use-cases/conference-scheduling/README.md), [sports league](use-cases/sports-league-scheduling/README.md), [tournament](use-cases/tournament-scheduling/README.md) |
-| Allocation and packing | [bed allocation](use-cases/bed-allocation/README.md), [bin packing](use-cases/bin-packing/README.md), [box sizing](use-cases/box-sizing/README.md), [container loading](use-cases/container-loading/README.md) (3D), [knapsack](use-cases/knapsack/README.md), [assembly-line balancing](use-cases/assembly-line-balancing/README.md), [quadratic assignment](use-cases/quadratic-assignment/README.md), [max-cut](use-cases/max-cut/README.md) |
-
-Every use case has a [notebook](../examples) that opens
-in Colab.
 
 ## Quick start
 
@@ -33,11 +16,9 @@ in Colab.
 pip install optimaru
 ```
 
-Each use case has a subpackage, such as `optimaru.vehicle_routing` and
-`optimaru.school_timetabling`. Prebuilt wheels are available for Linux, macOS and
-Windows (Python 3.11+). No C++ toolchain is needed.
+Wheels for Python 3.11+ on Linux, macOS and Windows include the compiled C++ solver.
 
-Give one truck three deliveries with time windows. The example uses a two-second solve budget.
+One truck, three deliveries with time windows, two seconds to solve:
 
 ```python
 from optimaru import vehicle_routing as vrp
@@ -61,7 +42,7 @@ solution = vrp.solve(problem, time_limit_seconds=2)     # default constraints
 print(solution.score, {vehicle: [stop.visit_id for stop in route] for vehicle, route in solution.routes.items()})
 # 0hard/0medium/-966soft {'V1': ['C0', 'C1', 'C2']}
 
-# Pick and reweight constraints; the solver does not change.
+# Pick and reweight constraints. Only the listed ones are scored.
 solution = vrp.solve(problem, time_limit_seconds=2, constraints=[
     VehicleCapacityCost(),
     MaxEndTimeCost(),
@@ -71,39 +52,42 @@ solution = vrp.solve(problem, time_limit_seconds=2, constraints=[
 print(solution.score)                   # 0hard/0medium/-9660soft
 ```
 
-Every use case works this way: build its model (a pydantic model, so it is JSON too), call
-`solve(model, time_limit_seconds=...)`, read the solution that comes back.
+Every use case works this way: build its pydantic model, call `solve(model, time_limit_seconds=...)`,
+read the solution that comes back. Every constraint takes the same settings: `weight`, `level`
+(`"hard"`, `"medium"`, `"soft"`), `exponent`, `offset` and `clip`. `constraint_info()` lists a use
+case's constraints and their defaults.
 
-Every constraint accepts five common settings: `weight`, `level` (`"hard"`,
-`"medium"`, `"soft"`), `exponent`, `offset` and `clip`. You can include a constraint
-more than once. Each use case's `constraint_info()` function lists its constraints and
-their defaults. See the [use-case guides](use-cases/README.md) and the
-[notebooks](https://github.com/optimaru/optimaru/tree/main/examples).
+## Use cases
+
+| Family | Use cases |
+| --- | --- |
+| Routing and logistics | [vehicle routing](use-cases/vehicle-routing/README.md) (CVRPTW), [pickup and delivery](use-cases/pickup-delivery/README.md) (PDPTW), [order picking](use-cases/order-picking/README.md), [facility location](use-cases/facility-location/README.md) |
+| Scheduling | [employee shifts](use-cases/employee-scheduling/README.md), [flight crew](use-cases/flight-crew-scheduling/README.md), [maintenance](use-cases/maintenance-scheduling/README.md), [project jobs](use-cases/project-job-scheduling/README.md) (RCPSP), [semiconductor fab](use-cases/semiconductor-scheduling/README.md), [food packaging](use-cases/food-packaging/README.md), [task assigning](use-cases/task-assigning/README.md), [meetings](use-cases/meeting-scheduling/README.md) |
+| Timetabling | [school timetabling](use-cases/school-timetabling/README.md), [conference](use-cases/conference-scheduling/README.md), [sports league](use-cases/sports-league-scheduling/README.md), [tournament](use-cases/tournament-scheduling/README.md) |
+| Allocation and packing | [bed allocation](use-cases/bed-allocation/README.md), [bin packing](use-cases/bin-packing/README.md), [box sizing](use-cases/box-sizing/README.md), [container loading](use-cases/container-loading/README.md) (3D), [knapsack](use-cases/knapsack/README.md), [assembly-line balancing](use-cases/assembly-line-balancing/README.md), [quadratic assignment](use-cases/quadratic-assignment/README.md), [max-cut](use-cases/max-cut/README.md) |
+
+Each has a [notebook](../examples) that opens in Colab.
+
+**Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
+mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.19% at the same budget
+([details](../benchmarks/vehicle-routing/README.md), measured 2026-12-17;
+[every other use case](../benchmarks/README.md)).
 
 ## Where to go next
 
-- **[Use cases](use-cases/README.md)**: the 24 models, the constraint contract
-  they share (names, levels, the `weight` / `level` / `exponent` / `offset` /
-  `clip` settings), and one guide per use case.
-- **[API reference](reference/vehicle-routing.md)**: generated from the package
-  sources and the stubs of the compiled extensions, one page per use case.
-- **[How a solve runs, in the code](how-it-solves.md)**: a walkthrough of the search loop, with the
-  source file and settings for each step, plus instructions for extending the loop.
-- **[Moves of your own in C++](move-libraries.md)**: one C++ file with a move for your problem,
-  compiled and loaded into the installed package.
-- **[Extending a use case](extending.md)**: adding a constraint (a hard, medium
-  or soft cost) or a move, step by step. Every use case has a worked example
-  of its own, "Adding a constraint" under its name. Contributors start with
-  [CONTRIBUTING.md](https://github.com/optimaru/optimaru/blob/main/CONTRIBUTING.md).
-- **[Using optimaru from an AI assistant](ai-assistants.md)**: the MCP server
-  (`pip install "optimaru[mcp]"`, `python -m optimaru.mcp`) and the site's `llms.txt` /
-  `llms-full.txt`.
-- **[Coming from another solver](coming-from-another-solver.md)**: for people who model with a
-  local-search constraint solver or a MIP/CP modeling tool: their concepts mapped to optimaru's
-  names, and how to port a model and a constraint.
-- **[Changelog](changelog.md)**.
+| I want to | Page |
+| --- | --- |
+| know what every use case shares: solving, constraints, the API | [Use cases](use-cases/README.md) |
+| look up a function or a field | [API reference](reference/vehicle-routing.md), one page per use case |
+| solve a problem that no use case covers | [Modeling your own problem in Python](modeling.md) |
+| map another solver's concepts | [Coming from another solver](coming-from-another-solver.md) |
+| solve from an AI assistant | [Using optimaru from an AI assistant](ai-assistants.md) |
+| understand the search | [How a solve runs, in the code](how-it-solves.md) |
+| add a move to the installed package | [Moves of your own in C++](move-libraries.md) |
+| add a constraint or a move to a use case | [Extending a use case](extending.md), then [CONTRIBUTING.md](https://github.com/optimaru/optimaru/blob/main/CONTRIBUTING.md) |
+| see what changed | [Changelog](changelog.md) |
 
-The source, the benchmarks against OR-Tools and the notebooks are on
-[GitHub](https://github.com/optimaru/optimaru). Questions and ideas go to
-[GitHub Discussions](https://github.com/optimaru/optimaru/discussions), bugs to the
+The source is on [GitHub](https://github.com/optimaru/optimaru). Ask in the
+[discussions](https://github.com/optimaru/optimaru/discussions), report bugs in the
 [issues](https://github.com/optimaru/optimaru/issues).

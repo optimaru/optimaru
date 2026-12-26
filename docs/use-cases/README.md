@@ -410,8 +410,9 @@ component). Python reads them from `<package>.constraint_info()`, one
 `ConstraintInfo` row per constraint with the fields `name`, `default_level`,
 `default_weight`, `level_flippable`, `reward` and `default_enabled`.
 
-- `list_constraints()` lists the default set. Employee-scheduling lists all 30
-  constraints its factory accepts; its defaults are the `default_enabled` rows.
+- `list_constraints()` lists the names of a use case's constraints, on or off by
+  default, without `disruption_cost`. The ones on by default are the
+  `default_enabled` rows of `constraint_info()`.
 - `constraint_costs(solution, constraints=None)` reports every selected
   constraint's raw costs as `{key: {costs, weight, exponent, offset, clip,
   global, level, reward, level_flippable, name, label, default_weight,
