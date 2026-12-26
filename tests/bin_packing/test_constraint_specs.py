@@ -16,17 +16,24 @@ from optimaru.bin_packing.constraints import (
     ColorConflictCost,
     ItemConflictCost,
     Level,
+    LoadBalanceCost,
     UsedBinsCost,
     bin_capacity_cost,
     color_conflict_cost,
     get_constraints,
     item_conflict_cost,
+    load_balance_cost,
     score,
     used_bins_cost,
 )
 
-NAMES = ["bin_capacity_cost", "color_conflict_cost", "item_conflict_cost", "used_bins_cost"]
-PER_BIN = {"bin_capacity_cost", "color_conflict_cost", "item_conflict_cost"}  # one raw cost per bin
+NAMES = ["bin_capacity_cost", "color_conflict_cost", "item_conflict_cost", "load_balance_cost", "used_bins_cost"]
+PER_BIN = {
+    "bin_capacity_cost",
+    "color_conflict_cost",
+    "item_conflict_cost",
+    "load_balance_cost",
+}  # one raw cost per bin
 
 
 def build_problem() -> bp.BinPackingProblem:
@@ -72,7 +79,13 @@ def test_list_constraints_matches_the_spec_names():
 
 def test_get_constraints_defaults_to_the_full_set():
     assert [spec.name for spec in get_constraints()] == bp.list_constraints()
-    assert get_constraints() == [bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost]
+    assert get_constraints() == [
+        bin_capacity_cost,
+        color_conflict_cost,
+        item_conflict_cost,
+        load_balance_cost,
+        used_bins_cost,
+    ]
 
 
 def test_default_solve_equals_explicit_default_constraints():
@@ -121,7 +134,7 @@ def test_calculate_score_with_constraints_stores_the_score():
 
 def test_module_level_instances_keep_every_default():
     """Module-level instances must keep the defaults (weight=None, level=None, exponent=1)."""
-    for spec in (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost):
+    for spec in (bin_capacity_cost, color_conflict_cost, item_conflict_cost, load_balance_cost, used_bins_cost):
         assert (spec.weight, spec.level, spec.exponent) == (None, None, 1.0)
     assert [spec.name for spec in get_constraints()] == NAMES
 
@@ -148,6 +161,7 @@ def test_constraint_info_reports_the_cpp_defaults():
         ("hard", 1.0, True, False, True),
         ("hard", 1.0, True, False, True),
         ("hard", 1.0, True, False, True),
+        ("soft", 0.0, True, False, False),
         ("soft", 1.0, True, False, True),
     ]
 
@@ -172,7 +186,7 @@ def test_constraint_info_matches_the_raw_cost_metadata():
 
 
 def test_constraint_costs_shapes():
-    """Three per-bin constraints (one entry per bin 0..n-1) and the global bin count."""
+    """Four per-bin constraints (one entry per bin 0..n-1) and the global bin count."""
     problem = build_problem()
     problem.set_assignment([0, 0, 1, 1, 4])
     raw = bp.constraint_costs(problem)
@@ -188,11 +202,12 @@ def test_constraint_costs_shapes():
 
 
 def test_weight_none_means_the_component_default():
-    """weight=None scores exactly like the explicit default weights (1 each)."""
+    """weight=None scores exactly like the explicit default weights (load balance 0, the others 1)."""
     explicit = [
         BinCapacityCost(weight=1),
         ColorConflictCost(weight=1),
         ItemConflictCost(weight=1),
+        LoadBalanceCost(weight=0),
         UsedBinsCost(weight=1),
     ]
     problem = _solved()
@@ -244,7 +259,7 @@ def test_score_matches_the_engine_for_arbitrary_specs(specs):
 def test_python_score_equals_cpp_calculate_score_for_random_specs():
     """For random assignments and random specs (exponents included): Python == C++."""
     rng = random.Random(3)
-    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
+    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, LoadBalanceCost, UsedBinsCost)
     for _ in range(60):
         problem = build_problem()
         problem.set_assignment([rng.randrange(problem.item_count()) for _ in range(problem.item_count())])
@@ -344,12 +359,24 @@ def _engine(picks):
 REPEAT = [UsedBinsCost(), UsedBinsCost(weight=100, offset=1)]
 
 
+def test_load_balance_is_opt_in_and_scores_once_it_has_a_weight():
+    """3 short of the share on bin 1: nothing at the default weight 0, 2 x 3 on soft at weight 2."""
+    assert _engine([load_balance_cost]) == (0, 0.0)
+    assert _engine([LoadBalanceCost(weight=2)]) == (0, -6.0)
+    assert _engine([LoadBalanceCost(weight=2, level="hard")]) == (-6, 0.0)
+    assert _engine([*get_constraints(), LoadBalanceCost(weight=2)]) == (-5, -8.0)
+    raw = bp.constraint_costs(_hand())
+    assert score(raw, [LoadBalanceCost(weight=2)]) == (0, -6.0)
+
+
 def test_the_hand_instance():
     raw = bp.constraint_costs(_hand())
     assert {name: entry["costs"] for name, entry in raw.items()} == {
         "bin_capacity_cost": [3, 0, 0, 0, 0],
         "color_conflict_cost": [1, 0, 0, 0, 0],
         "item_conflict_cost": [0, 1, 0, 0, 0],
+        # 20 of weight fits 2 bins of 10, so the even share is 10; bin 1 carries 7.
+        "load_balance_cost": [0, 3, 0, 0, 0],
         "used_bins_cost": [2],
     }
     assert score(raw) == _engine(None) == (-5, -2.0)
@@ -470,7 +497,7 @@ def test_python_score_equals_cpp_calculate_score_for_random_repeats_and_offsets(
     both paths with the same message, naming its first such pick; moved to soft, the same
     picks score alike."""
     rng = random.Random(11)
-    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, UsedBinsCost)
+    classes = (BinCapacityCost, ColorConflictCost, ItemConflictCost, LoadBalanceCost, UsedBinsCost)
     default_level = {row.name: row.default_level for row in bp.constraint_info()}
     refused_lists = 0
     for _ in range(60):
@@ -543,8 +570,9 @@ def _random_problem(seed: int, items: int = 30) -> bp.BinPackingProblem:
             ItemConflictCost(level=Level.SOFT, weight=2, offset=-1),
             UsedBinsCost(level="hard", offset=8),
         ],
+        [*get_constraints(), LoadBalanceCost(weight=2), LoadBalanceCost(weight=0.5, exponent=2, offset=1)],
     ],
-    ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels"],
+    ids=["repeat", "repeat-and-offsets", "repeats-on-other-levels", "load-balance"],
 )
 def test_full_assert_solves_with_repeats_and_offsets(picks):
     """ScoreChecks::Full re-checks the incremental score against a full recompute after every move."""

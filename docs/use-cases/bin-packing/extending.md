@@ -3,7 +3,7 @@
 Add a constraint to bin packing in six steps, from a change in Python to one that every solve uses by default.
 Each step is complete by itself: stop at the first one that does what you need.
 The engine's contracts are in [Extending a use case](../../extending.md);
-the model and its four constraints are in the [guide](README.md).
+the model and its five constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |

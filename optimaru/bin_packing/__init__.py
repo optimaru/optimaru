@@ -110,7 +110,7 @@ def solve(
 
     ``constraints`` picks the cost function directly (see `optimaru.bin_packing.constraints`).
     Only the listed constraints are scored, a name picked several times once per pick;
-    None uses all four default constraints at their default weights::
+    None uses all five default constraints at their default weights::
 
         from optimaru.bin_packing.constraints import get_constraints
         bp.solve(problem, constraints=get_constraints())

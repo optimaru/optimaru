@@ -10,6 +10,7 @@
 #include "bp/score/constraint/bin_capacity_cost.hpp"
 #include "bp/score/constraint/color_conflict_cost.hpp"
 #include "bp/score/constraint/item_conflict_cost.hpp"
+#include "bp/score/constraint/load_balance_cost.hpp"
 #include "bp/score/constraint/used_bins_cost.hpp"
 
 namespace bp {
@@ -28,6 +29,8 @@ static_assert(kBinCapacityWeight == BinCapacityCost::kDefaultWeight &&
                       kItemConflictWeight == ItemConflictCost::kDefaultWeight &&
                       kUsedBinsWeight == UsedBinsCost::kDefaultWeight,
               "the full recompute assumes integral default weights");
+static_assert(LoadBalanceCost::kDefaultWeight == 0.0,
+              "loadBalanceCost is on by default: weigh raw.loadBalance in score()");
 
 }  // namespace
 
@@ -142,10 +145,18 @@ RawCosts ScoreCalculator::rawCosts(BinPackingProblem& problem) {
         if (binA >= 0 && binA == problem.items[b].bin) ++conflicts;
     }
 
+    // soft 5: loadBalanceCost — what a bin in use is short of the even share.
+    const std::int64_t share = LoadBalanceCost::evenShare(problem);
+    std::int64_t belowShare = 0;
+    for (int b = 0; b < n; ++b) {
+        if (count[b] > 0 && load[b] < share) belowShare += share - load[b];
+    }
+
     RawCosts raw;
     raw.binCapacity = overCapacity;
     raw.colorConflict = colorExcess;
     raw.itemConflict = conflicts;
+    raw.loadBalance = belowShare;
     raw.usedBins = usedBins;
     return raw;
 }

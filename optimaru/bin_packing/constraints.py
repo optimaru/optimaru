@@ -1,6 +1,6 @@
 """Constraint assembly specs — an API for picking the cost function declaratively.
 
-The default path (`bp.solve(problem)`) enables all four constraints at their default
+The default path (`bp.solve(problem)`) enables all five constraints at their default
 weights. This module is the alternative path next to it: pick constraints, change
 weights, change levels, shape the cost, and pass the list to
 `solve(problem, constraints=...)`.
@@ -22,13 +22,14 @@ is ``BinCapacityCost()``, and so on.)
 Every spec takes five knobs:
 
 - ``weight``   linear multiplier on the constraint cost. ``None`` = the component
-               default (1 for every bin-packing constraint). The problem carries no
+               default (1 for every bin-packing constraint but the
+               opt-in LoadBalanceCost, which is 0). The problem carries no
                weights; ``bp.constraint_info()`` reports the defaults.
 - ``level``    ``None`` = the default level, otherwise ``Level.HARD`` or
                ``Level.SOFT`` (or the names ``"hard"`` and ``"soft"``). This use
                case has no medium level: ``level="medium"`` raises ValueError.
 - ``exponent`` sign-preserving power shaping: ``weight * sign(c) * |c| ** exponent``.
-               Applied per BIN for the three per-bin constraints, and on the bin
+               Applied per BIN for the four per-bin constraints, and on the bin
                count for UsedBinsCost.
 - ``offset``   (keyword) shifts that shaping, at the same granularity; 0.0 = none.
 - ``clip``     (keyword) ``True`` (the default) counts only what lies beyond the
@@ -65,6 +66,7 @@ from .._constraint import enterprise_constraints as _enterprise_constraints
 from ._constraints.bin_capacity_cost import BinCapacityCost
 from ._constraints.color_conflict_cost import ColorConflictCost
 from ._constraints.item_conflict_cost import ItemConflictCost
+from ._constraints.load_balance_cost import LoadBalanceCost
 from ._constraints.used_bins_cost import UsedBinsCost
 from ._constraints.disruption_cost import DisruptionCost
 from ._constraints.bin_load_balance_cost import BinLoadBalanceCost
@@ -92,6 +94,7 @@ __all__ = [
     "ItemConflictCost",
     "ItemGroupSplitCost",
     "Level",
+    "LoadBalanceCost",
     "MaxDistinctClassesPerBinCost",
     "MaxItemsPerBinCost",
     "MinBinFillCost",
@@ -109,6 +112,7 @@ __all__ = [
     "get_constraints",
     "item_conflict_cost",
     "item_group_split_cost",
+    "load_balance_cost",
     "max_distinct_classes_per_bin_cost",
     "max_items_per_bin_cost",
     "min_bin_fill_cost",
@@ -122,13 +126,14 @@ __all__ = [
 bin_capacity_cost = BinCapacityCost()
 color_conflict_cost = ColorConflictCost()
 item_conflict_cost = ItemConflictCost()
+load_balance_cost = LoadBalanceCost()
 used_bins_cost = UsedBinsCost()
 
 #: Not a default: pick it with a reference plan, ``DisruptionCost(reference=...)``.
 disruption_cost = DisruptionCost()
 
 # The default set, in list_constraints() order.
-_DEFAULTS = (bin_capacity_cost, color_conflict_cost, item_conflict_cost, used_bins_cost)
+_DEFAULTS = (bin_capacity_cost, color_conflict_cost, item_conflict_cost, load_balance_cost, used_bins_cost)
 
 
 # ---------------------------------------------------------------------------
@@ -160,7 +165,7 @@ def enterprise_constraints() -> list[Constraint]:
 
 
 def get_constraints(constraints: list[Constraint] | None = None) -> list[Constraint]:
-    """Return the cost function. Without arguments, all four default constraints.
+    """Return the cost function. Without arguments, all five default constraints.
 
     When `constraints` is given, that list is used as-is — only the listed
     constraints are scored::

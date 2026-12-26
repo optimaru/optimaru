@@ -387,7 +387,7 @@ void verifyConstraintTotals() {
     check(std::fabs(-hard - static_cast<double>(score.hard)) < 1e-9 &&
                   std::fabs(-soft - score.soft) < 1e-9,
           "per-constraint totals sum to the reported score");
-    check(calculator.constraint_totals().size() == 4, "one total per assembled component");
+    check(calculator.constraint_totals().size() == 5, "one total per assembled component");
     std::printf("\n");
 }
 
@@ -499,6 +499,14 @@ void verifyRawCostsByHand() {
           "usedBinsCost: 2 bins -> [2]");
     check(rawCosts(fourItems({-1, -1, -1, -1}), "usedBinsCost") == std::vector<double>{0},
           "usedBinsCost: nothing assigned -> [0]");
+    // loadBalanceCost: 20 of weight on capacity 10 fits 2 bins at best, so the
+    // even share is 10.
+    check(rawCosts(fourItems({0, 0, 1, 1}), "loadBalanceCost") == std::vector<double>{0, 5, 0, 0},
+          "loadBalanceCost: {C3,D2} is 5 short of the share -> [0, 5, 0, 0]");
+    check(rawCosts(fourItems({0, 1, 2, 2}), "loadBalanceCost") == std::vector<double>{2, 3, 5, 0},
+          "loadBalanceCost: {A8} {B7} {C3,D2} -> [2, 3, 5, 0], the empty bin costs 0");
+    check(rawCosts(fourItems({0, 1, 1, 0}), "loadBalanceCost") == std::vector<double>{0, 0, 0, 0},
+          "loadBalanceCost: both bins carry 10 -> [0, 0, 0, 0]");
     {
         BinPackingProblem p;
         p.binCapacity = 20;
@@ -554,14 +562,17 @@ bool rowIs(const optimaru::ConstraintInfo& row, const char* name, optimaru::Leve
 void verifyCatalog() {
     std::printf("== (i) catalog and guards ==\n");
     const auto rows = defaultConstraints().info();
-    check(rows.size() == 4 &&
+    check(rows.size() == 5 &&
                   rowIs<BinCapacityCost>(rows[0], "binCapacityCost", optimaru::Level::Hard, 1.0,
                                          false) &&
                   rowIs<ColorConflictCost>(rows[1], "colorConflictCost", optimaru::Level::Hard, 1.0,
                                            false) &&
                   rowIs<ItemConflictCost>(rows[2], "itemConflictCost", optimaru::Level::Hard, 1.0,
                                           false) &&
-                  rowIs<UsedBinsCost>(rows[3], "usedBinsCost", optimaru::Level::Soft, 1.0, true),
+                  rows[3].name == "loadBalanceCost" &&
+                  rows[3].default_level == optimaru::Level::Soft && rows[3].default_weight == 0.0 &&
+                  !rows[3].default_enabled &&
+                  rowIs<UsedBinsCost>(rows[4], "usedBinsCost", optimaru::Level::Soft, 1.0, true),
           "info(): capacity/colour/conflict hard 1, usedBins soft 1 (global); all flippable, "
           "no reward, all default-enabled");
     check(!throwsInvalid([] { defaultConstraints().soft("binCapacityCost"); }) &&

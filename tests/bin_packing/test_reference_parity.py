@@ -26,6 +26,7 @@ from optimaru.bin_packing.constraints import (
     BinCapacityCost,
     ColorConflictCost,
     ItemConflictCost,
+    LoadBalanceCost,
     UsedBinsCost,
     score,
 )
@@ -38,6 +39,7 @@ SPEC_OF = {
     "bin_capacity": BinCapacityCost,
     "color_compatibility": ColorConflictCost,
     "item_conflicts": ItemConflictCost,
+    "load_balance": LoadBalanceCost,
     "minimize_bins": UsedBinsCost,
 }
 
@@ -169,7 +171,7 @@ def test_exponent_one_scores_equal_for_any_selection():
     for _ in range(100):
         problem = _random_instance(rng)
         data = _with_bins(problem, _random_bins(len(problem["items"]), rng, 0.1))
-        picked = rng.sample(list(SPEC_OF), rng.randrange(1, 5))
+        picked = rng.sample(list(SPEC_OF), rng.randrange(1, len(SPEC_OF) + 1))
         picks = [(name, rng.choice([None, 0, 1, 2, 5]), rng.choice([None, True, False])) for name in picked]
         expected = ref.score(ref.constraint_costs(Model.model_validate(data).model_dump()), [(*p, 1.0) for p in picks])
         levels = {None: None, True: "hard", False: "soft"}

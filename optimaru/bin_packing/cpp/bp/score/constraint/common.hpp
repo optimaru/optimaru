@@ -15,7 +15,7 @@ namespace bp {
 // ---------------------------------------------------------------------------
 // Plugin-style constraint components
 // ---------------------------------------------------------------------------
-// The four bin-packing constraints, one small component each on the engine's
+// The five bin-packing constraints, one small component each on the engine's
 // DecomposedObjective. Every solve searches on an assembly of them: the
 // default one (constraints.hpp) or the caller's.
 //
