@@ -1,125 +1,105 @@
 # optimaru.maintenance_scheduling (Python)
 
-The pybind11 package of the maintenance-scheduling use case (`optimaru/maintenance_scheduling/cpp`).
-For the detailed domain/constraint description see [`../README.md`](README.md).
+How to call the maintenance scheduling solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-## Install and test
-
-```sh
-OPTIMARU_USE_CASES=maintenance_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/maintenance_scheduling
-```
-
-## Usage
+## Solve a model
 
 ```python
+from datetime import date
+
 from optimaru import maintenance_scheduling as mnt
+from optimaru.maintenance_scheduling.models import CrewModel, JobModel, MaintenanceScheduleModel
 
-schedule = mnt.generate_demo_data("SMALL")  # the demo instance
-mnt.solve(schedule, time_limit_seconds=10.0, random_seed=42)
-print(schedule.score, schedule.score.is_feasible())
-
-for i, job in enumerate(schedule.jobs):
-    crew = schedule.crews[schedule.crew_index_of(job.crew_date)]
-    print(job.name, crew.name, schedule.job_start_date(i), schedule.job_end_date(i))
+problem = MaintenanceScheduleModel(
+    from_date=date(2026, 1, 5), to_date=date(2026, 2, 2),
+    crews=[CrewModel(id="C1", name="North crew"), CrewModel(id="C2", name="South crew")],
+    jobs=[
+        JobModel(id="J1", name="Bridge", duration_in_days=5, ideal_end_date=date(2026, 1, 17), tags=["Downtown"]),
+        JobModel(id="J2", name="Tunnel", duration_in_days=3, max_end_date=date(2026, 1, 24), tags=["Downtown"]),
+    ],
+)
+solved = mnt.solve(problem, time_limit_seconds=1.0, random_seed=42)      # a new model
+print(solved.score_hard, solved.score_soft)
+for job in solved.jobs:
+    print(job.name, job.crew_id, job.start_date, job.end_date)           # end_date is exclusive
 ```
 
-Score, at the default weights:
+At the default weights:
 
-- hard = -(`min_start_date_cost` + `max_end_date_cost` + `crew_conflict_cost`), each x1
-- soft = -(`before_ideal_end_date_cost` x1 + `after_ideal_end_date_cost` x1,000,000 +
-  `tag_conflict_cost` x1,000)
+- **hard** = `-(min_start_date_cost + max_end_date_cost + crew_conflict_cost)`. 0 means every rule holds.
+- **soft** = `-(before_ideal_end_date_cost + 1,000,000 x after_ideal_end_date_cost + 1,000 x tag_conflict_cost)`.
 
-The constraint names carry a `_cost` suffix (`crew_conflict_cost`, ...), which keeps them
-apart from the job fields `min_start_date` / `max_end_date`. Pick, re-weight or flip constraints with `optimaru.maintenance_scheduling.constraints`, and read
-the defaults with `mnt.constraint_info()`. Each spec takes `(weight=None, level=None,
-exponent=1.0)` and the keyword-only `offset=0.0` / `clip=True`, and a constraint may be
-picked several times, each pick with its own knobs. `level` is `"hard"` or `"soft"`
-(`Level.HARD` / `Level.SOFT`); the domain has no medium level, so `level="medium"` raises
-`ValueError`:
+## Choose and weigh constraints
 
 ```python
 from optimaru.maintenance_scheduling.constraints import TagConflictCost, get_constraints, score
 
-mnt.constraint_info()
-# [ConstraintInfo(name='min_start_date_cost', default_level='hard', default_weight=1.0,
-#                 level_flippable=True, reward=False, default_enabled=True), ...]
-mnt.solve(schedule, time_limit_seconds=1.0, constraints=[
-    *(spec for spec in get_constraints() if spec.name != "tag_conflict_cost"),
-    TagConflictCost(weight=10_000),
-])                                        # tag conflicts x10
-raw = mnt.constraint_costs(schedule)      # raw costs, re-priced in pure Python:
-score(raw), score(raw, [TagConflictCost(exponent=2.0)])
-# offset / clip shift the shaping (clip=True: only the tag-conflict days beyond 10 count).
-score(raw, [TagConflictCost(), TagConflictCost(weight=100, exponent=2, offset=10)])
+mnt.constraint_info()      # every constraint with its default level and weight
+picks = [TagConflictCost(weight=10_000) if spec.name == "tag_conflict_cost" else spec for spec in get_constraints()]
+solved = mnt.solve(problem, time_limit_seconds=1.0, constraints=picks)
+
+raw = mnt.constraint_costs(solved.to_core())    # {name: {"costs": [...], "weight": ..., "level": ..., ...}}
+score(raw)                                      # the score of those costs, without solving
+score(raw, [TagConflictCost(), TagConflictCost(weight=100, exponent=2, offset=10)])   # ... with other picks
 ```
 
-`clip=False` shapes `x - offset` on every (start date, crew) cell, an empty one included
-(per cell, not over the sum), so it is refused on hard, where hard 0 must mean no
-violation: `ValueError: constraint 'min_start_date_cost': clip=False with a non-zero offset
-cannot be hard, because hard 0 must mean no violation; use clip=True (a threshold) or
-another level`. On soft it is allowed.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
 
-Dates are epoch day integers (days since 1970-01-01). To work with `datetime.date`,
-use the pydantic mirror:
+## Solver settings
+
+`mnt.SolverConfig` holds every setting of the engine; [`_core.pyi`](../../../optimaru/maintenance_scheduling/_core.pyi) lists them. Pass it as `config=`:
 
 ```python
-from optimaru.maintenance_scheduling.models import MaintenanceScheduleModel
-
-model = MaintenanceScheduleModel.from_core(schedule)  # engine -> pydantic
-schedule2 = model.to_core()  # pydantic -> engine
-json_text = model.model_dump_json()
+config = mnt.SolverConfig()
+config.stop.step_limit = 2_000_000      # repeatable with a seed; 0 = no step limit
+config.run.random_seed = 42
+solved = mnt.solve(problem, config=config)
 ```
 
-Every crew and every job has an id of its own: the mirror names a job's crew by id
-(`JobModel.crew_id`), so a schedule with two crews or two jobs of one id is refused with
-`ValueError` by every solve and score.
+Without a time limit or a step limit a solve takes 30 seconds.
 
-Type stubs are in `optimaru/maintenance_scheduling/_core.pyi`; the high-level entry point is
-`maintenance_scheduling.solve()` (config/time_limit/seed/
-stop_at_first_feasible/on_new_best).
+## The engine object
+
+`to_core()` gives the compiled schedule, which `solve` solves in place. Its dates are days since 1970-01-01:
+
+```python
+schedule = problem.to_core()                     # or mnt.generate_demo_data("SMALL") / ("LARGE")
+mnt.solve(schedule, time_limit_seconds=1.0, random_seed=42)
+print(schedule.score, schedule.assignment())     # crew_date per job
+for i, job in enumerate(schedule.jobs):
+    print(job.name, schedule.crew_index_of(job.crew_date), schedule.job_start_date(i), schedule.job_end_date(i))
+MaintenanceScheduleModel.from_core(schedule)     # back to a model
+```
+
+`schedule.jobs` returns copies: write a plan with `schedule.set_assignment([...])`. `mnt.plus_business_days(start, days)` gives an end date.
 
 ## JSON in, JSON out
-
-`solve_request` takes a pydantic request, `models.MaintenanceScheduleRequest`: the problem model as
-`model_input`, with the settings of the solve under the names of `solve`'s keywords
-(`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"perturbation": {"min_ruin_fraction": 0.05}}`). It
-returns the solved `MaintenanceScheduleModel`, as `solve(model, ...)` does, and leaves the request
-unchanged. `constraints=` is the selection `solve` takes.
 
 ```python
 from optimaru.maintenance_scheduling import solve_request
 from optimaru.maintenance_scheduling.models import MaintenanceScheduleRequest
 
-request = MaintenanceScheduleRequest.model_validate_json(text)  # or MaintenanceScheduleRequest(model_input=model, time_limit_seconds=5.0)
-solved = solve_request(request)
+request = MaintenanceScheduleRequest.model_validate_json(text)   # or MaintenanceScheduleRequest(model_input=problem, time_limit_seconds=5.0)
+solved = solve_request(request)                                  # a solved MaintenanceScheduleModel
 ```
+
+[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
 
 ## Replanning
 
-To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
-the earlier plan as its reference (in no default set; see the constraint table and
-[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
 
 ```python
-from optimaru.maintenance_scheduling import disruption, solve
+from optimaru.maintenance_scheduling import disruption
 from optimaru.maintenance_scheduling.constraints import DisruptionCost, get_constraints
 
-first = solve(problem)  # a model
-picks = [*get_constraints(), DisruptionCost(reference=first, weight=100)]
-again = solve(changed_problem, constraints=picks)
-disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reordered=...)
+picks = [*get_constraints(), DisruptionCost(reference=solved, weight=100)]
+again = mnt.solve(changed_problem, constraints=picks)
+disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, reordered=...)
 ```
 
-With a compiled problem, give the reference as `models.disruption_reference(problem, first)`.
+`by_unit` is keyed by the `(start_date, crew_id)` a job left. For a compiled schedule the reference is `models.disruption_reference(problem, solved)`.
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+A job field that acts only through a cost (`min_start_date`, `max_end_date`, `ideal_end_date`, `tags`) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
