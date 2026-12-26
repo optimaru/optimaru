@@ -1,19 +1,8 @@
 # optimaru.sports_league_scheduling (Python)
 
-Sports league scheduling, derived from the Timefold Quickstarts `sports-league-scheduling` example
-(Apache-2.0; see the repository NOTICE): the C++ implementation
-(`optimaru/sports_league_scheduling/cpp`, namespace `sls`) for use from Python.
-Assigns a round (`Round`) to every match (`Match`) of the league — `Match.round`
-is the decision variable (-1 = unassigned; the value is a position in the `rounds` list).
+How to call the sports league solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-## Install and test
-
-```sh
-OPTIMARU_USE_CASES=sports_league_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/sports_league_scheduling
-```
-
-## Usage
+## Solve a schedule
 
 ```python
 from optimaru import sports_league_scheduling as sl
@@ -24,72 +13,19 @@ print(schedule.score)  # e.g. 0hard/-258302soft (value at the first feasible sto
 print(sum(sl.constraint_costs(schedule)["away_to_away_hop_cost"]["costs"]))  # raw km
 ```
 
-- `solve(schedule, *, time_limit_seconds, random_seed, parallel_solver_count,
-  stop_at_first_feasible, full_assert, on_new_best, config, constraints)` — a
-  `LeagueSchedule` is solved in place and returned; a `models.LeagueScheduleModel` is left
-  as it was and a new, solved model is returned. `config` accepts a `SolverConfig` or a `models.SolveConfig`;
-  `constraints` picks, re-weights or flips constraints (`optimaru.sports_league_scheduling.constraints`).
-- `calculate_score` — full recompute of all 10 constraints at the default weights.
-- `constraint_costs` — the raw cost of every constraint (one cost per round position
-  for the three unit constraints, one total for the seven globals), before weight,
-  exponent and level; `optimaru.sports_league_scheduling.constraints.score()` re-prices it in pure Python.
-  This is the per-constraint surface (e.g. the number of workday classic matches is
-  `sum(constraint_costs(s)["workday_classic_matches_cost"]["costs"])`).
-- `constraint_info` / `list_constraints` — the catalog (name, default level, default
-  weight, flippable, reward, default_enabled), read off the C++ components.
-- Serialization is the pydantic v2 mirror in `optimaru.sports_league_scheduling.models`
-  (`LeagueScheduleModel.from_core / to_core`, `SolveConfig`).
+- **hard** = `-(team conflicts + home runs + away runs + return matches in the next round)`. 0 means every rule holds.
+- **soft** = `-(km travelled + 1000 x derbies on a workday)`.
 
-## JSON in, JSON out
+`solve` takes a `LeagueSchedule` (solved in place and returned) or a `models.LeagueScheduleModel` (left as it was; a new, solved model is returned). A `LeagueSchedule` you solve again starts from the rounds it holds.
 
-`solve_request` takes a pydantic request, `models.LeagueScheduleRequest`: the problem model as
-`model_input`, with the settings of the solve under the names of `solve`'s keywords
-(`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"perturbation": {"min_ruin_fraction": 0.05}}`). It
-returns the solved `LeagueScheduleModel`, as `solve(model, ...)` does, and leaves the request
-unchanged. `constraints=` is the selection `solve` takes.
+| Function | What it gives |
+|---|---|
+| `calculate_score(schedule, constraints=None)` | the score of a `LeagueSchedule`, without solving |
+| `constraint_costs(schedule, constraints=None)` | the raw cost of every constraint, before weight and level: one per round for the first three, one total for the others |
+| `constraint_info()`, `list_constraints()` | the constraints with their default levels and weights; their names |
+| `disruption(solved, reference)` | how far a solved model moved from an earlier one |
 
-```python
-from optimaru.sports_league_scheduling import solve_request
-from optimaru.sports_league_scheduling.models import LeagueScheduleRequest
-
-request = LeagueScheduleRequest.model_validate_json(text)  # or LeagueScheduleRequest(model_input=model, time_limit_seconds=5.0)
-solved = solve_request(request)
-```
-
-## Score mapping
-
-This use case scores hard and soft only, so it maps identically onto the engine's
-`Score(int64 hard, double soft)`: hard = minus the violation count (0 == feasible),
-soft = minus the travel distance (km) plus workday derby penalties (1000 per match) (soft is
-always integer-valued, held in the engine's double field).
-
-## Constraints
-
-In `list_constraints()` order (the three unit constraints first, then the globals); the
-level and weight are the defaults `constraint_info()` reports:
-
-| # | Constraint (Python name) | Level | Weight | What it measures (raw cost; 0 = no violation) |
-|---|------|------|------|------|
-| 1 | `start_to_away_hop_cost` | soft | 1 | dist(away, home) per match when there is no previous round index |
-| 2 | `away_to_end_hop_cost` | soft | 1 | dist(home, away) per match when there is no next round index |
-| 3 | `workday_classic_matches_cost` | soft | 1000 | classic matches (derbies) in a non-weekend/holiday round |
-| 4 | `team_conflict_cost` | hard | 1 | pairs of matches in the same round index sharing a team (once per pair) |
-| 5 | `consecutive_home_matches_cost` | hard | 1 | when home matches cover 4+ distinct consecutive round indices, the run length n (duplicates on one index count as 1) |
-| 6 | `consecutive_away_matches_cost` | hard | 1 | the same for away |
-| 7 | `repeat_match_on_next_day_cost` | hard | 1 | matches whose return fixture is in the next round index (once per match) |
-| 8 | `home_to_away_hop_cost` | soft | 1 | for consecutive-index pairs with m2.away == m1.home, dist(m1.home, m2.home) |
-| 9 | `away_to_away_hop_cost` | soft | 1 | if m2.away == m1.away, dist(m1.home, m2.home) |
-| 10 | `away_to_home_hop_cost` | soft | 1 | if m2.home == m1.away, dist(m1.home, m1.away) |
-| - | `disruption_cost` | soft | 1 (needs a reference plan; in no default set) | per round position: matches the reference plan put there that are now in another round or unassigned (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
-
-Each spec takes `weight=None` (the default above), `level=None` (the default level,
-otherwise `"hard"` or `"soft"`, or `Level.HARD` / `Level.SOFT`; the domain has no
-medium level, so `level="medium"` raises `ValueError`), `exponent=1.0` (applied per
-round position for the three unit constraints, on the one total for the seven globals)
-and the keyword-only `offset=0.0` / `clip=True`; a constraint may be picked several
-times, each pick with its own knobs:
+## Choose and weigh constraints
 
 ```python
 from optimaru.sports_league_scheduling.constraints import AwayToAwayHopCost, WorkdayClassicMatchesCost, get_constraints, score
@@ -107,37 +43,37 @@ score(raw), score(raw, [WorkdayClassicMatchesCost(level="hard")])
 score(raw, [AwayToAwayHopCost(), AwayToAwayHopCost(weight=0.01, exponent=2, offset=1000)])
 ```
 
-`clip=False` shapes `x - offset` on every round position of a unit constraint, an empty
-one included (per round, not over the sum), and on a global's one total. It is refused on
-hard, where hard 0 must mean no violation: `ValueError: constraint 'team_conflict_cost':
-clip=False with a non-zero offset cannot be hard, because hard 0 must mean no violation;
-use clip=True (a threshold) or another level`. On soft it is allowed.
+`clip=False` with an offset applies to every round, an empty one included, and is refused on a hard constraint. [Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs.
 
-Round adjacency is all based on `Round.index`, so with sparse indices (e.g. 0,1,4) the
-gap is treated as "no round". The indices may be any non-negative integers, however far
-apart (day ordinals, dates written as numbers): the tables are sized by the number of rounds,
-not by the largest index. A `round` outside -1..round count - 1 is refused with `ValueError`
-(by `set_assignment` and by every call that scores or solves), and a schedule whose fields
-were replaced after a score is prepared again from them.
+A field that acts only through a cost (`classic_match`, `weekend_or_holiday`, `distance_to_team`) is refused with `ValueError` when your `constraints=` leave that cost out: [Parameters and their costs](../README.md#parameters-and-their-costs).
 
-Every team and every match has an id of its own: the round of a match is read by its id
-(`recommend_placements`, `explain_placements`, a starting solution), so a schedule with two
-teams or two matches of one id is refused with `ValueError` by every call that scores or
-solves, the solve of a `LeagueScheduleModel` included.
+## Solver settings
+
+`sl.SolverConfig` holds every setting of the engine; `models.SolveConfig` is the same as a pydantic model. Pass either as `config=`:
+
+```python
+config = sl.SolverConfig()
+config.stop.step_limit = 1_000_000      # repeatable with a seed; 0 = no step limit
+config.run.random_seed = 42
+sl.solve(sl.generate_demo_data(), config=config)
+```
+
+The default time limit is 30 seconds. It also ends a solve that has a step limit. `acceptance.late_acceptance_size` 0 is automatic: 32 per match, between 400 and 3200.
+
+## JSON in, JSON out
+
+`models` holds the pydantic models of the problem. `LeagueScheduleModel.from_core(schedule)` and `to_core()` convert between them and the engine objects.
+
+```python
+from optimaru.sports_league_scheduling import solve_request
+from optimaru.sports_league_scheduling.models import LeagueScheduleRequest
+
+request = LeagueScheduleRequest.model_validate_json(text)  # or LeagueScheduleRequest(model_input=model, time_limit_seconds=5.0)
+solved = solve_request(request)
+```
+
+`solved` is a new `LeagueScheduleModel`. [One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
 
 ## Demo data
 
-`generate_demo_data()` builds the demo league: the measured
-distance matrix of 14 South American teams, 32 rounds, 182 matches over all ordered pairs, and
-a 5% classic draw from a seeded `random.Random` (+ symmetric closure, 18 matches in total).
-Round 0 is pinned to a Wednesday, so the instance is the same on every run. (The C++ demo
-`sls_demo` draws its classic matches with `std::mt19937_64`, so its instance differs.)
-
-## Parameters and their costs
-
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+`generate_demo_data()` returns the same league on every call: 14 South American teams with measured distances, 32 rounds of which 9 are on weekends, and all 182 matches, 18 of them derbies. The C++ demo `sls_demo` draws other derbies, so its scores differ.
