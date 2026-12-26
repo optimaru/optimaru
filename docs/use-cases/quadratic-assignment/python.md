@@ -1,142 +1,99 @@
 # optimaru.quadratic_assignment (Python)
 
-The pybind11 package of the quadratic-assignment use case (`optimaru/quadratic_assignment/cpp`). Places one
-facility on every location — `Facility.location` is the only decision variable,
-and the solver keeps the facilities a permutation of the locations (swap moves
-only).
+How to call the quadratic assignment solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-Score, at the default weights:
-
-- hard = -(fixed locations not holding their facility + facilities at a forbidden
-  location + demand above location capacities) — `pinned_assignments_cost`,
-  `forbidden_assignments_cost`, `location_capacity_cost`, hard x1 each, one raw cost
-  per location
-- soft = -(direct assignment cost + flow-distance cost) — `assignment_cost`,
-  `flow_distance_cost`, soft x1 each, one raw total each
-
-The problem carries no weights. Pick, re-weight or flip constraints with
-`optimaru.quadratic_assignment.constraints`, and read the defaults with
-`quadratic_assignment.constraint_info()`:
-
-```python
-from optimaru import quadratic_assignment as qap
-from optimaru.quadratic_assignment.constraints import FlowDistanceCost, LocationCapacityCost, get_constraints, score
-
-qap.constraint_info()
-# [ConstraintInfo(name='pinned_assignments_cost', default_level='hard', default_weight=1.0,
-#                 level_flippable=True, reward=False, default_enabled=True), ...,
-#  ConstraintInfo(name='flow_distance_cost', default_level='soft', default_weight=1.0,
-#                 level_flippable=True, reward=False, default_enabled=True)]
-picks = [FlowDistanceCost(weight=2) if spec.name == "flow_distance_cost" else spec for spec in get_constraints()]
-problem = qap.solve(problem, time_limit_seconds=1.0, constraints=picks)
-raw = qap.constraint_costs(problem)   # {name: {"costs": [...], "weight": ..., ...}}
-score(raw), score(raw, [LocationCapacityCost(exponent=2.0)])
-# A constraint may be picked several times, each pick with its own knobs; offset / clip
-# shift the shaping (clip=True: only the flow cost beyond 1000 counts for the second pick).
-score(raw, [FlowDistanceCost(), FlowDistanceCost(weight=10, offset=1000)])
-```
-
-The side constraints report one raw cost per location (location order) and the
-exponent (with `offset` / `clip`) shapes each location they evaluate (their
-`"units"`: the fixed, the forbidden-row and the capacitated locations), per location,
-not over the sum; the two objectives report one total each and the exponent shapes that
-total. `clip=False` with an offset is refused on hard, where hard 0 must mean no
-violation: `ValueError: constraint 'location_capacity_cost': clip=False with a non-zero
-offset cannot be hard, because hard 0 must mean no violation; use clip=True (a threshold)
-or another level`. On soft it is allowed.
-`constraint_costs(problem, picks)` scores a pick list, the second pick of a name keyed
-`<name>#2`. `level` is None (the default level), "hard" or "soft" (or `Level.HARD` /
-`Level.SOFT`); the domain has no medium level, so "medium" raises `ValueError`, and a
-repeat carries its own level. An objective whose data holds a negative entry (a negative
-assignment cost, or a negative flow or distance) cannot be hard, because its total can be
-negative and would cancel a broken pin: `ValueError: constraint 'assignment_cost' can have
-a negative raw cost on this problem (a bonus) and cannot be hard`; its `constraint_costs()`
-entry carries `"signed": True`. Hard contributions are rounded per location, which matters
-only when a hard constraint's weighted, shaped per-location value is fractional: a
-fractional hard weight, or an exponent != 1 on `location_capacity_cost` (costs `[2, 2]` at
-exponent 0.5 give `-2`). An assignment that puts one facility on two locations or names an
-unknown id is refused in `to_core()`, so also on a plain solve without `warm_start`. A facility
-or location id used twice raises `ValueError`, in the model and on every score and solve of a
-compiled problem. The
-`SolverConfig` is the engine's (`stop.time_limit_seconds`, `stop.step_limit`, ...); see the
-[use-case README](README.md#python-api).
-
-## Install and test
-
-```bash
-OPTIMARU_USE_CASES=quadratic_assignment uv sync   # builds only this use case's C++ extension
-uv run pytest -q tests/quadratic_assignment
-```
-
-## Usage
+## Solve a model
 
 ```python
 from optimaru import quadratic_assignment as qap
 from optimaru.quadratic_assignment.models import QuadraticAssignmentProblemModel
 
-problem = QuadraticAssignmentProblemModel.model_validate(data)    # the canonical JSON
-problem = qap.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new model: assignment, total_cost, score
-print(problem.score_hard, problem.score_soft, problem.assignment, problem.total_cost)
-
-core = problem.to_core()                                            # the engine object
-qap.solve(core, time_limit_seconds=5.0, random_seed=42)
-print(core.score, core.assignment(), core.total_cost())
+problem = QuadraticAssignmentProblemModel.model_validate(data)    # data: the problem as JSON
+solved = qap.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new model
+print(solved.score_hard, solved.score_soft, solved.assignment, solved.total_cost)
 ```
 
-`core.score` is None until the core is scored (`qap.calculate_score(core)` or a solve);
-`QuadraticAssignmentProblemModel.from_core(core)` then fills `score_hard` / `score_soft`.
+- **hard** = `-(broken pins + forbidden placements used + demand above the capacities)`. 0 means every rule holds.
+- **soft** = `-(direct assignment cost + flow-distance cost)`. `total_cost` is that sum without weights.
 
-For finer control build `qap.SolverConfig()` (time budget, `stop.step_limit`,
-multi-start, the acceptor and its sizes, the `on_new_best(step, score)` callback,
-`stop.target_score` early stop, `run.full_assert`) and call `qap.Solver(cfg).solve(core)`
-or `qap.solve(problem, config=cfg)`. A zero budget (`stop.time_limit_seconds = 0`)
-returns the start unchanged: the identity, or a warm-start seed.
+## Choose and weigh constraints
 
-Note: `core.facilities[i]` returns a copy — write the assignment in bulk with
-`core.set_assignment([...])` (per location: the facility index, -1 = empty), and
-assign whole fact lists (`core.flows = [...]`), which re-validates on the next score.
+```python
+from optimaru.quadratic_assignment.constraints import FlowDistanceCost, LocationCapacityCost, get_constraints, score
+
+qap.constraint_info()      # every constraint with its default level and weight
+picks = [FlowDistanceCost(weight=2) if spec.name == "flow_distance_cost" else spec for spec in get_constraints()]
+solved = qap.solve(problem, time_limit_seconds=1.0, constraints=picks)
+
+raw = qap.constraint_costs(solved)              # {name: {"costs": [...], "weight": ..., "level": ..., ...}}
+score(raw)                                      # the score of those costs, without solving
+score(raw, [LocationCapacityCost(exponent=2)])  # ... with other picks
+```
+
+- `"costs"` lists one cost per location, in location order, for the three side constraints, and one total for the two objectives.
+- A side constraint's entry has `"units"`: the locations it evaluates.
+- An objective that can be negative on this data has `"signed": True`.
+
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the other fields.
+
+On a model, `calculate_score` and `constraint_costs` need an assignment that covers every location. They raise `ValueError` with the missing ones.
+
+## Solver settings
+
+`qap.SolverConfig` holds every setting of the engine. Pass it as `config=`:
+
+```python
+config = qap.SolverConfig()
+config.stop.step_limit = 2_000_000      # repeatable with a seed; 0 = no step limit
+config.run.random_seed = 42
+solved = qap.solve(problem, config=config)
+```
+
+The default time limit is 30 seconds, and it still applies next to a step limit. A step-limited solve repeats exactly only when the time limit is generous enough for its steps. `time_limit_seconds=0` returns the start unchanged.
+
+## The engine object
+
+`to_core()` gives the compiled problem, which `solve` solves in place:
+
+```python
+core = problem.to_core()
+qap.solve(core, time_limit_seconds=5.0, random_seed=42)
+print(core.score, core.assignment(), core.total_cost())    # assignment(): the facility index per location
+QuadraticAssignmentProblemModel.from_core(core)            # back to a model
+```
+
+- `core.score` is None until a solve or `qap.calculate_score(core)`.
+- `core.facilities[i]` is a copy: write an assignment with `core.set_assignment([...])` (-1 = empty). Assign fact lists whole (`core.flows = [...]`).
+- The engine object scores a partial assignment; an unassigned facility costs nothing.
+- `to_core()` refuses an `assignment` with an unknown id or a facility at two locations with `ValueError`. So does `solve(model)`, even though it does not start from it.
 
 ## JSON in, JSON out
-
-`solve_request` takes a pydantic request, `models.QuadraticAssignmentRequest`: the problem model as
-`model_input`, with the settings of the solve under the names of `solve`'s keywords
-(`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"acceptance": {"late_acceptance_size": 2000}}`). It
-returns the solved `QuadraticAssignmentProblemModel`, as `solve(model, ...)` does, and leaves the request
-unchanged. `constraints=` is the selection `solve` takes.
 
 ```python
 from optimaru.quadratic_assignment import solve_request
 from optimaru.quadratic_assignment.models import QuadraticAssignmentRequest
 
-request = QuadraticAssignmentRequest.model_validate_json(text)  # or QuadraticAssignmentRequest(model_input=model, time_limit_seconds=5.0)
-solved = solve_request(request)
+request = QuadraticAssignmentRequest.model_validate_json(text)     # or QuadraticAssignmentRequest(model_input=problem, time_limit_seconds=5.0)
+solved = solve_request(request)                                    # a solved QuadraticAssignmentProblemModel
 ```
+
+[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
 
 ## Replanning
 
-To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
-the earlier plan as its reference (in no default set; see the constraint table and
-[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to move as few facilities as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
 
 ```python
-from optimaru.quadratic_assignment import disruption, solve
+from optimaru.quadratic_assignment import disruption
 from optimaru.quadratic_assignment.constraints import DisruptionCost, get_constraints
 
-first = solve(problem)  # a model
-picks = [*get_constraints(), DisruptionCost(reference=first, weight=100)]
-again = solve(changed_problem, constraints=picks)
-disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reordered=...)
+picks = [*get_constraints(), DisruptionCost(reference=solved, weight=100)]
+again = qap.solve(changed_problem, constraints=picks)
+disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, reordered=...)
 ```
 
-With a compiled problem, give the reference as `models.disruption_reference(problem, first)`.
+`by_unit` is keyed by the location a facility left. The earlier plan may leave locations empty (a problem that has grown). For a compiled problem the reference is `models.disruption_reference(problem, solved)`.
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+A field that acts only through a cost (`fixed_assignments`, `location_capacities`, ...) is refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.

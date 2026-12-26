@@ -1,60 +1,30 @@
 # Conference scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default path.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
+Add a constraint to the conference in six steps, from a change in Python to one that every solve uses by default.
+Each step is complete by itself: stop at the first one that does what you need.
+The engine's contracts are in [Extending a use case](../../extending.md);
 the model and its 37 constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one term in the full recompute and in the tallies, one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, one table row and three counts in the C++ test, two lists in the Python tests |
+| [3](#3-check-it) | Prove it right | tests that work a case out by hand or list the constraints |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight and the weighted total |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `roomOverflowCost`, for every talk the people who marked it as a
-favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk
-out of a room that cannot hold its audience. (The existing `popularTalksRoomSizeCost` only
-compares talks with each other.) Every snippet below was compiled and run, and every figure
-measured, on 0.20.0, the first with one scoring path; a later change to the solver moves the
-figures, not the steps.
+The example is `roomOverflowCost`: for every talk, the people who marked it as a favorite beyond the seats of its room, times the minutes of its timeslot. It keeps a popular talk out of a room that is too small. (`popularTalksRoomSizeCost` only compares talks with each other.) The figures below were measured on 0.20.0.
 
 ## How a schedule is scored
 
-A talk is assigned one value, a (timeslot, room) cell:
-`slot_room = timeslot_index * room_count + room_index`. For the engine a **unit** is
-one cell and its **members** are the talks placed in it. Most constraints here compare two
-talks in different cells (a shared speaker, overlapping timeslots, shared tags), so
-no constraint is a sum over cells. All 37 constraints are **global**: each has one total
-for the whole schedule.
-
-Every solve scores on the constraint **assembly**: one component per constraint, in
-`cpp/cs/score/constraint/`, with its own knobs. The components read the same **tallies**,
-`ConferenceTallies` in
-[`cpp/cs/score/calculation/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/calculation/tallies.cpp): the
-raw units of every constraint (one `Breakdown`), kept up from counters per timeslot for the talk
-that joins or leaves a cell, without visiting the other talks. The assembly is checked against the
-full recompute, `ScoreCalculator::breakdownOfPrepared()`, on 150 random schedules and over 400
-random moves (`cs_plugin_test`), and over 3,000 random moves (`cs_test`).
-
-| | `cs.solve(schedule)` | `cs.solve(schedule, constraints=[...])` |
-| --- | --- | --- |
-| Constraints | the 37, at their defaults (`addDefaultConstraints()`) | the ones you list, with your knobs |
-| Steps per second | 745 thousand | 761 thousand |
-| Parallel starts | `parallel_solver_count`; the time limit is split into `acceptance.restart_segments` (8) runs | the same, each start on its own copy of the picks (the C++ overload `Solver::solve(schedule, calculator)`: one start) |
-
-The speeds are a generated conference (70 talks, 18 timeslots, 8 rooms), 2 million steps, one
-thread of an Apple M4 Max; [step 6](#6-measure) has the script and how the runs were taken. Both
-columns score and search alike. A score does not ask the 37 components for their totals: each one
-names its member of `Breakdown`, and the engine reads the members from the tallies and weighs them
-(`raw_source()`, step 2). Steps 1 to 4 add a constraint off by default; step 5 turns it on for
-`cs.solve(schedule)`.
+- A **unit** is one (timeslot, room) cell; its **members** are the talks in it. Most constraints compare talks in different cells, so all 37 are **global**: one total each for the whole schedule.
+- Every solve searches on an **assembly**: one component per constraint (`cpp/cs/score/constraint/`). It is the default one, or the ones you pass as `constraints=`. The search is the same for both.
+- The components do not compute anything. They read the **tallies**, `ConferenceTallies` in [`cpp/cs/score/calculation/tallies.cpp`](../../../optimaru/conference_scheduling/cpp/cs/score/calculation/tallies.cpp): the raw total of every constraint (one `Breakdown`), kept current from counters per timeslot for the talk that joins or leaves a cell.
+- Each component names its member of `Breakdown`, and the engine reads and weighs the members directly (`raw_source()`).
+- `ScoreCalculator::breakdownOfPrepared()` computes the same totals from nothing. `cs_plugin_test` and `cs_test` check the assembly against it.
 
 ## 1. Change a constraint that exists
-
-To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.conference_scheduling as cs
@@ -79,46 +49,31 @@ raw = cs.constraint_costs(schedule, picks)  # raw cost of every constraint, one 
 print(score(raw, picks))                    # the score those picks give this schedule
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
-are described in [`constraints.py`](../../../optimaru/conference_scheduling/constraints.py).
-There is no medium level here: `level` is `"hard"` or `"soft"`. The three
-`*_diversity_cost` constraints are rewards: they are never hard and keep their level.
-Stop here if the constraint you need is one of the 37.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. There is no medium level, and the three `*_diversity_cost` rewards stay soft.
 
 ## 2. A new constraint from one function
 
-A constraint is a component: a struct in its own header that returns a **raw cost**, a
-number that is positive for a violation and 0 for none. Weight and level are
-applied by the engine.
+The term of a constraint is written twice: in full in `ScoreCalculator::breakdownOfPrepared()`, the reference of the tests, and for the talk that moves in `ConferenceTallies`. The component only says which member of `Breakdown` is its own. The term is a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Here there is not even the one function. All 37 components derive from `BreakdownConstraint`
-in [`score/constraint/common.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/common.hpp)
-and say only which member of the `Breakdown` is theirs. The raw cost itself is computed
-where all the others are, twice: in full by `ScoreCalculator::breakdownOfPrepared()`, the
-reference the tests compare with, and for the talk that moves by `ConferenceTallies`, which
-the components read. Pick the place in each by what the term reads:
+Pick the place of the term by what it reads:
 
-| The term reads | Where it goes in `breakdownOfPrepared()` | Where it goes in `ConferenceTallies` | Constraints to copy |
+| The term reads | In `breakdownOfPrepared()` | In `ConferenceTallies` | Constraints to copy |
 | --- | --- | --- | --- |
 | one talk, its timeslot and its room | the first loop, over the talks | `addUnaryUnits()` | `roomUnavailabilityCost`, the sixteen tag constraints |
 | a count per timeslot, or a span per speaker | a counter filled in the first loop, summed after it | a counter and its running total (`applyCrowdDelta()`, `applySpeakerDays()`) | `crowdControlRiskCost`, `speakerMakespanCost` |
 | two talks | the pair loop, which has `overlap`, `combined`, `sameDay` and the shared tag counts of the pair | `addPairUnits()`, from the counters per timeslot `applyAggregates()` keeps; only the speaker and prerequisite constraints walk short lists of talks | `contentConflictCost`, `themeTrackRoomChangeCost` |
 
-A term in the tallies has to add, for the talk that joins, exactly what the full recompute
-counts for it against the talks already placed, and take the same away when it leaves:
-`addUnaryUnits()` and `addPairUnits()` get the sign. If the two disagree, the comparisons of
-step 3 fail.
+In the tallies, a talk that joins must add exactly what the full recompute counts for it against the talks already placed, and take the same away when it leaves. `addUnaryUnits()` and `addPairUnits()` get the sign.
 
-The example reads one talk and its room. Six edits:
+The example reads one talk and its room, so it is the first row.
 
-**1. The term.** A member of `Breakdown` in `cpp/cs/score/calculation/score_calculator.hpp`,
-after `speakerMakespanCost`, and its sum in `cpp/cs/score/calculation/score_calculator.cpp`, in the
-first loop of `breakdownOfPrepared()`, where `talk`, its room `r` and the timeslot's
-minutes `dur` are at hand:
+**1. The term.** A member of `Breakdown` in `cpp/cs/score/calculation/score_calculator.hpp`, after `speakerMakespanCost`:
 
 ```cpp
     std::int64_t roomOverflowCost = 0;     // favorites beyond the capacity x duration
 ```
+
+Its sum in `score_calculator.cpp`, in the first loop of `breakdownOfPrepared()`, which has `talk`, its room `r` and the timeslot's minutes `dur`:
 
 ```cpp
         // roomOverflowCost: the favorites that do not fit the room.
@@ -126,9 +81,7 @@ minutes `dur` are at hand:
         if (overflow > 0) b.roomOverflowCost += overflow * dur;
 ```
 
-**2. The tallies**, `cpp/cs/score/calculation/tallies.cpp`, at the end of `addUnaryUnits()`, which
-`insert()` and `retract()` call for the talk that moves (`units` is the timeslot's minutes
-with the sign of the change):
+**2. The tallies**, `cpp/cs/score/calculation/tallies.cpp`, at the end of `addUnaryUnits()` (`units` is the timeslot's minutes with the sign of the change):
 
 ```cpp
     // roomOverflowCost: the favorites that do not fit the room.
@@ -166,32 +119,22 @@ struct RoomOverflowCost final : BreakdownConstraint {
 #endif  // CS_SCORE_CONSTRAINT_ROOM_OVERFLOW_COST_HPP
 ```
 
-The name passed to the base, `"roomOverflowCost"`, is the struct name with a
-lower-case first letter. Python derives `room_overflow_cost` from it.
+Rules for the component:
 
-The defaults live in these two constants and nowhere else; Python reads them through
-`cs.constraint_info()`. `kDefaultLevel` is `Hard` or `Soft`: this use case has no medium level, and
-`level="medium"` raises `ValueError`. Every `Breakdown` member is an `int64` counted positive, in
-minutes of the timeslot, so a hard constraint's total is a whole number, as it has to be: a hard
-contribution is rounded. A reward (a quantity to maximize) passes `-1` after its member, so its raw
-cost is the member negated, and sets `reward = true; level_flippable = false;` in its constructor:
-it is never hard and keeps its level
-([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/language_diversity_cost.hpp)).
+- The name given to the base is the struct name with a lower-case first letter. Python derives `room_overflow_cost` from it.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
+- Every `Breakdown` member is a whole number (`int64`), counted positive.
+- A reward (a quantity to maximize) passes `-1` after its member and sets `reward = true; level_flippable = false;` in its constructor ([`language_diversity_cost.hpp`](../../../optimaru/conference_scheduling/cpp/cs/score/constraint/language_diversity_cost.hpp)).
 
-**4. The assembly**, `cpp/cs/constraints.hpp`: include the header, and add
-one line to `defaultConstraints()` after `SpeakerMakespanCost` (the hard constraints come
-first, then the soft penalties, the three rewards last):
+**4. The assembly**, `cpp/cs/constraints.hpp`: include the header, and add one line to `defaultConstraints()` after `SpeakerMakespanCost` (hard constraints first, then soft penalties, rewards last):
 
 ```cpp
     assembly.emplace<RoomOverflowCost>();
 ```
 
-A constraint has to be in `defaultConstraints()` for Python to see it. With
-`kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes: the weighted totals of `Breakdown`, which the
-full recompute's score folds, stay as they are.
+Python sees only constraints listed here. At weight 0 it changes no default score.
 
-**5. The Python spec**, a file of its own (one spec class per file), `optimaru/conference_scheduling/_constraints/room_overflow_cost.py`:
+**5. The Python spec**, `optimaru/conference_scheduling/_constraints/room_overflow_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -213,11 +156,9 @@ class RoomOverflowCost(Constraint):
     )
 ```
 
-**6. Its default instance**, in `optimaru/conference_scheduling/constraints.py`: the import `from ._constraints.room_overflow_cost import RoomOverflowCost`, `room_overflow_cost = RoomOverflowCost()`
-with the other instances, that instance in `_DEFAULTS` after `speaker_makespan_cost`
-(the order of `defaultConstraints()`), and both names in `__all__`.
+**6. Its default instance**, in `optimaru/conference_scheduling/constraints.py`: the import `from ._constraints.room_overflow_cost import RoomOverflowCost`, `room_overflow_cost = RoomOverflowCost()` with the other instances, that instance in `_DEFAULTS` after `speaker_makespan_cost` (the order of `defaultConstraints()`), and both names in `__all__`.
 
-Build and use it:
+Build and use it (`get_constraints` is from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=conference_scheduling
@@ -237,23 +178,11 @@ cs.solve(schedule, config=config, constraints=picks)
 print(cs.constraint_costs(schedule, picks)["room_overflow_cost"]["costs"][0])
 ```
 
-On the demo conference that total is 183,960 seat-minutes. A default solve of the same
-length (`constraints=None`) leaves it at 185,310. The gap is small because the demo
-leaves little choice: six of its 15 talks have more favorites than any room they may
-use seats.
-
-What the base gave you: the shared tallies hear every talk that joins or leaves a cell
-once, for all the components that read them, and the component is sent no change itself.
-Its raw cost is the member, which the base hands to the engine as the component's
-`raw_source()`: the address of a total the tallies keep current, which the engine reads at
-each score without calling the component. The constraint is right after any move, and costs
-one comparison for the talk that moves.
+On the demo this prints 183,960 seat-minutes. A default solve of the same length leaves 185,310. The gap is small because six of the 15 talks have more favorites than any room they may use has seats.
 
 ## 3. Check it
 
-**A case worked out by hand**, in `tests/conference_scheduling/cpp/cs_plugin_test.cpp`,
-with the other raw costs in `verifyRawCostsByHand()`. Its base has rooms of 100, 200
-and 300 seats and timeslots of 60 minutes:
+**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/conference_scheduling/cpp/cs_plugin_test.cpp`. Its base has rooms of 100, 200 and 300 seats and timeslots of 60 minutes:
 
 ```cpp
     // roomOverflowCost: 250 favorites in r0 (100 seats) for the 60 minutes
@@ -278,63 +207,34 @@ cmake -B build -DOPTIMARU_USE_CASES=conference_scheduling && cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-**The catalog table.** `verifyPartialAssemblies()` in the same file has one row per
-component, in catalog order, and compares it with the `Breakdown` member, the
-`constraint_costs()` entry and the `info()` row. Add the row after
-`SpeakerMakespanCost`, and make the table's check of "on by default"
-`rows[index].default_enabled == (item.weight > 0.0)`:
+**The lists of constraints.** The tests list every constraint, so they fail until you add the 38th:
+
+| File | What to add |
+| --- | --- |
+| `cs_plugin_test.cpp` | the row below in `verifyPartialAssemblies()`, after `SpeakerMakespanCost`; the check of "on by default" there becomes `rows[index].default_enabled == (item.weight > 0.0)`; the counts of 37 in `verifyConstraintTotals()` and `checkRaw()`, and 34 (the constraints that are not rewards) in `verifyGuards()` |
+| `tests/conference_scheduling/test_constraint_specs.py` | `EXPECTED_NAMES`; `EXPECTED_INFO`, the row `("room_overflow_cost", "soft", 0.0, True, False, False)`; the count of 37 |
+| [README.md](README.md) | the row in the constraint table, equal to `cs.constraint_info()` |
+| `_core.pyi` | the counts in the docstrings of `list_constraints()` and `constraint_info()` |
+| [external-solver](https://github.com/optimaru/external-solver), `external_solver.conference_scheduling` | a plugin for it, also while it is off: its test compares its list with `cs.list_constraints()` |
 
 ```cpp
             {"RoomOverflowCost", b.roomOverflowCost, 0.0, false, false,
              [](DecomposedCalculator& calc) { calc.emplace<RoomOverflowCost>(); }},
 ```
 
-**The counts.** A 38th constraint fails every check that counts or lists the catalog.
-Update them:
-
-- `cs_plugin_test.cpp`: `constraint_totals().size() == 37` in
-  `verifyConstraintTotals()`; `raw.size() == 37` in `checkRaw()`, which every hand case
-  goes through, so all of them fail until it is 38; `flips == 34` in `verifyGuards()`,
-  the constraints that are not rewards;
-- `tests/conference_scheduling/test_constraint_specs.py`: `EXPECTED_NAMES`,
-  `EXPECTED_INFO` (the row is `("room_overflow_cost", "soft", 0.0, True, False, False)`)
-  and `len(available) == 37`. They fail `test_list_constraints_matches_the_spec_names`,
-  `test_module_level_instances_keep_every_default` and
-  `test_constraint_info_reports_the_cpp_defaults`.
-
-**Incremental against full.** Solve with every score checked against a full recompute. It raises
-`RuntimeError` ("Score corruption: ...", the engine's `ScoreMismatchError`) if a move leaves the
-score stale:
+**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 cs.solve(schedule, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-**The tables.** The constraint tables in [README.md](README.md) and
-[python.md](python.md) must equal `cs.constraint_info()`; add the row. The docstrings
-of `list_constraints()` and `constraint_info()` in `_core.pyi` state the counts, and
-the notebook `examples/conference-scheduling.ipynb` prints the constraint list.
-
-**The CP-SAT model.** `external_solver.conference_scheduling` in
-[external-solver](https://github.com/optimaru/external-solver) has one plugin per
-constraint: a subclass of the Python spec that builds the CP-SAT terms and reads its
-defaults from `cs.constraint_info()`. Its test compares its catalog with
-`cs.list_constraints()`, so a new constraint needs its plugin there, also while it is off.
+Give the constraint a weight here. At weight 0 a stale total scores the same and nothing fails.
 
 ## 4. Make it cheaper per move
 
-On this assembly a move does not cost one call per constraint. It costs one update of
-the tallies, whatever was picked: the talk that moves, set against the counters per
-timeslot. A constraint adds its term to that update (the table in step 2), and the
-example's term is one comparison for the talk. There is nothing to cut inside it.
+A move costs one update of the tallies, whatever was picked. A constraint adds its term to that update, and the example's term is one comparison. Next to the defaults, nothing is cheaper.
 
-What can change is whether a constraint needs the tallies at all. A component may keep
-its own total. On the assignment shape the engine has a base for that,
-`optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>`: it calls
-`on_member_changed()` for every talk that joins or leaves a cell, also when a move is
-rolled back. Name it as the base in the struct line and in the constructor, drop the
-`Breakdown` member from the constructor's arguments, include `<cstddef>`, `<cstdint>` and
-`<vector>`, and add:
+A component that keeps its own total does not need the tallies. That pays only in a pick list where **no** constraint reads them. The base is `optimaru::MemberChangeGlobalConstraint<ConferenceSchedule>`. Name it in the struct line and in the constructor, drop the `Breakdown` member from the constructor's arguments, include `<cstddef>`, `<cstdint>` and `<vector>`, and add:
 
 ```cpp
     // Once per solve: the total of the schedule the solve starts from. A unit
@@ -368,90 +268,43 @@ private:
     std::int64_t total_ = 0;
 ```
 
-A leave must subtract exactly what the join added; an `int64` sum of terms that read
-only the facts does, and `full_assert` (step 3) checks it. `reset()` runs when a solve
-starts and once more for the final score (after every score under `full_assert`), so
-what it prepares is paid once. `Breakdown::roomOverflowCost` stays: it is the full
-recompute the tests of step 3 compare the component with, and step 5 weighs it there.
+- **A leave subtracts exactly what the join added.** `on_member_changed()` also runs when a move is rolled back. `full_assert` (step 3) checks it.
+- **`reset()` runs when a solve starts** and once more for the final score, so what it prepares is paid once.
+- **`idle_at_weight_zero()`**: a global at weight 0 is still sent every change, unless it declares this. It may when only its own `cost()` reads what it keeps and `reset()` rebuilds all of it.
+- `Breakdown::roomOverflowCost` stays: the tests compare the component with it, and step 5 weighs it.
 
-A global at weight 0 is still sent every change, because what a global keeps may be read
-by more than its own `cost()`. Here nothing else reads `total_` and `reset()` rebuilds
-it, so the component declares `idle_at_weight_zero()`: picked at weight 0, it is sent no
-change, its `cost()` is not asked for a score, and it is reset before
-`constraint_costs()` reports its total.
+Measured on the conference of step 6, in thousand steps per second (same score for both forms):
 
-Measured on the conference of step 6, in thousand steps per second:
-
-| Picked | Step 2: projects the tallies | Step 4: keeps its own total |
+| Picked | Step 2: reads the tallies | Step 4: keeps its own total |
 | --- | --- | --- |
 | the 37 defaults and the constraint at weight 1 | 736 | 717 |
 | the constraint alone, at weight 1 | 841 | 9,779 |
 
-Alone, the constraint no longer needs the tallies, which keep every constraint's term, and
-runs 12 times faster. Next to one projection it gains nothing, because the tallies are kept
-anyway, and costs a little: the engine reads step 2's total straight from the tallies, but
-asks step 4's `cost()` at every score, so the first row is 3% apart in step 2's favour. Both
-forms end on the same score for the same seed and steps, as they must.
-
-So this form pays only in a pick list that holds no projection. For a constraint picked
-together with the defaults, the form of step 2 is as cheap as this assembly gets.
-
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). Then
-`cs.solve(schedule)` scores it: the default assembly is every constraint at its default.
+Do this when every solve should use the constraint. `cs_plugin_test` and `cs_test` fail from the moment the weight is not 0 until the full recompute weighs the constraint too. Keep the component in the form of step 2.
 
-`cs_plugin_test` and `cs_test` compare the default assembly with `ScoreCalculator::score()`,
-the full recompute's score. So from the moment the weight is not 0 they fail, until the full
-recompute weighs the constraint too.
+**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the weighted totals add in `int64`: `kSoftWeight<>` and `kHardWeight<>` in `common.hpp` do not compile otherwise, nor for a constraint on another level.
 
-The component keeps the form of step 2, the cheaper one next to the defaults (step 4).
-
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because `Breakdown`'s weighted totals add in `int64`:
-`kSoftWeight<>` and `kHardWeight<>` in `common.hpp` do not compile otherwise, nor
-when the constraint is on another level than the one it is summed into. A whole weight
-also keeps the default score on the engine's cheapest form: every total a whole weight
-times a member, all added in integers.
-
-**2. The weighted total**, `cpp/cs/score/calculation/score_calculator.cpp`. The term is in the full
-recompute and in the tallies since step 2; give it its weight at the end of
-`Breakdown::softPenaltyTotal()` (a hard constraint goes into `hardTotal()`, a reward into
-`softRewardTotal()`). The full recompute's score folds through these totals:
+**2. The weighted total**, `cpp/cs/score/calculation/score_calculator.cpp`, at the end of `Breakdown::softPenaltyTotal()` (`hardTotal()` for a hard constraint, `softRewardTotal()` for a reward):
 
 ```cpp
            kSoftWeight<SpeakerMakespanCost> * speakerMakespanCost +
            kSoftWeight<RoomOverflowCost> * roomOverflowCost;
 ```
 
-That is all for a constraint of one talk; a constraint over pairs or counters did its
-harder part in step 2. The default path ran at 732 thousand steps per second with the 38th
-constraint in it, against 745 thousand without it.
+**3. What states a score at the defaults**, and changes with it
 
-**3. What else moves.** With the weight at 1 and the full recompute, the tallies and the weighted totals in agreement,
-two things still failed: the row of step 3 in `verifyPartialAssemblies()` and in
-`EXPECTED_INFO`, which states the weight 0 and "off by default", and
-`test_weight_none_means_the_component_default`, whose list of every default with its
-weight lacks the constraint. No hand-computed score failed, because no fixture gives a talk
-more favorites than its room seats; a constraint that the fixtures violate changes those
-scores too. Beyond the tests:
-
-- `verifyConstraints()` in `tests/conference_scheduling/cpp/cs_test.cpp` works out
-  `Breakdown` members and default scores by hand; a default constraint gets its case there;
-- the tables and the counts ("37", "17 hard + 20 soft") in [README.md](README.md),
-  [python.md](python.md), `constraints.py`, `__init__.py`, `_core.pyi`,
-  `score_calculator.hpp`, `constraints.hpp` and `common.hpp`;
-- `printBreakdown()` in `benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp`
-  lists every `Breakdown` member; add the row, or step 6 does not show the constraint;
-- the CP-SAT plugin of step 3 now counts in every comparison of
-  [`benchmarks/conference-scheduling`](../../../benchmarks/conference-scheduling): its
-  published results change, and so does `CHANGELOG.md`.
+- The row of step 3 in `verifyPartialAssemblies()` and `EXPECTED_INFO`, and the list in `test_weight_none_means_the_component_default`.
+- Hand-computed scores, if the test data violates the constraint (the example's does not).
+- `verifyConstraints()` in `tests/conference_scheduling/cpp/cs_test.cpp`: add the constraint's own case.
+- The tables and the counts ("37", "17 hard + 20 soft") in [README.md](README.md), `constraints.py`, `__init__.py`, `_core.pyi`, `score_calculator.hpp`, `constraints.hpp` and `common.hpp`.
+- `printBreakdown()` in `benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp`: add the row, or step 6 does not show the constraint.
+- The published results of [`benchmarks/conference-scheduling`](../../../benchmarks/conference-scheduling) and `CHANGELOG.md`.
 
 ## 6. Measure
 
-**Steps per second.** A seeded solve with a step limit on each path. The demo has 15
-talks, too few to show what a recompute over every pair costs, so the script builds a
-conference of three days in the demo's shape:
+**Steps per second**: the same number of steps and one seed. The demo has too few talks, so the script builds a conference of three days in the demo's shape:
 
 ```python
 import random
@@ -512,28 +365,21 @@ for label, picked, steps in (("default path", None, 2_000_000), ("assembly", get
 print(solve(60_000, None)[1], solve(60_000, get_constraints())[1])
 ```
 
-The last line prints the same score twice: same seed, same steps, same scoring. If
-the two differ after a change, the two paths no longer score alike. (With a step limit a
-solve makes one run; without one it restarts within its time limit.)
+The last line prints the same score twice. If the two differ after a change, the default and `get_constraints()` no longer score alike.
 
-| Measured on that conference | Steps per second |
+Measured on that conference (70 talks, 18 timeslots, 8 rooms), 2 million steps, one thread of an Apple M4 Max, 0.20.0. Medians of five runs (three for the two forms of the constraint), taken in three rounds.
+
+| Solve | Thousand steps per second |
 | --- | --- |
-| default path, 37 constraints | 745 thousand |
-| assembly, 37 constraints | 761 thousand |
-| assembly, 37 + the constraint at weight 1 (step 2, step 4) | 736 thousand, 717 thousand |
-| default path, 38 constraints (step 5) | 732 thousand |
+| default, 37 constraints | 745 |
+| `get_constraints()`, 37 constraints | 761 |
+| 37 + the constraint at weight 1, step 2 | 736 |
+| 37 + the constraint at weight 1, step 4 | 717 |
+| default, 38 constraints (step 5) | 732 |
 
-Each figure is the median of five runs (three for the two forms of the constraint), and the
-table takes the median of three rounds that ran every figure in turn, so that the load of the
-machine falls alike on all of them. The constraint alone ran 3 million steps.
+Another objective visits other schedules, and some cost more per step than others. To compare two forms of one constraint, use the same picks.
 
-A step costs more on some schedules than on others (the ruin-and-recreate moves score many
-candidates in one step), and another objective visits other schedules, so a figure with the
-constraint at weight 1 measures a different search, not only a dearer step. Compare two forms
-of one constraint on the same picks, as step 4 does.
-
-**Quality at a fixed time.** A constraint changes what the search can reach, so compare
-scores at the same budget over several seeds, before and after:
+**What it buys**: compare the scores at the same budget over several seeds, before and after. `cs_quality_bench` runs the default solve, so it measures a constraint after step 5:
 
 ```sh
 uv run --project benchmarks/conference-scheduling/cpsat \
@@ -542,17 +388,11 @@ cmake --build build --target cs_quality_bench
 ./build/conference_scheduling/cs_quality_bench /tmp/cs/days3.cstxt 1 10     # instance, seed, seconds
 ```
 
-`cs_quality_bench` runs the default path only, so it measures a constraint after step 5.
-It prints the final hard and soft score, every non-zero `Breakdown` member and a
-moves-per-second estimate. It generates nothing: `dump_instances.py` writes the instances of
-the CP-SAT comparison, the demo conference and `days2` to `days5` (`days3` is 70 talks in 18
-timeslots and 8 rooms). Build the tree before and after the change into two build
-directories and run the two binaries in turn on the same instances and seeds.
-[Quality benchmark and solver defaults](README.md#quality-benchmark-and-solver-defaults)
-shows what such a comparison reports. Against CP-SAT:
-`uv run conference-scheduling-compare --seconds 10 --workers 8` in
-`benchmarks/conference-scheduling/cpsat`
-([README](../../../benchmarks/conference-scheduling/README.md)).
+- It prints the final hard and soft score, every non-zero `Breakdown` member and an estimate of the moves per second.
+- `dump_instances.py` writes the instances of the CP-SAT comparison: the demo and `days2` to `days5`.
+- Build the tree before and after the change into two build directories, and run the two binaries in turn on the same instances and seeds.
+
+Against CP-SAT: `uv run conference-scheduling-compare --seconds 10 --workers 8` in `benchmarks/conference-scheduling/cpsat` ([README](../../../benchmarks/conference-scheduling/README.md)).
 
 ## What each step touched
 
@@ -565,10 +405,9 @@ shows what such a comparison reports. Against CP-SAT:
 | `_constraints/room_overflow_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/conference_scheduling/cpp/cs_plugin_test.cpp` | | case, row, counts | | the row's weight |
 | `tests/conference_scheduling/test_constraint_specs.py` | | lists | | the row, the explicit defaults |
-| `docs/use-cases/conference-scheduling/README.md`, `python.md` | | table row | | defaults, counts |
+| `docs/use-cases/conference-scheduling/README.md` | | table row | | defaults, counts |
 | `tests/conference_scheduling/cpp/cs_test.cpp` | | | | a case by hand |
 | `benchmarks/conference-scheduling/cpp/cs_quality_bench.cpp` | | | | breakdown row |
 | external-solver, `benchmarks/conference-scheduling` | | the plugin | | results |
 
-Moves and the construction heuristic are a different subject: see
-[Extending](README.md#extending) in the guide.
+Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

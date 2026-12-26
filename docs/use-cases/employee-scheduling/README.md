@@ -1,18 +1,10 @@
 # Employee scheduling
 
-Derived from the Timefold Quickstarts `employee-scheduling` example (Apache-2.0), translated
-and modified; see the repository [NOTICE](../../../NOTICE).
+Decide who works which shift, so that skills, days off, rest and working hours are respected and people get the days they like.
 
-Domain model, constraints and API details: [`python.md`](python.md).
-
-<!-- usage-and-extending -->
+Derived from the Timefold Quickstarts `employee-scheduling` example (Apache-2.0; see the repository [NOTICE](../../../NOTICE)), with modifications.
 
 ## Usage
-
-```sh
-OPTIMARU_USE_CASES=employee_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/employee_scheduling
-```
 
 ```python
 from optimaru import employee_scheduling as es
@@ -28,54 +20,108 @@ print(solved.score)                                                   # 0hard/0s
 print([solved.employees[who].name for who in solved.assignment()])    # ['Worker 01', 'Worker 02']
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config`
-(`es.SolverConfig`, whose fields include `stop.time_limit_seconds`, `run.random_seed`,
-`run.parallel_solver_count` and `run.full_assert`; the keywords override a copy of it) and
-`constraints`: a list of constraint specs or a `DecomposedCalculator` (see
-[Constraints](#constraints)). With a `DecomposedCalculator` the solve is a single search
-(`parallel_solver_count` is ignored): the calculator keeps the state of one.
+`solve` changes the schedule in place and returns it. The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, with the JSON request.
 
-The JSON layer solves a request model:
+## Model
 
-```python
-from optimaru.employee_scheduling.demo import generate_demo_data
-from optimaru.employee_scheduling.models import solve_request
+The solver decides one thing per shift: its employee, or nobody.
 
-request = generate_demo_data()                    # models.ScheduleRequest
-request.time_limit_seconds = 2.0
-solution = solve_request(request)
-print(solution.score_hard, solution.score_soft)
-```
+| Field | Meaning |
+|---|---|
+| shift `id`, `start`, `end` | when the work is, in minutes since day 0, 00:00; `es.minutes(1, 9)` is day 1, 09:00 |
+| shift `location` | a label that the location constraints compare: a site, a team or a shift type |
+| shift `required_skill` | the skill the employee must have; empty = none |
+| shift `pinned` | `True` = the solver never moves it; it needs an employee |
+| employee `name` (worker `id` in JSON), `skills` | who can work, and what they can do |
+| employee `unavailable_dates` | day numbers they cannot work |
+| employee `undesired_dates`, `desired_dates` | day numbers they would rather not, or would like to, work |
+| employee `desired_shifts` | `(day, location)` pairs they ask for; needs `desired_shift_cost` picked |
 
-`solve_request` reads `time_limit_seconds`, the seed and search options in `settings`
-(`models.SolverSettings`), and the constraint list in `model_input.constraints`. The
-lower-level path takes a `optimaru.employee_scheduling.Solver`, a `SolverConfig` and a
-`DecomposedCalculator` built from `optimaru.employee_scheduling.constraints`. The C++ side
-builds and tests with:
-
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling && cmake --build build -j
-ctest --test-dir build
-```
+- Day 0 is the first day of the problem, carried-in history included. Times are never negative, and the last day is 36525.
+- A shift belongs to the day it starts on. Minutes on a day count up to 23:59.
+- Shift ids and employee names must be unique, and shifts may ask for at most 64 different skills. Anything else raises `ValueError`.
 
 ## Constraints
 
-The constraints (the eight defaults and the opt-in ones, with their default levels and
-weights) and the knob table are in [`python.md`](python.md#the-constraints); the table
-is not repeated here.
+Eight constraints are on by default (`get_constraints()`):
 
-A constraint may be picked several times, with other options or knobs or with the
-same ones (every pick is its own instance, and the instances add up), and every constraint
-takes the keyword knobs `offset` and `clip`, which shift the per-employee shaping
-(`UndesiredDayCost(offset=120)` counts only the minutes beyond two hours;
-`clip=False` shapes `cost - offset` as it is, and is refused with an offset on hard,
-because hard 0 must mean no violation). `offset=0` is the plain power shaping; see
-[`python.md`](python.md) for the knob table.
+| Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
+|---|---|---|---|---|
+| `required_skill_cost` | `RequiredSkillCost` | hard | 1 | shifts given to someone without the needed skill (at most 64 distinct required skills) |
+| `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 1 | minutes worked on an unavailable day |
+| `shift_overlap_cost` | `ShiftOverlapCost` | hard | 1 | minutes where two of an employee's shifts overlap |
+| `max_one_shift_per_day_cost` | `MaxOneShiftPerDayCost` | hard | 1 | PAIRS of same-day shifts for one person |
+| `min_rest_cost` | `MinRestCost` | hard | 1 | missing rest minutes below `min_gap_minutes` (600) between shifts |
+| `undesired_day_cost` | `UndesiredDayCost` | soft | 1 | minutes worked on a disliked day (`per_day`: 1 per shift) |
+| `desired_day_cost` | `DesiredDayCost` | soft (reward) | 1 | minus the minutes worked on a wished day (`per_day`: −1 per shift); raw ≤ 0 |
+| `shift_count_imbalance_cost` | `ShiftCountImbalanceCost` | soft | 1 | sqrt of the squared deviations of the shift counts (global) |
 
+The others are off until you pick them. Their settings are in the last column, with the default in brackets:
+
+| Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
+|---|---|---|---|---|
+| `desired_shift_cost` | `DesiredShiftCost` | soft (reward) | 1 | −1 per satisfied (day, location) wish in `Employee.desired_shifts`; raw ≤ 0 |
+| `max_consecutive_days_cost` | `MaxConsecutiveDaysCost` | hard | 1 | workdays beyond `value` (6) in a row |
+| `min_consecutive_days_cost` | `MinConsecutiveDaysCost` | soft | 1 | how far runs fall below `value` (2) |
+| `max_consecutive_days_off_cost` | `MaxConsecutiveDaysOffCost` | soft | 1 | off days beyond `value` (3) in a run bounded by work on both sides |
+| `rest_after_consecutive_work_cost` | `RestAfterConsecutiveWorkCost` | hard | 1 | rest-gap shortfall below `rest_days` (3) after a run of `work_days` (6)+ |
+| `max_weekly_minutes_cost` | `MaxWeeklyMinutesCost` | hard | 1 | minutes beyond the weekly cap `minutes` (2400); weeks from `week_anchor` |
+| `min_weekly_minutes_cost` | `MinWeeklyMinutesCost` | soft | 1 | minutes missing to the weekly guarantee `minutes` (480); an idle week costs the full amount |
+| `min_weekly_rest_days_cost` | `MinWeeklyRestDaysCost` | hard | 1 | worked days beyond `7 - value` per week; `value` (1) is the days of rest |
+| `assignment_cost` | `AssignmentCost` | soft | 1 | money: the `shift_costs[name][shift id]` entry, else `cost_per_hour`, else `cost_per_shift` |
+| `location_run_length_cost` | `LocationRunLengthCost` | soft | 1 | runs of days at `location` outside [`min_run`, `max_run`] |
+| `rest_after_location_run_cost` | `RestAfterLocationRunCost` | hard | 1 | worked days in the `rest_days` (1) after a run at `location` |
+| `location_run_gap_cost` | `LocationRunGapCost` | soft | 1 | shortfall below `min_gap` days between two runs at `location` |
+| `worker_location_count_cost` | `WorkerLocationCountCost` | soft | 1 | per worker holding `worker_skill`, `location` shifts outside [`min_count`, `max_count`] |
+| `day_pattern_cost` | `DayPatternCost` | soft | 1 | occurrences of an ordered pattern of days (see below) |
+| `target_days_off_cost` | `TargetDaysOffCost` | soft | 1 | shortfall below `min_count` days off among `target_days` (a target day no shift starts on is off for everyone) |
+| `worker_day_count_in_range_cost` | `WorkerDayCountInRangeCost` | soft | 1 | distinct worked days from day `lo` (0) to `hi` (-1 = none), at `location` if given, outside [`min_count`, `max_count`] |
+| `unassigned_shifts_cost` | `UnassignedShiftsCost` | hard | 1 | shifts nobody works (global) |
+| `shift_count_gap_cost` | `ShiftCountGapCost` | soft | 1 | busiest minus least-busy shift count, beyond `tolerance` (0) (global) |
+| `weekly_minutes_gap_cost` | `WeeklyMinutesGapCost` | soft | 1 | per week, busiest minus least-busy minutes beyond `tolerance_minutes` (120), in HOURS (global) |
+| `shift_coverage_cost` | `ShiftCoverageCost` | soft | 1 | per (day, location), assignees holding `worker_skill` outside [`min_count`, `max_count`] (global) |
+| `location_imbalance_cost` | `LocationImbalanceCost` | soft | 1 | how unevenly a count is spread over the workers who hold `worker_skill` (global). The count is the shifts at `location`, or the days off among `off_target_days`. `metric` `"ssd"` (default) is the sqrt of the squared deviations, `"gap"` the highest minus the lowest beyond `tolerance` (0) |
+| `worker_pairing_cost` | `WorkerPairingCost` | soft | 1 | (day, location) buckets, from `bucket_days` and `bucket_locations`, where only one of the workers `anchor` and `paired` works; with `penalty`, where both do (global). The two are positions in the worker list |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per worker: shifts the reference plan gave them that now have another worker or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+
+A constraint marked "global" has one cost for the whole schedule. A minimum of 0 and a maximum of -1 (`max_count`, `max_run`) mean no limit. An empty `worker_skill` means everyone, and an empty `location` any work.
+
+- **Levels**: hard and soft; there is no medium level. The two rewards stay soft.
+- **Units differ** (shifts, minutes, days). Use the weight to bring them together: `UndesiredDayCost(weight=1/60)` counts hours.
+- **Hard is a whole number**: each employee's hard cost is rounded per constraint.
+- **Weeks** are blocks of 7 days from day 0, or from `week_anchor`. A shift counts in the week it starts in.
+- **`day_pattern_cost`** counts each place where its `pattern` fits. The pattern is a list of days separated by commas: a location, `OFF` (no work), `*` (any day), `WORK` (any worked day) or `!x` (a worked day not at location x). `"Location A,OFF,Location B"` is a day at A, a day off, then a day at B.
+
+### Limit a constraint to some people or shifts
+
+Every per-employee constraint takes `worker_indices` and `shift_indices`, positions in the problem's lists. `None` means all.
+
+```python
+from optimaru.employee_scheduling.constraints import MaxConsecutiveDaysCost, get_constraints
+
+picks = [*get_constraints(), MaxConsecutiveDaysCost(value=4, worker_indices=(0, 1))]   # the first two only
+es.solve(schedule, time_limit_seconds=1.0, constraints=picks)
+```
+
+`shift_coverage_cost` takes them too; there an empty list also means all. The other global constraints refuse them.
+
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs).
+
+## Pinned shifts and history
+
+Pin a shift to keep an assignment that is settled, or to carry in the last days of the previous period, so that rest and runs of days are checked across the border. Number the days so that the history comes first.
+
+| Constraints | What a pinned shift does |
+|---|---|
+| `required_skill_cost`, `employee_unavailability_cost`, `undesired_day_cost`, `desired_day_cost`, `worker_location_count_cost` | it is not counted |
+| `max_consecutive_days_cost`, `min_consecutive_days_cost`, `location_run_length_cost`, `max_weekly_minutes_cost`, `min_weekly_minutes_cost`, `min_weekly_rest_days_cost` | it counts, but a run or a week made only of pinned shifts costs nothing |
+| all others | it counts like any other shift |
+
+**The end of the plan**: a run of days that reaches the last day may go on after it. `min_consecutive_days_cost`, `rest_after_consecutive_work_cost` and `location_run_length_cost` (with `waive_min_at_end`, the default) do not charge it for being too short. Too long still costs.
 
 ## Enterprise constraints
 
-These 19 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.employee_scheduling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 19 constraints belong to the optimaru Enterprise edition. `enterprise_constraints()` in `optimaru.employee_scheduling.constraints` lists them. You can name them, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and indices are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -99,59 +145,71 @@ These 19 constraints belong to the optimaru Enterprise edition. They are declare
 | `max_distinct_locations_cost` | soft | `worker_indices`, `shift_indices`, `value`, `period` | Per employee and period (a day, a week of seven days from day 0, or the whole schedule), the distinct locations of their shifts beyond value (default 1), for continuity at one site or ward. One unit of cost is one location too many in one period; 0 means nobody works at more than value locations in a period. |
 | `site_change_rest_cost` | hard | `worker_indices`, `shift_indices`, `min_minutes` | For each pair of an employee's consecutive shifts (by start time) at different locations, the minutes the gap between the end of the first and the start of the second falls short of min_minutes (default 60), the time to travel between sites; overlapping shifts are short by all of min_minutes. One unit of cost is one missing minute; 0 means every change of site leaves at least min_minutes. |
 
+## How it searches
+
+- **Start**: day by day, the shifts with the fewest suitable employees first. A shift goes to someone who is free that day, has the skill and is not on leave. What is left over is placed by the engine's construction.
+- **Moves**: give a shift to another employee, swap two shifts, a short descent over two nearby shifts, and ruin and recreate.
+- **Moves of its own** (`custom_moves`): swap a window of days between two employees, and a ruin around employees with broken hard rules.
+- **Guided** (`custom_moves.guided`): a move prefers shifts of employees with a broken hard rule, and employees who have the skill and are not on leave.
+- **Repair**: if hard rules are still broken after the last step, a repair pass uses the time that is left.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `custom_moves.employee_unassign` | `False` | lets the search leave a shift open. Use it with `unassigned_shifts_cost` at the soft level, for optional coverage or too few people |
+| `custom_moves.employee_window_max_days` | 3 | the longest window a swap takes |
+| `custom_moves.employee_window_partners` | 1 | how many partners a window swap tries; above 1 it takes the best |
+| `custom_moves.employee_window_eligible_partners` | `False` | draws partners who may work the first shift drawn; the other shifts of the window are not checked |
+| `custom_moves.smart_change` | `False` | tries several employees for one shift (`smart_change_candidate_count`, 6) |
+| `custom_moves.share` | 0.30 | the share of steps for the moves of its own |
+| `custom_moves.guided` | `True` | `False` also turns off the start above, the window swap, the smart change, the ruin and the repair |
+| `selection.nearby_shifts_probability` | 0.65 | how often a swap partner is a shift close in time; 0.8 is better on plans of 1,000 shifts and more |
+| `construction.greedy_repair_budget_fraction` | 0 | the part of the time limit kept for the repair; at 0 it runs only when the search stops before the time limit |
+| `strategies.descent_weight` | 0.02 | how often a step is a descent |
+| `acceptance.late_acceptance_size` | 400 | 0 is refused; there is no automatic size here |
+
 ## Starting from an existing solution
+
+`with_initial_solution(request, solution)` returns a new request that starts from a solved one or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Only shifts the solution leaves out, or lists as `unassigned`, are constructed.
 
 ```python
 from optimaru.employee_scheduling import with_initial_solution
+from optimaru.employee_scheduling.demo import generate_demo_data
+from optimaru.employee_scheduling.models import solve_request
 
-# Start again from that result: construction only fills what it leaves out.
-request = with_initial_solution(request, solution)   # `request`, `solution` from Usage
-print(solve_request(request).score_soft)
+request = generate_demo_data()
+request.time_limit_seconds = 1.0
+solution = solve_request(request)
+print(solve_request(with_initial_solution(request, solution)).score_soft)
 ```
 
-`with_initial_solution` returns a new request and leaves its input untouched.
-Workers and shifts are matched by id, a partial solution is fine, and a pinned
-shift the solution moves or unassigns raises `ValueError`. Details:
-[`python.md`](python.md#starting-from-an-earlier-solution).
+- Workers and shifts are matched by id. An unknown id, a shift given twice, or a solution that moves or unassigns a pinned shift raises `ValueError`.
+- `ShiftModel.worker` is the same for one shift: a start, not a pin. The search may still move the shift.
+- To stay close to an earlier plan, pick `DisruptionCost(reference=solution)`: [Replanning](../README.md#replanning-with-minimal-disruption). Workers and shifts that the new request no longer has are left out of the reference, and so is a shift it pins to someone else.
 
-`recommend_placements` scores a shift (by id) with each employee and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` ranks the employees for one shift, and `explain_placements` says what each assignment costs and what keeps a shift open: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
-The solution has the **assignment** shape; the domain solver that configures the
-engine is `optimaru/employee_scheduling/cpp/es/solver.hpp` + `optimaru/employee_scheduling/cpp/es/solver.cpp`.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/employee_scheduling/cpp/es/`:
 
-**Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`), and this use case registers its own on top:
-a smart change move, a window swap between two employees (two opt-in options: try
-`custom_moves.employee_window_partners` partners and propose the best scoring swap, and
-`custom_moves.employee_window_eligible_partners`, draw them among the employees eligible for
-the seed shift, which is the only shift checked, not the window's others; at their defaults, 1
-and off, the move is what it was), a hot-employee ruin
-and an optional unassign move (`custom_moves.employee_unassign`: it lets a shift stay open, for
-optional coverage or when there are too few people for the shifts; use it with
-`unassigned_shifts_cost` at the soft level), one header each in `optimaru/employee_scheduling/cpp/es/move/custom/`
-(the ruin in `move/strategies/ruin_recreate/ruin/`), all registered next to the engine construction in
-`optimaru/employee_scheduling/cpp/es/solver.cpp`. Who may work a shift
-(`buildEligibleEmployees`: the skill, not on leave) is in
-`optimaru/employee_scheduling/cpp/es/move/custom/eligible_employees.hpp`, for a move of a build's own
-as for these, and the window swap move itself is in
-`optimaru/employee_scheduling/cpp/es/move/custom/window_swap.hpp`, so a build can register one
-with its own window and partners. A new move is a `optimaru::MoveOperator<…>` registered
-with `engine.add_move_operator(...)` there; a ruin for LNS is a `RuinOperator`
-registered with `engine.add_ruin_operator(...)`.
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is the employee, -1 = nobody) |
+| `score/constraint/` | one component per constraint; `constraints.hpp` assembles the default set and the full catalog |
+| `score/calculation/score_calculator.cpp` | the full recompute of the eight defaults, the reference they are checked against |
+| `move/custom/` | the moves of its own, one header each. `eligible_employees.hpp` says who may work a shift; `window_swap.hpp` can be registered again with other settings |
+| `move/strategies/ruin_recreate/ruin/` | the ruin around employees with broken hard rules |
+| `solver.cpp` | the start (`seedDayAwareInitialRoster`), the repair and the engine setup; register a move or a ruin of your own in `registerMoves` |
 
-**Changing the construction heuristic.** `seedDayAwareInitialRoster` in
-`optimaru/employee_scheduling/cpp/es/solver.cpp` places shifts day by day, scarce skills first; the engine's
-First Fit then fills whatever is left. Both only touch shifts that are still
-unassigned, so pre-assigning part of the solution (`ShiftModel.worker`, or
-`with_initial_solution`) keeps that part as the starting point.
+Build and test:
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+```sh
+OPTIMARU_USE_CASES=employee_scheduling uv sync && uv run pytest -q tests/employee_scheduling
+cmake -B build -DOPTIMARU_USE_CASES=employee_scheduling && cmake --build build -j4
+ctest --test-dir build --output-on-failure
+./build/employee_scheduling/es_demo 14 5 10     # 14 days, 5 shifts a day, 10 seconds
+```
 
 ## Benchmark
 
-[`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling) compares this use case with OR-Tools CP-SAT on the same instances.
+[`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same calculator. In the latest run (2026-12-17, 30 s per solver, 20 instances) the engine was better on the 7 instances with 48 or 80 workers, CP-SAT on one small one, and 12 were ties.

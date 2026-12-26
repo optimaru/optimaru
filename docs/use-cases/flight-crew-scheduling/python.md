@@ -1,20 +1,8 @@
 # optimaru.flight_crew_scheduling (Python)
 
-The Python package wrapping, with pybind11, the C++ implementation (`optimaru/flight_crew_scheduling/cpp`) of the
-flight-crew-scheduling use case. Solves the assignment-shaped problem of picking a crew member for every
-crew seat of a flight with late-acceptance local search + ALNS.
+How to call the flight crew scheduling solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-## Install and test
-
-```bash
-OPTIMARU_USE_CASES=flight_crew_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/flight_crew_scheduling
-```
-
-## Usage
-
-The high-level API is the single `solve`. It takes a pydantic model (or a dict of the same
-shape) and returns the solved model:
+## Solve a model
 
 ```python
 from datetime import datetime
@@ -52,57 +40,11 @@ for a in result.flight_assignments:
     print(a.id, a.flight, a.employee)
 ```
 
-- Times are UTC: a naive `datetime` is read as UTC, and a tz-aware one is converted to
-  UTC. Unavailable days (`unavailable_days`) are a list of `date`.
-- Seats with `pinned=True` keep their assignment (counted in the score, never moved).
-- There is also a low-level path that builds engine objects (`fc.FlightCrewSchedule`,
-  index references) directly and uses `fc.Solver`/`fc.calculate_score` — it needs no
-  pydantic. For types/fields see `optimaru/flight_crew_scheduling/_core.pyi`.
-- Every employee and every flight assignment has an id of its own: a repeated one raises
-  `ValueError`, in the model and on every score and solve of a compiled schedule.
-- Fine-grained settings go through `models.SolveConfig` (serializable) or `fc.SolverConfig`:
-  `fc.solve(problem, config=SolveConfig(time_limit_seconds=10, parallel_solver_count=4))`.
+- **hard** = `-(100 x missing skills + 10 x overlapping flights + broken transfers + 10 x unavailable days)` at the default weights. 0 means every hard constraint holds.
+- **soft** = `-1000` for each first flight that does not leave from home and each last flight that does not land there.
+- `solve` also takes the problem as a dict of the same shape, and returns a model.
 
-## JSON in, JSON out
-
-`solve_request` takes a pydantic request, `models.FlightCrewScheduleRequest`: the problem model as
-`model_input`, with the settings of the solve under the names of `solve`'s keywords
-(`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"perturbation": {"min_ruin_fraction": 0.05}}`). It
-returns the solved `FlightCrewScheduleModel`, as `solve(model, ...)` does, and leaves the request
-unchanged. `constraints=` is the selection `solve` takes.
-
-```python
-from optimaru.flight_crew_scheduling import solve_request
-from optimaru.flight_crew_scheduling.models import FlightCrewScheduleRequest
-
-request = FlightCrewScheduleRequest.model_validate_json(text)  # or FlightCrewScheduleRequest(model_input=model, time_limit_seconds=5.0)
-solved = solve_request(request)
-```
-
-## Constraints
-
-| Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
-|---|---|---|---|---|
-| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments without the seat's skill (a seat with `required_skill=""`, the default, needs none) |
-| `flight_conflict_cost` | `FlightConflictCost` | hard | 10 | time-overlapping assignment pairs |
-| `transfer_between_two_flights_cost` | `TransferBetweenTwoFlightsCost` | hard | 1 | consecutive assignment pairs whose airports do not connect |
-| `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments on an unavailable day |
-| `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest assignments not departing from home |
-| `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest assignments not arriving at home |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | reference assignments now with another crew member or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
-
-The score has a hard and a soft level (no medium level). `fc.constraint_info()`
-reports this catalog (`ConstraintInfo(name, default_level, default_weight, level_flippable,
-reward, default_enabled)`) straight from the C++ components; every constraint is flippable
-between hard and soft (`level="medium"` raises `ValueError`: there is no medium level), none
-is a reward, all six are on by default.
-
-Pick, re-weight or flip constraints with the specs in `optimaru.flight_crew_scheduling.constraints`; each takes
-`(weight=None, level=None, exponent=1.0)` (`None` = the C++ default) and the keyword-only
-`offset=0.0` / `clip=True`, and a constraint may be picked several times, each pick with
-its own knobs:
+## Choose and weigh constraints
 
 ```python
 from optimaru.flight_crew_scheduling.constraints import (
@@ -116,16 +58,67 @@ fc.solve(problem, constraints=[*get_constraints(),  # + 10 x (conflicts beyond t
                                FlightConflictCost(weight=10, exponent=2, offset=1)])
 ```
 
-`fc.constraint_costs(schedule)` returns the raw per-employee costs of an engine
-`FlightCrewSchedule` (`problem.to_core()` for a model) and
-`optimaru.flight_crew_scheduling.constraints.score(costs, constraints)` rescores them in pure Python with the
-engine's arithmetic.
+```python
+from optimaru.flight_crew_scheduling.constraints import score
+
+fc.constraint_info()                                # every constraint with its default level and weight
+raw = fc.constraint_costs(result.to_core())         # raw costs per employee; takes the engine object
+score(raw)                                          # the score of those costs, without solving
+```
+
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+
+## Solver settings
+
+`fc.SolverConfig` holds every setting of the engine. `models.SolveConfig` is the same as a pydantic model, for JSON:
+
+```python
+from optimaru.flight_crew_scheduling.models import SolveConfig
+
+config = fc.SolverConfig()
+config.stop.step_limit = 2_000_000      # repeatable with a seed; 0 = no step limit
+fc.solve(problem, config=config)
+fc.solve(problem, config=SolveConfig(time_limit_seconds=10, parallel_solver_count=4))
+```
+
+The default time limit is 30 seconds. It also ends a solve that has a step limit.
+
+## The engine object
+
+`to_core()` gives the compiled `fc.FlightCrewSchedule`, which `solve` solves in place. References there are indexes into its lists, times are minutes and dates are days since 1970-01-01 (UTC):
+
+```python
+schedule = problem.to_core()
+fc.solve(schedule, time_limit_seconds=5.0, random_seed=42)
+print(schedule.score)
+FlightCrewScheduleModel.from_core(schedule)     # back to a model
+```
+
+You can also build it directly from `fc.Airport`, `fc.Employee`, `fc.Flight` and `fc.FlightAssignment`; [`_core.pyi`](../../../optimaru/flight_crew_scheduling/_core.pyi) lists their fields.
+
+## JSON in, JSON out
+
+```python
+from optimaru.flight_crew_scheduling import solve_request
+from optimaru.flight_crew_scheduling.models import FlightCrewScheduleRequest
+
+request = FlightCrewScheduleRequest.model_validate_json(text)  # or FlightCrewScheduleRequest(model_input=model, time_limit_seconds=5.0)
+solved = solve_request(request)
+```
+
+[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
+
+## Replanning
+
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
+
+```python
+from optimaru.flight_crew_scheduling.constraints import DisruptionCost, get_constraints
+
+again = fc.solve(problem, constraints=[*get_constraints(), DisruptionCost(reference=result, weight=100)])
+fc.disruption(again, result)        # DisruptionReport(changed=..., by_unit={employee id: ...}, reordered=...)
+```
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+A seat's `required_skill` and an employee's `unavailable_days` act only through a cost. Setting one while your `constraints=` leave that cost out raises `ValueError`: [Parameters and their costs](../README.md#parameters-and-their-costs).

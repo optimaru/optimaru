@@ -1,63 +1,32 @@
 # Vehicle routing: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint that is on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
-the model and its twenty-two constraints are in the [guide](README.md).
+Add a constraint to vehicle routing in six steps, from a change in Python to one that every solve uses by default.
+Each step is complete by itself: stop at the first one that does what you need.
+The engine's contracts are in [Extending a use case](../../extending.md);
+the model and its twenty-two constraints are in the [guide](README.md), the C++ files in [cpp.md](cpp.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | one C++ test case, two lists and a count in the tests |
+| [3](#3-check-it) | Prove it right | tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, one count in the tests |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the default weight, the counts and the expected scores in the tests |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the expected scores in the tests |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `waitingTimeCost`, the seconds a vehicle stands at a visit before the
-visit's time window opens. `vehicle_metrics` on a solution already reports that time; no
-constraint prices it. Every snippet below was compiled and run, and every figure measured, on
-optimaru 0.5.1, except the route measure in step 4, which is quoted from `max_stops_cost.hpp` of
-0.20.0; a later change to the solver moves the figures, not the steps.
+The example is `idleTimeCost`: the seconds a vehicle stands at a visit before the visit's time window opens. `vehicle_metrics` reports that time as `waiting_seconds`; this engine has no constraint that prices it. (The Enterprise `waiting_time_cost` does, so do not reuse that name.) Steps 2 to 4 were built, and their C++ tests run, on 0.22.0.
 
 ## How a plan is scored
 
-A visit is given a place on a vehicle's route. The score is kept per **unit**: one
-vehicle, with the visits of its route, in order, as its **members**. Visits on no
-route sit in one more list, the unassigned pool, which the per-vehicle constraints do not
-evaluate. A move changes one or two routes, so only those are scored again.
-
-There is one scoring path: every solve scores on a constraint assembly, one component per
-constraint in `cpp/vrp/score/constraint/`.
-
-| | `vrp.solve(plan)` | `vrp.solve(plan, constraints=[...])` |
-| --- | --- | --- |
-| Scored by | the default assembly, `addDefaultConstraints` in `cpp/vrp/constraints.hpp` | an assembly of your picks |
-| Constraints | the twenty-two of `get_constraints()` at their default weights | the ones you list, with your knobs |
-| Parallel starts | `parallel_solver_count`, each start on an assembly of its own | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(plan, calculator)`: one start) |
-
-`solve_request`, `calculate_score` and the C++ `Solver::solve(plan)` and `calculateScore` score
-the same way. A constraint costs the same per move whether it is on by default or picked: on the
-generated plan of step 1 (100 visits, 10 vehicles), 100,000 steps, one thread of an Apple M4
-Max, `vrp.solve(plan)` runs at 116 thousand steps per second; [step 6](#6-measure) has
-the script.
-
-`cpp/vrp/score/calculation/score_calculator.cpp` stays as a reference: a full recompute of the four core
-constraints (`vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`,
-`travel_time_cost`) and the vehicle's own deadline, `vehicle_max_end_time_cost`. The tests
-compare it with the default assembly on plans that set no other limit (`vrp_plugin_test` on 300
-random route layouts, and with vehicle deadlines on 800 more); the search never calls it.
-
-Steps 1 to 4 work on any assembly. Step 5 turns a constraint on by default. One thing
-differs from an assignment use case: a step is not one move. A step of the iterated local
-search, of the descent or of a ruin and its repair tries hundreds of candidate routes
-([step 4](#4-make-it-cheaper-per-move) counts them).
+- The score is kept per **unit**: one vehicle. Its **members** are the visits of its route, in order. The unassigned visits form one more list, the pool, which the per-vehicle constraints do not evaluate.
+- A move changes one or two routes, so only those are scored again.
+- Every solve scores on an assembly of components (`cpp/vrp/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`. A constraint costs the same per move in both.
+- Most candidates are only **previewed**. The search describes a candidate route as pieces of the routes that exist and asks what it would cost. One step of the iterated local search, the descent or a ruin and its repair previews hundreds of them.
+- `ScoreCalculator` (`cpp/vrp/score/calculation/score_calculator.cpp`) recomputes five constraints from nothing: `vehicle_capacity_cost`, `max_end_time_cost`, `unassigned_visits_cost`, `travel_time_cost` and `vehicle_max_end_time_cost`. The tests compare it with the default assembly on plans that set no other limit. The search never calls it.
 
 ## 1. Change a constraint that exists
 
-To configure existing constraints in Python, pass the constraints with any settings you want to override.
-The examples use one generated plan: 100 visits and 10 vehicles that leave at 07:30,
-half of the windows 08:00 to 12:00 and half 13:00 to 18:00.
+The examples use one generated plan: 100 visits and 10 vehicles that leave at 07:30, half of the windows 08:00 to 12:00 and half 13:00 to 18:00.
 
 ```python
 import random
@@ -101,61 +70,36 @@ raw = vrp.constraint_costs(plan, picks)  # raw cost of every constraint, per veh
 print(score(raw, picks))                 # the (hard, soft) those picks give this plan, medium folded in
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
-are described in [`constraints.py`](../../../optimaru/vehicle_routing/constraints.py).
-Stop here if the constraint you need is one of the twenty-two: four are objectives that
-wait for a weight (`travel_distance_cost`, `enclosing_circle_radius_cost`,
-`route_duration_cost`, `latency_cost`), and seven cost nothing until a vehicle sets their field
-(`max_travel_time`, `max_route_duration`, `max_end_time`, `max_stops`,
-`max_route_radius_meters`, `min_load_ratio`, `fixed_cost`), two until a travel profile lists
-visits (`forbidden_visits`, `preferred_visits`), two until a vehicle lists `capacities` or
-`breaks`, and one until a vehicle sets `backhauls_last` and some visit is a `backhaul`.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. The [table in the guide](README.md#constraints) shows which of the twenty-two wait for a weight or a field: check it before you write a new one.
 
 ## 2. A new constraint from one function
 
-A constraint is a component: a struct in its own header that returns a **raw cost**, a
-number that is positive for a violation and 0 for none. Weight and level are
-applied by the engine.
+A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-Twenty of the twenty-two constraints are a sum of one term per vehicle, and
-[`score/constraint/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/common.hpp)
-has the base for that, `detail::PerVehicleConstraint`. You write one function,
-`cost(plan, unit, members)`: the raw cost of vehicle `unit` driving the visits
-`members` in that order. It reads the plan's facts and its arguments, and never
-`Visit::vehicleIndex` or `Visit::arrivalTime`: the engine prices routes that do not
-exist yet, and those two fields describe the routes that do. `common.hpp` derives a
-route's times from its members instead (windows and breaks included, by `walkSchedule` in
-`model/schedule.hpp`): `detail::walkRoute(plan, unit, members,
-onVisit)` calls `onVisit(visitIndex, arrival)` in route order and returns the
-driving seconds, and `detail::routeMetrics(plan, unit, members)` returns the
-driving seconds, the route's end time and the summed arrival delays.
+A sum of one term per vehicle derives from `detail::PerVehicleConstraint` ([`score/constraint/common.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/common.hpp)) and has one function, `cost(plan, unit, members)`: the raw cost of vehicle `unit` driving the visits `members` in that order. A constraint that belongs to no single route derives from `VrpGlobalConstraint`; [step 4](#4-make-it-cheaper-per-move) says what that takes.
 
-A constraint that belongs to no single route (the unassigned visits, a group spread over
-vehicles) is a `VrpGlobalConstraint`; [step 4](#4-make-it-cheaper-per-move) says what
-that takes. The example reads arrival times, so it is one function. Four edits:
-
-**1. The component**, `optimaru/vehicle_routing/cpp/vrp/score/constraint/waiting_time_cost.hpp`:
+**1. The component**, `optimaru/vehicle_routing/cpp/vrp/score/constraint/idle_time_cost.hpp`:
 
 ```cpp
-#ifndef VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
-#define VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
+#ifndef VRP_SCORE_CONSTRAINT_IDLE_TIME_COST_HPP
+#define VRP_SCORE_CONSTRAINT_IDLE_TIME_COST_HPP
 
 #include "vrp/score/constraint/common.hpp"
 
 namespace vrp {
 
-// Soft, weight 0 (opt-in, default_enabled = false): waitingTimeCost -- the
+// Soft, weight 0 (opt-in, default_enabled = false): idleTimeCost -- the
 // time a vehicle stands at a visit before the visit's window opens. Raw cost
 // per vehicle = the sum over its visits of serviceStart(arrival) - arrival
 // (the wait for the window it is served in), in seconds; 0 = no vehicle
 // arrives early (and the pool list). Give it a weight
 // to keep vehicles from standing idle at closed doors.
-struct WaitingTimeCost final : detail::PerVehicleConstraint {
+struct IdleTimeCost final : detail::PerVehicleConstraint {
     static constexpr double kDefaultWeight = 0.0;
     static constexpr optimaru::Level kDefaultLevel = optimaru::Level::Soft;
 
-    explicit WaitingTimeCost(double weight = kDefaultWeight)
-        : PerVehicleConstraint("waitingTimeCost", weight, kDefaultLevel) {}
+    explicit IdleTimeCost(double weight = kDefaultWeight)
+        : PerVehicleConstraint("idleTimeCost", weight, kDefaultLevel) {}
     double cost(const VehicleRoutePlan& p, int u, const std::vector<int>& m) const override {
         if (detail::isPool(p, u)) return 0;
         Seconds waiting = 0;
@@ -168,43 +112,38 @@ struct WaitingTimeCost final : detail::PerVehicleConstraint {
 
 }  // namespace vrp
 
-#endif  // VRP_SCORE_CONSTRAINT_WAITING_TIME_COST_HPP
+#endif  // VRP_SCORE_CONSTRAINT_IDLE_TIME_COST_HPP
 ```
 
-The name passed to the base, `"waitingTimeCost"`, is the struct name with a
-lower-case first letter. Python derives `waiting_time_cost` from it.
+Rules for the component:
 
-The defaults live in these two constants and nowhere else; Python reads them through
-`vrp.constraint_info()`. `kDefaultLevel` is `Hard`, `Medium` or `Soft`, and the weight is
-in units of that level. A medium constraint states its weight in medium units
-(`unassignedVisitsCost`: 1): the domain folds the medium level into the engine's score
-itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`), so no weight carries
-the 10^9. A hard constraint returns whole numbers, because a hard contribution is rounded per
-vehicle.
+- The name is the struct name with a lower-case first letter. Python derives `idle_time_cost` from it.
+- `cost()` reads the plan's facts and its arguments only. It never reads `Visit::vehicleIndex` or `Visit::arrivalTime`: the engine prices routes that do not exist yet.
+- For times, windows and breaks included, `detail::walkRoute(plan, unit, members, onVisit)` calls `onVisit(visitIndex, arrival)` in route order and returns the driving seconds. `detail::routeMetrics(plan, unit, members)` returns the driving seconds, the end time and the summed arrival delays.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`.
+- A medium weight is in medium units (`unassignedVisitsCost`: 1 per penalty minute). The domain folds medium into the engine's score itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`).
+- A hard constraint returns whole numbers: a hard contribution is rounded per vehicle.
 
-**2. The assembly**, `cpp/vrp/constraints.hpp`: include the header, and add
-one line at the end of `defaultConstraints()`:
+**2. The assembly**, `cpp/vrp/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
 
 ```cpp
-    assembly.emplace<WaitingTimeCost>();
+    assembly.emplace<IdleTimeCost>();
 ```
 
-A constraint has to be in `defaultConstraints()` for Python to see it. With
-`kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no solve changes.
+Python sees only constraints listed here. At weight 0 it changes no default score.
 
-**3. The Python spec**, a file of its own (one spec class per file), `optimaru/vehicle_routing/_constraints/waiting_time_cost.py`:
+**3. The Python spec**, `optimaru/vehicle_routing/_constraints/idle_time_cost.py`:
 
 ```python
 from ..._constraint import Constraint
 
 
-class WaitingTimeCost(Constraint):
+class IdleTimeCost(Constraint):
     """Seconds vehicles stand at visits before the time window opens. Default: soft, weight 0 (opt-in)."""
 
-    name = "waiting_time_cost"
-    label_en = "Waiting time"
-    label_ko = "대기 시간"
+    name = "idle_time_cost"
+    label_en = "Idle time at visits"
+    label_ko = "방문지 대기 시간"
     description_en = (
         "The time each vehicle waits at its visits: for every visit it reaches before the window opens "
         "(`min_start_time`), the seconds until it opens. One unit of cost is one second of waiting; 0 means "
@@ -217,12 +156,9 @@ class WaitingTimeCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/vehicle_routing/constraints.py`: the import `from ._constraints.waiting_time_cost import WaitingTimeCost`, `waiting_time_cost = WaitingTimeCost()`
-with the other instances, that instance in `_DEFAULTS` after `profile_preferred_visit_cost`
-(`_DEFAULTS` is in `list_constraints()` order: the per-vehicle constraints as they are
-emplaced, then the two globals), and both names in `__all__`.
+**4. Its default instance**, in `optimaru/vehicle_routing/constraints.py`: the import `from ._constraints.idle_time_cost import IdleTimeCost`, `idle_time_cost = IdleTimeCost()` with the other instances, that instance in `_DEFAULTS` after `profile_preferred_visit_cost` (the per-vehicle constraints come first, then the two globals), and both names in `__all__`.
 
-Build and use it:
+Build and use it (`vrp`, `make_plan` and `get_constraints` are from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=vehicle_routing
@@ -230,40 +166,30 @@ uv sync                                    # rebuilds optimaru.vehicle_routing._
 ```
 
 ```python
-from optimaru.vehicle_routing.constraints import WaitingTimeCost
+from optimaru.vehicle_routing.constraints import IdleTimeCost
 
-others = [spec for spec in get_constraints() if spec.name != "waiting_time_cost"]
-picks = [*others, WaitingTimeCost(weight=0.1)]
+others = [spec for spec in get_constraints() if spec.name != "idle_time_cost"]
+picks = [*others, IdleTimeCost(weight=0.1)]
 plan = make_plan()
 config = vrp.SolverConfig()
 config.stop.step_limit = 100_000
 config.run.random_seed = 1
 vrp.solve(plan, config=config, constraints=picks)
 raw = vrp.constraint_costs(plan, picks)
-print(sum(raw["waiting_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
+print(sum(raw["idle_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-On the generated plan that prints 29,291 seconds of waiting and 5,969 of driving. A
-default solve of the same length (`constraints=None`) leaves 128,786 seconds of
-waiting and drives 4,823.
-
-What the base gave you: the engine calls `cost()` for the routes a move changes and
-for no others, never asks about the pool list, and reports the constraint per vehicle in
-`constraint_costs()`.
+This prints 29,233 seconds of waiting and 5,951 of driving. At weight 0 the same solve leaves 128,694 seconds of waiting and drives 4,923 (0.22.0).
 
 ## 3. Check it
 
-**A case worked out by hand**, in `tests/vehicle_routing/cpp/vrp_plugin_test.cpp`,
-next to the other cases of `verifyRawCostsByHand()`. Their plan has four visits
-100 s apart on a line, 60 s of service each; vehicle 0 serves them in order and
-arrives at 100, 260, 420 and 580. `byHand()` takes a positive and a zero case, each
-with the raw cost of vehicle 0, vehicle 1 and the pool:
+**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/vehicle_routing/cpp/vrp_plugin_test.cpp`. Its plan has four visits 100 s apart on a line, with 60 s of service each. Vehicle 0 serves them in order and arrives at 100, 260, 420 and 580. `byHand()` takes a positive and a zero case, each with the raw cost of vehicle 0, vehicle 1 and the pool:
 
 ```cpp
     // Visit 1 opens at 400 and is reached at 260: 140 s. The route then runs
     // 140 s later, so visit 3 is reached at 720 and opens at 800: 80 s.
     byHand(
-            "waitingTimeCost",
+            "idleTimeCost",
             [](VehicleRoutePlan& p) {
                 p.visits[1].minStartTime = 400;
                 p.visits[3].minStartTime = 800;
@@ -277,85 +203,47 @@ ctest --test-dir build --output-on-failure     # this use case's: vrp_test, vrp_
 uv run pytest -q tests/vehicle_routing tests/test_constraints_contract.py
 ```
 
-**The counts.** A twenty-third constraint fails one check of `vrp_plugin_test` and three
-Python tests. Update them:
+**The lists of constraints.** The tests list every constraint, so they fail until you add the new one:
 
-- `vrp_plugin_test.cpp`: `rows.size() == 22` in `verifyCatalog()`. Add the row after
-  `profilePreferredVisitCost`, `rowIs<WaitingTimeCost>(rows[20], "waitingTimeCost", Level::Soft,
-  0.0, false)`; the two globals become rows 21 and 22;
-- `tests/vehicle_routing/test_constraint_specs.py`: the list in
-  `test_list_constraints_matches_the_spec_names`, and `EXPECTED_INFO`, which
-  `test_constraint_info_reports_the_cpp_defaults` and
-  `test_weight_none_means_the_component_default` read. A constraint at weight 0 also joins
-  the classes of `test_the_weight_zero_objectives_are_opt_in`.
+| File | What to add |
+| --- | --- |
+| `tests/vehicle_routing/cpp/vrp_plugin_test.cpp` | in `verifyCatalog()`, the count and the row `rowIs<IdleTimeCost>(rows[20], "idleTimeCost", Level::Soft, 0.0, false)`. The two globals become rows 21 and 22 |
+| `tests/vehicle_routing/test_constraint_specs.py` | the list in `test_list_constraints_matches_the_spec_names`, `EXPECTED_INFO`, and at weight 0 the classes of `test_the_weight_zero_objectives_are_opt_in` |
+| [README.md](README.md) | the row in the constraint table, equal to `vrp.constraint_info()` |
+| `constraints.py`, `_core.pyi`, `common.hpp`, `examples/vehicle-routing.ipynb` | the counts and lists in the text |
 
-**Incremental against full.** Solve with every score checked against a full recompute, and every
-preview of a move against the score after the move. It raises `RuntimeError` ("Score corruption:
-...", the engine's `ScoreMismatchError`) if they differ:
+**Incremental against full.** Solve with every score checked against a full recompute, and every preview against the score after the move. A difference raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 vrp.solve(make_plan(), time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-`vrp_plugin_test` does the same for the default assembly, which now holds the constraint,
-but at weight 0, and a constraint at weight 0 is not asked on a move, previewed or applied.
-The solve above, with the constraint picked, is what checks it.
-
-**The tables.** The constraint table in [README.md](README.md) must equal
-`vrp.constraint_info()`; add the row. The constraints are also counted or listed in the
-text under that table, in [cpp.md](cpp.md), in the docstrings of `constraints.py`
-and `_core.pyi`, and in the comment of `common.hpp`. The notebook
-`examples/vehicle-routing.ipynb` prints the constraint list.
+Give the constraint a weight here. At weight 0 the engine does not ask it on a move.
 
 ## 4. Make it cheaper per move
 
-On the assembly a constraint is asked in two ways. When a move is **applied**, the engine
-reloads each route it changed and calls `cost()` of every constraint on it that has a weight.
-A constraint at weight 0 is left out: only a rebuild of the objective (below) costs it, and
-`constraint_costs()` when it reports. But most candidates are only **previewed**: the search
-describes a candidate route as pieces of the routes as they are (`optimaru::ListPiece`: a run
-of a route, forward or reversed, or one visit) and asks every constraint that has a weight
-what the route would cost. A constraint answers from the pieces (`piecewise_cost()`), or
-the engine writes the candidate route out and calls `cost()` on it.
-
-Counted with a throwaway component on the C++ demo instance
-(`buildRandomInstance(100, 10, 1)`, 30,000 steps): 0.9 calls of `cost()` per step at
-weight 0, all of them from the rebuilds, and 1,146 per step at weight 1. So a constraint
-left at weight 0 costs a move nothing, and what a picked constraint costs is what its
-preview costs:
+A constraint with a weight answers a preview from the pieces of the candidate route (`piecewise_cost()`), or the engine writes the route out and calls `cost()` on it. Previews are most of the work, so what a constraint costs is what its preview costs. What each kind costs:
 
 | The constraint is | Use | Per preview | Example to copy |
 | --- | --- | --- | --- |
 | a function of the arrival times along the route | `detail::PerVehicleConstraint` with `cost()` on `walkRoute` or `routeMetrics` | one walk of the candidate route | step 2, [`latency_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/latency_cost.hpp) |
-| a whole number from the vehicle and the route's visit count, load, service, driving or end time | `detail::MeasuredUnitConstraint` with `measure()` and `cost()`: a route measure | priced with the built-in terms, in the one call per candidate route | [`max_stops_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_stops_cost.hpp), the example below |
-| a function of the route's load, service or driving totals | `detail::SummedUnitConstraint` with `cost()` and `piecewise_cost()` on the shared sums of [`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp) | a few array reads per piece, no route written out | [`travel_time_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/travel_time_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/vehicle_capacity_cost.hpp) |
-| a function of each visit's late minutes (their squares, an exponential, a charge per late visit) | `LateCurveCost` with the function: no code of your own ([`late_curve_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/late_curve_cost.hpp)) | as `maxEndTimeCost`: added up in the candidate's timing pass, a few array reads per piece that keeps its times | the lateness curves in `verifyPreviews()` of `vrp_plugin_test.cpp` |
+| a whole number from the vehicle and the route's visit count, load, service, driving or end time | a route measure: `detail::MeasuredUnitConstraint` with `measure()` and `cost()` | priced with the built-in terms, in one call per candidate route | [`max_stops_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/max_stops_cost.hpp), below |
+| a function of the route's load, service or driving totals | `detail::SummedUnitConstraint` with `cost()` and `piecewise_cost()` on the sums of [`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp) | a few array reads per piece | [`travel_time_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/travel_time_cost.hpp), [`vehicle_capacity_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/vehicle_capacity_cost.hpp) |
+| a function of each visit's late minutes | [`LateCurveCost`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/late_curve_cost.hpp) with that function; no class of your own | the same as `maxEndTimeCost` | below |
 | 0 on every route of some plans | the same two functions: answer 0 from a fact of the plan, decline otherwise | one test | [`visit_order_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_order_cost.hpp), the example below |
-| anything that spans routes | `VrpGlobalConstraint`: your own totals in `reset()` and `on_unit_changed()`, the total in `cost()`, and `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
+| anything that spans routes | `VrpGlobalConstraint`: totals kept in `reset()` and `on_unit_changed()`, the total in `cost()`, `supports_preview()` with `preview_cost()` | what your preview costs | [`unassigned_visits_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/unassigned_visits_cost.hpp), [`visit_group_cost.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/visit_group_cost.hpp) |
 
-A cost per late visit needs no class of its own. `LateCurveCost` takes a name, a function of
-the late minutes, a weight and a level (soft by default), and sums the function over the late
-visits of each route, counting late minutes as `maxEndTimeCost` does. The function may capture
-parameters; it must return the same value for the same minutes and keep a route's sum within
-`int64`, so cap one that grows fast (a cube, an exponential) at a delay that cannot occur:
+**A cost per late visit.** `LateCurveCost` sums a function of the late minutes over the late visits of each route:
 
 ```cpp
 assembly.emplace<LateCurveCost>(
         "squaredLateCost", [](std::int64_t m) { return m * m; }, 1.0, optimaru::Level::Soft);
 ```
 
-Up to four such curves in an assembly are added up in the timing pass of each candidate route,
-next to the late minutes, and read from the routes' own schedules where a piece keeps its times,
-so their previews cost what `maxEndTimeCost`'s does. A fifth curve, or a plan with breaks or
-several windows on a visit, walks the written-out route instead. A plan without curves runs the
-same code as before.
+- The function must return the same value for the same minutes, and keep a route's sum within `int64`. Cap one that grows fast.
+- Up to four curves in an assembly are cheap. A fifth, or a plan with breaks or several windows on a visit, walks the written-out route.
 
-**Route measures.** A per-vehicle constraint whose raw cost is a whole number that follows from
-the vehicle and a few totals of the route can be a route measure. Derive from
-`detail::MeasuredUnitConstraint<Derived>` (in
-[`route_sums.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/score/constraint/route_sums.hpp)) and
-write two functions: `measure()`, the raw cost of a candidate route, and `cost()`, the raw cost
-of a written-out route, as before. `maxStopsCost` is one:
+**Route measures.** `measure()` gives the raw cost of a candidate route, `cost()` that of a written-out one. `maxStopsCost`:
 
 ```cpp
 struct MaxStopsCost final : detail::MeasuredUnitConstraint<MaxStopsCost> {
@@ -375,37 +263,12 @@ struct MaxStopsCost final : detail::MeasuredUnitConstraint<MaxStopsCost> {
 };
 ```
 
-`RouteSumsContext::Route` is the candidate route as the shared sums see it: `vehicle()`,
-`plan()`, `pieces()`, `visits()` (reload stops included), `empty()`, `load()` (the summed
-demand), `serviceSeconds()`, `travelSeconds()` (the closing leg included) and `end(Seconds&)`,
-when the route ends, which returns false where the sums cannot time the route. `measure()` is
-never asked for the pool. Return false to decline: the engine then writes the route out and calls
-`cost()`. The base registers the measure in `on_reset()` (`RouteSumsContext::addMeasure`), but
-only when the component has a weight and some vehicle is in its scope (`costsNothingOn()`), so
-a limit no vehicle sets takes no place. A measure that would decline on every route of a plan
-says so in `measurable(plan)` and takes no place either: a declined measure sends the whole
-preview of that vehicle to the general path (`maxStopsCost` on a plan with reload stops,
-`vehicleFixedCost` when a fixed cost has a fraction). Up to `RouteSumsContext::kMaxMeasures` (5) measures in a
-plan are priced in the same call as the built-in terms (`preview_unit()`); past that a component
-answers its own previews (`piecewise_cost()`) from the same totals. `max_travel_time_cost`,
-`max_route_duration_cost`, `route_duration_cost` and `vehicle_fixed_cost` are measures too; a
-fixed cost with a fraction is no whole number, so `vehicle_fixed_cost` declines the measure there
-and answers from the pieces.
+- `RouteSumsContext::Route` has `vehicle()`, `plan()`, `pieces()`, `visits()` (reload stops included), `empty()`, `load()` (the summed demand), `serviceSeconds()`, `travelSeconds()` (the closing leg included) and `end(Seconds&)`, which returns false where the sums cannot time the route.
+- Return false to decline: the engine then writes the route out and calls `cost()`. It never asks `measure()` for the pool.
+- If a measure would decline on every route of a plan, say so in `measurable(plan)`. A declined measure sends the whole preview of that vehicle to the slower path.
+- A plan takes up to `RouteSumsContext::kMaxMeasures` (5) measures. Past that a component answers through `piecewise_cost()`.
 
-A global without `supports_preview()` is correct and expensive: it switches the
-previews off for the whole assembly. Every candidate is then applied, scored and
-undone, and the iterated local search, which runs on previews only, stops running.
-`piecewise_cost()` returns exactly what `cost()` returns for the written-out route,
-or `false` to decline one call. `full_assert` (step 3) checks that it does.
-
-**The example.** Waiting is not a sum along the route: it depends on when the
-vehicle reaches each visit. The sums settle one case only, the plan where no window
-opens after a vehicle leaves, so that no route can wait. (`maxEndTimeCost` and
-`vehicleMaxEndTimeCost` go further: they time the candidate route from the time-window
-segments of its pieces, [`time_segments.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/model/time_segments.hpp),
-and a route's waiting is its end minus its departure, driving and service; the example keeps
-to the simple case.) Derive from `detail::SummedUnitConstraint` instead
-(include `vrp/score/constraint/route_sums.hpp`, pass the name to that base) and add:
+**The example.** Waiting depends on when the vehicle reaches each visit, so it is not a sum. The sums settle one case: a plan where no window opens after a vehicle leaves, so no route can wait. Derive from `detail::SummedUnitConstraint` (include `vrp/score/constraint/route_sums.hpp`, pass the name to that base) and add:
 
 ```cpp
     bool piecewise_cost(const VehicleRoutePlan& plan, int unit,
@@ -417,100 +280,34 @@ to the simple case.) Derive from `detail::SummedUnitConstraint` instead
     }
 ```
 
-`cost()` stays as it is. The assembly's steps per second, in thousands:
+`cost()` stays as it is. `piecewise_cost()` returns exactly what `cost()` returns for the written-out route, or `false` to decline. On plans with windows nothing is gained. In the tests, the count of components that answer from pieces goes from 15 to 16 (`compared` in `verifyPiecewiseByHand()`, `vrp_plugin_test.cpp`).
 
-| Plan | Constraint at weight 0 | At 0.1, before | At 0.1, after |
-| --- | --- | --- | --- |
-| the generated plan | 13.0 | 7.0 | 6.7 |
-| the same plan, every window open all day | 12.8 | 11.3 | 12.1 |
+**More rules**
 
-At weight 0 the constraint is asked on no move, so the first column is the speed of the
-sixteen constraints without it. Before and after ended on the same score, as they must. On
-the plan with windows nothing is gained, and the declined call costs a little: every preview
-declines and the route is walked, as before. Its distance to 13.0 is not all the constraint's
-walk: with waiting priced the search finds more to try in a step. The second row is like for
-like, because a constraint that is 0 everywhere changes no decision: the constraint took 12%
-of the steps before and 5% after. One count in the tests follows: `verifyPiecewiseByHand()` in
-`vrp_plugin_test.cpp` counts the unit components that answer from pieces, `compared == 15`,
-now 16.
-
-**Keep `on_reset()` light.** `on_reset()` runs whenever the objective is rebuilt,
-and on routes that is not once per solve: a rejected ruin and repair, route
-elimination or iterated local search step puts the routes back from a snapshot and
-rebuilds (`SolutionSnapshot::restore` in the engine's `solution/snapshot.hpp`). Every
-constraint is costed on every route there, the ones at weight 0 included. The
-count above gave 2,836 calls of `on_reset()` in 30,000 steps, so a table over
-visits and vehicles built there is paid for every eleven steps. The constraints here do at
-most one pass over the visits in `on_reset()` (`visit_order_cost.hpp` looks for an
-order), or one per profile entry (the two profile visit constraints fill a row of visit
-flags per entry, a memset's worth, and nothing on a plan whose profiles list no visits). What is kept per route goes into a shared context: `RouteSumsContext` marks
-a route in `on_list_changed()` and builds its sums on the first preview that reads
-them. The built-in components on these sums (capacity, travel time, the routed
-part of the unassigned penalty, lateness, the vehicle's deadline, the lateness curves and the
-route measures) name their raw cost as a term (`preview_term()`), and the context prices all of a candidate route's
-terms in one call, from one summary of the route per preview (`bind_preview_terms()` and
-`preview_unit()` of `SharedConstraintContext`, in the engine's `shared_constraint_context.hpp`). A
-component of your own answers through `piecewise_cost()` as above; it reads the same summary.
-
-**Scope and whole numbers.** `scoped_units()` returns the units a constraint is ever
-non-zero for, and the engine skips it on the others: `PerVehicleConstraint` returns
-the vehicles, so the pool list is never asked. A constraint on a limit that some vehicles do
-not set leaves them out too: override `costsNothingOn(const Vehicle&)` to say a vehicle costs 0
-whatever its route (`max_stops_cost.hpp`). A constraint that reads something the plan may not
-have (an order between visits, backhauls, profile visit lists) says it of every vehicle when the
-plan has none (`visit_order_cost.hpp`): set that flag in `on_reset()` before calling
-`PerVehicleConstraint::on_reset()`, which builds the scope from it. `constraint_costs()` still
-lists every vehicle as `units`. Return `static_cast<double>` of an integer count: seconds,
-minutes and demand units keep sums exact.
-
-**Alike vehicles.** The moves into an empty vehicle try one empty vehicle of each kind (vehicles
-whose fields are all equal, `lists_alike` in `model/domain.hpp`) only while every constraint at a
-non-zero weight returns false from `tells_alike_lists_apart()`. The default, true, is always safe
-and makes those moves try every empty vehicle. Return false when the constraint reads nothing of
-a vehicle that `lists_alike` does not compare, as every built-in constraint does; keep true when
-it reads the vehicle's id or a table keyed by vehicle. A constraint that needs a new `Vehicle`
-field adds it to `lists_alike` too: `vrp_plugin_test` counts the fields of `Vehicle` and stops
-the test build until that count is raised. A field renamed or replaced keeps the count, so check
-`lists_alike` by hand then.
+- **Answer the preview in a global.** One global constraint without `supports_preview()` switches the previews off for the whole assembly. Every candidate is then applied, scored and undone, and the iterated local search does not run.
+- **Keep `on_reset()` light**: at most one pass over the visits. It runs on every rebuild of the score, and a rejected ruin, route elimination or iterated local search step causes one: about once in eleven steps.
+- **Say where it costs nothing.** Override `costsNothingOn(vehicle)` when a vehicle field, or something the plan may not have, switches the constraint on. Set such a plan flag in `on_reset()` before you call the base's `on_reset()` (`visit_order_cost.hpp`).
+- **Say when equal vehicles score equally.** Override `tells_alike_lists_apart()` to return false when the constraint reads nothing of a vehicle that `lists_alike` (`model/domain.hpp`) does not compare. The default, true, is safe but makes the search try every empty vehicle instead of one of each kind.
+- **A new `Vehicle` field** that a constraint reads goes into `lists_alike` too. `vrp_plugin_test` counts the fields and stops the build until you raise the count. It does not notice a renamed or replaced field.
+- **Keep raw costs whole numbers**, so sums stay exact.
 
 ## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve. Every solve without `constraints`
-scores on the default assembly, so no other scoring code changes: `vrp.solve(plan)`,
-`solve_request` and `calculate_score` price the constraint from the moment its default weight is
-above 0, through the same component and the same previews as a pick.
+Do this when every solve should use the constraint. No other scoring code changes: every solve scores on the default assembly.
 
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`. The
-component must be in `defaultConstraints()`; step 2 put it there. A hard constraint keeps
-returning whole numbers.
+**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`.
 
-**2. What else moves.** A constraint that is on by default changes every default score:
+**2. What states a default score**, and changes with it
 
-- the catalog checks of step 3 again: the row's weight in `verifyCatalog()` and in
-  `EXPECTED_INFO`, and the constraint leaves `test_the_weight_zero_objectives_are_opt_in`;
-- the checks against the reference. `vrp_test` and `vrp_plugin_test` compare the default
-  assembly with `ScoreCalculator::score`, which holds only the four core constraints and
-  `vehicleMaxEndTimeCost`, on plans that set no other limit (`verifyAssemblyParity()`,
-  `testIncrementalMatchesFullRecompute()`, the `ScoreChecks::Full` solves and others). A
-  constraint on by default that costs something on those plans fails them. Waiting does: the
-  demo instance (`buildRandomInstance`) has windows that open after the vehicles leave. Either
-  give those checks an assembly without the constraint, or add the constraint's cost to the
-  reference side of each comparison;
-- the usage example of [README.md](README.md) and [python.md](python.md), which
-  prints `0hard/0medium/-38soft` (now `-3600soft`);
-- the constraint table and the score formula in [README.md](README.md),
-  [python.md](python.md), the docstrings of `__init__.py`, `constraints.py` and `_core.pyi`,
-  and `CHANGELOG.md`;
-- no CP-SAT model: [external-solver](https://github.com/optimaru/external-solver)
-  has none for vehicle routing. The benchmark,
-  [`benchmarks/vehicle-routing`](../../../benchmarks/vehicle-routing), is the
-  capacitated problem against OR-Tools Routing, without time windows: this constraint is
-  0 on its instances, and a constraint that is not would change what its gaps compare.
+- The row in `verifyCatalog()` and in `EXPECTED_INFO`. The constraint leaves `test_the_weight_zero_objectives_are_opt_in`.
+- The checks against `ScoreCalculator::score` in `vrp_test` and `vrp_plugin_test` (`verifyAssemblyParity()`, `testIncrementalMatchesFullRecompute()` and others), if the constraint costs something on their plans. Waiting does. Give those checks an assembly without it, or add its cost to the reference side.
+- The usage examples of [README.md](README.md) and [python.md](python.md), which print `0hard/0medium/-38soft`. With waiting at weight 1 the README's is `-3600soft`.
+- The constraint table, the score text, the docstrings of `__init__.py`, `constraints.py` and `_core.pyi`, and `CHANGELOG.md`.
+- Not a CP-SAT model: [external-solver](https://github.com/optimaru/external-solver) has none for vehicle routing. But a constraint that costs something on the instances of [`benchmarks/vehicle-routing`](../../../benchmarks/vehicle-routing) changes what its gaps compare.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps with and without the constraint, with one
-seed, on the plan of step 1:
+**Steps per second**: the same number of steps and one seed, with and without the constraint.
 
 ```python
 import time
@@ -528,57 +325,27 @@ for label, picked in (("defaults", None), ("with waiting", picks)):
     print(f"{label:14s} {steps / seconds / 1e3:5.1f} k steps/s  {plan.score}")
 ```
 
-Each line repeats exactly from run to run. A figure moves by about 2% between runs. On 0.20.0,
-with one scoring path, the defaults run at 116 thousand steps per second on the generated plan and
-142 with every window open all day.
+In thousand steps per second (0.22.0, one thread of an Apple M4 Max with other work running, median of 7 runs):
 
-The table below was measured on 0.5.1, when `vrp.solve(plan)` without `constraints` still
-scored on a separate calculator of the four core constraints (the "default path" rows) and the
-script above compared it with `constraints=get_constraints()`:
-
-| Measured on 0.5.1, in thousand steps per second | The generated plan | Every window open all day |
+| Assembly | This plan | Every window open all day |
 | --- | --- | --- |
-| default path, four constraints | 27.6 | 75.3 |
-| assembly, sixteen constraints | 13.1 | 12.8 |
-| assembly, sixteen + the constraint of step 2 at weight 0 | 13.0 | 12.8 |
-| assembly, the constraint of step 2 at weight 0.1 | 7.0 | 11.3 |
-| assembly, the constraint with the preview of step 4 at weight 0.1 | 6.7 | 12.1 |
-| default path, five constraints (step 5) | 11.6 | 74.9 |
+| the defaults | 103 to 108 | 107 to 110 |
+| + the example of step 2 at weight 0.1 | 30 | 54 |
+| + the example of step 4 at weight 0.1 | 29 | 88 |
 
-In the first column a picked constraint changes the search as well as the scoring. The
-second column is the scoring alone. The second and third rows differ by noise only: a
-constraint at weight 0 is asked on no move. That holds for the four opt-in objectives
-that `get_constraints()` carries at weight 0 as well.
-These figures were measured before `travel_distance_cost` and the two profile visit
-constraints joined the catalog: at weight 0 the first is asked on no move, and on a plan
-whose profiles list no visits the other two answer every move with 0 without reading the
-route, so the assembly of nineteen ran as the sixteen did. `vehicle_capacities_cost` and
-`vehicle_break_cost` evaluate only the vehicles that list capacities or breaks
-(`scoped_units()`), so on a plan without them they are asked on no move and the twenty-one
-run as the nineteen did; `backhaul_order_cost`, added later, answers every move with 0 on a plan
-without backhauls on a rear-loaded vehicle.
+Compare two rates only when both solves make the same moves, as in the second column, where the constraint is always 0. In the first column the search also finds more to try.
 
-
-**Quality at a fixed time.** A constraint changes what the search can reach, so compare
-plans at the same budget over several seeds, before and after: the score, and the
-raw totals the constraint trades against each other.
+**What it buys**: compare the results at the same budget over several seeds, with and without it.
 
 ```python
 for seed in range(1, 6):
     plan = make_plan()
     vrp.solve(plan, time_limit_seconds=10, random_seed=seed, constraints=picks)
     raw = vrp.constraint_costs(plan, picks)
-    print(seed, plan.score, sum(raw["waiting_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
+    print(seed, plan.score, sum(raw["idle_time_cost"]["costs"]), sum(raw["travel_time_cost"]["costs"]))
 ```
 
-For a constraint on by default (step 5), `./build/vehicle_routing/vrp_demo 100 10 10`
-(visits, vehicles, seconds) solves the C++ demo instance on the default assembly and prints
-every new best: build the tree before and after the change into two build
-directories and run the two binaries in turn. The comments on `Solver::Config` in
-[`solver.hpp`](../../../optimaru/vehicle_routing/cpp/vrp/solver.hpp) show what
-such comparisons report. Against OR-Tools Routing, the commands are in the
-[README](../../../benchmarks/vehicle-routing/README.md) of `benchmarks/vehicle-routing`;
-its instances run on the default constraints and have no time windows.
+For a constraint that is on by default, `./build/vehicle_routing/vrp_demo 100 10 10 --no-alns` (visits, vehicles, seconds) solves the C++ demo instance: compare a build from before the change with one from after it. The commands against OR-Tools Routing are in the [benchmark README](../../../benchmarks/vehicle-routing/README.md).
 
 ## What each step touched
 
@@ -586,12 +353,11 @@ its instances run on the default constraints and have no time windows.
 | --- | --- | --- | --- | --- |
 | `cpp/vrp/score/constraint/<subject>_cost.hpp` | new | | base, `piecewise_cost` (or `measure()`) | weight |
 | `cpp/vrp/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/waiting_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
+| `_constraints/idle_time_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | the default in the text |
 | `tests/vehicle_routing/cpp/vrp_plugin_test.cpp` | | case, catalog row | piecewise count | catalog row, the checks against `ScoreCalculator::score` |
 | `tests/vehicle_routing/test_constraint_specs.py` | | lists | | `EXPECTED_INFO`, opt-in list |
-| `docs/use-cases/vehicle-routing/README.md`, `cpp.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score formula, usage example |
+| `docs/use-cases/vehicle-routing/README.md`, `_core.pyi`, the notebook | | table row, counts | | defaults, score text, usage example |
 | `tests/vehicle_routing/cpp/vrp_test.cpp` | | | | the checks against `ScoreCalculator::score` |
-| `benchmarks/vehicle-routing` | | | | nothing for a constraint on time windows |
 
 Moves and the construction heuristic are a different subject: see
 [Extending](README.md#extending) in the guide.

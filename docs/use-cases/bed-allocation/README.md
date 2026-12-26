@@ -1,16 +1,10 @@
 # Bed allocation
 
-Derived from the Timefold Quickstarts `bed-allocation` example (Apache-2.0), translated
-and modified; see the repository [NOTICE](../../../NOTICE).
+Give every hospital stay a bed for its nights: one patient per bed, in a room that fits the patient's gender, age and equipment, and as close to their specialty and room wishes as possible.
 
-Domain model, constraints and API details: [`python.md`](python.md).
+Derived from the Timefold Quickstarts `bed-allocation` example (Apache-2.0), translated and modified; see the repository [NOTICE](../../../NOTICE).
 
 ## Usage
-
-```sh
-OPTIMARU_USE_CASES=bed_allocation uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/bed_allocation
-```
 
 ```python
 from optimaru import bed_allocation as ba
@@ -21,12 +15,27 @@ result = ba.solve(plan, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_medium, result.score_soft)
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`bed_allocation.SolverConfig`) and `constraints` (see below). The C++ side builds and tests with:
+`generate_demo_data()` has 1 department, 10 rooms, 13 beds and 80 stays over 28 nights. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
 
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=bed_allocation && cmake --build build -j
-ctest --test-dir build
-```
+## Model
+
+The solver decides one thing per stay: `bed_id`. `None` in a result means the stay got no bed. That is allowed at a cost, so every hard constraint can be met by leaving stays without a bed.
+
+| Field | Meaning |
+|---|---|
+| department `specialty_to_priority` ({}) | the specialties it offers and their priority, 1 = best |
+| department `minimum_age`, `maximum_age` (None) | the ages it takes |
+| room `department_id`, `capacity` | where it is, and its size for `patient_preferred_maximum_room_capacity`. How many patients it holds follows from its beds |
+| room `gender_limitation` ("ANY_GENDER") | also `"MALE_ONLY"`, `"FEMALE_ONLY"`, or `"SAME_GENDER"`: patients there on the same night share a gender |
+| room `equipment` ([]) | names of your choice |
+| bed `room_id` | the room it stands in |
+| stay `arrival_date`, `departure_date` | both days count: nights = departure - arrival + 1 |
+| stay `patient_gender` ("MALE"), `patient_age` | `"MALE"` or `"FEMALE"`; years |
+| stay `specialty` ("") | `""` asks for none, and neither specialty constraint charges it |
+| stay `patient_required_equipment`, `patient_preferred_equipment` ([]) | what the room must have, and what the patient would like |
+| stay `patient_preferred_maximum_room_capacity` (None) | the largest room the patient would like |
+
+Ids are unique among departments, rooms, beds and stays; a repeated or unknown id raises `ValueError`.
 
 ## Constraints
 
@@ -37,102 +46,69 @@ ctest --test-dir build
 | `male_in_female_room_cost` | `MaleInFemaleRoomCost` | hard | 50 | nights of its male stays when the room is `FEMALE_ONLY` |
 | `department_min_age_cost` | `DepartmentMinAgeCost` | hard | 100 | nights of its stays younger than the department's `minimum_age` |
 | `department_max_age_cost` | `DepartmentMaxAgeCost` | hard | 100 | nights of its stays older than the department's `maximum_age` |
-| `required_patient_equipment_cost` | `RequiredPatientEquipmentCost` | hard | 50 | per stay whose room misses a required item: nights x required items the room **has** (quirk kept) |
-| `unassigned_stays_cost` | `UnassignedStaysCost` | **medium** | 1 (medium units) | nights of the stays on the "no bed" sentinel (that unit only) |
+| `required_patient_equipment_cost` | `RequiredPatientEquipmentCost` | hard | 50 | per stay whose room misses a required item: nights x required items the room **has** (see below) |
+| `unassigned_stays_cost` | `UnassignedStaysCost` | **medium** | 1 | nights of the stays without a bed |
 | `preferred_max_room_capacity_cost` | `PreferredMaxRoomCapacityCost` | soft | 8 | nights of its stays whose preferred maximum is below the room capacity |
 | `department_specialty_cost` | `DepartmentSpecialtyCost` | soft | 10 | nights of its stays whose specialty the department does not offer |
 | `department_specialty_priority_cost` | `DepartmentSpecialtyPriorityCost` | soft | 10 | (priority - 1) x nights of its stays offered at priority > 1 |
 | `preferred_patient_equipment_cost` | `PreferredPatientEquipmentCost` | soft | 50 | nights x preferred items the room lacks, over its stays |
 | `mixed_gender_room_cost` | `MixedGenderRoomCost` (global) | hard | 1000 | one total: shared nights of every opposite-gender pair in one `SAME_GENDER` room |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | stays the reference plan put in the bed that are now in another bed or without one (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | stays the reference plan put in the bed that are now in another bed or without one ([Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-This is the `list_constraints()` order (unit constraints first, the global last), and
-`disruption_cost`, which is in no default set, after it. Every
-constraint is flippable onto any of the three levels (`level="hard"`, `"medium"` or
-`"soft"`, or a `Level`), none is a reward and the twelve others are scored by default;
-`bed_allocation.constraint_info()` reports exactly this table from the C++ components
-(`kDefaultLevel` / `kDefaultWeight`).
+All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward.
 
-The medium level folds into the engine's soft level as `medium * 10^9 + soft`
-(`kMediumFold` in `optimaru/bed_allocation/cpp/ba/model/domain.hpp`); weights are in units of their level, so
-`unassigned_stays_cost` defaults to weight **1** medium unit per night.
-`UnassignedStaysCost(level="hard")` makes it one hard unit per night,
-`UnassignedStaysCost(level="soft")` one soft unit per night (outside the fold), and an
-explicit weight is in units of the level in effect — in the engine, in
-`constraints.score()` and in the CP-SAT reference alike. Any other constraint may move
-onto medium the same way (`PreferredMaxRoomCapacityCost(level="medium")` charges one
-medium unit per night above the preferred capacity, in both solvers too), and a repeated
-pick carries its own level.
+- **Medium** lies between hard and soft: one medium unit counts as 10^9 soft units. A weight is in units of its level, so `UnassignedStaysCost(level="hard")` costs one hard unit per night and `level="soft"` one soft unit.
+- **`required_patient_equipment_cost` counts what the room has, not what it lacks.** A room that misses some of the required items costs nights x the ones present; a room with none of them costs 0. The tests pin this.
+- A stay whose specialty the department does not offer pays `department_specialty_cost` only, not the priority cost.
 
-`unassigned_stays_cost` is a real medium constraint: `level="soft"` demotes it to soft and
-`level="hard"` gives one hard unit per night; `solve(..., constraints=...)` reports the
-levels the selection put the terms on.
-
-**Offsets and repeated picks.** Every constraint takes the knobs `weight`, `level`,
-`exponent` and, keyword-only, `offset` and `clip`, and may be picked several times. A raw cost `x` (per real bed for the per-bed constraints, on
-the one total for the global `mixed_gender_room_cost`) is shaped as
-`sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default) or
-`(x - offset) ** exponent`, sign-preserving (`clip=False`, which charges every unit the
-constraint evaluates, a raw 0 included, and acts as a reward below the offset);
-`offset=0` is the plain power shaping. The per-bed constraints evaluate the real beds, an empty
-one included, and never the "no bed" sentinel (it is no bed); `unassigned_stays_cost`
-evaluates the sentinel only. A `constraint_costs()` entry lists its evaluated units as
-`"units"`, and the literal offset charges exactly those. Both apply per evaluated unit, not
-to the total. `clip=False` with an offset is refused on hard (by default, every constraint
-the table lists as hard), because hard 0 must mean no violation; medium folds into soft
-here, so it takes the literal formula. Each pick is its own instance with its own knobs,
-and the instances add up:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each bed (an empty one too), the one total of `mixed_gender_room_cost`, and for `unassigned_stays_cost` all stays without a bed together:
 
 ```python
+from optimaru.bed_allocation.constraints import UnassignedStaysCost, get_constraints
+
 ba.solve(plan, constraints=[
-    BedConflictCost(),
-    UnassignedStaysCost(),                         # 1 medium unit per unassigned night
+    *get_constraints(),
     UnassignedStaysCost(exponent=2, offset=10),    # + (unassigned nights beyond 10)^2
-    PreferredMaxRoomCapacityCost(),
 ])
 ```
 
-`ba.constraint_costs(plan.to_core(), picks)` (it takes the engine `BedPlan`) keys the second
-pick `unassigned_stays_cost#2`. The
-CP-SAT reference takes integral offsets on every constraint (one term per evaluated unit,
-one for the global total).
+## How it searches
+
+- **Start**: the stays in their order, each on its best bed.
+- **Moves**: put a stay in another bed or in none (`moves.change_weight`, 0.75), swap the beds of two stays (`moves.swap_weight`, 0.25), now and then a descent over all beds, and ruin and recreate. There is no move of its own.
+- **Nearby stays**: `selection.nearby_probability` (0.4) of the swaps pick a partner among the `selection.nearby_size` (20) stays with the most similar dates.
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of stays, between 8,000 and 12,000. The search runs [in stages](../README.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` returns a copy of `problem` whose search starts from `solution`, which is the model a solve returned or that model as a JSON dict:
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A stay without a bed has no id to keep, so the start places it again, in a bed or in none.
 
 ```python
-solved = ba.solve(plan, time_limit_seconds=5.0, random_seed=42)
-seeded = ba.with_initial_solution(plan, solved.model_dump(mode="json"))
-result = ba.solve(seeded, time_limit_seconds=5.0, random_seed=43)
-print(result.score_hard, result.score_medium, result.score_soft)
+again = ba.solve(ba.with_initial_solution(plan, result), time_limit_seconds=5.0)
 ```
 
-Stays are matched by id. A stay the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. A stay with no bed has no bed id to carry, so it comes back unassigned and construction places it again. Unknown ids raise `ValueError` before anything reaches the engine, which does not range-check.
-
-`recommend_placements` scores a stay (by id) in each bed or in none and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what putting a stay in each bed, or in none, does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
-The solution has the **assignment** shape; the domain solver that configures the
-engine is `optimaru/bed_allocation/cpp/ba/solver.hpp` + `optimaru/bed_allocation/cpp/ba/solver.cpp`.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/bed_allocation/cpp/ba/`:
 
-**Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`). This use case relies on the engine's generic moves only; it has no domain move yet. A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
-to the engine construction in `optimaru/bed_allocation/cpp/ba/solver.cpp`; a ruin for LNS is a
-`RuinOperator` registered with `engine.add_ruin_operator(...)`.
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a stay's value is a bed index, `bed_count()` = no bed, -1 = undecided), and `kMediumFold` |
+| `score/constraint/` | one component per constraint, and in `common.hpp` the counts per night they share; `constraints.hpp` assembles the default set |
+| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the stays for the start |
 
-**Changing the construction heuristic.** Entities are placed in index order (First Fit). Set
-`engineConfig.construction.difficulty` for First Fit
-Decreasing ordering, or pre-assign part of the solution in the domain
-solver's `solve` before the engine runs — the engine only fills what is still unassigned.
+Build and test:
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+```sh
+OPTIMARU_USE_CASES=bed_allocation uv sync && uv run pytest -q tests/bed_allocation
+cmake -B build -DOPTIMARU_USE_CASES=bed_allocation && cmake --build build -j4
+ctest --test-dir build --output-on-failure
+./build/bed_allocation/ba_demo 10      # the demo instance, 10 seconds
+```
 
 ## Benchmark
 
-[`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation) compares this use case with OR-Tools CP-SAT on the same instances.
+[`benchmarks/bed-allocation`](../../../benchmarks/bed-allocation/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 12, CP-SAT on 2, and 6 were ties.

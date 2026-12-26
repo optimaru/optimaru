@@ -376,7 +376,7 @@ def with_initial_solution(problem, solution):
     `solution` lists different ones.
 
     Raises ValueError naming the talk for an unknown or repeated code and for a
-    `slot_room` outside -1..slot_room_count - 1 (the engine does not range-check).
+    `slot_room` outside -1..slot_room_count - 1.
     """
     if not isinstance(problem, ConferenceScheduleModel):
         raise TypeError(f"problem must be a ConferenceScheduleModel: {type(problem)!r}")

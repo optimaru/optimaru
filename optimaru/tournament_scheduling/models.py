@@ -202,8 +202,7 @@ def with_initial_solution(problem, solution):
     same order: ValueError if `solution` lists different ones.
 
     Raises ValueError naming the assignment for an unknown or repeated id and for a
-    `team` outside 0..team_count - 1 (None is unassigned; the engine does not
-    range-check).
+    `team` outside 0..team_count - 1 (None is unassigned).
     """
     if not isinstance(problem, TournamentScheduleModel):
         raise TypeError(f"problem must be a TournamentScheduleModel: {type(problem)!r}")

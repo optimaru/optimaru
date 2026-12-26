@@ -1,68 +1,30 @@
 # Semiconductor fab scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
+Add a constraint to fab scheduling in six steps, from a change in Python to one that every solve uses by default.
+Each step is complete by itself: stop at the first one that does what you need.
+The engine's contracts are in [Extending a use case](../../extending.md);
 the model and its twenty constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-unit-formula) | Add a constraint, off by default | one header, a `Term`, four lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, the catalog in the tests, the Python reference scorer |
-| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing, for this constraint |
-| [5](#5-put-it-on-the-default-path) | Turn it on by default | one weight, one line in `ScoreCalculator::scoreOf` |
+| [3](#3-check-it) | Prove it right | two C++ test cases, the lists of constraints in the tests, the reference scorer |
+| [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | nothing for the example |
+| [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, one line in `ScoreCalculator::scoreOf` |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `lateLotsCost`, the number of lots that complete after their due
-time, whatever the delay and the priority. `weightedTardinessCost` charges how late the lots are;
-this constraint charges how many are late, the on-time delivery count a fab reports. Every snippet
-below was compiled and run, and every speed and result measured in one session, on 0.20.0, the
-first with one scoring path; the counts of failing tests in steps 3 and 5 were taken on 0.4.3. A
-later change to the solver moves the figures, not the steps.
+The example is `lateLotsCost`: the number of lots that complete after their due time. `weightedTardinessCost` charges how late the lots are; this constraint charges how many are late.
 
 ## How a schedule is scored
 
-Each operation row (one per lot and route step) holds one decision value, a decode
-priority and a machine choice folded into one int. The schedule is not stored: the
-decoder ([`decoder.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/model/decoder.hpp))
-derives it from all the values, and changing one row's priority can move every later
-operation on every machine. So no constraint is a sum over decision values, and all twenty
-constraints are **global** components that read one shared view of the decoded schedule.
-
-The view is the `ScheduleEvaluator`
-([`evaluator.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/calculation/evaluator.hpp)).
-A move only marks its rows. When a score is asked, the evaluator decodes again from the
-earliest step the marked rows can change, finds the operations whose machine, start or
-end moved, and re-costs only the **units** they touch: their rows, their lots, the old
-and new machines, those machines' groups, the resources they use and their pins. A
-unit is re-costed by a static function of the constraint's own component, so each formula is
-written once, in its header.
-
-Every solve searches on an assembly of components, one per constraint, in
-`cpp/fab/score/constraint/`, each reading the same evaluator:
-
-| | `fab.solve(problem)` | `fab.solve(problem, constraints=[...])` |
-| --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the twenty, at their defaults | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/fab/score/calculation/score_calculator.cpp` | your assembly's |
-| Steps per second | 94.0 thousand | 93.2 thousand with the twenty defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
-
-The full recompute is the twenty written out by hand, over the same unit formulas.
-`fab_plugin_test` checks that it and the default assembly give the same score on 300 random
-states, in data and in search mode, and `fab_test` that every constraint has the same raw
-total after each of 300,000 random moves.
-
-The speeds are lots24 of the benchmark (24 lots of four steps, 6 machines), 500,000
-steps, one thread of an Apple M4 Max, in CPU time; [step 6](#6-measure) has the script.
-Both columns pay for the same thing, the decode. A constraint added in step 2 is
-computed from then on, whatever its weight; step 5 only decides whether the default
-score counts it.
+- Each operation row (one lot, one route step) holds one number: its place in the order and its machine. The decoder ([`decoder.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/model/decoder.hpp)) derives the schedule from all of them, so changing one row can move every later operation.
+- So all twenty constraints are **global**. They read one shared view of the decoded schedule, the `ScheduleEvaluator` ([`evaluator.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/calculation/evaluator.hpp)).
+- After a move the evaluator decodes again from the earliest step that can change, and re-costs only the **units** whose operations moved: rows, lots, machines, groups of machines, resources and pins.
+- Every solve searches on an **assembly**, one component per constraint (`cpp/fab/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
+- A default solve reports the score of the full recompute, `ScoreCalculator` in `cpp/fab/score/calculation/score_calculator.cpp`. Tests check that both give the same score and the same raw totals.
 
 ## 1. Change a constraint that exists
-
-To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.semiconductor_scheduling as fab
@@ -89,23 +51,13 @@ print(score(raw, picks))                   # the score those picks give this sch
 print(fab.constraint_items(result)["weighted_tardiness_cost"])  # one item per completed lot
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
-are described in [`constraints.py`](../../../optimaru/semiconductor_scheduling/constraints.py).
-Every constraint is global, so `exponent` and `offset` shape its total, not each lot.
-Stop here if the constraint you need is one of the twenty.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. Here `exponent` and `offset` shape a constraint's total, not each lot.
 
 ## 2. A new constraint from one unit formula
 
-A constraint is a component: a struct in its own header that returns a **raw cost**, a
-number that is positive for a violation and 0 for none. Weight and level are applied
-by the engine.
+A constraint is a struct in its own header. It gives a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-All twenty derive from `ScheduleViewConstraint` in
-[`score/constraint/common.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/constraint/common.hpp).
-The base binds the shared view, which hears every value change itself (`hears_member_changes`), and
-returns the view's total for the component's `Term` from `cost()`. A component therefore adds no virtual function. It names its
-`Term` and holds its formula as a static function over one unit; the evaluator and the full
-recompute call that function. Pick the unit by what the constraint reads:
+All twenty derive from `ScheduleViewConstraint` in [`score/constraint/common.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/constraint/common.hpp). The base binds the shared view and returns the total of the component's `Term`. You write no virtual function: only the `Term`, and the formula as a static function over one unit. The evaluator and the full recompute both call it. Pick the unit by what the constraint reads:
 
 | The constraint reads | Static function | Example |
 | --- | --- | --- |
@@ -156,60 +108,42 @@ struct LateLotsCost final : ScheduleViewConstraint {
 #endif  // FAB_SCORE_CONSTRAINT_LATE_LOTS_COST_HPP
 ```
 
-The name passed to the base, `"lateLotsCost"`, is the struct name with a lower-case
-first letter. Python derives `late_lots_cost` from it. `route` holds one placement
-per route step, `nullptr` where the decoder stopped the lot. `terms::emit()` appends
-the lot's item to the per-item list when there is one (`fab.constraint_items()`):
-here one item per completed lot, 0 or 1, the way `weightedTardinessCost` lists its
-items.
+Rules for the component:
 
-The defaults live in these two constants and nowhere else; Python reads them through
-`fab.constraint_info()`. `kDefaultLevel` is `Hard` or `Soft`: this domain has no
-medium level, and `level="medium"` raises `ValueError`. Hard totals are rounded per
-constraint, so a hard constraint returns whole numbers.
+- `route` holds one placement per route step, `nullptr` where the decoder stopped the lot.
+- `terms::emit()` adds the lot's item to the list that `fab.constraint_items()` returns: here 0 or 1 per completed lot.
+- The name is the struct name with a lower-case first letter. Python derives `late_lots_cost` from it.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`: this use case has no medium level.
+- A hard constraint returns whole numbers: hard totals are rounded per constraint.
 
-**2. The `Term`**, in
-[`score_terms.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/calculation/score_terms.hpp):
-`LateLotsCost,` in `enum class Term` between `CycleTimeCost` and `MakespanCost`, and
-`kTermCount = 21`. The `Term` order must equal the order of `defaultConstraints()`:
-`constraint_items()` pairs the per-item lists with the catalog names by position.
-The first `kHardTermCount` (14) terms are the hard ones, which `ScoreCalculator::scoreOf`
-adds up by index; a soft constraint goes after them. The docs and the tests select
-defaults by name, not by position, so the new entry displaces none of their picks.
+**2. The `Term`**, in [`score_terms.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/calculation/score_terms.hpp): `LateLotsCost,` in `enum class Term` between `CycleTimeCost` and `MakespanCost`, and `kTermCount = 21`.
 
-**3. The assembly**, `cpp/fab/constraints.hpp`: include the header, and add
-one line to `defaultConstraints()`, after `CycleTimeCost`:
+- The order of `Term` must equal the order of `defaultConstraints()`: `constraint_items()` pairs lists and names by position.
+- The first `kHardTermCount` (14) terms are the hard ones. A soft constraint goes after them.
+
+**3. The assembly**, `cpp/fab/constraints.hpp`: include the header and add one line to `defaultConstraints()`, after `CycleTimeCost`:
 
 ```cpp
     assembly.emplace<LateLotsCost>();
 ```
 
-A constraint has to be in `defaultConstraints()` for Python to see it. With
-`kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight.
+Python sees only constraints listed here. At weight 0 it changes no default score.
 
-**4. The two callers of the formula.** The full recompute, `rawCostsOf()` in
-`cpp/fab/score/calculation/score_calculator.cpp`, in the loop over the lots:
+**4. The two callers of the formula.** The full recompute, `rawCostsOf()` in `cpp/fab/score/calculation/score_calculator.cpp`, in the loop over the lots:
 
 ```cpp
         add(Term::LateLotsCost,
             LateLotsCost::lotCost(schedule, lot, route, list(Term::LateLotsCost)));
 ```
 
-The evaluator, `ScheduleEvaluator::recost()` in `cpp/fab/score/calculation/evaluator.cpp`, in the loop
-over the dirty lots, with a cache field `late` added to `LotCache` in `evaluator.hpp`:
+The evaluator, `ScheduleEvaluator::recost()` in `cpp/fab/score/calculation/evaluator.cpp`, in the loop over the dirty lots, with a field `late` added to `LotCache` in `evaluator.hpp`. `move()` replaces the lot's old value in the running total by the new one:
 
 ```cpp
         move(Term::LateLotsCost, c.late,
              LateLotsCost::lotCost(schedule, lot, route.data(), nullptr));
 ```
 
-`move()` takes the lot's old value out of the running total and puts the new one in.
-`ScoreCalculator::scoreOf` stays as it is: it lists the soft terms it weighs, and the
-new one is not among them, so no default score changes.
-
-**5. The Python spec**, a file of its own (one spec class per file), `optimaru/semiconductor_scheduling/_constraints/late_lots_cost.py`. The
-docstring has to contain `Default:`, a test checks it:
+**5. The Python spec**, `optimaru/semiconductor_scheduling/_constraints/late_lots_cost.py`. A test looks for the word `Default:` in the docstring:
 
 ```python
 from ..._constraint import Constraint
@@ -231,9 +165,7 @@ class LateLotsCost(Constraint):
     )
 ```
 
-**6. Its default instance**, in `optimaru/semiconductor_scheduling/constraints.py`: the import `from ._constraints.late_lots_cost import LateLotsCost`, `late_lots_cost = LateLotsCost()` with
-the other instances, that instance in `_DEFAULTS` before `makespan_cost`, and both
-names in `__all__`.
+**6. Its default instance**, in `optimaru/semiconductor_scheduling/constraints.py`: the import `from ._constraints.late_lots_cost import LateLotsCost`, `late_lots_cost = LateLotsCost()` with the other instances, that instance in `_DEFAULTS` before `makespan_cost`, and both names in `__all__`.
 
 Build and use it:
 
@@ -256,29 +188,17 @@ result = fab.solve(problem, config=config, constraints=picks)
 print(fab.constraint_costs(result, picks)["late_lots_cost"]["costs"], result.total_weighted_tardiness)
 ```
 
-That prints `[4.0] 96`: four late lots. A default solve of the same length
-(`constraints=None`) leaves 8 lots late at a weighted tardiness of 88. Keep the
-time limit generous: the temperature follows the step fraction only while it leads
-the time fraction, and only then does a seeded, step-limited solve repeat.
-
-What the base gave you: every value change reaches the view, and the view re-costs a
-lot only when one of its placements moved. The constraint is incremental from the start.
+This prints `[4.0] 96`: four late lots, at a weighted tardiness of 96. A default solve of the same length leaves 8 lots late, at 88 (0.20.0). Keep the time limit generous, or the solve does not repeat.
 
 ## 3. Check it
 
-**Cases worked out by hand.** The positive case goes into `testHandCalculated()` in
-`tests/semiconductor_scheduling/cpp/fab_test.cpp`, with the other checks on the fab
-fixture (L1 is due at 12 and ends at 15; L2 and L3 are on time):
+**Cases worked out by hand.** The positive case, in `testHandCalculated()` of `tests/semiconductor_scheduling/cpp/fab_test.cpp`:
 
 ```cpp
     check(raw(fab, Term::LateLotsCost) == 1, "fab: L1 ends 15 past its due 12 -> 1 late lot");
 ```
 
-The zero case is already there: the loop over the zero fixture checks every term but
-cycle time and makespan for 0, and its lots are due at 50. In
-`tests/semiconductor_scheduling/cpp/fab_plugin_test.cpp`, add `{"lateLotsCost", 1}` to
-the map of `verifyRawCostsByHand()`, and a case that gives the constraint a weight to
-`verifyOverrides()`:
+The zero case is there already: a loop over the zero fixture checks every term. In `fab_plugin_test.cpp`, add `{"lateLotsCost", 1}` to the map of `verifyRawCostsByHand()`, and this case to `verifyOverrides()`:
 
 ```cpp
     {
@@ -296,87 +216,43 @@ cmake -B build -DOPTIMARU_USE_CASES=semiconductor_scheduling && cmake --build bu
 ctest --test-dir build --output-on-failure
 ```
 
-**The catalog.** A twenty-first constraint breaks these checks; update them:
+**The lists of constraints.** The tests list every constraint, so they fail until you add the twenty-first:
 
-- `kTermNames` in `tests/semiconductor_scheduling/cpp/fab_fixtures.hpp`, the registry
-  names in `Term` order. It is sized `kTermCount`, so it still compiles with a name
-  missing, and `fab_plugin_test` then crashes on the empty entry. Add `"lateLotsCost"`
-  before `"makespanCost"`.
-- `fab_plugin_test.cpp`: `verifyComponentsAlone()` assumed weight 1 for every constraint but
-  weighted tardiness; read the weight from `defaultConstraints().info()` instead.
-  `verifyCatalog()` counts 20 rows; make it 21 and check the new row's fields
-  directly before `makespanCost` (`rowIs()` expects a constraint that is on by default).
-- `testCatalog()` in `fab_test.cpp` counts 20 rows and expects every row on by
-  default; make it 21 and `default_enabled == (default_weight > 0.0)`.
-- `tests/semiconductor_scheduling/test_constraint_specs.py`: `NAMES`, the expected
-  rows of `test_constraint_info_reports_the_cpp_defaults` (and its assertion that every
-  row is on by default), and `test_weight_none_means_the_component_default`, which wrote
-  out every default weight (read them from `fab.constraint_info()`).
-- `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py`, the
-  independent scorer and decoder in plain Python that `test_reference_parity.py`
-  compares the engine with: on the samples and 200 random instances, every raw total,
-  every per-item list and the default score. It fails 414 cases until the constraint is in.
-  Add `"late_lots"` to `REFERENCE_NAMES`, `"late_lots_cost"` to `ENGINE_NAMES` (both
-  before the makespan), `"late_lots": (False, 0.0)` to `DEFAULTS`, and the items to
-  `constraint_costs()`, in the loop over the lots:
+| File | What to add |
+| --- | --- |
+| `tests/semiconductor_scheduling/cpp/fab_fixtures.hpp` | `"lateLotsCost"` in `kTermNames`, before `"makespanCost"`. A missing name still compiles, and then `fab_plugin_test` crashes |
+| `tests/semiconductor_scheduling/cpp/fab_plugin_test.cpp` | the count of 20 in `verifyCatalog()` and the new row, checked field by field, because `rowIs()` expects a constraint that is on by default; in `verifyComponentsAlone()`, read the weight from `defaultConstraints().info()` |
+| `tests/semiconductor_scheduling/cpp/fab_test.cpp` | in `testCatalog()`, the count of 20, and `default_enabled == (default_weight > 0.0)` |
+| `tests/semiconductor_scheduling/test_constraint_specs.py` | `NAMES`; the row in `test_constraint_info_reports_the_cpp_defaults`, and its assertion that every row is on by default; the weights in `test_weight_none_means_the_component_default` |
+| [README.md](README.md) | the row in the constraint table, equal to `fab.constraint_info()`, and the "20" below it |
 
-  ```python
-              late_lots.append(int(last.end > lot.due_time))
-  ```
+**The reference scorer.** `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py` is a second scorer and decoder in plain Python, and `test_reference_parity.py` compares the engine with it. Add `"late_lots"` to `REFERENCE_NAMES` and `"late_lots_cost"` to `ENGINE_NAMES` (both before the makespan), `"late_lots": (False, 0.0)` to `DEFAULTS`, and the items to `constraint_costs()`, in the loop over the lots:
 
-  with `late_lots = []` before the loop and `"late_lots": late_lots` in the dict it
-  returns.
+```python
+            late_lots.append(int(last.end > lot.due_time))
+```
 
-Then run the suites: `ctest` as above, and `pytest -q tests/semiconductor_scheduling
-tests/test_constraints_contract.py`.
+with `late_lots = []` before the loop and `"late_lots": late_lots` in the dict it returns.
 
-**Incremental against full.** Two checks, and they catch different mistakes:
+**Incremental against full.** Two checks catch different mistakes:
 
-- `fab_test` and `fab_plugin_test` (b) walk random moves and compare every term of the evaluator
-  with `rawCostsOf()` of the decoded schedule. A formula missing from one of the two callers, or
-  called differently, fails here. (b) also requires every term to be non-zero somewhere on the walk.
-  - A solve with every score checked against a rebuild. It raises `RuntimeError` ("Score corruption:
-  ...", the engine's `ScoreMismatchError`) if a move leaves a unit stale:
+- The random walks of `fab_test` and `fab_plugin_test` compare every term of the evaluator with `rawCostsOf()`. A formula missing from one of the two callers fails here, and only here.
+- A solve with every score checked against a rebuild raises `RuntimeError` ("Score corruption: ...") if a move leaves a unit stale. The rebuild uses the same evaluator, so it does not see a formula that is wrong or missing there:
 
-  ```python
-  fab.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
-  ```
+```python
+fab.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
+```
 
-  The rebuild uses the same evaluator, so this cannot see a formula that is wrong or
-  missing in it. With the `move()` line of edit 4 deleted, this solve passed, and both
-  C++ walks failed.
-
-The reference parity of the Python tests scores assignment lists as given, through
-`rawCostsOf()`; it does not run the evaluator.
-
-**The tables and the CP-SAT model.** The constraint table in [README.md](README.md)
-and its "all 20 are scored by default" must agree with `fab.constraint_info()`; add
-the row. "The 20 constraints" of the comments in `common.hpp` and `score_terms.hpp`
-and "the 20 defaults" in `__init__.py` count the catalog. The benchmark compares against `external_solver.semiconductor_scheduling` in
-[external-solver](https://github.com/optimaru/external-solver), one plugin per
-constraint, a subclass of the Python spec; its catalog equals `constraint_info()`
-([`cpsat/README.md`](../../../benchmarks/semiconductor-scheduling/cpsat/README.md)).
-Add the plugin there, with a positive and a zero case in its
-`tests/semiconductor_scheduling/test_parity.py`.
+**The CP-SAT model.** `external_solver.semiconductor_scheduling` in [external-solver](https://github.com/optimaru/external-solver) has one plugin per constraint, and its catalog equals `constraint_info()`. Add the plugin there, with a positive and a zero case in its parity test.
 
 ## 4. Make it cheaper per move
 
-The example has nothing left to cut. Its formula is one comparison, run only for the
-lots the move touched. What a step costs is the decode and the re-costing of the
-touched units, and they are shared by every constraint. Three consequences differ from most
-use cases here:
+The example has nothing left to cut: its formula is one comparison, run only for the lots a move touched. Most of a step is the decode, which all constraints share. This use case differs from most others:
 
-- The evaluator computes every `Term` at every score, on both paths, whether the constraint
-  is picked or not and at any weight. A constraint left out of the picks still costs its
-  formula. So a slow formula slows `fab.solve(problem)` too, from step 2 on.
-- A pick at weight 0 is sent every change like the others. Elsewhere the engine leaves a unit
-  constraint at weight 0 out of the moves, and a global one that declares
-  `idle_at_weight_zero()`; no component here may declare it, because the view each one
-  keeps up to date is the one all of them read.
-- `cost()` of a component only reads a total. The work is in the static function and
-  in how often the evaluator calls it.
+- **Every formula always runs.** The evaluator computes every `Term` at every score, picked or not and at any weight. A slow formula slows `fab.solve(problem)` from step 2 on.
+- **Do not declare `idle_at_weight_zero()`.** Each component helps to keep the view that all of them read.
 
-So a constraint is cheap when its unit is small and its formula reads only that unit:
+A constraint is cheap when its unit is small and its formula reads only that unit:
 
 | The constraint reads | Re-costed when | Per call | Example to copy |
 | --- | --- | --- | --- |
@@ -387,88 +263,41 @@ So a constraint is cheap when its unit is small and its formula reads only that 
 | a group of machines | one of its machines changed; each machine's load is cached in `MachineCache` | the group's machines | [`machine_load_imbalance_cost.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/constraint/machine_load_imbalance_cost.hpp) |
 | the whole schedule | any row moved; it reads the lots' cached completions | all lots | [`makespan_cost.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/score/constraint/makespan_cost.hpp) |
 
-A constraint that fits none of these units needs a new cache and dirty list in the
-evaluator, filled in `markRowDirty()` or `markMachineDirty()`, and the same loop in
-`rawCostsOf()`. Two more things keep a constraint on the cheap side.
-
-**Read the lookups of `prepare()`.** The facts never change during a solve.
-`ScoreCalculator::prepare()` builds the derived tables once, before a solve:
-`setupByKey`, `transportByGroup`, `lastOptionOfMachine`, `pinOfRow`,
-`rowsUsingResource`, the group and family indexes (`SemiconductorSchedule` in
-[`domain.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/model/domain.hpp)).
-A constraint that needs another table adds it there, where `rawCostsOf()` and the evaluator
-both read it. The components' `reset()` only resets the shared view, once per
-rebuild of the calculator: at the start of a solve, and at every score under
-`full_assert` (`Editor::score()` rebuilds to compare).
-
-**Keep raw costs whole numbers, with `checked::` arithmetic.** Every raw cost is an
-`int64`, and the evaluator moves totals by differences, which come back exactly only
-in integers. Times and products can be large; `checked::add`, `sub` and `mul` in
-`domain.hpp` throw `OverflowError` instead of wrapping.
+- **Another kind of unit** needs a new cache and dirty list in the evaluator, filled in `markRowDirty()` or `markMachineDirty()`, and the same loop in `rawCostsOf()`.
+- **Read the lookups of `prepare()`.** `ScoreCalculator::prepare()` builds tables of the facts once, before a solve: `setupByKey`, `transportByGroup`, `lastOptionOfMachine`, `pinOfRow`, `rowsUsingResource` and more, described in [`domain.hpp`](../../../optimaru/semiconductor_scheduling/cpp/fab/model/domain.hpp). Add your own table there.
+- **Keep raw costs whole numbers, with `checked::` arithmetic.** Every raw cost is an `int64`. `checked::add`, `sub` and `mul` in `domain.hpp` throw `OverflowError` instead of wrapping.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The
-default assembly takes the weight from the component, so `fab.solve(problem)` counts it
-from then on. What is missing is its weight in `ScoreCalculator::scoreOf`, the full
-recompute that gives the final score. `fab_plugin_test` (a) compares the default
-assembly with the full recompute on random states, so it fails from the moment the
-weight is not 0 until both agree.
+Do this when every solve should use the constraint. `fab_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
 
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 50.0;`.
-The soft score is summed in `double`, so a soft weight need not be whole.
+**1. The weight**, in the component: `static constexpr double kDefaultWeight = 50.0;`. A soft weight need not be whole.
 
-**2. The term**, in `cpp/fab/score/calculation/score_calculator.cpp`. Read the weight off the component
-with the other soft weights:
+**2. The term**, in `cpp/fab/score/calculation/score_calculator.cpp`. Read the weight off the component:
 
 ```cpp
 constexpr double kLateLotsWeight = LateLotsCost::kDefaultWeight;
 ```
 
-and add it to the list that `ScoreCalculator::scoreOf()` sums, in catalog order,
-between cycle time and makespan:
+and add it to the list that `ScoreCalculator::scoreOf()` sums, between cycle time and makespan. The order must be that of the catalog, because the two scores are compared bit for bit:
 
 ```cpp
                                        std::pair{kLateLotsWeight, Term::LateLotsCost},
 ```
 
-The order matters: the assembly adds its soft totals in catalog order, and the two
-scores are compared bit for bit. The Python reference gets the weight too:
-`"late_lots": (False, 50.0)` in `DEFAULTS`.
+The Python reference gets the weight too: `"late_lots": (False, 50.0)` in `DEFAULTS`.
 
-With that, both C++ parity checks and `test_reference_parity.py` pass. A constraint that is
-hard by default is more work: `scoreOf()` adds the first `kHardTermCount` terms
-unweighted, and a `static_assert` there requires every hard default weight to be 1.
-Its `Term` goes into the hard block, `kHardTermCount` grows by one, and the
-`static_assert` takes the new weight.
+A constraint that is hard by default needs more: its `Term` goes into the hard block, `kHardTermCount` grows by one, and the `static_assert` in `score_calculator.cpp` takes it in. Hard default weights must be 1, because `scoreOf()` adds the hard terms unweighted.
 
-**3. What else moves.** A constraint that is on by default changes every default score.
-These failed with the example at weight 50, and are expectations to update, not bugs:
+**3. What states a score at the defaults**, and changes with it
 
-- `fab_test`: "fab: soft = -135", the default score of the fab fixture, now -185
-  (L1 is late);
-- `fab_plugin_test`: three checks of `verifyOverrides()` that state soft scores at the
-  defaults, and the new row in `verifyCatalog()` (weight 50, on by default);
-- Python: `test_constraint_info_reports_the_cpp_defaults`. No other Python test failed;
-- the default weights and the score formula in [README.md](README.md) (its table, and
-  "all 20 are scored by default"), in [python.md](python.md), in the comments of
-  `domain.hpp`, `score_calculator.hpp` and `constraints.hpp`, and in the docstrings of
-  `constraints.py`, `__init__.py` and `_core.pyi`;
-- the CP-SAT model: without the constraint at the same weight in
-  `external_solver.semiconductor_scheduling`,
-  [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling)
-  no longer compares one objective. Its published results and `CHANGELOG.md` follow.
-
-The default solve ran at 94.9 thousand steps per second with the constraint in.
-Its seed-1 solve of step 6 ended on soft -2517, the score of the solve with the
-constraint picked at weight 50 in step 2: the same scoring, reached through the defaults.
+- Expected scores in `fab_test.cpp` and in `verifyOverrides()` of `fab_plugin_test.cpp`; the row in `verifyCatalog()` and in `test_constraint_info_reports_the_cpp_defaults`.
+- The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
+- The weight in the CP-SAT model, and then the published results of [`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling) and `CHANGELOG.md`. Until the model has the same weight, the benchmark compares two objectives.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps for the default solve and for
-`get_constraints()`, with one seed, on
-lots24 of the benchmark (`_build(24, seed=3)` in
-`benchmarks/semiconductor-scheduling/cpsat/semiconductor_scheduling_cpsat/benchmark.py`):
+**Steps per second**: the same number of steps and one seed, on lots24 of the benchmark.
 
 ```python
 import random
@@ -522,29 +351,19 @@ for label, picked in (("default", None), ("get_constraints", get_constraints()))
     print(f"{label:16s} {steps / seconds / 1e3:6.1f} k steps/s  {result.score_hard} hard {result.score_soft} soft")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. If they
-differ after a change, the default assembly and `get_constraints()` no longer agree.
+Both lines must end on the same score: they make the same moves. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
 
-| Measured on lots24, 500,000 steps, median of five runs | Steps per second |
+Measured on lots24 (optimaru 0.20.0, one thread of an Apple M4 Max, 500,000 steps, median of five runs). Runs of one row differ by up to 6 thousand steps per second, so these differences are noise.
+
+| Assembly | Thousand steps per second |
 | --- | --- |
-| default solve, twenty constraints | 94.0 thousand |
-| `get_constraints()`, twenty constraints | 93.2 thousand |
-| default solve, the constraint of step 2 computed at weight 0 | 94.0 thousand |
-| twenty + the constraint of step 2 at weight 0 | 93.5 thousand |
-| twenty + the constraint of step 2 at weight 50 | 93.9 thousand |
-| default solve, twenty-one constraints (step 5) | 94.9 thousand |
-| `get_constraints()`, twenty-one constraints (step 5) | 94.1 thousand |
+| default solve, twenty constraints | 94.0 |
+| picks, `get_constraints()`, twenty constraints | 93.2 |
+| picks, twenty and the example at weight 0 | 93.5 |
+| picks, twenty and the example at weight 50 | 93.9 |
+| default solve, twenty-one constraints (step 5) | 94.9 |
 
-The default solve and an explicit list run the same kind of assembly; they differ only in how it
-is asked for (`constraints=None` against a list), so the rows at weight 0 measure the same work.
-Each state of the tree is its own build of the extension, and the builds took turns so that the
-load of the machine fell on all of them alike. The differences between rows are within the spread
-of the runs (up to 6 thousand steps per second between runs of one row): the constraint costs
-nothing measurable. The old hand-written calculator, gone in 0.20.0, ran the same 500,000 steps at
-96.6 thousand in the same session, on the same final score.
-
-**What it buys.** A constraint changes what the search can reach, so compare the results at
-the same budget over several seeds, with and without it:
+**What it buys**: compare the results at the same budget over several seeds, with and without the constraint (`others` and `picks` of step 2).
 
 ```python
 for seed in range(1, 6):
@@ -558,16 +377,9 @@ for seed in range(1, 6):
         print(seed, late, result.total_weighted_tardiness, result.makespan)
 ```
 
-`others` and `picks` are those of step 2. Without the constraint the five solves leave 8,
-6, 8, 8 and 6 lots late; with it at weight 50, 4 each time, at a weighted tardiness of
-93 to 111 instead of 82 to 105. Fewer lots are late, and the ones that are wait
-longer.
+Without the constraint the five solves left 6 to 8 lots late; with it at weight 50, 4 each time, at a weighted tardiness of 93 to 111 instead of 82 to 105 (0.20.0). Fewer lots are late, and those wait longer.
 
-Against CP-SAT at a fixed time: `uv run semiconductor-scheduling-compare --seconds 10
---workers 8` in `benchmarks/semiconductor-scheduling/cpsat`
-([README](../../../benchmarks/semiconductor-scheduling/README.md)). It solves with the
-defaults only, so it measures a constraint after step 5 and with the constraint in the CP-SAT
-model.
+Against CP-SAT: `uv run semiconductor-scheduling-compare --seconds 10 --workers 8` in `benchmarks/semiconductor-scheduling/cpsat` ([README](../../../benchmarks/semiconductor-scheduling/README.md)). It uses the default constraints, so it measures a constraint after step 5.
 
 ## What each step touched
 
@@ -578,14 +390,13 @@ model.
 | `cpp/fab/constraints.hpp` | include, `emplace` | | | |
 | `cpp/fab/score/calculation/score_calculator.cpp` | `rawCostsOf()` | | | `scoreOf()` |
 | `cpp/fab/score/calculation/evaluator.cpp`, `evaluator.hpp` | `recost()`, cache field | | a new unit, if any | |
-| `_constraints/late_lots_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/late_lots_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/semiconductor_scheduling/cpp/fab_fixtures.hpp` | | `kTermNames` | | |
 | `tests/semiconductor_scheduling/cpp/fab_test.cpp` | | case, count | | expected score |
 | `tests/semiconductor_scheduling/cpp/fab_plugin_test.cpp` | | cases, counts, weights | | expected scores, row |
 | `tests/semiconductor_scheduling/test_constraint_specs.py` | | lists | | row |
 | `tests/semiconductor_scheduling/reference_semiconductor_scheduling.py` | | the constraint | | weight |
-| `docs/use-cases/semiconductor-scheduling/README.md`, `python.md` | | table row | | defaults |
+| `docs/use-cases/semiconductor-scheduling/README.md` | | table row | | defaults |
 | external-solver, `benchmarks/semiconductor-scheduling` | | the same constraint | | results |
 
-Moves and the construction are a different subject: see
-[Extending](README.md#extending) in the guide.
+Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

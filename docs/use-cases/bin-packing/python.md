@@ -1,133 +1,91 @@
 # optimaru.bin_packing (Python)
 
-The pybind11 package of the bin-packing C++ use case (`optimaru/bin_packing/cpp`). Puts every item in
-one of n identical bins — `Item.bin` is the only decision variable (bin index, -1 =
-unassigned).
+How to call the bin packing solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-Score, at the default weights (1 each):
-
-- hard = -(load above capacity, per bin — `bin_capacity_cost`
-  + items beyond the first of their colour, per bin — `color_conflict_cost`
-  + listed conflict pairs sharing a bin — `item_conflict_cost`)
-- soft = -(bins in use) — `used_bins_cost`
-
-The problem carries no weights. Pick, re-weight or flip constraints with `optimaru.bin_packing.constraints`, and read the
-defaults with `bp.constraint_info()`:
+## Solve a model
 
 ```python
 from optimaru import bin_packing as bp
-from optimaru.bin_packing.constraints import UsedBinsCost, get_constraints, score
-
-bp.constraint_info()
-# [ConstraintInfo(name='bin_capacity_cost', default_level='hard', default_weight=1.0,
-#                 level_flippable=True, reward=False, default_enabled=True), ...]
-picks = [UsedBinsCost(weight=2) if spec.name == "used_bins_cost" else spec for spec in get_constraints()]
-bp.solve(problem, time_limit_seconds=1.0, constraints=picks)
-raw = bp.constraint_costs(problem)   # raw per-bin costs (used_bins_cost: [count])
-score(raw), score(raw, [UsedBinsCost(exponent=2.0)])
-# A constraint may be picked several times, each pick with its own knobs; offset / clip
-# shift the shaping (clip=True: only the bins beyond the tenth count).
-score(raw, [UsedBinsCost(), UsedBinsCost(weight=100, offset=10)])
-```
-
-`weight` (None = the default, 1), `level` (None = the default level, otherwise "hard" or
-"soft", or `Level.HARD` / `Level.SOFT`; the domain has no medium level, so "medium" raises
-`ValueError`), `exponent` (1.0) and the keyword-only `offset` (0.0) / `clip` (True) are the
-knobs. The exponent shapes each bin's cost for the three per-bin constraints and the bin
-count for `used_bins_cost`. `offset` / `clip` shift that shaping at the same granularity: `clip=True` counts
-only what lies beyond the offset, `clip=False` shapes `cost - offset` as it is, on every
-bin, an empty one included (per bin, not over the sum). That is refused on hard, where
-hard 0 must mean no violation: `ValueError: constraint 'bin_capacity_cost': clip=False with
-a non-zero offset cannot be hard, because hard 0 must mean no violation; use clip=True (a
-threshold) or another level`. On soft it is allowed.
-
-## Install and test
-
-```bash
-OPTIMARU_USE_CASES=bin_packing uv sync   # builds only this use case's C++ extension
-uv run pytest -q tests/bin_packing
-```
-
-`tests/bin_packing/reference_bin_packing.py` is an independent pure-Python scorer and
-construction; `tests/bin_packing/test_reference_parity.py` checks the C++ domain against it.
-
-## Usage
-
-```python
-from optimaru import bin_packing as bp
-
-problem = bp.BinPackingProblem(
-    10,
-    [bp.Item("A", 8, color="red"), bp.Item("B", 7), bp.Item("C", 3, color="red"), bp.Item("D", 2)],
-    conflicts=[("A", "D")],
-)
-bp.solve(problem, time_limit_seconds=1.0, random_seed=42)   # in-place solve
-print(problem.score)                                        # 0hard/-3soft: A shares with nobody
-print(problem.assignment(), problem.bins_used(), problem.bin_loads())
-```
-
-For finer control build `bp.SolverConfig()` and set attributes (time budget
-`stop.time_limit_seconds`, `stop.step_limit`, `run.parallel_solver_count`, the ALNS knobs, the
-move mix, the bin-emptying macro moves `custom_moves.empty_bin` / `custom_moves.empty_bin_candidates` and
-`custom_moves.repack` / `custom_moves.repack_partner_bins`, `custom_moves.trade` and `acceptance.fill_tie_break` (see the use
-case README's [Search](README.md#search)), `stop.target_score`, the
-`run.on_new_best(step, score)` callback, `run.full_assert`, ...), then call
-`bp.Solver(cfg).solve(problem)` or `bp.solve(problem, config=cfg)`. Zero budget is
-`stop.time_limit_seconds = 0`, a fixed number of steps is `stop.step_limit`.
-
-The JSON contract is `optimaru.bin_packing.models`:
-
-```python
 from optimaru.bin_packing.models import BinPackingProblemModel
 
-model = BinPackingProblemModel.from_core(problem)            # + score_hard, score_soft, bins_used, bin_loads
-problem2 = BinPackingProblemModel.model_validate_json(model.model_dump_json()).to_core()
+problem = BinPackingProblemModel.model_validate(data)      # data: the problem as JSON
+solved = bp.solve(problem, time_limit_seconds=5.0, random_seed=42)   # a new model
+print(solved.score_hard, solved.bins_used, solved.bin_loads)
+print({item.id: item.bin for item in solved.items})
 ```
 
-Note: `problem.items[i]` returns a copy — write bins in bulk with
-`problem.set_assignment([...])`.
+- **hard** = `-(load above the capacity + items beyond the first of their colour + conflict pairs in one bin)`. 0 means every rule holds.
+- **soft** = `-(bins in use)`.
+
+## Choose and weigh constraints
+
+```python
+from optimaru.bin_packing.constraints import UsedBinsCost, get_constraints, score
+
+bp.constraint_info()      # every constraint with its default level and weight
+picks = [UsedBinsCost(weight=2) if spec.name == "used_bins_cost" else spec for spec in get_constraints()]
+solved = bp.solve(problem, time_limit_seconds=1.0, constraints=picks)
+
+raw = bp.constraint_costs(solved.to_core())     # {name: {"costs": [one per bin], ...}}; used_bins_cost: [count]
+score(raw)                                      # the score of those costs, without solving
+score(raw, [UsedBinsCost(), UsedBinsCost(weight=100, offset=10)])   # ... with other picks
+```
+
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+
+## Solver settings
+
+`bp.SolverConfig` holds every setting of the engine; [`_core.pyi`](../../../optimaru/bin_packing/_core.pyi) lists them. Pass it as `config=`:
+
+```python
+config = bp.SolverConfig()
+config.stop.step_limit = 2_000_000      # repeatable with a seed; 0 = no step limit
+config.run.random_seed = 42
+solved = bp.solve(problem, config=config)
+```
+
+The default time limit is 30 seconds. It also ends a solve that has a step limit. `time_limit_seconds=0` returns the best-fit packing, or the solution you started from.
+
+## The engine object
+
+`to_core()` gives the compiled problem, which `solve` solves in place. You can also build it directly, as in the [guide](README.md#usage):
+
+```python
+core = problem.to_core()
+bp.solve(core, time_limit_seconds=1.0, random_seed=42)
+print(core.score, core.assignment(), core.bins_used(), core.bin_loads())
+BinPackingProblemModel.from_core(core)     # back to a model
+```
+
+`core.items[i]` is a copy: write a packing with `core.set_assignment([...])`. `bp.calculate_score(core)` scores it.
 
 ## JSON in, JSON out
-
-`solve_request` takes a pydantic request, `models.BinPackingRequest`: the problem model as
-`model_input`, with the settings of the solve under the names of `solve`'s keywords
-(`time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`,
-`full_assert`, and `solver_parameters` for further `SolverConfig` settings by group, such as
-`{"perturbation": {"min_ruin_fraction": 0.05}}`). It
-returns the solved `BinPackingProblemModel`, as `solve(model, ...)` does, and leaves the request
-unchanged. `constraints=` is the selection `solve` takes.
 
 ```python
 from optimaru.bin_packing import solve_request
 from optimaru.bin_packing.models import BinPackingRequest
 
-request = BinPackingRequest.model_validate_json(text)  # or BinPackingRequest(model_input=model, time_limit_seconds=5.0)
-solved = solve_request(request)
+request = BinPackingRequest.model_validate_json(text)     # or BinPackingRequest(model_input=problem, time_limit_seconds=5.0)
+solved = solve_request(request)                           # a solved BinPackingProblemModel
 ```
+
+[One way to solve](../README.md#one-way-to-solve) lists the fields of a request.
 
 ## Replanning
 
-To solve a changed problem again without moving more than needed, pick `DisruptionCost` with
-the earlier plan as its reference (in no default set; see the constraint table and
-[Replanning with minimal disruption](../README.md#replanning-with-minimal-disruption)):
+Pick `DisruptionCost` with the earlier plan to change as little of it as possible ([how it counts](../README.md#replanning-with-minimal-disruption)):
 
 ```python
-from optimaru.bin_packing import disruption, solve
+from optimaru.bin_packing import disruption
 from optimaru.bin_packing.constraints import DisruptionCost, get_constraints
 
-first = solve(problem)  # a model
-picks = [*get_constraints(), DisruptionCost(reference=first, weight=100)]
-again = solve(changed_problem, constraints=picks)
-disruption(again, first)  # DisruptionReport(changed=..., by_unit={...}, reordered=...)
+picks = [*get_constraints(), DisruptionCost(reference=solved, weight=100)]
+again = bp.solve(changed_problem, constraints=picks)
+disruption(again, solved)       # DisruptionReport(changed=..., by_unit={...}, reordered=...)
 ```
 
-With a compiled problem, give the reference as `models.disruption_reference(problem, first)`.
+`by_unit` is keyed by the bin an item left. Add new items at the end of `items` ([why](README.md#starting-from-an-existing-solution)). For a compiled problem the reference is `models.disruption_reference(problem, solved)`.
 
 ## Parameters and their costs
 
-A request that sets a field which acts only through a cost, while its constraints leave
-every such cost out, is refused with `ValueError` naming the field and the costs to add;
-a pick at weight 0 counts. `models.parameter_uses(model)` lists the fields an input sets,
-and [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.
-It is checked where the input is the JSON model (`solve_request`, `solve(model)`); a
-compiled problem is solved as given.
+An item's `color` and the problem's `conflicts` act only through a cost, so they are refused with `ValueError` when your `constraints=` leave that cost out. [Parameters and their costs](../README.md#parameters-and-their-costs) has the table.

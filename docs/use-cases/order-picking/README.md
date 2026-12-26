@@ -1,40 +1,54 @@
 # Order picking
 
+Put order items on trolleys and find each trolley's walk through the warehouse: short walks, no trolley short of buckets, and orders split over as few trolleys as possible.
+
 Derived from the Timefold Quickstarts `order-picking` example (Apache-2.0), translated
 and modified; see the repository [NOTICE](../../../NOTICE).
 
-Domain model, constraints and API details: [`python.md`](python.md) and [`optimaru/order_picking/cpp/`](cpp.md).
-
 ## Usage
-
-```sh
-OPTIMARU_USE_CASES=order_picking uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/order_picking
-```
 
 ```python
 from optimaru import order_picking as op
+from optimaru.order_picking.models import LocationModel, OrderModel, OrderPickingRequest, ProductModel, TrolleyModel
 
-solution = op.generate_demo_data()
-solution = op.solve(solution, time_limit_seconds=5.0, random_seed=0)
-print(solution.score)
+def at(column, shelving_row, side, row):
+    return LocationModel(column=column, shelving_row=shelving_row, side=side, row=row)
+
+request = OrderPickingRequest(
+    trolleys=[TrolleyModel(id=name, bucket_count=4, bucket_capacity=48000, location=at("A", 1, "LEFT", 0))
+              for name in ("T1", "T2")],
+    orders=[
+        OrderModel(id="order1", items=[ProductModel(id="milk", volume=1232, location=at("D", 1, "RIGHT", 4)),
+                                       ProductModel(id="rice", volume=1500, location=at("B", 2, "LEFT", 7))]),
+        OrderModel(id="order2", items=[ProductModel(id="soap", volume=900, location=at("E", 3, "RIGHT", 2))]),
+    ],
+)
+solution = op.solve(request, time_limit_seconds=2, random_seed=0)       # an OrderPickingResponse
+print(solution.score, solution.total_distance)
+print({trolley: [stop.pick_task_id for stop in stops] for trolley, stops in solution.routes.items()})
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`order_picking.SolverConfig`) and `constraints` (see below). The C++ side builds and tests with:
+`op.generate_demo_data()` builds a demo warehouse to try. The keywords of `solve` are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API, [cpp.md](cpp.md) the C++ side.
 
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=order_picking && cmake --build build -j
-ctest --test-dir build
-```
+## Model
+
+The solver decides, for each trolley, which items it picks and in which order. Every item gets a trolley. A trolley that has too few buckets is a hard cost, not a refused item.
+
+| Field | Meaning |
+|---|---|
+| trolley `id`, `bucket_count` (>= 0), `bucket_capacity` (> 0, cm3) | its buckets. Two orders never share a bucket |
+| trolley `location` | where its walk starts and ends |
+| order `id`, `items` (at least one) | the items to pick |
+| item `id`, `volume` (> 0, cm3), `location`, `name` (None) | one indivisible product |
+| `warehouse`, or `locations` and `distances` | the layout, below; without either, the default grid |
+
+One item is one **pick task**, with the id `<order id>-<item position>`. Trolley ids and order ids must be unique.
 
 ## Warehouse layout
 
-The layout is input. A request, or a compiled solution, uses one of two kinds; without
-either it has the default grid, and solves as it did before the layout was input.
+A request uses one of two kinds of layout. Mixing them is refused with a message.
 
-**A grid of shelvings.** Columns `A`, `B`, ... by shelving rows `1`, `2`, ...; a location is a
-shelving, its `LEFT` or `RIGHT` side and a row along that side, in meters from the shelving's
-top edge. `warehouse` on the request sizes it:
+**A grid of shelvings.** `warehouse` sizes it:
 
 | `warehouse` field | Default | Range | Meaning |
 | --- | --- | --- | --- |
@@ -44,9 +58,7 @@ top edge. `warehouse` on the request sizes it:
 | `shelving_height` | 10 | 1..1000 | meters along a side; a side has the rows `0`..`shelving_height` |
 | `shelving_padding` | 3 | 1..1000 | meters of corridor between neighboring shelvings, both ways |
 
-A location's `column` is written in letters as a spreadsheet writes its columns: `A`..`Z`, then
-`AA`, `AB`, ... up to `ZZZ`. A location outside the grid is refused, naming the trolley or the
-order item.
+A location is a shelving (`column`, `shelving_row`), its `side` (`LEFT` or `RIGHT`) and a `row` along that side, in meters from the shelving's top edge. Columns are letters as in a spreadsheet: `A`..`Z`, then `AA`, ... up to `ZZZ`. A location outside the grid is refused.
 
 ```python
 from optimaru.order_picking.models import (
@@ -64,10 +76,7 @@ request = OrderPickingRequest(
 )
 ```
 
-**Named locations with a distance table.** For a building that is not such a grid, `locations`
-lists the ids of its places (at most 2048) and `distances` the walk between them, `{from id: {to id: meters}}`
-in whole meters (0..1000000). The `location` of a trolley or an order item is then one of the
-ids, and the response's stops name them the same way.
+**Named locations with a distance table.** For any other building, `locations` lists the ids of its places and `distances` the walk between them. The `location` of a trolley or an item is then one of the ids.
 
 ```python
 request = OrderPickingRequest(
@@ -79,96 +88,46 @@ request = OrderPickingRequest(
 )
 ```
 
-- A location is 0 meters from itself (a distance given for it must be 0).
-- The table may be asymmetric (a one-way aisle): `distances["a"]["b"]` and `distances["b"]["a"]`
-  are read separately when both are given.
-- A pair given one way only is as long the other way, so a symmetric table needs each pair once.
-- A pair of `locations` given neither way is refused: the table has to say how far every
-  location is from every other one, also those no trolley or item is at. Nothing is derived by
-  walking through a third location, and the distances given are used as they are.
-- An id in `distances` that is not in `locations` is refused.
-- The table is one number for every pair, so it grows with the square of `locations`. With
-  each pair given once, 1,000 locations are a body of 8 MB that the request model reads and
-  lays out in about 0.2 s, and 2,048, the most a request takes, 34 MB and about 1.2 s (one
-  thread of an Apple M4 Max); it also has to fit the body an API accepts. `locations` needs
-  only the places the request's trolleys and items are at, not the whole building. A caller
-  that already has the table as a matrix can skip the dict: `op.Warehouse.from_distances`
-  takes it as it is, up to 4,096 locations.
-
-The distances are in the unit the score counts in. The default weight of
-`order_split_by_trolley_cost`, 1000, prices one more trolley on an order at 1000 of them.
-
-**One kind per request.** `warehouse` together with `locations`, a grid location in a request
-with `locations`, or an id in a request without them is refused with a message that says so.
-
-On the compiled side the layout is `OrderPickingSolution.warehouse`: `op.Warehouse(column_count,
-shelving_row_count, shelving_width, shelving_height, shelving_padding)` for a grid,
-`op.Warehouse.from_distances(location_ids, distances)` (a square list of lists) for named
-locations, whose locations come from `warehouse.location(id)`; see [`python.md`](python.md).
-
-While a solve runs, every distance is a lookup in one table, for both kinds: on a grid the
-solver fills it for the locations in use (up to 2048 distinct ones; beyond that it computes
-each distance as it goes, which is what it did for every solve before).
-
-The CP-SAT reference of the [benchmark](#benchmark) knows the default grid only, so a request
-with `warehouse`, or with `locations` and `distances`, solves on the engine only until the
-reference model follows.
+- Distances are whole meters, 0..1000000, as `{from id: {to id: meters}}`.
+- A pair given one way only is as long the other way. Give both ways for a one-way aisle.
+- Every pair of `locations` needs a distance, also the places nothing is at. Nothing is derived through a third location.
+- A location is 0 from itself. An id that is not in `locations` is refused.
+- At most 2,048 `locations`. The table grows with their square (2,048 are a body of about 34 MB), so list only the places this request uses. `op.Warehouse.from_distances` takes a matrix of up to 4,096 ([python.md](python.md#layouts)).
+- `order_split_by_trolley_cost` prices one more trolley on an order at 1000 of these distance units.
 
 ## Constraints
 
-The score is the engine's `Score` type as it is, with no mapping.
-
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per trolley (0 = no violation) |
 |---|---|---|---|---|
-| `trolley_capacity_cost` | `TrolleyCapacityCost` | hard | 1 | buckets short: `max(0, sum over its orders of ceil(order volume / bucket capacity) - bucket count)` (orders never share a bucket) |
-| `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | warehouse distance (m) start -> first pick -> ... -> last pick |
-| `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | warehouse distance (m) from the last pick back to the start; 0 for an empty trolley |
-| `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | distinct orders with a pick on the trolley — summed, the (order, trolley) pairs. **Not** 0 for an unsplit order: an order on one trolley counts 1, so the minimum is the number of orders with assigned picks |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `trolley_capacity_cost` | `TrolleyCapacityCost` | hard | 1 | buckets short: `max(0, sum over its orders of ceil(order volume / bucket capacity) - bucket count)` |
+| `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | meters start -> first pick -> ... -> last pick |
+| `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | meters from the last pick back to the start; 0 for an empty trolley |
+| `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | orders with a pick on the trolley. **Not** 0 for an unsplit order: the least possible total is the number of orders |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed ([Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
-`Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level),
-none is a reward and all four are scored by default (`default_enabled`);
-`order_picking.constraint_info()` reports exactly this table from the C++ components (`kDefaultLevel` /
-`kDefaultWeight`). `order_picking.constraint_costs(solution)` is the only
-per-constraint surface: the travel distance is the sum of the two distance entries,
-the (order, trolley) pair count the sum of `order_split_by_trolley_cost`
-(`models.solve_request` fills `total_distance` / `order_split_count` from it).
+All are on by default except `disruption_cost`. Each can be hard or soft (`level=`). There is no medium level: `level="medium"` raises `ValueError`. None is a reward.
 
-`order_split_by_trolley_cost`'s raw cost is the (order, trolley) pair count; its default
-weight is 1000.
-
-Besides `weight`, `level` and `exponent`, every constraint takes `offset` and `clip`
-(keyword-only), and may be picked several times. Each trolley's raw cost `x` is shaped as
-`sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default) or
-`(x - offset) ** exponent`, sign-preserving (`clip=False`, which lowers the penalty of
-every trolley below the offset, an empty one included); `offset=0` is the plain shaping.
-Both apply per trolley, not to the total. `clip=False` with an offset is refused on hard
-(`trolley_capacity_cost` by default), because hard 0 must mean no violation. Each pick is
-its own instance with its own knobs, and the instances add up:
+Weights, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here the knobs shape each trolley's cost. With `clip=False` an empty trolley counts too.
 
 ```python
-from optimaru.order_picking.constraints import (
-    DistanceFromLastPickTaskToPathOriginCost, DistanceFromPreviousPickTaskCost,
-    OrderSplitByTrolleyCost, TrolleyCapacityCost,
-)
+from optimaru.order_picking.constraints import DistanceFromPreviousPickTaskCost, get_constraints
 
-op.solve(solution, constraints=[
-    TrolleyCapacityCost(),
-    DistanceFromPreviousPickTaskCost(),                                     # meters walked
+solution = op.solve(request, time_limit_seconds=2, constraints=[
+    *get_constraints(),                                                     # the four, as they are
     DistanceFromPreviousPickTaskCost(weight=0.1, exponent=2, offset=100),   # + 0.1 x (meters beyond 100)^2
-    DistanceFromLastPickTaskToPathOriginCost(),
-    OrderSplitByTrolleyCost(),
 ])
 ```
 
-`op.constraint_costs(solution, picks)` keys the second pick
-`distance_from_previous_pick_task_cost#2`. The CP-SAT reference takes integral offsets.
+## How it searches
 
+- **Start**: each item goes where it adds the least cost, one after the other. An initial solution is kept, and only the rest is placed.
+- **Moves**: relocate an item, swap two, reverse a stretch (2-opt), move a short segment (Or-opt), swap the tails of two routes, and `OrderConsolidateMove`. Half of the partners are drawn from the 24 nearest items.
+- **`OrderConsolidateMove`** (`custom_moves.order_consolidate`, on by default) gathers a split order onto one trolley, and moves or swaps whole orders once none is split. It needs at least one of the four default constraints in your picks.
+- **When it stalls**: after 50,000 steps without a new best (`perturbation.unimproved_steps`), a large part of the plan is taken out and placed again.
 
 ## Enterprise constraints
 
-These 13 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.order_picking.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 13 constraints belong to the optimaru Enterprise edition. You can name them here, check their parameters and send them to the optimaru API. This engine does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. The level below is the one with `level=None`. Indices are positions in the problem's lists. More: [Enterprise constraints](../README.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -188,43 +147,39 @@ These 13 constraints belong to the optimaru Enterprise edition. They are declare
 
 ## Starting from an existing solution
 
+`with_initial_solution(request, solution)` starts the search from a response or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)):
+
 ```python
 from optimaru.order_picking.models import solve_request, with_initial_solution
 
-solution = solve_request(request)                        # request: an OrderPickingRequest
-next_request = with_initial_solution(request, solution)  # or solution.model_dump(mode="json")
-better = solve_request(next_request)
+better = solve_request(with_initial_solution(request, solution))
 ```
 
-`with_initial_solution` returns a new request whose trolleys carry `initial_route`, a list of pick task ids. The solve keeps those routes as its starting point and construction places only the tasks in no route, so a partial solution works. With `time_limit_seconds=0` a complete solution comes back as it went in. An unknown id or a task routed twice raises `ValueError`.
+- It returns a new request whose trolleys carry `initial_route`, a list of pick task ids. You can also write it yourself.
+- Items in no route are placed by the construction. A trolley the solution leaves out starts empty.
+- An unknown id or an item routed twice raises `ValueError`.
+- Keep the order of each order's `items`: an item that moved gets another pick task id.
 
-A pick task id is `<order id>-<item position>`, so keep each order's `items` in the order they were solved in: moved, the same id names a different item.
+To replan with few changes, pick `DisruptionCost(reference=solution)` next to the other constraints. `disruption(request, new_solution, solution)` counts the items that left their trolley: [Replanning](../README.md#replanning-with-minimal-disruption).
 
-To replan with as few changes as possible, pick `DisruptionCost(reference=solution)` next to the other constraints; `disruption(request, new_solution, solution)` reports the pick tasks that left their trolley, by trolley id, and how many changed predecessor. See [Replanning](../README.md#replanning-with-minimal-disruption).
-
-`recommend_placements` scores a pick task (by id) at each position of each trolley and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say where an item would fit best and what each one costs. They take the compiled problem, `models.to_solution(request)`: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
-The solution has the **sequence** shape; the domain solver that configures the
-engine is `optimaru/order_picking/cpp/op/solver.hpp` + `optimaru/order_picking/cpp/op/solver.cpp`.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The C++ files are listed in [cpp.md](cpp.md).
 
-**Adding a move.** The engine already mixes relocate / swap / 2-opt / Or-opt / 2-opt\* tail swap moves
-(weights in `Solver::Config`). `OrderConsolidateMove` (pulls an order's items onto one trolley) is defined in `optimaru/order_picking/cpp/op/solver.cpp` and registered there when `custom_moves.order_consolidate` is on — use it as the template. A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
-to the engine construction in `optimaru/order_picking/cpp/op/solver.cpp`; a ruin for LNS is a
-`RuinOperator` registered with `engine.add_ruin_operator(...)`.
+- **A move**: use `OrderConsolidateMove` in `cpp/op/solver.cpp` as the template, and register yours in `registerMoves` there.
+- **The construction**: set `engineConfig.construction.difficulty` in `buildEngineConfig` to place items in another order than their index.
 
-**Changing the construction heuristic.** Elements are placed by cheapest insertion in index order. Set
-`engineConfig.construction.difficulty` for First Fit
-Decreasing ordering, or pre-assign part of the solution in the domain
-solver's `solve` before the engine runs — the engine only fills what is still unassigned.
+Build and test:
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+```sh
+OPTIMARU_USE_CASES=order_picking uv sync && uv run pytest -q tests/order_picking
+cmake -B build -DOPTIMARU_USE_CASES=order_picking && cmake --build build -j4
+ctest --test-dir build --output-on-failure
+./build/order_picking/op_demo      # the demo warehouse, 10 s
+```
 
 ## Benchmark
 
-[`benchmarks/order-picking`](../../../benchmarks/order-picking) compares this use case with OR-Tools CP-SAT on the same instances.
+[`benchmarks/order-picking`](../../../benchmarks/order-picking/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. In the run of 2026-12-17 (30 s per solver, 20 instances of 10 to 235 picks) it was better on 12, equal on 7 and worse on 1. All are in the default grid, the only layout the CP-SAT model knows.

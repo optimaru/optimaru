@@ -660,8 +660,8 @@ The spec holds no level or weight: they come from `constraint_info()`.
 
 ### 7. Docs and the CP-SAT comparison
 
-- Add the constraint to the tables in `docs/use-cases/<slug>/README.md` and `python.md`. They must
-  equal `constraint_info()`.
+- Add the constraint to the table in `docs/use-cases/<slug>/README.md`. It must equal
+  `constraint_info()`.
 - Update `_core.pyi` and the use case's notebook in `examples/` if they list constraints.
 - A cost that is on by default also needs its CP-SAT counterpart in
   [external-solver](https://github.com/optimaru/external-solver). Without it, `benchmarks/<slug>/`

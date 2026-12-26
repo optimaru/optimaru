@@ -1,194 +1,68 @@
-# Vehicle Routing — C++
+# Vehicle Routing: C++
 
-The C++ lives in [`optimaru/vehicle_routing/cpp/`](../../../optimaru/vehicle_routing/cpp); the paths below are relative to it,
-and its C++ tests are in [`tests/vehicle_routing/cpp/`](../../../tests/vehicle_routing/cpp).
+The C++ core of the [vehicle-routing](README.md) use case: the domain model, the scoring and the solve, on the generic engine in [`core/optimaru/`](../../../core/optimaru). It has no REST layer and no user interface.
 
-The C++ optimization **core** of the vehicle-routing use case, derived from the
-Timefold Quickstarts `vehicle-routing` example (Apache-2.0; see the repository NOTICE): the
-domain model, the scoring (hard / medium / soft levels) and the
-solve, running on the generic engine in [`core/optimaru/`](../../../core/optimaru).
-
-Scope: optimization core only — no REST layer, no web UI.
+It lives in [`optimaru/vehicle_routing/cpp/`](../../../optimaru/vehicle_routing/cpp); the paths below are relative to `vrp/` in it. The tests are in [`tests/vehicle_routing/cpp/`](../../../tests/vehicle_routing/cpp). Derived from the Timefold Quickstarts `vehicle-routing` example (Apache-2.0; see the repository [NOTICE](../../../NOTICE)).
 
 ## Build & run
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=vehicle_routing && cmake --build build -j
-./build/vehicle_routing/vrp_demo                 # default: 25 visits, 6 vehicles, 3s
-./build/vehicle_routing/vrp_demo 77 6 5          # 77 visits, 6 vehicles, 5s
-./build/vehicle_routing/vrp_demo 77 6 5 --no-alns # ruin & recreate off, as a control
-./build/vehicle_routing/vrp_test                 # hand-computed fixtures + engine integration
+./build/vehicle_routing/vrp_demo                  # default: 25 visits, 6 vehicles, 3s
+./build/vehicle_routing/vrp_demo 77 6 5           # 77 visits, 6 vehicles, 5s
+./build/vehicle_routing/vrp_demo 77 6 5 --no-alns # without the kick of a stalled search
+./build/vehicle_routing/vrp_test                  # hand-computed fixtures + engine integration
 ```
+
+The demo turns the kick of a stalled search on. `Solver::Config` has it off by default (`ruin_recreate = false`), so `--no-alns` is the default configuration.
 
 ## The C++ types
 
-| Type                                             | What it holds / does                             |
-| ------------------------------------------------ | ------------------------------------------------ |
-| `struct VehicleRoutePlan` (`domain.hpp`)         | the whole problem and its solution: `locations`, `vehicles`, `visits`, the unassigned pool `unassignedVisitIndices`, one `durationMatrices` and one `distanceMatrices` entry per travel profile, and the `score` |
-| `struct Vehicle`                                 | capacity, start location, end location (`-1` = open route), travel profile, departure time, the optional route policies, extra `capacities`, the driver's `breaks`, and the decision: `std::vector<int> visitIndices`, the ordered visits it serves (+ derived `breakStartTimes`, `breakPositions`) |
-| `struct Visit`                                   | location, demand, time window (or several, `timeWindows`), service duration, unassigned penalty, group and the visits it comes after, extra `demands`, the visit its load is picked up at (`pickupVisitIndex`) (+ derived `vehicleIndex`, `arrivalTime`) |
-| `walkSchedule` (`model/schedule.hpp`)            | times one route: arrivals, the next open window (`Visit::serviceStart`) and where each break goes; every path that times a route calls it |
-| `ScoreCalculator::updateShadowVariables`         | recomputes every visit's derived `vehicleIndex` / `arrivalTime` and every vehicle's break starts from the routes |
-| `Score`                                          | the hard / medium / soft levels (lexicographic compare): the engine's `optimaru::HardMediumSoftScore` |
-| `HaversineDrivingTimeCalculator` (`haversine.{hpp,cpp}`) | the straight-line fallback: haversine meters, and those meters at 50 km/h for the seconds; `fillMissingMatrices` fills every profile matrix left empty |
-| `ScoreCalculator` (`score/calculation/score_calculator.hpp`) | the reference full recompute of the four core constraints and `vehicleMaxEndTimeCost`, for the tests and the demo; the search never calls it |
-| `addDefaultConstraints` / `defaultConstraints()` (`constraints.hpp`) | the default constraint assembly, one component per constraint (`score/constraint/`): what `Solver::solve(plan)` and `calculateScore` score on |
-| `Solver` (`solver.hpp`)                          | wraps `core/optimaru/`'s `optimaru::Solver`: construction heuristic + local search |
-| `Solver::Config::time_limit`                     | wall-clock budget (default 30 s)                 |
-| `Solver::Config::target_score`                   | stop early once the best score reaches it; `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may still leave visits unassigned |
+| Type | What it holds / does |
+| --- | --- |
+| `VehicleRoutePlan` (`model/domain.hpp`) | the problem and its solution: `locations`, `vehicles`, `visits`, the pool `unassignedVisitIndices`, one duration and one distance matrix per travel profile, and the `score` |
+| `Vehicle` | its limits, capacities and breaks, and the decision: `visitIndices`, its visits in order. Derived: `breakStartTimes`, `breakPositions` |
+| `Visit` | location, demand, windows, service time, penalty, group. Derived: `vehicleIndex`, `arrivalTime` |
+| `walkSchedule` (`model/schedule.hpp`) | times one route: arrivals, windows, breaks. Everything that times a route by walking it calls this |
+| `HaversineDrivingTimeCalculator` (`model/haversine.hpp`) | the straight lines at 50 km/h that fill every matrix left empty |
+| `defaultConstraints()`, `addDefaultConstraints` (`constraints.hpp`) | the default assembly, one component per constraint in `score/constraint/` |
+| `ScoreCalculator` (`score/calculation/score_calculator.hpp`) | the reference full recompute, for the tests and the demo. `updateShadowVariables` refreshes the derived fields |
+| `Solver`, `calculateScore` (`solver.hpp`) | the solve, and the score of the routes as they are |
+| `Solver::Config::time_limit` | wall-clock budget (default 30 s) |
+| `Solver::Config::target_score` | stops once the best score reaches it. `{0, kNoLevelFloor, kNoLevelFloor}` stops at the first feasible solution, which may leave visits unassigned |
 
-### The four constraints
+## Scoring
 
-The four default constraints, under their
-component names (`vrp/score/constraint/<subject>_cost.hpp`; the
-registry name is the struct name with a lower-case first letter):
+- `Solver::solve(plan)`, every parallel start and `calculateScore(plan)` score on the default assembly. The [guide](README.md#constraints) has the table. A component's registry name is its struct name with a lower-case first letter.
+- `Solver::solve(plan, calculator)` scores exactly what it is given, and runs one start. Pass your assembly through `withAlwaysOnConstraints(assembly, plan)` (`constraints.hpp`) first, as the Python bindings do. It adds `ProfileForbiddenVisitCost` when the plan forbids visits, and refuses a plan with preferred visits whose assembly lacks `ProfilePreferredVisitCost`.
+- `ScoreCalculator::score` recomputes five constraints: `VehicleCapacityCost`, `MaxEndTimeCost`, `UnassignedVisitsCost`, `TravelTimeCost` and `VehicleMaxEndTimeCost`. The search never calls it. `vrp_test` and `vrp_plugin_test` hold the assembly to it on plans that set no other limit.
+- `ScoreChecks::Full` checks the score against a full recompute of the assembly after every move.
 
-- **Hard** `VehicleCapacityCost` (`vehicleCapacityCost`) — penalize
-  `totalDemand - capacity` when overloaded.
-- **Hard** `MaxEndTimeCost` (`maxEndTimeCost`) — penalize lateness
-  (`arrivalTime + serviceDuration` past `maxEndTime`), rounded up to whole
-  minutes.
-- **Medium** `UnassignedVisitsCost` (`unassignedVisitsCost`) — penalize each
-  unassigned visit by `Visit::unassignedPenalty()`, which defaults to its
-  service duration in minutes but can be set per visit — see
-  below. Weight 1 in medium units; the domain folds medium into the engine's
-  soft level as `medium * 10^9` (`kMediumFold` in `domain.hpp`).
-- **Soft** `TravelTimeCost` (`travelTimeCost`) — penalize each vehicle's total
-  driving seconds (start depot → visits, plus the leg to
-  `Vehicle::endLocationIndex` when it is set; routes are open by default and end
-  at their last visit), on the matrix of the vehicle's profile.
+**The unassigned pool.** Every visit sits in exactly one list. The plan has one extra list, at index `vehicles.size()`, for the unassigned visits. So leaving a visit out and taking it back are ordinary relocate moves.
 
-`ScoreCalculator::score` also scores the vehicle's own deadline,
-`VehicleMaxEndTimeCost` (`vehicleMaxEndTimeCost`, hard, weight 1: the seconds a
-route ends after `Vehicle::maxEndTime`, 0 while it is 0), as the assembly does.
-
-`Solver::solve(plan)` scores on the default assembly, which adds the other optional route policies (`MaxTravelTimeCost`,
-`MaxRouteDurationCost`, `MaxStopsCost`,
-`MaxRouteRadiusCost`, `MinCapacityUtilizationCost`, `VehicleFixedCost`) and
-the opt-in weight-0 objectives (`EnclosingCircleRadiusCost`,
-`RouteDurationCost`, `LatencyCost`), and the two constraints of visit groups
-(`VisitGroupCost`, `VisitOrderCost`: `Visit::groupIndex` and
-`Visit::afterVisitIndices`), and the two constraints of profile visits
-(`ProfileForbiddenVisitCost`, always on, and `ProfilePreferredVisitCost`:
-`VehicleRoutePlan::profileVisits` and `Vehicle::profileVisitsIndex`), and `VehicleCapacitiesCost` (`Vehicle::capacities`
-against `Visit::demands`), `VehicleBreakCost` (`Vehicle::breaks`) and
-`BackhaulOrderCost` (`Vehicle::backhaulsLast` against `Visit::backhaul`); see the
-package README for the table and for how groups are placed and moved
-(`visit_insertion.hpp`, `group_moves.hpp`). A C++ caller that assembles its own
-constraints for `Solver::solve(plan, calculator)` passes the assembly through
-`withAlwaysOnConstraints(assembly, plan)` (`vrp/constraints.hpp`) first, as the
-Python bindings do: it adds `ProfileForbiddenVisitCost` when the plan forbids
-visits and refuses a plan with preferred visits whose assembly lacks
-`ProfilePreferredVisitCost`; the solve itself scores exactly what it is given.
+**`Visit::unassignedPenaltyMinutes`** defaults to `kUnassignedPenaltyAuto`, the service time in whole minutes. With service times under a minute that is 0, and routing nothing is the best plan: set it.
 
 ## How it runs on the generic engine
 
-The moves, the descents and the ruins draw their partners from each visit's
-nearby list: the `driving_time_nearby_size` nearest visits by driving time.
-With `driving_time_nearby_wait_weight` or `driving_time_nearby_late_weight`
-above 0 a visit's neighbours are ranked by `timeWindowProximity`
-(`model/nearby.hpp`; Vidal et al. 2013) instead: the driving time plus the
-weighted least wait and least lateness between the two visits, the nearer of
-both directions; a negative weight counts as 0. On wide time windows this
-keeps visits of the same part of the day together and ends with fewer
-vehicles: paired 30-second solves on the 60 Gehring & Homberger instances, two
-seeds, with 0.02 and 1, mean gap to the best known 1.25% against 1.41%; the
-Solomon set unchanged. On the default configuration the gain holds from 600
-visits up (-0.36 points on held-out Gehring & Homberger instances) and Solomon
-comes out 0.09 points worse, so both are 0 by default.
+`Solver` translates its `Solver::Config` into an `optimaru::Settings`. Then the engine runs:
 
-`Solver` (`solver.hpp`) is a thin wrapper that translates its
-`Solver::Config` into an `optimaru::Settings`. The engine then does:
+1. **Construction**: cheapest insertion, the tightest time window first, then the larger demand. `constructGroups` has placed the visit groups before that.
+2. **Local search**, with late acceptance by default. Each step makes one move:
 
-1. **Construction heuristic** — cheapest insertion, in First-Fit-Decreasing
-   order (tightest time window and largest demand first).
-2. **Local search** — the sampled move mix (relocate / swap / 2-opt / or-opt /
-   2-opt\* tail swap / CROSS-exchange), plus a granular
-   best-improvement descent (Toth & Vigo 2003) on nearby route pairs. The descent enumerates
-   relocate, swap, 2-opt, 2-opt\* and bounded ExchangeNM moves, then applies
-   the best candidate through the same acceptor (late acceptance by default).
-   It is enabled by `granular_descent` and controlled by
-   `granular_descent_max_segment`, `granular_descent_candidate_routes`, and
-   `descent_weight`.
-   An ejection chain (`ejection_chain_weight`) covers what single moves
-   cannot reach on a tightly loaded fleet: it inserts an unassigned visit (or
-   takes the best-soft relocation that breaks capacity), repairs the breach
-   with strictly hard-improving relocations and swaps, and lets the acceptor
-   judge the whole chain as one move.
-   An iterated local search (`iterated_local_search_weight`) is the main engine
-   on large instances: ruin a few visits (`iterated_local_search_min_ruin` ..
-   `iterated_local_search_max_ruin`), repair them, then descend with relocate /
-   swap / 2-opt / 2-opt\* / CROSS (and Or-opt up to
-   `iterated_local_search_max_segment`) around every touched visit's nearby
-   neighbours until the routes are locally
-   optimal, and let the acceptor judge the local optimum. With
-   `iterated_local_search_near` the descent re-examines only the visits a
-   change gave a new predecessor, successor or route (a ruin and repair, an
-   applied move, another strategy's change, an undone iteration) instead of
-   every visit of a changed route:
-   far fewer previews per iteration on long routes, so more iterations in the
-   same time (on by default; `false` examines every visit of a changed route
-   again). The descent then no longer ends in a local
-   optimum over every changed route: a visit whose neighbour moved elsewhere is
-   not looked at again. All of these
-   strategies score candidates through the move previews of the engine's
-   decomposed calculator, which holds the constraint assembly. The four core
-   components and `vehicleMaxEndTimeCost` answer in O(pieces) from shared
-   per-route prefix sums (`score/constraint/route_sums.hpp`), with the lateness and
-   the vehicle's deadline taken from the time-window segments of the pieces
-   (`model/time_segments.hpp`; a late piece is walked until its times rejoin
-   its own route's). On a plan where no deadline can bind (the capacitated
-   benchmarks) the segments are skipped. `maxStopsCost`, `maxTravelTimeCost`,
-   `maxRouteDurationCost`, `routeDurationCost` and `vehicleFixedCost` are route
-   measures (`RouteSumsContext::addMeasure`), priced in the same call from the
-   same sums. The other optional policies re-cost the written-out candidate
-   route when their limit is set, so the same strategies run on any constraint
-   assembly.
-3. **Adaptive ruin & recreate (ALNS)** — destroy-and-repair runs as an
-   acceptor-judged move (`ruin_recreate_as_move_weight`). The unconditional
-   stagnation kick is available (`ruin_recreate = true`) but off by default:
-   on a tightly loaded fleet the kicked solution is one the search never
-   recovers from, and the best stops moving (see `Solver::Config`).
+| Move | What it does | Setting |
+| --- | --- | --- |
+| relocate, swap, 2-opt, Or-opt, 2-opt\* tail swap | one sampled small move | `relocate_weight`, `list_swap_weight`, `two_opt_weight`, `or_opt_weight`, `tail_swap_weight` |
+| CROSS-exchange | swaps two runs of visits between routes. Off by default | `cross_exchange_weight` |
+| iterated local search | ruins `iterated_local_search_min_ruin` to `iterated_local_search_max_ruin` visits, repairs, then descends around every visit that got new neighbours | `iterated_local_search_weight` |
+| ruin and recreate (ALNS) | takes visits out and puts them back; the ruins are chosen by how well they did | `ruin_recreate_as_move_weight` |
+| granular descent | the best relocate, swap, 2-opt, 2-opt\* or bounded CROSS move on nearby route pairs (Toth & Vigo 2003) | `descent_weight`, `granular_descent` |
+| ejection chain | puts an unassigned visit in, or makes a relocation that breaks capacity, then repairs the breach; accepted or refused as a whole | `ejection_chain_weight` |
+| route elimination | empties a short route into the others | `route_elimination_weight` |
+| `groupRuinRecreate` | takes a [visit group](README.md#visit-groups) out, with visits near it, and puts each group back whole | `group_ruin_recreate` |
 
-The solver uses adaptive large-neighborhood search with
-four operator-selection schemes (roulette wheel, segmented roulette wheel,
-α-UCB, random), configurable acceptance criteria, and the ruin operators that
-matter on routing problems — SISR substring removal and whole-route removal
-alongside random / related / worst. Everything is on `Solver::Config`;
-`ruin_recreate = true` turns the stagnation kick on (off by default, see above).
+- The ruins are random, related, worst, whole-route and SISR substring removal. They are selected by roulette wheel, segmented roulette wheel, α-UCB or at random (`ruin_recreate_selection_type`).
+- **Nearby lists**: moves and ruins take partners from the `driving_time_nearby_size` nearest visits by driving time. With `driving_time_nearby_wait_weight` or `driving_time_nearby_late_weight` above 0, the least wait and lateness between the two visits count too (`timeWindowProximity` in `model/nearby.hpp`; Vidal et al. 2013). A visit with several windows counts as open from the first start to the last end.
+- **Previews**: a candidate route is priced from sums kept per route (`score/constraint/route_sums.hpp`) and from time-window segments (`model/time_segments.hpp`), without walking it. Constraints that cannot answer that way get the candidate route written out. [Make it cheaper per move](extending.md#4-make-it-cheaper-per-move) has the choices.
+- **The kick**: `ruin_recreate = true` (`perturbation.enabled` in Python) ruins and repairs a stalled solution whatever the result scores. It is off by default because it did harm on tightly loaded fleets.
 
-### Two design points worth knowing
-
-**The unassigned pool.** A visit may be left unassigned,
-but the engine's sequence-shape requires every element to live in exactly one list.
-So `VehicleRoutePlan` carries one extra virtual list at index
-`vehicles.size()` holding the unassigned visits. That is what makes assigning
-and unassigning ordinary relocate moves — with genuinely list-less elements the
-solver could never drop an unprofitable visit nor recover a dropped one, and
-the medium-level constraint would be unreachable.
-
-**`Visit::unassignedPenaltyMinutes`.** The default rule — penalize an unassigned
-visit by its service duration — is degenerate when service durations are 0 or a
-few seconds: the penalty rounds to zero and "route nothing" becomes the
-optimum. This field states what dropping a visit actually costs, defaulting to
-`kUnassignedPenaltyAuto`, which applies the default rule. Real
-instances (see the benchmark) set it explicitly.
-
-## Scoring: one path, checked against a reference
-
-- The default constraint assembly (`addDefaultConstraints`, `constraints.hpp`)
-  is what every solve scores on: `Solver::solve(plan)` on the default
-  assembly, every parallel start on its own, and `calculateScore(plan)`
-  (`vrp/solver.hpp`) on the same set. The search previews a move from the
-  shared per-route sums of `score/constraint/route_sums.hpp`, a few operations per
-  piece of a candidate route instead of a walk of it.
-- `ScoreCalculator::score` is the reference full recompute of the four core
-  constraints and `vehicleMaxEndTimeCost`, and the readable statement of them.
-  The tests and the demo (`main.cpp`) call it; the search does not.
-  `ScoreCalculator::updateShadowVariables` refreshes the derived fields at the
-  end of every solve.
-
-The two must agree on a plan that sets no other limit. `vrp_test` checks this
-directly over 400 random list moves, `vrp_plugin_test` on random route layouts,
-and `ScoreChecks::Full` re-verifies the calculator's score against a
-full recompute of the assembly after *every* move (including the ruin & recreate path).
+The names above are `Solver::Config` fields. In Python they are grouped, such as `config.strategies.route_elimination_weight`.

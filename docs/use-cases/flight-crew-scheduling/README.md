@@ -1,16 +1,10 @@
 # Flight crew scheduling
 
-Derived from the Timefold Quickstarts `flight-crew-scheduling` example
-(Apache-2.0; see the repository [NOTICE](../../../NOTICE)),
-built on this repository's C++ engine (`core/optimaru/`). An **assignment-shaped** problem
-that picks a crew member (`employee`) for every crew seat of a flight (`FlightAssignment`).
+Give every crew seat of every flight a crew member who has the skill, is available and can get from one flight to the next, and who starts and ends the schedule at home.
+
+Derived from the Timefold Quickstarts `flight-crew-scheduling` example (Apache-2.0; see the repository [NOTICE](../../../NOTICE)).
 
 ## Usage
-
-```sh
-OPTIMARU_USE_CASES=flight_crew_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/flight_crew_scheduling
-```
 
 ```python
 from datetime import datetime, timedelta
@@ -41,46 +35,43 @@ result = fc.solve(problem, time_limit_seconds=5.0, random_seed=42)   # also acce
 print(result.score_hard, result.score_soft)
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`optimaru.flight_crew_scheduling.SolverConfig`) and `constraints` (see below). The C++ side builds and tests with:
+The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
 
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=flight_crew_scheduling && cmake --build build -j
-ctest --test-dir build
-```
+## Model
+
+The solver decides one thing per seat (`flight_assignments`): `employee`, the id of a crew member.
+
+| Field | Meaning |
+|---|---|
+| airport `code` | the airport's id; `name`, `latitude` and `longitude` are optional and score nothing |
+| employee `home_airport` | the airport code the first flight should leave from and the last one arrive at |
+| employee `skills`, `unavailable_days` ([]) | what the crew member can do, and the dates they cannot fly |
+| flight `departure_airport`, `arrival_airport` | airport codes |
+| flight `departure_utc_date_time`, `arrival_utc_date_time` | UTC, read to the minute; a `datetime` without a zone is read as UTC, one with a zone is converted |
+| seat `flight` | the `flight_number` it belongs to |
+| seat `index_in_flight` (0) | a number of your own; it scores nothing |
+| seat `required_skill` ("") | the skill it needs; `""` needs none |
+| seat `pinned` (False) | the seat keeps its `employee`: it is scored and never moved. A pinned seat without an employee is refused |
+
+Ids are unique, and a flight arrives no earlier than it departs; anything else raises `ValueError`.
 
 ## Constraints
 
-The score has two levels, the engine's `Score(int64 hard, double soft)`; there is no
-medium level. The constraints and their defaults:
-
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per employee (0 = no violation) |
 |---|---|---|---|---|
-| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | assignments whose seat skill the employee lacks (a seat with `required_skill=""`, the default, needs none) |
-| `flight_conflict_cost` | `FlightConflictCost` | hard | 10 | pairs of the employee's assignments whose flights overlap in time |
-| `transfer_between_two_flights_cost` | `TransferBetweenTwoFlightsCost` | hard | 1 | departure-consecutive pairs whose arrival airport differs from the next departure airport |
-| `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | assignments touching an unavailable day (departure through arrival date) |
-| `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest-departure assignments (ties all count) not leaving from home |
-| `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest-departure assignments (ties all count) not landing at home |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | flight assignments the reference plan gave the employee that now have another crew member or none (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `required_skill_cost` | `RequiredSkillCost` | hard | 100 | seats whose skill the employee lacks |
+| `flight_conflict_cost` | `FlightConflictCost` | hard | 10 | pairs of the employee's flights that overlap in time |
+| `transfer_between_two_flights_cost` | `TransferBetweenTwoFlightsCost` | hard | 1 | consecutive flights where the first does not land at the airport the next leaves from |
+| `employee_unavailability_cost` | `EmployeeUnavailabilityCost` | hard | 10 | seats touching an unavailable day (departure date through arrival date) |
+| `first_assignment_not_departing_from_home_cost` | `FirstAssignmentNotDepartingFromHomeCost` | soft | 1000 | earliest departures that do not leave from home (ties all count) |
+| `last_assignment_not_arriving_at_home_cost` | `LastAssignmentNotArrivingAtHomeCost` | soft | 1000 | latest departures that do not land at home (ties all count) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | seats the reference plan gave the employee that now have another crew member or none ([Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-Every constraint is flippable (`level="hard"` / `level="soft"`, or `Level.HARD` /
-`Level.SOFT`; `level="medium"` raises `ValueError`, the domain has no medium level), none
-is a reward and all six are scored by default (`default_enabled`);
-`optimaru.flight_crew_scheduling.constraint_info()` reports exactly this table from the C++ components
-(`kDefaultLevel` / `kDefaultWeight`). All six are unit
-constraints over one employee's itinerary, so `exponent` shapes each employee's raw cost.
+All are on by default except `disruption_cost`. Each can be hard or soft; there is no medium level (`level="medium"` raises `ValueError`) and no reward.
 
-The defaults are declared once, as each component's `kDefaultWeight` / `kDefaultLevel`;
-the full recompute reads the same constants.
+**Consecutive** goes by departure time. When two of an employee's flights depart at the same time, neither starts a pair, and both end one.
 
-Besides `weight`, `level` and `exponent`, every constraint takes `offset` and `clip`
-(keyword-only), and may be picked several times. Each employee's raw cost `x` is shaped as
-`sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default) or
-`(x - offset) ** exponent`, sign-preserving (`clip=False`, which lowers the penalty of
-every employee below the offset, an idle one included); `offset=0` is the plain shaping.
-Both apply per employee, not to the total. `clip=False` with an offset is refused on hard
-(the four crew constraints by default), because hard 0 must mean no violation. Each pick is its
-own instance with its own knobs, and the instances add up:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the cost of each employee, not the total:
 
 ```python
 from optimaru.flight_crew_scheduling.constraints import FlightConflictCost, get_constraints
@@ -91,89 +82,42 @@ fc.solve(problem, constraints=[
 ])
 ```
 
-`fc.constraint_costs(schedule, picks)` (on the engine `FlightCrewSchedule`, e.g.
-`problem.to_core()`) keys the second pick `flight_conflict_cost#2`. The
-CP-SAT reference takes integral offsets.
+## How it searches
 
-"Consecutive" is defined on departure times: a pair (a, b) is consecutive when
-dep(a) < dep(b) and no other assignment c of the same crew member satisfies
-dep(a) <= dep(c) < dep(b) — with tied departure times, assignments at that time cannot
-start a pair, and all ties at the later end count. first/last also count all ties.
-
-## Build/run
-
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DOPTIMARU_USE_CASES=flight_crew_scheduling
-cmake --build build -j4
-./build/flight_crew_scheduling/fcs_test         # per-constraint hand checks + random walk + ScoreChecks::Full + pinned
-./build/flight_crew_scheduling/fcs_plugin_test  # default assembly == full recompute, raw costs by hand, catalog, overrides
-./build/flight_crew_scheduling/fcs_demo 10   # the demo instance, 10 s solve
-
-OPTIMARU_USE_CASES=flight_crew_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/flight_crew_scheduling
-```
-
-The demo generates an instance (6 airports, 5 days, 14 flights, ~60
-seats, ~50 crew members) and reaches feasible (hard 0) within 10 s.
-
-## Layout
-
-- `optimaru/flight_crew_scheduling/cpp/fcs/model/domain.hpp` — domain + `SolutionTraits` specialization
-  (including the pinned extension)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/constraint/` — one component per constraint:
-  `required_skill_cost.hpp`, `flight_conflict_cost.hpp`,
-  `transfer_between_two_flights_cost.hpp`, `employee_unavailability_cost.hpp`,
-  `first_assignment_not_departing_from_home_cost.hpp`,
-  `last_assignment_not_arriving_at_home_cost.hpp` (+ `common.hpp`, with the itineraries they share);
-  `optimaru/flight_crew_scheduling/cpp/fcs/constraints.hpp` assembles the default set (`defaultConstraints()`)
-- `optimaru/flight_crew_scheduling/cpp/fcs/score/calculation/score_calculator.cpp` — full recompute: the reference the assembly is
-  checked against, and the final score of a default solve
-- `optimaru/flight_crew_scheduling/cpp/fcs/solver.cpp` — engine wrapper (LA + ALNS)
-- `optimaru/flight_crew_scheduling/` — pybind11 package `optimaru.flight_crew_scheduling` (with the pydantic v2 mirror;
-  see [`python.md`](python.md) for usage)
-
-## Notes
-
-- The demo data is drawn from a seeded `std::mt19937_64`.
-- A seat with `pinned` set keeps its crew member: it is scored like any other seat but
-  never moved (the same pattern as employee scheduling and school timetabling).
+- **Start**: the seats in their order, each given its best crew member.
+- **Moves**: give a seat to another crew member (`moves.change_weight`, 0.75) and swap the crew of two seats (`moves.swap_weight`, 0.25), under late acceptance with ruin and recreate. There is no move of its own.
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 4 x the number of seats, between 400 and 3,200.
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` returns a copy of `problem` whose search starts from `solution`, which is the model a solve returned or that model as a JSON dict:
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). A pinned seat keeps the employee `problem` gives it, whatever the solution says.
 
 ```python
-solved = fc.solve(problem, time_limit_seconds=5.0, random_seed=42)
-seeded = fc.with_initial_solution(problem, solved.model_dump(mode="json"))
-result = fc.solve(seeded, time_limit_seconds=5.0, random_seed=43)
-print(result.score_hard, result.score_soft)
+again = fc.solve(fc.with_initial_solution(problem, result), time_limit_seconds=5.0)
 ```
 
-Assignments are matched by id. An assignment the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. Pinned assignments keep their employee on `problem`, whatever the solution says. Unknown ids raise `ValueError` before anything reaches the engine, which does not range-check.
-
-`recommend_placements` scores a flight assignment (by id) with each employee and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` and `explain_placements` say what giving a seat to each crew member does to the score: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
-The solution has the **assignment** shape; the domain solver that configures the
-engine is `optimaru/flight_crew_scheduling/cpp/fcs/solver.hpp` + `optimaru/flight_crew_scheduling/cpp/fcs/solver.cpp`.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/flight_crew_scheduling/cpp/fcs/`:
 
-**Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`). This use case relies on the engine's generic moves only; it has no domain move yet. A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
-to the engine construction in `optimaru/flight_crew_scheduling/cpp/fcs/solver.cpp`; a ruin for LNS is a
-`RuinOperator` registered with `engine.add_ruin_operator(...)`.
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a seat's value is an employee) |
+| `score/constraint/` | one component per constraint, and in `common.hpp` the itineraries four of them share; `constraints.hpp` assembles the default set |
+| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the seats for the start |
 
-**Changing the construction heuristic.** Entities are placed in index order (First Fit). Set
-`engineConfig.construction.difficulty` for First Fit
-Decreasing ordering, or pre-assign part of the solution in the domain
-solver's `solve` before the engine runs — the engine only fills what is still unassigned.
+Build and test:
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+```sh
+OPTIMARU_USE_CASES=flight_crew_scheduling uv sync && uv run pytest -q tests/flight_crew_scheduling
+cmake -B build -DOPTIMARU_USE_CASES=flight_crew_scheduling && cmake --build build -j4
+ctest --test-dir build --output-on-failure
+./build/flight_crew_scheduling/fcs_demo 10      # the demo: 6 airports, 14 flights over 5 days
+```
 
 ## Benchmark
 
-[`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling) compares this use case with OR-Tools CP-SAT on the same instances.
+[`benchmarks/flight-crew-scheduling`](../../../benchmarks/flight-crew-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 11, CP-SAT on 2, and 7 were ties.
