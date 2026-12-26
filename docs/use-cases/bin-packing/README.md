@@ -74,7 +74,7 @@ bp.solve(problem, time_limit_seconds=1.0, constraints=[
 - `custom_moves.empty_bin_candidates` (3) is how many of the lightest bins count as light.
 - **`acceptance.fill_tie_break`** (on) is for steps that keep the number of bins. One that lowers the sum of the squared bin loads is taken only one time in eight. Otherwise the small moves undo what the trades gain. The score does not change.
 
-Leave the ones that are on as they are. On 24 of Falkenauer's instances (two seeds, 10 s, 2026-11-12) all 48 runs ended on the capacity bound; without the trades 40 of 48 did not, and without the tie-break 7 did not. With colours or conflicts, repack and trade save one to three bins.
+Keep the defaults. On 24 of Falkenauer's instances (two seeds, 10 s, 2026-11-12) all 48 runs ended on the capacity bound; without the trades 40 of 48 did not, and without the tie-break 7 did not. With colours or conflicts, repack and trade save one to three bins.
 
 ## Enterprise constraints
 

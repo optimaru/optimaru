@@ -19,7 +19,7 @@ The example is `loadBalanceCost`: how far the load of a bin in use is below the 
 ## How a packing is scored
 
 - The score is kept per **unit**: one bin. Its **members** are the items assigned to it.
-- A change moves one item and a swap two, so only the bins they leave and join are scored again. The use case's own moves (`EmptyBinMove`, `RepackMove`, `TradeMove`) change several items at once and take most of a step.
+- A change moves one item and a swap two, so only the bins they leave and join are scored again. The use case's own moves that are on by default (`EmptyBinMove`, `RepackMove`, `TradeMove`) change several items at once and take most of a step.
 - Every solve searches on an assembly of the components in `cpp/bp/score/constraint/`: the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
 - A default solve reports the score of the full recompute, `ScoreCalculator::score()` in [`score_calculator.cpp`](../../../optimaru/bin_packing/cpp/bp/score/calculation/score_calculator.cpp): the four defaults written out by hand. `bp_plugin_test` checks that both give the same score.
 

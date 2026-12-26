@@ -775,13 +775,17 @@ void verifyMacroMovesByHand() {
         std::mt19937_64 rng(3);
         SeparateMove separate;
         std::vector<optimaru::EntityChange> changes;
-        bool emptyBin = false;
+        int movedA = 0;
+        bool toEmptyBin = true;
         for (int attempt = 0; attempt < 40; ++attempt) {
             changes.clear();
-            if (separate.propose(p, rng, changes) && changes[0].entity == 0)
-                emptyBin = changes[0].value == 0 || changes[0].value == 3;
+            if (separate.propose(p, rng, changes) && changes[0].entity == 0) {
+                ++movedA;
+                toEmptyBin = toEmptyBin && (changes[0].value == 0 || changes[0].value == 3);
+            }
         }
-        check(emptyBin, "SeparateMove: A clashes with every bin in use -> an empty bin");
+        check(movedA > 0 && toEmptyBin,
+              "SeparateMove: A clashes with every bin in use -> an empty bin");
     }
     // TradeMove, C = 10. Which of the two bins comes first is drawn, so each
     // case is tried from several draws and has to end the same way.

@@ -85,7 +85,7 @@ public:
         // that works towards closing a bin while the score stands still.
         bool trade_moves = true;
 
-        // SeparateMove (bp/move/custom/moves.hpp): take one item away from a bin
+        // SeparateMove (bp/move/custom/separate_move.hpp): take one item away from a bin
         // that holds another of its colour or a conflict partner, to the fullest
         // bin that takes it cleanly. Off by default: the other moves reach
         // packings without a clash, and a move that is on takes an equal part of

@@ -190,7 +190,7 @@ PYBIND11_MODULE(_core, m) {
             // leaves the fuller one fuller (cpp/bp/move/custom/moves.hpp).
             .def_readwrite("trade_moves", &Solver::Config::trade_moves)
             // SeparateMove: move an item out of a bin with one of its colour or a
-            // conflict partner (cpp/bp/move/custom/moves.hpp).
+            // conflict partner (cpp/bp/move/custom/separate_move.hpp).
             .def_readwrite("separate_moves", &Solver::Config::separate_moves)
             // Steps that keep the score: taken when the bins get no less full,
             // else one time in eight (cpp/bp/accept/fill_late_acceptance.hpp).
