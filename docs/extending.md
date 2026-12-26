@@ -28,7 +28,9 @@ its folder in the docs (`vehicle-routing`).
 
 ## In short
 
-A cost and a move are independent of each other, and neither changes the engine in `core/`.
+A cost and a move are independent of each other, and neither changes the engine in `core/`. Two draft
+pull requests show all the files of one each: [Example of adding a cost](https://github.com/optimaru/optimaru/pull/376) and
+[Example of adding a move](https://github.com/optimaru/optimaru/pull/377).
 
 **A cost** that callers opt in to:
 
