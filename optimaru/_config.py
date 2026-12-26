@@ -140,6 +140,7 @@ FIELDS: dict[str, tuple[str, str]] = {
     "reassign_candidates": ("custom_moves", "reassign_candidates"),
     "repack_moves": ("custom_moves", "repack"),
     "repack_partner_bins": ("custom_moves", "repack_partner_bins"),
+    "separate_moves": ("custom_moves", "separate"),
     "serial_schedule_moves": ("custom_moves", "serial_schedule"),
     "smart_change_moves": ("custom_moves", "smart_change"),
     "smart_change_candidate_count": ("custom_moves", "smart_change_candidate_count"),

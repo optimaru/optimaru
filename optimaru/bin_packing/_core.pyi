@@ -166,7 +166,7 @@ class SolverConfig:
 
         share: float
         """Share of the steps the built-in strategies leave that may draw one of the macro moves (EmptyBinMove,
-        RepackMove, TradeMove); 1 = all of them, divided equally between each move and the small moves together."""
+        RepackMove, TradeMove, SeparateMove); 1 = all of them, divided equally between each move and the small moves together."""
         empty_bin: bool
         """Enable the bin-emptying macro move: it moves every item of one light bin
         into the other bins in a single step, the only way past the bins-used step
@@ -188,6 +188,10 @@ class SolverConfig:
         another so that the fuller of the two bins gets fuller, or, when no trade
         does that, so that both keep their loads with other items. The bins-used
         score does not change until a bin is empty; this move works towards that."""
+        separate: bool
+        """Enable SeparateMove (off by default): take one item out of a bin that holds
+        another of its colour or a conflict partner, and put it into the fullest bin
+        that has room and no clash, or an empty one."""
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
         return. None by default. See docs/move-libraries.md."""

@@ -191,6 +191,39 @@ def test_repack_moves_close_the_bins_colours_and_conflicts_keep_open():
     assert bins[True] < bins[False]
 
 
+def clashes_left(separate: bool, seed: int) -> int:
+    """The hard cost after 300 steps from all items in as few bins as their weight needs,
+    colours and conflicts ignored, with the change, swap and separate moves only."""
+    problem = coloured_instance()
+    problem.set_assignment([index % 44 for index in range(problem.item_count())])
+    problem.warm_start = True
+    config = bp.SolverConfig()
+    config.stop.step_limit = 300
+    config.run.random_seed = seed
+    config.perturbation.enabled = False
+    config.custom_moves.empty_bin = config.custom_moves.repack = config.custom_moves.trade = False
+    config.custom_moves.separate = separate
+    bp.solve(problem, config=config, constraints=[ColorConflictCost(), ItemConflictCost(), UsedBinsCost()])
+    return -problem.score.hard
+
+
+def test_separate_moves_clear_the_clashes_in_fewer_steps():
+    """Same seeds and steps, the move on and off."""
+    for seed in range(5):
+        assert clashes_left(True, seed) < clashes_left(False, seed)
+
+
+def test_separate_moves_keep_the_incremental_score_right():
+    problem = coloured_instance()
+    config = bp.SolverConfig()
+    config.stop.step_limit = 20_000
+    config.run.random_seed = 1
+    config.custom_moves.separate = True
+    score = bp.solve(problem, config=config, full_assert=True).score
+    assert score.hard == 0
+    assert score == bp.calculate_score(problem)
+
+
 def triplets(triples: int, seed: int) -> bp.BinPackingProblem:
     """`triples` bins' worth of items that fill capacity 1000 three at a time, drawn as
     Falkenauer's triplet class draws them: 380..490, then 250..half of the rest, then the rest."""

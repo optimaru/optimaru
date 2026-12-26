@@ -66,6 +66,8 @@ void registerMoves(optimaru::Solver<BinPackingProblem>& engine, const Solver::Co
     }
     if (config.trade_moves && problem.itemCount() >= 2)
         engine.add_move_operator(std::make_unique<TradeMove>(config.empty_bin_candidates));
+    if (config.separate_moves && problem.itemCount() >= 2)
+        engine.add_move_operator(std::make_unique<SeparateMove>());
 }
 
 // Shared engine wiring for both solve() overloads: late-acceptance local
