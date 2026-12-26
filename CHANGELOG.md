@@ -8,7 +8,7 @@
 - **A value out of range on an engine object raises `ValueError`.** Bed allocation, flight crew, maintenance, meeting and
   project job scheduling and the quickstart model of school timetabling read past their tables on a value that
   `set_assignment` or a constructor had accepted, and the process could crash. Values below -1 are refused too; they
-  counted as unassigned. The models checked this already.
+  counted as unassigned, so use -1 for that. The models checked this already.
 
 ## 0.22.0
 
