@@ -11,7 +11,7 @@
   counted as unassigned, so use -1 for that. The models checked this already.
 - **Bin packing keeps the bin numbers that mean something.** The renumbering after a search made `disruption_cost` and
   `disruption` count items that had not moved, and broke constraints on single bins (`allowed_bin_cost`,
-  `bin_price_cost`). A warm start now keeps its bin numbers, so an emptied bin stays in `bin_loads` with 0; a plain solve
+  `bin_price_cost`). A warm start now keeps its bin numbers, so `bin_loads` can hold an emptied bin with 0; a plain solve
   still renumbers, unless that changes the score.
 - **`construction.portfolio` with a time limit of 0 runs the construction**, as without a portfolio. It placed nothing.
 

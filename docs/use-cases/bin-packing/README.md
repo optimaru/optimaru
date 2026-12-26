@@ -107,7 +107,7 @@ print(again.bins_used, again.bin_loads)
 - Items are matched by id. The construction packs only the items the solution leaves out.
 - With `time_limit_seconds=0` a complete solution comes back unchanged, gaps between the bins included.
 - `ValueError`: an unknown or repeated id, or a bin outside the item count.
-- A search from an existing solution keeps its bin numbers, so a bin it empties stays in `bin_loads` with 0, and `disruption` counts only the items that changed bins.
+- A search from an existing solution keeps its bin numbers, so a bin it empties below the highest one in use stays in `bin_loads` with 0, and `disruption` counts only the items that changed bins.
 
 `recommend_placements` ranks the bins for an item and `explain_placements` breaks the score down: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
