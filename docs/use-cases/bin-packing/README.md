@@ -69,11 +69,12 @@ bp.solve(problem, time_limit_seconds=1.0, constraints=[
 | `custom_moves.empty_bin` | on | empties one light bin into the other bins. It checks the capacity only |
 | `custom_moves.repack` | on | empties one light bin and up to `repack_partner_bins` (2) others, and packs their items again without a capacity, colour or conflict violation |
 | `custom_moves.trade` | on | trades up to two items of one bin for up to two of another, so that the fuller bin gets fuller. It checks the capacity only |
+| `custom_moves.separate` | off | takes one item out of a bin that holds another of its colour or a conflict partner, and puts it into the fullest bin that takes it without a clash, or an empty one |
 
 - `custom_moves.empty_bin_candidates` (3) is how many of the lightest bins count as light.
 - **`acceptance.fill_tie_break`** (on) is for steps that keep the number of bins. One that lowers the sum of the squared bin loads is taken only one time in eight. Otherwise the small moves undo what the trades gain. The score does not change.
 
-Leave all of them on. On 24 of Falkenauer's instances (two seeds, 10 s, 2026-11-12) all 48 runs ended on the capacity bound; without the trades 40 of 48 did not, and without the tie-break 7 did not. With colours or conflicts, repack and trade save one to three bins.
+Keep the defaults. On 24 of Falkenauer's instances (two seeds, 10 s, 2026-11-12) all 48 runs ended on the capacity bound; without the trades 40 of 48 did not, and without the tie-break 7 did not. With colours or conflicts, repack and trade save one to three bins.
 
 ## Enterprise constraints
 
@@ -122,7 +123,7 @@ print(again.bins_used, again.bin_loads)
 | `constraints.hpp` | the default set, `defaultConstraints()` |
 | `score/calculation/score_calculator.cpp` | the input checks, and the full recompute the components are checked against |
 | `construct/construction.cpp` | best fit, heaviest first; parallel start *i* > 0 shuffles items of equal weight |
-| `move/custom/` | `EmptyBinMove`, `RepackMove` and `TradeMove`; copy one for a move of your own |
+| `move/custom/` | `EmptyBinMove`, `RepackMove`, `TradeMove` and `SeparateMove`; copy one for a move of your own |
 | `accept/fill_late_acceptance.hpp` | late acceptance with the fill tie-break |
 | `solver.cpp` | the engine setup; register a move in `registerMoves`, and give it a walk in `bp_test` |
 

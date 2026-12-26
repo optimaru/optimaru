@@ -728,6 +728,65 @@ void verifyMacroMovesByHand() {
                       binsOf(e) == std::vector<int>{1, 1, 1, 2} && director2.score().hard == -1,
               "EmptyBinMove on the same state: A next to its partner B -> -1hard");
     }
+    // SeparateMove, C = 10. Red A3 and red B5 share bin 0; bin 1 = C4 red,
+    // bin 2 = D5, bin 3 = E6. A fits every bin by weight and goes to E (the
+    // fullest without a red, room 1); B fits D's bin only.
+    {
+        BinPackingProblem p;
+        p.binCapacity = 10;
+        p.items = {makeItem("A", 3, 0, "red"), makeItem("B", 5, 0, "red"),
+                   makeItem("C", 4, 1, "red"), makeItem("D", 5, 2), makeItem("E", 6, 3)};
+        ScoreCalculator::prepare(p);
+        DecomposedCalculator calc;
+        addDefaultConstraints(calc);
+        optimaru::Editor<BinPackingProblem> editor(p, calc);
+        std::mt19937_64 rng(3);
+        SeparateMove separate;
+        std::vector<optimaru::EntityChange> changes;
+        int movedA = 0;
+        int movedB = 0;
+        bool resultsOk = true;
+        for (int attempt = 0; attempt < 40; ++attempt) {
+            changes.clear();
+            if (!separate.propose(p, rng, changes) || changes.size() != 1)
+                resultsOk = false;
+            else if (changes[0].entity == 0 && changes[0].value == 3)
+                ++movedA;
+            else if (changes[0].entity == 1 && changes[0].value == 2)
+                ++movedB;
+            else
+                resultsOk = false;
+        }
+        check(resultsOk && movedA > 0 && movedB > 0,
+              "SeparateMove: A goes to E's bin or B to D's, never next to red C");
+        MoveDriver driver(editor);
+        check(separate.apply(driver.ctx, rng, driver.entities), "SeparateMove: a clash = a move");
+        editor.assign(0, 3);
+        editor.assign(1, 0);
+        changes.clear();
+        check(!separate.propose(p, rng, changes) && changes.empty(),
+              "SeparateMove: no clash left -> no move");
+    }
+    {
+        // No bin in use takes A cleanly: it gets an empty one.
+        BinPackingProblem p = conflictedTriple();
+        p.setAssignment({1, 1, 1, 2});
+        ScoreCalculator::prepare(p);
+        std::mt19937_64 rng(3);
+        SeparateMove separate;
+        std::vector<optimaru::EntityChange> changes;
+        int movedA = 0;
+        bool toEmptyBin = true;
+        for (int attempt = 0; attempt < 40; ++attempt) {
+            changes.clear();
+            if (separate.propose(p, rng, changes) && changes[0].entity == 0) {
+                ++movedA;
+                toEmptyBin = toEmptyBin && (changes[0].value == 0 || changes[0].value == 3);
+            }
+        }
+        check(movedA > 0 && toEmptyBin,
+              "SeparateMove: A clashes with every bin in use -> an empty bin");
+    }
     // TradeMove, C = 10. Which of the two bins comes first is drawn, so each
     // case is tried from several draws and has to end the same way.
     struct TradeCase {
@@ -915,6 +974,9 @@ void verifyMacroMoves() {
         // constraint, and a trade keeps both bins within it.
         TradeMove plain(3);
         walkMacroMove(plain, "TradeMove, plain instance" + tag, mode, true, 0, 0);
+        SeparateMove separate;
+        // More clashes than the other walks have: without one it makes no move.
+        walkMacroMove(separate, "SeparateMove, many clashes" + tag, mode, true, 2, 120);
     }
     std::printf("\n");
 }

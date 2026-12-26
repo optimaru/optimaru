@@ -54,10 +54,10 @@ public:
         double descent_weight = 0.0;
 
         // The share of the steps the built-in strategies leave that the
-        // domain's macro moves (EmptyBinMove, RepackMove, TradeMove) and the
-        // small moves (change, swap) divide in equal parts; the small moves
-        // have the rest too. 1 (the engine default): with the three on, each
-        // is drawn on a quarter of those steps.
+        // domain's own moves (EmptyBinMove, RepackMove, TradeMove, and SeparateMove when on) and
+        // the small moves (change, swap) divide in equal parts; the small moves have the rest too.
+        // 1 (the engine default): with the first three on, each is drawn on a quarter of those
+        // steps.
         double custom_move_probability = 1.0;
 
         // EmptyBinMove: empty one light bin in a single move (see
@@ -84,6 +84,13 @@ public:
         // other items. usedBinsCost counts bins only, so this is the move
         // that works towards closing a bin while the score stands still.
         bool trade_moves = true;
+
+        // SeparateMove (bp/move/custom/separate_move.hpp): take one item away from a bin
+        // that holds another of its colour or a conflict partner, to the fullest
+        // bin that takes it cleanly. Off by default: the other moves reach
+        // packings without a clash, and a move that is on takes an equal part of
+        // the steps from each of them.
+        bool separate_moves = false;
 
         // Late acceptance takes a step that keeps the score when it does not
         // lower the sum of the squared bin loads, and otherwise one time in

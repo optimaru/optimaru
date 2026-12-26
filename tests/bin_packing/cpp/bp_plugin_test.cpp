@@ -580,8 +580,9 @@ void verifyCatalog() {
 // (j) the macro moves on the plugin path
 // -------------------------------------------------------------------------
 template <typename Move>
-void walkMacroMove(Move& move, const std::string& label, bool shaped) {
-    BinPackingProblem p = randomInstance(40, 43, 5, 30);
+void walkMacroMove(Move& move, const std::string& label, bool shaped, int colors = 5,
+                   int conflicts = 30) {
+    BinPackingProblem p = randomInstance(40, 43, colors, conflicts);
     std::mt19937_64 rng(59);
     randomize(p, rng, 40, 0.0);
     ScoreCalculator::prepare(p);
@@ -644,6 +645,8 @@ void verifyMacroMoves() {
         walkMacroMove(repack, "RepackMove(3, 2)", shaped);
         TradeMove trade(3);
         walkMacroMove(trade, "TradeMove", shaped);
+        SeparateMove separate;
+        walkMacroMove(separate, "SeparateMove, many clashes", shaped, 2, 120);
     }
     std::printf("\n");
 }

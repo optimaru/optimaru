@@ -46,6 +46,7 @@ def test_metaheuristic_accepts_all_solver_parameters() -> None:
     config.custom_moves.repack = True
     config.custom_moves.repack_partner_bins = 1
     config.custom_moves.trade = True
+    config.custom_moves.separate = True
     config.acceptance.fill_tie_break = True
     config.stop.target_score = (0, -2)
     solve(candidate, config=config)

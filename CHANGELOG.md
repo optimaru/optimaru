@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A move that takes clashing items apart in bin packing.** `config.custom_moves.separate = True` adds `SeparateMove`: it
+  takes one item out of a bin that holds another of its colour or a conflict partner, and puts it where it clashes with
+  nothing. It is off by default.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.
