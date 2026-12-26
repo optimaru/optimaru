@@ -19,7 +19,7 @@ strategies, ruin & recreate, the acceptors, the limits and the score levels)::
     def value_cost(value, items):                        # a negative cost is a reward
         return -sum(values[i] for i in items) if value == 1 else 0
 
-    solution = om.solve(model, time_limit_seconds=1, random_seed=0)
+    solution = om.solve(model, time_limit_seconds=2, random_seed=0)
     solution.values, solution.score                      # [0, 1, 1, 0], Score(hard=0, medium=0.0, soft=19.0)
 
 Two shapes of decision, one per model (the engine's two shapes):

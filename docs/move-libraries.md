@@ -1,8 +1,7 @@
 # Moves of your own in C++
 
-A move library is one C++ file with moves of your own for an installed optimaru. Python compiles it
-with your compiler and loads it, and the search draws its moves next to the built-in ones. Nothing
-of optimaru is built again, and no Python runs inside the search:
+When the built-in moves never try a change that your problem needs, write that move in one C++ file and load it into an
+installed optimaru. Python compiles the file, and the search draws your move next to its own:
 
 ```python
 from optimaru import knapsack, moves
@@ -12,13 +11,12 @@ config.custom_moves.libraries = [moves.build("knapsack_moves.cpp")]
 solution = knapsack.solve(problem, config=config)
 ```
 
-It works with `solve` in every use case, and for a model of [`optimaru.modeling`](modeling.md), on
-Linux and macOS ([Limits](#limits)). The machine that builds the file needs a C++17 compiler:
-`xcode-select --install` on macOS, the distribution's `g++` or `clang` package on Linux.
+It works in every use case and for a model of [`optimaru.modeling`](modeling.md), on Linux and macOS
+([Limits](#limits)). You need a C++17 compiler: `xcode-select --install` on macOS, the `g++` or `clang` package on
+Linux.
 
-Look at [the built-in moves and their weights](extending.md#first-check-the-built-in-moves) first, and at
-the use case's own, which `print(config.custom_moves)` lists: a change they make already only needs a larger
-share of the steps. A move of your own is for a change that makes sense in your problem alone.
+Look first at [the built-in moves](extending.md#first-check-the-built-in-moves) and at the use case's own, which
+`print(config.custom_moves)` lists. If one of them makes your change already, give it more of the steps instead.
 
 | You want | You write | |
 | --- | --- | --- |
@@ -27,16 +25,13 @@ share of the steps. A move of your own is for a change that makes sense in your 
 | either, looking at the score on the way | a `MoveOperator`: `apply()` and `undo_last()` | [below](#a-move-that-writes-for-itself) |
 | part of the plan taken out and put back your way | a ruin and a repair | [below](#ruins-and-repairs) |
 
+[What a move works on](#what-a-move-works-on) says for each use case whether it has entities or lists.
+
 ## A move that gives entities new values
 
-In most use cases a solution gives every entity one value: each item is in the knapsack or out,
-each shift has an employee, each lesson a timeslot
-([all of them](#what-a-move-works-on)). A move there is an `optimaru::BatchMove`. It names the
-entities and the values they get; the engine scores the result and keeps it or takes it back.
-
-This is the whole of [`examples/moves/knapsack_moves.cpp`](../examples/moves/knapsack_moves.cpp).
-The small built-in moves change one item or exchange two. An item that requires others breaks a rule when it
-goes in alone, so this move puts it in together with all it requires:
+You list the entities to change and their new values; the engine does the rest. This is all of
+[`examples/moves/knapsack_moves.cpp`](../examples/moves/knapsack_moves.cpp). An item that requires others breaks a rule
+when it goes in alone, so this move puts it in with all it requires:
 
 <!-- tutorial:knapsack -->
 ```cpp
@@ -92,25 +87,21 @@ OPTIMARU_MOVE_LIBRARY(ks::KnapsackProblem, moves, problem) {
 }
 ```
 
-- **Two headers**: the library's own and the model of the use case, which declares the solution
-  type. [The table below](#what-a-move-works-on) has every use case's.
-- **`propose()`** adds the entities and their new values to `changes`, each entity once. The search
-  tries one move in each step: when yours returns `false`, a built-in move takes the step instead.
-- **`rng`** is the only source of randomness, through the functions of
-  [`optimaru/utils/random.hpp`](../core/optimaru/utils/random.hpp): `random_index(rng, n)` is a
-  number from 0 to n − 1. A solve with a seed then stays reproducible.
-- **`OPTIMARU_MOVE_LIBRARY`** makes the file a library, and its body adds the moves. `problem` is
-  the problem about to be solved, for what a move wants to compute once from its data. Its
-  entities may still be without a value there.
+- **Include two headers**: the library's own and the [use case's model](#what-a-move-works-on).
+- **`propose()`** adds each entity at most once. Return `false` when there is nothing to do: a built-in move then takes
+  the step.
+- **`rng`** is the only source of randomness, through
+  [`optimaru/utils/random.hpp`](../core/optimaru/utils/random.hpp). `random_index(rng, n)` is a number from 0 to n − 1.
+  A solve with a seed then repeats.
+- **`OPTIMARU_MOVE_LIBRARY`** makes the file a library; its body adds the moves. `problem` is the problem about to be
+  solved, for data you want to prepare once. Its entities may not have values yet.
 
-To compare several proposals in one step and make the best of them, also write `candidates()`
+To try several proposals in one step and keep the best, also write `candidates()`
 ([`batch_move.hpp`](../core/optimaru/move/custom/batch_move.hpp)).
 
 ## A move on lists
 
-In routing, order picking, task assigning, container loading and food packaging a solution is
-lists: the visits of each vehicle, in order. A move there is an `optimaru::ListBatchMove`. It names
-the lists that change and what each holds afterwards.
+You name the lists that change and all that each holds afterwards. This is
 [`examples/moves/vehicle_routing_moves.cpp`](../examples/moves/vehicle_routing_moves.cpp):
 
 <!-- tutorial:vehicle-routing -->
@@ -148,16 +139,14 @@ OPTIMARU_MOVE_LIBRARY(Plan, moves, plan) {
 }
 ```
 
-**`propose()`** adds each list that changes to `changes`, once, with everything it holds afterwards. A
-move that takes a visit from one vehicle to another names both. Together the lists hold what they held
-before. It is one proposal per step, and the engine writes the lists it names whole: a move that compares
-several proposals, or that changes little of long lists, writes them itself, as in the next section.
+Name each list once. Together they must hold what they held before, so a move that takes a visit from one vehicle to
+another names both. The engine writes the named lists whole: for a small change to long lists, or to compare several
+proposals, write a `MoveOperator`.
 
 ## A move that writes for itself
 
-The two moves above only say what changes. An `optimaru::MoveOperator` makes the change and takes it
-back itself, on entities or on lists. That is for a move that has to see the score between its own
-writes, or that asks the engine where an element is and what is near it:
+A `MoveOperator` makes the change and takes it back itself. Use it to read the score between writes, or to ask where an
+element is and what is near it:
 
 ```cpp
 const char* name() const override;
@@ -166,109 +155,94 @@ bool apply(optimaru::OperatorContext<Solution>& ctx, std::mt19937_64& rng,
 void undo_last(optimaru::OperatorContext<Solution>& ctx) override;  // puts back what apply() found
 ```
 
-- **`ctx.editor.solution()`** is the plan as it is now, to read.
-- **Every write goes through `ctx.editor`**, which keeps the score right: `assign(entity, value)` for
-  values, `remove(list, position)`, `insert(list, position, element)` and `reverse(list, first, last)`,
-  the last position included, for lists. A move that writes to a list directly calls
-  `begin_list_edit(list)` before the first write to it and `end_list_edit(list)` after the last, one list
-  after the other.
-- **`ctx.editor.score()`** is the score of what is written so far. A move that compares several changes
-  reads it after each.
-- **`undo_last()`** puts back exactly what `apply()` found. The engine calls it right after an
-  `apply()` it does not keep.
-- **`ctx.element_list[e]` and `ctx.element_position[e]`** say in which list element `e` was before the
-  move, and at which position.
-- **`ctx.nearby.of(e)`** has the entities or elements near `e`, the nearest first and `e` itself left out.
-  Ask `ctx.nearby.enabled()` before: a use case may have no distance, or only for some problems and settings.
+| In `ctx` | |
+| --- | --- |
+| `editor.solution()` | the plan as it is now, to read |
+| `editor.assign(entity, value)` | writes a value |
+| `editor.remove(list, position)`, `insert(list, position, element)`, `reverse(list, first, last)` | write to a list; `last` is included |
+| `editor.begin_list_edit(list)`, `end_list_edit(list)` | go around writes you make to a list directly, one list after the other |
+| `editor.score()` | the score of what is written so far |
+| `element_list[e]`, `element_position[e]` | where element `e` was before the move |
+| `nearby.of(e)` | what is near `e`, nearest first. Ask `nearby.enabled()` before: some use cases have no distance |
 
-[A move of your own](extending-step-by-step.md#8-a-move-of-your-own) has one written out on entities,
-[`tests/moves/any_solution.cpp`](../tests/moves/any_solution.cpp) one on lists, and
-[Adding a move](extending.md#1-write-the-operator) explains the parts.
+Every write must go through the editor, which keeps the score right. `undo_last()` runs right after an `apply()` that
+is not kept; it restores exactly what `apply()` found and reads no score.
+
+Examples: [on entities](extending-step-by-step.md#8-a-move-of-your-own),
+[on lists](../tests/moves/any_solution.cpp). [Adding a move](extending.md#1-write-the-operator) explains the parts.
 
 ## What a move promises
 
-- **It writes the decision only**: an entity's value or a list's elements, never another field of
-  the solution.
-- **It leaves the plan as complete as it was.** An entity with a value keeps one, and every element
-  is in one list. In several use cases an entity without a value costs nothing, so a move that leaves
-  one out looks like an improvement and the search keeps it. A move that is about leaving entities
-  out, where the use case scores that, says so: `bool may_unassign() const override { return true; }`.
-  Where being left out is a value of its own (bed allocation, a model with `allow_unassigned=True`), the
-  entity gets that value, and elements that nobody serves go to
-  [a list of their own](#what-a-move-works-on).
-- **It leaves pinned entities alone**, those for which
+- **It writes only the decision**: an entity's value or a list's elements, no other field of the solution.
+- **It leaves the plan as complete as it was.** An entity with a value keeps one, and every element stays in one list.
+  A move that is about leaving entities out, where the use case scores that, overrides
+  `bool may_unassign() const` to return `true`. Where "none" is a value or a list of its own
+  ([see the tables](#what-a-move-works-on)), use that.
+- **It leaves pinned entities alone**: those for which
   `optimaru::entity_is_pinned<optimaru::SolutionTraits<Solution>>(solution, entity)` is true.
 - **`false` means nothing changed.**
 
-**Only the decision is up to date during a search.** The fields computed from it (the score, arrival
-times, start dates, the vehicle of a visit) hold what they held before the solve. A move that needs
-one computes it from the values or the lists. What is computed from the input alone, such as the day of a
-shift, is ready.
+**During a search only the decision is up to date.** Fields computed from it (the score, arrival times, start dates,
+the vehicle of a visit) are as they were before the solve: compute what you need from the values or the lists. Fields
+computed from the input alone, such as the day of a shift, are ready.
 
 ## Check it
 
-A library's moves are checked in every solve. In every step, what `propose()` lists is checked whole: numbers
-in range, nothing twice, nothing pinned, nothing left out. So is every index that a `MoveOperator` writes
-through the editor. In the first steps of each move, about a thousand in every start on a problem with a thousand
-entities, the whole plan is also compared before and after. That finds a write past `ctx.editor` too, with one
-gap: for entities, the engine only compares how many changed with how many writes the editor made, so a move
-that writes one of them twice can hide a direct write to another. A move that breaks a promise ends the solve
-with an error that says which move and what it did:
-
-```
-RuntimeError: the move put_in_bundle broke its contract: it proposed value 2 of 2 (numbered from 0) for entity 7
-```
-
-`full_assert=True` compares the whole plan in every step, and recomputes the score. Solve a small problem
-with it before you rely on a move:
+Solve a small problem with `full_assert` before you rely on a move:
 
 ```python
 config.custom_moves.library_share = 1.0  # every step asks the library first
 knapsack.solve(problem, config=config, full_assert=True)
 ```
 
-A `Score corruption` error means that the move it names wrote to the solution without `ctx.editor`, or changed
-more than the decision.
+This is slow. A broken promise ends the solve with the move's name:
 
-A solve with `full_assert` is slow. An ordinary one does not look at the whole plan after a move's first steps:
-when a `MoveOperator` takes itself back wrongly later on, or loses an element, it does not notice and
-returns a wrong result.
+```
+RuntimeError: the move put_in_bundle broke its contract: it proposed value 2 of 2 (numbered from 0) for entity 7
+```
 
-A move that always returns `false` passes every check, since the built-in moves then do all the work:
-[count](#parameters-and-counters) how often it finds something.
+`Score corruption` means the move wrote past `ctx.editor`, or changed more than the decision.
 
-What a move reads is not checked: an index past the end of a vector gives any number, or ends the process.
-Write `v.at(i)` for `v[i]` where you are not sure: an exception from a move ends the solve and arrives in
-Python with its text. The standard library can also check every index, with
-`flags=["-D_GLIBCXX_ASSERTIONS"]` on Linux and
-`flags=["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG"]` on macOS. The process then ends with a
-message that says what went wrong, and a debugger shows where: build without optimization,
-`flags=["-O0", "-g", "-UNDEBUG"]`, and start Python under it.
+| Checked | When |
+| --- | --- |
+| what `propose()` lists, and every index written through the editor | every step of every solve |
+| the whole plan, before and after the move | the first steps of each move (about a thousand per start with a thousand entities); every step with `full_assert` |
+| the score against a full recompute | `full_assert` only |
+| what the move reads | never: an index past the end of a vector gives any number, or ends the process |
+
+So without `full_assert`, a `MoveOperator` that goes wrong only later, in `undo_last()` say, gives a wrong result without
+an error.
+
+To find a wrong read:
+
+- Write `v.at(i)` for `v[i]`. An exception in a move ends the solve and arrives in Python with its text.
+- Or have the standard library check every index: `flags=["-D_GLIBCXX_ASSERTIONS"]` on Linux,
+  `flags=["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG"]` on macOS. A wrong one ends the process.
+- For a debugger, build with `flags=["-O0", "-g", "-UNDEBUG"]` and start Python under it.
+
+A move that always returns `false` passes every check: [count](#parameters-and-counters) how often it finds something.
 
 ## How often it runs
 
-`config.custom_moves.library_share` is the part of all steps that the libraries' moves get, 0.1 by
-default: one step in ten tries one of them, and the other nine are drawn as if there were no library.
-At 0 they never run; at 1 a built-in move only gets the steps where yours returns `false`. Several
-moves divide the share by their weights, the second argument of `add_move_operator` (1 by default):
+`config.custom_moves.library_share` is the part of all steps that go to the libraries' moves: 0.1 by default, 0 for
+none, 1 for all (a built-in move then only takes the steps where yours returns `false`). Several moves divide it by
+weight, 1 by default:
 
 ```cpp
 moves.add_move_operator(std::make_unique<Often>());
 moves.add_move_operator(std::make_unique<Seldom>(), 0.2);  // once for every five of the other
 ```
 
-In vehicle routing the share is only where a library's moves start. The search there shifts steps to the
-moves that gain most for their work, the built-in ones and yours: one that pays gets up to about twice
-its share, one that does not about half. Employee scheduling repairs the plan after the last step, whatever
-the share is: to see your move alone, turn `custom_moves.employee_day_repair` and `employee_run_repair` off.
+- The share counts steps, not time. A move that costs as much as a hundred built-in ones takes over nine tenths of the
+  time at the default share: give it a smaller one.
+- In vehicle routing the share is only the start. The search gives moves that gain more up to about twice their share,
+  and others down to about half. Many built-in steps there are expensive, so a small move gets very little of the
+  time: try it at 0.5 and 0.9 too.
+- Employee scheduling repairs the plan after the last step, whatever the share. To see your move alone, turn
+  `custom_moves.employee_day_repair` and `employee_run_repair` off.
 
-The share counts steps and not time. A move that costs as much as a hundred built-in ones takes over
-nine tenths of the time at the default share: give such a move a smaller one. In vehicle routing it is the
-other way round. Many of its built-in steps work through two whole routes, and beside them a small move gets
-well under 1 % of the time at 0.1: compare it at 0.5 and 0.9 too before you give it up.
-
-Then see whether it helps: the same problems, seeds and time limit, with and without it. A time
-limit, not a step limit, makes the move pay for its own time:
+Then measure whether it helps, with the same problems, seeds and time limit. A time limit, not a step limit, makes the
+move pay for its own time:
 
 ```python
 library = moves.build("knapsack_moves.cpp")
@@ -281,19 +255,17 @@ for seed in range(1, 11):
         print(seed, len(libraries), solution.score_hard, solution.score_soft)
 ```
 
-- `problem` is a problem model here, which a solve leaves as it was. An engine object, such as an
-  `EmployeeSchedule`, is solved in place: build a new one for every run, or the second starts from the plan
-  of the first.
-- On a busy machine a time limit measures the load. Compare with `config.stop.step_limit` there, with which
-  a solve with a seed repeats exactly, and look at the CPU time as well.
+- `problem` is a problem model here, which a solve does not change. An engine object, such as an `EmployeeSchedule`, is
+  solved in place: build a new one for every run.
+- On a busy machine use `config.stop.step_limit`, with which a seeded solve repeats exactly, and compare the CPU time.
 
-The move above finds clearly better selections where many items require others, and gains nothing where
-none does.
+The knapsack move above helps most where an item pays off only together with several others. Where no item requires
+another, it changes nothing.
 
 ## Parameters and counters
 
-A value fixed when the library is built is a flag, `flags=["-DLONGEST=30"]`, and what belongs to the
-problem comes from `problem`. For anything else the file exports functions of its own:
+A value fixed at build time is a flag, `flags=["-DLONGEST=30"]`. Data of the problem comes from `problem`. For anything
+else, export functions:
 
 ```cpp
 #include <atomic>
@@ -303,12 +275,12 @@ extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT void set_longest(int visits) { longest =
 extern "C" OPTIMARU_MOVE_LIBRARY_EXPORT int kept_count() { return kept; }
 ```
 
-The move reads `longest`, and counts in a member function that the engine calls with the outcome of each of its
-steps, except those that returned `false`:
+The move reads `longest`, and counts in `outcome()`, which the engine calls after each of its steps that did not return
+`false`:
 
 ```cpp
 void outcome(optimaru::MoveOutcome outcome) override {
-    if (outcome != optimaru::MoveOutcome::Rejected) ++kept;
+    if (outcome != optimaru::MoveOutcome::Rejected) ++kept;  // Accepted, Better or NewBest
 }
 ```
 
@@ -319,19 +291,14 @@ library.handle.set_longest(30)
 print(library.handle.kept_count())
 ```
 
-`library.handle` is a `ctypes.CDLL`, so a function with other types than `int` needs its `argtypes` and
-`restype`. Globals like these two are shared by every solve of the process, on all their threads: keep them
-atomic. What belongs to one search goes into the move object: every parallel start has its own, and a use
-case that searches in several rounds makes a new one for each.
-
-The other outcomes are `Accepted`, `Better` and `NewBest`: a counter for each shows how often the move finds
-a change and what becomes of it. Employee scheduling solves the parallel starts of a problem model in
-processes of their own, so count with one start there.
+- `library.handle` is a `ctypes.CDLL`: set `argtypes` and `restype` for types other than `int`.
+- Every solve and thread of the process shares such globals: keep them atomic. Put the state of one search into the
+  move object: every parallel start has its own, and in some use cases every round of the search.
+- Employee scheduling runs the parallel starts of a problem model in separate processes, so count with one start there.
 
 ## Ruins and repairs
 
-A large step takes part of the plan out and puts it back another way. The ruin chooses what to take
-out, the repair puts it back, and the engine does the rest:
+The ruin chooses what to take out of the plan, the repair puts it back another way:
 
 ```cpp
 class MyRuin final : public optimaru::RuinOperator<Solution> {
@@ -358,39 +325,36 @@ moves.add_ruin_recreate_move("my_pair", std::make_unique<MyRuin>(), std::make_un
 
 `ctx.greedy.recreate(ctx.editor, rest, rng)` is the engine's own repair, for what yours does not place.
 
-`add_ruin_operator` and `add_repair_operator` add one of the two to the engine's own ruin and recreate
-instead, which several use cases run seldom or never at their default settings
-(`strategies.ruin_recreate_weight` raises it where there is one). It runs on the engine's steps then,
-whatever `library_share` is. More about each is in
-[A ruin instead of a move](extending.md#a-ruin-instead-of-a-move),
-[A repair of your own](extending.md#a-repair-of-your-own) and
-[A ruin and a repair as one move](extending.md#a-ruin-and-a-repair-as-one-move).
+`add_ruin_operator` and `add_repair_operator` add only one of the two, to the engine's own ruin and recreate. It then
+runs when that does, whatever `library_share` is. Several use cases run it seldom or never by default: raise
+`strategies.ruin_recreate_weight` where there is one.
+
+More: [a ruin](extending.md#a-ruin-instead-of-a-move), [a repair](extending.md#a-repair-of-your-own),
+[the two as one move](extending.md#a-ruin-and-a-repair-as-one-move).
 
 ## Build and ship
 
-`moves.build(source)` compiles only when the source, a header, a flag or the compiler changed. It keeps
-the libraries in the user's cache directory (`~/.cache/optimaru/native`, on macOS
-`~/Library/Caches/optimaru/native`, or `$OPTIMARU_NATIVE_CACHE`), which can be deleted at any time. A directory you name there
-should lie where only you can write, its parents too: what is in it is run.
-Finding out that nothing changed takes about a second: call it once and use the library in every solve.
-`compiler=` or `$CXX` names another compiler than `c++`, and `flags=` adds to the package's own
-(`-std=c++17 -O3 -DNDEBUG`).
+`moves.build(source)` compiles only when the source, a header, a flag or the compiler changed. Checking that takes a
+moment, so call it once and use the library in every solve.
 
-A machine without a compiler gets the finished file:
+| | |
+| --- | --- |
+| Compiler | `compiler=`, else `$CXX`, else `c++` |
+| Flags | `-std=c++17 -O3 -DNDEBUG` and the package's own, then yours from `flags=` |
+| Cache | `~/.cache/optimaru/native`, on macOS `~/Library/Caches/optimaru/native`, or `$OPTIMARU_NATIVE_CACHE`. You can delete it. What is in it is run, so only you may be able to write there and to its parents |
+
+For a machine without a compiler, ship the finished file:
 
 ```python
 moves.build("routing_moves.cpp", output="routing_moves.so")  # where there is a compiler
 library = moves.load("routing_moves.so")                     # where it runs
 ```
 
-A library belongs to the optimaru it was built with: the same version, installed for the same kind of
-machine. Any other refuses it with a message that says what differs, so ship it with a pinned version,
-for example by building it into the container image that installs optimaru. After an upgrade `build`
-compiles it again by itself.
+A library works only with the optimaru version it was built with, on the same kind of machine; any other refuses it and
+says what differs. Pin the version, or build the library into the container image that installs optimaru.
 
-A build system of your own needs two things: the flags of `moves.compile_flags("vehicle_routing")`, and a
-shared library in C++17 or later. The flags are the include directories, the id of the headers in them, the
-switch for the checks of every write, hidden visibility and, on Linux, the layout of `std::string`. The include directories are also what an editor wants for completion:
+A build system of your own makes a shared library in C++17 or later with these flags. They hold the include directories
+for an editor too:
 
 ```sh
 python -c "from optimaru import moves; print(*moves.compile_flags('vehicle_routing'))"
@@ -398,13 +362,11 @@ python -c "from optimaru import moves; print(*moves.compile_flags('vehicle_routi
 
 ## What a move works on
 
-The solution type is declared in `<namespace>/model/domain.hpp`, where a table names no other header. Open
-it to see what the solution holds, of which [only the decision is up to date](#what-a-move-promises) during a
-search. It is under `optimaru/<use case>/cpp/`, in the installed package and in the repository.
+The solution type is declared in `<namespace>/model/domain.hpp`, unless the table names another header. It is under
+`optimaru/<use case>/cpp/`, in the installed package and in the repository.
 
-Entities that take values, for a `BatchMove`. Values and entities are numbers from 0, and −1 is an entity
-without a value. Where a value has two parts, the table names the function of the solution that makes one
-number of them.
+**Entities that take values**, for a `BatchMove`. Entities and values are numbers from 0, and −1 is an entity without a
+value. Where a value has two parts, the table names the function of the solution that makes one number of them.
 
 | Use case | Solution type | Entity → value |
 | --- | --- | --- |
@@ -429,7 +391,7 @@ number of them.
 | `tournament_scheduling` | `ts::TournamentSchedule` | match slot of a day → team |
 | `modeling` | `modeling::AssignmentSolution` (`modeling/model.hpp`) | entity → value; with `allow_unassigned=True` the last value is none |
 
-Lists of elements, for a `ListBatchMove`:
+**Lists of elements**, for a `ListBatchMove`:
 
 | Use case | Solution type | Lists |
 | --- | --- | --- |
@@ -441,37 +403,28 @@ Lists of elements, for a `ListBatchMove`:
 | `vehicle_routing` | `vrp::VehicleRoutePlan` | each vehicle's visits, then the visits nobody serves |
 | `modeling` | `modeling::ListSolution` (`modeling/model.hpp`) | each list's elements; with `allow_unassigned=True`, then the elements in no list |
 
-`optimaru::SolutionTraits<Solution>`, at the end of each model header, reads any of them the same way
-(`entity_count`, `value_count` and `value_of`; `list_count`, `list_size` and `element_at`), so one template
-can serve several use cases: [`tests/moves/any_solution.cpp`](../tests/moves/any_solution.cpp) has plain
-moves for all of them.
+`optimaru::SolutionTraits<Solution>`, at the end of each model header, reads all of them the same way: `entity_count`,
+`value_count` and `value_of`, or `list_count`, `list_size` and `element_at`.
 
-In a model of `optimaru.modeling` whose constraints [run in Python](modeling.md#functions-that-are-compiled), they
-take most of a step's time.
-A C++ move gives such a model a better step, not a faster one.
+In a model of `optimaru.modeling` whose constraints [run in Python](modeling.md#functions-that-are-compiled), a C++ move
+makes better steps, not faster ones.
 
 ## Limits
 
-- **Linux and macOS.** Windows is not supported yet, nor is the prebuilt wheel for musl Linux, which
-  carries a C++ runtime of its own: install from source there (`pip install --no-binary optimaru optimaru`).
-- **This machine only.** Libraries are not sent to the optimaru API (a solve there with one is refused;
-  `optimaru.use_local()` solves here), and neither a request nor the MCP server can name one: give `solve`
-  the problem of a request, with a `config`.
-- **The engine and the model.** The package carries the headers of the engine and of each use case's model,
-  and a move can call what they define. A use case's constraints, calculators and own moves are not in it, nor
-  is what its model defines in a `.cpp` file: the build then ends with a header that is not found, or with
-  an undefined symbol.
-- **It is native code in your process**, with all its rights, and a crash in it ends the process: load what
-  you trust.
-- **A library stays loaded until the process ends.** Building a changed source again gives a new library
-  beside the old one, so a notebook can go on: give the config the new one, or it solves with the old.
-  `load` cannot do that for another library under the same file name: it refuses it, and a new process takes
-  it.
+- **Linux and macOS only.** On musl Linux, install from source, since the prebuilt wheel takes no libraries:
+  `pip install --no-binary optimaru optimaru`.
+- **This machine only.** The optimaru API refuses a solve with a library; `optimaru.use_local()` solves here. A request
+  or the MCP server cannot name one: call `solve` with a `config`.
+- **Only the headers of the engine and of each use case's model.** A use case's constraints, calculators and own moves
+  are not in the package, nor is what its model defines in a `.cpp` file. Using them ends the build with a missing header
+  or an undefined symbol.
+- **It is native code in your process**, with all its rights, and a crash ends the process. Load only what you trust.
+- **A library stays loaded until the process ends.** After a rebuild, give the config the new library, or it solves with
+  the old one. `load` refuses a changed file under a name it has loaded: start a new process.
 
 ## In a C++ program
 
-A program that uses the engine directly takes the same libraries. It loads the file the platform's way,
-calls the one function every library exports, and gives the engine what that returns:
+A program that uses the engine directly loads the file itself and hands over what its one exported function returns:
 
 ```cpp
 const auto library = reinterpret_cast<const optimaru::MoveLibrary* (*)()>(
@@ -479,12 +432,9 @@ const auto library = reinterpret_cast<const optimaru::MoveLibrary* (*)()>(
 settings.custom_moves.libraries.push_back(library());
 ```
 
-Program and library have to come from the same headers
-([`move_library.hpp`](../core/optimaru/move/custom/move_library.hpp)), and the library is compiled with
-`-DOPTIMARU_CHECK_WRITES` for the checks of every write. A `Solver` asks a library for its moves once, for
-the first problem it solves, and they may keep references to that one. Never give the same `Solver` another
-problem: the moves would read the first one, which may be gone.
+- Compile both from the same headers, and the library with `-DOPTIMARU_CHECK_WRITES` for the check of every write.
+- Use a `Solver` for one solution only: its moves may keep references to the first one. `solve()` on another throws
+  `std::logic_error`.
 
-Moves that live in the build itself are registered without a library:
-[Adding a move](extending.md#adding-a-move) for a use case's own,
+Moves that are part of the build need no library: [Adding a move](extending.md#adding-a-move) for a use case's own,
 [A build's own moves](extending.md#a-builds-own-moves) for a build that adds to it.
