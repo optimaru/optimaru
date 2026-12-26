@@ -57,8 +57,8 @@ public:
           target_(limits.target_score),
           custom_(std::move(custom)) {
         // The time limit counts from the caller's start when it gave one
-        // (Limits::started_at); the stall limits from here, where the search
-        // has a start to improve on.
+        // (Limits::started_at). The stall limits count from here, before the
+        // construction, on purpose: its time counts as time without a new best.
         state_.now = StopClock::now();
         state_.start =
                 limits.started_at == StopClock::time_point{} ? state_.now : limits.started_at;
