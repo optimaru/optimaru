@@ -44,7 +44,7 @@ config.run.random_seed = 42
 solved = bp.solve(problem, config=config)
 ```
 
-Without a time limit or a step limit a solve takes 30 seconds. `time_limit_seconds=0` returns the best-fit packing, or the solution you started from.
+The default time limit is 30 seconds. It also ends a solve that has a step limit. `time_limit_seconds=0` returns the best-fit packing, or the solution you started from.
 
 ## The engine object
 

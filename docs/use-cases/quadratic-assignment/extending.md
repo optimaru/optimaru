@@ -1,61 +1,30 @@
 # Quadratic assignment: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint on the default fast path.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
+Add a constraint to the quadratic assignment in six steps, from a change in Python to one that every solve uses by default.
+Each step is complete by itself: stop at the first one that does what you need.
+The engine's contracts are in [Extending a use case](../../extending.md);
 the model and its five constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | the raw total in the full recompute, C++ test cases, the catalog in the tests, the Python reference scorer |
+| [3](#3-check-it) | Prove it right | its total in the full recompute, tests, the Python reference scorer |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header, two checks |
 | [5](#5-put-it-on-the-default-path) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `unusedLocationCapacityCost`, the capacity a location has beyond the
-demand of the facility standing there. It is the other side of `locationCapacityCost`, which
-charges the demand over the capacity, and it keeps the large locations for the facilities that
-need them. Every snippet below was compiled and run on optimaru 0.4.3, and again, with every
-figure measured, on 0.20.0, the first with one scoring path. A later change to the solver moves
-the figures, not the steps.
+The example is `unusedLocationCapacityCost`: the capacity a location has beyond the demand of the facility standing there. It keeps the large locations for the facilities that need them.
 
 ## How an assignment is scored
 
-A facility stands at a location. The score is kept per **unit**: one location, with
-the facilities standing there as its **members**. That is one facility once the
-assignment is complete, and two for a moment in the middle of a swap. The search
-only swaps two facilities, so a move touches two locations. Three of the five constraints
-are a sum of one term per location. The two objectives, the direct cost and flow
-times distance, are one number for the whole assignment: they are **global**
-components that keep their own totals.
-
-Every solve searches on an assembly of components, one per constraint, in
-`cpp/qap/score/constraint/`:
-
-| | `qap.solve(problem)` | `qap.solve(problem, constraints=[...])` |
-| --- | --- | --- |
-| Assembly | the default one, `defaultConstraints()`: the five, at their defaults | the ones you list, with your knobs |
-| Final score | the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/calculation/score_calculator.cpp` | your assembly's |
-| Steps per second | 4.23 million | 4.25 million with the five defaults (the same assembly) |
-| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
-
-The full recompute is the five written out by hand. `qap_plugin_test` checks that it and the
-default assembly give the same score and every constraint the same raw total on 500 random
-assignments.
-
-The speeds are the instance of step 1 (40 facilities from the generator of the
-benchmark, with demands and capacities added), 5 million steps, one thread of an Apple
-M4 Max, in CPU time on a machine busy with other work, which lowers every figure alike;
-[step 6](#6-measure) has the script. Step 5 also adds a constraint to the full recompute,
-which gives the final score of a default solve.
+- The score is kept per **unit**: one location. Its **members** are the facilities standing there: one, or two for a moment in the middle of a swap.
+- A move swaps two facilities, so it touches two locations.
+- The three side constraints are a sum of one term per location. The two objectives are **global**: each keeps one total for the whole assignment.
+- Every solve searches on an assembly of these components (`cpp/qap/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
+- A default solve reports the score of the full recompute, `ScoreCalculator::score()` in `cpp/qap/score/calculation/score_calculator.cpp`: the five written out by hand. `qap_plugin_test` checks that both give the same score.
 
 ## 1. Change a constraint that exists
-
-To configure existing constraints in Python, pass the constraints with any settings you want to override.
-The generated instances of the benchmark have no demands and no capacities, so this one
-adds them:
 
 ```python
 import random
@@ -103,29 +72,22 @@ raw = qap.constraint_costs(result, picks)  # raw cost of every constraint, per l
 print(score(raw, picks))                   # the score those picks give this assignment
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
-are described in [`constraints.py`](../../../optimaru/quadratic_assignment/constraints.py).
-Stop here if the constraint you need is one of the five.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`.
 
 ## 2. A new constraint from one function
 
-A constraint is a component: a struct in its own header that returns a **raw cost**, a
-number that is positive for a violation and 0 for none. Weight and level are
-applied by the engine.
+A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-[`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp)
-names two bases. Pick the base by what the cost is:
+Pick the base in [`score/constraint/common.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/common.hpp) by what the cost is:
 
 | The cost is | Base | You write |
 | --- | --- | --- |
 | a sum of one term per location | `QapUnitConstraint` | `cost(problem, location, members)` |
 | one number for the whole assignment | `QapMemberChangeGlobalConstraint` | `reset()`, `on_member_changed()` and `cost()` |
 
-The example reads one location and the facility on it, so it is one function. Four
-edits:
+The example reads one location and the facility on it, so it is one function.
 
-**1. The component**,
-`optimaru/quadratic_assignment/cpp/qap/score/constraint/unused_location_capacity_cost.hpp`:
+**1. The component**, `optimaru/quadratic_assignment/cpp/qap/score/constraint/unused_location_capacity_cost.hpp`:
 
 ```cpp
 #ifndef QAP_SCORE_CONSTRAINT_UNUSED_LOCATION_CAPACITY_COST_HPP
@@ -168,36 +130,24 @@ struct UnusedLocationCapacityCost final : QapUnitConstraint {
 #endif  // QAP_SCORE_CONSTRAINT_UNUSED_LOCATION_CAPACITY_COST_HPP
 ```
 
-The name passed to the base, `"unusedLocationCapacityCost"`, is the struct name with
-a lower-case first letter. Python derives `unused_location_capacity_cost` from it.
-`on_reset()` checks that `ScoreCalculator::prepare()` ran: `hasCapacity`, `capacityOf`
-and `demandOf` are the flat caches it builds, and every solve runs it first. `cost()`
-loops over the members because it must be right for any state a caller writes: a
-location left empty, or two facilities on one. The solver asks it when a swap is
-complete, so there it sees one facility.
+Rules for the component:
 
-The defaults live in these two constants and nowhere else; Python reads them through
-`qap.constraint_info()`. `kDefaultLevel` is `Hard` or `Soft`: this domain has no
-medium level, and `level="medium"` raises `ValueError`. A hard constraint returns whole
-numbers, because a hard contribution is rounded per location. The flows, distances
-and direct costs are not checked to be 0 or more. A constraint that reads them and can
-come out negative on such data overrides `raw_cost_can_be_negative()`, as
-`AssignmentCost` does, and the engine then refuses it on the hard level.
+- The name is the struct name with a lower-case first letter. Python derives `unused_location_capacity_cost` from it.
+- `on_reset()` checks that `ScoreCalculator::prepare()` ran, which builds `hasCapacity`, `capacityOf` and `demandOf`.
+- `cost()` loops over the members because a caller may write any state: an empty location, or two facilities on one.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard` or `Soft`; this use case has no medium level.
+- A hard constraint returns whole numbers: a hard contribution is rounded per location.
+- A constraint that reads flows, distances or direct costs may come out negative. It then overrides `raw_cost_can_be_negative()`, as `AssignmentCost` does, and the engine refuses it on the hard level.
 
-**2. The assembly**, `cpp/qap/constraints.hpp`: include the header, and add
-one line to `defaultConstraints()`, after `LocationCapacityCost`. The catalog lists
-the unit constraints first and the globals after them; the docs and the tests select
-defaults by name, not by position, so the new entry displaces none of their picks:
+**2. The assembly**, `cpp/qap/constraints.hpp`: include the header and add one line to `defaultConstraints()`, after `LocationCapacityCost`:
 
 ```cpp
     assembly.emplace<UnusedLocationCapacityCost>();
 ```
 
-A constraint has to be in `defaultConstraints()` for Python to see it. With
-`kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes.
+Python sees only constraints listed here. At weight 0 it changes no default score.
 
-**3. The Python spec**, a file of its own (one spec class per file), `optimaru/quadratic_assignment/_constraints/unused_location_capacity_cost.py`:
+**3. The Python spec**, `optimaru/quadratic_assignment/_constraints/unused_location_capacity_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -222,11 +172,9 @@ class UnusedLocationCapacityCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/quadratic_assignment/constraints.py`: the import `from ._constraints.unused_location_capacity_cost import UnusedLocationCapacityCost`, `unused_location_capacity_cost =
-UnusedLocationCapacityCost()` with the other instances, that instance in `_DEFAULTS`
-after `location_capacity_cost`, and both names in `__all__`.
+**4. Its default instance**, in `optimaru/quadratic_assignment/constraints.py`: the import `from ._constraints.unused_location_capacity_cost import UnusedLocationCapacityCost`, `unused_location_capacity_cost = UnusedLocationCapacityCost()` with the other instances, that instance in `_DEFAULTS` after `location_capacity_cost`, and both names in `__all__`.
 
-Build and use it:
+Build and use it (`problem` and `get_constraints` are from step 1):
 
 ```sh
 export OPTIMARU_USE_CASES=quadratic_assignment
@@ -246,31 +194,17 @@ raw = qap.constraint_costs(result, picks)
 print(sum(raw["unused_location_capacity_cost"]["costs"]), raw["flow_distance_cost"]["costs"])
 ```
 
-On the instance above that prints `37.0 [28872.0]`. A default solve of the same
-length (`constraints=None`) leaves 74 of capacity unused at a flow cost of 28,328.
-The lowest the instance allows is 28: its pin keeps F39, a demand of 2, on L0.
-
-What the base gave you: after a swap the engine calls `cost()` once for each of the
-two locations it touched, and keeps the results. A refused swap puts the old results
-back without another call. Each call is one facility and one comparison, so the
-constraint is cheap from the start. At weight 0 the engine does not call it on a swap at
-all: it costs the constraint when the solve starts, and again when `qap.constraint_costs()`
-reports it.
+This prints `37.0 [28872.0]`. A default solve of the same length leaves 74 of capacity unused at a flow cost of 28,328 (0.20.0).
 
 ## 3. Check it
 
-**The raw total in the full recompute.** `RawCosts` in `cpp/qap/score/calculation/score_calculator.hpp`
-holds the raw total of every constraint of the catalog, on or off, and both C++ tests compare
-the assembly with it: `qap_plugin_test` on 500 random assignments, and `qap_test` after every
-move of a random walk. So an opt-in constraint gets its total there too, unweighted: a field
-after `locationCapacityCost`,
+**The raw total in the full recompute.** The C++ tests compare the assembly with `RawCosts` for every constraint, on or off. Add a field after `locationCapacityCost` in `cpp/qap/score/calculation/score_calculator.hpp`:
 
 ```cpp
         std::int64_t unusedLocationCapacityCost = 0;
 ```
 
-and, at the end of `ScoreCalculator::rawCosts()` in `cpp/qap/score/calculation/score_calculator.cpp`,
-the total from the loads it has summed already:
+and its total at the end of `ScoreCalculator::rawCosts()` in `score_calculator.cpp`:
 
 ```cpp
     // unusedLocationCapacityCost: the other side of the same loads.
@@ -280,14 +214,9 @@ the total from the loads it has summed already:
     }
 ```
 
-The two tests compare the totals in catalog order: add the name after
-`"locationCapacityCost"` in `kConstraintNames` and the field in the same place in
-`perConstraint()`, both in `tests/quadratic_assignment/cpp/qap_fixtures.hpp`.
+In `tests/quadratic_assignment/cpp/qap_fixtures.hpp`, add the name after `"locationCapacityCost"` in `kConstraintNames` (now of size 6) and the field in the same place in `perConstraint()`.
 
-**Cases worked out by hand.** In `tests/quadratic_assignment/cpp/qap_plugin_test.cpp`,
-with the other components' cases in `verifyRawCostsByHand()`: a positive cost and the
-score it gives at a weight, then a location over its capacity and an instance without
-capacities.
+**A case worked out by hand**, in `verifyRawCostsByHand()` of `tests/quadratic_assignment/cpp/qap_plugin_test.cpp`: a positive cost and its score at a weight, then the zero cases.
 
 ```cpp
     {
@@ -310,78 +239,43 @@ capacities.
     }
 ```
 
-`qap_test.cpp` checks the full recompute by hand, a positive and a zero case per constraint
-in `verifyConstraintsByHand()`; add the pair next to `locationCapacityCost`'s, on the same
-locations (4 unused when a facility without demand stands on a capacity of 4).
+Add the same pair of cases for the full recompute in `verifyConstraintsByHand()` of `qap_test.cpp`.
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=quadratic_assignment && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-**The catalog.** After step 2 alone, a sixth constraint fails one check of `qap_test` (its
-walk has one total more than the recompute), six of `qap_plugin_test` and 116 Python tests:
-seven that list the catalog and 109 of `test_reference_parity.py`, which checks that the
-reference scorer (below) knows every constraint. Update them:
+**The lists of constraints.** The tests list every constraint, so they fail until you add the sixth:
 
-- `qap_plugin_test.cpp`: the layout in `verifyTotalsAndLayout()` (six entries, the
-  globals from the fifth), the two name lists of `verifyNames()`, `rows.size() == 5`
-  and the row in `verifyCatalog()`, and the scoped entries in
-  `verifyRepeatsAndOffsets()`, which are read by index. `rowIs()` expects a constraint that
-  is on by default; make it compare `row.default_enabled` with `weight > 0.0`.
-- `tests/quadratic_assignment/test_constraint_specs.py`, seven tests: `NAMES`, the
-  instances and the `constraint_info()` rows list the catalog,
-  `test_constraint_costs_match_the_hand_calculation` and
-  `test_the_scoped_side_constraints_report_their_units` list every entry of
-  `constraint_costs()`, and `test_weight_none_means_the_component_default` gave every
-  constraint the weight 1 (read the default weights from `constraint_info()` there).
-- `tests/quadratic_assignment/reference_quadratic_assignment.py`, the independent
-  scorer in plain Python that `test_reference_parity.py` compares the engine with, per
-  constraint. Add the constraint's name to `REFERENCE_NAMES` and `ENGINE_NAME`, its
-  default `(False, 0.0)` to `REFERENCE_DEFAULTS`, and its terms to `constraint_costs()`:
+| File | What to add |
+| --- | --- |
+| `tests/quadratic_assignment/cpp/qap_plugin_test.cpp` | the layout in `verifyTotalsAndLayout()` (the globals now start at the fifth entry); the name lists in `verifyNames()`; the count and the row in `verifyCatalog()`, where `rowIs()` must compare `row.default_enabled` with `weight > 0.0`; the entries read by index in `verifyRepeatsAndOffsets()` |
+| `tests/quadratic_assignment/test_constraint_specs.py` | `NAMES`, the instances, the `constraint_info()` rows, the raw costs and units by hand; the default weights in `test_weight_none_means_the_component_default`; a case that picks it, at a weight and on the hard level |
+| `tests/quadratic_assignment/reference_quadratic_assignment.py`, the independent scorer in Python | `REFERENCE_NAMES`, `ENGINE_NAME`, `(False, 0.0)` in `REFERENCE_DEFAULTS`, and the terms in `constraint_costs()`, below |
+| `tests/quadratic_assignment/test_reference_parity.py` | the spec class in `SPECS`. No test fails without it, but the constraint is then not compared at other exponents |
+| [README.md](README.md) | the row in the constraint table, equal to `qap.constraint_info()` |
+| `python.md`, `__init__.py`, `_core.pyi`, `examples/quadratic-assignment.ipynb` | the score in words, the printed list |
+| [external-solver](https://github.com/optimaru/external-solver), `external_solver.quadratic_assignment` | the same constraint for CP-SAT; its parity test fails for a constraint without one |
 
-  ```python
-          "unused_location_capacities": [
-              max(0, capacity - facility_demands.get(assignment[location], 0))
-              for location, capacity in location_capacities.items()
-          ],
-  ```
+```python
+        "unused_location_capacities": [
+            max(0, capacity - facility_demands.get(assignment[location], 0))
+            for location, capacity in location_capacities.items()
+        ],
+```
 
-- `tests/quadratic_assignment/test_reference_parity.py`, its own list of the spec
-  classes, `SPECS`. No test fails without the new class there, but
-  `test_every_constraint_shapes_like_the_oracle` then leaves the constraint out.
-
-With these every test passes again. Then add cases that pick the constraint, at a weight
-and on the hard level (`test_levels_by_hand_on_both_paths` in `test_constraint_specs.py`).
-
-**Moves against a full recompute.** Solve with every score checked against a full
-recompute. It raises `RuntimeError` ("Score corruption: incremental score ... != full
-recompute ...") if a move leaves the score stale:
+**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 qap.solve(problem, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-Give the constraint a weight for this: at weight 0 the engine does not ask it on a move,
-so there is nothing to check.
-
-**The tables and the CP-SAT model.** The constraint table in [README.md](README.md)
-must equal `qap.constraint_info()`; add the row, and the header to the component files
-its C++ section lists. [python.md](python.md),
-`__init__.py` and `_core.pyi` describe the score in words, and the notebook
-`examples/quadratic-assignment.ipynb` prints the constraint list. The benchmark
-compares against `external_solver.quadratic_assignment` in
-[external-solver](https://github.com/optimaru/external-solver): one plugin per
-constraint, a subclass of the Python spec with its defaults from `constraint_info()`.
-Its `tests/quadratic_assignment/test_constraint_parity.py` runs over
-`list_constraints()` and pins permutations to compare each raw cost, so it fails for
-a constraint without a plugin, opt-in or not. Mirror the constraint there with an exact
-encoding.
+Give the constraint a weight here. At weight 0 the engine does not ask it on a move.
 
 ## 4. Make it cheaper per move
 
-On the assembly a swap costs, for every constraint in the picks, the two locations the
-facilities leave and join. What that costs depends on the constraint:
+After a swap the engine calls `cost()` once for each of the two locations. A refused swap puts the old results back without a call. What a swap costs depends on the constraint:
 
 | The constraint is | Use | Per swap | Example to copy |
 | --- | --- | --- | --- |
@@ -390,18 +284,9 @@ facilities leave and join. What that costs depends on the constraint:
 | a sum of one number per facility over the whole assignment | `QapMemberChangeGlobalConstraint` with one `int64` total | one addition per join or leave | [`assignment_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/assignment_cost.hpp) |
 | a sum over pairs of facilities | the same, with its own copy of the locations, and `on_member_moved()` for a facility that moves | every facility, once per moved facility | [`flow_distance_cost.hpp`](../../../optimaru/quadratic_assignment/cpp/qap/score/constraint/flow_distance_cost.hpp) |
 
-The example is the second row, and it stays without `delta_cost()`. A delta must equal
-`cost(with the facility) - cost(without it)` exactly. For a clamp that depends on the
-other facilities of the location, so the delta would add them up as `cost()` does and
-save nothing. `cost()` is one facility and one comparison already. The time of a swap
-goes to the last row: flow times distance walks all 40 facilities for each of the two
-facilities that move. A move from one location to another reaches a global as one
-`on_member_moved()` call, and this one takes what the facility added where it stood off
-what it adds where it goes in that one walk, instead of a walk for the leave and another
-for the join.
+A delta must equal `cost(with the facility) - cost(without it)` exactly. The example is a clamp (second row), so a delta would save nothing.
 
-What is left is to say which locations the constraint can charge. `scoped_units()` returns
-them, and the engine skips the constraint on the others. `prepare()` has the list:
+**Say which locations it can charge.** The engine skips the constraint on the others. `prepare()` has the list:
 
 ```cpp
     void on_reset(const QuadraticAssignmentProblem& problem) override {
@@ -417,49 +302,22 @@ private:
     const std::vector<int>* scope_ = nullptr;
 ```
 
-Half of the locations of the instance have a capacity, so the scope halves the calls to
-`cost()`. The solve prints the same line as before, as it must. The builds of step 2 and
-step 4 ran at 3.93 and 4.13 million steps per second with the constraint at weight 20, and
-the five alone at 4.29 and 4.28 in the same builds ([step 6](#6-measure)). A rebuild alone
-can move a figure by a few percent, so measure a small change like this inside one build
-too (an environment variable read in `on_reset()`, say), not only across two.
+Half of the locations here have a capacity, so this halves the calls. The scope is also part of what the constraint means:
 
-At weight 0 neither the scope nor the constraint costs a swap anything: the engine
-leaves a unit constraint at weight 0 out of the moves. `get_constraints()` lists the
-opt-in constraint at weight 0, and solving with it ran at 4.27 million steps per second
-in the build of step 4, where the five alone ran at 4.28 (step 2: 4.26 and 4.29): the
-speed of the five.
+- `constraint_costs()` reports the scoped locations as `units`. Update the scoped entries in `verifyRepeatsAndOffsets()` and `test_the_scoped_side_constraints_report_their_units`.
+- With an `offset` and `clip=False`, only the scoped locations are charged.
 
-The scope is also part of what the constraint means, so settle it when you add the constraint:
+At weight 0 the engine leaves a unit constraint out of the moves, so it costs a swap nothing.
 
-- `constraint_costs()` reports the scoped locations as `units`. Two checks of step 3
-  list them and change with the scope: the scoped entries in
-  `verifyRepeatsAndOffsets()`, and
-  `test_the_scoped_side_constraints_report_their_units`.
-- A pick with an `offset` and `clip=False` shapes every location the constraint
-  evaluates, a raw cost of 0 included. Without a scope that is every location; with
-  it, the locations that have a capacity.
-
-**Keep raw costs whole numbers.** Demands and capacities are `int64`, so the costs
-stay exact. Return `static_cast<double>` of the integer result.
+**Keep raw costs whole numbers.** Add in `int64` and return `static_cast<double>` of the result.
 
 ## 5. Put it on the default path
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`).
-`qap.solve(problem)` searches on the default assembly, where the constraint already is, so
-the weight turns it on; it reports the full recompute's score, so the recompute has to
-weigh it too. `qap_plugin_test` compares the default assembly with the full recompute on
-random assignments, so it fails from the moment the weight is not 0 until both sides
-agree.
+Do this when every solve should use the constraint. `qap_plugin_test` fails from the moment the weight is not 0 until the full recompute weighs the constraint too.
 
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number, because the full recompute adds in `int64`. The
-comment above the struct and the Python spec (its docstring and the last sentence of
-both descriptions) say weight 0; change them with it.
+**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number, because the full recompute adds in `int64`. Change the comment above the struct and the text of the Python spec with it.
 
-**2. The term**, in `cpp/qap/score/calculation/score_calculator.cpp`. The raw total is there since
-step 3: include the header, read the weight off the component (`kUnusedWeight`), add it to
-the first `static_assert` and its level to the second, and weigh the total in `score()`:
+**2. The term**, in `cpp/qap/score/calculation/score_calculator.cpp`. Include the header, read the weight off the component as `kUnusedWeight`, and add the weight to the first `static_assert` and the level to the second. Then weigh the total in `score()`:
 
 ```cpp
     score.soft = static_cast<double>(-(kUnusedWeight * raw.unusedLocationCapacityCost +
@@ -467,39 +325,17 @@ the first `static_assert` and its level to the second, and weigh the total in `s
                                        kFlowWeight * raw.flowDistanceCost));
 ```
 
-The search does not read the recompute: the default solve ran at 4.13 million steps per
-second with the sixth constraint on, against 4.23 with five, and with the constraint on it
-makes other moves.
+**3. The checks that compare both sides**: `(False, 1.0)` in `REFERENCE_DEFAULTS`, the row in `verifyCatalog()` and the row in `test_constraint_info_reports_the_cpp_defaults`.
 
-**3. The reference scorer.** Its default for the constraint becomes `(False, 1.0)`; left at
-0, its default score differs from the engine's and 67 more tests of
-`test_reference_parity.py` fail. The row in `verifyCatalog()` gets the weight 1, and
-`test_constraint_info_reports_the_cpp_defaults` the row.
+**4. What states a score at the defaults**, and changes with it
 
-**4. What else moves.** With that done the comparisons pass on both sides, and
-every check that states a score at the defaults fails:
-
-- `qap_test`: 2 checks, the hand-computed scores of the side instance. Its identity
-  assignment is now -45 soft, not -37, because L2 holds a demand of 2 on a capacity
-  of 10;
-- `qap_plugin_test`: 12 checks, the scores it works out by hand on the same instance
-  (dropped components, overrides, exponents), and the catalog row;
-- Python: 8 cases, in `test_constraint_specs.py` (6) and `test_solve.py` (2). One of
-  them is `score_soft == -total_cost`: the model's `total_cost` stays the flow cost
-  plus the direct cost;
-- the table and the counts in [README.md](README.md), the score in
-  [python.md](python.md), and the constraint lists and counts in the comments of
-  `common.hpp`, `constraints.hpp`, `domain.hpp`, `score_calculator.hpp` and
-  `bindings.cpp` and in the docstrings of
-  `constraints.py`, `__init__.py` and `_core.pyi`;
-- the CP-SAT model: without the constraint at the same weight in
-  `external_solver.quadratic_assignment`,
-  [`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment) no
-  longer compares one objective. Its published results and `CHANGELOG.md` follow.
+- Expected scores in `qap_test`, `qap_plugin_test`, `test_constraint_specs.py` and `test_solve.py`. One of them is `score_soft == -total_cost`: `total_cost` stays the flow cost plus the direct cost.
+- The constraint table, lists and counts in [README.md](README.md), [python.md](python.md), the C++ comments and the Python docstrings.
+- The CP-SAT model in `external_solver.quadratic_assignment`, and then the published results of [`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps on both paths, with one seed:
+**Steps per second**: the same number of steps and one seed.
 
 ```python
 import time
@@ -517,31 +353,20 @@ for label, picked in (("default path", None), ("assembly", get_constraints())):
     print(f"{label:14s} {steps / seconds / 1e6:5.2f} M steps/s  {core.score}")
 ```
 
-Both lines end on the same score: same seed, same steps, same assembly. If they
-differ after a change, the default assembly and `get_constraints()` no longer agree.
+Both lines must end on the same score. If they differ after a change, the default assembly and `get_constraints()` no longer agree.
 
-| Measured on the instance of step 1, median of five runs | Steps per second |
+Measured on the instance of step 1 (40 facilities; optimaru 0.20.0, one thread of an Apple M4 Max, CPU time, median of five runs). Rebuilding alone moves a figure by a few percent.
+
+| Assembly | Million steps per second |
 | --- | --- |
-| default path, five constraints | 4.23 million |
-| assembly, `get_constraints()` (the five) | 4.25 million |
-| assembly, five + the constraint of step 2 at weight 0 (the five, 4.29) | 4.26 million |
-| assembly, five + the constraint of step 2 at weight 20 | 3.93 million |
-| assembly, five + the constraint with the scope (step 4) at weight 0 (the five, 4.28) | 4.27 million |
-| assembly, five + the constraint with the scope at weight 20 | 4.13 million |
-| default path, six constraints (step 5) | 4.13 million |
-| assembly, `get_constraints()` (the six, step 5) | 4.15 million |
+| five constraints, default path | 4.23 |
+| five constraints, `get_constraints()` | 4.25 |
+| + the example at weight 0 | 4.26 |
+| + the example at weight 20 | 3.93 |
+| + the example with the scope (step 4) at weight 20 | 4.13 |
+| six constraints by default (step 5) | 4.13 |
 
-Each state of the tree is its own build of the extension, and the builds took turns so
-that the load of the shared machine fell on all of them alike. A build still moves the
-figures of code it did not change a little: the five alone ran at 4.25, 4.29 and 4.28
-in the builds of the unchanged tree, of step 2 and of step 4. The two default-path rows
-are not the same work either: with the constraint on, the solve makes other moves. The
-rows at weight 0 are each next to the five alone in the same build (in brackets): at
-weight 0 the constraint costs a swap nothing, so they are the speed of the assembly
-without it.
-
-**What it buys.** A constraint changes what the search can reach, so compare the results
-at the same budget over several seeds, with and without it:
+**What it buys**: compare the results at the same budget over several seeds, with and without it.
 
 ```python
 for seed in range(1, 6):
@@ -553,18 +378,9 @@ for seed in range(1, 6):
         print(seed, sum(raw["unused_location_capacity_cost"]["costs"]), raw["flow_distance_cost"]["costs"])
 ```
 
-Each line is the unused capacity and the flow cost, without the constraint and then
-with it at weight 20. On the instance the five solves without the constraint leave 74,
-74, 76, 67 and 55 of capacity unused; with it they leave 37, 37, 38, 41 and 38. The
-flow cost is 230 to 544 higher on three seeds, the same on one and 22 lower on one. A step limit makes
-the lines repeatable.
+Each line is the unused capacity and the flow cost, first without the constraint, then with it. Without it the five solves leave 55 to 76 unused; with it 37 to 41, at a flow cost from 22 lower to 544 higher (0.20.0).
 
-Against CP-SAT at a fixed time: `uv run quadratic-assignment-compare --seconds 10
---workers 8` in `benchmarks/quadratic-assignment/cpsat`
-([README](../../../benchmarks/quadratic-assignment/README.md)). It solves on the
-default path only, so it measures a constraint after step 5 and with the constraint in the
-CP-SAT model. The QAPLIB runs of `quadratic-assignment-public-bench`, in the same project, have no
-capacities, so this constraint is 0 on them.
+Against CP-SAT, after step 5 and with the constraint in the CP-SAT model: `uv run quadratic-assignment-compare --seconds 10 --workers 8` in `benchmarks/quadratic-assignment/cpsat` ([README](../../../benchmarks/quadratic-assignment/README.md)). The QAPLIB instances have no capacities, so this constraint is 0 on them.
 
 ## What each step touched
 

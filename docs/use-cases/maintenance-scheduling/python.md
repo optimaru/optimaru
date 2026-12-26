@@ -56,7 +56,7 @@ config.run.random_seed = 42
 solved = mnt.solve(problem, config=config)
 ```
 
-Without a time limit or a step limit a solve takes 30 seconds.
+The default time limit is 30 seconds. It also ends a solve that has a step limit.
 
 ## The engine object
 

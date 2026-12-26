@@ -1,56 +1,55 @@
 # optimaru.order_picking (Python)
 
-The Python package wrapping, with pybind11, the C++ implementation of the
-**order-picking** use case (`optimaru/order_picking/cpp`, on the generic engine `core/optimaru/`).
-Derived from the Timefold Quickstarts `order-picking` example (Apache-2.0; see the repository NOTICE).
+How to call the order-picking solver from Python. The model, its fields and the constraints are in the [guide](README.md); what is the same in every use case is in [Use cases](../README.md).
 
-## Problem
+## Solve a request
 
-Pick order items onto trolleys in a warehouse: by default a grid of 5 shelving columns A-E x 3 rows,
-left/right sides x rows 0-10; a grid of another size or named locations with a distance table when the
-problem says so ([Layouts](#layouts)).
-
-- **decision**: `Trolley.pick_task_indices` — the list of `PickTask` indices the
-  trolley picks, in visiting order.
-- **derived values**: `PickTask.trolley_index / previous_pick_task / next_pick_task`
-  (the trolley carrying the pick and its neighbours in that trolley's list) — derived
-  from the lists and kept current by `calculate_score` / `solve`.
-
-## Install and test
-
-```bash
-OPTIMARU_USE_CASES=order_picking uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/order_picking
-```
-
-## Usage
+The request holds the problem and the settings of the solve:
 
 ```python
 from optimaru import order_picking as op
-
-solution = op.generate_demo_data()   # the demo warehouse (deterministic, seed 37)
-op.solve(solution, time_limit_seconds=5.0, random_seed=0)
-print(solution.score)             # e.g. 0hard/-8652soft
-print(solution.routes())          # {trolley id: [pick task id, ...]}
-```
-
-`generate_demo_data(trolleys_count=5, bucket_count=4, bucket_capacity=48000, orders_count=8,
-random_seed=37)` builds the demo warehouse. Its name before 0.5.1, `build_demo_data()`, still works (an alias
-of the same function).
-
-JSON in/out is `optimaru.order_picking.models` (pydantic v2):
-
-```python
 from optimaru.order_picking.models import OrderPickingRequest, solve_request
 
-response = solve_request(OrderPickingRequest.model_validate(request_dict))
-print(response.feasible, response.distance_by_trolley)
+request = OrderPickingRequest.model_validate(data)       # data: the request as JSON
+solution = solve_request(request)                        # an OrderPickingResponse
+solution = op.solve(request, time_limit_seconds=2)       # the same, with keywords over the request's settings
+print(solution.score, solution.feasible, solution.distance_by_trolley)
 ```
+
+| Response field | Meaning |
+|---|---|
+| `routes` | trolley id -> its stops in order (`pick_task_id`, `order_id`, `product_name`, `volume`, `location`) |
+| `total_distance`, `distance_by_trolley` | meters, the way back included |
+| `order_split_count` | (order, trolley) pairs: the trolleys each order is on, summed |
+| `score`, `feasible` | the score as text; whether hard is 0 |
+| `unassigned` | pick task ids on no trolley |
+
+- **hard** = `-(buckets short)`. 0 means every trolley has room.
+- **soft** = `-(meters walked + 1000 x (order, trolley) pairs)`.
+
+`on_new_best` is refused with a request. [One way to solve](../README.md#one-way-to-solve) lists the settings of a request.
+
+## The engine object
+
+`to_solution(request)` gives the compiled problem, which `solve` solves in place:
+
+```python
+from optimaru.order_picking.models import to_solution
+
+plan = to_solution(request)                 # or op.generate_demo_data(trolleys_count=5, orders_count=8)
+op.solve(plan, time_limit_seconds=2, random_seed=0)
+print(plan.score, plan.routes())            # {trolley id: [pick task id, ...]}
+```
+
+- The decision is `Trolley.pick_task_indices`, the picks of a trolley in order.
+- `PickTask.trolley_index`, `previous_pick_task` and `next_pick_task` are derived from it by `solve` and `calculate_score`.
+- Two orders, trolleys or pick tasks with one id raise `ValueError`.
+- Do not read or solve one compiled problem from two threads at a time.
+- With an API key set, only a request can be solved ([Solving on the optimaru API](../README.md#solving-on-the-optimaru-api)).
 
 ## Layouts
 
-`OrderPickingSolution(orders, trolleys, pick_tasks, warehouse=None)` takes the layout its locations
-are in; `None` is the default grid, and `solution.warehouse` reads it back.
+In a request the layout is `warehouse`, or `locations` and `distances` ([Warehouse layout](README.md#warehouse-layout)). A compiled problem takes a `Warehouse`: `OrderPickingSolution(orders, trolleys, pick_tasks, warehouse=None)`, where None is the default grid.
 
 ```python
 # A grid of another size: 30 columns x 4 shelving rows, shelvings 2 m x 20 m, 3 m apart.
@@ -72,83 +71,41 @@ op.solve(solution, time_limit_seconds=1.0)
 print(op.distance_to_travel(solution, 0))   # 40: there and back
 ```
 
-- `Warehouse(column_count=5, shelving_row_count=3, shelving_width=2, shelving_height=10, shelving_padding=3)`:
-  a grid, in whole meters; `ValueError` outside 1..18278 columns, 1..10000 shelving rows and 1..1000 for the
-  three sizes. `WarehouseLocation(column, shelving_row, side, row)` is 0-based and checks only that
-  nothing is negative: whether a location is inside the grid is checked where the warehouse is known,
-  by `OrderPickingSolution(...)` and again by `solve`, `calculate_score`, `distance_to_travel` and
-  `constraint_costs` (`ValueError`, naming the trolley or pick task), and by `calculate_distance` for
-  its two locations.
-- `Warehouse.from_distances(location_ids, distances)`: named locations. The table is square over the
-  ids (at most 4096, `Warehouse.MAX_LOCATIONS`) and may be asymmetric; `ValueError` for a repeated id, a distance outside 0..1000000 or a
-  location that is not 0 from itself. `warehouse.location(id)` is the location to give a trolley or a
-  pick task (`location.index` is its position in `warehouse.location_ids`, -1 for a grid location),
-  and `warehouse.location_id(location)` names it again. A named location belongs to the warehouse
-  that made it: a solution of another warehouse refuses it (`ValueError`).
-- One solution, one kind: a grid location in a warehouse of named locations, or the reverse, is a
-  `ValueError`.
-- Every order, trolley and pick task has an id of its own: `routes()` and every other result are
-  read by id, so a solution with two orders, two trolleys or two pick tasks of one id is refused
-  with `ValueError`, when it is made and again by every solve and score (`OrderPickingRequest`
-  refuses two trolleys or two orders of one id).
+- **Grid**: `Warehouse(column_count=5, shelving_row_count=3, shelving_width=2, shelving_height=10, shelving_padding=3)`. A `WarehouseLocation` counts columns and shelving rows from 0. Whether it is inside the grid is checked when the problem is built and on every solve and score.
+- **Named**: `Warehouse.from_distances(location_ids, distances)` takes a square table of whole meters, up to 4,096 ids (`Warehouse.MAX_LOCATIONS`). `warehouse.location(id)` gives the location and `warehouse.location_id(location)` its id. A named location belongs to the warehouse that made it.
 - `calculate_distance(start, end, warehouse=None)` measures in the default grid without a warehouse.
 
-In `optimaru.order_picking.models` the same two kinds are the request's `warehouse`
-(`WarehouseModel`), or its `locations` and `distances` (a dict of dicts, where a pair given one way
-only is as long the other way); a `location` is a `LocationModel` (column letters `A`..`Z`, `AA`, ...)
-or the id of a named location. The fields, their ranges and what is refused are in the
-[guide](README.md#warehouse-layout).
+What does not fit raises `ValueError`.
 
-`SolverConfig` adjusts the engine knobs (time budget, sequence move weights, ALNS, nearby, ScoreChecks::Full,
-`run.parallel_solver_count` multistart, ...) — see `_core.pyi`.
-
-`solve` takes the pydantic problem as well as the compiled one: the request itself (it holds the problem).
-`solve(request, time_limit_seconds=2)` is `solve_request` of the request those keywords
-describe and returns the same `OrderPickingResponse`; `config` travels as the settings that differ from
-the defaults, and `on_new_best` is refused (a request has no callback).
-
-With an API key set (`optimaru.use_api`, `OPTIMARU_API_KEY`), both run on the optimaru API,
-and `solve` of a compiled solution is refused: it is solved in place, which the API cannot do.
-See [Solving on the optimaru API](../README.md#solving-on-the-optimaru-api).
-
-## Constraints
-
-| Constraint (Python name) | C++ component | Default level | Default weight | Raw cost per trolley (0 = no violation) |
-| --- | --- | --- | --- | --- |
-| `trolley_capacity_cost` | `TrolleyCapacityCost` | hard | 1 | buckets short: the sum of required buckets per order (`ceil(order volume / bucket capacity)`, orders never share a bucket) beyond the trolley's buckets |
-| `distance_from_previous_pick_task_cost` | `DistanceFromPreviousPickTaskCost` | soft | 1 | warehouse distance from the previous pick (the trolley's start for the first pick) |
-| `distance_from_last_pick_task_to_path_origin_cost` | `DistanceFromLastPickTaskToPathOriginCost` | soft | 1 | distance from the last pick back to the start |
-| `order_split_by_trolley_cost` | `OrderSplitByTrolleyCost` | soft | 1000 | distinct orders on the trolley (summed: the trolleys an order spans); an unsplit order still counts 1 |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | pick tasks the reference plan put on the trolley that are now on another trolley or unassigned, plus `predecessor_weight` per pick task whose predecessor changed (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
-
-Score: the engine's `Score(int64 hard, double soft)`, at the default weights
-hard = -bucket shortfall, soft = -(travel distance + 1000 x (order, trolley) pairs).
-The domain has no medium level, so `level="medium"` raises `ValueError` (`level="hard"` / `"soft"`
-flip any constraint).
-`order_picking.constraint_info()` lists the table's defaults (read off the C++ components),
-`order_picking.constraint_costs(solution)` the raw per-trolley costs — the only per-constraint
-surface.
-
-Pick, reweight or flip constraints with `optimaru.order_picking.constraints`:
+## Choose and weigh constraints
 
 ```python
-from optimaru import order_picking as op
-from optimaru.order_picking.constraints import (
-    DistanceFromPreviousPickTaskCost, OrderSplitByTrolleyCost, TrolleyCapacityCost, score,
-)
+from optimaru.order_picking.constraints import OrderSplitByTrolleyCost, get_constraints, score
 
-op.solve(solution, constraints=[TrolleyCapacityCost(), OrderSplitByTrolleyCost(weight=100)])
-# A constraint may be picked several times, each pick with its own knobs; offset / clip
-# shift the shaping per trolley (clip=True: only the meters beyond 100 count).
-raw = op.constraint_costs(solution)
-score(raw, [DistanceFromPreviousPickTaskCost(), DistanceFromPreviousPickTaskCost(weight=0.1, exponent=2, offset=100)])
+op.constraint_info()      # every constraint with its default level and weight
+picks = [OrderSplitByTrolleyCost(weight=100) if spec.name == "order_split_by_trolley_cost" else spec
+         for spec in get_constraints()]
+op.solve(plan, time_limit_seconds=1.0, constraints=picks)
+
+raw = op.constraint_costs(plan)      # {name: {"costs": [one per trolley], "weight": ..., "level": ..., ...}}
+score(raw, picks)                    # the score of those costs with any picks, without solving
 ```
+
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains the knobs and the fields of `constraint_costs`.
+
+## Solver settings
+
+`op.SolverConfig` holds every setting of the engine. Pass it as `config=`:
+
+```python
+config = op.SolverConfig()
+config.stop.step_limit = 2_000_000      # repeatable with a seed; 0 = no step limit
+config.run.random_seed = 42
+op.solve(plan, config=config)
+```
+
+The default time limit is 30 seconds, and it still applies next to a step limit. `time_limit_seconds=0` returns the construction, or the complete solution you started from, unchanged. [`_core.pyi`](../../../optimaru/order_picking/_core.pyi) lists every setting.
 
 ## Parameters and their costs
 
-A request is refused when it sets a field that acts only through a cost while its
-constraints leave that cost out ([Parameters and their costs](../README.md#parameters-and-their-costs)).
-This use case has no such field: every field a cost reads is required, so
-`models.parameter_uses(model)` is always empty. The layout (`warehouse`, or `locations` and
-`distances`) has a default but is no such field either: the response reports the meters walked
-from it whatever the constraints.
+No field of this use case acts only through a cost, so no request is refused for the constraints it leaves out ([Parameters and their costs](../README.md#parameters-and-their-costs)).

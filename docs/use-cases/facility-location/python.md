@@ -50,7 +50,7 @@ config.custom_moves.open_facility = True     # see "How it searches" in the guid
 solved = fl.solve(problem, config=config)
 ```
 
-Without a time limit or a step limit a solve takes 30 seconds.
+The default time limit is 30 seconds. It also ends a solve that has a step limit.
 
 ## The engine object
 
