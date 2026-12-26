@@ -573,8 +573,8 @@ void verifyCatalog() {
                   rows[3].default_level == optimaru::Level::Soft && rows[3].default_weight == 0.0 &&
                   !rows[3].default_enabled &&
                   rowIs<UsedBinsCost>(rows[4], "usedBinsCost", optimaru::Level::Soft, 1.0, true),
-          "info(): capacity/colour/conflict hard 1, usedBins soft 1 (global); all flippable, "
-          "no reward, all default-enabled");
+          "info(): capacity/colour/conflict hard 1, loadBalance soft 0 (off), usedBins "
+          "soft 1 (global); no reward, all but loadBalance default-enabled");
     check(!throwsInvalid([] { defaultConstraints().soft("binCapacityCost"); }) &&
                   !throwsInvalid([] { defaultConstraints().hard("usedBinsCost"); }),
           "every level flips both ways");

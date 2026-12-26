@@ -93,7 +93,7 @@ def constraint_costs(problem: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             counts[item["color"]] = counts.get(item["color"], 0) + 1
 
     total = sum(item["weight"] for item in items)
-    share = total // math.ceil(total / capacity) if total else 0
+    share = total // -(-total // capacity) if total else 0  # by the fewest bins, rounded up
 
     def weight(field: str) -> float:
         return problem.get(field, 1)  # the reference default
