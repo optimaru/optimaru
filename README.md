@@ -14,11 +14,12 @@ different settings, or write a new one, in Python or C++, without touching the s
 the problem in Python or JSON, and a metaheuristic search written in C++ returns a good plan within
 the time you give it. Released under Apache-2.0.
 
-<!-- The same figures as the Benchmarks table below, docs/pypi.md and docs/index.md: update them together. -->
+<!-- The same figures as the tables under Benchmarks and Enterprise results below, docs/pypi.md and
+     docs/index.md: update them together. -->
 
-Being general costs little quality: on the 100 routing instances of CVRPLIB Set X (100 to 1000 customers) it
-ends **1.42%** above the best-known distance on average, in 30 seconds on one thread. OR-Tools Routing in
-its recommended setup ends 6.19% above. [All results, and how to run them yourself](#benchmarks).
+On the 100 routing instances of CVRPLIB Set X (100 to 1000 customers), optimaru ends **1.42%** above
+the best-known distance on average, in 30 seconds on one thread. OR-Tools Routing in its recommended
+setup ends 6.19% above. [All results, and how to run them yourself](#benchmarks).
 
 **[Try it in your browser](https://app.optimaru.com/demos/?lang=en)** (all 24 use cases, on sample data, no sign-up) ·
 [Docs](https://optimaru.com/engine-docs/latest/) ·
@@ -319,7 +320,7 @@ picks. This engine does not score them: a local solve with one raises
 
 ### Enterprise results
 
-<!-- This table and the larger-instance counts are copied from the homepage's
+<!-- The Enterprise column and the larger-instance counts are copied from the homepage's
      src/data/enterpriseResults.ts and enterpriseBenchmark.ts (optimaru/homepage); update them together. -->
 
 The routing sets of [Benchmarks](#benchmarks) on the Enterprise edition (built on 0.19.0), measured on
