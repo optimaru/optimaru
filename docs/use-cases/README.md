@@ -412,7 +412,7 @@ better = solve_request(with_initial_solution(request, first))
 - A partial solution keeps what it gives, and only the rest is constructed. Quadratic assignment refuses a partial assignment.
 - The result of a solve is accepted back even if it breaks hard rules. Two exceptions: pickup and delivery refuses a route with a broken pickup and dropoff pair, and school timetabling a course placed twice at one time.
 - Entities are matched by id. Unknown ids and out-of-range values raise `ValueError`.
-- `with_initial_solution` returns a new problem. The seed is used once: to start again from a result, pass it through `with_initial_solution` again.
+- `with_initial_solution` returns a new problem. To go on from its result, pass that through `with_initial_solution` again: `solve(result)` alone starts from scratch in some use cases, such as max-cut and knapsack.
 - Pinned parts keep the problem's value, whatever the solution says. Employee scheduling, food packaging, pickup and delivery, max-cut and school timetabling raise `ValueError` when the solution contradicts them.
 
 To get the start back without a search, use a time limit of 0. A step limit of 0 means no limit.

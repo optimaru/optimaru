@@ -1,64 +1,30 @@
 # Project job scheduling: adding a constraint, step by step
 
-Six steps, from a change that needs no build to a constraint every solve scores by default.
-Each step is complete by itself, so stop at the first one that does what you need.
-The engine contracts behind the steps are in [Extending a use case](../../extending.md);
+Add a constraint to project job scheduling in six steps, from a change in Python to one that every solve uses by default.
+Each step is complete by itself: stop at the first one that does what you need.
+The engine's contracts are in [Extending a use case](../../extending.md);
 the model and its four constraints are in the [guide](README.md).
 
 | Step | What you do | What it touches |
 | --- | --- | --- |
 | [1](#1-change-a-constraint-that-exists) | Reweight, drop, re-level or shape a constraint that exists | a Python call |
 | [2](#2-a-new-constraint-from-one-function) | Add a constraint, off by default | one header, two lines of C++, one Python class |
-| [3](#3-check-it) | Prove it right | two C++ test cases, two raw-cost checks, six checks that count or list the catalog |
+| [3](#3-check-it) | Prove it right | two C++ test cases, two raw-cost checks, the lists of constraints in the tests |
 | [4](#4-make-it-cheaper-per-move) | Cut what it costs per move | the header |
-| [5](#5-turn-it-on-by-default) | Turn it on by default | the full recompute |
+| [5](#5-turn-it-on-by-default) | Turn it on by default | the weight, the term in the full recompute |
 | [6](#6-measure) | Show what it costs and what it buys | no code |
 
-The steps build one example: `nonRenewableResourceUsageCost`, what the chosen execution modes take
-from the non-renewable resources in total, within capacity or not. It makes the solver prefer
-modes that spend less stock. Paths that start with `cpp/` are under
-`optimaru/project_job_scheduling/`. Every snippet below was compiled and run, and every figure
-measured, on 0.20.0, the first with one scoring path. A later change to the solver moves the
-figures, not the steps.
+The example is `nonRenewableResourceUsageCost`: what the chosen execution modes take from the non-renewable resources in total, within capacity or not. It makes the solver prefer modes that spend less stock. Paths that start with `cpp/` are under `optimaru/project_job_scheduling/`.
 
 ## How a schedule is scored
 
-An allocation (one job) is assigned one number, `modeDelay`: an execution mode of its
-job and a delay in days, packed as `delay * maxModeCount + modeSlot`. Start and end
-dates are derived: a job starts when its predecessors are done, plus its delay, and
-runs for its mode's duration. So one change can shift every job downstream.
-
-The engine keeps a score per **unit**, which here is one value of that number, with
-the allocations that hold it as its **members** (1,500 units on the demo: 500 delays
-times 3 mode slots). No constraint of this use case is a sum over such units, so all four
-are **global** constraints: each has one raw total for the whole schedule.
-
-Every solve scores on an **assembly**: one component per constraint, `cpp/pjs/score/constraint/`,
-kept current move by move.
-
-| | `pj.solve(schedule)` | `pj.solve(schedule, constraints=[...])` |
-| --- | --- | --- |
-| Constraints | the four, at their defaults | the ones you list, with your knobs |
-| Steps per second | 2.8 million | 2.9 million |
-| Parallel starts | `parallel_solver_count` | `parallel_solver_count`, each start on its own copy of the picks (the C++ overload `Solver::solve(problem, calculator)`: one start) |
-
-The search is the same for both, so a seeded solve with `get_constraints()` ends on the score of
-the default solve of the same length. The speeds are the demo instance (24 jobs, 2 projects,
-7 resources), 2 million steps, one thread of an Apple M4 Max; [step 6](#6-measure) has the script.
-
-The four read one shared context, `ScheduleDates`
-([`schedule_dates.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/schedule_dates.hpp)).
-It keeps the dates and one total per constraint. A change marks its allocation; the next score takes
-the marked allocations in precedence order, recomputes each one's dates, and marks its successors
-only when its end moved. So a move costs the jobs it really shifts, not the schedule.
-
-`ScoreCalculator` (`cpp/pjs/score/calculation/score_calculator.cpp`) computes the default score from
-nothing. It gives `calculate_score` and the final score of a default solve, and `pjs_plugin_test`
-checks the default assembly against it on 300 random assignments and over 1,500 random moves.
+- An allocation (one job) is assigned one number, `modeDelay = delay * maxModeCount + modeSlot`. The dates are derived from it, so one change can shift every job downstream.
+- A **unit** is one value of that number, and its **members** are the allocations that hold it. No constraint here is a sum over units: all four are **global**, with one raw total for the schedule.
+- Every solve searches on an **assembly**, one component per constraint (`cpp/pjs/score/constraint/`): the default one, `defaultConstraints()`, or the ones you pass as `constraints=`.
+- The four read one shared context, `ScheduleDates` ([`schedule_dates.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/schedule_dates.hpp)). It keeps the dates and one total per constraint, and after a move it recomputes only the jobs that really shift.
+- A default solve and `calculate_score` report the score of the full recompute, `ScoreCalculator` in `cpp/pjs/score/calculation/score_calculator.cpp`. Tests check that both give the same score.
 
 ## 1. Change a constraint that exists
-
-To configure existing constraints in Python, pass the constraints with any settings you want to override:
 
 ```python
 import optimaru.project_job_scheduling as pj
@@ -88,32 +54,17 @@ raw = pj.constraint_costs(result.to_core(), picks)  # the raw total of every con
 print(score(raw, picks))                            # (hard, medium * 10**9 + soft) under those picks
 ```
 
-The knobs (`weight`, `level`, `exponent`, `offset`, `clip`) and picking a constraint twice
-are described in [`constraints.py`](../../../optimaru/project_job_scheduling/constraints.py).
-The score a solve reports keeps whole numbers on every level, so a fractional weight
-is rounded there; `score()` gives the exact value. Stop here if the constraint you need is
-one of the four.
+[Constraints: names and knobs](../README.md#constraints-names-and-knobs) explains `weight`, `level`, `exponent`, `offset` and `clip`. A solve reports whole numbers on every level, so a fractional weight is rounded there; `score()` gives the exact value.
 
 ## 2. A new constraint from one function
 
-A constraint is a component: a struct in its own header that returns a **raw cost**, a
-number that is positive for a violation and 0 for none. Weight and level are
-applied by the engine.
+A constraint is a struct in its own header. It returns a **raw cost**: positive for a violation, 0 for none. The engine applies the weight and the level.
 
-The base to start from is in
-[`score/constraint/common.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/common.hpp),
-and it asks for one function:
+Start from the base in [`score/constraint/common.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/common.hpp):
 
 | The constraint reads | Base | You write |
 | --- | --- | --- |
-| the modes and delays assigned in the whole schedule, and the dates they give | `ScheduleAggregateConstraint` | `evaluate(schedule, startDate, endDate)`, the raw total |
-
-The base hands `evaluate()` the start and end date of every allocation, derived from
-the assigned values. Read those, not the `startDate` and `endDate` fields of the
-allocations: nothing refreshes the fields while the assembly scores. An unassigned
-allocation (`modeDelay == -1`) uses no resource and has delay 0 and duration 0.
-
-The example reads only the modes. Four edits:
+| the modes and delays of the whole schedule, and the dates they give | `ScheduleAggregateConstraint` | `evaluate(schedule, startDate, endDate)`, the raw total |
 
 **1. The component**, `optimaru/project_job_scheduling/cpp/pjs/score/constraint/non_renewable_resource_usage_cost.hpp`:
 
@@ -158,29 +109,23 @@ struct NonRenewableResourceUsageCost final : ScheduleAggregateConstraint {
 #endif  // PJS_SCORE_CONSTRAINT_NON_RENEWABLE_RESOURCE_USAGE_COST_HPP
 ```
 
-The name passed to the base, `"nonRenewableResourceUsageCost"`, is the struct name with
-a lower-case first letter. Python derives `non_renewable_resource_usage_cost` from it.
+Rules for the component:
 
-The defaults live in these two constants and nowhere else; Python reads them through
-`pj.constraint_info()`. `kDefaultLevel` is `Hard`, `Medium` or `Soft`, and the weight is
-in units of that level. A medium constraint states its weight in medium units
-(`projectDelayCost`: 1): the domain folds the medium level into the engine's soft level
-itself, as `medium * 10^9 + soft` (`kMediumFold` in `domain.hpp`), so no weight carries
-the 10^9 and a soft total has to stay below it. A hard constraint returns whole numbers,
-because a hard contribution is rounded.
+- Read the dates `evaluate()` receives, not the `startDate` and `endDate` fields of the allocations: nothing refreshes the fields during a search.
+- An unassigned allocation (`modeDelay == -1`) uses no resource, and has delay 0 and duration 0.
+- The name is the struct name with a lower-case first letter. Python derives `non_renewable_resource_usage_cost` from it.
+- `kDefaultWeight` and `kDefaultLevel` are declared here and nowhere else. The level is `Hard`, `Medium` or `Soft`, and the weight is in units of that level: a medium weight does not carry the 10^9 (`kMediumFold` in `domain.hpp` does). A soft total has to stay below 10^9.
+- A hard constraint returns whole numbers: a hard contribution is rounded.
 
-**2. The assembly**, `cpp/pjs/constraints.hpp`: include the header, and add
-one line at the end of `defaultConstraints()`:
+**2. The assembly**, `cpp/pjs/constraints.hpp`: include the header and add one line at the end of `defaultConstraints()`:
 
 ```cpp
     assembly.emplace<NonRenewableResourceUsageCost>();
 ```
 
-A constraint has to be in `defaultConstraints()` for Python to see it. With
-`kDefaultWeight = 0.0` it is there and scores nothing until a caller gives it a
-weight, so no default solve changes and the full recompute stays as it is.
+Python sees only constraints listed here. At weight 0 it changes no default score.
 
-**3. The Python spec**, a file of its own (one spec class per file), `optimaru/project_job_scheduling/_constraints/non_renewable_resource_usage_cost.py`:
+**3. The Python spec**, `optimaru/project_job_scheduling/_constraints/non_renewable_resource_usage_cost.py`:
 
 ```python
 from ..._constraint import Constraint
@@ -203,9 +148,7 @@ class NonRenewableResourceUsageCost(Constraint):
     )
 ```
 
-**4. Its default instance**, in `optimaru/project_job_scheduling/constraints.py`: the import `from ._constraints.non_renewable_resource_usage_cost import NonRenewableResourceUsageCost`, `non_renewable_resource_usage_cost =
-NonRenewableResourceUsageCost()` with the other instances, that instance at the end of
-`_DEFAULTS` (the order of `defaultConstraints()`), and both names in `__all__`.
+**4. Its default instance**, in `optimaru/project_job_scheduling/constraints.py`: the import `from ._constraints.non_renewable_resource_usage_cost import NonRenewableResourceUsageCost`, `non_renewable_resource_usage_cost = NonRenewableResourceUsageCost()` with the other instances, that instance at the end of `_DEFAULTS` (the order of `defaultConstraints()`), and both names in `__all__`.
 
 Build and use it:
 
@@ -226,26 +169,13 @@ result = pj.solve(schedule, config=config, constraints=picks)
 print(pj.constraint_costs(result.to_core(), picks)["non_renewable_resource_usage_cost"]["costs"])
 ```
 
-On the demo instance that total is 17, with a makespan of 10 days. A default solve of
-the same length (`constraints=None`) leaves it at 48, with a makespan of 7: at weight 1
-the constraint gives three days for 31 units of stock.
+On the demo instance this prints 17, with a makespan of 10 days. A default solve of the same length ends at 48 and 7 days (0.20.0): the constraint gives three days for 31 units of stock.
 
-What the base gave you: the dates come from `ScheduleDates`, which already follows each change.
-Once per score after a change the base runs `evaluate()` over the whole schedule. That is correct
-from the first build, and it is the cost that step 4 removes.
-
-The assembly asks every global constraint in the picks for its total at every score,
-whatever its weight, because a global may keep something that more than its own total
-reads. `get_constraints()` now returns five constraints, the new one at weight 0, and
-solving with that list is slower than with the four (2.5 against 2.9 million steps per
-second) for the same score. Leave a constraint like this one out of the picks, as
-`others` does above, instead of passing it at weight 0. Step 4 lets the constraint declare
-that it may sit out at weight 0, and then the five cost what the four do.
+The base runs `evaluate()` over the whole schedule once per score. It does so at weight 0 too, so leave this constraint out of the picks, as `others` does, instead of passing it at weight 0. Step 4 removes both costs.
 
 ## 3. Check it
 
-**A case worked out by hand**, in `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp`,
-next to the other single-component cases in `verifyPartialAssemblies()`:
+**A case worked out by hand**, in `verifyPartialAssemblies()` of `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp`:
 
 ```cpp
     {  // nonRenewableResourceUsageCost alone: two jobs take 7 + 6 from a
@@ -260,8 +190,7 @@ next to the other single-component cases in `verifyPartialAssemblies()`:
     }
 ```
 
-Add the zero case too (the same jobs on a renewable resource), and a positive and a
-zero raw cost in `verifyRawCostsByHand()`, where every constraint has both.
+Add the zero case too (the same jobs on a renewable resource), and a positive and a zero raw cost in `verifyRawCostsByHand()`.
 
 ```sh
 cmake -B build -DOPTIMARU_USE_CASES=project_job_scheduling -DOPTIMARU_ENGINE_TESTS=OFF
@@ -270,43 +199,24 @@ ctest --test-dir build --output-on-failure           # pjs_test, pjs_plugin_test
 uv run pytest -q tests/project_job_scheduling tests/test_constraints_contract.py
 ```
 
-**The counts.** A fifth constraint fails six checks that count or list the catalog.
-Update them:
+**The lists of constraints.** The tests list every constraint, so they fail until you add the fifth:
 
-- `pjs_plugin_test.cpp`: `constraint_totals().size() == 4` in `verifyConstraintTotals()`,
-  and `rows.size() == 4` in `verifyCatalog()`. Add the new row there. `rowIs()` expects a
-  constraint that is on by default, so check the new row's fields directly
-  (`!rows[4].default_enabled`);
-- `tests/project_job_scheduling/test_constraint_specs.py`:
-  `test_list_constraints_matches_the_spec_names` (the list),
-  `test_constraint_info_reports_the_cpp_defaults` (`EXPECTED_INFO`, and its assertion
-  that every row is on by default) and `test_the_medium_level_folds_into_soft` (the raw
-  costs it lists);
-- `tests/project_job_scheduling/test_constraints.py`:
-  `test_project_delay_cost_and_makespan_cost` (the raw costs it lists).
+| File | What to add |
+| --- | --- |
+| `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp` | the two counts of 4, `constraint_totals().size()` in `verifyConstraintTotals()` and `rows.size()` in `verifyCatalog()`; the new row there, checked field by field (`!rows[4].default_enabled`), because `rowIs()` expects a constraint that is on by default |
+| `tests/project_job_scheduling/test_constraint_specs.py` | the name in `test_list_constraints_matches_the_spec_names`; the row in `EXPECTED_INFO`, and the assertion beside it that every row is on by default; the raw cost in `test_the_medium_level_folds_into_soft` |
+| `tests/project_job_scheduling/test_constraints.py` | the raw cost in `test_project_delay_cost_and_makespan_cost` |
+| [README.md](README.md) | the row in the constraint table, equal to `pj.constraint_info()` |
 
-**Incremental against full.** Solve with every score checked against a full
-recompute. A move that leaves the score stale raises `RuntimeError`, "Score corruption:
-incremental score ... != full recompute ..." (the engine's `ScoreMismatchError`):
+**Incremental against full.** Solve with every score checked against a full recompute. A move that leaves the score stale raises `RuntimeError` ("Score corruption: ..."):
 
 ```python
 pj.solve(schedule, time_limit_seconds=1, random_seed=1, constraints=picks, full_assert=True)
 ```
 
-While the default weight is 0, this solve is the only check of what the constraint keeps
-between moves. `pjs_plugin_test` walks 1,500 random moves on the default assembly, but
-a constraint at weight 0 adds 0 to both sides of every comparison (and with the
-`idle_at_weight_zero()` of step 4 it is not even told of the moves): with the update of step 4
-made wrong on purpose (a leave not subtracted), both C++ tests and the Python tests still
-passed, and the solve above failed.
-
-**The tables.** The constraint tables in [README.md](README.md) and
-[python.md](python.md) must equal `pj.constraint_info()`; add the row. The notebook
-`examples/project-job-scheduling.ipynb` prints `pj.list_constraints()`.
+Give the constraint a weight here. At weight 0 a wrong score shows in no test, and this solve is the only check of what the constraint keeps between moves.
 
 ## 4. Make it cheaper per move
-
-What a move costs is what each constraint does at the next score:
 
 | The constraint is | Use | Per move | Example to copy |
 | --- | --- | --- | --- |
@@ -314,27 +224,9 @@ What a move costs is what each constraint does at the next score:
 | a total that follows the dates (a resource profile, a project end) | a total kept in `ScheduleDates`, and `ScheduleDatesConstraint` with `cost()` reading it | one update for each job the move shifts | [`renewable_resource_capacity_cost.hpp`](../../../optimaru/project_job_scheduling/cpp/pjs/score/constraint/renewable_resource_capacity_cost.hpp), kept by `use()` in the context |
 | a sum of one term per allocation, each from its own mode and delay | `optimaru::MemberChangeGlobalConstraint`: keep the total in `on_member_changed()` | two updates | below |
 
-In the second row, `ScheduleDates::recompute()` is the one place where an allocation gets new dates:
-it has the old and the new window at hand, so a new total adds what changes there and starts over in
-`resetOnce()`. The example reads no date and is of the third kind. Measured with the constraint at
-weight 1 (million steps per second):
+For the second row, add the total to `ScheduleDates::recompute()`, the one place where an allocation gets new dates, and start it over in `resetOnce()`.
 
-| The constraint as | demo | `medium` |
-| --- | --- | --- |
-| step 2: `evaluate()` over the whole schedule | 2.3 | 0.9 |
-| a member-change global, below | 2.6 | 1.2 |
-| the four constraints without it, for reference | 2.9 | 1.2 |
-
-A solve with another constraint visits other schedules, so the last row is a reference, not a
-baseline. At weight 0 the moves are those of the four alone: step 2 then read 2.5 on the demo and
-0.9 on `medium`, and the member-change global, which declares that it may sit out at weight 0,
-2.8 and 1.2.
-
-**Keep the total from joins and leaves.** The engine tells a member-change global
-which allocation left which value and which it joined. The constraint keeps one integer
-and a table of what every allocation takes in each of its mode slots. The base becomes
-`optimaru::MemberChangeGlobalConstraint<ProjectJobSchedule>`, in the struct and in the
-constructor, and `evaluate()` gives way to:
+The example reads no date, so it is in the third row. The engine tells a member-change global which allocation left which value and which it joined. Change the base, in the struct and in the constructor, to `optimaru::MemberChangeGlobalConstraint<ProjectJobSchedule>`, and replace `evaluate()` with:
 
 ```cpp
     // A unit is one value of the composite variable (delay x mode slot), its
@@ -378,39 +270,19 @@ private:
     std::int64_t total_ = 0;
 ```
 
-Every join must be undone exactly by the matching leave, because the engine rolls a
-rejected move back through the same calls. An integer total does that; `full_assert`
-(step 3) checks it. `reset()` ran twice in a solve, at the start and for the final
-score, whether the solve took 200,000 steps or 2 million, so the table costs nothing
-per move. Under `full_assert` it runs at every check.
-
-`idle_at_weight_zero()` returning true tells the engine that, while the weight is 0, it may
-send the constraint no change and not ask for its total: the engine resets it before
-`pj.constraint_costs()` reports the raw total. A global may declare it when nothing but its
-own `cost()` reads what it keeps and `reset()` rebuilds all of that from the schedule and
-the members, as here. The `ScheduleAggregateConstraint` of step 2 keeps the default, false.
-
-The constraint stays a global although its total is a sum over units. As a unit constraint
-it would have one raw cost per value, and `exponent` and `offset` would shape each of
-those instead of the total; every constraint of this use case reports one total.
-
-**Keep raw costs whole numbers.** Every constraint here counts days or resource units, so
-return `static_cast<double>` of an integer count.
+- **Joins and leaves must cancel exactly.** The engine undoes a rejected move through the same calls. An integer total does that, and `full_assert` checks it.
+- **`reset()` may be slow.** It runs at the start of a solve and for the final score, not per move.
+- **`idle_at_weight_zero()`** lets the engine skip the constraint while its weight is 0. Declare it only when nothing but its own `cost()` reads what it keeps, and `reset()` rebuilds all of it.
+- **Keep it a global.** As a unit constraint, `exponent` and `offset` would shape each value's cost instead of the one total.
+- **Keep raw costs whole numbers.** Return `static_cast<double>` of an integer count.
 
 ## 5. Turn it on by default
 
-Do this when the constraint should be on in every solve (`kDefaultWeight > 0`). The search
-follows the weight by itself, since it scores on the assembly. The full recompute must follow too:
-`pjs_plugin_test` compares the two on random assignments, so it fails from the moment the
-weight is not 0 until both sides agree.
+Do this when every solve should use the constraint. `pjs_plugin_test` fails from the moment the weight is not 0 until the full recompute adds the constraint too.
 
-**1. The weight.** In the component: `static constexpr double kDefaultWeight = 1.0;`.
-It must be a whole number on every level, because the full recompute adds in `int64`.
+**1. The weight**, in the component: `static constexpr double kDefaultWeight = 1.0;`. It must be a whole number on every level, because the full recompute adds in `int64`.
 
-**2. The term**, in `cpp/pjs/score/calculation/score_calculator.cpp`. Include the header, read the weight
-off the component, add it and the level to the two `static_assert`s, sum the term into a
-new local `std::int64_t nonRenewableTotal` in the loop of `ScoreCalculator::score()` that
-fills `nonRenewableUsage`, and add it to the soft level:
+**2. The term**, in `cpp/pjs/score/calculation/score_calculator.cpp`. Include the header, read the weight off the component, and add it and the level to the two `static_assert`s. In `ScoreCalculator::score()`, sum the term into a new local `std::int64_t nonRenewableTotal`, in the loop that fills `nonRenewableUsage`, and add it to the soft level:
 
 ```cpp
 constexpr auto kNonRenewableUsageWeight =
@@ -426,34 +298,16 @@ constexpr auto kNonRenewableUsageWeight =
                   -(kMakespanWeight * makespan + kNonRenewableUsageWeight * nonRenewableTotal)};
 ```
 
-The default solve ran at 2.7 million steps per second with the fifth constraint in it
-(`medium`: 1.2).
+**3. What states a score at the defaults**, and changes with it
 
-**3. What else moves.** A constraint that is on by default changes every default score:
-
-- the catalog row of step 3 in `pjs_plugin_test.cpp`, now
-  `rowIs<NonRenewableResourceUsageCost>(rows[4], "nonRenewableResourceUsageCost", Level::Soft, 1.0)`,
-  and the same row in `test_constraint_info_reports_the_cpp_defaults`;
-- the hand-computed scores of every schedule that takes from a stock. With the example
-  at weight 1: in `pjs_plugin_test.cpp`, "the hand schedule at the default weights"
-  (soft -2 becomes -16) and eight checks of `verifyMediumLevel()` on the same schedule;
-  in `tests/project_job_scheduling/cpp/pjs_test.cpp`, the two
-  `nonRenewableResourceCapacityCost` cases (soft 0 becomes -13); in `test_constraints.py`,
-  `test_non_renewable_resource_capacity_cost`. The parity checks pass. `pjs_test` verifies
-  every constraint by hand on the full recompute, so give the new one a positive and a
-  zero case there;
-- the tables and the "four" in [README.md](README.md), [python.md](python.md),
-  `constraints.py`, `__init__.py`, `_core.pyi`, `common.hpp` and `bindings.cpp`, and the
-  list of constraints in `score_calculator.hpp`;
-- the CP-SAT model the benchmark compares against, `external_solver.project_job_scheduling`
-  in [external-solver](https://github.com/optimaru/external-solver): one plugin per constraint,
-  which subclasses the spec of step 2 and adds `build()`. Without it,
-  [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling)
-  no longer compares one objective. Then its published results, and `CHANGELOG.md`.
+- The catalog checks of step 3: the row becomes `rowIs<NonRenewableResourceUsageCost>(rows[4], "nonRenewableResourceUsageCost", Level::Soft, 1.0)`, and the weight in `EXPECTED_INFO`.
+- Expected scores of every schedule that takes from a stock: in `pjs_plugin_test.cpp`, `tests/project_job_scheduling/cpp/pjs_test.cpp` and `test_constraints.py`. `pjs_test` checks every constraint by hand on the full recompute, so give the new one a positive and a zero case there.
+- The table and counts in [README.md](README.md), the C++ comments and the Python docstrings.
+- The CP-SAT model, `external_solver.project_job_scheduling` in [external-solver](https://github.com/optimaru/external-solver), and then the published results of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling) and `CHANGELOG.md`. Until the model has the constraint, the benchmark compares two objectives.
 
 ## 6. Measure
 
-**Steps per second.** The same number of steps with one seed:
+**Steps per second**: the same number of steps and one seed.
 
 ```python
 import time
@@ -475,32 +329,21 @@ for label, picked in (("default", None), ("picks", get_constraints())):
     print(f"{label:8s} {steps / seconds / 1e6:5.2f} M steps/s  medium {result.score_medium} soft {result.score_soft}")
 ```
 
-Both lines end on the same score: same seed, same steps, same scoring. A step is what
-`stop.step_limit` counts; the moves that polish a ruin-and-recreate kick are not counted.
+Both lines must end on the same score. Compare two rates only when the solves end on the same score: then they made the same moves, and the difference is the scoring. The second line follows the tree it runs on, because `get_constraints()` returns the new constraint from step 2 on.
 
-The second line solves with `get_constraints()`, so it follows the tree it runs on: the
-four constraints as released, the four and the new one at weight 0 from step 2 on, and
-five scored constraints after step 5.
+Measured with optimaru 0.20.0, one thread of an Apple M4 Max, 2 million steps, median of at least seven runs, in CPU time. Differences up to a tenth are noise. `medium` is the instance of that name in the CP-SAT comparison (72 jobs, 4 projects, 13 resources).
 
-| Measured, median of at least seven runs, by CPU time (million steps per second) | demo | `medium` |
+| Assembly (million steps per second) | demo | `medium` |
 | --- | --- | --- |
 | default solve, four constraints | 2.8 | 1.2 |
 | picks, four constraints | 2.9 | 1.2 |
-| picks, four + the constraint of step 2 at weight 1 | 2.3 | 0.9 |
-| picks, four + the constraint of step 2 at weight 0 (`get_constraints()`) | 2.5 | 0.9 |
-| picks, four + the constraint of step 4 at weight 1 | 2.6 | 1.2 |
-| picks, four + the constraint of step 4 at weight 0 (`get_constraints()`) | 2.8 | 1.2 |
+| picks, four and the example of step 2 at weight 1 | 2.3 | 0.9 |
+| picks, four and the example of step 2 at weight 0 | 2.5 | 0.9 |
+| picks, four and the example of step 4 at weight 1 | 2.6 | 1.2 |
+| picks, four and the example of step 4 at weight 0 | 2.8 | 1.2 |
 | default solve, five constraints (step 5) | 2.7 | 1.2 |
 
-`medium` is the instance of that name in the CP-SAT comparison (72 jobs, 4 projects,
-13 resources), built by `instances()` in
-`benchmarks/project-job-scheduling/cpsat/project_job_scheduling_cpsat/benchmark.py`.
-All rows were taken in one session on a machine that was not idle, which is why they count CPU time
-and not the wall time the script prints; read a difference of up to a tenth as noise. Compare two rates only when the two solves end on the same
-score: then they made the same moves, and the difference is the scoring.
-
-**Quality at a fixed time.** A constraint changes what the search can reach, so compare
-scores at the same budget over several seeds, before and after:
+**What it buys**: compare the results at the same budget over several seeds, before and after.
 
 ```python
 for seed in range(1, 6):
@@ -508,13 +351,7 @@ for seed in range(1, 6):
     print(seed, result.score_hard, result.score_medium, result.score_soft)
 ```
 
-This use case has no quality bench binary. `./build/project_job_scheduling/pjs_demo 10`
-solves the C++ demo instance for 10 seconds and prints every new best. Against CP-SAT:
-`uv run project-job-scheduling-compare --seconds 10 --workers 8` in
-`benchmarks/project-job-scheduling/cpsat`
-([README](../../../benchmarks/project-job-scheduling/README.md)); the same project has
-`project-job-scheduling-public-bench` for the public RG30 instances. All three run the
-default solve, so they show a constraint after step 5.
+Against CP-SAT: `uv run project-job-scheduling-compare --seconds 10 --workers 8` in `benchmarks/project-job-scheduling/cpsat` ([README](../../../benchmarks/project-job-scheduling/README.md)); `project-job-scheduling-public-bench` there runs the public RG30 instances. `./build/project_job_scheduling/pjs_demo 10` solves the C++ demo for 10 seconds and prints every new best. All three use the default constraints, so they measure a constraint after step 5.
 
 ## What each step touched
 
@@ -522,13 +359,12 @@ default solve, so they show a constraint after step 5.
 | --- | --- | --- | --- | --- |
 | `cpp/pjs/score/constraint/<subject>_cost.hpp` | new | | member-change total, `idle_at_weight_zero()` | weight |
 | `cpp/pjs/constraints.hpp` | include, `emplace` | | | |
-| `_constraints/non_renewable_resource_usage_cost.py`, `constraints.py` | spec (new file); import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
+| `_constraints/non_renewable_resource_usage_cost.py`, `constraints.py` | spec; import, instance, `_DEFAULTS`, `__all__` | | | counts in the text |
 | `tests/project_job_scheduling/cpp/pjs_plugin_test.cpp` | | cases, counts | | the row, expected scores |
 | `tests/project_job_scheduling/test_constraint_specs.py`, `test_constraints.py` | | lists | | the row, expected scores |
-| `docs/use-cases/project-job-scheduling/README.md`, `python.md` | | table row | | defaults |
+| `docs/use-cases/project-job-scheduling/README.md` | | table row | | defaults |
 | `cpp/pjs/score/calculation/score_calculator.cpp`, `cpp/pjs/score/calculation/score_calculator.hpp` | | | | the term, the list in the comment |
 | `tests/project_job_scheduling/cpp/pjs_test.cpp` | | | | expected scores |
 | external-solver, `benchmarks/project-job-scheduling` | | | | the same constraint, results |
 
-Moves and the construction heuristic are a different subject: see
-[Extending](README.md#extending) in the guide.
+Moves and the construction are a different subject: [Extending](README.md#extending) in the guide.

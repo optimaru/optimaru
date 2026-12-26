@@ -1,16 +1,10 @@
 # Project job scheduling
 
-Derived from the Timefold Quickstarts `project-job-scheduling` example (Apache-2.0), translated
-and modified; see the repository [NOTICE](../../../NOTICE).
+Pick an execution mode and a start for every job of several projects, so that the jobs run in order, no resource is used beyond its capacity, and the projects finish early. The literature calls this multi-project, multi-mode RCPSP.
 
-Domain model, constraints and API details: [`python.md`](python.md).
+Derived from the Timefold Quickstarts `project-job-scheduling` example (Apache-2.0), translated and modified; see the repository [NOTICE](../../../NOTICE).
 
 ## Usage
-
-```sh
-OPTIMARU_USE_CASES=project_job_scheduling uv sync      # builds only this use case's C++ extension
-uv run pytest -q tests/project_job_scheduling
-```
 
 ```python
 from optimaru import project_job_scheduling as pj
@@ -21,141 +15,78 @@ result = pj.solve(schedule, time_limit_seconds=5.0, random_seed=42)
 print(result.score_hard, result.score_medium, result.score_soft)
 ```
 
-`solve` takes `time_limit_seconds`, `random_seed`, `parallel_solver_count`, `stop_at_first_feasible`, `full_assert`, `on_new_best`, a full `config` (`optimaru.project_job_scheduling.SolverConfig`) and `constraints` (see below). The config has the switch and the share of steps of the domain's own move, `custom_moves.serial_schedule` and `custom_moves.share` ([Search](#search)). The C++ side builds and tests with:
+The demo has 2 projects, 24 jobs and 7 resources. The keywords of `solve` and what it returns are the same in every use case: [One way to solve](../README.md#one-way-to-solve). [python.md](python.md) has the rest of the Python API.
 
-```sh
-cmake -B build -DOPTIMARU_USE_CASES=project_job_scheduling && cmake --build build -j
-ctest --test-dir build
-```
+## Model
 
-`pjs_test` hand-checks the full recompute, incremental ==
-full recompute and a ScoreChecks::Full solve; `pjs_plugin_test` checks the default assembly ==
-the full recompute, the raw costs by hand (one positive and one zero case per constraint), the
-catalog and the medium knobs.
+Every job has one **allocation**, and the solver decides two things for it:
+
+- `execution_mode_id`, one of the job's modes;
+- `delay`, the days it waits after its last predecessor ends.
+
+The dates follow: a job starts when its predecessors are done, plus its delay, and runs for the duration of its mode. Dates are whole days from 0.
+
+| Field | Meaning |
+|---|---|
+| project `release_date` (0), `critical_path_duration` (0) | their sum is the day the project should end, the reference for its delay. The release date does not hold a project back |
+| resource `capacity`, `renewable` (true) | units per day if renewable (people, machines), units for the whole schedule if not (a budget) |
+| resource `project_id` (none) | the project it belongs to, for information. A resource without one must be renewable |
+| job `project_id`, `job_type` ("STANDARD") | `"SOURCE"` and `"SINK"` are the start and the end of a project, each with one mode of duration 0 |
+| job `successor_job_ids` ([]) | the jobs that may start only when this one has ended |
+| job `execution_modes` | at least one, each with an `id`, a `duration` in days and `resource_requirements` (`resource_id`, `requirement`) |
+| allocation `job_id`, `pinned` (false) | exactly one allocation per job. A pinned one keeps its mode and delay. SOURCE and SINK are always pinned |
+| `delay_range_size` (500) | delays run from 0 to this minus 1 |
+
+A solved allocation also has its `start_date` and `end_date`. These raise `ValueError`:
+
+- a repeated or unknown id;
+- a cycle among the jobs;
+- a mode that is not one of the job's, or a delay outside the range;
+- a resource whose capacity and requirements add up to more than 2^31 - 1.
 
 ## Constraints
-
-The score has three levels, hard / medium / soft, folded into the engine's `Score`.
-
-`optimaru/project_job_scheduling/cpp/pjs/score/constraint/` holds one component per constraint
-(`non_renewable_resource_capacity_cost.hpp`, `renewable_resource_capacity_cost.hpp`,
-`project_delay_cost.hpp`, `makespan_cost.hpp`, plus `common.hpp`);
-`optimaru/project_job_scheduling/cpp/pjs/constraints.hpp` assembles the default set (`defaultConstraints()`).
-All four are global constraints (each reads the whole precedence chain or the whole
-stock), so each has one raw total, and the exponent shapes that total.
 
 | Constraint (Python name) | C++ component | Default level | Default weight | Raw cost (0 = no violation) |
 |---|---|---|---|---|
 | `non_renewable_resource_capacity_cost` | `NonRenewableResourceCapacityCost` | hard | 1 | resource units of total use above capacity, summed over the non-renewable resources |
 | `renewable_resource_capacity_cost` | `RenewableResourceCapacityCost` | hard | 1 | resource-unit-days of use above capacity, summed over (renewable resource, day) |
-| `project_delay_cost` | `ProjectDelayCost` | medium | 1 | days the SINK of each project ends after its critical-path end date (release + critical path duration), summed over the projects |
-| `makespan_cost` | `MakespanCost` | soft | 1 | the latest SINK end date, an absolute day index (one value for the schedule, a max, not a sum) |
-| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay (see [Replanning](../README.md#replanning-with-minimal-disruption)) |
+| `project_delay_cost` | `ProjectDelayCost` | **medium** | 1 | days the SINK of each project ends after `release_date + critical_path_duration`, summed over the projects |
+| `makespan_cost` | `MakespanCost` | soft | 1 | the latest SINK end date, as a day index (one value for the schedule, a max, not a sum) |
+| `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per (mode, delay) value: allocations the reference plan gave it that now have another execution mode or delay ([Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-`list_constraints()` and `constraint_info()` report them in this order;
-`optimaru.project_job_scheduling.constraint_info()` reports exactly this table from the C++ components
-(`kDefaultLevel` / `kDefaultWeight`). Every constraint is flippable onto any of the three
-levels (`level="hard"`, `"medium"` or `"soft"`, or a `Level`), none is a reward and all four
-are scored by default (`default_enabled`).
+All are on by default except `disruption_cost`. Any of them can take any of the three levels, and none is a reward. The first four are global: each has one total for the whole schedule.
 
-The medium weight is in **medium units**: the domain folds the medium level into the
-engine's soft level as `engine.soft = medium * 10^9 + soft` (`kMediumFold` in
-`optimaru/project_job_scheduling/cpp/pjs/model/domain.hpp`, reported as `medium_fold: {"kind": "into_soft", "unit": 1e9}`
-on every `constraint_costs()` entry). `level="hard"` makes
-`project_delay_cost` 1 hard unit per day, `level="soft"` 1 soft unit per day (outside the
-fold), and a `weight` is in units of the level in effect — in the
-engine and in the CP-SAT reference alike. Any other constraint may move onto medium the
-same way (`MakespanCost(level="medium")` charges one medium unit per day of the makespan,
-in both solvers too), and a repeated pick carries its own level.
+- **Medium outranks soft.** One medium unit counts as 10^9 soft units inside the engine. A weight is in units of its level, never with the 10^9 in it: `ProjectDelayCost(weight=2)` costs two medium units per day.
+- The levels stay apart while the medium total is below about 9 x 10^6 and the soft total below 10^9.
+- `score_medium` and `score_soft` are whole numbers, so a fractional weight is rounded there. `constraints.score()` gives the exact value.
 
-`makespan_cost` is the latest end date (a max), not a total. `project_delay_cost` defaults to
-weight 1 on the medium level; the fold belongs to the domain, so an explicit weight is in medium
-units, and `level="soft"` on a hard constraint lands on soft in both solvers.
-
-Besides `weight`, `level` and `exponent`, every constraint takes `offset` and `clip`
-(keyword-only), and may be picked several times. All four constraints are global, so each instance shapes its
-one total `x` once: `sign(x) * max(0, |x| - offset) ** exponent` (`clip=True`, the default)
-or `(x - offset) ** exponent`, sign-preserving (`clip=False`, which acts as a reward below
-the offset, e.g. a makespan under a target day); `offset=0` is the plain shaping.
-`clip=False` with an offset is refused on hard (the two resource constraints by default),
-because hard 0 must mean no violation; medium folds into soft here, so it takes the literal
-formula. Each pick is its own instance with its own knobs, and the instances add up:
+Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). Here they shape the one total of a constraint:
 
 ```python
-pj.solve(core, constraints=[
+from optimaru.project_job_scheduling.constraints import MakespanCost, get_constraints
+
+result = pj.solve(schedule, time_limit_seconds=5.0, constraints=[
     *get_constraints(),
     MakespanCost(exponent=2, offset=40),   # + (days beyond day 40)^2
 ])
 ```
 
-`pj.constraint_costs(core, picks)` keys the second pick `makespan_cost#2`. The domain
-`Score` keeps integer levels, so fractional weights round in `schedule.score`;
-`constraints.score()` reports the exact engine value. The CP-SAT reference takes integral
-offsets on every constraint (one term per global total).
+## How it searches
 
-## Search
+- **Start**: the allocations one after another, in the order given, each with the mode and delay that cost least. Small delays are tried first.
+- **Moves**: change a mode or delay (`moves.change_weight`, 0.75), swap two (`moves.swap_weight`, 0.25), ruin and recreate.
+- **`custom_moves.serial_schedule`** (on): changes the order of the schedule, or one or two modes, and places every allocation again, as early as its predecessors and the renewable resources allow. Projects that are late come first.
+- **`custom_moves.share`** (0.2): half of this share of the steps goes to that move. It costs more than a small move.
+- **`acceptance.late_acceptance_size`**: 0 is automatic, 16 x the number of allocations, between 400 and 3,200.
 
-The construction places the allocations one after another; late acceptance then works with
-the engine's change / swap moves on single values (a mode and a delay), its
-ruin-and-recreate kicks, and one move of the domain, `SerialScheduleMove`
-(`custom_moves.serial_schedule`, in `optimaru/project_job_scheduling/cpp/pjs/move/custom/moves.hpp`).
-Its placement is a free decoder, `serialSchedule` with `justifyRight`, `earliestDelay`,
-`latestStart` and `occupy`, in `optimaru/project_job_scheduling/cpp/pjs/move/custom/serial_schedule.hpp`,
-so a move of a build's own can turn an order into a schedule the same way
-(`serialScheduleInOrder` places the allocations in the order of a precedence-feasible list,
-such as an activity list, without the heap of ready allocations).
+Keep the serial schedule move on: small moves alone rarely improve a tight schedule, because one longer delay shifts every successor. With it, the makespans of 20 generated instances (30 to 120 activities) added up to 21% less after 30 s: 4,044 instead of 5,138 (2026-11-12). Two limits:
 
-A delay counts from the end of an allocation's predecessors, so one changed delay shifts
-every successor. In a schedule whose allocations already start as early as they can, almost
-no single change keeps the resources within capacity and ends earlier, and a search with
-the built-in moves alone stalls some percent above what the instance allows.
-`SerialScheduleMove` works on the order of the schedule instead (the serial schedule
-generation scheme of resource-constrained project scheduling): it reads the start dates,
-changes the order they give, and places every allocation again in that order, each as early
-as its predecessors and the renewable resources allow. One move makes one of these changes:
-
-- one allocation moves next to another, or the two trade places: mostly a few places
-  apart, now and then anywhere in the order;
-- a few neighbours in the order trade places at random;
-- a group moves by a number of days: an allocation with everything before it, or after it,
-  in the precedence graph, or a whole project;
-- one allocation switches its execution mode, half the time together with a second one of
-  its project (where a non-renewable resource is at its capacity, one mode can take more of
-  it only when another gives some back);
-- none: the allocations are pushed to the right, as late as their successors allow, and
-  placed again in the order of those starts (a forward-backward pass).
-
-With several projects, the ones that end after their critical path come first in the
-order, and half the moves pick an allocation of such a project: `project_delay_cost` is
-scored above `makespan_cost`, and a project that is not late loses nothing by waiting for
-one that is.
-
-A rebuilt schedule is within every renewable capacity, with two exceptions: a delay that
-reaches the end of `delay_range_size` (an allocation that fits nowhere before it waits there; a
-range shorter than the schedule needs takes much of the move's effect away), and a pinned allocation, which keeps its delay and
-takes its resources where that puts it. Non-renewable capacities depend on the modes alone
-and are left to the score. The move makes a few passes over the schedule where a built-in
-move changes one value, so it has a small share of the steps: half of `custom_moves.share`
-(0.2), the other half staying with change and swap.
-`custom_moves.serial_schedule = False` leaves the search to change and swap alone.
-
-Measured on one thread (2026-11-12), the move off and on:
-
-| Instances | off | on |
-| --- | --- | --- |
-| RG30 Pat1–Pat5, makespan after 30 s (OR-Tools CP-SAT on 8 workers: 62 / 74 / 56 / 73 / 71) | 66 / 82 / 59 / 76 / 75 | 63 / 75 / 55 / 73 / 72 |
-| the 20 generated instances of that shape, 30 to 120 activities, after 30 s (OR-Tools CP-SAT: 4,220 in sum) | makespans add up to 5,138 | 4,044 (21% less): shorter on all 20, and shorter than CP-SAT's on 13 |
-| the 20 instances of the comparison ladder, after 30 s | | better on 9, the same on 11 |
-| the 300-job instance of the ladder after 20,000 steps (a second or less), three seeds: project delay | 6,476 to 7,108 days | 15 to 31 days |
-| from a given plan, 100,000 steps: three sizes of the ladder, a rough plan and a solved plan with a fifth of its allocations taken out, 12 seeds each | | better on 56 of the 72, the same on 15, worse on 1 |
-
-The tables of [`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling)
-have the 30 s runs instance by instance, beside CP-SAT's.
-
+- A `delay_range_size` shorter than the schedule needs takes away much of its effect. A job that fits nowhere gets the longest delay, over capacity.
+- It leaves the non-renewable resources to the score.
 
 ## Enterprise constraints
 
-These 4 constraints belong to the optimaru Enterprise edition. They are declared in `optimaru.project_job_scheduling.constraints` (`enterprise_constraints()` lists them), so code can name them, check their parameters and send them to the optimaru API like any other pick, but this engine does not score them: a local solve, `constraint_costs()` or `score()` with one of them raises `optimaru.EnterpriseOnlyError`. Solved on the API by an account with the Enterprise edition, they take the same five knobs as every constraint; the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
+These 4 constraints belong to the optimaru Enterprise edition, which the optimaru API runs. This engine declares them but does not score them: a local solve, `constraint_costs()` or `score()` with one raises `optimaru.EnterpriseOnlyError`. They take the same five knobs as every constraint, and the level below is the one they get with `level=None`. Indices in their parameters are positions in the problem's lists. See [Enterprise constraints](../README.md#enterprise-constraints).
 
 | Constraint | Default level | Parameters | What one unit of cost is |
 | --- | --- | --- | --- |
@@ -166,42 +97,35 @@ These 4 constraints belong to the optimaru Enterprise edition. They are declared
 
 ## Starting from an existing solution
 
-`with_initial_solution(problem, solution)` returns a copy of `problem` whose search starts from `solution`, which is the model a solve returned or that model as a JSON dict:
+`with_initial_solution(problem, solution)` starts the search from a solved model or its JSON ([the shared contract](../README.md#starting-from-an-existing-solution)). Allocations are matched by id, and one the solution leaves out is placed by the start. Pinned allocations keep the value they have on `problem`.
 
 ```python
-solved = pj.solve(schedule, time_limit_seconds=5.0, random_seed=42)
-seeded = pj.with_initial_solution(schedule, solved.model_dump(mode="json"))
-result = pj.solve(seeded, time_limit_seconds=5.0, random_seed=43)
-print(result.score_hard, result.score_medium, result.score_soft)
+again = pj.solve(pj.with_initial_solution(schedule, result), time_limit_seconds=5.0)
 ```
 
-Allocations are matched by id. An allocation the solution leaves out is placed by the construction heuristic, and a complete solution is exactly where the search starts. Pinned allocations, which always include SOURCE and SINK, keep their value on `problem`, whatever the solution says. `ValueError` is raised for an unknown id, for a mode that is not one of the job's, for a delay without a mode and for a delay outside the delay range, before anything reaches the engine, which does not range-check.
-
-`recommend_placements` scores an allocation (by id) at each (execution mode, delay) and ranks the best; `explain_placements` breaks the solution's score down by placement and by constraint. Both are local and read-only: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
+`recommend_placements` scores an allocation at each mode and delay, and `explain_placements` breaks a score down by allocation: [Recommend and explain placements](../README.md#recommend-and-explain-placements).
 
 ## Extending
 
-Engine contracts and code skeletons: [docs/extending.md](../../extending.md).
-The solution has the **assignment** shape; the domain solver that configures the
-engine is `optimaru/project_job_scheduling/cpp/pjs/solver.hpp` + `optimaru/project_job_scheduling/cpp/pjs/solver.cpp`.
+[Adding a constraint, step by step](extending.md) takes one new constraint through this use case's files. [Extending a use case](../../extending.md) has the contracts for moves, ruins and construction. The files are under `optimaru/project_job_scheduling/cpp/pjs/`:
 
-**Adding a move.** The engine already mixes change / swap moves
-(weights in `Solver::Config`), and the use case adds one move of its own, `SerialScheduleMove`
-([Search](#search)). A new move is a
-`optimaru::MoveOperator<…>` registered with `engine.add_move_operator(...)` next
-to the engine construction in `optimaru/project_job_scheduling/cpp/pjs/solver.cpp`, as
-`SerialScheduleMove` is; a ruin for LNS is a
-`RuinOperator` registered with `engine.add_ruin_operator(...)`.
+| File | What it holds |
+|---|---|
+| `model/domain.hpp` | the problem, its `optimaru::SolutionTraits` (**assignment** shape: one number per allocation for mode and delay) and the score levels |
+| `score/constraint/` | one component per constraint, and in `schedule_dates.hpp` the dates they share; `constraints.hpp` assembles the default set |
+| `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `move/custom/moves.hpp` | `SerialScheduleMove`, an example of a move |
+| `move/custom/serial_schedule.hpp` | `serialSchedule` and `serialScheduleInOrder`: turn an order of the allocations into a schedule. A move of your own can call them |
+| `solver.cpp` | the engine setup; register a move in `registerMoves()`. `engineConfig.construction.difficulty` orders the allocations for the start |
 
-**Changing the construction heuristic.** Entities are placed in index order (First Fit). Set
-`engineConfig.construction.difficulty` for First Fit
-Decreasing ordering, or pre-assign part of the solution in the domain
-solver's `solve` before the engine runs — the engine only fills what is still unassigned.
+Build and test:
 
-**Adding a hard or soft cost.** [Adding a constraint, step by step](extending.md) takes one new
-constraint through this use case's files in six steps: changed from Python, written as a
-component, tested, made cheaper per move, turned on by default and measured.
+```sh
+OPTIMARU_USE_CASES=project_job_scheduling uv sync && uv run pytest -q tests/project_job_scheduling
+cmake -B build -DOPTIMARU_USE_CASES=project_job_scheduling && cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
 
 ## Benchmark
 
-[`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling) compares this use case with OR-Tools CP-SAT on the same instances.
+[`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 6 and 14 were ties.
