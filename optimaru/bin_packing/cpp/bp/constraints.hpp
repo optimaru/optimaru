@@ -16,6 +16,7 @@
 #include "bp/score/constraint/color_conflict_cost.hpp"
 #include "bp/score/constraint/common.hpp"
 #include "bp/score/constraint/item_conflict_cost.hpp"
+#include "bp/score/constraint/load_balance_cost.hpp"
 #include "bp/score/constraint/used_bins_cost.hpp"
 
 namespace bp {
@@ -28,6 +29,7 @@ namespace bp {
 //   binCapacityCost     hard, weight 1
 //   colorConflictCost   hard, weight 1
 //   itemConflictCost    hard, weight 1
+//   loadBalanceCost     soft, weight 0   (opt-in)
 //   usedBinsCost        soft, weight 1   (global: the bin count)
 //
 // This assembly scores bit for bit like ScoreCalculator::score (both read
@@ -54,6 +56,7 @@ inline ConstraintAssembly defaultConstraints() {
     assembly.emplace<BinCapacityCost>();
     assembly.emplace<ColorConflictCost>();
     assembly.emplace<ItemConflictCost>();
+    assembly.emplace<LoadBalanceCost>();
     assembly.emplace<UsedBinsCost>();
     return assembly;
 }

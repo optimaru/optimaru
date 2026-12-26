@@ -8,7 +8,7 @@
 
 optimaru is an optimization engine in which every objective and every constraint is a plugin.
 It ships 24 ready-made models for routes, rosters, timetables, packings and production schedules,
-with 303 constraints between them, and each one is a separate piece: pick the ones your problem
+with 304 constraints between them, and each one is a separate piece: pick the ones your problem
 has, say how much each weighs and whether it is a hard rule or a preference, use one twice with
 different settings, or write a new one, in Python or C++, without touching the solver. You describe
 the problem in Python or JSON, and a metaheuristic search written in C++ returns a good plan within

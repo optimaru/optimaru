@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Bin packing can spread the weight evenly.** `LoadBalanceCost` charges each bin in use for the weight it is short of the
+  even share. It is off by default (weight 0): give it a weight in `constraints=` to use it.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.

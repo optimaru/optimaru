@@ -15,11 +15,13 @@ struct RawCosts {
     std::int64_t binCapacity = 0;    // binCapacityCost
     std::int64_t colorConflict = 0;  // colorConflictCost
     std::int64_t itemConflict = 0;   // itemConflictCost
+    std::int64_t loadBalance = 0;    // loadBalanceCost
     std::int64_t usedBins = 0;       // usedBinsCost
 
     bool operator==(const RawCosts& other) const {
         return binCapacity == other.binCapacity && colorConflict == other.colorConflict &&
-               itemConflict == other.itemConflict && usedBins == other.usedBins;
+               itemConflict == other.itemConflict && loadBalance == other.loadBalance &&
+               usedBins == other.usedBins;
     }
     bool operator!=(const RawCosts& other) const { return !(*this == other); }
 };
@@ -30,7 +32,7 @@ struct RawCosts {
 // against (in the tests), and the final score of a default solve.
 //
 // Constraints (Score), the default assembly of bp/constraints.hpp at
-// the components' kDefaultWeight (every one is 1):
+// the components' kDefaultWeight (1, but 0 for the opt-in loadBalanceCost):
 //   hard 1. binCapacityCost         -(load - capacity) per bin whose load
 //                                   exceeds the capacity
 //   hard 2. colorConflictCost       -(coloured items - distinct colours) per
@@ -39,12 +41,14 @@ struct RawCosts {
 //   hard 3. itemConflictCost        -1 per listed conflict pair whose two
 //                                   items share a bin
 //   soft 4. usedBinsCost            -1 per bin holding at least one item
+//   soft 5. loadBalanceCost         0 by default: only its raw total is computed
 // Unassigned items (bin == -1) contribute nothing.
 class ScoreCalculator {
 public:
     static Score score(BinPackingProblem& problem);
 
-    // The four raw totals score weighs (runs prepare first).
+    // The raw totals of the five constraints, the opt-in loadBalance included
+    // (runs prepare first).
     static RawCosts rawCosts(BinPackingProblem& problem);
 
     // Validates the facts and builds the derived lookups (colour classes,

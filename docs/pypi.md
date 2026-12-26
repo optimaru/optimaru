@@ -1,7 +1,7 @@
 # optimaru
 
 optimaru plans routes, schedules, timetables and packings. It is an optimization engine with 24
-ready-made Python models and 303 constraints. You pick the constraints, weigh them and say which are
+ready-made Python models and 304 constraints. You pick the constraints, weigh them and say which are
 hard rules and which are preferences; the search returns a good plan within the time you give it.
 
 ![Five truck routes from one depot through 50 customers in central Seoul, solved in 5 seconds](https://raw.githubusercontent.com/optimaru/optimaru/main/docs/assets/vehicle-routing-routes.png)

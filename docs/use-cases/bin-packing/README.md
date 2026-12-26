@@ -42,10 +42,11 @@ The solver decides one thing per item: `bin`, a position from 0. There are as ma
 | `bin_capacity_cost` | `BinCapacityCost` | hard | 1 | per bin: `max(0, load - bin_capacity)` |
 | `color_conflict_cost` | `ColorConflictCost` | hard | 1 | per bin: every item beyond the first of its colour (`sum over colours of max(0, n_c - 1)`) |
 | `item_conflict_cost` | `ItemConflictCost` | hard | 1 | per bin: the listed conflict pairs with both items in it |
+| `load_balance_cost` | `LoadBalanceCost` | soft | 0 (opt-in) | per bin in use: how far its load is below the even share, `max(0, share - load)`; the share is the total weight divided by the fewest bins that could hold it, rounded down |
 | `used_bins_cost` | `UsedBinsCost` | soft | 1 | one total: the number of bins holding at least one item |
 | `disruption_cost` | `DisruptionCost` | soft | 1 (needs a reference plan; in no default set) | per bin: items the reference plan packed there that are now in another bin or unpacked ([Replanning](../README.md#replanning-with-minimal-disruption)) |
 
-- All are on by default except `disruption_cost`. None is a reward.
+- All are on by default except `disruption_cost`, and `load_balance_cost` is in the default set at weight 0: it scores nothing until you give it a weight. None is a reward.
 - Each can be `level="hard"` or `level="soft"`. There is no medium level: `level="medium"` raises `ValueError`.
 
 Weights, levels, `exponent`, `offset`, `clip` and picking a constraint twice work as in every use case: [Constraints: names and knobs](../README.md#constraints-names-and-knobs). They shape the cost of each bin, and the bin count for `used_bins_cost`. With `clip=False` and an offset, an empty bin counts too.
