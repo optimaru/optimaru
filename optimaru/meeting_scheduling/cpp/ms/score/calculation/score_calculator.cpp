@@ -10,6 +10,7 @@
 
 #include "ms/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace ms {
 
@@ -36,6 +37,9 @@ void ScoreCalculator::prepare(MeetingSchedule& schedule) {
     optimaru::require_unique_ids(schedule.rooms, "room");
     optimaru::require_unique_ids(schedule.meetings, "meeting");
     optimaru::require_unique_ids(schedule.meetingAssignments, "meeting assignment");
+    optimaru::require_values_in_range(schedule.meetingAssignments, &MeetingAssignment::grainRoom,
+                                      schedule.grainRoomCount(), "meeting assignment",
+                                      "grain_room");
 
     const int personCount = static_cast<int>(schedule.people.size());
     const int meetingCount = static_cast<int>(schedule.meetings.size());

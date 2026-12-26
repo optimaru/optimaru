@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace st {
 
@@ -14,6 +15,8 @@ void ScoreCalculator::prepare(Timetable& table) {
 
     // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(table.lessons, "lesson");
+    optimaru::require_values_in_range(table.lessons, &Lesson::slotRoom, table.slotRoomCount(),
+                                      "lesson", "slot_room");
 
     // Intern teachers, groups and (group, subject) pairs into dense ids so the
     // scoring loops index flat count arrays instead of hashing strings.

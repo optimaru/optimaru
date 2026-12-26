@@ -23,7 +23,7 @@ for a, v in zip(result.meeting_assignments, result.assignment()):
 - **hard** = `-(hard cost)`. 0 means every hard rule holds.
 - **soft** = `-(1,000,000 x medium cost + soft cost)`.
 
-Meeting models check that every `grain_room` is in range. The engine object does not: a value out of range in `set_assignment` can crash the process.
+A `grain_room` out of range raises `ValueError`: in a model when you build it, in the engine object when you score or solve it.
 
 ## Choose and weigh constraints
 

@@ -8,6 +8,7 @@
 
 #include "fcs/constraints.hpp"
 #include "optimaru/utils/unique_ids.hpp"
+#include "optimaru/utils/value_range.hpp"
 
 namespace fcs {
 
@@ -50,6 +51,9 @@ void ScoreCalculator::prepare(FlightCrewSchedule& schedule) {
     // Results are read by id, so every id names one thing.
     optimaru::require_unique_ids(schedule.employees, "employee");
     optimaru::require_unique_ids(schedule.flightAssignments, "flight assignment");
+    optimaru::require_values_in_range(schedule.flightAssignments, &FlightAssignment::employee,
+                                      static_cast<int>(schedule.employees.size()),
+                                      "flight assignment", "employee");
 
     // A flight that arrives before it departs has no interval to overlap and no
     // day to be unavailable on: every check on it would pass silently.

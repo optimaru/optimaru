@@ -671,6 +671,8 @@ core/optimaru/
 │   ├── random.hpp                random_index, and seeded draws that match on
 │   │                             every standard library
 │   ├── unique_ids.hpp            require_unique_ids: an input check for results read by id
+│   ├── value_range.hpp           require_value_in_range: an input check for -1 or a position
+│   │                             below the value count
 │   └── worker_threads.hpp        thread start-up / shutdown for parallel pools
 ├── python/                       pybind11 helpers: constraint specs ->
 │                                 ConstraintAssembly, constraint_info(),
