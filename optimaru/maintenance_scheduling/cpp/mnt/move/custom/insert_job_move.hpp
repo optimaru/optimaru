@@ -27,8 +27,8 @@ struct DateWindows {
 // jobs in its way: those that start on that date or after it go later, those
 // that started before it go earlier, each just as far as it has to and the next one in
 // turn. The crew stays free of conflicts; what the pushed jobs pay for their
-// new dates is for the score to say. A push past the calendar's end, or into
-// a pinned job, is no move.
+// new dates is for the score to say. A push to a start outside the calendar,
+// or into a pinned job, is no move.
 //
 // Cost per move: the cells of one crew over the days that change hands.
 class InsertJobMove final : public optimaru::BatchMove<MaintenanceSchedule> {

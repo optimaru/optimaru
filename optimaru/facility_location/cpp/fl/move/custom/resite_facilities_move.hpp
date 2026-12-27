@@ -32,7 +32,7 @@ namespace fl {
 //      acceptor judges a set of sites by a good assignment and not by a first one.
 // A consumer that finds no room = no move.
 //
-// Cost per move: two O(consumers) passes, `reach` consumers looked at for each
+// Cost per move: a few O(consumers) passes, `reach` consumers looked at for each
 // facility that takes, and at most kSettleLimit improvements in the settle step.
 class ResiteFacilitiesMove final : public optimaru::BatchMove<FacilityLocationProblem> {
 public:
