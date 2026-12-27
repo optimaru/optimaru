@@ -195,7 +195,7 @@ measured on 2026-12-27 (optimaru 0.22.0, OR-Tools 9.15 with its recommended rout
 | Dataset | Instances | optimaru | OR-Tools |
 | --- | ---: | ---: | ---: |
 | [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | **1.42%** | 6.22% |
-| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | **0.19%** | 0.50% |
+| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | **0.19%** | 0.49% |
 | [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | **0.70%** | 1.80% |
 | [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | **4.66%** | 13.41% |
 

@@ -188,9 +188,9 @@ done
 | lr1 | 12 | 0.19% | 0.19% |
 | lr2 | 11 | 0.10% | -0.30% |
 | lrc1 | 8 | -0.06% | -0.06% |
-| lrc2 | 8 | -0.00% | -0.00% |
+| lrc2 | 8 | 0.00% | 0.00% |
 
-Between budgets, same seed: from 10 s to 60 s 1 instances ended better and 0 worse.
+Between budgets, same seed: from 10 s to 60 s 1 instance ended better and 0 worse.
 
 Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->

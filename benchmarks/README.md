@@ -242,8 +242,8 @@ to the efficiency cores (`taskpolicy -b` on macOS) and the solvers at normal pri
 session measured the Enterprise edition too, on threads of its own beside these runs. The
 generated comparisons ran first, the engine's runs in four single-threaded lanes; then one CP-SAT
 job at a time (8 workers) beside the CVRPLIB Set X, Set A and engine-only Li & Lim runs (one
-thread); then Gehring & Homberger and Solomon with four runs side by side (`--jobs 4`); and last,
-with nothing of the session beside them, the time budgets above. Each phase
+thread); then Gehring & Homberger and Solomon with four runs side by side (`--jobs 4`); and last
+of the planned runs, with nothing of the session beside them, the time budgets above. Each phase
 started only once the one-minute load average had stayed under 6 for five minutes, and the
 machine did not sleep. While the solvers ran the load had a median of 12 to 13 in the first three
 phases and 6 in the Solomon runs (16 cores).

@@ -48,7 +48,7 @@ its budget starts once its model is built, and the time the runner reports
 for it includes building the model.
 
 CP-SAT's 30 s result on these instances moves from run to run, both ways: at 40 requests
-on seed 0 the table of 2026-11-12 had 14 vehicles / 3,229.4, the one of 2026-11-24 left
+on instance seed 0 the table of 2026-11-12 had 14 vehicles / 3,229.4, the one of 2026-11-24 left
 stops unserved, and the one below serves every request (`0hard/-3346.3soft`). Read a CP-SAT
 row here as one draw.
 
