@@ -1,6 +1,7 @@
 #include "fab/score/calculation/evaluator.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "fab/constraints.hpp"
 
@@ -50,7 +51,10 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     pending_.clear();
     isPending_.assign(n, 0);
     decodeFrom_ = 0;  // decoded lazily: a complete seed never is
-    decodedSteps_ = 0;
+    changed_.clear();
+    changedFrom_.clear();
+    lastChanged_.clear();
+    movedRows_.clear();
 
     // Nothing placed yet: every unit is dirty against all-zero caches.
     place_.assign(n, ScorePlacement{});
@@ -95,8 +99,6 @@ void ScheduleEvaluator::reset(const SemiconductorSchedule& schedule) {
     for (std::size_t g = 0; g < schedule.groupNames.size(); ++g)
         markOnce(dirtyGroup_, dirtyGroups_, static_cast<int>(g));
     dirtyMakespan_ = true;
-
-    touchedMark_.assign(n, 0);
 }
 
 void ScheduleEvaluator::markChanged(int row) {
@@ -120,6 +122,8 @@ void ScheduleEvaluator::applyPending() {
             // Steps before this row's readyStep (in the last decode) never
             // read it, so they stand.
             decodeFrom_ = std::min(decodeFrom_, decoder_.readyStep(row));
+            changed_.push_back(row);
+            changedFrom_.push_back(decodedValue_[static_cast<std::size_t>(row)]);
             decodedValue_[static_cast<std::size_t>(row)] = value;
             option_[static_cast<std::size_t>(row)] = schedule.optionIndexOf(row, value);
             rank_[static_cast<std::size_t>(row)] = value < 0 ? 0 : schedule.rankOf(value);
@@ -128,7 +132,33 @@ void ScheduleEvaluator::applyPending() {
     pending_.clear();
 }
 
+// A search takes most of its moves back, and the next move is then one change
+// to the schedule before the last decode, which the decoder can still bring
+// back without deciding it again.
+void ScheduleEvaluator::restoreRejected() {
+    // A row the last decode never reached can have changed since without a new
+    // one, but the decode before may have read it.
+    if (lastChanged_.empty() || !changed_.empty() || decodeFrom_ != Decoder::kNever) return;
+    const SemiconductorSchedule& schedule = *schedule_;
+    for (int row : lastChanged_) {
+        const std::size_t r = static_cast<std::size_t>(row);
+        if (schedule.rows[r].value == decodedValue_[r]) return;  // kept
+    }
+    noteMoved(lastFirst_, lastEnd_);
+    decoder_.restore();
+    noteMoved(lastFirst_, lastEnd_);
+    for (std::size_t i = lastChanged_.size(); i-- > 0;) {
+        const std::size_t r = static_cast<std::size_t>(lastChanged_[i]);
+        const int value = lastChangedFrom_[i];
+        decodedValue_[r] = value;
+        option_[r] = schedule.optionIndexOf(lastChanged_[i], value);
+        rank_[r] = value < 0 ? 0 : schedule.rankOf(value);
+    }
+    lastChanged_.clear();
+}
+
 const RawTotals& ScheduleEvaluator::refresh() {
+    restoreRejected();
     applyPending();
     if (schedule_->seedComplete && seedMismatches_ == 0) {
         current_ = &seedTotals_;
@@ -137,6 +167,8 @@ const RawTotals& ScheduleEvaluator::refresh() {
             redecode(decodeFrom_);
             decodeFrom_ = Decoder::kNever;
         }
+        for (int row : movedRows_) updatePlacement(row);
+        movedRows_.clear();
         recost();
         current_ = &totals_;
     }
@@ -144,21 +176,31 @@ const RawTotals& ScheduleEvaluator::refresh() {
 }
 
 void ScheduleEvaluator::redecode(int fromStep) {
+    const bool first = decoder_.stepCount() == 0;
     const int step = std::min(fromStep, decoder_.stepCount());
-    const int first = decoder_.outputStartOf(step);
-    touched_.clear();
-    const std::vector<int>& output = decoder_.output();
-    for (std::size_t i = static_cast<std::size_t>(first); i < output.size(); ++i)
-        markOnce(touchedMark_, touched_, output[i]);
-    decoder_.truncate(step);
-    decoder_.run(option_.data(), rank_.data());
-    decodedSteps_ += decoder_.stepCount() - step;
-    for (std::size_t i = static_cast<std::size_t>(first); i < decoder_.output().size(); ++i)
-        markOnce(touchedMark_, touched_, decoder_.output()[i]);
-    for (int row : touched_) {
-        touchedMark_[static_cast<std::size_t>(row)] = 0;
-        updatePlacement(row);
+    lastFirst_ = decoder_.outputStartOf(step);
+    const std::size_t noted = movedRows_.size();
+    noteMoved(lastFirst_, Decoder::kNever);
+    lastEnd_ = decoder_.redecode(step, changed_, option_.data(), rank_.data());
+    if (lastEnd_ < static_cast<int>(decoder_.output().size())) {
+        // The same rows as before up to the reused rest, which did not move.
+        movedRows_.resize(noted);
+    } else {
+        lastEnd_ = Decoder::kNever;
     }
+    noteMoved(lastFirst_, lastEnd_);
+    if (first) changed_.clear();  // there is no decode to go back to
+    std::swap(changed_, lastChanged_);
+    std::swap(changedFrom_, lastChangedFrom_);
+    changed_.clear();
+    changedFrom_.clear();
+}
+
+void ScheduleEvaluator::noteMoved(int first, int end) {
+    const std::vector<int>& output = decoder_.output();
+    const int last = std::min(end, static_cast<int>(output.size()));
+    if (first < last)
+        movedRows_.insert(movedRows_.end(), output.begin() + first, output.begin() + last);
 }
 
 void ScheduleEvaluator::updatePlacement(int row) {
@@ -237,7 +279,7 @@ void ScheduleEvaluator::recost() {
     }
     dirtyRows_.clear();
 
-    std::vector<const ScorePlacement*> route;
+    PlacementList& route = scratch_;
     for (int lot : dirtyLots_) {
         dirtyLot_[static_cast<std::size_t>(lot)] = 0;
         const Lot& l = schedule.lots[static_cast<std::size_t>(lot)];

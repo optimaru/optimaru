@@ -79,6 +79,10 @@ public:
         bool smart_class_swap_moves = true;
         int smart_class_swap_candidates = 8;
 
+        // KempeChainMove (move/custom/kempe_chain.hpp): two slots trade a chain
+        // of lessons that share a class or a teacher.
+        bool kempe_chain_moves = true;
+
         // Best-of-k width of the re-assign move (partial solving only; see
         // ReassignMove). Wider than the swap operator's k on purpose: putting
         // a lesson back into a packed timetable needs a slot that collides

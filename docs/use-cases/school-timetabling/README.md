@@ -147,7 +147,7 @@ These 30 constraints belong to the optimaru Enterprise edition. `enterprise_cons
 ## How it searches
 
 - **Start**: lessons are placed one by one, the hardest first: blocks, lessons with many teachers or a special room, and lessons with few allowed slots.
-- **Moves**: give a lesson another allowed slot, swap two lessons, and ruin and recreate. A smart swap tries several lessons of one class and takes the best.
+- **Moves**: give a lesson another allowed slot, swap two lessons, and ruin and recreate. A smart swap tries several lessons of one class and takes the best. A [Kempe chain](../../extending.md#a-kempe-chain-move) lets two slots trade the lessons that share a class or a teacher.
 - **Guided**: while a hard rule is broken, most moves start from a lesson behind it.
 - **Partial timetabling** adds two moves: take a lesson out, and put one back.
 
@@ -157,6 +157,7 @@ These 30 constraints belong to the optimaru Enterprise edition. `enterprise_cons
 | `selection.hot_lesson_probability` | 0.7 | how often a move starts from a lesson that breaks a hard rule |
 | `selection.same_class_nearby_probability` | 0.5 | how often a swap partner is of the same class |
 | `custom_moves.smart_class_swap`, `custom_moves.smart_class_swap_candidates` | `True`, 8 | the smart swap, and how many partners it tries |
+| `custom_moves.kempe_chain` | `True` | the trade between two slots |
 | `custom_moves.reassign_candidates` | 32 | how many slots the "put back" move tries |
 
 The search cannot prove anything: `FEASIBLE` means that no hard rule is broken, `INFEASIBLE` that some still were at the end. `best_objective_bound` is always null.
@@ -192,7 +193,7 @@ To replan with few changes, start from the old timetable **and** pick `Disruptio
 | `score/constraint/` | one component per constraint; `canonical_constraints.hpp` assembles the default set |
 | `score/constraint/occupancy.hpp` | what classes, teachers and rooms are busy with, shared by the constraints |
 | `score/calculation/canonical_score_calculator.cpp` | the full recompute, the reference the components are checked against |
-| `move/custom/` | `SmartClassSwapMove`, `ReassignMove`, `UnassignMove`: each an `optimaru::BatchMove<Timetable>` that only proposes changes |
+| `move/custom/` | `SmartClassSwapMove`, `ReassignMove`, `UnassignMove`: each an `optimaru::BatchMove<Timetable>` that only proposes changes; `kempe_chain.hpp`: which lessons clash, for the Kempe chain |
 | `canonical_solver.cpp` | the engine setup and the order of the start (`construction.difficulty`); register a move of your own in `registerMoves` |
 | `model/domain.hpp`, `solver.hpp`, `constraints.hpp` | the quickstart model |
 

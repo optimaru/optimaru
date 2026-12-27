@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -103,6 +104,14 @@ inline std::int64_t emit(std::vector<std::int64_t>* items, std::int64_t value) {
 // each end; between consecutive event times, max(0, active - capacity) times
 // the gap.
 inline std::int64_t overloadArea(const PlacementList& placements, int capacity) {
+    // Most lists are in order with no two items at once: nothing to sweep.
+    bool apart = capacity >= 1;
+    Time latest = std::numeric_limits<Time>::min();
+    for (std::size_t i = 0; apart && i < placements.size(); ++i) {
+        apart = placements[i]->start >= latest && placements[i]->end >= placements[i]->start;
+        latest = placements[i]->end;
+    }
+    if (apart) return 0;
     std::vector<std::pair<Time, int>> events;
     events.reserve(placements.size() * 2);
     for (const ScorePlacement* p : placements) {

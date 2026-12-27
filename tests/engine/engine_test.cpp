@@ -293,6 +293,69 @@ void testHistoryGrowth(const Score& separableOptimum) {
     check(!threw, "history growth passes ScoreChecks::Full");
 }
 
+// StallWatch on its own: a run is judged by its own best, and how long it is
+// given.
+void testStallWatch() {
+    std::printf("== stalled: a run judged by its own best ==\n");
+    constexpr std::int64_t kTrigger = 10;
+    optimaru::StallWatch zero(0, 0, Score{0, 0.0});
+    zero.on_kick();
+    check(!zero.stalled(0), "a trigger of 0 still leaves steps between two kicks");
+    optimaru::StallWatch never(std::numeric_limits<std::int64_t>::max(), 100, Score{0, 0.0});
+    for (int i = 0; i < 5; ++i) never.on_kick();
+    check(!never.stalled(0), "the largest trigger: never");
+    const auto at = [](double soft) { return Score{0, soft}; };
+    const auto idleSteps = [](optimaru::StallWatch& watch, const Score& score, int steps) {
+        for (int i = 0; i < steps; ++i) watch.on_step(score);
+    };
+    optimaru::StallWatch watch(kTrigger, 0, at(-100.0));
+    idleSteps(watch, at(-100.0), 9);
+    check(!watch.stalled(0), "nine idle steps of ten: not stalled");
+    idleSteps(watch, at(-100.0), 1);
+    check(watch.stalled(0) && !watch.stalled(11), "ten: stalled, unless a stage asks for more");
+
+    // A run that starts far below the best of the solve has time to climb: every
+    // best of its own puts the stall off.
+    watch.on_kick();  // the wait is 20 now
+    watch.start_run(at(-500.0));
+    idleSteps(watch, at(-500.0), 19);
+    watch.on_step(at(-400.0));
+    check(!watch.stalled(0), "a best of the run, still below the solve's: not stalled");
+    // It took 20 steps to come, so eight times that is what the run is given.
+    idleSteps(watch, at(-450.0), 159);
+    check(!watch.stalled(0), "159 steps after a gap of 20: not stalled");
+    idleSteps(watch, at(-450.0), 1);
+    check(watch.stalled(0), "160: stalled");
+
+    // The wait doubles with every kick up to kMaxWait triggers, and a new best
+    // of the solve sets it back.
+    optimaru::StallWatch waits(kTrigger, 0, at(0.0));
+    const auto waitOf = [&](optimaru::StallWatch& watched) {
+        watched.start_run(at(0.0));
+        int steps = 0;
+        while (!watched.stalled(0)) {
+            watched.on_step(at(0.0));
+            ++steps;
+        }
+        return steps;
+    };
+    const auto wait = [&] { return waitOf(waits); };
+    check(wait() == 10, "the first wait is the trigger");
+    waits.on_kick();
+    check(wait() == 20, "a kick doubles it");
+    for (int i = 0; i < 10; ++i) waits.on_kick();
+    check(wait() == kTrigger * optimaru::StallWatch::kMaxWait, "up to kMaxWait triggers");
+    optimaru::StallWatch large(kTrigger, 3, at(0.0));
+    for (int i = 0; i < 20; ++i) large.on_kick();
+    check(waitOf(large) == 3 * optimaru::StallWatch::kStepsPerItem,
+          "or kStepsPerItem steps an entity, when that is more");
+    waits.on_new_best();
+    check(wait() == 10, "a new best of the solve sets it back");
+    idleSteps(waits, at(0.0), 10);
+    waits.wait_again();
+    check(!waits.stalled(0), "wait_again: another wait, the same run");
+}
+
 // HistoryStages on its own: the lengths, when a stage is due, and the cap.
 // Times are fractions of the solve.
 void testHistoryStages() {
@@ -326,7 +389,6 @@ void testHistoryStages() {
         check(stages.on_converged(0.1, true), "no kicks: the second stage is due at convergence");
         stages.start_next(0.1);
         check(stages.history() == 800 && stages.min_patience() == 1600, "the history doubles");
-        check(stages.take_restart() && !stages.take_restart(), "a restart is reported once");
         check(stages.in_later_stage(), "from the first restart on the search is in a later stage");
         check(stages.on_converged(0.3, true), "a third stage fits (0.3 + 0.4 <= 1)");
         stages.start_next(0.3);
@@ -344,13 +406,13 @@ void testHistoryStages() {
         check(!warm.enabled(), "a new best after that does not bring them back");
     }
     {
-        // With kicks a stage waits until no new best has come for half as
-        // long as it would take.
+        // With kicks a stage waits until no new best has come for four times
+        // as long as it would take.
         optimaru::HistoryStages stages = stagesOf(400, 2.0);
-        stages.on_new_best(0.1);
-        check(!stages.on_converged(0.1, false), "kicks on: not due right after a new best");
-        check(!stages.on_converged(0.19, false) && stages.on_converged(0.25, false),
-              "due once the stall is half the next stage's cost (0.1 of 0.2)");
+        stages.on_new_best(0.05);
+        check(!stages.on_converged(0.05, false), "kicks on: not due right after a new best");
+        check(!stages.on_converged(0.44, false) && stages.on_converged(0.46, false),
+              "due once the stall is four times the next stage's cost (0.4 of 0.1)");
     }
     {
         // A factor close to 1 still lengthens a short history, and the cap
@@ -1798,6 +1860,41 @@ void testCustomMoveShareInLaterStages() {
     check(tenth > firstOnly && tenth < whole / 2, "a share of 0.1: drawn far less in later stages");
 }
 
+// Kicks on tours, half of them from the best tour: going back to it writes past
+// the hooks that keep the element index, so the index is built again. A stale one
+// would have the ruins and moves after it edit the wrong places.
+void testKicksOnTours() {
+    std::printf("== kicks on tours, from the current one and the best one ==\n");
+    bool threw = false, complete = true;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        TspSolution s = buildRandomTsp(1, 40);
+        const int cities = optimaru::SolutionTraits<TspSolution>::element_count(s);
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::minutes(10);
+        config.stop.step_limit = 20000;
+        config.perturbation.enabled = true;
+        config.perturbation.unimproved_step_trigger = 50;
+        config.run.score_checks = optimaru::ScoreChecks::Full;
+        config.run.seed = seed;
+        TspCalculator calculator;
+        try {
+            optimaru::Solver<TspSolution>(config).solve(s, calculator);
+        } catch (const optimaru::ScoreMismatchError&) {
+            threw = true;
+        }
+        std::vector<int> seen;
+        for (int l = 0; l < optimaru::SolutionTraits<TspSolution>::list_count(s); ++l) {
+            for (int i = 0; i < optimaru::SolutionTraits<TspSolution>::list_size(s, l); ++i)
+                seen.push_back(optimaru::SolutionTraits<TspSolution>::element_at(s, l, i));
+        }
+        std::sort(seen.begin(), seen.end());
+        complete = complete && static_cast<int>(seen.size()) == cities &&
+                   std::adjacent_find(seen.begin(), seen.end()) == seen.end();
+    }
+    check(!threw, "every score passes ScoreChecks::Full");
+    check(complete, "every city is on the tour once");
+}
+
 // The stages at work. With a history of one entry and no kicks, late
 // acceptance is a hill climber that stops at the first tour no single move
 // improves; nothing else in this configuration can leave it. The same search
@@ -1824,10 +1921,8 @@ void testHistoryGrowthOnRandomTsp() {
     std::printf("    history 1: tour = %.3f, growth 2: %.3f, growth 1.2: %.3f\n", fixed, doubled,
                 slow);
     check(doubled < fixed - 1e-9, "a doubled history per stage finds a shorter tour");
-    // By a margin, too. A search that waits out the gap across every restart
-    // (ema_best_gap fed with it) reaches fewer stages in these steps: it was
-    // 2.4% shorter than the fixed history here, and is 4.7% without that wait.
-    check(doubled < 0.97 * fixed, "and more than 3% shorter: a restart does not delay the next");
+    // By a margin, too: the stages follow each other soon enough.
+    check(doubled < 0.97 * fixed, "and more than 3% shorter");
     check(slow < fixed - 1e-9, "a factor of 1.2 still lengthens a one-entry history");
     check(solveWith(1.0) == fixed, "a factor of 1 is off: the same tour as without");
 
@@ -5486,6 +5581,7 @@ int main() {
     testScoresAgree();
     testFailingCustomMoveCostsNoSteps();
     testLnsEscapesLocalOptimum(optimum);
+    testStallWatch();
     testHistoryStages();
     testOperatorPools();
     testCustomRepair();
@@ -5503,6 +5599,7 @@ int main() {
     testCustomConstruction();
     testNearbyAndLnsOnRandomTsp();
     testNearbyListsOnALine();
+    testKicksOnTours();
     testHistoryGrowthOnRandomTsp();
     testClosingDescent();
     testCustomMoveShareInLaterStages();

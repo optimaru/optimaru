@@ -144,7 +144,9 @@ PYBIND11_MODULE(_core, m) {
             .def_readwrite("nearby_size", &Solver::Config::nearby_size)
             .def_readwrite("nearby_probability", &Solver::Config::nearby_probability)
             // Tournament size of the travel-guided entity selection (1 = uniform).
-            .def_readwrite("costliest_match_sample", &Solver::Config::costliest_match_sample);
+            .def_readwrite("costliest_match_sample", &Solver::Config::costliest_match_sample)
+            // KempeChainMove: two rounds trade a ring of matches (cpp/sls/move/custom/).
+            .def_readwrite("kempe_chain_moves", &Solver::Config::kempe_chain_moves);
 
     py::class_<Solver>(m, "Solver", py::module_local())
             .def(py::init<>())

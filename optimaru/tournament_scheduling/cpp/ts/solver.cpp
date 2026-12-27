@@ -451,6 +451,12 @@ void configureEngine(const Solver::Config& config, const TournamentSchedule& sch
     // (AcceptanceSettings::closing_descent). A length the caller set may be
     // the one that converges at the limit, which a descent would cut short.
     if (config.history_length == 0) engineConfig.acceptance.closing_descent = 0.1;
+    // Restart late acceptance with a doubled history when the search stalls
+    // (see AcceptanceSettings::history_growth). A schedule that TeamCountMove has
+    // brought to another number of teams starts out with uneven confrontations: a
+    // converged search never takes it, the start of a stage does. A solve that
+    // starts from a schedule the caller gave has no worse score to start over from.
+    if (optimaru::nothing_placed(schedule)) engineConfig.acceptance.history_growth = 2.0;
     engineConfig.moves.change_weight = config.change_weight;
     engineConfig.moves.swap_weight = config.swap_weight;
     engineConfig.strategies.descent_weight = config.descent_weight;

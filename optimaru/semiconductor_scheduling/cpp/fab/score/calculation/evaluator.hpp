@@ -45,12 +45,14 @@ public:
     const RawTotals& totals() { return current_ != nullptr ? *current_ : refresh(); }
 
     // Steps decoded since reset (diagnostics: the incremental saving).
-    std::int64_t decodedSteps() const { return decodedSteps_; }
+    std::int64_t decodedSteps() const { return decoder_.decidedSteps(); }
 
 private:
     const RawTotals& refresh();
     void applyPending();
+    void restoreRejected();
     void redecode(int fromStep);
+    void noteMoved(int first, int end);
     void updatePlacement(int row);
     void markRowDirty(int row);
     void markMachineDirty(int machine);
@@ -68,11 +70,15 @@ private:
     std::vector<std::int64_t> rank_;
     std::vector<int> decodedValue_;  // the value option_/rank_ hold per row
     int decodeFrom_ = Decoder::kNever;
+    // The rows whose value changed since the last decode, with the value each
+    // had; and those of the last decode, for restoreRejected().
+    std::vector<int> changed_, changedFrom_;
+    std::vector<int> lastChanged_, lastChangedFrom_;
+    int lastFirst_ = 0, lastEnd_ = 0;  // the output range the last decode decided
     std::vector<int> pending_;
     std::vector<char> isPending_;
     std::vector<char> matchesSeed_;
     int seedMismatches_ = 0;
-    std::int64_t decodedSteps_ = 0;
     // The totals of the values as last marked (data mode: of `assignments`),
     // until the next markChanged() or reset(): the twenty components each ask
     // once per score, and only the first call decodes and re-costs.
@@ -110,8 +116,7 @@ private:
     bool dirtyMakespan_ = false;
 
     // scratch
-    std::vector<int> touched_;
-    std::vector<char> touchedMark_;
+    std::vector<int> movedRows_;  // rows whose placement may have changed since recost()
     PlacementList scratch_;
 };
 

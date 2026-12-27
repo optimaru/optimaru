@@ -123,7 +123,7 @@ solution = op.solve(request, time_limit_seconds=2, constraints=[
 - **Start**: each item goes where it adds the least cost, one after the other. An initial solution is kept, and only the rest is placed.
 - **Moves**: relocate an item, swap two, reverse a stretch (2-opt), move a short segment (Or-opt), swap the tails of two routes, and `OrderConsolidateMove`. Half of the partners are drawn from the 24 nearest items.
 - **`OrderConsolidateMove`** (`custom_moves.order_consolidate`, on by default) gathers a split order onto one trolley, and moves or swaps whole orders once none is split. It needs at least one of the four default constraints in your picks.
-- **When it stalls**: after 50,000 steps without a new best (`perturbation.unimproved_steps`), a large part of the plan is taken out and placed again.
+- **When it stalls**: after 50,000 steps without progress (`perturbation.unimproved_steps`; the wait doubles from one time to the next, [up to a limit](../../how-it-solves.md#4-search-stalled)), a large part of the plan is taken out and placed again.
 
 ## Enterprise constraints
 

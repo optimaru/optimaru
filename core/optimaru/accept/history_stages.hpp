@@ -28,6 +28,11 @@ public:
     // without end. At the cap a stage restarts with the same length, an
     // independent run of the search.
     static constexpr std::size_t kMaxHistory = std::size_t{1} << 20;
+    // How many times as long as the next stage would take the kicks go without
+    // a new best before that stage starts. On a small instance the kicks
+    // find what a stage does not, on a large one it is the other way round,
+    // and there the first stage takes most of the solve anyway.
+    static constexpr double kKicksFirst = 4.0;
 
     HistoryStages(const Settings& config, bool custom_acceptor, const Score& start_score,
                   double now)
@@ -74,7 +79,7 @@ public:
         in_stage_ = false;
         const double next_cost =
                 stage_cost_ * static_cast<double>(next_history()) / static_cast<double>(history_);
-        const bool stalled = no_kicks || now - last_best_ >= 0.5 * next_cost;
+        const bool stalled = no_kicks || now - last_best_ >= kKicksFirst * next_cost;
         return stalled && now + next_cost <= 1.0;
     }
 
@@ -82,7 +87,6 @@ public:
         history_ = next_history();
         stage_start_ = now;
         in_stage_ = true;
-        restarted_ = true;
         later_stage_ = true;
         return acceptor(start_score_);
     }
@@ -94,18 +98,6 @@ public:
     void on_new_best(double now) {
         last_best_ = now;
         found_best_ = true;
-    }
-
-    // Whether a stage has started since the last call (true once per stage):
-    // the first new best after a restart is that far from the one before
-    // because of the restart. The step loop asks at a new best, so the flag
-    // stays set until the next one, however many stages or kicks come in
-    // between. A kick is not a restart: kicks are part of the rhythm of
-    // stalls and new bests that the average is there to follow.
-    bool take_restart() {
-        const bool restarted = restarted_;
-        restarted_ = false;
-        return restarted;
     }
 
 private:
@@ -127,7 +119,6 @@ private:
     double stage_cost_ = -1.0;
     double last_best_;
     bool in_stage_ = false;
-    bool restarted_ = false;
     bool later_stage_ = false;  // a stage has started since the search began
     bool found_best_ = false;   // a solution better than the start's
 };

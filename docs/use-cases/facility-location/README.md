@@ -73,11 +73,12 @@ fl.solve(problem, time_limit_seconds=1.0, constraints=[
 |---|---|---|
 | `custom_moves.close_facility` | on | empties one facility: its consumers go to the nearest ones with room, or all to one other site |
 | `custom_moves.swap_facility` | on | opens a closed facility and closes the one that serves its surroundings |
+| `custom_moves.resite_facility` | on | opens and closes up to two facilities each around one consumer, then settles who goes where |
 | `custom_moves.open_facility` | off | opens a closed facility and closes none |
 
-- **Turn `open_facility` on** when you start from an existing solution that needs one more facility: no other move opens one without closing another. From nothing it made the result worse (mean cost 3.18 against 3.12 million; 50 facilities, 200 consumers).
-- `custom_moves.close_facility_keep` (8) is how many near facilities the first two moves look at; 0 turns both off.
-- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages). From the first restart on, these moves get a tenth of their share of steps (`custom_moves.share`).
+- `custom_moves.close_facility_keep` (8) is how many near facilities the first three moves look at for a consumer that has to leave; 0 turns them off.
+- `custom_moves.share` (1) is the share of the steps these moves divide with the small ones.
+- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 

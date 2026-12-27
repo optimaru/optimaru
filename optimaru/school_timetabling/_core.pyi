@@ -690,6 +690,9 @@ class canon:
             smart_class_swap: bool
             """Best-of-k same-class swap custom move (k evaluations, soft phase only)."""
             smart_class_swap_candidates: int
+            kempe_chain: bool
+            """Enable KempeChainMove: two slots trade a chain of lessons that share a class or a teacher, so
+            that nobody is in two places."""
             reassign_candidates: int
             """Placements tried when putting an unassigned lesson back (partial timetabling only).
 
