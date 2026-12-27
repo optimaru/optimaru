@@ -75,7 +75,8 @@ ba.solve(plan, constraints=[
 ## How it searches
 
 - **Start**: the stays in their order, each on its best bed.
-- **Moves**: put a stay in another bed or in none (`moves.change_weight`, 0.75), swap the beds of two stays (`moves.swap_weight`, 0.25), now and then a descent over all beds, and ruin and recreate. There is no move of its own.
+- **Moves**: put a stay in another bed or in none (`moves.change_weight`, 0.75), swap the beds of two stays (`moves.swap_weight`, 0.25), now and then a descent over all beds, ruin and recreate, and a [Kempe chain](../../extending.md#a-kempe-chain-move).
+- **The Kempe chain** (`custom_moves.kempe_chain`, on by default) lets two beds trade the stays that share nights, so neither is booked twice.
 - **Nearby stays**: `selection.nearby_probability` (0.4) of the swaps pick a partner among the `selection.nearby_size` (20) stays with the most similar dates.
 - **`acceptance.late_acceptance_size`**: 0 is automatic, 8 x the number of stays, between 8,000 and 12,000. The search runs [in stages](../README.md#late-acceptance-in-stages).
 
@@ -98,6 +99,7 @@ again = ba.solve(ba.with_initial_solution(plan, result), time_limit_seconds=5.0)
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: a stay's value is a bed index, `bed_count()` = no bed, -1 = undecided), and `kMediumFold` |
 | `score/constraint/` | one component per constraint, and in `common.hpp` the counts per night they share; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `move/custom/kempe_chain.hpp` | who clashes with whom, for the Kempe chain |
 | `solver.cpp` | the engine setup; register a move or a ruin of your own on the engine there. `engineConfig.construction.difficulty` orders the stays for the start |
 
 Build and test:

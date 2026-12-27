@@ -324,3 +324,22 @@ def test_a_constraint_given_by_name_is_refused_with_the_way_to_build_it(problem)
     request = st.models.TimetableRequest(model_input=problem)
     with pytest.raises(TypeError, match="spec_named"):
         st.solve_request(request, constraints=["teacher_gap_cost"])
+
+
+def test_kempe_chain_moves_keep_the_score_exact(problem):
+    """KempeChainMove trades a chain of lessons between two slots. On by default; under
+    full_assert (the score re-checked after every move and undo), and the fixed lesson stays."""
+    assert st.SolverConfig().custom_moves.kempe_chain is True
+    converted = st.convert_problem(problem)
+    config = st.SolverConfig()
+    config.run.full_assert = True
+    config.run.random_seed = 3
+    config.stop.step_limit = 3_000
+    config.stop.time_limit_seconds = 600.0
+    fixed = [(lesson.pinned, lesson.slot) for lesson in converted.table.lessons if lesson.pinned]
+    for _ in range(2):
+        st.solve(converted.table, config=config)
+    assert fixed
+    assert [(lesson.pinned, lesson.slot) for lesson in converted.table.lessons if lesson.pinned] == fixed
+    recomputed = st.calculate_score(converted.table)
+    assert (converted.table.score.hard, converted.table.score.soft) == (recomputed.hard, recomputed.soft)

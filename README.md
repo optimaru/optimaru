@@ -612,9 +612,10 @@ core/optimaru/
 │                                 them from the settings and any StopCriterion a
 │                                 use case adds; the throttle long-running moves
 │                                 consult it through
-├── perturbation/                 5. stagnation_kick: when the search stalls
-│                                 (4.), a large ruin and repair taken whatever
-│                                 it scores
+├── perturbation/                 4., 5. stall_watch: when the search has
+│                                 stalled; stagnation_kick: what it does then,
+│                                 a large ruin and repair taken whatever it
+│                                 scores
 ├── move/                         6. the step's move, drawn from one table
 │   ├── move_table.hpp            the step's one draw among every move: each
 │   │                             strategy, use-case move and small move
@@ -651,7 +652,7 @@ core/optimaru/
 │                                 Or-opt, 2-opt*, CROSS-exchange; list_move, the
 │                                 sequence moves' preview / apply / undo;
 │                                 kempe_chain, the Kempe chain move a use case
-│                                 registers (never drawn by default); move_mix,
+│                                 registers with its relation; move_mix,
 │                                 the weighted draw among them, and move_draw,
 │                                 where they draw from
 ├── select/                       5., 6. which ruin and repair to draw next,

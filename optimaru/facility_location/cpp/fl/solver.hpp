@@ -65,13 +65,11 @@ public:
         double descent_weight = 0.0;
 
         // The share of the steps the built-in strategies leave that the
-        // domain's macro moves (CloseFacilityMove, SwapFacilityMove) and the
-        // small moves (change, swap) divide in equal parts; the small moves
-        // have the rest too. 1 (the engine's default): with both macro moves
-        // on, each is drawn on a third of those steps. In a solve that the
-        // construction starts, the macro moves are drawn on a tenth of this
-        // from the first restart of late acceptance on (see runEngine in
-        // solver.cpp, and swap_facility_moves for what that is worth).
+        // domain's macro moves (CloseFacilityMove, SwapFacilityMove,
+        // ResiteFacilitiesMove) and the small moves (change, swap) divide in
+        // equal parts; the small moves have the rest too. 1 (the engine's
+        // default): with the three macro moves on, each is drawn on a quarter
+        // of those steps.
         double custom_move_probability = 1.0;
 
         // CloseFacilityMove: empty one used facility in a single move (see
@@ -80,9 +78,9 @@ public:
         // of a second and then stops improving.
         bool close_facility_moves = true;
         // How far down a consumer's distance-ordered facility list the move
-        // looks for a new home. SwapFacilityMove uses the same shortlist for
-        // the consumers of the facility it closes, so 0 switches both moves
-        // off.
+        // looks for a new home. SwapFacilityMove and ResiteFacilitiesMove use
+        // the same shortlist for the consumers of the facilities they close,
+        // so 0 switches the three moves off.
         int close_facility_keep = 8;
         // Probability that the emptied facility's consumers migrate together
         // to one alternative site instead of being redistributed over the
@@ -143,6 +141,11 @@ public:
         // 50,000 steps, six seeds) it raised the mean cost from 3.12 to 3.18
         // million; a search that has to add a facility is where to try it.
         bool open_facility_moves = false;
+
+        // ResiteFacilitiesMove (move/custom/resite_facilities_move.hpp): open
+        // and close up to two facilities each around one consumer, then settle
+        // who goes where.
+        bool resite_facility_moves = true;
     };
 
     Solver() = default;

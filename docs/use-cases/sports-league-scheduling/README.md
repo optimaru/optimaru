@@ -65,7 +65,8 @@ sl.solve(schedule, constraints=[
 ## How it searches
 
 - **Start**: matches are placed one by one, in list order, each in its best round.
-- **Moves**: change the round of one match, swap the rounds of two, ruin and recreate. The use case has no move of its own.
+- **Moves**: change the round of one match, swap the rounds of two, ruin and recreate, and a [Kempe chain](../../extending.md#a-kempe-chain-move).
+- **The Kempe chain** (`custom_moves.kempe_chain`, on by default) lets two rounds trade a ring of matches that share teams, so every team still plays once in both. A single change or swap would break a full round.
 - **Which match to move** (`selection.costliest_match_sample`, 4): of 4 random matches, the one that carries the most soft cost. While a hard constraint is violated, and at 1, the pick is uniform.
 - **Which match to swap with** (`selection.nearby_size`, `selection.nearby_probability`): mostly one that shares a team. `nearby_size` 0 (the default) covers all of them; a negative value turns this off.
 - The history of late acceptance grows [in stages](../README.md#late-acceptance-in-stages).
@@ -97,6 +98,7 @@ print(restart.score)
 | `model/domain.hpp` | the problem and its `optimaru::SolutionTraits` (**assignment** shape: the value is a round position) |
 | `score/constraint/` | one component per constraint, and the shared bases in `common.hpp`; `constraints.hpp` assembles the default set |
 | `score/calculation/score_calculator.cpp` | the full recompute, the reference the components are checked against |
+| `move/custom/kempe_chain.hpp` | who clashes with whom, for the Kempe chain |
 | `solver.cpp` | the engine setup. Register a move or a ruin of your own on the engine there. `construction.difficulty` in its settings places the hardest matches first |
 
 Build and test:

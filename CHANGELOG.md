@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **A stalled search is kicked again sooner.** Whether a search has stalled is now judged by the run since the last
+  perturbation, not by the best solution of the solve, and the wait between two perturbations grows to at most 8 times
+  `perturbation.unimproved_steps` or 1,000 steps per entity, where it was 4096 times. Small problems converge in less
+  than a second and spent the rest of the time waiting. Half the perturbations start from the best solution instead of
+  the current one, and where late acceptance runs in stages the next stage starts later. A seeded solve that stalls ends
+  on another solution than before.
+- **New moves, on by default.** Facility location: `custom_moves.resite_facility` opens and closes up to two facilities
+  around a consumer and settles who goes where. Maintenance scheduling: `custom_moves.insert_job` puts a job on another
+  date and pushes the crew's jobs in its way. Sports league scheduling, school timetabling and bed allocation:
+  `custom_moves.kempe_chain` trades a chain of matches, lessons or stays between two rounds, slots or beds.
+- **Tournament scheduling runs late acceptance in stages**, as eight other use cases do.
+- **Semiconductor scheduling searches 1.2 to 2 times as many steps per second**, the more the larger the schedule, with
+  the same steps and the same score. A decode stops where it meets the schedule before the move and copies the rest,
+  and a rejected move is taken back without a decode.
+- **Engine: `DecomposedObjective::members_of(unit)`** gives a move the entities on a value or the elements of a list.
 - **The Claude Code plugin runs optimaru 0.22.0** (plugin version 1.1.10). Nothing changes in the package.
 - **Clearer Korean constraint texts.** The Korean descriptions (`description_ko`) of the constraint specs are reworded, and
   16 Korean labels (`label_ko`) change. Names, parameters, defaults and the English texts are the same.

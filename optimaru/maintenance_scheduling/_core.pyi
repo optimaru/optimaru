@@ -209,8 +209,11 @@ class SolverConfig:
     """A step's move: built-in strategies, each with its weight as its share of steps."""
 
     class CustomMoves:
-        """``config.custom_moves``: A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+        """``config.custom_moves``: A step's move: this use case's own move, and your own in C++ (`libraries`)."""
 
+        insert_job: bool
+        """Enable InsertJobMove: a job goes to another date, on its crew or another, and the crew's
+        jobs in its way make room, later ones by going later and earlier ones by going earlier."""
         libraries: Sequence[MoveLibrary]
         """Moves of your own in C++: what `optimaru.moves.build` and `optimaru.moves.load`
         return. None by default. See docs/move-libraries.md."""
@@ -219,7 +222,7 @@ class SolverConfig:
         other moves share the rest as they would without a library."""
 
     custom_moves: CustomMoves
-    """A step's move: your own moves in C++ (`optimaru.moves`), by their share of all steps."""
+    """A step's move: this use case's own move, and your own in C++ (`libraries`)."""
 
     class Moves:
         """``config.moves``: A step's move: the small moves on the steps left, each by its relative weight (0 turns a move off)."""

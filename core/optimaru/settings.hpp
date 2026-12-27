@@ -202,7 +202,7 @@ struct AcceptanceSettings {
     // short one converges in a fraction of a second on a small instance and
     // leaves the rest of the budget to the kicks alone. Above 1, this is the
     // factor from one stage to the next: once the search has converged and no
-    // new best has come for half as long as the next stage would take (at
+    // new best has come for four times as long as the next stage would take (at
     // once, where ruin & recreate is off), the acceptor starts over from the
     // start's score with the history this much longer, provided that stage
     // still fits in the budget (a stage is taken to last the factor times the

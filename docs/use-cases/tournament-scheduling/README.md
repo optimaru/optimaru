@@ -65,6 +65,7 @@ result = ts.solve(schedule, constraints=[
 - **Start**: slots are filled one by one, in list order, each with its best team.
 - **Moves**: change the team of one slot, swap the teams of two, ruin and recreate, and `TeamCountMove`.
 - **`TeamCountMove`** (`custom_moves.team_count`, on by default) empties or refills whole teams in one move. It reaches the fairer number of teams that single changes cannot. It assumes the two imbalance constraints at their default weights: turn it off when your picks leave both out, because it then only costs time.
+- A solve from nothing runs [late acceptance in stages](../README.md#late-acceptance-in-stages).
 
 ## Starting from an existing solution
 

@@ -929,6 +929,13 @@ public:
     // for violation-guided move selection. O(1) maintenance per touched unit.
     const std::vector<int>& penalized_units() const { return penalized_; }
 
+    // Who is on a unit now: the entities on a value (in no order), the
+    // elements of a list (in order). For a move that asks between two steps,
+    // such as a Kempe chain's relation; valid until the solution changes.
+    const std::vector<int>& members_of(int unit) const {
+        return members_[static_cast<std::size_t>(unit)];
+    }
+
     // Whether a hard constraint is violated somewhere violating_entity() can
     // draw from: a place a constraint names, or a penalized unit.
     bool names_violations() const {

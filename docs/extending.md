@@ -298,7 +298,10 @@ For entities that conflict in pairs when they hold the same value: lessons in on
 one round, patients in one bed. The engine's
 [`KempeChainMove`](../core/optimaru/move/small/kempe_chain.hpp) takes an entity on value `a` and a
 second value `b`, follows the conflicts between the entities on `a` and `b`, and swaps the two values
-on the whole chain. A solution without conflicts stays without conflicts. No use case registers it.
+on the whole chain. A solution without conflicts stays without conflicts. Three use cases have one, in
+`move/custom/kempe_chain.hpp`: [sports league](../optimaru/sports_league_scheduling/cpp/sls/move/custom/kempe_chain.hpp),
+[school timetabling](../optimaru/school_timetabling/cpp/st/move/custom/kempe_chain.hpp) and
+[bed allocation](../optimaru/bed_allocation/cpp/ba/move/custom/kempe_chain.hpp).
 
 You write the conflict relation:
 
@@ -324,7 +327,9 @@ engine.add_move_operator(
 ```
 
 `neighbours` must be **symmetric**, and **complete** for the guarantee: a conflict it leaves out can
-be created by a swap. The optional parts:
+be created by a swap. Instead of a list of all clashes you can keep the calculator:
+`calculator->members_of(value)` is who is on a value now, as in the three use cases above. The optional
+parts:
 
 | Member or setting | What it does |
 | --- | --- |
@@ -722,7 +727,7 @@ Headers of the use cases' own moves that a build can reuse:
 
 | Header | What it has |
 | --- | --- |
-| `fl/move/custom/facility_plan.hpp`, `open_facility_move.hpp` | shortlists, the add and pull steps |
+| `fl/move/custom/facility_plan.hpp`, `open_facility_move.hpp`, `resite_facilities_move.hpp` | shortlists, the add, pull and settle steps |
 | `ts/move/custom/team_count_targets.hpp` | team-count targets |
 | `es/move/custom/eligible_employees.hpp`, `window_swap.hpp` | eligible employees per shift, the window swap. Pass `noPenalizedEmployees()` and `noShiftsOf()`; a getter of your own returns a reference to a list that outlives the call |
 | `pjs/move/custom/serial_schedule.hpp` | the schedule decoder. `serialScheduleInOrder` checks its list only in debug builds, so validate outside input |

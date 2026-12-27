@@ -5,9 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <utility>
 
 #include "ba/constraints.hpp"
+#include "ba/move/custom/kempe_chain.hpp"
 #include "ba/score/calculation/score_calculator.hpp"
 #include "optimaru/solver.hpp"
 #include "optimaru/settings.hpp"
@@ -22,6 +24,9 @@
 namespace ba {
 
 namespace {
+
+// About a tenth of the steps the strategies leave, beside the small moves' part of 1.
+constexpr double kKempeChainWeight = 0.1;
 
 // Translates a domain Config into the engine's Settings: termination,
 // late acceptance, the move mix, the ALNS knobs and the nearby distance
@@ -111,6 +116,10 @@ void solveSingle(const Solver::Config& config, BedPlan& plan,
 
     optimaru::Solver<BedPlan> engine(std::move(engineConfig));
     if (config.stop_flag) engine.share_stop_flag(config.stop_flag);
+    if (config.kempe_chain_moves) {
+        engine.add_move_operator(std::make_unique<KempeChainMove>(SharedNight(calculator)),
+                                 kKempeChainWeight);
+    }
     engine.solve(plan, calculator);
 }
 
