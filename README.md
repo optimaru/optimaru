@@ -333,7 +333,7 @@ The routing sets of [Benchmarks](#benchmarks) on the Enterprise edition (built o
 | Solomon (VRPTW) | 56 | 0.05% | 0.70% |
 | Gehring & Homberger (VRPTW) | 300 | 1.25% | 4.66% |
 
-On larger instances of 15 other use cases (314 runs, 2026-12-27, release 0.22.0), Enterprise
+On larger instances of 15 use cases besides routing (314 runs, 2026-12-27, release 0.22.0), Enterprise
 found the better solution in 280 runs, the same in 20 and a worse one in 14. The
 [benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance.
 

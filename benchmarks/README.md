@@ -242,10 +242,11 @@ to the efficiency cores (`taskpolicy -b` on macOS) and the solvers at normal pri
 session measured the Enterprise edition too, on threads of its own beside these runs. The
 generated comparisons ran first, the engine's runs in four single-threaded lanes; then one CP-SAT
 job at a time (8 workers) beside the CVRPLIB Set X, Set A and engine-only Li & Lim runs (one
-thread); then Gehring & Homberger and Solomon with four runs side by side (`--jobs 4`). Each phase
+thread); then Gehring & Homberger and Solomon with four runs side by side (`--jobs 4`); and last,
+with nothing of the session beside them, the time budgets above. Each phase
 started only once the one-minute load average had stayed under 6 for five minutes, and the
 machine did not sleep. While the solvers ran the load had a median of 12 to 13 in the first three
-phases and 6 in the last (16 cores).
+phases and 6 in the Solomon runs (16 cores).
 
 Other programs used the machine between 23:08 and 23:50, and the load rose to 58. Every run
 with a tenth or more of its load samples above 20 was made again from 09:02 to 10:57 (median load
@@ -263,10 +264,10 @@ How far a number repeats differs by use case. Against the tables this run replac
   loading, knapsack, quadratic assignment and tournament scheduling, on 17 to 19 of employee
   scheduling, order picking and project job scheduling, and on 5 or fewer of conference
   scheduling, maintenance scheduling, school timetabling and sports league scheduling.
-  Maintenance scheduling (14 better, 3 worse), sports league scheduling (11 and 6) and meeting
-  scheduling (9 and 4) improved more often than not; bed allocation (4 and 9), conference
-  scheduling (6 and 9), school timetabling (9 and 11) and semiconductor scheduling (6 and 8) got
-  worse more often. CP-SAT's result was the same on 274 of them (eight workers under a time
+  Bed allocation (4 better, 9 worse), conference scheduling (6 and 9), school timetabling (9 and
+  11), semiconductor scheduling (6 and 8) and max-cut (2 and 3) got worse more often than better;
+  the others that moved got better more often, among them maintenance scheduling (14 and 3), sports
+  league scheduling (11 and 6) and meeting scheduling (9 and 4). CP-SAT's result was the same on 274 of them (eight workers under a time
   limit), better on 65 and worse on 81.
 - Public sets: the engine repeated every row of Li & Lim (80), Falkenauer bin packing (24),
   QAPLIB (28) and RG30 (5), and 15 of 20 SALBP-1 instances (5 with fewer stations). On the

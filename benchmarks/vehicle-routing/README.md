@@ -336,7 +336,8 @@ engine shared the machine with the Gehring & Homberger runs (the session is desc
 instance's depot closing time) was solved on a slower path; since 0.20.0 the engine takes 4.6 to
 7.9 times the steps per second of 0.19.1 on four of these instances (R101, C101, R1_10_1,
 RC2_10_1). On Gehring & Homberger the mean gap went from 5.74% (0.19.1, 2026-12-17) to the 4.66%
-of the table; on Solomon's 100 customers it did not improve (0.63% then, 0.70% now).
+of the table; on Solomon's 100 customers it did not improve (0.63% then, 0.70% now). OR-Tools, the
+same version, went from 13.11% to 13.41% and from 1.78% to 1.80%: the machine was busier this time.
 
 <!-- vrptw:start -->
 ## Results: VRPTW
