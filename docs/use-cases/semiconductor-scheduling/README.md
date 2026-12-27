@@ -151,4 +151,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 9, CP-SAT on 5, and 6 were ties.
+[`benchmarks/semiconductor-scheduling`](../../../benchmarks/semiconductor-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-27 (30 s per solver, 20 instances) the engine had the better score on 11, CP-SAT on 5, and 4 were ties.

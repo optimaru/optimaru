@@ -105,4 +105,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-17, 30 s per solver, 20 instances) the engine was better on 8 (all with 180 slots or more), CP-SAT on 1, and 11 were ties. CP-SAT minimizes a whole-number stand-in for the two imbalance costs ([why](../../../benchmarks/tournament-scheduling/cpsat/README.md#constraints-and-parity-with-the-engine)); both answers are scored by the engine.
+[`benchmarks/tournament-scheduling`](../../../benchmarks/tournament-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-27, 30 s per solver, 20 instances) the engine was better on 9 (among them all 8 with 180 slots or more), CP-SAT on 1, and 10 were ties. CP-SAT minimizes a whole-number stand-in for the two imbalance costs ([why](../../../benchmarks/tournament-scheduling/cpsat/README.md#constraints-and-parity-with-the-engine)); both answers are scored by the engine.

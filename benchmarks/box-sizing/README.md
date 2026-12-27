@@ -46,10 +46,10 @@ Every cell is the score of that solver's final solution under the use case's own
 | xlarge-2 | 3000 parcels / 150 boxes / 10 types | **0hard/-45055190250soft** | **0hard/-45055190250soft** |
 | xlarge-3 | 3000 parcels / 150 boxes / 10 types | **0hard/-44929857625soft** | **0hard/-44929857625soft** |
 | xlarge-4 | 3000 parcels / 150 boxes / 10 types | **0hard/-54051110125soft** | **0hard/-54051110125soft** |
-| huge | 8000 parcels / 300 boxes / 12 types | **0hard/-116005743625soft** | 0hard/-134571872625soft |
-| huge-2 | 8000 parcels / 300 boxes / 12 types | **0hard/-117130812250soft** | 0hard/-121003475250soft |
-| huge-3 | 8000 parcels / 300 boxes / 12 types | **0hard/-122178402000soft** | 0hard/-132006209000soft |
-| huge-4 | 8000 parcels / 300 boxes / 12 types | **0hard/-131846595875soft** | 0hard/-157174960875soft |
+| huge | 8000 parcels / 300 boxes / 12 types | **0hard/-116005743625soft** | 0hard/-141273935625soft |
+| huge-2 | 8000 parcels / 300 boxes / 12 types | **0hard/-117130812250soft** | 0hard/-124207599250soft |
+| huge-3 | 8000 parcels / 300 boxes / 12 types | **0hard/-122178402000soft** | **0hard/-122178402000soft** |
+| huge-4 | 8000 parcels / 300 boxes / 12 types | **0hard/-131846595875soft** | 0hard/-151307380875soft |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

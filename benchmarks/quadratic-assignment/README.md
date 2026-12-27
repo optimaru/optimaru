@@ -99,15 +99,15 @@ Every cell is the score of that solver's final solution under the use case's own
 | random14 | 14 facilities | **0hard/-3666soft** | **0hard/-3666soft** |
 | random14-2 | 14 facilities | **0hard/-3522soft** | 0hard/-3524soft |
 | random14-3 | 14 facilities | **0hard/-3332soft** | 0hard/-3402soft |
-| random16 | 16 facilities | **0hard/-4020soft** | 0hard/-4070soft |
-| random16-2 | 16 facilities | **0hard/-4836soft** | 0hard/-4908soft |
+| random16 | 16 facilities | **0hard/-4020soft** | **0hard/-4020soft** |
+| random16-2 | 16 facilities | **0hard/-4836soft** | 0hard/-4960soft |
 | random16-3 | 16 facilities | **0hard/-3912soft** | 0hard/-3918soft |
-| random20 | 20 facilities | **0hard/-7632soft** | 0hard/-7816soft |
-| random20-2 | 20 facilities | **0hard/-7404soft** | 0hard/-7510soft |
-| random25 | 25 facilities | **0hard/-10594soft** | 0hard/-11032soft |
-| random25-2 | 25 facilities | **0hard/-12304soft** | 0hard/-12568soft |
+| random20 | 20 facilities | **0hard/-7632soft** | 0hard/-7856soft |
+| random20-2 | 20 facilities | **0hard/-7404soft** | 0hard/-7514soft |
+| random25 | 25 facilities | **0hard/-10594soft** | 0hard/-10964soft |
+| random25-2 | 25 facilities | **0hard/-12304soft** | 0hard/-12610soft |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->
 
 <!-- qaplib:start -->
@@ -155,5 +155,5 @@ The archive has no solution file for esc32a, esc32b, esc32c, esc32d, esc32h, so 
 | tho40 | 40 | 240,516 | 240,542 | 0.01% |
 | wil50 | 50 | 48,816 | 48,846 | 0.06% |
 
-Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
+Mean gap 0.17%, median 0.00%, worst 1.33%. Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. Single runs — a snapshot, not a statistical study.
 <!-- qaplib:end -->

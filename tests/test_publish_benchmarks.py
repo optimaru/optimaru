@@ -850,6 +850,19 @@ def _write_budgets(directory, files: dict[str, object]) -> None:
         (directory / name).write_text(json.dumps(data))
 
 
+def test_budgets_block_counts_one_instance_and_shows_no_negative_zero(tmp_path) -> None:
+    _write_budgets(
+        tmp_path / "budgets",
+        {
+            "vrp-x.10s.json": _budget_x(10.0, 0, {"X-n101-k25": (100, -0.001), "X-n401-k29": (400, 4.0)}),
+            "vrp-x.60s.json": _budget_x(60.0, 0, {"X-n101-k25": (100, -0.001), "X-n401-k29": (400, 2.0)}),
+        },
+    )
+    block = budgets.budgets_block("vrp-x", budgets.load_budgets(tmp_path / "budgets")["vrp-x"], BUDGET_ARGS)
+    assert "from 10 s to 60 s 1 instance ended better and 0 worse." in block
+    assert "| 100-200 | 1 | 0.00% | 0.00% |" in block
+
+
 def test_budgets_block_has_a_row_per_budget_a_group_table_and_the_spread(tmp_path) -> None:
     x10 = {"X-n101-k25": (100, 2.0), "X-n401-k29": (400, 4.0)}
     x60 = {"X-n101-k25": (100, 1.0), "X-n401-k29": (400, 2.0)}

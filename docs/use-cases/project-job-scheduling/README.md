@@ -128,4 +128,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 6 and 14 were ties.
+[`benchmarks/project-job-scheduling`](../../../benchmarks/project-job-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-27 (30 s per solver, 20 instances) the engine had the better score on 7 and 13 were ties.

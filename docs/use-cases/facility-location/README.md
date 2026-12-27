@@ -131,4 +131,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/facility-location`](../../../benchmarks/facility-location/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-17, 30 s per solver). Both reach the same score on the 8 instances with up to 60 consumers. On the 7 with 600 and 1,200 consumers CP-SAT is 0.5% to 2.0% better.
+[`benchmarks/facility-location`](../../../benchmarks/facility-location/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-27, 30 s per solver). Both reach the same score on 10 of the 13 instances with up to 200 consumers, and CP-SAT is up to 0.7% better on the other three. On the 7 with 600 and 1,200 consumers CP-SAT is 0.5% to 2.0% better.

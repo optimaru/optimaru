@@ -212,4 +212,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same calculator. In the latest run (2026-12-17, 30 s per solver, 20 instances) the engine was better on the 7 instances with 48 or 80 workers, CP-SAT on one small one, and 12 were ties.
+[`benchmarks/employee-scheduling`](../../../benchmarks/employee-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same calculator. In the latest run (2026-12-27, 30 s per solver, 20 instances) the engine was better on the 7 instances with 48 or 80 workers, CP-SAT on one small one, and 12 were ties.

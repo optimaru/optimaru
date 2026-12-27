@@ -115,4 +115,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-17, 30 s per solver, 20 instances) CP-SAT found a solution only for the five with 8 meetings: there the engine was better on 2, CP-SAT on 2, with 1 tie. The engine solved all 20 with hard 0.
+[`benchmarks/meeting-scheduling`](../../../benchmarks/meeting-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-27, 30 s per solver, 20 instances) CP-SAT found a solution only for the five with 8 meetings: there the engine was better on 2, CP-SAT on 2, with 1 tie. The engine solved all 20 with hard 0.

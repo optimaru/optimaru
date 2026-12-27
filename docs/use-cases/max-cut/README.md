@@ -116,4 +116,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/max-cut`](../../../benchmarks/max-cut/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-17 (30 s per solver, 20 instances) the engine had the better score on 9 and 11 were ties.
+[`benchmarks/max-cut`](../../../benchmarks/max-cut/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. On 2026-12-27 (30 s per solver, 20 instances) the engine had the better score on 9, CP-SAT on 1, and 10 were ties.

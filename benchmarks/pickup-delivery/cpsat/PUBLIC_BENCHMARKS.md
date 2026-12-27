@@ -62,7 +62,7 @@ leg rounded to a tenth of a unit; lower is better. Cells are vehicles / distance
 | --- | --- | --- | --- |
 | lc101 | first 10 of 53 requests | **2 / 155.4** | **2 / 155.4** |
 | lc101 | first 15 of 53 requests | **3 / 204** | **3 / 204** |
-| lc101 | first 25 of 53 requests | **5 / 360.1** | **5 / 360.1** |
+| lc101 | first 25 of 53 requests | **5 / 360.1** | 6 / 388.2 |
 | lc101 | all 53 requests | **10 / 828.7** | incomplete (leaves stops unserved) |
 | lc201 | first 10 of 51 requests | **2 / 304.9** | **2 / 304.9** |
 | lc201 | first 15 of 51 requests | **2 / 318.7** | **2 / 318.7** |
@@ -71,18 +71,18 @@ leg rounded to a tenth of a unit; lower is better. Cells are vehicles / distance
 | lr101 | first 10 of 53 requests | **8 / 553** | **8 / 553** |
 | lr101 | first 15 of 53 requests | **12 / 798** | **12 / 798** |
 | lr101 | first 25 of 53 requests | **12 / 1,015.9** | **12 / 1,015.9** |
-| lr101 | all 53 requests | **19 / 1,650.8** | incomplete (leaves stops unserved) |
+| lr101 | all 53 requests | **19 / 1,650.8** | no solution in time |
 | lr201 | first 10 of 51 requests | **3 / 332.6** | **3 / 332.6** |
 | lr201 | first 15 of 51 requests | **4 / 471.8** | **4 / 471.8** |
-| lr201 | first 25 of 51 requests | **5 / 733.8** | 7 / 850.4 |
+| lr201 | first 25 of 51 requests | **5 / 733.8** | 7 / 992.8 |
 | lr201 | all 51 requests | **4 / 1,252.8** | incomplete (leaves stops unserved) |
 | lrc101 | first 10 of 53 requests | **4 / 425.7** | **4 / 425.7** |
 | lrc101 | first 15 of 53 requests | **6 / 644.6** | **6 / 644.6** |
-| lrc101 | first 25 of 53 requests | **9 / 1,018.2** | **9 / 1,018.2** |
-| lrc101 | all 53 requests | **15 / 1,703** | incomplete (leaves stops unserved) |
+| lrc101 | first 25 of 53 requests | **9 / 1,018.2** | 11 / 1,171.5 |
+| lrc101 | all 53 requests | **15 / 1,703** | no solution in time |
 | lrc201 | first 10 of 51 requests | **2 / 315.1** | **2 / 315.1** |
 | lrc201 | first 15 of 51 requests | **4 / 609.6** | **4 / 609.6** |
-| lrc201 | first 25 of 51 requests | **4 / 933.7** | 5 / 1,042 |
+| lrc201 | first 25 of 51 requests | **4 / 933.7** | 6 / 1,178.4 |
 | lrc201 | all 51 requests | **4 / 1,406.5** | incomplete (leaves stops unserved) |
 
 **Engine on 56 whole instances**, beside the best-known solution (which ranks by
@@ -148,7 +148,7 @@ harness's objective):
 | lrc207 | 51 | 3 / 1,062.05 | 3 / 1,061.8 | 0.0% |
 | lrc208 | 51 | 3 / 852.76 | 3 / 852.7 | 0.0% |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 0. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — a snapshot, not a statistical study.
 <!-- results:end -->
 
 The independent scorer verifies every stop exactly once, same vehicle,
@@ -178,19 +178,19 @@ done
 
 | Budget | Complete | Mean gap | Median gap | At best known or better | Within 1% | Within 2% |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 s | 56/56 | -0.69% | -0.02% | 45/56 | 53/56 | 54/56 |
-| 60 s | 56/56 | -0.69% | -0.02% | 45/56 | 53/56 | 54/56 |
+| 10 s | 56/56 | -0.71% | -0.02% | 45/56 | 54/56 | 54/56 |
+| 60 s | 56/56 | -0.78% | -0.02% | 46/56 | 55/56 | 55/56 |
 
 | Class | Instances | 10 s | 60 s |
 | --- | ---: | ---: | ---: |
 | lc1 | 9 | -4.71% | -4.71% |
 | lc2 | 8 | -0.01% | -0.01% |
 | lr1 | 12 | 0.19% | 0.19% |
-| lr2 | 11 | 0.10% | 0.10% |
+| lr2 | 11 | 0.10% | -0.30% |
 | lrc1 | 8 | -0.06% | -0.06% |
-| lrc2 | 8 | 0.14% | 0.14% |
+| lrc2 | 8 | 0.00% | 0.00% |
 
-Between budgets, same seed: from 10 s to 60 s no instance's result changed.
+Between budgets, same seed: from 10 s to 60 s 1 instance ended better and 0 worse.
 
-Measured 2026-12-03 on one Apple M4 Max Mac (16 cores) with optimaru main at 1122cd3 (after 0.13.0, before 0.14.0): the engine alone, single-threaded, one run per instance and budget (seed 0), at most 4 runs side by side. One seed per row — a snapshot, not a statistical study.
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores) with optimaru 0.22.0: the engine alone, single-threaded, one run per instance and budget (seed 0), at most 8 runs side by side. One seed per row — a snapshot, not a statistical study.
 <!-- budgets:end -->
