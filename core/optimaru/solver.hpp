@@ -500,6 +500,13 @@ private:
             return stop.should_stop(step, best_score, /*force_time_check=*/true);
         };
         operator_context.stop_requested = &stop_requested;
+        // The best solution becomes the current one; its score.
+        const auto back_to_best = [&] {
+            Snapshot::restore(editor, best);
+            // restore() writes past the editor's list hooks.
+            if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
+            return editor.score();
+        };
         // When the run since the last kick or stage counts as stalled.
         StallWatch stall(trigger.unimproved_step_trigger, item_count(solution), current_score);
         bool force_time_check = false;
@@ -529,10 +536,7 @@ private:
                         ext_hook.exchange(best, best_score, [&stop] { return stop.interrupted(); });
                 stop.pause(StopClock::now() - paused);
                 if (replaced) {
-                    Snapshot::restore(editor, best);
-                    // restore() writes past the editor's list hooks.
-                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-                    current_score = editor.score();
+                    current_score = back_to_best();
                     best_score = current_score;
                     acceptor = fresh_acceptor(current_score);
                     stop.on_improvement(step);
@@ -547,10 +551,7 @@ private:
             // The descent at the end (AcceptanceSettings::closing_descent).
             if (time_checked && !stages.in_later_stage() && closing.starts(stop.progress())) {
                 if (current_score < best_score) {
-                    Snapshot::restore(editor, best);
-                    // restore() writes past the editor's list hooks.
-                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-                    current_score = editor.score();
+                    current_score = back_to_best();
                 }
                 acceptor = fresh_acceptor(current_score);
                 stall.start_run(current_score);
@@ -568,11 +569,9 @@ private:
                 // How it solves, 5: perturbation, of the current solution or of
                 // the best one. The first wanders off from kick to kick, the
                 // second looks around the best again; half the kicks do each.
-                if (current_score < best_score && random_bool(rng, kick.kFromBest)) {
-                    Snapshot::restore(editor, best);
-                    // restore() writes past the editor's list hooks.
-                    if constexpr (Traits::shape == Shape::Sequence) index.build(solution);
-                    current_score = editor.score();
+                if (current_score < best_score &&
+                    random_bool(rng, StagnationKick<Solution>::kFromBest)) {
+                    current_score = back_to_best();
                 }
                 current_score = kick.apply(operator_context, current_score, best_score, rng);
                 force_time_check = true;

@@ -176,7 +176,8 @@ def test_a_restart_from_a_plan_finds_the_same_under_a_larger_budget():
     # The two limits at which 0.5.0 showed it on this seed; together they take a third of a second.
     short, short_score = restart(1_000_000)
     longer, longer_score = restart(3_000_000)
-    before_the_descent = [best for best in short if best[0] < 900_000]
+    # AcceptanceSettings::closing_descent is 0.1 here (cpp/ba/solver.cpp).
+    before_the_descent = [best for best in short if best[0] < 0.9 * 1_000_000]
     assert before_the_descent
     assert longer[: len(before_the_descent)] == before_the_descent
     assert longer_score >= short_score

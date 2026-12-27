@@ -47,8 +47,9 @@ public:
         if (inserted.pinned || inserted.crewDate < 0) return false;
         const int lo = windows_.lo[job];
         const int start = lo + optimaru::random_index(rng, windows_.top[job] - lo + 1);
-        const int crew = (rng() & 1U) != 0U ? schedule.crewIndexOf(inserted.crewDate)
-                                            : optimaru::random_index(rng, schedule.crewCount());
+        const int crew = optimaru::random_bool(rng, 0.5)
+                                 ? schedule.crewIndexOf(inserted.crewDate)
+                                 : optimaru::random_index(rng, schedule.crewCount());
         if (schedule.crewDateOf(start, crew) == inserted.crewDate) return false;
         changes.push_back({job, schedule.crewDateOf(start, crew)});
 

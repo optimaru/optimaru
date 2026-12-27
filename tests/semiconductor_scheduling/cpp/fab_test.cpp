@@ -439,6 +439,8 @@ void testIncrementalMatchesFull(int instances, int moves) {
                 editor.assign(row, randomValue(s, rng, false));
                 editor.score();
                 editor.assign(row, value);
+                // Often the next move of the same row comes before the next score.
+                if (rng() % 2 == 0) editor.assign(row, randomValue(s, rng, false));
             } else if (s.seedComplete && rng() % 4 == 0) {
                 // Back to the seed state.
                 editor.begin_batch();

@@ -10,6 +10,7 @@
 #include "st/model/canonical_domain.hpp"
 #include "optimaru/move/small/kempe_chain.hpp"
 #include "optimaru/score/calculation/decomposed_objective.hpp"
+#include "optimaru/utils/random.hpp"
 
 namespace st::canon {
 
@@ -47,7 +48,9 @@ struct SharedClassOrTeacher : optimaru::KempeRelation<Timetable> {
 
     int draw_partner(const Timetable&, int entity, int, std::mt19937_64& rng) const {
         const std::vector<int>& slots = (*allowedSlots)[entity];
-        return slots.empty() ? -1 : slots[rng() % slots.size()];
+        return slots.empty() ? -1
+                             : slots[static_cast<std::size_t>(optimaru::random_index(
+                                       rng, static_cast<int>(slots.size())))];
     }
 
 private:

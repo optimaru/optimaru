@@ -301,6 +301,9 @@ void testStallWatch() {
     optimaru::StallWatch zero(0, 0, Score{0, 0.0});
     zero.on_kick();
     check(!zero.stalled(0), "a trigger of 0 still leaves steps between two kicks");
+    optimaru::StallWatch never(std::numeric_limits<std::int64_t>::max(), 100, Score{0, 0.0});
+    for (int i = 0; i < 5; ++i) never.on_kick();
+    check(!never.stalled(0), "the largest trigger: never");
     const auto at = [](double soft) { return Score{0, soft}; };
     const auto idleSteps = [](optimaru::StallWatch& watch, const Score& score, int steps) {
         for (int i = 0; i < steps; ++i) watch.on_step(score);
@@ -1855,6 +1858,41 @@ void testCustomMoveShareInLaterStages() {
     check(firstOnly > 0 && firstOnly < whole / 2,
           "a later-stage share of 0: the operator is drawn in the first stage only");
     check(tenth > firstOnly && tenth < whole / 2, "a share of 0.1: drawn far less in later stages");
+}
+
+// Kicks on tours, half of them from the best tour: going back to it writes past
+// the hooks that keep the element index, so the index is built again. A stale one
+// would have the ruins and moves after it edit the wrong places.
+void testKicksOnTours() {
+    std::printf("== kicks on tours, from the current one and the best one ==\n");
+    bool threw = false, complete = true;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        TspSolution s = buildRandomTsp(1, 40);
+        const int cities = optimaru::SolutionTraits<TspSolution>::element_count(s);
+        optimaru::Settings config;
+        config.stop.time_limit = std::chrono::minutes(10);
+        config.stop.step_limit = 20000;
+        config.perturbation.enabled = true;
+        config.perturbation.unimproved_step_trigger = 50;
+        config.run.score_checks = optimaru::ScoreChecks::Full;
+        config.run.seed = seed;
+        TspCalculator calculator;
+        try {
+            optimaru::Solver<TspSolution>(config).solve(s, calculator);
+        } catch (const optimaru::ScoreMismatchError&) {
+            threw = true;
+        }
+        std::vector<int> seen;
+        for (int l = 0; l < optimaru::SolutionTraits<TspSolution>::list_count(s); ++l) {
+            for (int i = 0; i < optimaru::SolutionTraits<TspSolution>::list_size(s, l); ++i)
+                seen.push_back(optimaru::SolutionTraits<TspSolution>::element_at(s, l, i));
+        }
+        std::sort(seen.begin(), seen.end());
+        complete = complete && static_cast<int>(seen.size()) == cities &&
+                   std::adjacent_find(seen.begin(), seen.end()) == seen.end();
+    }
+    check(!threw, "every score passes ScoreChecks::Full");
+    check(complete, "every city is on the tour once");
 }
 
 // The stages at work. With a history of one entry and no kicks, late
@@ -5561,6 +5599,7 @@ int main() {
     testCustomConstruction();
     testNearbyAndLnsOnRandomTsp();
     testNearbyListsOnALine();
+    testKicksOnTours();
     testHistoryGrowthOnRandomTsp();
     testClosingDescent();
     testCustomMoveShareInLaterStages();

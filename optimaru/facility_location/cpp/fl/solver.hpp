@@ -108,7 +108,9 @@ public:
         //   swaps, stages                                        0.51%
         //   swaps, stages, a share of 0.1                        0.04%
         //   the same, the share from the first restart on only   0.07%
-        // The last row is what a solve does. With the share from the start
+        // The last row is what a solve did up to 0.22.0. Since then
+        // ResiteFacilitiesMove is there too and the share is the same in every
+        // stage: with that move a share of 0.1 made no difference. With the share from the start
         // the macro moves are too rare to close what the construction opens,
         // and a short solve pays for it: after 50,000 steps the mean cost of
         // a 200-consumer instance over 8 seeds was 3.90 million, against
@@ -116,13 +118,14 @@ public:
         // first restart on (which is ahead of 0.5.0 at every step limit from
         // 20,000 to 2 million, also on 30 and on 1,200 consumers).
         //
-        // From a given assignment (no stages, so the full share; 300,000
-        // steps, 36 seeds, the mean cost above CP-SAT's score of the
-        // instance), from a rough assignment and from a solved 80% of the
-        // consumers with the rest left to place, with swaps against without:
+        // Also before ResiteFacilitiesMove, from a given assignment (no
+        // stages, so the full share; 300,000 steps, 36 seeds, the mean cost
+        // above CP-SAT's score of the instance), from a rough assignment and
+        // from a solved 80% of the consumers with the rest left to place, with
+        // swaps against without:
         //   30 consumers    0.00% against 0.18%; from the solved 80% no run
         //                   of either gets below 8.77% above: it takes one
-        //                   facility more, and no move opens one without
+        //                   facility more, and no move opened one without
         //                   closing another
         //   60 consumers    0.15% against 2.40%, 0.19% against 2.62%
         //   200 consumers   0.78% against 3.00%, 0.80% against 2.72%
@@ -134,9 +137,8 @@ public:
         // facility and let it take the consumers nearer to it than to their
         // facility, while it has room, then the facilities that gave consumers
         // away take theirs (two rounds), the pull step of SwapFacilityMove on
-        // its own. It reaches a solution with one facility more, which no
-        // other move does (see swap_facility_moves: from the solved 80% of 30
-        // consumers). Off by default: from nothing on 50 facilities and 200
+        // its own. It reaches a solution with one facility more, as
+        // ResiteFacilitiesMove does. Off by default: from nothing on 50 facilities and 200
         // consumers (tests/facility_location demo_problem(50, 200, seed=1),
         // 50,000 steps, six seeds) it raised the mean cost from 3.12 to 3.18
         // million; a search that has to add a facility is where to try it.

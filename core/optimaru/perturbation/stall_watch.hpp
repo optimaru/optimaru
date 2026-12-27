@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 
 #include "optimaru/score/score.hpp"
 
@@ -27,7 +28,9 @@ namespace optimaru {
 //     kick took it from. A new best sets it back;
 //   - kUsualGaps times the steps the runs usually go between two bests: on a
 //     large instance late acceptance improves every 10^5 to 10^6 steps, and a
-//     fixed trigger would kick it in mid-progress;
+//     fixed trigger would kick it in mid-progress. The quick bests of a run
+//     that climbs back from a kick count too and pull this down, which is why
+//     the wait above goes by the size as well;
 //   - what the caller asks for (HistoryStages::min_patience).
 class StallWatch {
 public:
@@ -37,8 +40,9 @@ public:
 
     // `size`: the entities, in a sequence problem the elements. A trigger of 0
     // counts as 1: doubled it would stay 0, and every step would be a kick.
+    // One too large to multiply means never.
     StallWatch(std::int64_t trigger, int size, const Score& start)
-        : trigger_(std::max<std::int64_t>(1, trigger)),
+        : trigger_(std::clamp<std::int64_t>(trigger, 1, kNever / kMaxWait)),
           longest_(std::max(kMaxWait * trigger_, kStepsPerItem * size)),
           wait_(trigger_),
           run_best_(start) {}
@@ -68,10 +72,12 @@ public:
     // Asks again after another wait without calling the run over.
     void wait_again() { idle_ = 0; }
 
-    void on_kick() { wait_ = std::min(2 * wait_, longest_); }
+    void on_kick() { wait_ = wait_ > longest_ / 2 ? longest_ : 2 * wait_; }
     void on_new_best() { wait_ = trigger_; }
 
 private:
+    static constexpr std::int64_t kNever = std::numeric_limits<std::int64_t>::max();
+
     std::int64_t trigger_;
     std::int64_t longest_;
     std::int64_t wait_;
