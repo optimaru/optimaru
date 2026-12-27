@@ -121,6 +121,6 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. In the run of 2026-12-17 (30 s per solver, 20 instances of 6 to 25 facilities) it was better on 10 and equal on 10.
+[`benchmarks/quadratic-assignment`](../../../benchmarks/quadratic-assignment/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. In the run of 2026-12-27 (30 s per solver, 20 instances of 6 to 25 facilities) it was better on 9 and equal on 11.
 
 It also runs the [QAPLIB instances](../../../benchmarks/quadratic-assignment/README.md#qaplib) with 30 to 50 facilities against their best-known values.

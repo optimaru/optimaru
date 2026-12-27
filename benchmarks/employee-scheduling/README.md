@@ -44,14 +44,14 @@ Every cell is the score of that solver's final solution under the use case's own
 | medium-3 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
 | medium-4 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
 | medium-5 | 336 shifts / 24 workers / 28 days | **0hard/23040soft** | **0hard/23040soft** |
-| large | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/19177.2636soft |
-| large-2 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/45117.3096soft |
-| large-3 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/33584.6583soft |
-| large-4 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/30694.8052soft |
-| xlarge | 1120 shifts / 80 workers / 28 days | **0hard/76798soft** | -412hard/23001.79soft |
-| xlarge-2 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -9840hard/64754.6795soft |
-| xlarge-3 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -7724hard/63786.5034soft |
+| large | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/21588.0294soft |
+| large-2 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/45113.3842soft |
+| large-3 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/27833.3713soft |
+| large-4 | 672 shifts / 48 workers / 28 days | **0hard/46080soft** | 0hard/27337.5644soft |
+| xlarge | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -45237hard/69532.1834soft |
+| xlarge-2 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -40419hard/67143.7183soft |
+| xlarge-3 | 1120 shifts / 80 workers / 28 days | **0hard/76800soft** | -47182hard/69051.5236soft |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 Note: unfairness is sqrt(ssd) rounded to 6 significant figures; the CP-SAT objective holds half the squared loads instead, so it can weigh balance against the other soft constraints differently from the engine, whose calculator scores both answers.
 <!-- results:end -->

@@ -139,4 +139,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/bin-packing`](../../../benchmarks/bin-packing/README.md) runs this use case and OR-Tools CP-SAT on Falkenauer's public instances. The engine reached the best known bin count or one bin less on all 24 sampled instances (2026-12-17, 30 s), and on all 160 in 10 s (2026-12-03).
+[`benchmarks/bin-packing`](../../../benchmarks/bin-packing/README.md) runs this use case and OR-Tools CP-SAT on Falkenauer's public instances. The engine reached the best known bin count or one bin less on all 24 sampled instances (30 s), and on all 160 in 10 s (2026-12-27).

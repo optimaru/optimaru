@@ -130,4 +130,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-17, 30 s per solver). From 28 jobs up CP-SAT found no solution in that time.
+[`benchmarks/maintenance-scheduling`](../../../benchmarks/maintenance-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on 20 instances, scored by the same evaluator (2026-12-27, 30 s per solver). From 28 jobs up CP-SAT found no solution in that time.

@@ -40,17 +40,17 @@ Every cell is the score of that solver's final solution under the use case's own
 | small-3 | 15 picks / 2 trolleys | **0hard/-8218soft** | **0hard/-8218soft** |
 | small-4 | 27 picks / 2 trolleys | **0hard/-8258soft** | **0hard/-8258soft** |
 | medium | 56 picks / 4 trolleys | **0hard/-20478soft** | 0hard/-20488soft |
-| medium-2 | 71 picks / 4 trolleys | **0hard/-20518soft** | 0hard/-20528soft |
-| medium-3 | 69 picks / 4 trolleys | **0hard/-20508soft** | 0hard/-20558soft |
-| medium-4 | 62 picks / 4 trolleys | **0hard/-20528soft** | 0hard/-20544soft |
-| large | 137 picks / 8 trolleys | **0hard/-40918soft** | 0hard/-41120soft |
-| large-2 | 138 picks / 8 trolleys | **0hard/-40892soft** | 0hard/-41134soft |
-| large-3 | 106 picks / 8 trolleys | **0hard/-40802soft** | 0hard/-40974soft |
-| large-4 | 120 picks / 8 trolleys | **0hard/-40866soft** | 0hard/-40986soft |
-| xlarge | 235 picks / 16 trolleys | **0hard/-81496soft** | 0hard/-92028soft |
-| xlarge-2 | 227 picks / 16 trolleys | **0hard/-81504soft** | 0hard/-88576soft |
-| xlarge-3 | 224 picks / 16 trolleys | **0hard/-81550soft** | 0hard/-90058soft |
-| xlarge-4 | 233 picks / 16 trolleys | **0hard/-81576soft** | 0hard/-92048soft |
+| medium-2 | 71 picks / 4 trolleys | **0hard/-20518soft** | 0hard/-20524soft |
+| medium-3 | 69 picks / 4 trolleys | **0hard/-20508soft** | 0hard/-20554soft |
+| medium-4 | 62 picks / 4 trolleys | **0hard/-20528soft** | **0hard/-20528soft** |
+| large | 137 picks / 8 trolleys | **0hard/-40918soft** | 0hard/-41080soft |
+| large-2 | 138 picks / 8 trolleys | **0hard/-40892soft** | 0hard/-41138soft |
+| large-3 | 106 picks / 8 trolleys | **0hard/-40802soft** | 0hard/-40948soft |
+| large-4 | 120 picks / 8 trolleys | **0hard/-40866soft** | 0hard/-41020soft |
+| xlarge | 235 picks / 16 trolleys | **0hard/-81496soft** | 0hard/-99550soft |
+| xlarge-2 | 227 picks / 16 trolleys | **0hard/-81502soft** | 0hard/-89388soft |
+| xlarge-3 | 224 picks / 16 trolleys | **0hard/-81550soft** | -18hard/-106182soft |
+| xlarge-4 | 233 picks / 16 trolleys | **0hard/-81578soft** | 0hard/-95598soft |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

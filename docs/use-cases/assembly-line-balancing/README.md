@@ -127,4 +127,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing/README.md#results) compares this use case with OR-Tools CP-SAT on the public SALBP-1 archive of Otto et al. On 2026-12-17 (30 s per solver) both reached the archive's best known station count on all 15 lines of 20 to 100 tasks. On five lines of 1,000 tasks, where CP-SAT was not run, the engine ended between 4.2% below and 3.6% above it.
+[`benchmarks/assembly-line-balancing`](../../../benchmarks/assembly-line-balancing/README.md#results) compares this use case with OR-Tools CP-SAT on the public SALBP-1 archive of Otto et al. On 2026-12-27 (30 s per solver) the engine reached the archive's best known station count on all 15 lines of 20 to 100 tasks and CP-SAT on 14. On five lines of 1,000 tasks, where CP-SAT was not run, the engine ended between 6.8% below and 2.9% above it.

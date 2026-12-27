@@ -43,26 +43,26 @@ Every cell is the score of that solver's final solution under the use case's own
 
 | Instance | Size | optimaru engine | OR-Tools CP-SAT |
 | --- | --- | --- | --- |
-| lines2x10 | 2 lines / 10 jobs | 0hard/0medium/-2960849soft | **0hard/0medium/-2917064soft** |
-| lines2 | 2 lines / 20 jobs | **0hard/0medium/-10977133soft** | 0hard/0medium/-11010632soft |
-| lines2x30 | 2 lines / 30 jobs | **0hard/0medium/-23751029soft** | 0hard/-1652medium/-14976889soft |
-| lines3x20 | 3 lines / 20 jobs | **0hard/0medium/-7250891soft** | 0hard/-430medium/-6326925soft |
-| lines3x30 | 3 lines / 30 jobs | **0hard/0medium/-15716693soft** | 0hard/-3123medium/-5457829soft |
+| lines2x10 | 2 lines / 10 jobs | 0hard/0medium/-2960849soft | **0hard/0medium/-2913770soft** |
+| lines2 | 2 lines / 20 jobs | **0hard/0medium/-10977133soft** | 0hard/0medium/-11286452soft |
+| lines2x30 | 2 lines / 30 jobs | **0hard/0medium/-23751029soft** | 0hard/-2187medium/-13461185soft |
+| lines3x20 | 3 lines / 20 jobs | **0hard/0medium/-7250891soft** | 0hard/-55medium/-7745749soft |
+| lines3x30 | 3 lines / 30 jobs | **0hard/0medium/-15716693soft** | 0hard/-2424medium/-14060654soft |
 | lines3 | 3 lines / 40 jobs | **0hard/0medium/-26704621soft** | 0hard/-6786medium/-2419682soft |
-| lines3x60 | 3 lines / 60 jobs | **0hard/0medium/-62472221soft** | 0hard/-12914medium/0soft |
+| lines3x60 | 3 lines / 60 jobs | **0hard/0medium/-62623886soft** | 0hard/-12914medium/0soft |
 | lines4x40 | 4 lines / 40 jobs | **0hard/0medium/-19891990soft** | 0hard/-8443medium/0soft |
-| lines4 | 4 lines / 60 jobs | **0hard/0medium/-46500580soft** | 0hard/-12914medium/0soft |
-| lines4x80 | 4 lines / 80 jobs | **0hard/0medium/-79526539soft** | 0hard/-16978medium/0soft |
+| lines4 | 4 lines / 60 jobs | **0hard/0medium/-46486937soft** | 0hard/-12914medium/0soft |
+| lines4x80 | 4 lines / 80 jobs | **0hard/0medium/-79761914soft** | 0hard/-16978medium/0soft |
 | lines5x50 | 5 lines / 50 jobs | **0hard/0medium/-24879303soft** | 0hard/-10573medium/0soft |
 | lines5x75 | 5 lines / 75 jobs | **0hard/0medium/-55913338soft** | — (no solution in time) |
-| demo | 5 lines / 100 jobs | **0hard/0medium/-96334844soft** | — (no solution in time) |
+| demo | 5 lines / 100 jobs | **0hard/0medium/-96107680soft** | — (no solution in time) |
 | lines6x90 | 6 lines / 90 jobs | **0hard/0medium/-64747614soft** | — (no solution in time) |
-| lines6x120 | 6 lines / 120 jobs | **0hard/0medium/-117103732soft** | — (no solution in time) |
-| lines7x140 | 7 lines / 140 jobs | **0hard/0medium/-134512021soft** | — (no solution in time) |
-| lines8x150 | 8 lines / 150 jobs | **0hard/0medium/-134387920soft** | — (no solution in time) |
+| lines6x120 | 6 lines / 120 jobs | **0hard/0medium/-116729893soft** | — (no solution in time) |
+| lines7x140 | 7 lines / 140 jobs | **0hard/0medium/-134184652soft** | — (no solution in time) |
+| lines8x150 | 8 lines / 150 jobs | **0hard/0medium/-134252016soft** | — (no solution in time) |
 | lines8 | 8 lines / 200 jobs | **0hard/0medium/-232802168soft** | — (no solution in time) |
-| lines9x250 | 9 lines / 250 jobs | **0hard/0medium/-326717858soft** | — (no solution in time) |
-| lines10 | 10 lines / 300 jobs | **0hard/0medium/-424378130soft** | — (no solution in time) |
+| lines9x250 | 9 lines / 250 jobs | **0hard/0medium/-326803743soft** | — (no solution in time) |
+| lines10 | 10 lines / 300 jobs | **0hard/0medium/-423647597soft** | — (no solution in time) |
 
-Measured 2026-12-17 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
+Measured 2026-12-27 on one Apple M4 Max Mac (16 cores), 30 s per solver and instance, seed 1. The engine runs single-threaded; CP-SAT uses 8 workers and its budget starts once its model is built. Single runs — treat small differences as noise. How the runs were made: [benchmarks/README.md](../README.md#publishing-results).
 <!-- results:end -->

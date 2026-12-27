@@ -378,4 +378,4 @@ ctest --test-dir build --output-on-failure     # vrp_test, vrp_plugin_test, vrp_
 
 ## Benchmark
 
-[`benchmarks/vehicle-routing`](../../../benchmarks/vehicle-routing/README.md) compares this use case with the OR-Tools Routing solver on public instances, every route rechecked by an independent scorer. In the run of 2026-12-17 (30 s per run, one thread, optimaru 0.19.1) the mean gap to the best known on the 100 instances of CVRPLIB Set X was 1.42%, against 6.19%. Solomon and Gehring & Homberger instances (time windows) are measured there too.
+[`benchmarks/vehicle-routing`](../../../benchmarks/vehicle-routing/README.md) compares this use case with the OR-Tools Routing solver on public instances, every route rechecked by an independent scorer. In the run of 2026-12-27 (30 s per run, one thread, optimaru 0.22.0) the mean gap to the best known on the 100 instances of CVRPLIB Set X was 1.42%, against 6.22%. Solomon and Gehring & Homberger instances (time windows) are measured there too.

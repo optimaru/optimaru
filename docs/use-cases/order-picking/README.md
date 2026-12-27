@@ -182,4 +182,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/order-picking`](../../../benchmarks/order-picking/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. In the run of 2026-12-17 (30 s per solver, 20 instances of 10 to 235 picks) it was better on 12, equal on 7 and worse on 1. All are in the default grid, the only layout the CP-SAT model knows.
+[`benchmarks/order-picking`](../../../benchmarks/order-picking/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances, scored by the same evaluator. In the run of 2026-12-27 (30 s per solver, 20 instances of 10 to 235 picks) it was better on 11, equal on 8 and worse on 1. All are in the default grid, the only layout the CP-SAT model knows.

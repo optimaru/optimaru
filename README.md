@@ -19,7 +19,7 @@ the time you give it. Released under Apache-2.0.
 
 On the 100 routing instances of CVRPLIB Set X (100 to 1000 customers), optimaru ends **1.42%** above
 the best-known distance on average, in 30 seconds on one thread. OR-Tools Routing in its recommended
-setup ends 6.19% above. [All results, and how to run them yourself](#benchmarks).
+setup ends 6.22% above. [All results, and how to run them yourself](#benchmarks).
 
 **[Try it in your browser](https://app.optimaru.com/demos/?lang=en)** (all 24 use cases, on sample data, no sign-up) ·
 [Docs](https://optimaru.com/engine-docs/latest/) ·
@@ -190,14 +190,14 @@ itself (`om.build_costs`). A model solves on this machine only.
 
 Mean percentage gap to the best-known solution (lower is better), on every instance of each
 set. One run per instance with a 30-second budget, one thread and seed 0, on one machine,
-measured on 2026-12-17 (optimaru 0.19.1, OR-Tools 9.15 with its recommended routing setup).
+measured on 2026-12-27 (optimaru 0.22.0, OR-Tools 9.15 with its recommended routing setup).
 
 | Dataset | Instances | optimaru | OR-Tools |
 | --- | ---: | ---: | ---: |
-| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | **1.42%** | 6.19% |
-| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | **0.14%** | 0.48% |
-| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | **0.63%** | 1.78% |
-| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | **5.74%** | 13.11% |
+| [CVRPLIB Set X (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-x) | 100 | **1.42%** | 6.22% |
+| [CVRPLIB Set A (CVRP)](benchmarks/vehicle-routing/README.md#cvrplib-set-a-augerat) | 27 | **0.19%** | 0.50% |
+| [Solomon (VRPTW)](benchmarks/vehicle-routing/README.md#solomon-100-customers) | 56 | **0.70%** | 1.80% |
+| [Gehring & Homberger (VRPTW)](benchmarks/vehicle-routing/README.md#gehring--homberger-200-to-1000-customers) | 300 | **4.66%** | 13.41% |
 
 [`benchmarks/`](benchmarks/README.md) has the method, the comparisons of the other use cases and the
 commands to reproduce them ([routing](benchmarks/vehicle-routing/README.md)). The hosted Enterprise
@@ -323,18 +323,18 @@ picks. This engine does not score them: a local solve with one raises
 <!-- The Enterprise column and the larger-instance counts are copied from the homepage's
      src/data/enterpriseResults.ts and enterpriseBenchmark.ts (optimaru/homepage); update them together. -->
 
-The routing sets of [Benchmarks](#benchmarks) on the Enterprise edition (built on 0.19.0), measured on
-2026-12-17 with the same budget, thread count and machine: mean gap to the best-known solution.
+The routing sets of [Benchmarks](#benchmarks) on the Enterprise edition (built on 0.22.0), measured on
+2026-12-27 with the same budget, thread count and machine: mean gap to the best-known solution.
 
 | Dataset | Instances | Enterprise | optimaru |
 | --- | ---: | ---: | ---: |
-| CVRPLIB Set X (CVRP) | 100 | 0.51% | 1.42% |
-| CVRPLIB Set A (CVRP) | 27 | 0.00% | 0.14% |
-| Solomon (VRPTW) | 56 | 0.08% | 0.63% |
-| Gehring & Homberger (VRPTW) | 300 | 2.75% | 5.74% |
+| CVRPLIB Set X (CVRP) | 100 | 0.52% | 1.42% |
+| CVRPLIB Set A (CVRP) | 27 | 0.00% | 0.19% |
+| Solomon (VRPTW) | 56 | 0.05% | 0.70% |
+| Gehring & Homberger (VRPTW) | 300 | 1.25% | 4.66% |
 
-On larger instances of 16 use cases (334 runs, 2026-12-14, release 0.18.5), Enterprise found
-the better solution in 301 runs, the same in 16 and a worse one in 17. The
+On larger instances of 15 other use cases (314 runs, 2026-12-27, release 0.22.0), Enterprise
+found the better solution in 280 runs, the same in 20 and a worse one in 14. The
 [benchmarks page](https://optimaru.com/en/benchmarks/enterprise/) has every use case and instance.
 
 ## How it solves

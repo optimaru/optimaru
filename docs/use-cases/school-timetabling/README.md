@@ -208,4 +208,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/school-timetabling`](../../../benchmarks/school-timetabling/RESULTS.md) compares this use case with OR-Tools CP-SAT on the same schools, scored by the same validator. In the latest run (2026-12-17, 30 s per solver, 20 schools of 3 to 60 classes) the engine was better on the 17 schools with 12 classes or more, CP-SAT on the 3 smaller ones. CP-SAT found no solution in time for one school.
+[`benchmarks/school-timetabling`](../../../benchmarks/school-timetabling/RESULTS.md) compares this use case with OR-Tools CP-SAT on the same schools, scored by the same validator. In the latest run (2026-12-27, 30 s per solver, 20 schools of 3 to 60 classes) the engine was better on the 17 schools with 12 classes or more, CP-SAT on the 3 smaller ones. CP-SAT found no solution in time for one school.

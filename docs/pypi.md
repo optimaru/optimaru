@@ -19,9 +19,9 @@ dependency is pydantic 2.11+.
 
 **Benchmark:** vehicle routing on CVRPLIB Set X (100 instances, 100–1000 customers) comes within a
 mean gap of **1.42%** of the best-known solutions (100/100 complete runs) at **30 s per run**,
-single-threaded, seed 0; the OR-Tools Routing solver gets 6.19% at the same budget
+single-threaded, seed 0; the OR-Tools Routing solver gets 6.22% at the same budget
 ([details](https://github.com/optimaru/optimaru/blob/main/benchmarks/vehicle-routing/README.md);
-measured 2026-12-17).
+measured 2026-12-27).
 
 ## Example: vehicle routing
 

@@ -110,4 +110,4 @@ ctest --test-dir build --output-on-failure
 
 ## Benchmark
 
-[`benchmarks/sports-league-scheduling`](../../../benchmarks/sports-league-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-17, 30 s per solver, 20 instances) the engine's score was better on 17 and CP-SAT's on 3, all three with 6 or 8 teams.
+[`benchmarks/sports-league-scheduling`](../../../benchmarks/sports-league-scheduling/README.md#results) compares this use case with OR-Tools CP-SAT on the same instances. In the latest run (2026-12-27, 30 s per solver, 20 instances) the engine's score was better on 17 and CP-SAT's on 3, all three with 6 teams.
