@@ -35,11 +35,12 @@ public:
     static constexpr std::int64_t kStepsPerItem = 1000;
     static constexpr std::int64_t kUsualGaps = 8;
 
-    // `size`: the entities, in a sequence problem the elements.
+    // `size`: the entities, in a sequence problem the elements. A trigger of 0
+    // counts as 1: doubled it would stay 0, and every step would be a kick.
     StallWatch(std::int64_t trigger, int size, const Score& start)
-        : trigger_(trigger),
-          longest_(std::max(kMaxWait * trigger, kStepsPerItem * size)),
-          wait_(trigger),
+        : trigger_(std::max<std::int64_t>(1, trigger)),
+          longest_(std::max(kMaxWait * trigger_, kStepsPerItem * size)),
+          wait_(trigger_),
           run_best_(start) {}
 
     bool stalled(std::int64_t min_patience) const {

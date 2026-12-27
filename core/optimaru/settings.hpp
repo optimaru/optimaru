@@ -281,7 +281,8 @@ struct AcceptanceSettings {
 
 // The perturbation: when the search counts as stalled and the kick it takes
 // then (perturbation/stagnation_kick.hpp). After
-// unimproved_step_trigger steps without a new best, one kick runs: an
+// unimproved_step_trigger steps or more in which the run since the last kick
+// has not beaten its own best (perturbation/stall_watch.hpp), one kick runs: an
 // adaptively selected ruin operator (RuinRecreateSettings) removes a fraction
 // of the solution, the repair rebuilds it, polish_steps hill-climbing moves
 // repair the seams, and the result becomes the new incumbent unconditionally

@@ -298,6 +298,9 @@ void testHistoryGrowth(const Score& separableOptimum) {
 void testStallWatch() {
     std::printf("== stalled: a run judged by its own best ==\n");
     constexpr std::int64_t kTrigger = 10;
+    optimaru::StallWatch zero(0, 0, Score{0, 0.0});
+    zero.on_kick();
+    check(!zero.stalled(0), "a trigger of 0 still leaves steps between two kicks");
     const auto at = [](double soft) { return Score{0, soft}; };
     const auto idleSteps = [](optimaru::StallWatch& watch, const Score& score, int steps) {
         for (int i = 0; i < steps; ++i) watch.on_step(score);
@@ -1880,9 +1883,8 @@ void testHistoryGrowthOnRandomTsp() {
     std::printf("    history 1: tour = %.3f, growth 2: %.3f, growth 1.2: %.3f\n", fixed, doubled,
                 slow);
     check(doubled < fixed - 1e-9, "a doubled history per stage finds a shorter tour");
-    // By a margin, too. A search that waits out the gap across every restart
-    // (StallWatch fed with it) reaches fewer stages in these steps.
-    check(doubled < 0.97 * fixed, "and more than 3% shorter: a restart does not delay the next");
+    // By a margin, too: the stages follow each other soon enough.
+    check(doubled < 0.97 * fixed, "and more than 3% shorter");
     check(slow < fixed - 1e-9, "a factor of 1.2 still lengthens a one-entry history");
     check(solveWith(1.0) == fixed, "a factor of 1 is off: the same tour as without");
 
