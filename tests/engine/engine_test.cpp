@@ -1193,8 +1193,8 @@ void testCustomMoveProbability() {
 std::atomic<int> extensionCalls{0};
 thread_local int extensionMoveCallsHere = 0;
 
-// The registration form docs/extending.md gives a build's header: an inline variable at namespace
-// scope, initialized while the program loads (main checks).
+// The registration form docs/build-extensions.md gives a build's header: an inline variable at
+// namespace scope, initialized while the program loads (main checks).
 struct RegistrationProbe {};
 class ProbeExtension final : public optimaru::MoveExtension<RegistrationProbe> {
 public:

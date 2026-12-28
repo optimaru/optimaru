@@ -9,7 +9,7 @@ recounts the totals: FNF / FNH from the merged records, LF / LH from the line re
 records
 stay as they are. Source paths are written relative to the repository root.
 
-CI's coverage-cpp job runs it on gcovr's output (CONTRIBUTING.md, "Coverage").
+CI's coverage-cpp job runs it on gcovr's output (docs/testing.md, "Coverage").
 """
 
 from __future__ import annotations

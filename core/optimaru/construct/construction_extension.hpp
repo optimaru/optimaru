@@ -30,8 +30,8 @@
 
 namespace optimaru {
 
-// Constructions of your own (docs/extending.md, "Constructions of your own"). A use case or a
-// plugin implements ConstructionExtension for the solution type and registers it with
+// Constructions of your own (docs/build-extensions.md, "Constructions of your own"). A use case or
+// a plugin implements ConstructionExtension for the solution type and registers it with
 // register_construction_extension. With ConstructionSettings::portfolio on, a solve collects the
 // use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio, and
 // then

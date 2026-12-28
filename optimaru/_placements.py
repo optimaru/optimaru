@@ -4,7 +4,7 @@
 constraints=None)`` are compiled into every use case's ``_core``
 (``core/optimaru/python/placement_binding.hpp``). They score on this machine, never on the optimaru API, and
 change nothing. `wrap` makes them take the pydantic model too, `as_json` turns the rows into plain JSON values.
-The row shapes are in docs/use-cases/README.md ("Recommend and explain placements").
+The row shapes are in docs/explaining.md.
 """
 
 from collections.abc import Callable

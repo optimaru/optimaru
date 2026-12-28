@@ -14,10 +14,10 @@ namespace optimaru {
 template <typename Solution>
 class Solver;
 
-// A build's own moves (docs/extending.md, "A build's own moves"). A build adds moves to a use case
-// without changing an engine file: it implements MoveExtension for the solution type and registers
-// it with register_move_extension. Every Solver<Solution> hands itself to every registered
-// extension once, just before its first solve. Nothing is registered in this repository.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). A build adds moves to a
+// use case without changing an engine file: it implements MoveExtension for the solution type and
+// registers it with register_move_extension. Every Solver<Solution> hands itself to every
+// registered extension once, just before its first solve. Nothing is registered in this repository.
 //
 // What an extension adds joins the use case's own moves, ruins and repairs. It reads the build's
 // run settings from engine.settings().run.extension; the use case's own Config fields do not reach

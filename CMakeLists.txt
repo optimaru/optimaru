@@ -22,7 +22,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
 
     # Sanitizers for the tests, demos and benches, e.g. address,undefined or thread
-    # (CONTRIBUTING.md, "Sanitizers").
+    # (docs/testing.md, "Sanitizers").
     set(OPTIMARU_SANITIZE "" CACHE STRING
         "Sanitizers to build the tests with: address,undefined or thread (empty: none)")
     set_property(CACHE OPTIMARU_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")

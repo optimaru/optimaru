@@ -1,4 +1,4 @@
-"""The steps the use cases' ``solve()`` functions share (docs/use-cases/README.md, "One way to solve")::
+"""The steps the use cases' ``solve()`` functions share (docs/solving.md)::
 
     from .._solve import solve_in_place, solver_config
 

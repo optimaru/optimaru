@@ -18,7 +18,7 @@
 // Extension point: a build may put `optimaru/ext/run.hpp` on the include path. It defines
 // ext::RunExtension (settings of its own, carried by every start) and the hooks the engine calls
 // with them, ext::StartGroup and ext::StepHook. This repository has no such header;
-// docs/extending.md describes the contract.
+// docs/build-extensions.md describes the contract.
 #if __has_include("optimaru/ext/run.hpp")
 #include "optimaru/ext/run.hpp"
 #define OPTIMARU_EXT_RUN 1
