@@ -26,8 +26,10 @@ class Solver {
 public:
     // Shared settings: optimaru/solver_config.hpp. history_length 0 = clamp(60000 / visit count,
     // 100, 400). target_score {0, kNoLevelFloor, kNoLevelFloor} stops at the first feasible
-    // solution, which may still leave visits unassigned. on_new_best gets the same three levels as
-    // the final plan.score.
+    // solution, which may still leave visits unassigned: kNoLevelFloor on medium or soft lifts the
+    // floor of both (toEngineScoreLimit). on_new_best gets the same three levels as the final
+    // plan.score, read before medium is folded into soft, so that a soft of 10^9 or more stays
+    // soft.
     struct Config : optimaru::SolverConfigBase<Score>,
                     optimaru::RuinRecreateConfig,
                     optimaru::AcceptanceConfig {

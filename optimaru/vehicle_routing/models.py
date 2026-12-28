@@ -24,6 +24,10 @@ Times are integer seconds from a common day start, locations (latitude, longitud
 vehicle's `start_depot` and ends at its `end_depot`, or at its last visit when there is none. Driving seconds
 and meters come from the vehicle's travel profile (`RoutingInput.profiles`, dicts keyed by depot and visit ids),
 or from straight lines between the coordinates.
+
+A profile may also list `forbidden_visits` and `preferred_visits`, a visit several `time_windows` and extra
+`demands`, and a vehicle extra `capacities` and `breaks`. `picked_up_at` names the visit of the same group where
+a load is picked up, for a pickup and its delivery on one route.
 """
 
 from typing import Annotated, Any
