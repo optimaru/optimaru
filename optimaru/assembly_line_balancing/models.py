@@ -223,7 +223,7 @@ def parameter_uses(problem: AssemblyLineBalancingProblemModel) -> list[Parameter
     ]
     for task in problem.tasks:
         for field, default, costs in _TASK_COSTS:
-            if getattr(task, field) != default:  # not is_set: station 0 is a station
+            if is_set(getattr(task, field), default):
                 uses.append(ParameterUse(f"task {task.id}", field, default, costs))
     return uses
 
