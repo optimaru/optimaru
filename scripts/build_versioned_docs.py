@@ -1,49 +1,32 @@
 """Build the documentation site once per release, with a version selector.
 
-The site (mkdocs.yml) is built for the working tree, as ``dev``, and for the
-newest release tag of every minor version since the site began (0.4), each in a
-folder of its own:
+The site is built for the working tree, as ``dev``, and for the newest release tag of every minor
+version since 0.4, each in a folder of its own:
 
     <out>/versions.json    the list the theme's version selector reads
     <out>/dev/             this checkout (optimaru main)
     <out>/0.9/             tag v0.9.0, or the newest 0.9.x patch
     <out>/0.8/ ...
     <out>/latest/          a copy of the newest release's folder
-    <out>/index.html ...   a redirect page for every page of latest/, so the
-                           addresses of the unversioned site keep working
-    <out>/llms.txt         the newest release's llms.txt and llms-full.txt
-    <out>/llms-full.txt    (dev's while no release has them), where readers look first
-    <out>/sitemap.xml      the newest release's sitemap, at the root: a sitemap may list only
-                           addresses under its own folder, and the newest release's pages sit
-                           in <out>/<minor>/, outside latest/
+    <out>/index.html ...   a redirect page for every page of latest/, for unversioned addresses
+    <out>/llms.txt         the newest release's llms.txt and llms-full.txt (dev's while no
+    <out>/llms-full.txt    release has them)
+    <out>/sitemap.xml      the newest release's sitemap; at the root, because a sitemap may list
+                           only addresses under its own folder
 
-Search engines are told to index the newest release only: the pages of dev and
-of the older releases carry a robots ``noindex`` (their links are still
-followed), and those folders have no sitemap. ``--no-index`` does the same to
-every folder, for a copy of the site that should not be indexed at all (the
-llms.txt files are not pages and stay as they are). Both published copies,
-GitHub Pages and optimaru.com's /engine-docs/, are built without it: noindexing
-the GitHub Pages copy took the docs out of the search results for the name
-before optimaru.com's copy could take their place.
+Search engines index the newest release only: the pages of dev and of older releases carry a robots
+``noindex``. ``--no-index`` does the same to every folder. Do not use it for the published copies.
 
-Run it with the docs requirements, from a clone that has the release tags
-(``git fetch --tags``; a shallow clone has none)::
+Run it with the docs requirements, from a clone that has the release tags (``git fetch --tags``)::
 
     uv run --no-project --with-requirements docs/requirements.txt \\
         python scripts/build_versioned_docs.py --out site \\
         --site-url https://optimaru.github.io/optimaru/
 
-Every version is built with the MkDocs of this environment: the requirements
-have been the same pins since 0.4. Release builds are not strict (their
-warnings cannot be fixed any more); ``--strict`` applies to ``dev``. A release
-is built from ``git archive`` of its tag, where two things are adjusted: its
-links to repository files name the tag instead of ``main``, and the theme gets
-the version banner (overrides/main.html) and the fixed banner script
-(overrides/partials/javascripts/outdated.html) when the tag predates
-them. An older
-release that fails to build is left out of the menu with a warning; dev or the
-newest release failing fails the run. Pull requests build every release too, on
-purpose: a change to docs/requirements.txt that breaks an old tag shows there.
+Every version is built with this environment's MkDocs; ``--strict`` applies to ``dev`` only. A
+release is built from ``git archive`` of its tag, with its links to repository files naming the tag
+and with the version banner and its script (overrides/). An older release that fails to build is left
+out with a warning; dev or the newest release failing fails the run.
 """
 
 from __future__ import annotations
@@ -62,8 +45,8 @@ from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# The first release with mkdocs.yml. Each minor adds about 20 MB to the site, and latest/ repeats
-# the newest (GitHub Pages allows 1 GB): raise this when the old ones are no longer worth keeping.
+# The first release with mkdocs.yml. Each minor adds about 20 MB to the site (GitHub Pages allows 1 GB): raise
+# this when old ones are no longer worth keeping.
 FIRST_MINOR = (0, 4)
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 WRAPPER = ".mkdocs-versioned.yml"
@@ -173,8 +156,8 @@ REDIRECT = """<!doctype html>
 def write_redirects(out: Path, site_url: str, newest: str, versions: set[str]) -> int:
     """A page at every address of latest/ without the version, sending it to latest/.
 
-    Its canonical link names the newest release's own folder, as the pages of latest/ do. ``versions``
-    are the folders next to latest/ (dev and the releases), which no page may shadow.
+    Its canonical link names the newest release's own folder. ``versions`` are the folders next to latest/,
+    which no page may shadow.
     """
     latest = out / LATEST
     count = 0
@@ -200,11 +183,7 @@ LLMS_FILES = ("llms.txt", "llms-full.txt")
 
 
 def copy_root_sitemap(out: Path, folder: str) -> bool:
-    """Copy ``folder``'s sitemap.xml and sitemap.xml.gz to the root of ``out``; False if it has none.
-
-    Its entries name ``folder``'s own pages, which sit under the root but not under latest/, so the
-    root is where a sitemap of them is valid.
-    """
+    """Copy ``folder``'s sitemap.xml and sitemap.xml.gz to the root of ``out``; False if it has none."""
     if not (out / folder / "sitemap.xml").is_file():
         return False
     for name in SITEMAPS:
@@ -216,9 +195,7 @@ def copy_root_sitemap(out: Path, folder: str) -> bool:
 def copy_llms_txt(out: Path, folders: list[str]) -> str | None:
     """Copy llms.txt and llms-full.txt to the root of `out` from the first of `folders` that has them.
 
-    Their links are absolute and name the folder they were built for (latest/ holds the newest
-    release's own folder), so the root's copy leads to a version that exists. Releases before the files were added have none, and the root then takes dev's.
-    Returns the folder copied from, or None.
+    Returns that folder, or None. Their links are absolute and name the folder they were built for.
     """
     for folder in folders:
         if all((out / folder / name).is_file() for name in LLMS_FILES):
@@ -234,8 +211,9 @@ HEAD = re.compile(r"<head\b[^>]*>", re.I)
 
 
 def mark_noindex(folder: Path) -> int:
-    """Put a robots noindex in the head of every page under ``folder`` and remove its sitemap; returns
-    how many pages."""
+    """Put a robots noindex in the head of every page under ``folder`` and remove its sitemap; returns how many
+    pages.
+    """
     for name in SITEMAPS:
         for sitemap in folder.rglob(name):
             sitemap.unlink()
@@ -297,8 +275,7 @@ def main() -> None:
         sys.exit("build failed: dev (main)")
     if releases and releases[0][0] in failed:
         sys.exit(f"build failed: the newest release, {releases[0][1]}")
-    # An older release that no longer builds (say, after a change to docs/requirements.txt) is left
-    # out of the menu rather than holding back the rest; the warning shows in the log.
+    # An older release that no longer builds is left out of the menu, not holding back the rest.
     for folder, tag in releases:
         if folder in failed:
             print(f"warning: {tag} did not build and is left out of the version menu", file=sys.stderr)

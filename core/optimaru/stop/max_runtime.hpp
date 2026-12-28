@@ -10,9 +10,8 @@
 
 namespace optimaru {
 
-// Stop once `limit` of wall time has passed since the solve started
-// (Limits::time_limit, always set; the start is Limits::started_at when the
-// caller gave one).
+// Stops once `limit` of wall time has passed since Limits::started_at, or the solve's start
+// (Limits::time_limit, always set).
 class MaxRuntime {
 public:
     explicit MaxRuntime(std::chrono::milliseconds limit) : limit_(limit) {}

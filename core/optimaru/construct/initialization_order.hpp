@@ -10,9 +10,8 @@
 
 namespace optimaru {
 
-// The order a construction places its candidates in: decreasing difficulty
-// when ConstructionSettings::difficulty is set (first fit decreasing),
-// otherwise index order (first fit). Ties keep index order.
+// Decreasing ConstructionSettings::difficulty when it is set (first fit decreasing), else index
+// order (first fit). Ties keep index order.
 inline std::vector<int> initialization_order(const std::vector<int>& candidates,
                                              const std::function<double(int)>& difficulty) {
     std::vector<int> order = candidates;

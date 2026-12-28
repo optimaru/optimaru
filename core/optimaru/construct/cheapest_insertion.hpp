@@ -15,12 +15,10 @@
 
 namespace optimaru {
 
-// The list a construction puts nothing into by choice: the pool the traits
-// name (SolutionTraits<S>::unassigned_list), else Settings::unassigned_list
-// through config.solve, else -1. The built-in construction and a repair that
-// runs as one (construction_extension.hpp) both ask here. The search's own
-// repairs go by Settings::unassigned_list alone: a use case that names its pool
-// only in its traits lets the search weigh leaving an element out.
+// The list a construction leaves empty: the pool the traits name
+// (SolutionTraits<S>::unassigned_list), else Settings::unassigned_list through config.solve, else
+// -1. The search's own repairs read Settings::unassigned_list only, so a use case that names its
+// pool only in its traits lets the search weigh leaving an element out.
 template <typename Solution>
 int construction_pool(const Solution& solution, const ConstructionSettings& config) {
     const int pool = optimaru::unassigned_list_of<SolutionTraits<Solution>>(solution);
@@ -28,16 +26,10 @@ int construction_pool(const Solution& solution, const ConstructionSettings& conf
     return config.solve != nullptr ? config.solve->unassigned_list : -1;
 }
 
-// ---------------------------------------------------------------------------
-// Cheapest insertion (sequence shape)
-// ---------------------------------------------------------------------------
-// Insert every element in no list, in initialization order, at the (list,
-// position) with the best score at that point. When config.stop_requested is
-// set and answers true (asked before each element), the rest go without a
-// scan: into the unassigned list when there is one (construction_pool), else
-// to the ends of the lists in turn. The solver sets it only for the
-// construction portfolio (construction_extension.hpp); a solve without one
-// runs this to the end.
+// Cheapest insertion (sequence shape): inserts every element that is in no list, in initialization
+// order, at the (list, position) with the best score at that point. Once config.stop_requested
+// answers true, the rest go without a scan: into the unassigned list when there is one, else to the
+// ends of the lists in turn.
 
 template <typename Solution>
 void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& config) {
@@ -65,12 +57,9 @@ void cheapest_insertion(Editor<Solution>& editor, const ConstructionSettings& co
     }
     if (next == order.size()) return;  // not told to stop: the default path ends here
     const int pool = optimaru::construction_pool(solution, config);
-    // Every traits pool is one of the lists (vehicle routing, pickup and
-    // delivery, food packaging: asserted in their tests); a pool out of range
-    // is a broken trait, and the tail then goes round the lists like a solve
-    // without a pool rather than writing out of bounds. A sequence use case
-    // whose elements are linked (pairs, precedence, a fixed list) must name its
-    // pool in its traits, or a stopped construction may split them.
+    // A pool out of range is a broken trait: treat it as none. A use case whose elements are linked
+    // (pairs, a fixed list) must name its pool in its traits, or a stopped construction may split
+    // them.
     const bool has_pool = pool >= 0 && pool < list_count;
     for (std::size_t k = next; k < order.size(); ++k) {
         const int list =

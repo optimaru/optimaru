@@ -14,45 +14,30 @@ namespace optimaru {
 template <typename Solution>
 class Solver;
 
-// ---------------------------------------------------------------------------
-// A build's own moves (docs/build-extensions.md, "A build's own moves")
-// ---------------------------------------------------------------------------
-// A build of the engine adds moves of its own to a use case's search without
-// changing an engine file: it implements MoveExtension for the use case's
-// solution type and registers it with register_move_extension. Every
-// Solver<Solution> then hands itself to every registered extension once,
-// just before its first solve (Solver::solve), whichever path of the use case
-// built it: every start of a multi-start run, a warm start, a solve with the
-// caller's objective. With nothing registered, which is the case in this
-// repository, the engine searches exactly as it would without this header.
+// A build's own moves (docs/build-extensions.md, "A build's own moves"). A build adds moves to a
+// use case without changing an engine file: it implements MoveExtension for the solution type and
+// registers it with register_move_extension. Every Solver<Solution> hands itself to every
+// registered extension once, just before its first solve. Nothing is registered in this repository.
 //
-// What an extension registers through the engine (add_move_operator,
-// add_ruin_recreate_move, add_ruin_operator, add_repair_operator) joins the
-// use case's own: moves and paired ruin-and-recreate moves are entries of
-// the step's move table, ruins and repairs join the pools
-// every ruin and recreate draws from; the build's run settings reach it in
-// engine.settings().run.extension (settings.hpp, "Extension point"); the
-// use case's own Config fields do not reach an extension.
+// What an extension adds joins the use case's own moves, ruins and repairs. It reads the build's
+// run settings from engine.settings().run.extension; the use case's own Config fields do not reach
+// it.
 
 template <typename Solution>
 class MoveExtension {
 public:
     using SolutionType = Solution;
     virtual ~MoveExtension() = default;
-    // Adds this extension's moves to `engine`, which is about to solve
-    // `solution` (its start: possibly unassigned, read-only here). Called once
-    // per engine, on the thread that runs that engine's solve; the starts of a
-    // multi-start run call it on their own engines at the same time, so it
-    // must not write to state the starts share. An engine solves the solution
-    // it was set up for, so a move may keep a reference to `solution` (its
-    // problem data) for the engine's life. If add_moves throws, the solve
-    // throws, and that engine is not to be used again.
+    // Adds this extension's moves to `engine`, which is about to solve `solution` (possibly
+    // unassigned, read-only here). Called once per engine, on the thread that runs its solve; the
+    // starts of a multi-start run call it at the same time, so it must not write to shared state. A
+    // move may keep a reference to `solution`. If this throws, the solve throws and the engine must
+    // not be used again.
     virtual void add_moves(Solver<Solution>& engine, const Solution& solution) = 0;
 };
 
-// The extensions registered for one solution type, in registration order.
-// Registration happens while the program or the extension module loads
-// (register_move_extension), before any solve; solves only read the list.
+// The extensions registered for one solution type, in registration order. Registration happens at
+// load time, before any solve; solves only read the list.
 template <typename Solution>
 class MoveExtensions {
 public:
@@ -73,9 +58,7 @@ private:
     }
 };
 
-// Registers Extension (default-constructible, derived from
-// MoveExtension<Solution>) and returns true, so that a build's header can
-// register at load time with one line:
+// Registers Extension (default-constructible, derived from MoveExtension<Solution>) at load time:
 //
 //   inline const bool registered = optimaru::register_move_extension<MyMoves>();
 template <typename Extension>

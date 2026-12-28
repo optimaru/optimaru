@@ -3,11 +3,9 @@
 
     python3 scripts/check_sdist.py dist/optimaru-*.tar.gz
 
-Needed: the build files, the Python package (*.py, *.pyi, py.typed), the engine
-headers and, per use case, every C++ file under cpp/ (setup.py compiles
-cpp/bindings.cpp and the .cpp files of cpp/<ns>/; the headers may be included
-from anywhere). The list comes from `git ls-files`, so a new file type
-or directory that MANIFEST.in misses fails here instead of at release time.
+Needed: the build files, the Python package, the engine headers and every C++ file of the use cases. The list
+comes from `git ls-files`, so a new file type or directory that MANIFEST.in misses fails here and not at release
+time.
 """
 
 from __future__ import annotations

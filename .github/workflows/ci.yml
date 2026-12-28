@@ -4,9 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Every benchmark job, whatever changed (a pull request runs only the ones its files touch):
-  # by hand, and once a week as the net under the pull requests that run none (a change to
-  # the C++ engine alone).
+  # Every benchmark job: by hand, and weekly for what the pull requests leave out.
   workflow_dispatch:
   schedule:
     - cron: "0 18 * * 0" # Sunday 18:00 UTC
@@ -20,15 +18,11 @@ permissions:
   contents: read
 
 jobs:
-  # The use cases, read off the repository: a subpackage of optimaru/ with a _core.pyi
-  # stub, which is what setup.py builds. The three matrices below take their lists from
-  # here, so a new use case is built and tested without a line in this file.
+  # The use cases: a subpackage of optimaru/ with a _core.pyi stub, as setup.py builds them. The
+  # three matrices below take their lists from here.
   #
-  # The benchmark jobs run on a pull request whose files touch them (the rule is in the
-  # list step), on a manual run and on the weekly one. A push to main runs every CP-SAT
-  # benchmark job up to its install, which builds the use case's extension: a pull request
-  # reads the caches (uv, ccache) that main saved, not another pull request's. The C++
-  # quality benches those jobs build in a later step are not in main's cache and compile cold.
+  # On a push to main the CP-SAT benchmark jobs stop after the install: a pull request can read only
+  # the caches (uv, ccache) that main saved.
   use-cases:
     runs-on: ubuntu-latest
     permissions:
@@ -53,19 +47,14 @@ jobs:
           names=$(for stub in optimaru/*/_core.pyi; do basename "$(dirname "$stub")"; done | jq -R . | jq -sc .)
           [ "$(jq length <<<"$names")" -gt 0 ] || { echo "no use case found: optimaru/*/_core.pyi matched nothing"; exit 1; }
           echo "names=$names" >> "$GITHUB_OUTPUT"
-          # The CP-SAT comparisons: the shared runner, then every use case but vehicle
-          # routing, whose comparison (OR-Tools Routing) is the vehicle-routing-benchmark job.
+          # The shared runner, then every use case but vehicle routing, which has the
+          # vehicle-routing-benchmark job (OR-Tools Routing).
           benchmarks=$(jq -c '["cpsat-common"] + [.[] | gsub("_"; "-") | select(. != "vehicle-routing")]' <<<"$names")
-          # Which of them run. A pull request: a comparison whose benchmark project or use case
-          # it changes (a renamed file counts at both paths), and all of them when it changes
-          # the shared runner, this file, or the Python and build files every benchmark project
-          # installs (optimaru/*.py, setup.py, pyproject.toml, CMakeLists.txt). A change to the
-          # C++ engine (core/) runs only the three jobs whose C++ bench checks scores
-          # against Python (conference and meeting scheduling's --check, school timetabling's
-          # cross-check gate); the others' smoke runs are left out on purpose, and the use-case
-          # C++ and Python jobs run on every pull request. A manual or weekly run: all. A push to main: all of the
-          # CP-SAT jobs up to their install (the cache refresh), not the vehicle routing job.
-          # The file list stops at 3000 files: a list that long runs everything.
+          # Which of them run. A pull request: the comparisons whose benchmark project or use case
+          # it changes (a renamed file counts at both paths), and all of them for the shared runner,
+          # this file or the files every project installs. A change to core/ runs only the three
+          # jobs whose C++ bench checks scores against Python. The file list stops at 3000 files, so
+          # a list that long runs everything.
           changed='[]'; all=false
           case "$GITHUB_EVENT_NAME" in
             pull_request)
@@ -125,8 +114,7 @@ jobs:
       - name: C++ format
         run: git ls-files -z '*.cpp' '*.hpp' | xargs -0 uv run --no-sync clang-format --dry-run --Werror
 
-  # The release path, which wheels.yml only exercises on a version bump: the sdist
-  # must carry every source, and a wheel built from it must import.
+  # The release path: the sdist must carry every source, and a wheel built from it must import.
   package:
     runs-on: ubuntu-latest
     steps:
@@ -172,9 +160,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
 
-  # Memory and thread errors the plain builds do not show: the engine tests and every use
-  # case's C++ tests, built once with the address and undefined-behaviour sanitizers and once
-  # with the thread sanitizer (docs/testing.md, "Sanitizers"). A finding fails its test.
+  # The engine tests and every use case's C++ tests, once with the address and undefined-behaviour
+  # sanitizers and once with the thread sanitizer (docs/testing.md, "Sanitizers").
   sanitizers:
     name: sanitizers (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -192,8 +179,7 @@ jobs:
       - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: sanitizers-${{ matrix.name }} # a cache key takes no comma
-      # The thread sanitizer cannot map its shadow memory under the runner's default
-      # address-space randomization.
+      # The thread sanitizer cannot map its shadow memory under the default randomization.
       - name: Lower address-space randomization
         if: matrix.name == 'thread'
         run: sudo sysctl vm.mmap_rnd_bits=28
@@ -230,24 +216,24 @@ jobs:
         env:
           CC: ccache cc
           CXX: ccache c++
-      # The contract tests, the tests of solving on the optimaru API (against a stand-in on a local port)
-      # and those of move libraries are parametrized over every use case and skip the ones this job did not build.
+      # The contract tests cover every use case and skip the ones this job did not build. The API
+      # tests use a stand-in on a local port.
       - name: Test (the use case, and the contracts every use case shares)
         run: >-
           uv run --python 3.14 python -m pytest -q tests/${{ matrix.use_case }}
           tests/test_solve_contract.py tests/test_solver_config_contract.py tests/test_constraints_contract.py
           tests/test_api.py tests/test_moves.py
 
-  # The generic modeling layer (optimaru/modeling/): not a use case, so in none of the
-  # matrices above. Its parity tests compare it with knapsack and vehicle routing.
+  # The generic modeling layer (optimaru/modeling/), which is in none of the matrices above. Its
+  # parity tests compare it with knapsack and vehicle routing.
   modeling-python:
     name: modeling (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # A compiled cost function answers as this Python does, and `sum` of floats is another one
-        # in each of these.
+        # `sum` of floats differs between these versions, and a compiled cost function must answer
+        # as its Python does.
         python: ["3.11", "3.13", "3.14"]
     env:
       OPTIMARU_USE_CASES: modeling,knapsack,vehicle_routing
@@ -267,9 +253,8 @@ jobs:
       - name: Test
         run: uv run --python ${{ matrix.python }} python -m pytest -q tests/modeling tests/test_moves.py
 
-  # Move libraries (optimaru/moves.py) on macOS: another compiler, linker, loader and C++ standard
-  # library than in the jobs above, which run the same tests on Linux. So for the cost functions that
-  # optimaru.modeling compiles.
+  # Move libraries (optimaru/moves.py) and compiled cost functions with macOS's compiler, linker,
+  # loader and C++ standard library.
   moves-macos:
     name: move libraries (macOS)
     runs-on: macos-latest
@@ -304,8 +289,8 @@ jobs:
           key: bench-${{ matrix.benchmark }}
       - name: Locate the project
         run: |
-          # setup.py builds only the benchmarked use case's extension
-          # (cpsat-common is the shared runner, not a use case).
+          # Builds only the benchmarked use case (cpsat-common is the shared runner, not a use
+          # case).
           slug="${{ matrix.benchmark }}"
           if [ "$slug" != cpsat-common ]; then echo "OPTIMARU_USE_CASES=${slug//-/_}" >> "$GITHUB_ENV"; fi
           if [ -f benchmarks/${{ matrix.benchmark }}/cpsat/pyproject.toml ]; then
@@ -325,10 +310,9 @@ jobs:
         run: uv run --python 3.14 --with pytest python -m pytest -q tests
       - name: The C++ bench reads what dump_instances.py writes
         if: github.event_name != 'push'
-        # Conference and meeting scheduling: the bench scores a fixed assignment of every
-        # dumped instance, and the score must equal the use case's own (--check).
-        # School timetabling: the quickstart track's C++ bench scores the cross-check instance as
-        # its evaluator does (the gate before that track), then solves the S instance for a second.
+        # Conference and meeting scheduling: the bench's score of a fixed assignment must equal the
+        # use case's own (--check). School timetabling: the C++ bench must score the cross-check
+        # instance as the evaluator does, then it solves the S instance for a second.
         run: |
           case "${{ matrix.benchmark }}" in
             conference-scheduling|meeting-scheduling) ;;
@@ -359,14 +343,10 @@ jobs:
           # One instance per scale: the seeds a ladder repeats a scale on add time, not paths.
           uv run --python 3.14 python -m "$(dirname "$runner").benchmark" --seconds 1 --workers 2 --cpsat-grace 20 --one-per-scale
 
-  # Line and function coverage, in jobs of their own so the jobs above keep their Release
-  # builds and their times. C++: the engine tests and every use case's C++ tests (ctest), built
-  # with gcc --coverage at -O0, counted over core/ and optimaru/*/cpp/ (tests, demos and benches
-  # are not counted). Python: the whole pytest suite on every extension, counted over the
-  # package's Python (optimaru/). The C++ row counts only what the C++ tests run: the
-  # extensions the Python tests call are Release builds. The `coverage` job writes both rows
-  # to the run's summary and fails when the total drops below the floors (docs/testing.md,
-  # "Coverage").
+  # Line and function coverage in jobs of their own, so the jobs above keep their Release builds.
+  # C++: every C++ test, built with gcc --coverage at -O0, counted over core/ and optimaru/*/cpp/.
+  # Python: the whole pytest suite, counted over optimaru/. The `coverage` job writes both to the
+  # summary and fails below the floors (docs/testing.md, "Coverage").
   coverage-cpp:
     name: coverage (C++)
     runs-on: ubuntu-latest
@@ -377,8 +357,8 @@ jobs:
       - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: coverage-cpp
-      # Atomic counter updates: multi-start solves run on threads, and plain updates lose
-      # increments between them (gcov then reads negative counts).
+      # Atomic counter updates: solves run on threads, and plain updates lose increments (gcov then
+      # reads negative counts).
       - name: Configure (gcc --coverage, -O0)
         run: >-
           cmake -B build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache

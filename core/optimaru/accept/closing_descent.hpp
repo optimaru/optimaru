@@ -8,8 +8,7 @@
 
 namespace optimaru {
 
-// When the descent a late acceptance search ends with starts: see
-// AcceptanceSettings::closing_descent.
+// When the final descent of a late acceptance search starts (AcceptanceSettings::closing_descent).
 class ClosingDescent {
 public:
     ClosingDescent(const AcceptanceSettings& acceptance, bool custom_acceptor)
@@ -17,8 +16,7 @@ public:
           pending_(acceptance.closing_descent > 0.0 && !custom_acceptor &&
                    acceptance.rule == AcceptanceRule::LateAcceptance) {}
 
-    // True once: when it is asked with that much of the solve gone (`now` is
-    // StopCondition::progress()).
+    // True once: when that much of the solve is gone (`now` is StopCondition::progress()).
     bool starts(double now) {
         if (!pending_ || now < starts_at_) return false;
         pending_ = false;

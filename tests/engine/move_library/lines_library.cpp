@@ -1,5 +1,5 @@
-// A move library for toy::Lines, the sequence shape: a move that writes through the editor's list
-// calls and undoes itself, and one that only says what two lists hold afterwards.
+// A move library for toy::Lines, the sequence shape: a move that writes through the editor and
+// undoes itself, and one that only says what two lists hold afterwards.
 #include <algorithm>
 #include <cstddef>
 #include <memory>

@@ -30,22 +30,15 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Constructions of your own (docs/build-extensions.md, "Constructions of your own")
-// ---------------------------------------------------------------------------
-// A use case or a plugin adds construction heuristics to a solution type
-// without changing an engine file: it implements ConstructionExtension for
-// the solution type and registers it with register_construction_extension.
-// When ConstructionSettings::portfolio is not Off, every solve puts the use
-// case's own construction (Solver::set_construction, else the built-in one)
-// first in a ConstructionPortfolio, hands the portfolio to every registered
-// extension, and then
-//   Rotate: start i of a multi-start run uses entry i mod n (one start: 0);
-//   Best:   every start runs every entry on the same start, each within what
-//           is left of the budget (ConstructionSettings::portfolio_seconds),
-//           and keeps the best (the earlier entry on ties).
-// With portfolio Off, the default, nothing here runs and a solve is the same,
-// draw for draw, whether or not an extension is registered.
+// Constructions of your own (docs/build-extensions.md, "Constructions of your own"). A use case or
+// a plugin implements ConstructionExtension for the solution type and registers it with
+// register_construction_extension. With ConstructionSettings::portfolio on, a solve collects the
+// use case's own construction (entry 0) and the registered ones in a ConstructionPortfolio, and
+// then
+//   Rotate: start i of a multi-start run uses entry i mod n;
+//   Best:   every start runs every entry within the budget (portfolio_seconds) and keeps the best
+//           (the earlier entry on ties).
+// With the portfolio Off, the default, nothing here runs.
 
 // What an extension fills: named constructions, in the order added.
 template <typename Solution>
@@ -56,32 +49,18 @@ public:
         ConstructionFn<Solution> fn;
     };
 
-    // A construction: it places what the solution has unplaced, through the
-    // editor, like Solver::set_construction's. Every start of a multi-start
-    // run calls its own copy of `fn` at the same time, so what it refers to
-    // by reference or pointer must be safe to use concurrently. It asks
-    // settings.stop_requested (when set) every so often and returns when it
-    // answers true; what it left unplaced is then placed by the built-in
-    // construction (also after entry 0, which is told to stop only by a stop
-    // request or the time limit, never by the portfolio's budget). That
-    // completion gets the solve's nearby lists and its stop request and time
-    // limit, but not the budget: told to stop, it places the rest without a
-    // scan (Construction::run), so a candidate an entry left mostly unplaced
-    // costs no more than the time the solve has.
+    // A construction: places what the solution has unplaced, through the editor. Every start calls
+    // its own copy of `fn` at the same time, so what it refers to must be safe to use concurrently.
+    // It asks settings.stop_requested (when set) every so often and returns when it is true; the
+    // built-in construction then places the rest, without a scan once the solve's own time is up.
     void add(std::string name, ConstructionFn<Solution> fn) {
         entries_.push_back({std::move(name), std::move(fn)});
     }
 
-    // A repair offered as a construction: `make` makes a fresh repair for
-    // every run (it is called on every start's thread at once), whose
-    // recreate() gets every element (sequence) or entity (assignment) the
-    // solution has unplaced, as after a ruin of everything; with nothing
-    // placed by the caller, that is all of them. Its RepairContext holds a
-    // GreedyRepair, which places nothing into the unassigned list
-    // (construction_pool), and an ElementIndex built for this run, the solve's
-    // nearby lists and its stop request. One heuristic written as a
-    // RepairOperator so serves both as a repair (Solver::add_repair_operator)
-    // and as a construction.
+    // A repair as a construction: `make` makes a fresh repair for every run (on every start's
+    // thread at once), whose recreate() gets everything the solution has unplaced. Its
+    // RepairContext holds a GreedyRepair that places nothing into the unassigned list, a fresh
+    // ElementIndex, the nearby lists and the stop request.
     void add_repair(std::string name,
                     std::function<std::unique_ptr<RepairOperator<Solution>>()> make) {
         add(std::move(name),
@@ -116,8 +95,8 @@ public:
         if constexpr (Traits::shape == Shape::Sequence) {
             index.build(solution);
             pool = optimaru::construction_pool(solution, settings);
-            // An element in the unassigned list (`pool`) counts as placed:
-            // only a caller's warm start has one there.
+            // An element in the unassigned list counts as placed: only a caller's warm start has
+            // one there.
             const int n = Traits::element_count(solution);
             for (int e = 0; e < n; ++e) {
                 if (index.list_of(e) < 0) unplaced.push_back(e);
@@ -151,18 +130,15 @@ class ConstructionExtension {
 public:
     using SolutionType = Solution;
     virtual ~ConstructionExtension() = default;
-    // Adds this extension's constructions to `portfolio`, for a solve of
-    // `problem` (its start, read-only here: usually nothing placed). Called
-    // once per solve with a portfolio on, on that solve's thread; the starts
-    // of a multi-start run call it at the same time, so it must not write to
-    // state the starts share. If it throws, the solve throws.
+    // Adds this extension's constructions for a solve of `problem` (read-only here). Called once
+    // per solve on that solve's thread; the starts of a multi-start run call it at the same time,
+    // so it must not write to shared state. If it throws, the solve throws.
     virtual void add_constructions(ConstructionPortfolio<Solution>& portfolio,
                                    const Solution& problem) = 0;
 };
 
-// The extensions registered for one solution type, in registration order.
-// Registration happens while the program or the extension module loads
-// (register_construction_extension), before any solve; solves only read it.
+// The extensions registered for one solution type, in registration order. Registration happens at
+// load time, before any solve; solves only read it.
 template <typename Solution>
 class ConstructionExtensions {
 public:
@@ -185,9 +161,8 @@ private:
     }
 };
 
-// Registers Extension (default-constructible, derived from
-// ConstructionExtension<Solution>) and returns true, so that a header can
-// register at load time with one line:
+// Registers Extension (default-constructible, derived from ConstructionExtension<Solution>) at load
+// time:
 //
 //   inline const bool registered =
 //           optimaru::register_construction_extension<MyConstructions>();
@@ -214,9 +189,8 @@ inline std::chrono::steady_clock::duration construction_portfolio_budget(const S
 
 namespace detail {
 
-// Unplaces every non-pinned entity (assignment) or every element (sequence:
-// the unassigned list's too; the sequence shape has no pinning, and should it
-// get one, this is where it has to be kept).
+// Unplaces every non-pinned entity (assignment) or every element, the unassigned list's too
+// (sequence, which has no pinning).
 template <typename Solution>
 void unplace_all(Editor<Solution>& editor) {
     using Traits = SolutionTraits<Solution>;
@@ -239,34 +213,18 @@ void unplace_all(Editor<Solution>& editor) {
 
 }  // namespace detail
 
-// Runs the construction portfolio of one start (settings.construction.portfolio
-// not Off; with Off it returns at once and changes nothing).
+// Runs the construction portfolio of one start (nothing with the portfolio Off).
 //
-//   own        the use case's construction, entry 0 (empty: the built-in one);
-//   built      true when the use case built the start itself, before
-//              Solver::solve (ConstructionSettings::prebuilt): entry 0 then
-//              completes what it left (a no-op on a complete start) and the
-//              other entries start from it with every non-pinned value
-//              (assignment) or every element (sequence) unplaced. false: the
-//              solution holds nothing placed (nothing_placed), and every
-//              entry starts from it;
-//   nearby     the solve's nearby lists (may be empty);
-//   interrupted whether the solve was asked to stop or reached its time
-//              limit (empty: never).
+//   own          entry 0: the use case's construction (empty: the built-in one)
+//   built        the use case built the start before Solver::solve
+//                (ConstructionSettings::prebuilt): entry 0 completes it, the others start with
+//                everything unplaced. false: the solution holds nothing placed (nothing_placed)
+//   nearby       the solve's nearby lists (may be empty)
+//   interrupted  whether the solve was asked to stop or reached its time limit (empty: never)
 //
-// Rotate runs entry settings.construction.start mod n, so a single start, or
-// start 0, is exactly what the solve does with the portfolio Off. Best runs
-// every entry from the same start, while the budget
-// (construction_portfolio_budget) lasts, and keeps the best score (the
-// earlier entry on ties); how many entries that is depends on the clock, so
-// Best is not reproducible for a seed the way Rotate is. Whatever an entry
-// leaves unplaced, the built-in construction places, so that every candidate
-// is complete; it stops scanning on a stop request or the time limit (not on
-// the budget) and then places the rest without a scan. The built-in entry 0
-// heeds them the same way, so a solve whose time runs out in the construction
-// ends near its limit (with the portfolio Off the built-in construction has
-// no stop request and runs to the end, as before).
-// Never call it on a caller's warm start: it would replace what the caller placed.
+// Best runs as many entries as fit in the budget, which depends on the clock, so unlike Rotate it
+// is not reproducible for a seed. Whatever an entry leaves unplaced, the built-in construction
+// places. Never call it on a caller's warm start: it would replace what the caller placed.
 template <typename Solution>
 void run_construction_portfolio(Editor<Solution>& editor, const Settings& settings,
                                 const Neighborhoods& nearby, const ConstructionFn<Solution>& own,
@@ -287,13 +245,8 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
 
     const bool best_mode = base.portfolio == ConstructionPortfolioMode::Best;
     const auto deadline = StopClock::now() + construction_portfolio_budget(settings);
-    // Entry 0 is what the solve would run: only a stop request or the time
-    // limit tell it to stop, never the portfolio's budget. Every entry may
-    // stop early; the built-in construction then places what it left, so that
-    // every candidate is complete (a no-op on a complete solution). That
-    // completion gets entry 0's settings: the nearby lists and the stop
-    // request and time limit, not the budget (a spent budget must not leave a
-    // candidate incomplete, and a slow completion must not outlast the solve).
+    // Entry 0 and the completion of every entry stop only for a stop request or the time limit, not
+    // for the portfolio's budget, so that every candidate is complete.
     ConstructionSettings first_settings = base;
     first_settings.solve = &settings;
     first_settings.nearby = &nearby;
@@ -307,8 +260,8 @@ void run_construction_portfolio(Editor<Solution>& editor, const Settings& settin
         Construction<Solution>::run(editor, first_settings);
     };
 
-    // The start every entry after the first begins from: the solution as
-    // given, or (built) the same with everything unplaced.
+    // What every entry after the first starts from: the solution as given, or (built) with
+    // everything unplaced.
     std::unique_ptr<Snapshot> given;
     if (!built && best_mode) given = std::make_unique<Snapshot>(Snapshot::take(editor.solution()));
     const auto reset = [&] {

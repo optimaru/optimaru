@@ -14,16 +14,10 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// CROSS-exchange (sequence shape)
-// ---------------------------------------------------------------------------
-// Swap a run starting at e1 with a run in another list, the two runs sized
-// independently up to MoveMix::cross_exchange_max_run. The partner list is
-// chosen through a nearby neighbour when nearby selection is configured:
-// exchanging with a spatially unrelated route is almost never an improvement.
-// Needs two lists.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// CROSS-exchange (sequence shape): swaps a run starting at e1 with a run in another list, each run
+// up to MoveMix::cross_exchange_max_run long. With nearby selection the other list is that of a
+// nearby neighbour, since exchanging with a far-away route almost never improves. Needs two lists.
+// Draws the move without touching the solution (coordinates as in ListMove).
 template <typename Solution>
 SampledMove sample_cross_exchange(const Solution& solution, MoveDraw<Solution>& draw,
                                   std::mt19937_64& rng, int e1) {
@@ -43,16 +37,13 @@ SampledMove sample_cross_exchange(const Solution& solution, MoveDraw<Solution>& 
     }
     const int size2 = Traits::list_size(solution, l2);
     const int max_segment = std::max(1, draw.config.moves.cross_exchange_max_run);
-    // One side may take zero elements, which degenerates to relocating
-    // the other side's run: the cheap way to shorten a route.
+    // One side may be empty: that relocates the other side's run, the cheap way to shorten a route.
     int len1 = random_index(rng, max_segment + 1);
     int len2 = random_index(rng, max_segment + 1);
     len1 = std::min(len1, size1 - i1);
     len2 = std::min(len2, size2 - i2);
     if (len1 <= 0 && len2 <= 0) {
-        // e1 guarantees that this side has at least one available
-        // element. Turn the zero/zero draw into a one-way segment
-        // relocate instead of spending the step on a no-op.
+        // Both sides empty would be a no-op. e1 guarantees an element here, so relocate it instead.
         len1 = 1;
     }
     SampledMove move;

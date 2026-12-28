@@ -11,15 +11,10 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Placing one element at its best place, by a full scan
-// ---------------------------------------------------------------------------
-// What building a solution and rebuilding a ruined part share: construction
-// (construct/) places every unplaced element this way, and the repair
-// (repair.hpp) falls back to it where it has no faster candidate list.
+// Placing one element at its best place by a full scan: for construction, and for the repair
+// (repair.hpp) where it has no faster candidate list.
 
-// Assign entity e the value with the best score (the first on ties). Construction
-// (first_fit) and the repair (repair.hpp) both use it.
+// Assigns entity e the value with the best score (the first on ties).
 template <typename Solution>
 void place_best_value(Editor<Solution>& editor, int e, int value_count) {
     Score best_score;
@@ -36,8 +31,8 @@ void place_best_value(Editor<Solution>& editor, int e, int value_count) {
     editor.assign(e, best_value);
 }
 
-// Insert element e at the best position over all (list, position) pairs (the
-// first on ties). Does not touch the local search's element index.
+// Inserts element e at the best (list, position), the first on ties. Does not update the search's
+// element index.
 template <typename Solution>
 void place_cheapest_insertion_full_scan(Editor<Solution>& editor, int e) {
     using Traits = SolutionTraits<Solution>;

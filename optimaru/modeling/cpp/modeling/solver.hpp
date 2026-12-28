@@ -1,12 +1,10 @@
-// Solving and scoring a Python model on the engine. The model arrives as a
-// ModelSpec (bindings.cpp reads it off the Python Model), and every entry
-// point builds the engine objects of its shape afresh:
+// Solving and scoring a Python model on the engine. The model arrives as a ModelSpec
+// (bindings.cpp), and every entry point builds the engine objects afresh:
 //
-//   solve()   the engine's Solver on the model's DecomposedObjective: without
-//             the GIL, and with as many starts as asked for, when every
-//             constraint has a native copy; else single start, holding the GIL
+//   solve()   without the GIL and with as many starts as asked for when every constraint has a
+//             native copy; else a single start holding the GIL
 //   score()   one full scoring of a given solution
-//   costs()   the per-constraint breakdown of a given solution
+//   costs()   its per-constraint breakdown
 #ifndef MODELING_SOLVER_HPP
 #define MODELING_SOLVER_HPP
 
@@ -58,10 +56,8 @@ struct ModelSpec {
     std::optional<CostFunction> distance;  // fn(a, b) between items
 };
 
-// The engine settings of a Python model: SolverConfigBase, RuinRecreateConfig
-// and AcceptanceConfig as every use case has them, the move mix of both
-// shapes, the descent and iterated local search strategies, and nearby
-// selection (when the model has a distance).
+// The engine settings of a Python model: the shared bases, the move mix of both shapes, the descent
+// and iterated local search strategies, and nearby selection (when the model has a distance).
 struct Config : optimaru::SolverConfigBase<optimaru::Score>,
                 optimaru::RuinRecreateConfig,
                 optimaru::AcceptanceConfig {
@@ -77,8 +73,8 @@ struct Config : optimaru::SolverConfigBase<optimaru::Score>,
     // strategies
     double descent_weight = 0.0;
     double iterated_local_search_weight = 0.0;
-    // A draw of the iterated local search previews up to this many moves; the
-    // engine's 5,000,000 would keep one draw busy for a minute on Python costs.
+    // Previews per draw of the iterated local search. The engine's 5,000,000 would take a minute on
+    // Python costs.
     std::int64_t iterated_local_search_max_evaluations = 20000;
     double ruin_recreate_as_move_weight = 0.0;
     int ruin_recreate_as_move_max_ruin = 12;
@@ -134,9 +130,9 @@ LevelScore level_score(const Objective<Solution>& objective) {
     return {static_cast<std::int64_t>(levels.hard), levels.medium, levels.soft};
 }
 
-// Ctrl-C ends a solve: Python runs a signal's handler only on its main thread,
-// between bytecodes, and a solve spends its time in C++. So the thread that
-// called solve() asks for a pending signal this often, and raises it.
+// How often to look for Ctrl-C. Python runs a signal handler only on its main thread between
+// bytecodes, and a solve spends its time in C++, so the calling thread asks for a pending signal
+// and raises it.
 inline constexpr std::chrono::milliseconds kSignalInterval{50};
 
 inline void raise_signal() {
@@ -144,8 +140,8 @@ inline void raise_signal() {
     if (PyErr_CheckSignals() != 0) throw py::error_already_set();
 }
 
-// The search of a single start is on the thread that called solve(), so it asks
-// for a signal itself: between steps, and between placements of the construction.
+// A single start runs on the calling thread, so it asks for a signal itself: between steps, and
+// between placements of the construction.
 class SignalCheck final : public optimaru::StopCriterion {
 public:
     bool reached(const optimaru::StopState& state) override {
@@ -176,10 +172,9 @@ void check_signals(optimaru::Solver<Solution>& solver) {
     });
 }
 
-// The distance from its Python function: asked here, once per pair, since the
-// starts may run without the GIL. What they get in its place is where an item
-// stands among the `size` nearest of another (behind them when it is none of
-// them), from which the engine makes the same nearby lists.
+// Asks the Python distance once per pair, since the starts may run without the GIL. They get an
+// item's rank among the `size` nearest of another (or a rank behind them), which gives the same
+// nearby lists.
 inline std::function<double(int, int)> nearest_ranks(const CostFunction& distance, int items,
                                                      int size) {
     const auto nearest = std::make_shared<optimaru::Neighborhoods>();
@@ -255,8 +250,8 @@ LevelScore solve(const ModelSpec& spec, const Config& config, Solution& solution
     settings.run.parallel_starts = config.parallel_solver_count;
     const Objective<Solution>* first = nullptr;  // of start 0, the one that reports
     if (!on_new_best.is_none()) {
-        // The objective is on the new best when the engine reports it, so
-        // its three levels are the new best's.
+        // The objective is on the new best when the engine reports it, so its three levels are the
+        // best's.
         settings.run.on_new_best = [&first, &on_new_best](std::int64_t step,
                                                           const optimaru::Score&) {
             const LevelScore score = level_score(*first);
@@ -296,10 +291,9 @@ LevelScore solve(const ModelSpec& spec, const Config& config, Solution& solution
     return score(spec, solution);  // one full scoring of the best
 }
 
-// Per constraint, in the model's order (the unassigned penalty last): its
-// level and weight, its raw costs (one per unit for a unit constraint, one
-// for a global or a scenario constraint) and its weighted total
-// (positive = penalty, in units of its level).
+// Per constraint, in the model's order (the unassigned penalty last): level, weight, raw costs (one
+// per unit, or one for a global or scenario constraint) and weighted total (positive = penalty, in
+// units of its level).
 template <typename Solution>
 py::list costs(const ModelSpec& spec, Solution& solution) {
     auto objective = make_objective(spec, solution);
@@ -312,8 +306,8 @@ py::list costs(const ModelSpec& spec, Solution& solution) {
         entry["name"] = raw[i].name;
         entry["level"] = optimaru::level_name(raw[i].level);
         entry["weight"] = raw[i].weight;
-        // The declared scope: a scenario constraint of unit scope is kept as an
-        // engine global (its risk is over the whole solution) but is a unit one.
+        // The declared scope: a scenario constraint of unit scope is an engine global but a unit
+        // one here.
         bool global = false;
         for (const ConstraintSpec& c : spec.constraints) {
             if (c.fn.name == raw[i].name) global = c.global;

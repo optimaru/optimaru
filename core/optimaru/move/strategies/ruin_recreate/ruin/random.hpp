@@ -15,9 +15,7 @@
 
 namespace optimaru {
 
-// Random ruin: a uniform sample of the ruin size, drawn with a partial
-// Fisher-Yates shuffle so the result is duplicate-free by construction.
-// The baseline every other ruin is measured against.
+// Random ruin: a uniform sample without duplicates (a partial Fisher-Yates shuffle).
 template <typename Solution>
 class RandomRuin final : public RuinOperator<Solution> {
 public:

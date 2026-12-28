@@ -13,30 +13,20 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// GroupPlacement
-// ---------------------------------------------------------------------------
-// The bookkeeping of a "these elements stay together" rule on a sequence
-// solution: the elements of one group are meant to sit in one list together,
-// or in none (the unassigned pool, or no list at all while a move is under
-// way).
+// The bookkeeping of a "these elements stay together" rule on a sequence solution: a group's
+// elements should all be in one list, or all in none.
 //
-// It counts, over the groups, the elements that are not where most of their
-// group is: 0 when every group is whole, 1 for a group of three with one
-// element elsewhere, 2 when it is spread over three places. Every element that
-// rejoins the others takes 1 off, which is the slope a search that moves one
-// element at a time follows back to a whole group.
+// It counts the elements that are not where most of their group is: 0 for a whole group, 1 for a
+// group of three with one element elsewhere, 2 when it is spread over three places. So every
+// element that rejoins its group improves the count.
 //
-// A global constraint owns one and forwards reset(), on_unit_changed(), cost()
-// and preview_cost() to it. A change costs what the changed list held and
-// holds, not every grouped element, and a preview writes nothing to the count.
-// It does use scratch of its own, so one instance serves one calculator: it is
-// not for concurrent calls.
+// A global constraint owns one and forwards reset(), on_unit_changed(), cost() and preview_cost()
+// to it. A change costs the size of the changed list. Previews use scratch, so an instance is not
+// for concurrent calls.
 class GroupPlacement {
 public:
-    // `group_of[element]` is the element's group, or -1 for none. A group of
-    // one has nobody to be apart from and is left out. Lists 0 ..
-    // counted_lists - 1 are places; any list past them stands for "nowhere".
+    // `group_of[element]` is the element's group, or -1. Lists 0 .. counted_lists - 1 are places;
+    // any list past them counts as "nowhere". Groups of one are left out.
     void reset(const std::vector<int>& group_of,
                const std::vector<std::vector<int>>& members_per_list, int counted_lists) {
         std::vector<std::pair<int, int>> grouped;  // (group, element)
@@ -93,12 +83,11 @@ public:
     // Whether no group holds two elements: nothing to keep together.
     bool empty() const { return group_of_slot_.empty(); }
 
-    // `list` now holds `members`. A list that is no place is ignored: what
-    // left a place for it already reads as nowhere.
+    // `list` now holds `members`. A list that is no place is ignored.
     void on_list_changed(int list, const std::vector<int>& members) {
         if (empty() || list < 0 || list >= counted_lists_) return;
-        // Whatever was last recorded on this list is nowhere until recorded
-        // anew, unless another list has recorded it since.
+        // What was recorded on this list is nowhere until recorded anew, unless another list has
+        // recorded it since.
         std::vector<int>& recorded = slots_on_[static_cast<std::size_t>(list)];
         for (int slot : recorded) {
             if (place_[static_cast<std::size_t>(slot)] != list) continue;
@@ -126,8 +115,7 @@ public:
     // The elements that are not where most of their group is.
     std::int64_t apart() const { return total_; }
 
-    // What apart() would be if each `changes[i].unit` held
-    // `*changes[i].members` in place of what it holds.
+    // What apart() would be if each `changes[i].unit` held `*changes[i].members`.
     std::int64_t preview(const PreviewedUnit* changes, int count) const {
         if (empty()) return 0;
         ++epoch_;
@@ -175,9 +163,8 @@ private:
         preview_groups_.push_back(group);
     }
 
-    // The elements of a group that are not where most of it is, read from the
-    // recorded places or, for the slots the current preview moved, from its
-    // candidate places.
+    // The elements of a group that are not where most of it is, from the recorded places or, for
+    // the slots the current preview moved, from its candidate places.
     std::int64_t apart_in(int group, bool previewed) const {
         const auto first = static_cast<std::size_t>(start_[static_cast<std::size_t>(group)]);
         const auto last = static_cast<std::size_t>(start_[static_cast<std::size_t>(group) + 1]);
@@ -201,8 +188,7 @@ private:
     std::vector<int> group_of_slot_;  // slot -> its group, the groups numbered densely
     std::vector<int> start_;          // group -> its first slot; one past the last group at the end
     std::vector<int> place_;          // slot -> the list the element sits in, or -1
-    // list -> the slots last recorded on it, so a change costs what the list
-    // holds and not every grouped element
+    // list -> the slots last recorded on it
     std::vector<std::vector<int>> slots_on_;
     std::vector<std::int64_t> cost_;  // group -> its elements apart
     std::int64_t total_ = 0;
@@ -211,8 +197,7 @@ private:
     std::vector<char> touched_;
     std::vector<int> touched_list_;
 
-    // Preview scratch: the places a preview proposes, valid while their stamp
-    // is the current epoch.
+    // Preview scratch: candidate places, valid while their stamp is the current epoch.
     mutable std::vector<int> candidate_;
     mutable std::vector<std::uint64_t> candidate_stamp_;
     mutable std::vector<std::uint64_t> group_stamp_;

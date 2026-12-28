@@ -24,26 +24,16 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// GreedyRepair
-// ---------------------------------------------------------------------------
-// The destroy-and-repair half of the search, a part of its own so that the
-// stagnation kick (perturbation/), destroy-repair as a move, the
-// iterated local search and route elimination (move/strategies/) all ruin a
-// set and rebuild it the same way. It places with what construction places
-// with (construct/placement.hpp) where it has no faster candidate list.
-//
-// ruin() unassigns; recreate() puts everything back by cheapest insertion, or
-// by regret-k when configured. All scratch buffers are members and reused, so
-// a repair allocates nothing after the first.
+// Ruins a set and rebuilds it, for the stagnation kick, ruin & recreate as a move, the iterated
+// local search and route elimination. ruin() unassigns; recreate() puts everything back by cheapest
+// insertion, or by regret-k when configured. The buffers are reused, so only the first repair
+// allocates.
 template <typename Solution>
 class GreedyRepair {
     using Traits = SolutionTraits<Solution>;
 
 public:
-    // `unassigned_list` (sequence shape, -1 = none) is the list the repair never
-    // places into: Settings::unassigned_list, or the pool the traits name when
-    // the repair runs as a construction (construction_extension.hpp).
+    // `unassigned_list` (sequence shape, -1 = none): the list the repair never places into.
     GreedyRepair(ElementIndex<Solution>& index, const Neighborhoods& nearby,
                  const RuinRecreateSettings& config, int unassigned_list = -1)
         : index_(index), nearby_(nearby), config_(config), unassigned_list_(unassigned_list) {}
@@ -51,16 +41,9 @@ public:
     // The list the repair is configured never to place into (-1 = none).
     int excluded_list() const { return unassigned_list_; }
 
-    // Order-preserving, range-checked dedup of a ruin set, plus (assignment) the
-    // removal of pinned entities.
-    //
-    // Order-preserving ON PURPOSE, and this is load-bearing: recreate()
-    // shuffles the set it is handed, and a shuffle's result depends on its
-    // input order, so sorting here would silently change the trajectory of
-    // every built-in ruin. It matters structurally too — the SISR ruin returns
-    // contiguous substrings and the route ruin returns whole routes, and
-    // sorting by element id throws away exactly the grouping that makes those
-    // operators what they are.
+    // Range-checked removal of duplicates and (assignment) of pinned entities. It keeps the order
+    // on purpose: recreate() shuffles the set, whose result depends on its input order, and the
+    // SISR and route ruins return contiguous runs.
     void dedupe(Editor<Solution>& editor, std::vector<int>& ruined, int n) {
         seen_.assign(static_cast<std::size_t>(n), 0);
         std::size_t kept = 0;
@@ -88,14 +71,10 @@ public:
             }
             editor.end_batch();
         } else {
-            // Remember what came out of the excluded list: the exclusion means
-            // "a repair never loses an assignment", not "an element that was
-            // already unassigned must be forced onto a route whatever the
-            // breach" — that would make every ruin touching the pool an
-            // infeasible incumbent (as a kick) or a dead move (as a move)
-            // whenever some element genuinely fits nowhere.
-            // Sized once; only the entries flagged last time are cleared, so
-            // a ruin costs O(ruined) rather than O(elements) here.
+            // Remember what came out of the excluded list. The repair must not lose an assignment,
+            // but an element that was unassigned before may go back there, or a ruin that touches
+            // the pool would force it onto a list at any cost. Only last time's flags are cleared,
+            // so this is O(ruined).
             from_excluded_.resize(
                     static_cast<std::size_t>(Traits::element_count(editor.solution())), 0);
             for (int e : flagged_) from_excluded_[static_cast<std::size_t>(e)] = 0;
@@ -111,8 +90,7 @@ public:
         }
     }
 
-    // The list the configured exclusion forbids for element e: none when e was
-    // taken out of that list by this very ruin.
+    // The list element e must not go to: none when this ruin took e out of it.
     int excluded_list_for(int e) const {
         if (e >= 0 && static_cast<std::size_t>(e) < from_excluded_.size() &&
             from_excluded_[static_cast<std::size_t>(e)]) {
@@ -121,17 +99,14 @@ public:
         return unassigned_list_;
     }
 
-    // Reassign everything in `ruined`. exclude_list (sequence shape, -1 = none) is
-    // off limits for every placement, which is how route elimination keeps the
-    // list it just emptied from being refilled with what it just lost.
+    // Reassigns everything in `ruined`. `exclude_list` (sequence shape, -1 = none) is off limits
+    // for every placement, so that route elimination does not refill the list it just emptied.
     void recreate(Editor<Solution>& editor, std::vector<int> ruined, std::mt19937_64& rng,
                   int exclude_list = -1) {
         Solution& solution = editor.solution();
         random_shuffle(ruined.begin(), ruined.end(), rng);
         if constexpr (Traits::shape == Shape::Assignment) {
-            // assignment repair stays plain best-value: with one variable per
-            // entity there is no insertion position to regret, and the value
-            // range is enumerated in full anyway.
+            // Assignment: plain best value, since every value is tried anyway.
             (void)exclude_list;
             const int value_count = Traits::value_count(solution);
             for (int e : ruined) optimaru::place_best_value(editor, e, value_count);
@@ -140,21 +115,17 @@ public:
         }
     }
 
-    // Place one element at its cheapest position. Used by route elimination,
-    // which reinserts one at a time rather than as a regret-ordered batch.
-    // `unassigned_list` overrides the configured exclusion for this element
-    // (recreate() lifts it for an element the ruin took out of that list).
-    // Returns the list the element landed on.
+    // Places one element at its cheapest position (route elimination reinserts one at a time).
+    // `unassigned_list` replaces the configured exclusion for this element. Returns the list it
+    // landed on.
     int insert_cheapest(Editor<Solution>& editor, int element, std::mt19937_64& rng,
                         int exclude_list, int unassigned_list) {
         RegretEntry entry;
         evaluate_placements(editor, element, 1, config_.blink_rate, rng, exclude_list,
                             unassigned_list, entry);
         if (!entry.evaluated) {
-            // Nothing was scored, so best_list/best_position mean nothing. The
-            // element still has to land somewhere — leaving it unassigned
-            // would break the invariant every move and every objective
-            // relies on — so append it to the first list it is allowed on.
+            // Nothing was scored. Every element must be in a list, so append it to the first one
+            // allowed.
             const Solution& solution = editor.solution();
             const int list_count = Traits::list_count(solution);
             for (int l = 0; l < list_count; ++l) {
@@ -162,8 +133,7 @@ public:
                 index_.insert_at(editor, l, Traits::list_size(solution, l), element);
                 return l;
             }
-            // Nothing but the configured exclusion is left (one vehicle plus
-            // the pool): the pool beats losing the element.
+            // Only the configured exclusion is left (one vehicle plus the pool): use it.
             for (int l = 0; l < list_count; ++l) {
                 if (l == exclude_list) continue;
                 index_.insert_at(editor, l, Traits::list_size(solution, l), element);
@@ -182,45 +152,24 @@ private:
         int position;
     };
 
-    // One pending element's placement evaluation: where it wants to go, and
-    // how much worse its k-th choice is (its regret).
+    // A pending element's best placement, and how much worse its k-th choice is (its regret).
     struct RegretEntry {
         Score best_score;
         int best_list = 0;
         int best_position = 0;
-        // Regret is kept per score level so the hard/soft lexicographic order
-        // survives: summing hard and soft into one number would let a large
-        // soft regret outrank a hard-feasibility one.
+        // Regret per score level, so that a large soft regret cannot outrank a hard one.
         std::int64_t regret_hard = 0;
         double regret_soft = 0.0;
         bool evaluated = false;
     };
 
-    // Which placements are worth trying for e: with nearby selection, only the
-    // slots adjacent to its assigned nearby neighbours (plus every list's end,
-    // so empty lists stay reachable) — O(nearby size) trial insertions instead
-    // of O(total positions). Without one, every position.
+    // Which placements to try for e. With nearby selection: the slots next to its assigned
+    // neighbours, plus every list's end so that empty lists stay reachable, O(nearby size).
+    // Without: every position.
     //
-    // A KNOWN WEAKNESS, AND WHY THE OBVIOUS FIX IS NOT HERE. When e's nearby
-    // neighbours are all currently ruined, the loop below skips every one of
-    // them and the candidate set degenerates to "the end of each list" — which
-    // is the slot just before the return leg, about the worst on offer. That is
-    // not a rare edge case: a route's members are each other's nearest
-    // neighbours, so emptying a route ruins a whole neighbourhood at once, and
-    // the elements placed first (the ones that set up everything after them)
-    // are exactly the ones that hit it. It affects the route ruin, SISR and
-    // route elimination alike.
-    //
-    // Enumerating every position when no anchor survives was tried, and it
-    // loses on both use cases that exercise it: vehicle-routing RC2_10_5 goes
-    // +8.1% -> +11.4% (35 -> 36 vehicles), and pickup-delivery's pair-aware
-    // operators drop from -120/-170/-150 medium to -230/-190/-210 on the tight
-    // instance. The reason is cost, not direction — it turns an O(nearby size)
-    // repair into an O(elements) one precisely when the repair is busiest, and
-    // the kicks it buys back are worth more than the placements it improves.
-    // A cheaper anchor (a bounded sample of positions, or remembering where the
-    // ruined neighbours sat before they were removed) is the open question;
-    // enumerating everything is not the answer.
+    // A known weakness: when all of e's neighbours are ruined too (after a route ruin, for one),
+    // only the list ends are left, which are poor slots. Trying every position then was measured
+    // and is worse overall, because it makes the largest repairs O(elements).
     void collect_candidates(const Solution& solution, int e, int exclude_list, int unassigned_list,
                             bool group_empty_lists, std::vector<Placement>& out) {
         out.clear();
@@ -233,9 +182,8 @@ private:
                 out.push_back({list, index_.position_of(nb)});
                 out.push_back({list, index_.position_of(nb) + 1});
             }
-            // The end of every list, in list order as before, an empty list only when it is the
-            // first of its kind in this pass while the objective scores alike lists alike
-            // (lists_alike: the empty lists of one kind then give e the same score).
+            // The end of every list, but only the first empty list of each kind when the objective
+            // scores alike lists alike (lists_alike).
             if (group_empty_lists) empty_kinds_.begin_pass(solution);
             for (int l = 0; l < list_count; ++l) {
                 if (l == exclude_list || l == unassigned_list) continue;
@@ -244,8 +192,7 @@ private:
                 out.push_back({l, size});
             }
         } else {
-            // Without neighbourhoods the repair is exhaustive on purpose: every position of
-            // every list, the empty ones included.
+            // Without neighbourhoods every position of every list is tried, empty ones included.
             collect_every_position(solution, list_count, exclude_list, unassigned_list, out);
         }
     }
@@ -259,11 +206,9 @@ private:
         }
     }
 
-    // Trial-inserts e at every candidate placement and records the best one
-    // plus the regret against the k-th best. `blink_rate` is SISR's blinking:
-    // each candidate after the first is skipped with that probability, so the
-    // repair is not deterministically greedy and repeated kicks on the same
-    // hole explore different rebuilds.
+    // Trial-inserts e at every candidate placement; records the best one and the regret against the
+    // k-th best. `blink_rate`: each candidate after the first is skipped with this probability, so
+    // that repeated kicks on the same hole rebuild it differently.
     void evaluate_placements(Editor<Solution>& editor, int e, int k, double blink_rate,
                              std::mt19937_64& rng, int exclude_list, int unassigned_list,
                              RegretEntry& entry) {
@@ -299,8 +244,7 @@ private:
         }
 
         if (static_cast<int>(top_scores_.size()) < k) {
-            // Fewer distinct options than k: this element is the constrained
-            // one — place it before anything else narrows its choices further.
+            // Fewer options than k: place this element before anything narrows its choices further.
             entry.regret_hard = std::numeric_limits<std::int64_t>::max();
             entry.regret_soft = std::numeric_limits<double>::infinity();
             return;
@@ -320,15 +264,11 @@ private:
         return a.best_score > b.best_score;
     }
 
-    // sequence repair. regret_k < 2 is plain cheapest insertion in random order;
-    // otherwise regret-k: repeatedly place the element with the widest gap
-    // between its best and k-th best placement.
+    // Sequence repair. regret_k < 2 is cheapest insertion in random order; otherwise it places the
+    // element with the widest gap between its best and k-th best placement first.
     //
-    // The evaluations are cached across rounds. Inserting into list L only
-    // changes the insertion costs inside L, so only the pending elements whose
-    // best placement was in L need re-evaluating — that turns the naive
-    // O(pending^2) regret sweep into roughly one full pass plus a few
-    // per-round refreshes.
+    // An insertion into list L changes costs only inside L, so only the pending elements whose best
+    // placement was in L are evaluated again.
     void recreate_list(Editor<Solution>& editor, std::vector<int> ruined, std::mt19937_64& rng,
                        int exclude_list) {
         const int k = config_.regret_k;
@@ -356,12 +296,8 @@ private:
                     choice = i;
                 }
             }
-            // Every element has at least one admissible slot (some list is
-            // neither excluded nor the configured exclusion, or the element
-            // may return to the latter), so the winner was scored. Should a
-            // caller ever exclude the last list, insert_cheapest's fallback
-            // still lands the element somewhere rather than at a stale
-            // (best_list, best_position).
+            // Every element has at least one admissible slot, so the winner was scored. Should a
+            // caller exclude the last list, insert_cheapest's fallback still places it.
             int winner_list;
             if (regret_entries_[choice].evaluated) {
                 winner_list = regret_entries_[choice].best_list;
@@ -371,8 +307,8 @@ private:
                 winner_list = insert_cheapest(editor, ruined[choice], rng, exclude_list,
                                               excluded_list_for(ruined[choice]));
                 if (winner_list < 0) {
-                    // Every list excluded: a caller's configuration error, and
-                    // silently losing the element would corrupt the solution.
+                    // Every list excluded is a configuration error; losing the element would
+                    // corrupt the solution.
                     throw std::logic_error("GreedyRepair: no list may take a ruined element");
                 }
             }

@@ -15,8 +15,7 @@
 
 namespace optimaru {
 
-// One move of the mix, with what is needed to reject it and to feed the
-// acceptor's tabu memory.
+// One move of the mix, with what is needed to reject it and to feed the acceptor's memory.
 struct SampledMove {
     int entities[2] = {0, 0};  // the entities / elements the move is about
     int entity_count = 0;
@@ -25,17 +24,16 @@ struct SampledMove {
     ListMove list;             // sequence: the move itself
 };
 
-// What every move of the mix draws with: the settings, the nearby lists and,
-// in the sequence shape, the solve's element index. One per MoveMixSampler,
-// so all its moves share the same draws in the same order.
+// What every move of the mix draws with: the settings, the nearby lists and, in the sequence shape,
+// the solve's element index.
 template <typename Solution>
 struct MoveDraw {
     const Settings& config;
     const Neighborhoods& nearby;
     ElementIndex<Solution>& index;
 
-    // A random nearby neighbour of `e`, drawn with NeighborSettings::probability
-    // when nearby selection is configured; -1 means draw uniformly instead.
+    // A random nearby neighbour of `e`, or -1 to draw uniformly instead
+    // (NeighborSettings::probability).
     int nearby_pick(int e, std::mt19937_64& rng) {
         if (!nearby.enabled() || !(random_unit(rng) < config.selection.nearby.probability))
             return -1;
@@ -44,10 +42,8 @@ struct MoveDraw {
     }
 };
 
-// Uniformly draw from [0, n) except one value, without rejection. This is
-// used by moves where drawing the current entity/position is a guaranteed
-// no-op. Besides wasting a score evaluation, accepted no-ops advance Late
-// Acceptance history and dilute the useful neighbourhood.
+// Uniform draw from [0, n) except `excluded`. Drawing the current value would be a no-op, which
+// wastes an evaluation and dilutes the late-acceptance history.
 inline int random_other(int n, int excluded, std::mt19937_64& rng) {
     int picked = random_index(rng, n - 1);
     if (picked >= excluded) ++picked;

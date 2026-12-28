@@ -17,23 +17,19 @@
 
 namespace optimaru {
 
-// Whether what is compiled here checks the writes of its moves: Editor then
-// refuses one out of range before anything is written, and a move that lists
-// its changes (BatchMove, ListBatchMove) answers for the list at every step, so
-// that a wrong index ends the solve with a message and not the process. A move
-// library is built with it (optimaru.moves.compile_flags); the engine is not,
-// so its own moves pay nothing for it. The two are different classes under one
-// name, which a library's hidden visibility keeps apart. A program sets it for
-// all of its files or for none.
+// Whether the writes of moves are checked: Editor then refuses one out of range, and BatchMove and
+// ListBatchMove check their list of changes at every step, so that a wrong index ends the solve
+// with a message instead of a crash. Move libraries are built with it
+// (optimaru.moves.compile_flags), the engine is not. A program sets it for all of its files or for
+// none.
 #if defined(OPTIMARU_CHECK_WRITES)
 inline constexpr bool kChecksWrites = true;
 #else
 inline constexpr bool kChecksWrites = false;
 #endif
 
-// Ends a solve whose moves are checked: the caller's move `name` (or its
-// repair: `kind`) did what none may (MoveOperator, move/custom/operators.hpp),
-// `what`.
+// Ends a solve whose moves are checked: the caller's move `name` (or its repair: `kind`) broke its
+// contract (MoveOperator, move/custom/operators.hpp).
 [[noreturn]] inline void broken_contract(const std::string& name, const std::string& what,
                                          const char* kind = "move") {
     throw std::logic_error(std::string("the ") + kind + " " + name + " broke its contract: it " +
@@ -45,17 +41,11 @@ inline std::string no_such(const char* what, int index, int count) {
            " (numbered from 0)";
 }
 
-// ---------------------------------------------------------------------------
-// Editor
-// ---------------------------------------------------------------------------
-// The one way the engine (and tests) change a solution. It pairs the solution
-// with its Objective and brackets every write as
+// The only way to change a solution. It wraps every write as
 //
 //   objective.before_*  ->  write  ->  objective.after_*
 //
-// so the objective retracts a contribution while the OLD value is still in
-// place and adds it back once the NEW one is. Nothing else ever writes a
-// decision variable directly.
+// so that the objective takes the old contribution out and adds the new one.
 template <typename Solution>
 class Editor {
     using Traits = SolutionTraits<Solution>;
@@ -112,8 +102,7 @@ public:
         close_list(list_index);
     }
 
-    // `last` included; `first` - 1 there is an empty segment, as of a list
-    // without elements.
+    // `last` is included; `last` = `first` - 1 is an empty segment.
     void reverse(int list_index, int first, int last) {
         if constexpr (kChecksWrites) {
             const bool empty = last == first - 1;
@@ -125,16 +114,14 @@ public:
         close_list(list_index);
     }
 
-    // Composite list mutations (e.g. a tail swap rebuilt in place) may bracket
-    // their own Traits writes with this pair, so the objective still sees one
-    // coherent change per list.
+    // Put your own Traits writes between these two when a list is rebuilt in place (a tail swap,
+    // say): the objective then sees one change per list.
     void begin_list_edit(int list_index) {
         if constexpr (kChecksWrites) check_list(list_index);
         open_list(list_index);
     }
     void end_list_edit(int list_index) {
-        // Those writes did not pass through here: what they left is looked at
-        // before the objective reads it.
+        // Those writes did not pass through here, so check the list before the objective reads it.
         if constexpr (kChecksWrites) {
             check_list(list_index);
             for (int p = 0; p < Traits::list_size(solution_, list_index); ++p) {
@@ -144,10 +131,8 @@ public:
         close_list(list_index);
     }
 
-    // --- touched-list tracking ---
-    // While enabled, every list mutation records its list index; the engine
-    // uses this to resynchronize its element index after a custom move
-    // operator ran (custom operators don't know about the engine's index).
+    // While tracking is on, every list change records its list. The engine uses it to bring its
+    // element index up to date after a custom move.
     void track_touched_lists() {
         track_touched_ = true;
         touched_lists_.clear();
@@ -172,17 +157,15 @@ public:
         return incremental;
     }
 
-    // scores_agree() for this editor's solution, under ScoreChecks::Full. A
-    // change starts from the sums of the solution before it, so the largest
-    // contributions seen so far count.
+    // scores_agree() for this editor's solution, under ScoreChecks::Full, with the largest
+    // contributions seen so far as the magnitude.
     bool agree(const Score& incremental, const Score& full) const {
         return scores_agree(incremental, full, magnitude_);
     }
 
-    // How much has been done through this editor: one for every write to the
-    // solution, every score asked and every preview (count_work). A count,
-    // not a time, so it is the same on every run of a seed; the move selector
-    // reads what a move cost from it.
+    // How much has been done through this editor: one per write, per score and per preview. A
+    // count, not a time, so it is the same on every run of a seed. The move table reads a move's
+    // cost from it.
     std::uint64_t work() const { return assigns_ + work_; }
     // Of these, the entities assigned.
     std::uint64_t assigns() const { return assigns_; }
@@ -192,9 +175,8 @@ public:
     Objective<Solution>& objective() { return objective_; }
     ScoreChecks score_checks() const { return mode_; }
 
-    // The caller's move (or repair) that writes from here on, nullptr when it
-    // is done: a write out of range (kChecksWrites) and a score that does not
-    // agree with the solution (ScoreChecks::Full) are told with its name.
+    // The caller's move (or repair) that writes from here on, nullptr when it is done; errors name
+    // it.
     void written_by(const char* name, const char* kind = "move") {
         writer_ = name;
         writer_kind_ = kind;

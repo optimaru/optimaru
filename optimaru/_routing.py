@@ -1,18 +1,13 @@
 """Depots and travel profiles, shared by vehicle routing and pickup-delivery.
 
-A routing problem names its places by id: each depot (`DepotModel`) and each place a
-vehicle stops at. A vehicle starts at one depot and, unless its route is open, ends at
-one (the same or another). How far and how long a drive takes comes from the vehicle's
-travel profile (`TravelProfile`): pairwise driving seconds and driving meters keyed by
-those ids, ``{from_id: {to_id: value}}``. A pair the dicts leave out costs the profile's
-``missing_value``; a place to itself costs 0 unless given. A problem without profiles,
-or a profile without one of the two dicts, drives straight lines between the
-coordinates (haversine meters, at 50 km/h for the seconds). A profile may instead
-drive exactly as another one does (``same_travel_as``), so profiles that differ in
-something else, such as the jobs their vehicles may take, share one set of dicts.
+A problem names its places by id: each depot (`DepotModel`) and each place a vehicle stops at. A vehicle starts
+at one depot and, unless its route is open, ends at one. A `TravelProfile` gives the driving seconds and meters
+between ids, ``{from_id: {to_id: value}}``. A pair left out costs the profile's ``missing_value``; a place to
+itself costs 0 unless given. Without a profile, or without one of the two dicts, a drive is a straight line
+between the coordinates (haversine meters, at 50 km/h for the seconds). ``same_travel_as`` shares another
+profile's dicts.
 
-The use cases turn the dicts into one square matrix per distinct travel before the
-solve (`profile_matrices`): the engine reads matrices, the JSON stays keyed by id.
+`profile_matrices` turns the dicts into the matrices the engine reads, one per distinct travel.
 """
 
 from collections.abc import Iterable, Sequence
@@ -32,9 +27,8 @@ __all__ = [
     "profile_matrices",
 ]
 
-# What a pair the dicts leave out costs, in seconds or meters: about 116 days or
-# 10,000 km, so a route avoids such a leg wherever it can, and a leg it cannot avoid
-# misses any time window of the day.
+# What a pair the dicts leave out costs, in seconds or meters: about 116 days or 10,000 km, so a route avoids
+# such a leg where it can and misses any time window of the day where it cannot.
 MISSING_TRAVEL_VALUE = 10_000_000
 
 # The profile a vehicle drives on when it names none.
@@ -51,9 +45,9 @@ class DepotModel(StrictModel):
 class TravelProfile(StrictModel):
     """Pairwise travel of one kind of vehicle, keyed by place id.
 
-    Each use case extends it with the jobs a vehicle on the profile may not take
-    and those it is preferred for (vehicle routing: visits, pickup-delivery:
-    requests)."""
+    Each use case adds the jobs (visits or requests) a vehicle on the profile may not take and those it is
+    preferred for.
+    """
 
     durations: dict[str, dict[str, int]] | None = Field(
         default=None,
@@ -112,10 +106,8 @@ def check_depots_and_profiles(
     vehicles: Sequence,
     profiles: dict[str, TravelProfile],
 ) -> None:
-    """Refuse duplicate place ids, unknown depots or profiles, and pairs keyed by unknown ids.
-
-    ``vehicles`` are the use case's vehicle models: each has ``id``, ``start_depot``,
-    ``end_depot`` and ``profile``.
+    """Refuse duplicate place ids, unknown depots or profiles, and pairs keyed by unknown ids. ``vehicles`` need
+    ``id``, ``start_depot``, ``end_depot`` and ``profile``.
     """
     stop_ids = list(stop_ids)
     depot_ids = [depot.id for depot in depots]
@@ -161,9 +153,9 @@ def check_depots_and_profiles(
 
 
 def check_profile_jobs(profile: TravelProfile, forbidden: str, preferred: str) -> None:
-    """Refuse an id named twice in one of a profile's two job lists, or named in both.
-
-    ``forbidden`` and ``preferred`` are the names of the use case's two list fields."""
+    """Refuse an id named twice in one of a profile's two job lists, or named in both. ``forbidden`` and
+    ``preferred`` are the names of the two list fields.
+    """
     lists = {field: getattr(profile, field) for field in (forbidden, preferred)}
     for field, ids in lists.items():
         if len(set(ids)) != len(ids):
@@ -180,14 +172,12 @@ def profile_job_rules(
     forbidden: str,
     preferred: str,
 ) -> tuple[list[tuple[list[int], list[int]]], list[int]]:
-    """The engine's view of the job lists: one entry per profile that has some, and an entry per vehicle.
+    """The engine's view of the job lists: one sorted (forbidden, preferred) pair of job indices per profile that
+    has lists and is driven on, and per vehicle the index of its pair, -1 without one.
 
-    ``vehicles`` are the use case's vehicle models; only their ``profile`` (a name in
-    ``profiles``, or one ``profiles`` lacks when it is empty) is read.
-    An entry is the profile's (forbidden, preferred) job indices, sorted, as the engine
-    wants them; a vehicle's index is its profile's entry, -1 for a profile without lists.
-    Only profiles some vehicle drives on get an entry. Unknown ids raise KeyError: the
-    use case's input model refuses them first."""
+    Only the ``profile`` of ``vehicles`` is read. Unknown ids raise KeyError: the use case's input model refuses
+    them first.
+    """
     entries: list[tuple[list[int], list[int]]] = []
     entry_of: dict[str, int] = {}
     per_vehicle = []
@@ -226,12 +216,10 @@ def profile_matrices(
 ) -> tuple[dict[str, int], list[list[list[int]] | None], list[list[list[int]] | None]]:
     """The engine's view of the profiles: a matrix index per profile name, and the matrices.
 
-    One pair of matrices per distinct travel, square over ``place_ids`` (rows are "from",
-    columns "to"); None for a dict the profile does not give, which the engine fills from
-    the coordinates. A profile with ``same_travel_as`` takes the index of the profile it
-    names, and the profiles that give neither dict share one index, on straight lines:
-    they drive alike, so the engine keeps one copy. Without profiles there is one,
-    `DEFAULT_PROFILE`, on straight lines.
+    One pair of matrices per distinct travel, square over ``place_ids`` (rows are "from", columns "to"); None
+    for a dict the profile does not give, which the engine fills from the coordinates. Profiles that drive alike
+    (``same_travel_as``, or straight lines) share one index. Without profiles there is one, `DEFAULT_PROFILE`,
+    on straight lines.
     """
     if not profiles:
         return {DEFAULT_PROFILE: 0}, [None], [None]

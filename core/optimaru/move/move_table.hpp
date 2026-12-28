@@ -27,15 +27,13 @@ struct StrategyShare {
     MoveOperator<Solution>* op;
 };
 
-// The built-in strategies of a solve with a weight above 0, in the order
-// they were added (move/strategies/strategies.hpp fills it).
+// The built-in strategies with a weight above 0, in the order they were added
+// (move/strategies/strategies.hpp).
 template <typename Solution>
 class StrategyShares {
 public:
-    // A backstop for check_move_table, which refuses the same settings by
-    // their Python names before a solve touches the problem: an infinite
-    // weight, or weights whose sum is not finite, would take every entry
-    // after them with them in one draw.
+    // A backstop for check_move_table: an infinite weight or sum would swallow every entry after
+    // it.
     void add(double weight, MoveOperator<Solution>* op) {
         if (!std::isfinite(weight)) {
             throw std::invalid_argument(std::string("the weight of the built-in strategy ") +
@@ -58,9 +56,8 @@ private:
     double total_ = 0.0;
 };
 
-// A move of the use case (Solver::add_move_operator) and its weight within
-// the use-case share, or one of a move library (move/custom/move_library.hpp)
-// and its weight within the libraries' share.
+// A move of the use case and its weight within the use-case share, or one of a move library and its
+// weight within the libraries' share.
 template <typename Solution>
 struct UseCaseMove {
     MoveOperator<Solution>* op;
@@ -68,45 +65,21 @@ struct UseCaseMove {
     bool library = false;
 };
 
-// ---------------------------------------------------------------------------
-// MoveTable
-// ---------------------------------------------------------------------------
-// What one step moves with: ONE draw over one table in which every single
-// move is an entry of its own, none of them inside a bundle:
+// Which move a step makes: one draw over one table in which every small move, every built-in
+// strategy, every move of the use case and every library's move is an entry.
 //
-//   each small move          change, swap (assignment); relocate, swap,
-//                            2-opt, Or-opt, 2-opt*, CROSS-exchange (sequence);
-//   each built-in strategy   descent, the ejection chain, ...;
-//   each move of the use case;
-//   each move of the caller's move libraries.
+// An entry's share of all steps:
 //
-// An entry's share of all steps comes from the settings:
+//   a strategy               its weight (StrategySettings::*_weight). At a sum of 1 or more the
+//                            strategies take every step, in proportion
+//   a move of the use case   share * w / (1 + the sum of these weights) of the steps the strategies
+//                            leave (CustomMoveSettings::share; w is its weight)
+//   a small move             its MoveMix weight's part of the steps left
+//   a library's move         its weight's part of CustomMoveSettings::library_share, which is taken
+//                            off every other entry in proportion
 //
-//   a strategy               its weight (StrategySettings::*_weight). Weights
-//                            that add up to 1 or more take every step, in
-//                            proportion, and leave none for the others;
-//   a move of the use case   of the steps the strategies leave,
-//                            CustomMoveSettings::share is divided between the
-//                            small moves together (a part of 1) and the use
-//                            case's moves (each its weight, 1 unless
-//                            Solver::add_move_operator is given another): a
-//                            move with weight w gets share * w / (1 + the sum
-//                            of the weights);
-//   a small move             its MoveMix weight's part of the steps left;
-//   a library's move         its weight's part of CustomMoveSettings::library_share,
-//                            which is taken off every other entry in
-//                            proportion.
-//
-// An entry with share 0 is not in the table.
-//
-// With MoveSelectionSettings::adaptation above 1 the table also learns: an
-// entry's share is its configured one times a factor in [1/adaptation,
-// adaptation], what the entry gains per unit of work (Editor::work) over the
-// mean of all entries, on a discounted window. The work is a count, not a
-// time, so a seed still gives the same run. The scaled shares are brought
-// back to a sum of 1. While nothing gains every factor
-// is 1 and the configured shares hold. (MoveSelectionSettings has what was
-// measured.)
+// An entry with share 0 is not in the table. With MoveSelectionSettings::adaptation above 1 the
+// shares also follow what each entry gains per unit of work, over a discounted window.
 template <typename Solution>
 class MoveTable {
 public:
@@ -122,8 +95,7 @@ public:
         double work = 0.0;                     // discounted (adaptation only)
     };
 
-    // `small_moves`: the small moves of the solution's shape and their MoveMix
-    // weights, in the order of their kinds (MoveMixSampler::kinds).
+    // `small_moves`: the small moves of this shape and their weights (MoveMixSampler::kinds).
     MoveTable(const Settings& settings, const StrategyShares<Solution>& strategies,
               const std::vector<UseCaseMove<Solution>>& use_case_moves,
               const std::vector<std::pair<const char*, double>>& small_moves)
@@ -143,10 +115,7 @@ public:
         }
         double library_share = library_parts > 0.0 ? settings.custom_moves.library_share : 0.0;
         library_share = library_share > 0.0 ? std::min(library_share, 1.0) : 0.0;  // NaN too: none
-        // What every other entry keeps of its share: all of it, to the bit,
-        // without a library. At a library share of 1 none of them is drawn; the
-        // small move that takes a step from a move that found nothing still is,
-        // since it does not come from the table.
+        // What every other entry keeps of its share: all of it, to the bit, without a library.
         const double kept = 1.0 - library_share;
         double small_part = rest;
         std::vector<double> use_case_share;  // 0 for a library's move
@@ -196,12 +165,10 @@ public:
     }
 
     const std::vector<Entry>& entries() const { return entries_; }
-    // Whether the table learns (MoveSelectionSettings::adaptation above 1):
-    // the solver then tells it what every step earned (learn).
+    // Whether the table learns; the solver then reports what every step earned (learn).
     bool adaptive() const { return adaptation_ > 1.0; }
 
-    // One draw: the index of the step's entry (entries()). A table with one
-    // entry draws no random number.
+    // The index of the step's entry. A table with one entry draws no random number.
     std::size_t draw(std::mt19937_64& rng) {
         if (adaptive() && (++tick_ & kPeriodMask) == 0) {
             for (Entry& e : entries_) {
@@ -222,11 +189,10 @@ public:
         return last;  // rounding left u past the last entry
     }
 
-    // What the step of entry `index` earned, for a table that learns: `work`
-    // is what it spent (the difference of Editor::work), the scores are the
-    // best and the current solution's before and after it. A new best counts
-    // in full (a hard improvement as 1, a soft one by its relative size), an
-    // improvement of the current solution alone a quarter of that.
+    // What the step of entry `index` earned. `work` is what it spent (the difference of
+    // Editor::work); the scores are the best and the current one before and after it. A new best
+    // counts in full (a hard improvement as 1, a soft one by its relative size), an improvement of
+    // the current solution alone a quarter of that.
     void learn(std::size_t index, std::uint64_t work, const Score& best_before,
                const Score& best_after, const Score& current_before, const Score& current_after) {
         Entry& e = entries_[index];
@@ -247,13 +213,12 @@ public:
     double probability(std::size_t index) const { return probability_[index]; }
 
 private:
-    // The window of a table that learns: every 256 draws gain and work are
-    // discounted and the shares worked out again, so what an entry earned
-    // about a quarter of a million draws ago has faded to a third.
+    // Every 256 draws gain and work are discounted and the shares worked out again. What an entry
+    // earned about a quarter of a million draws ago has faded to a third.
     static constexpr std::uint64_t kPeriodMask = 255;
     static constexpr double kDiscount = 0.999;
-    // An entry is measured against the mean as if it had also done this part
-    // of all the work at the mean rate, so one lucky step does not move it.
+    // Every entry is measured as if it had also done this part of all the work at the mean rate, so
+    // that one lucky step does not move it.
     static constexpr double kPrior = 0.02;
 
     static double relative(double from, double to) {
@@ -303,13 +268,8 @@ private:
     std::size_t only_ = 0;
 };
 
-// Refuses move-table settings a draw cannot use, by their Python names
-// (move_selection.adaptation is the engine's alone): a strategy weight, a
-// small move's weight, the use-case share or the libraries' share that is not
-// a finite number, or weights whose sum is not. Every strategy weight is
-// checked whatever the solution's shape, also the sequence-only ones an
-// assignment solve does not register. Solver::solve and solve_multistart call
-// it before anything is touched.
+// Refuses weights and shares that are not finite, or whose sum is not, by their Python names.
+// Strategy weights are checked for both shapes. Called before anything is touched.
 inline void check_move_table(const Settings& settings) {
     const StrategySettings& st = settings.strategies;
     const std::pair<const char*, double> weights[] = {
@@ -340,8 +300,7 @@ inline void check_move_table(const Settings& settings) {
           settings.acceptance.closing_descent <= 1.0)) {
         throw std::invalid_argument("acceptance.closing_descent must be from 0 to 1");
     }
-    // A small move's weight that is not finite would leave no small move a
-    // share (inf / inf), and with them possibly the whole table.
+    // Not finite would leave no small move a share (inf / inf).
     const MoveMix& mix = settings.moves;
     const std::pair<const char*, double> small[] = {
             {"moves.change_weight", mix.change_weight},

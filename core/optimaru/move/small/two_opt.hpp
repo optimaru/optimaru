@@ -14,13 +14,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// 2-opt (sequence shape)
-// ---------------------------------------------------------------------------
-// Reverse the segment between element e1 and another position of its list.
-// Needs a list of at least two elements.
-// Draws the move without touching the solution; every coordinate is in the
-// current solution, as ListMove defines it.
+// 2-opt (sequence shape): reverses the segment between element e1 and another position of its list,
+// which needs at least two elements. Draws the move without touching the solution (coordinates as
+// in ListMove).
 template <typename Solution>
 SampledMove sample_two_opt(const Solution& solution, MoveDraw<Solution>& draw, std::mt19937_64& rng,
                            int e1) {

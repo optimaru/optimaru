@@ -43,13 +43,8 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// Move libraries (docs/move-libraries.md)
-// ---------------------------------------------------------------------------
-// A move library is a shared library with moves of the caller's own, built
-// apart from the engine and loaded into a running program: one source file
-// that includes this header and the use case's model header, defines its moves
-// and ends with OPTIMARU_MOVE_LIBRARY:
+// Move libraries (docs/move-libraries.md): shared libraries with moves of the caller's own,
+// compiled apart from the engine and loaded into a running program. One source file is enough:
 //
 //   #include "optimaru/move/custom/move_library.hpp"
 //   #include "ks/model/domain.hpp"
@@ -60,24 +55,15 @@ namespace optimaru {
 //       moves.add_move_operator(std::make_unique<Trade>());
 //   }
 //
-// Whoever loads it (the Python package: optimaru.moves; a C++ program: the
-// platform's own loader) calls the one function it exports,
-// optimaru_move_library(), and puts the MoveLibrary that returns into
-// CustomMoveSettings::libraries. Every Solver<Solution> with these settings
-// then asks every library for its moves once, just before its first solve,
-// after the build's own move extensions (move/custom/move_extension.hpp):
-// every start of a multi-start run, a warm start, a solve with the caller's
-// objective. They get a share of the steps of their own
-// (CustomMoveSettings::library_share).
+// Whoever loads it (optimaru.moves in Python) calls its one exported function,
+// optimaru_move_library(), and puts the MoveLibrary it returns into CustomMoveSettings::libraries.
+// Every Solver<Solution> with these settings asks it for its moves once, just before its first
+// solve.
 //
-// A library and the engine are two images compiled at two times, and they
-// share objects by layout alone (the solution, the Editor, the moves). So the
-// engine refuses a library that was not built from the same headers, for the
-// same standard library and for the engine's solution type, or that runs on
-// another copy of the C++ runtime (check_move_library). The engine's Settings
-// are not shared: a build may have members of its own in them (settings.hpp,
-// "Extension point"), which no library knows. Nothing here loads a file: the
-// engine has no platform code.
+// A library and the engine share objects by layout alone, so the engine refuses one that was not
+// built from the same headers, for the same standard library and solution type, or that runs on
+// another copy of the C++ runtime (check_move_library). The engine's Settings are not shared: a
+// build may have members of its own in them. The engine itself loads no file.
 
 namespace detail {
 
@@ -89,12 +75,9 @@ struct HasSolutionTraits<Solution, std::void_t<decltype(SolutionTraits<Solution>
 
 }  // namespace detail
 
-// What a library adds its moves to: the registrations of Solver, under the
-// same names and with the same refusals, collected here and handed to the
-// engine once the library is done. A library gets this and not the Solver, so
-// it adds moves and changes nothing else of the use case's search (its
-// acceptor, its construction, its stops), and one that fails half way leaves
-// the engine as it was.
+// What a library adds its moves to: the registrations of Solver, collected here and handed to the
+// engine once the library is done. A library can so change nothing else of the search, and one that
+// fails half way leaves the engine as it was.
 template <typename Solution>
 class LibraryMoves {
     static_assert(detail::HasSolutionTraits<Solution>::value,
@@ -102,8 +85,7 @@ class LibraryMoves {
                   "model header (docs/move-libraries.md lists the types and the headers)");
 
 public:
-    // A move: its part of the library share against the libraries' other
-    // moves is `weight` (Solver::add_move_operator).
+    // `weight`: the move's part of the library share, against the libraries' other moves.
     void add_move_operator(std::unique_ptr<MoveOperator<Solution>> op, double weight = 1.0) {
         moves_.emplace_back(std::move(op), weight);
     }
@@ -113,8 +95,7 @@ public:
                                 double weight = 1.0) {
         pairs_.emplace_back(std::move(name), std::move(ruin), std::move(repair), size, weight);
     }
-    // A ruin or a repair for the pools the engine's own ruin and recreate
-    // draw from (Solver::add_ruin_operator, Solver::add_repair_operator).
+    // Added to the pools the engine's own ruin and recreate draw from.
     void add_ruin_operator(std::unique_ptr<RuinOperator<Solution>> op) {
         if (!op) throw std::invalid_argument("add_ruin_operator needs a ruin");
         ruins_.push_back(std::move(op));
@@ -134,20 +115,12 @@ private:
     std::vector<std::unique_ptr<RepairOperator<Solution>>> repairs_;
 };
 
-// ---------------------------------------------------------------------------
-// What a library was built with
-// ---------------------------------------------------------------------------
-// One string that two builds either share or do not. Only the preprocessor
-// puts it together, so it is fixed in the translation unit that names it and
-// no other image's copy can take its place:
+// What a library was built with, as one string that two builds must share. Put together by the
+// preprocessor, so that every image has its own:
 //
-//   stdlib    the standard library and the settings that change the layout of
-//             its types (not its version: the compiler of a prebuilt engine is
-//             never the caller's);
-//   headers   OPTIMARU_HEADERS_ID, the id of the headers a library can include
-//             that the Python package's build gives every extension and every
-//             library (optimaru/_headers.py); "unset" in a build that names
-//             none, such as this repository's CMake build.
+//   stdlib    the standard library and the settings that change the layout of its types
+//   headers   OPTIMARU_HEADERS_ID (optimaru/_headers.py); "unset" in a build that names none, such
+//             as this repository's CMake build
 #define OPTIMARU_MOVE_LIBRARY_TEXT_(text) #text
 #define OPTIMARU_MOVE_LIBRARY_TEXT(text) OPTIMARU_MOVE_LIBRARY_TEXT_(text)
 
@@ -176,14 +149,10 @@ private:
 #define OPTIMARU_MOVE_LIBRARY_BUILD \
     "stdlib=" OPTIMARU_MOVE_LIBRARY_STDLIB ";headers=" OPTIMARU_MOVE_LIBRARY_HEADERS
 
-// The addresses an image binds for three entries of the C++ runtime: the type
-// information of std::exception and the global allocation functions. A library
-// and an engine on one runtime bind the same ones. Two copies of the runtime
-// in one process (an extension that carries its own, a runtime linked
-// statically) or a library with allocation functions of its own give others:
-// memory allocated on one side and freed on the other, or an exception thrown
-// through both, is then not safe. Spelled out where it is used, so that every
-// image reports its own.
+// The addresses an image binds for three entries of the C++ runtime. Two copies of the runtime in
+// one process, or a library with its own allocation functions, give different ones; freeing the
+// other side's memory or throwing an exception across is then not safe. Spelled out where it is
+// used, so that every image reports its own.
 inline constexpr int kMoveLibraryRuntimeAddresses = 3;
 #define OPTIMARU_MOVE_LIBRARY_RUNTIME(addresses)                                     \
     ((addresses)[0] = reinterpret_cast<::std::uintptr_t>(&typeid(::std::exception)), \
@@ -205,9 +174,8 @@ constexpr std::uint64_t layout_of() {
 
 }  // namespace detail
 
-// One number for the sizes of what a library and an engine share: a second
-// net under the build string, for a compiler flag that changes a layout and no
-// name in it. Evaluated at compile time where it is used, for the same reason.
+// One number for the sizes of what a library and an engine share: catches a compiler flag that
+// changes a layout but no name in the build string.
 template <typename Solution>
 constexpr std::uint64_t move_library_layout() {
     return detail::layout_of<std::string, std::function<bool()>, std::vector<int>,
@@ -216,23 +184,19 @@ constexpr std::uint64_t move_library_layout() {
                              LibraryMoves<Solution>>();
 }
 
-// "OML1", and the version of MoveLibrary's own layout and meaning: a library
-// of another version is refused before any other field is read.
+// "OML1", and the version of MoveLibrary itself: another version is refused before any other field
+// is read.
 inline constexpr std::uint32_t kMoveLibraryMagic = 0x314C4D4F;
 inline constexpr std::uint32_t kMoveLibraryVersion = 1;
 
-// What a library hands the engine: plain data and two functions, filled in by
-// OPTIMARU_MOVE_LIBRARY. It stays valid for as long as the library is loaded,
-// which has to be the life of the process: the engine's solvers hold objects
-// whose code is the library's.
+// What a library hands the engine, filled in by OPTIMARU_MOVE_LIBRARY. The library must stay loaded
+// for the life of the process: solvers hold objects whose code is the library's.
 struct MoveLibrary {
     std::uint32_t magic;
     std::uint32_t version;
-    // Text first, so that a loader in another language reads it without the
-    // rest: OPTIMARU_MOVE_LIBRARY_BUILD in the library; the source file; the
-    // solution type the moves are written for, for a reader ("ks::KnapsackProblem")
-    // and as the compiler names it (two images hold two copies of a type's
-    // typeid, so the names are compared as text).
+    // Text first, so that a loader in another language can read it: OPTIMARU_MOVE_LIBRARY_BUILD,
+    // the source file, and the solution type, for a reader ("ks::KnapsackProblem") and as the
+    // compiler names it (compared as text, because each image has its own typeid).
     const char* build;
     const char* source;
     const char* solution;
@@ -241,12 +205,10 @@ struct MoveLibrary {
     std::uint64_t layout;
     // Writes kMoveLibraryRuntimeAddresses addresses.
     void (*runtime)(std::uintptr_t* addresses);
-    // Adds the library's moves to `moves` (a LibraryMoves<Solution>*) for an
-    // engine about to solve `solution` (a const Solution*). No exception
-    // leaves it: 0 when they were added, 1 when the library refused an
-    // argument (std::invalid_argument), 2 for any other failure, with the
-    // reason as text in `error` (at most error_size bytes, the terminator
-    // included).
+    // Adds the library's moves to `moves` (a LibraryMoves<Solution>*) for an engine about to solve
+    // `solution` (a const Solution*). No exception leaves it: 0 = added, 1 = the library refused an
+    // argument (std::invalid_argument), 2 = any other failure, with the reason in `error` (at most
+    // error_size bytes, the terminator included).
     int (*add_moves)(void* moves, const void* solution, char* error, std::size_t error_size);
 };
 
@@ -260,8 +222,7 @@ inline void copy_error(const char* text, char* error, std::size_t size) noexcept
     error[length] = '\0';
 }
 
-// The body of a library's add_moves: runs `add` and turns whatever it throws
-// into the status and the text of MoveLibrary::add_moves.
+// Runs `add` and turns whatever it throws into the status and text of MoveLibrary::add_moves.
 template <typename Add>
 int run_move_library(char* error, std::size_t error_size, Add&& add) noexcept {
     try {
@@ -295,8 +256,7 @@ inline std::string readable_type(const char* name) {
                                 library.solution + ") cannot be used: " + why);
 }
 
-// The headers a build string names, which are its last field:
-// "knapsack_0123456789abcdef" (optimaru/_headers.py).
+// The last field of a build string: "knapsack_0123456789abcdef" (optimaru/_headers.py).
 inline std::string build_headers(const char* build) {
     const std::string text = build;
     return text.substr(text.rfind('=') + 1);
@@ -310,10 +270,8 @@ inline std::string headers_owner(const std::string& headers) {
 
 }  // namespace detail
 
-// Refuses a library this engine cannot share its objects with, whatever the
-// solution type (std::invalid_argument naming the first difference): not a
-// move library, another version of the interface, built from other headers or
-// for another standard library, or running on another copy of the C++ runtime.
+// Throws std::invalid_argument, naming the first difference, for a library this engine cannot share
+// objects with, whatever the solution type.
 inline void check_move_library_build(const MoveLibrary* library) {
 #if defined(_WIN32)
     static_cast<void>(library);
@@ -369,9 +327,7 @@ inline void check_move_library_build(const MoveLibrary* library) {
 #endif
 }
 
-// The whole check an engine of `Solution` makes before it calls a library:
-// check_move_library_build, that the moves are written for this solution type,
-// and that both sides lay out what they share in the same way.
+// check_move_library_build, plus the solution type and the layout of what both sides share.
 template <typename Solution>
 void check_move_library(const MoveLibrary* library) {
     check_move_library_build(library);
@@ -395,10 +351,9 @@ void check_move_libraries(const CustomMoveSettings& settings) {
     for (const MoveLibrary* library : settings.libraries) check_move_library<Solution>(library);
 }
 
-// The moves `library` adds for an engine that is about to solve `solution`.
-// Throws what check_move_library throws, and what the library threw:
-// std::invalid_argument for an argument it refused, std::runtime_error for
-// anything else.
+// The moves `library` adds for an engine about to solve `solution`. Throws what check_move_library
+// throws, std::invalid_argument for an argument the library refused, and std::runtime_error for any
+// other failure in it.
 template <typename Solution>
 LibraryMoves<Solution> library_moves(const MoveLibrary* library, const Solution& solution) {
     check_move_library<Solution>(library);
@@ -414,25 +369,19 @@ LibraryMoves<Solution> library_moves(const MoveLibrary* library, const Solution&
 
 }  // namespace optimaru
 
-// ---------------------------------------------------------------------------
 // OPTIMARU_MOVE_LIBRARY(SolutionType, moves, solution) { ... }
-// ---------------------------------------------------------------------------
-// Makes the source file it stands in a move library: the one function the
-// library exports and the body that adds the moves, written after it. Once per
-// library, at global scope (not inside a namespace). `SolutionType` is the use
-// case's solution; the other two are the names the body uses:
 //
-//   moves      LibraryMoves<SolutionType>&, what the moves are added to;
-//   solution   const SolutionType&, the solution the engine is about to solve
-//              from (possibly unassigned). A move may keep a reference to it,
-//              for its problem data.
+// Makes its source file a move library. Once per library, at global scope. `SolutionType` is the
+// use case's solution; the other two are the names the body uses:
 //
-// The body runs once per engine: once per start of a multi-start run, on the
-// starts' threads at the same time, so what the starts share (a global) must
-// be safe to use from several threads. State of one search belongs in the move
-// objects, which are made anew for every engine. An engine asks at its first
-// solve and keeps the moves: a program with another solution to solve makes
-// another Solver for it (solve() throws std::logic_error otherwise).
+//   moves      LibraryMoves<SolutionType>&, what the moves are added to
+//   solution   const SolutionType&, the solution the engine starts from (possibly unassigned); a
+//              move may keep a reference to it
+//
+// The body runs once per engine, on the starts' threads at the same time, so globals must be safe
+// to use from several threads. Keep the state of one search in the move objects, which are made
+// anew for every engine. An engine keeps its moves, so another solution needs another Solver
+// (solve() throws std::logic_error otherwise).
 #define OPTIMARU_MOVE_LIBRARY_EXPORT __attribute__((visibility("default")))
 
 #define OPTIMARU_MOVE_LIBRARY(SolutionType, MovesName, SolutionName)                               \

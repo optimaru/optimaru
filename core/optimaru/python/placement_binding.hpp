@@ -4,13 +4,9 @@
 #ifndef OPTIMARU_PYTHON_PLACEMENT_BINDING_HPP
 #define OPTIMARU_PYTHON_PLACEMENT_BINDING_HPP
 
-// ---------------------------------------------------------------------------
-// Python placement analysis binding
-// ---------------------------------------------------------------------------
-// `<pkg>._core.recommend_placements()` and `<pkg>._core.explain_placements()`,
-// the pybind11 side of analysis/placement_analysis.hpp. Like constraint_costs()
-// they score locally, on the objective of the default constraints or of the
-// picks, and change nothing: the solution leaves as it came in.
+// Binds `<pkg>._core.recommend_placements()` and `<pkg>._core.explain_placements()`
+// (analysis/placement_analysis.hpp). They score on the default constraints or the picks and leave
+// the solution as it was.
 //
 //   opy::PlacementNames<Plan> names;
 //   names.element = [](const Plan& p, int i) { return py::cast(p.visits[i].id); };
@@ -21,18 +17,13 @@
 //           m, "problem", opy::placement_objective<Problem>(defaults, &ScoreCalculator::prepare),
 //           names);
 //
-// `build(solution, constraints)` returns the DecomposedObjective of the
-// default constraints (constraints = None) or of the picks, exactly as the
-// use case's constraint_costs() builds it, after any prepare step the use
-// case needs; placement_objective(defaults, prepare) is that for a use case
-// on bind_constraints(). `Reported` is the module's Score type:
-// optimaru::Score or HardMediumSoftScore (decoded with the domain's medium
-// fold); a use case with a Score of its own passes optimaru::Score and sets
-// names.score_object and names.score_levels.
+// `build(solution, constraints)` returns the DecomposedObjective of the default constraints (None)
+// or of the picks, as the use case's constraint_costs() builds it; placement_objective(defaults,
+// prepare) does that for a use case on bind_constraints(). `Reported` is the module's Score type; a
+// use case with a Score of its own passes optimaru::Score and sets names.score_object and
+// names.score_levels.
 //
-// The rows are keyed by the use case's ids (names.element / list / value),
-// never by indices. Python's shape of them is in docs/explaining.md
-// and in every `_core.pyi`.
+// The rows are keyed by the use case's ids, never by indices. docs/explaining.md shows them.
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -57,8 +48,8 @@ namespace python {
 
 namespace py = pybind11;
 
-// One placement unit of a sequence-shaped use case: the id Python names it
-// by and its elements (one, or two kept in this order in one list).
+// One placement unit (sequence shape): the id Python names it by and its elements (one, or two kept
+// in this order in one list).
 struct PlacementUnit {
     py::object id;
     std::vector<int> elements;
@@ -72,37 +63,29 @@ struct PlacementNames {
     std::function<py::object(const Solution&, int)> list;
     // Assignment: the id of value v (v >= 0) of entity e.
     std::function<py::object(const Solution&, int, int)> value;
-    // Sequence, optional: the unassigned list (-1 / unset = none). It is never
-    // a candidate place; a placed unit's explain row moves it there.
+    // Sequence, optional: the unassigned list (-1 / unset = none). Never a candidate place.
     std::function<int(const Solution&)> pool;
-    // Sequence, optional: the placement units. Unset = one per element, named
-    // by `element`.
+    // Sequence, optional: the placement units. Unset = one per element, named by `element`.
     std::function<std::vector<PlacementUnit>(const Solution&)> units;
-    // Optional: why unit u (sequence) or entity e (assignment) is not
-    // analysed on its own ("" = it is). recommend refuses it with ValueError;
-    // explain lists it under "skipped". Assignment entities the traits pin are
-    // skipped by explain whatever this says.
+    // Optional: why unit u (sequence) or entity e (assignment) is not analysed on its own ("" = it
+    // is). recommend raises it as ValueError; explain lists it under "skipped", as it does pinned
+    // entities.
     std::function<std::string(const Solution&, int)> refuse;
-    // Assignment, optional, plain C++ (they run without the GIL): the value
-    // that stands for value v of entity e when several mean the same choice
-    // (canonical_value), and whether v means "not placed" (unplaced_value:
-    // explain lists the entity as unplaced and answers its best value that
-    // places it). See ValueRules.
+    // Assignment, optional: see ValueRules (canonical and unplaced). Plain C++, because they run
+    // without the GIL.
     std::function<int(const Solution&, int, int)> canonical_value;
     std::function<bool(const Solution&, int, int)> unplaced_value;
     // The word for what is placed, in messages ("visit", "shift").
     std::string noun = "element";
-    // Non-empty: the use case does not answer these questions, and both
-    // functions raise NotImplementedError with this text.
+    // Non-empty: both functions raise NotImplementedError with this text.
     std::string unsupported;
-    // Optional: the Python object of an engine score, and its levels as
-    // numbers (for "score_change"). Unset = from `Reported`.
+    // Optional: the Python object of an engine score, and its levels as numbers. Unset = from
+    // `Reported`.
     std::function<py::object(const Score&)> score_object;
     std::function<std::vector<double>(const Score&)> score_levels;
 };
 
-// The build of a use case on bind_constraints(): prepare(solution), then the
-// default assembly or the picks (apply_constraints).
+// For a use case on bind_constraints(): prepare(solution), then the default assembly or the picks.
 template <typename Solution, typename Factory, typename Prepare>
 auto placement_objective(Factory defaults, Prepare prepare) {
     return [defaults, prepare](Solution& solution, const py::object& constraints) {
@@ -151,8 +134,7 @@ inline py::object number(double value) {
     return py::float_(value);
 }
 
-// The constraint keys of an objective's totals, as constraint_costs() keys
-// them ("<name>#<k>" for the k-th instance of a name).
+// The constraint keys of an objective's totals, as constraint_costs() keys them.
 inline std::vector<std::string> keys_of(const std::vector<ConstraintTotal>& totals) {
     std::vector<std::string> names;
     names.reserve(totals.size());
@@ -181,8 +163,7 @@ inline py::list changes(const Context& context, const std::vector<ConstraintTota
     return out;
 }
 
-// Names of the constraints a place makes worse: hard first, then medium,
-// then soft; the largest worsening first within a level.
+// Names of the constraints a place makes worse, by level (hard first), then the largest first.
 inline py::list blocked_by(const Context& context, const std::vector<ConstraintTotal>& after) {
     std::vector<ConstraintChange> worse;
     for (const ConstraintChange& change : constraint_changes(context.before, after)) {
@@ -270,8 +251,7 @@ template <typename Solution, typename Reported = Score, typename Build>
 void bind_placement_analysis(py::module_& m, const char* argument, Build build,
                              PlacementNames<Solution> names) {
     using Traits = SolutionTraits<Solution>;
-    // static: a lambda reads it without a capture (MSVC refuses an implicit capture in `if
-    // constexpr`).
+    // static, because MSVC refuses an implicit lambda capture in `if constexpr`.
     static constexpr bool kSequence = Traits::shape == Shape::Sequence;
 
     m.def(

@@ -25,11 +25,8 @@
 
 namespace optimaru {
 
-// The built-in strategy. The ruin set comes from the same adaptive pool the
-// kick draws from, and the outcome is reported back to it, so a ruin operator
-// is credited for what it achieves here too and not only for what it achieves
-// in a kick. The repair is drawn the same way from the repair pool (the greedy
-// one unless the caller added repairs: RepairPool).
+// The built-in strategy. Ruin and repair are drawn from the solve's adaptive pools, and the outcome
+// is reported back to them.
 template <typename Solution>
 class RuinRecreateMove final : public MoveOperator<Solution> {
 public:
@@ -49,9 +46,7 @@ public:
         const int n = ruin_candidate_count(ctx);
         if (n < 2 || ruins_.empty()) return false;
 
-        // Much smaller than a kick's ruin: it has to be cheap enough to run
-        // every few steps, and small enough that the acceptor sees a local
-        // change rather than a restart.
+        // Much smaller than a kick's ruin: cheap, and a local change for the acceptor.
         const int ruin_count = clamp_ruin_count(1 + random_index(rng, std::max(1, max_ruin_)), n);
 
         drawn_repair_ = -1;
@@ -66,8 +61,6 @@ public:
 
     void undo_last(OperatorContext<Solution>& ctx) override { step_.undo(ctx.editor); }
 
-    // Credit the ruin and the repair that were drawn, on the same
-    // four-outcome scale the kick uses.
     void outcome(MoveOutcome outcome) override {
         if (drawn_ruin_ >= 0) ruin_selector_.update(drawn_ruin_, outcome);
         RepairPool<Solution>::update(repairs_.selector(), drawn_repair_, outcome);

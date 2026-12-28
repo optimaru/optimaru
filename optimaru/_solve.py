@@ -1,10 +1,4 @@
-"""The steps the use cases' ``solve()`` functions share.
-
-``optimaru.<use case>.solve(problem, *, time_limit_seconds, random_seed,
-parallel_solver_count, stop_at_first_feasible, full_assert, on_new_best, config,
-constraints)`` is one contract (docs/solving.md). The two
-steps that are the same from one use case to the next are here, and a package's
-``__init__.py`` calls them::
+"""The steps the use cases' ``solve()`` functions share (docs/solving.md)::
 
     from .._solve import solve_in_place, solver_config
 
@@ -13,22 +7,11 @@ steps that are the same from one use case to the next are here, and a package's
         solve_in_place(Solver(cfg), problem, constraints)
         return problem
 
-Which problem types a use case takes, and what it returns for each of them, stays in
-its own ``solve()``. So does the solver call of employee scheduling, whose
-``constraints=`` may be a calculator the caller built, and of school timetabling, which
-checks its picks first.
+The time limit counts from the call: `solve_clock` marks when a ``solve()`` or ``solve_request()`` began (the
+decorators of `optimaru._api` open it), and `stamp_start` puts that on every ``SolverConfig`` made for the call,
+so building the problem is inside ``stop.time_limit_seconds`` too.
 
-Minimal-disruption replanning is written here once as well: `compile_references` turns
-the reference plan of a ``DisruptionCost`` pick (a solved model or its dict) into the
-compiled problem the engine reads, through the use case's ``with_initial_solution``
-(``check_parameters`` calls it when given ``reference=``), and `disruption_report` is the
-body of every use case's ``disruption()``.
-
-The time limit counts from the call: `solve_clock` marks the moment a ``solve()`` or
-``solve_request()`` was called (the decorators of `optimaru._api` open it), and every
-``SolverConfig`` made or copied for that call carries it (`stamp_start`, from
-`solver_config` and from the ``SolverConfig`` constructor), so reading the request and
-building the problem are inside ``stop.time_limit_seconds`` too.
+`compile_references` and `disruption_report` are the shared part of replanning with a ``DisruptionCost``.
 """
 
 import contextlib
@@ -51,17 +34,15 @@ __all__ = [
     "stamp_start",
 ]
 
-#: When the ``solve()`` / ``solve_request()`` call in progress began (`time.monotonic`),
-#: or None outside one. Per thread and task, so concurrent solves keep their own.
+#: When the ``solve()`` / ``solve_request()`` call in progress began (`time.monotonic`), or None outside one.
+#: Per thread and task.
 _call_started: ContextVar[float | None] = ContextVar("optimaru_call_started", default=None)
 
 
 @contextlib.contextmanager
 def solve_clock(started: float | None = None) -> Iterator[None]:
-    """Count the time limit of the solve inside from now (or from ``started``, a `time.monotonic` reading).
-
-    An inner call keeps the outer one's start: a ``solve_request()`` that calls ``solve()``
-    is one solve, timed from the request.
+    """Count the time limit of the solve inside from now (or from ``started``, a `time.monotonic` reading). An
+    inner call keeps the outer one's start.
     """
     if _call_started.get() is not None:
         yield
@@ -76,10 +57,8 @@ def solve_clock(started: float | None = None) -> Iterator[None]:
 def stamp_start(cfg: Any) -> Any:
     """Let the time limit of ``cfg`` count from the start of the call in progress; return ``cfg``.
 
-    Outside a call (`solve_clock`) ``cfg`` is left as it is, and its time limit counts from
-    the start of the engine's search, as for a compiled ``Solver(cfg).solve(problem)``. The
-    engine reads its own clock, so the start goes over as the engine's clock now less the
-    time the call has taken so far.
+    Outside a call (`solve_clock`) ``cfg`` is left as it is, and its limit counts from the start of the search.
+    The start is given on the engine's clock: its now, less the time the call has taken so far.
     """
     started = _call_started.get()
     if started is None or not hasattr(cfg, "_set_started_at_ns"):
@@ -94,8 +73,8 @@ DISRUPTION = "disruption_cost"
 
 _Config = TypeVar("_Config")
 
-#: ``stop.target_score`` for "stop at the first feasible solution" on a (hard, soft) score:
-#: hard 0, and no floor on soft. A use case with more score levels has its own.
+#: ``stop.target_score`` for "stop at the first feasible solution" on a (hard, soft) score: hard 0, and no floor
+#: on soft.
 FIRST_FEASIBLE_LIMIT: tuple[float, ...] = (0, float("-inf"))
 
 
@@ -111,19 +90,12 @@ def solver_config(
     on_new_best: Callable[..., Any] | None = None,
     first_feasible_limit: tuple[float, ...] = FIRST_FEASIBLE_LIMIT,
 ) -> _Config:
-    """The ``SolverConfig`` of one ``solve()`` call: ``config`` with the keyword arguments applied.
+    """The ``SolverConfig`` of one ``solve()`` call: a copy of ``config`` (or the defaults of ``config_type()``)
+    with the keyword arguments applied.
 
-    ``config`` is the caller's base settings. It is copied, so the overrides never leak
-    into it; ``None`` starts from ``config_type()``, the engine defaults. A keyword left
-    at its default keeps the base setting:
-
-    - ``time_limit_seconds`` sets ``stop.time_limit_seconds``;
-    - ``random_seed`` and ``parallel_solver_count`` set the fields of the same name;
-    - ``stop_at_first_feasible`` sets ``stop.target_score`` to ``first_feasible_limit``.
-      The default is hard 0 with no floor on soft, for a (hard, soft) score; a use case
-      with more score levels passes its own;
-    - ``full_assert`` turns ``full_assert`` on (it never turns it off);
-    - ``on_new_best`` sets the callback.
+    A keyword left at its default keeps the base setting. ``stop_at_first_feasible`` sets ``stop.target_score``
+    to ``first_feasible_limit``, which a use case with more score levels passes itself. ``full_assert`` only
+    turns the check on, never off.
     """
     cfg = config_type() if config is None else stamp_start(copy.copy(config))
     if time_limit_seconds is not None:
@@ -142,11 +114,8 @@ def solver_config(
 
 
 def solve_in_place(solver: Any, problem: Any, constraints: Any = None) -> None:
-    """Solve the compiled ``problem`` in place: the default constraints, or the picked ones.
-
-    ``solver`` is the use case's ``Solver(config)``. ``constraints`` is a selection (see
-    the use case's ``constraints`` module); ``None`` keeps the default constraints on the
-    solver's default path.
+    """Solve the compiled ``problem`` in place with ``solver``, the use case's ``Solver(config)``. ``constraints``
+    is a selection, or ``None`` for the defaults.
     """
     if constraints is None:
         solver.solve(problem)
@@ -164,13 +133,12 @@ def check_parameters(
 ) -> list | None:
     """Refuse parameters the selection gives no effect; return ``constraints`` to hand on to the solve.
 
-    ``uses`` is the use case's ``models.parameter_uses(model)``, ``get_constraints`` its
-    ``constraints.get_constraints`` (the effective selection: the defaults when None), and
-    ``check_picks(picks)`` scores the picks once with its ``constraint_costs``, so a pick the
-    engine refuses is reported as itself first (`optimaru._constraint.require_costs`).
-    ``constraints`` is read once, into a list, which the caller passes on in its place: a
-    generator would be used up by the check. ``reference(plan)``, where given, compiles the
-    reference plan of a ``DisruptionCost`` pick first (`compile_references`)."""
+    ``uses`` is the use case's ``models.parameter_uses(model)``, ``get_constraints`` its function of that name,
+    and ``check_picks(picks)`` scores the picks once, so a pick the engine refuses is reported first
+    (`optimaru._constraint.require_costs`). ``constraints`` is read once into a list, which the caller passes on
+    in its place. ``reference(plan)`` compiles the reference plan of a ``DisruptionCost`` pick
+    (`compile_references`).
+    """
     from ._constraint import require_costs
 
     constraints = None if constraints is None else list(constraints)
@@ -184,9 +152,7 @@ def check_parameters(
     return constraints
 
 
-# ---------------------------------------------------------------------------
 # Minimal-disruption replanning: the reference plan of a DisruptionCost pick
-# ---------------------------------------------------------------------------
 
 
 def _is_plan(value: Any) -> bool:
@@ -197,11 +163,10 @@ def _is_plan(value: Any) -> bool:
 def compile_references(constraints: Any, compile: Callable[[Any], Any]) -> list | None:
     """``constraints`` with the reference of every ``DisruptionCost`` pick compiled.
 
-    A reference given as a solved model or its dict becomes ``compile(reference)``: the
-    compiled problem holding that plan on the problem's own entities and elements, which
-    the use case builds with its ``with_initial_solution`` (matched by id). A compiled
-    reference, or plain values, is left as it is, and so is every other pick. Returns a new
-    list (None stays None); the picks given are not changed."""
+    A solved model or its dict becomes ``compile(reference)``, the compiled problem holding that plan, matched
+    by id. A compiled reference, plain values and every other pick are left as they are. Returns a new list
+    (None stays None).
+    """
     if constraints is None:
         return None
     picks = []
@@ -221,11 +186,9 @@ def compile_references(constraints: Any, compile: Callable[[Any], Any]) -> list 
 class DisruptionReport(NamedTuple):
     """How far a plan moved from a reference plan: what every use case's ``disruption()`` returns.
 
-    ``changed`` counts the entities (elements, on lists) the reference places whose value
-    (list) differs in the plan: what ``DisruptionCost`` charges 1 for. ``by_unit`` splits
-    it by where they were in the reference (the bin, employee, slot, vehicle, ... they
-    left), only the units that lost one. ``reordered`` (lists only, None otherwise) counts
-    the elements whose predecessor differs: what ``predecessor_weight`` prices.
+    ``changed`` counts the entities (elements, on lists) that left their value (list) in the reference: what
+    ``DisruptionCost`` charges 1 for. ``by_unit`` splits it by the value or list they left. ``reordered`` (lists
+    only, else None) counts the elements whose predecessor differs: what ``predecessor_weight`` prices.
     """
 
     changed: int
@@ -242,10 +205,10 @@ def disruption_report(
 ) -> DisruptionReport:
     """The `DisruptionReport` of `plan` against `reference`, two compiled problems of one problem.
 
-    ``constraint_costs`` is the use case's (``constraint_costs(problem, picks)``) and
-    ``spec_type`` its ``DisruptionCost``: the report is the constraint's own per-unit raw
-    cost, so it counts exactly what a solve weighs. ``units`` names the units in their
-    engine order (the values, or the lists); None keys ``by_unit`` by index."""
+    ``constraint_costs`` is the use case's and ``spec_type`` its ``DisruptionCost``, so the report counts
+    exactly what a solve weighs. ``units`` names the values or lists in their engine order; None keys
+    ``by_unit`` by index.
+    """
     lists = any(field.name == "predecessor_weight" for field in dataclasses.fields(spec_type))
     moved = constraint_costs(plan, [spec_type(reference=reference)])[DISRUPTION]["costs"]
     by_unit = {}

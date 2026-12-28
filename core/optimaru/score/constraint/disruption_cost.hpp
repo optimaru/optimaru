@@ -20,47 +20,24 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// DisruptionCost: how far a plan has moved from a reference plan
-// ---------------------------------------------------------------------------
-// Minimal-disruption replanning. The reference is an earlier plan of the same
-// problem (entities and elements indexed as the solution indexes them); the
-// constraint costs every one of its decisions the new plan does not keep:
+// How far a plan has moved from a reference plan, for replanning with few changes. The reference is
+// an earlier plan of the same problem; the raw cost is
 //
-//   assignment shape  1 per entity whose value differs from its reference
-//                     value (an entity the reference leaves unassigned, -1
-//                     or the traits' unassigned_value, never counts: it had
-//                     nothing to keep).
-//   sequence shape    1 per element on another list than in the reference,
-//                     plus `predecessor_weight` per element whose predecessor
-//                     differs (the element before it in its list, or the
-//                     start of the list; the start of another list differs).
-//                     An element the reference leaves in no list never
-//                     counts. The predecessor term is off (0) by default: it
-//                     is the lighter cost of a reordered list, which a
-//                     caller adds when the order matters too (say 0.1, so
-//                     ten reorderings cost as much as one element moved).
+//   assignment shape  1 per entity whose value differs from its reference value
+//   sequence shape    1 per element on another list than in the reference, plus
+//                     `predecessor_weight` per element with another predecessor (the element
+//                     before it, or the start of the list). 0 by default; 0.1, say, prices ten
+//                     reorderings like one moved element.
 //
-// It is not in any use case's default assembly: a caller adds it with a
-// reference (the Python packages' DisruptionCost spec), so a default solve is
-// unchanged. Soft, weight 1 by default; hard keeps the reference wherever the
-// hard level allows (with a fractional predecessor weight a hard unit is
-// rounded, as every hard contribution is).
+// What the reference leaves unassigned never counts. In no use case's default assembly: a caller
+// adds it with a reference (Python: DisruptionCost). Soft at weight 1 by default; on the hard level
+// a fractional predecessor weight is rounded per unit.
 //
-// The unit is the engine's: a value (assignment) or a list (sequence). Each
-// unit is charged for the reference members it has lost, so a unit's raw cost
-// is |R_u| - |members with reference u| (+ the predecessor term), where R_u
-// holds the entities or elements the reference puts in u. An entity or
-// element counts once, at its reference unit, wherever it went.
-//
-// Incremental: on the assignment shape a join or a leave changes the raw cost
-// by 0 or 1 (delta_cost, O(1)). On the sequence shape a move preview is
-// answered from per-list prefix counts in O(pieces * log n)
-// (piecewise_cost), and an applied change re-costs the touched lists as every
-// list constraint does.
+// Each unit is charged for the reference members it has lost, so an element counts once, at its
+// reference unit, wherever it went. Assignment changes are O(1) deltas; sequence previews read
+// per-list prefix counts in O(pieces * log n).
 
-// The name and the defaults, the same for every solution type: what a
-// catalog row (python::disruption_info) reports.
+// The name and the defaults, the same for every solution type.
 struct DisruptionCostDefaults {
     static constexpr const char* kName = "disruptionCost";
     static constexpr double kDefaultWeight = 1.0;
@@ -69,9 +46,8 @@ struct DisruptionCostDefaults {
 
 namespace detail {
 
-// Whether a solution's traits say if it can be read yet
-// (`SolutionTraits<S>::readable(s)`): a solution whose engine view is built
-// by its use case's prepare step is refused until it has one.
+// Whether a solution's traits say if it can be read yet (`SolutionTraits<S>::readable(s)`); one
+// that cannot is refused.
 template <typename Traits, typename Solution, typename = void>
 struct HasReadable : std::false_type {};
 template <typename Traits, typename Solution>
@@ -81,19 +57,17 @@ struct HasReadable<Traits, Solution,
 
 }  // namespace detail
 
-// The reference, read once into plain arrays (so the plan it was read from
-// may change or go away). Indexed by entity (assignment) or element
-// (sequence).
+// The reference in plain arrays, by entity (assignment) or element (sequence). The plan it was read
+// from may change or go away.
 struct DisruptionReference {
-    // assignment: the reference value; sequence: the reference list.
-    // -1 = none (unassigned in the reference, or no reference at all).
+    // The reference value or list. -1 = none.
     std::vector<int> unit_of;
-    // sequence only: the reference predecessor, an element id >= 0, or
-    // -(list + 2) for "first in that list"; -1 where unit_of is -1.
+    // Sequence only: the reference predecessor, an element id >= 0, or -(list + 2) for "first in
+    // that list"; -1 where unit_of is -1.
     std::vector<int> predecessor;
 
-    // Given as plain values, which may hold the problem's unassigned_value: it
-    // is known only at the reset. One read off a solution holds -1 there.
+    // Given as plain values, which may hold the problem's unassigned_value (known only at the
+    // reset). One read off a solution holds -1 there.
     bool plain_values = false;
 
     // Encodes "the start of list `list`" as a predecessor.
@@ -114,9 +88,8 @@ struct DisruptionReference {
         return reference;
     }
 
-    // sequence shape: the elements of every list, in order. Elements up to
-    // `element_count` (the largest id + 1 when -1) that no list holds have no
-    // reference.
+    // Sequence shape: the elements of every list, in order. Elements up to `element_count` (the
+    // largest id + 1 when -1) that are in no list have no reference.
     static DisruptionReference of_lists(const std::vector<std::vector<int>>& lists,
                                         int element_count = -1) {
         int count = element_count;
@@ -149,10 +122,8 @@ struct DisruptionReference {
         return reference;
     }
 
-    // Read off a solution of the same problem through its SolutionTraits. What
-    // is unassigned there, on the value or in the pool its traits name, is left
-    // out (unassigned_value_of, unassigned_list_of); a solution its traits call unreadable
-    // (detail::HasReadable) is refused.
+    // Read off a solution of the same problem through its SolutionTraits. What is unassigned there
+    // is left out; an unreadable solution (detail::HasReadable) is refused.
     template <typename Solution>
     static DisruptionReference of(const Solution& solution) {
         using Traits = SolutionTraits<Solution>;
@@ -193,16 +164,14 @@ struct DisruptionReference {
 
 namespace detail {
 
-// The per-list prefix counts behind the sequence-shape previews, one context
-// per DisruptionCost instance (each has its own reference). A changed list is
-// marked and rebuilt on the first preview that reads it.
+// The per-list prefix counts behind the sequence previews, one context per DisruptionCost instance.
+// A changed list is marked, and rebuilt when a preview reads it.
 template <typename Solution>
 struct DisruptionSums final : SharedConstraintContext {
     struct ListCounts {
-        // Prefix counts, [k] over the first k elements of the list: those whose
-        // reference list is this one (same), those with a reference (has),
-        // those whose predecessor is their reference one (forward), and those
-        // whose successor is their reference predecessor (reverse).
+        // [k] counts over the first k elements of the list: those whose reference list is this one
+        // (same), those with a reference (has), those with their reference predecessor (forward),
+        // and those whose successor is their reference predecessor (reverse).
         std::vector<int> same;
         std::vector<int> has;
         std::vector<int> forward;
@@ -300,12 +269,11 @@ struct DisruptionCost final : UnitConstraint<Solution> {
     static constexpr double kDefaultWeight = DisruptionCostDefaults::kDefaultWeight;
     static constexpr Level kDefaultLevel = DisruptionCostDefaults::kDefaultLevel;
 
-    // A constraint without a reference keeps nothing (cost 0): what a catalog
-    // assembly holds to report the defaults.
+    // Without a reference the cost is 0: what a catalog assembly holds to report the defaults.
     DisruptionCost() : DisruptionCost(DisruptionReference{}, 0.0, kDefaultWeight) {}
 
-    // `predecessor_weight` (sequence shape only; finite, >= 0) prices a
-    // changed predecessor next to the 1 of a changed list.
+    // `predecessor_weight` (sequence shape only; finite, >= 0) prices a changed predecessor against
+    // 1 for a changed list.
     explicit DisruptionCost(DisruptionReference reference, double predecessor_weight = 0.0,
                             double weight = kDefaultWeight)
         : UnitConstraint<Solution>(DisruptionCostDefaults::kName, weight, kDefaultLevel),
@@ -332,9 +300,7 @@ struct DisruptionCost final : UnitConstraint<Solution> {
     void on_reset(const Solution& solution) override {
         const int units = unit_count(solution);
         const int items = item_count(solution);
-        // A reference shorter than the problem (plain values or lists that end
-        // before its last entities or elements) has no reference for the rest:
-        // they are new, and never count.
+        // Entities or elements past the end of the reference are new and never count.
         if (!reference_.unit_of.empty() && static_cast<int>(reference_.unit_of.size()) < items) {
             reference_.unit_of.resize(static_cast<std::size_t>(items), -1);
             if constexpr (kSequence)
@@ -391,8 +357,8 @@ struct DisruptionCost final : UnitConstraint<Solution> {
         return combine(reference_count_[static_cast<std::size_t>(unit)] - kept, moved_after);
     }
 
-    // assignment shape: an entity joining its reference value takes 1 off
-    // that unit's raw cost; any other join changes nothing.
+    // Assignment: joining its reference value takes 1 off that unit's raw cost; any other join
+    // changes nothing.
     bool supports_delta() const override { return !kSequence; }
     bool supports_change_preview() const override { return !kSequence; }
     double delta_cost(const Solution& /*solution*/, int unit, const std::vector<int>& /*members*/,
@@ -449,8 +415,7 @@ struct DisruptionCost final : UnitConstraint<Solution> {
                 const auto b = static_cast<std::size_t>(piece.begin);
                 const auto e = static_cast<std::size_t>(piece.end);
                 const int with_reference = c.has[e] - c.has[b];
-                // Inside the piece the predecessors are the list's own,
-                // or its successors when the piece is reversed.
+                // Inside a reversed piece the predecessors are the list's successors.
                 const int inside_kept = piece.reversed ? c.reverse[e - 1] - c.reverse[b]
                                                        : c.forward[e] - c.forward[b + 1];
                 const auto h = static_cast<std::size_t>(head);
@@ -480,8 +445,7 @@ private:
         }
     }
 
-    // The raw cost: the same arithmetic on every path, so a preview and an
-    // applied score give the same double.
+    // One place for the arithmetic, so that a preview and an applied score give the same double.
     double combine(std::int64_t moved, std::int64_t moved_after) const {
         if (predecessor_weight_ == 0.0) return static_cast<double>(moved);
         return static_cast<double>(moved) + predecessor_weight_ * static_cast<double>(moved_after);

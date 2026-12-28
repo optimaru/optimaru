@@ -19,16 +19,9 @@
 
 namespace optimaru {
 
-// ---------------------------------------------------------------------------
-// RuinPool
-// ---------------------------------------------------------------------------
-// The ruin operators of one solve and the adaptive selection over them. The
-// built-in ruins are plugins like any other: one file each in this directory,
-// registered ahead of the caller's operators (Solver::add_ruin_operator) so
-// the selector sees a single uniform list. The stagnation kick
-// (perturbation/stagnation_kick.hpp) and the destroy-repair move
-// (move/strategies/ruin_recreate/ruin_recreate_move.hpp) draw from the pool through
-// selector() and report their outcomes to it.
+// The ruin operators of one solve, built-in ones first, and the adaptive selection over them. The
+// stagnation kick and the ruin & recreate move draw through selector() and report their outcomes to
+// it.
 template <typename Solution>
 class RuinPool {
     using Traits = SolutionTraits<Solution>;
@@ -38,11 +31,8 @@ public:
              const std::vector<std::unique_ptr<RuinOperator<Solution>>>& custom)
         : sisr_(lns.sisr_max_string_removals, lns.sisr_max_string_size),
           operators_{&random_, &related_, &worst_} {
-        // sequence shape only — and not merely as an optimization. Both delegate to
-        // the random ruin on assignment solutions (a "substring" and a "route" mean
-        // nothing without an ordered list), so registering them there would put
-        // three copies of the random ruin in a five-operator pool and silently
-        // triple its selection weight for every assignment use case.
+        // Sequence shape only: on assignment both fall back to the random ruin, which would triple
+        // its selection weight.
         if constexpr (Traits::shape == Shape::Sequence) {
             if (lns.sisr_ruin) operators_.push_back(&sisr_);
             if (lns.route_ruin) operators_.push_back(&route_);

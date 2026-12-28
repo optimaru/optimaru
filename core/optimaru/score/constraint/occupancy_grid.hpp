@@ -10,19 +10,13 @@
 
 namespace optimaru {
 
-// How many members cover each cell of a row: beds x nights, rooms x time
-// grains, crews x days. A member covers a run of cells [first, end) of one
-// row, and two members in one row form one pair per cell both cover, so
-// "overlap summed over every pair" is kept move by move: a member joining a
-// row adds the counts it finds over its run before it counts itself, and a
-// member leaving removes the counts left after it took itself out. The two
-// are mirror images, so a pair total kept from them is exactly reversible.
+// How many members cover each cell of a row: beds x nights, rooms x time grains, crews x days. A
+// member covers the cells [first, end) of one row, and two members in one row form a pair per cell
+// both cover. join() and leave() return the pairs gained or lost, so a total overlap can be kept
+// move by move, exactly reversible.
 //
-// Rows and cells are dense indexes the caller chooses. A row must be in
-// [0, rows) and a single cell in [0, cells), unchecked; a run is clipped to
-// [0, cells), so a run wholly outside covers nothing. Each call is one pass
-// over the run, so a join or leave costs the member's length, not the number
-// of other members.
+// A row must be in [0, rows) and a single cell in [0, cells), unchecked; a run is clipped to [0,
+// cells). A call costs the member's length, not the number of members.
 class OccupancyGrid {
 public:
     // `rows` x `cells`, every count 0.
@@ -37,8 +31,7 @@ public:
     // The members counted in (row, cell).
     int count(int row, int cell) const { return rowAt(row)[cell]; }
 
-    // The counts summed over [first, end) of `row`: the pairs a member with
-    // that run forms with the members counted there.
+    // The pairs that a member with this run would form with those counted in `row`.
     std::int64_t sum(int row, int first, int end) const {
         clip(first, end);
         const int* cells = rowAt(row);
@@ -47,8 +40,8 @@ public:
         return total;
     }
 
-    // Counts one member over [first, end) of `row` and returns the pairs it
-    // forms with the members already there.
+    // Counts a member over [first, end) of `row`; returns the pairs it forms with those already
+    // there.
     std::int64_t join(int row, int first, int end) {
         clip(first, end);
         int* cells = rowAt(row);
@@ -58,8 +51,7 @@ public:
         return total;
     }
 
-    // Takes one member out of [first, end) of `row` and returns the pairs it
-    // formed with the members left there.
+    // Takes a member out of [first, end) of `row`; returns the pairs it formed with those left.
     std::int64_t leave(int row, int first, int end) {
         clip(first, end);
         int* cells = rowAt(row);

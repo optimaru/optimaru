@@ -13,8 +13,8 @@
 
 namespace optimaru {
 
-// Late acceptance hill climbing (Burke & Bykov): keep a candidate that is not
-// worse than the current score, or than the score `history_length` steps ago.
+// Late acceptance (Burke & Bykov): keeps a candidate that is not worse than the current score, or
+// than the score `history_length` steps ago.
 class LateAcceptance final : public Acceptor {
 public:
     LateAcceptance(std::size_t history_length, const Score& initial_score)

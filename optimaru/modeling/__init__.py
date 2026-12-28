@@ -1,10 +1,6 @@
 """Generic modeling: a problem of your own, defined in Python, solved by the engine.
 
-The use cases (`optimaru.vehicle_routing`, `optimaru.knapsack`, ...) each have a
-C++ model of their own. This package lets you describe a new problem without
-writing one: declare the decision variables, write the constraints as Python
-functions, and solve with the same engine (construction, the move mix, the
-strategies, ruin & recreate, the acceptors, the limits and the score levels)::
+Declare the decision variables, write the constraints as Python functions, and solve::
 
     from optimaru import modeling as om
 
@@ -22,49 +18,35 @@ strategies, ruin & recreate, the acceptors, the limits and the score levels)::
     solution = om.solve(model, time_limit_seconds=2, random_seed=0)
     solution.values, solution.score                      # [0, 1, 1, 0], Score(hard=0, medium=0.0, soft=19.0)
 
-Two shapes of decision, one per model (the engine's two shapes):
+A model has one of two shapes:
 
-- `AssignmentModel(entities, values)`: every entity takes one value of
-  ``range(values)`` (a shift, a machine, a bin); with ``allow_unassigned=True`` an
-  entity may also have none.
-- `ListModel(lists, elements)`: every element goes, in order, into one of the
-  lists (a route, a machine's sequence); with ``allow_unassigned=True`` an element
-  may also be left out.
+- `AssignmentModel(entities, values)`: every entity takes one value of ``range(values)`` (a shift, a machine, a
+  bin).
+- `ListModel(lists, elements)`: every element goes, in order, into one of the lists (a route, a machine's
+  sequence).
 
-A model holds one shape: a problem that needs both is not covered yet.
+With ``allow_unassigned=True`` an entity or element may be left out.
 
-Constraints, by how the engine evaluates them (the performance tiers):
+Constraints:
 
-- a unit constraint, ``fn(unit, members) -> cost`` (the default ``scope="unit"``): the
-  cost of one value and the entities that have it, or of one list and its elements in
-  order. The engine keeps the cost per unit and re-asks only the units a move touched
-  (one or two per move), so a step costs a few Python calls whatever the size;
-- a global constraint, ``fn(solution) -> cost`` (``scope="global"``): the whole
-  solution, the values per entity or the lists. Asked again after every change: use
-  it for what does not split per unit (a balance between units, a count over all);
-- a scenario constraint: either kind with a ``risk`` measure. It is evaluated once per
-  scenario of the model (``scenarios=``, any Python objects: sampled travel times,
-  demands, ...), ``fn(unit, members, scenario)`` or ``fn(solution, scenario)``, summed
-  per scenario, and the totals turned into one number by `expected`, `quantile`,
-  `cvar` or `worst_case`. ``batch=True`` hands the function no scenario and expects one
-  cost per scenario back (vectorize with numpy).
+- a unit constraint, ``fn(unit, members) -> cost`` (``scope="unit"``, the default): the cost of one value and
+  its entities, or of one list and its elements. Only the units a move touched are asked again.
+- a global constraint, ``fn(solution) -> cost`` (``scope="global"``): asked again after every change. Use it for
+  what does not split per unit (a balance between units, a count over all).
+- a scenario constraint: either kind with a ``risk`` measure (`expected`, `quantile`, `cvar`, `worst_case`),
+  called once per scenario of the model (``scenarios=``), ``fn(unit, members, scenario)`` or ``fn(solution,
+  scenario)``. With ``batch=True`` it gets no scenario and returns one cost per scenario (vectorize with numpy).
 
-A cost is a number: positive is a penalty, negative a reward (soft or medium only),
-weighted by ``weight`` on its ``level`` (hard dominates medium, medium dominates
-soft).
+A cost is a number: positive is a penalty, negative a reward (soft or medium only), weighted by ``weight`` on
+its ``level`` (hard dominates medium, medium dominates soft).
 
-The functions are written in Python and need not run in it: where there is a C++ compiler,
-`solve` translates them to C++, compares each copy with its function and has the engine
-call the copy, 14 to 27 times as fast on the models of the guide. What cannot be
-translated runs in Python as it is, with a warning that names the line; `compile_report`
-says how every function runs, and `build_costs` compiles one that you write in C++
-yourself. The guide is docs/modeling.md.
+Where there is a C++ compiler, `solve` translates the functions to C++ and checks each copy against its
+function. What cannot be translated runs in Python, with a warning that names the line. `compile_report` says
+how every function runs, and `build_costs` compiles one that you write in C++ yourself. The guide is
+docs/modeling.md.
 
-`solve`, `calculate_score` and `constraint_costs` are the entry points every use case
-has; `SolverConfig` has the engine's settings by group. A model solves on this
-machine only: its constraints are Python functions, which the optimaru API cannot run
-(with an API key set, `solve` refuses the model). In Python they run one at a time, so
-several parallel starts need a compiled copy of every one.
+`solve`, `calculate_score`, `constraint_costs` and `SolverConfig` work as in every use case. A model solves on
+this machine only: the optimaru API cannot run Python functions.
 """
 
 from __future__ import annotations
@@ -129,9 +111,9 @@ UNASSIGNED = "unassigned"
 class Score(NamedTuple):
     """A solution's score: three levels, higher is better, compared hard first.
 
-    Every level is minus the weighted costs on it: ``hard`` is a whole number (0 = feasible),
-    ``medium`` and ``soft`` are floats. During the search the engine folds medium into soft
-    as ``medium * 10**9 + soft``, so a medium unit outweighs any soft total below 10^9.
+    Every level is minus the weighted costs on it: ``hard`` is a whole number (0 = feasible), ``medium`` and
+    ``soft`` are floats. The search folds medium into soft as ``medium * 10**9 + soft``, so a medium unit
+    outweighs any soft total below 10^9.
     """
 
     hard: int
@@ -147,17 +129,13 @@ class Score(NamedTuple):
         return f"{self.hard}hard/{self.medium:g}medium/{self.soft:g}soft"
 
 
-# ---------------------------------------------------------------------------
 # Risk measures
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Risk:
-    """How a scenario constraint's per-scenario totals become one cost.
-
-    Make one with `expected`, `quantile`, `cvar` or `worst_case`. Every scenario is
-    equally likely.
+    """How a scenario constraint's per-scenario totals become one cost: `expected`, `quantile`, `cvar` or
+    `worst_case`. Every scenario is equally likely.
     """
 
     kind: str
@@ -181,17 +159,17 @@ def expected() -> Risk:
 
 
 def quantile(alpha: float) -> Risk:
-    """The value at risk: the smallest total with at least a share ``alpha`` of the scenarios at
-    or below it (``sorted(totals)[ceil(alpha * S) - 1]``)."""
+    """The value at risk: the smallest total with at least a share ``alpha`` of the scenarios at or below it
+    (``sorted(totals)[ceil(alpha * S) - 1]``).
+    """
     return Risk("quantile", alpha)
 
 
 def cvar(alpha: float) -> Risk:
     """The conditional value at risk: the mean of the worst ``1 - alpha`` share of the scenarios.
 
-    A scenario on the boundary counts in part (Rockafellar and Uryasev):
-    ``VaR + sum(max(0, t - VaR)) / ((1 - alpha) * S)`` with ``VaR = quantile(alpha)``.
-    ``cvar(0)`` is the mean; it approaches the worst case as ``alpha`` approaches 1.
+    A scenario on the boundary counts in part (Rockafellar and Uryasev): ``VaR + sum(max(0, t - VaR)) / ((1 -
+    alpha) * S)`` with ``VaR = quantile(alpha)``. ``cvar(0)`` is the mean.
     """
     return Risk("cvar", alpha)
 
@@ -218,9 +196,7 @@ def risk_value(risk: Risk, totals: Iterable[float]) -> float:
     return var + sum(max(0.0, t - var) for t in values) / ((1.0 - risk.alpha) * count)
 
 
-# ---------------------------------------------------------------------------
 # Models
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -300,8 +276,7 @@ class Model:
             raise TypeError("distance must be a function (a, b) -> float")
         #: ``distance(a, b)`` between two items, or None: with one, moves prefer near items.
         self.distance = distance
-        #: The compiled copy of ``distance``, as ``native=`` of `constraint` gives one of a cost:
-        #: ``double distance(int a, int b, const void* data)``.
+        #: The compiled copy of ``distance``: ``double distance(int a, int b, const void* data)``.
         self.native_distance = checked_native(native_distance, "native_distance")
         self.constraints: list[Constraint] = []
 
@@ -319,30 +294,25 @@ class Model:
     ) -> Any:
         """Add a constraint; usable as a decorator (with or without arguments) or called with ``fn``.
 
-        - ``scope="unit"``: ``fn(unit, members)``, the cost of one unit (a value and the
-          entities that have it, or a list and its elements in order). Called only for the
-          units a move touched.
-        - ``scope="global"``: ``fn(solution)``, the cost of the whole solution (the values per
-          entity, None = unassigned, or the lists). Called after every change: slower.
-        - ``risk``: evaluate per scenario (``fn(unit, members, scenario)`` or
-          ``fn(solution, scenario)``) and aggregate with this measure (`expected`,
-          `quantile`, `cvar`, `worst_case`). With ``batch=True`` the function takes no
+        - ``scope="unit"``: ``fn(unit, members)``, the cost of one unit (a value and its entities, or a list and
+          its elements in order). Called only for the units a move touched.
+        - ``scope="global"``: ``fn(solution)``, the cost of the whole solution (the values per entity, None =
+          unassigned, or the lists). Called after every change: slower.
+        - ``risk``: call it per scenario (``fn(unit, members, scenario)`` or ``fn(solution, scenario)``) and
+          aggregate with `expected`, `quantile`, `cvar` or `worst_case`. With ``batch=True`` it takes no
           scenario and returns one cost per scenario, in the model's order.
-        - ``native``: a compiled copy of ``fn``, a `NativeCost` or a ctypes function, which the
-          engine calls in its place, without the GIL and from several threads at once:
-          ``double cost(int unit, const int* members, int count, int scenario, const void* data)``,
-          or for a global constraint
-          ``double cost(const int* members, const int* starts, int count, int scenario, const void* data)``,
-          with the values of the ``count`` entities (-1 = None; ``starts`` is null), or list ``l`` of
-          ``count`` at ``members[starts[l]]`` to ``members[starts[l + 1] - 1]``. ``scenario`` is the
-          scenario's number, 0 without a risk. ``fn`` stays the reference: it is asked wherever the
-          copy returns NaN, an infinite cost or a negative one on the hard level. Without a copy
-          ("auto", the default, or False) the engine calls ``fn``. Not with ``batch=True``.
+        - ``native``: a compiled copy of ``fn``, a `NativeCost` or a ctypes function, called without the GIL and
+          from several threads at once: ``double cost(int unit, const int* members, int count, int scenario,
+          const void* data)``, or for a global constraint ``double cost(const int* members, const int* starts,
+          int count, int scenario, const void* data)``, with the values of the ``count`` entities (-1 = None;
+          ``starts`` is null), or list ``l`` of ``count`` at ``members[starts[l]]`` to ``members[starts[l + 1] -
+          1]``. ``scenario`` is the scenario's number, 0 without a risk. ``fn`` is asked wherever the copy
+          returns NaN, an infinite cost or a negative one on the hard level. With "auto" (the default) or False
+          there is no copy of yours. Not with ``batch=True``.
 
-        ``name`` defaults to the function's name and must be unique in the model. A cost is
-        a finite number, positive a penalty, negative a reward (not on the hard level).
-        Returns ``fn`` (so the decorated name stays the function) and records a
-        `Constraint` in `constraints`.
+        ``name`` defaults to the function's name and must be unique in the model. A cost is a finite number,
+        positive a penalty, negative a reward (not on the hard level). Returns ``fn`` and records a `Constraint`
+        in `constraints`.
         """
 
         def add(function: Callable[..., Any]) -> Callable[..., Any]:
@@ -423,10 +393,9 @@ class Model:
 class AssignmentModel(Model):
     """Every entity takes one value of ``range(values)``; with ``allow_unassigned`` it may have none.
 
-    A unit is a value: a unit constraint gets ``(value, entities)``, the entities that have
-    that value (in no particular order). A global one gets the value of every entity
-    (None = unassigned). ``pinned`` entities keep the value the initial solution gives them.
-    An unassigned entity costs ``unassigned_penalties[entity]`` (1 each by default) times
+    A unit constraint gets ``(value, entities)``, the entities that have the value, in no particular order; a
+    global one the value of every entity (None = unassigned). ``pinned`` entities keep the value the initial
+    solution gives them. An unassigned entity costs ``unassigned_penalties[entity]`` (1 each by default) times
     ``unassigned_weight`` on ``unassigned_level`` (medium by default).
     """
 
@@ -452,9 +421,8 @@ class AssignmentModel(Model):
 class ListModel(Model):
     """Every element goes, in order, into one of ``lists`` lists; with ``allow_unassigned`` into none.
 
-    A unit is a list: a unit constraint gets ``(list, elements)``, the list's elements in
-    order. A global one gets every list. An element left out costs
-    ``unassigned_penalties[element]`` (1 each by default) times ``unassigned_weight`` on
+    A unit constraint gets ``(list, elements)``, the list's elements in order; a global one every list. An
+    element left out costs ``unassigned_penalties[element]`` (1 each by default) times ``unassigned_weight`` on
     ``unassigned_level`` (medium by default).
     """
 
@@ -478,9 +446,8 @@ class ListModel(Model):
 class Solution:
     """A solution of a model, and its score.
 
-    ``values`` (an `AssignmentModel`: one value per entity, None = unassigned) or ``lists``
-    (a `ListModel`: the elements of each list, in order); ``unassigned`` lists the entities
-    or elements left out.
+    ``values`` (an `AssignmentModel`: one value per entity, None = unassigned) or ``lists`` (a `ListModel`: the
+    elements of each list, in order); ``unassigned`` lists the entities or elements left out.
     """
 
     score: Score
@@ -489,9 +456,7 @@ class Solution:
     unassigned: list[int] = field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
 # Solutions in and out
-# ---------------------------------------------------------------------------
 
 
 def _check_model(model: Any) -> Model:
@@ -553,9 +518,7 @@ def _solution(model: Model, decided: Any, score: tuple) -> Solution:
     return Solution(result, lists=lists, unassigned=[e for e in range(model.items) if e not in placed])
 
 
-# ---------------------------------------------------------------------------
 # Entry points
-# ---------------------------------------------------------------------------
 
 
 @solve_clock()  # the time limit counts from the call (optimaru._solve)
@@ -574,32 +537,28 @@ def solve(
 ) -> Solution:
     """Solve ``model`` with the engine and return the best `Solution` found.
 
-    The keywords are those of every use case's ``solve`` (docs/solving.md):
-    ``config`` is the base settings (None = the engine defaults: a 30 s budget, ruin &
-    recreate on), the keywords override it. ``on_new_best(step, score)`` gets a `Score`.
-    ``parallel_solver_count`` above 1 takes a model whose constraints are all compiled, since Python
-    functions run one at a time: ValueError names those that are not. With several starts only
-    the first one reports to ``on_new_best``.
+    The keywords are those of every use case's ``solve`` (docs/solving.md): ``config`` is the base
+    settings (None = the engine defaults, with a 30 s budget), the keywords override it. ``on_new_best(step,
+    score)`` gets a `Score`, from the first start only. ``parallel_solver_count`` above 1 needs a compiled copy
+    of every constraint, or raises ValueError naming those without one.
 
-    ``compile`` says whether the Python functions are translated to C++ and compiled, which needs a
-    C++ compiler (``$CXX``, or ``c++``) and changes no result, only the speed:
+    ``compile`` says whether the Python functions are translated to C++ and compiled (``$CXX``, or ``c++``). It
+    changes only the speed:
 
     - None, the default: when the solve is long enough to gain by it (0.3 s and 2,000 steps). It
       waits for the compiler for half of the time limit at most. What has no copy by then runs in
       Python, with a `NotCompiledWarning` at the line that stopped it.
     - True: all of them, or ValueError with the reasons. The time limit begins when they are compiled.
-    - False: none. A copy given with ``native=`` is used all the same.
+    - False: none. A copy given with ``native=`` is still used.
 
-    A copy is compared with its Python function on units and solutions of many sizes before the
-    engine gets it, and on the solution that was found. One that differs is not used, or its score
-    is worked out again in Python, with a RuntimeWarning.
+    A copy is compared with its Python function before the solve and on the solution found. One that differs is
+    not used, or its score is computed again in Python, with a RuntimeWarning.
 
-    ``initial_solution`` is a warm start: a `Solution`, or the values per entity (None =
-    left to the construction; a mapping entity -> value works too) or the lists (an element
-    in none is left to the construction). Pinned entities need a value there.
+    ``initial_solution`` is a warm start: a `Solution`, the values per entity (None = left to the construction;
+    a mapping entity -> value works too) or the lists. Pinned entities need a value there.
 
-    A model solves on this machine only. With an API key set (`optimaru.use_api`) it is
-    refused with ValueError: the optimaru API cannot run its Python functions.
+    With an API key set (`optimaru.use_api`) a model is refused with ValueError: the optimaru API cannot run its
+    Python functions.
     """
     model = _check_model(model)
     if _api._api_on():
@@ -649,9 +608,8 @@ def solve(
 def compile_report(model: AssignmentModel | ListModel) -> CompileReport:
     """Compile the functions of ``model``, compare each copy with its Python function, and say how each one runs.
 
-    `solve` does the same when it begins, with less time. ``print(om.compile_report(model))`` has a line for
-    every function: ``compiled``, or why it runs in Python and the line that keeps it there. A solve later in this
-    process, or in another one on this machine, finds what was compiled here.
+    ``print(om.compile_report(model))`` has a line for every function: ``compiled``, or why it runs in Python
+    and the line that keeps it there. Later solves on this machine reuse what was compiled here.
     """
     model = _check_model(model)
     model._spec()
@@ -659,10 +617,8 @@ def compile_report(model: AssignmentModel | ListModel) -> CompileReport:
 
 
 def calculate_score(model: AssignmentModel | ListModel, solution: Any) -> Score:
-    """The `Score` of ``solution`` (a `Solution`, the values per entity, or the lists) on ``model``.
-
-    None (an entity without a value) or an element in no list is unassigned: refused with
-    ValueError when the model does not allow it.
+    """The `Score` of ``solution`` (a `Solution`, the values per entity, or the lists) on ``model``. Raises
+    ValueError for an unassigned entity or element when the model does not allow it.
     """
     model = _check_model(model)
     spec = model._spec()
@@ -676,12 +632,10 @@ def calculate_score(model: AssignmentModel | ListModel, solution: Any) -> Score:
 def constraint_costs(model: AssignmentModel | ListModel, solution: Any) -> dict[str, dict[str, Any]]:
     """What every constraint costs on ``solution``, by name, in the model's order (``unassigned`` last).
 
-    Each entry: ``level``, ``weight``, ``global`` (False for a unit constraint),
-    ``costs`` (the raw costs, a hard one rounded up: one per unit for a unit constraint, the
-    single value for a global or a scenario constraint, after its risk measure; the
-    unassigned penalty's sum)
-    and ``total`` (weighted, positive = a penalty, in units of its level: a level of the
-    score is minus the sum of its totals).
+    Each entry has ``level``, ``weight``, ``global`` (False for a unit constraint), ``costs`` (the raw costs, a
+    hard one rounded up: one per unit, or a single value for a global or a scenario constraint and for the
+    unassigned penalties) and ``total`` (weighted, positive = a penalty; a level of the score is minus the sum
+    of its totals).
     """
     model = _check_model(model)
     spec = model._spec()

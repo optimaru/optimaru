@@ -8,14 +8,9 @@ Each file under ``core/optimaru/`` starts with these two lines::
 
     python3 scripts/check_license_headers.py     # exit 1 and list every file without it
 
-The second line speaks of the engine as a whole, so it is the same on every engine file:
-the engine began as a C++ port of parts of Timefold Solver and was later restructured
-(see NOTICE), and the line is the modification notice of Apache-2.0 section 4(b) for the
-parts that still derive from it. Use-case sources are out of scope; NOTICE and each use
-case's README give their notice per directory.
-
-A UTF-8 BOM and CRLF line endings are tolerated. Run from anywhere; paths resolve
-against the repository root.
+The second line is the modification notice of Apache-2.0 section 4(b), the same on every engine file. Use-case
+sources are out of scope: NOTICE and each use case's README give theirs. A UTF-8 BOM and CRLF line endings are
+tolerated.
 """
 
 from __future__ import annotations

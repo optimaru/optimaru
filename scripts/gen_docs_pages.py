@@ -1,17 +1,14 @@
 """Generate the API reference pages and the navigation of the documentation site.
 
-Run by mkdocs-gen-files on every `mkdocs build` / `mkdocs serve` (see mkdocs.yml),
-so the site follows the packages under optimaru/ without hand-kept lists:
+Run by mkdocs-gen-files on every `mkdocs build` / `mkdocs serve` (see mkdocs.yml):
 
-- reference/<use case>.md: mkdocstrings sections for optimaru.<use case>
-  (the package, `models`, `constraints` and the `_core` extension stubs);
+- reference/<use case>.md: optimaru.<use case> (the package, `models`, `constraints`, `_core`);
 - reference/modeling.md: the generic modeling layer, `optimaru.modeling`;
 - reference/moves.md: building and loading move libraries, `optimaru.moves`;
 - reference/constraint-base.md: the shared constraint-spec base;
 - reference/api.md: the setting that moves a solve to the optimaru API;
-- SUMMARY.md: the site navigation (read by mkdocs-literate-nav), from the page list in
-  scripts/llms_txt.py (`site_pages`);
-- llms.txt and llms-full.txt (https://llmstxt.org/), from the same list (scripts/llms_txt.py).
+- SUMMARY.md: the navigation (read by mkdocs-literate-nav), from `site_pages` in scripts/llms_txt.py;
+- llms.txt and llms-full.txt, from the same list.
 """
 
 from __future__ import annotations

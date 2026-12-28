@@ -17,18 +17,10 @@
 
 namespace optimaru::testing {
 
-// ---------------------------------------------------------------------------
-// Preview parity harness (sequence shape)
-// ---------------------------------------------------------------------------
-// Draws random moves of every previewable kind on the editor's working
-// solution, asks the objective for the preview, then performs the move for
-// real through the editor, compares score() with the preview, and
-// undoes the move. For a use case this is the one test every objective with
-// previews needs; the engine's own ScoreChecks::Full runs the same comparison on
-// every preview during a solve.
-//
-// `trials` draws are attempted; a draw that the current list sizes cannot
-// support, or that the objective declines, is not counted as checked.
+// The test every sequence objective with previews needs: draws random moves of every previewable
+// kind, makes each one, compares score() with its preview and undoes it. `trials` draws are
+// attempted; a draw that does not fit the lists, or that the objective declines, is not counted as
+// checked.
 struct PreviewParity {
     int checked = 0;
     int previewed = 0;   // previews served (== checked)
